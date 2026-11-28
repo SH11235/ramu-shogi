@@ -73,8 +73,9 @@ export function buildStudyStructureTree(doc: StudyDocument): StudyStructureTree 
 }
 
 /**
- * 復元済みのツリーに、表示中のレイヤーの評価値を重ねる（盤面の復元はやり直さない）。
- * 対局時の評価値は載せない（別の列で見せる）。
+ * 復元済みのツリーに評価値を重ねる（盤面の復元はやり直さない）。局面ごとに、表示中の設定と、同じ AI で
+ * 探索の上限だけ大きい設定（「読む」の結果など）の中から、いちばん深く読めた値を載せる（局面の帯・
+ * 評価値グラフの線と同じ選び方）。対局時の評価値は載せない（別の列で見せる）。
  */
 export function applyStudyLayerToTree(
     structure: KifuTree,
@@ -83,8 +84,17 @@ export function applyStudyLayerToTree(
 ): KifuTree {
     const layer = doc.layers.find((item) => item.id === displayLayerId);
     if (!layer) return structure;
+    const deeperIds = new Set(studyDeeperLayerIds(doc, displayLayerId));
+    const sources = [layer, ...doc.layers.filter((item) => deeperIds.has(item.id))];
+    const picked = new Map<string, StudyAnalysisResult>();
+    for (const source of sources) {
+        for (const [nodeId, result] of Object.entries(source.results)) {
+            const current = picked.get(nodeId);
+            if (current === undefined || result.depth > current.depth) picked.set(nodeId, result);
+        }
+    }
     const nodes = new Map(structure.nodes);
-    for (const [nodeId, result] of Object.entries(layer.results)) {
+    for (const [nodeId, result] of picked) {
         const node = nodes.get(nodeId);
         if (!node) continue;
         const evals = studyResultToKifuEvals(result);
@@ -337,17 +347,24 @@ export function studyVariationLength(tree: KifuTree, nodeId: string): number {
     return length;
 }
 
-/** 表示するレイヤーを決める。保存してあった選択が残っていればそれ、無ければ結果の最も多いレイヤー。 */
+/**
+ * 表示するレイヤーを決める。保存してあった選択が残っていればそれ、無ければ結果の最も多いレイヤー。
+ * `isReadLayer` を渡すと、全体の解析の結果があるうちは「読む」の結果を表示に選ばない（「読む」の値は、
+ * 同じ AI で深く読んだ値として全体の解析の値に重なるので）。
+ */
 export function chooseStudyDisplayLayer(
     layers: readonly StudyLayer[],
     preferredLayerId: string | null,
+    isReadLayer?: (layer: StudyLayer) => boolean,
 ): string | null {
-    if (preferredLayerId !== null && layers.some((layer) => layer.id === preferredLayerId)) {
+    const fullLayers = isReadLayer ? layers.filter((layer) => !isReadLayer(layer)) : [];
+    const candidates = fullLayers.length > 0 ? fullLayers : layers;
+    if (preferredLayerId !== null && candidates.some((layer) => layer.id === preferredLayerId)) {
         return preferredLayerId;
     }
     let best: StudyLayer | null = null;
     let bestCount = -1;
-    for (const layer of layers) {
+    for (const layer of candidates) {
         const count = Object.keys(layer.results).length;
         if (count > bestCount) {
             best = layer;

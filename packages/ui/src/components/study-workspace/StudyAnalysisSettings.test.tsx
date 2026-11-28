@@ -1,14 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ANALYSIS_SETTINGS } from "../shogi-match/types";
 import { StudyAnalysisSettings } from "./StudyAnalysisSettings";
-import { createTestStudy } from "./study-test-support";
 import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 
 const createForm = (
     overrides: Partial<StudyAnalysisSettingsForm> = {},
 ): StudyAnalysisSettingsForm => ({
-    settings: { ...DEFAULT_ANALYSIS_SETTINGS, deepAnalysisThreads: 2 },
+    settings: DEFAULT_ANALYSIS_SETTINGS,
     onSettingsChange: vi.fn(),
     nnueSelection: { presetKey: "ramu", nnueId: null },
     onNnueSelectionChange: vi.fn(),
@@ -17,83 +16,71 @@ const createForm = (
     isNnueListLoading: false,
     engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
     engineId: "wasm",
-    maxParallel: null,
     maxThreads: 8,
     onEngineIdChange: vi.fn(),
     ...overrides,
 });
 
-const renderSettings = (
-    props: {
-        form?: StudyAnalysisSettingsForm;
-        mateSupported?: boolean;
-        deepReading?: boolean;
-    } = {},
-) =>
+const renderSettings = (form: StudyAnalysisSettingsForm = createForm()) =>
     render(
-        <StudyAnalysisSettings
-            open
-            onOpenChange={vi.fn()}
-            isMobile={false}
-            doc={createTestStudy().doc}
-            displayLayerId={null}
-            onDisplayLayerChange={vi.fn()}
-            form={props.form ?? createForm()}
-            settingsLabel="RAMU・1 秒"
-            canStart
-            onStartFull={vi.fn()}
-            mateSupported={props.mateSupported}
-            deepReading={props.deepReading}
-        />,
+        <StudyAnalysisSettings open onOpenChange={vi.fn()} isMobile={false} form={form} canStart />,
     );
 
+const cpuGroup = () => screen.getByRole("group", { name: "CPU の使い方" });
+
 describe("StudyAnalysisSettings", () => {
-    it("詰み探索は、この局面の読みと同じスレッド数を使うと書き、使う AI が効かないと示す", () => {
-        renderSettings({ mateSupported: true });
-        const mate = screen.getByRole("region", { name: "詰み探索" });
-        expect(within(mate).getByText("この局面の読みと同じ（2）")).toBeTruthy();
-        expect(within(mate).getByText(/10 秒まで・最短手順は 2 分まで/)).toBeTruthy();
-        expect(screen.getByRole("list", { name: "効く解析" }).textContent).toContain(
-            "効かない: 詰み探索",
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("CPU の使い方は、自動・控えめ・最大に、それぞれ使うスレッド数を添える", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        renderSettings();
+        const names = within(cpuGroup())
+            .getAllByRole("button")
+            .map((button) => button.textContent);
+        expect(names).toEqual(["自動（4）", "控えめ（1）", "最大（8）"]);
+    });
+
+    it("エンジンの上限があれば、最大はその数までにする", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 16 });
+        renderSettings(createForm({ maxThreads: 10 }));
+        expect(within(cpuGroup()).getByRole("button", { name: "最大（10）" })).toBeTruthy();
+    });
+
+    it("自動と同じ数になる控えめは出さず、控えめを保存していても自動として見せる", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 2 });
+        renderSettings(
+            createForm({ settings: { ...DEFAULT_ANALYSIS_SETTINGS, studyCpuUsage: "low" } }),
         );
+        const buttons = within(cpuGroup()).getAllByRole("button");
+        expect(buttons.map((button) => button.textContent)).toEqual(["自動（1）", "最大（2）"]);
+        expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("詰み探索を使えないときは、詰み探索の段を出さない", () => {
-        renderSettings({ mateSupported: false });
-        expect(screen.queryByRole("region", { name: "詰み探索" })).toBeNull();
-    });
-
-    it("この局面を読んでいる間は、変えた値が次に読み始めるときから効くと知らせる", () => {
-        const view = renderSettings({ deepReading: false });
-        const notice = () =>
-            within(screen.getByRole("region", { name: "この局面の読み" })).getByText(
-                /次に読み始めるときから使います/,
-            );
-        // 読んでいない間も場所は取っておき、見せない（読み始めで下の段が動かないように）。
-        expect(notice().classList.contains("invisible")).toBe(true);
-        view.unmount();
-        renderSettings({ deepReading: true });
-        expect(notice().classList.contains("invisible")).toBe(false);
-    });
-
-    it("スレッドを使えないブラウザでは、スレッド数を選ばせず理由を書く", () => {
-        renderSettings({ form: createForm({ maxThreads: 1 }) });
-        const position = screen.getByRole("region", { name: "この局面の読み" });
-        const select = within(position).getByRole("combobox", { name: /スレッド数/ });
-        expect((select as HTMLSelectElement).disabled).toBe(true);
-        expect(within(position).getByText("このブラウザでは 1 スレッドで読みます。")).toBeTruthy();
-    });
-
-    it("全体の解析で使うスレッドの合計を、同時に解析する局面の数と掛けて書く", () => {
-        const form = createForm({
-            settings: { ...DEFAULT_ANALYSIS_SETTINGS, parallelWorkers: 2, batchAnalysisThreads: 3 },
+    it("選んだ CPU の使い方を保存する", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        const form = createForm();
+        renderSettings(form);
+        fireEvent.click(within(cpuGroup()).getByRole("button", { name: "控えめ（1）" }));
+        expect(form.onSettingsChange).toHaveBeenCalledWith({
+            ...DEFAULT_ANALYSIS_SETTINGS,
+            studyCpuUsage: "low",
         });
-        renderSettings({ form });
-        const full = screen.getByRole("region", { name: "全体の解析" });
+    });
+
+    it("解析の準備中・実行中は、使う AI を切り替えさせない", () => {
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={createForm()}
+                canStart={false}
+            />,
+        );
         expect(
-            within(full).getByText(
-                /同時に 2 局面 × 3 スレッドで、多いときは合わせて 6 スレッドを使います/,
-            ),
-        ).toBeTruthy();
+            (screen.getByRole("combobox", { name: "使う AI" }) as HTMLSelectElement).disabled,
+        ).toBe(true);
     });
 });

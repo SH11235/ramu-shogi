@@ -45,7 +45,7 @@ import {
 } from "../shogi-match/types";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
-import { resolveBatchWorkerCount, resolveThreadCount } from "../shogi-match/utils/threadOptions";
+import { resolveStudyCpuThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -168,12 +168,6 @@ export interface StudyAnalysisSettingsForm {
     engines: Array<{ id: string; label: string; kind: "internal" | "external" }>;
     /** いま選んでいる解析エンジン。 */
     engineId: string;
-    /**
-     * いま選んでいるエンジンが、同時に解析できる局面の数の上限（制限が無ければ null）。
-     * Desktop の内蔵エンジンは 1。
-     */
-    maxParallel: number | null;
-    nativeBatchParallelism?: number;
     /** いま選んでいるエンジンが、1 局面の探索に使えるスレッド数の上限（分からなければ null）。 */
     maxThreads: number | null;
     onEngineIdChange: (engineId: string) => void;
@@ -198,6 +192,8 @@ export interface StudyAnalysisController {
     settingsLabel: string;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
     fullTargetCount: number;
+    /** いまの設定に当たる全体の解析の結果（まだ無ければ null）。 */
+    fullTargetLayerId: string | null;
     /**
      * いまの設定で、まだ解析していない局面をすべて解析する。深く解析している途中なら、それを
      * 止めて（そこまでの結果は残る）から始める。
@@ -472,6 +468,14 @@ export function useStudyAnalysis({
         }
     };
 
+    // 研究ノートは、全体の解析・読む・詰み探索とも、CPU の使い方で決めた数のスレッドまでに収める。
+    const cpuThreads = resolveStudyCpuThreads(settings.studyCpuUsage, engineOption?.maxThreads);
+    const batchThreads = splitStudyBatchThreads({
+        totalThreads: cpuThreads,
+        nativeLimit: engineOption?.batch?.maxParallel,
+        maxParallel: engineOption?.maxParallel,
+        maxThreads: engineOption?.maxThreads,
+    });
     const pool = useEnginePool({
         createClient:
             engineOption?.batch?.createClient ??
@@ -483,15 +487,8 @@ export function useStudyAnalysis({
         // 外部の USI エンジンは、変則ルールのパスを解釈できない。
         supportsPassRights: engineOption?.kind !== "external",
         materialFallback: engineOption?.kind !== "external",
-        threadsPerWorker: Math.min(
-            Math.max(1, settings.batchAnalysisThreads),
-            engineOption?.maxThreads ?? Number.POSITIVE_INFINITY,
-        ),
-        workerCount: resolveBatchWorkerCount(
-            settings.parallelWorkers,
-            engineOption?.batch?.maxParallel,
-            engineOption?.maxParallel,
-        ),
+        threadsPerWorker: batchThreads.threadsPerWorker,
+        workerCount: batchThreads.workers,
         releaseWorkersAfterRun: engineOption?.batch !== undefined,
         nnueId: isExternalEngine ? undefined : analysisNnueId,
         onPositionAnalyzed: (analyzed) => {
@@ -670,7 +667,8 @@ export function useStudyAnalysis({
         ? (engineOption?.label ?? "外部エンジン")
         : nameOf(analysisNnueSelection);
     const settingsLabel = `${aiName}・${formatSeconds(settings.batchAnalysisTimeMs)}`;
-    const fullMultiPv = Math.min(STUDY_LIMITS.multiPv, Math.max(1, settings.multiPv));
+    // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
+    const fullMultiPv = 1;
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
     // ファイルを確かめないと決まらないので、ここでは表示名と探索の条件で見分ける。
     const fullTargetLayer = doc.layers.find(
@@ -773,10 +771,7 @@ export function useStudyAnalysis({
             ...(nextMode === "deep"
                 ? {
                       workerCount: 1,
-                      threadsPerWorker: resolveThreadCount(
-                          settings.deepAnalysisThreads,
-                          engineOption?.maxThreads,
-                      ),
+                      threadsPerWorker: cpuThreads,
                   }
                 : {}),
         });
@@ -1013,10 +1008,7 @@ export function useStudyAnalysis({
                             fvScale: prepared.resolved?.fvScale,
                             materialFallback: true,
                             multiPv,
-                            threads: resolveThreadCount(
-                                settings.deepAnalysisThreads,
-                                engineOption?.maxThreads,
-                            ),
+                            threads: cpuThreads,
                         },
                     });
                     if (started) {
@@ -1039,10 +1031,7 @@ export function useStudyAnalysis({
                         runId,
                         sideToMove: node.positionAfter.turn,
                         execution: {
-                            threads: resolveThreadCount(
-                                settings.deepAnalysisThreads,
-                                engineOption?.maxThreads,
-                            ),
+                            threads: cpuThreads,
                             parallelWorkers: 1,
                         },
                     }),
@@ -1243,6 +1232,7 @@ export function useStudyAnalysis({
             live: activeMode === "deep" ? (deepLive ?? live) : null,
             settingsLabel,
             fullTargetCount,
+            fullTargetLayerId: fullTargetLayer?.id ?? null,
             startFull: (options) =>
                 afterStoppingDeep(
                     (afterCancel) =>
@@ -1270,8 +1260,6 @@ export function useStudyAnalysis({
                         option.kind === "external" ? ("external" as const) : ("internal" as const),
                 })),
                 engineId: engineOption?.id ?? "",
-                maxParallel: engineOption?.batch?.maxParallel ?? engineOption?.maxParallel ?? null,
-                nativeBatchParallelism: engineOption?.batch?.maxParallel,
                 maxThreads: engineOption?.maxThreads ?? null,
                 onEngineIdChange: setAnalysisEngineId,
             },

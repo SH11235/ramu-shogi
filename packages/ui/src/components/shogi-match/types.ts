@@ -97,7 +97,17 @@ export interface AnalysisSettings {
     deepAnalysisThreads: number;
     /** 研究ノートの 1 局面の読み（読む・パス）で読む候補手の数。 */
     deepMultiPv: number;
+    /**
+     * 研究ノートで CPU をどれだけ使うか。全体の解析・読む・詰み探索とも、合わせてこの数のスレッドまでに
+     * 収める（数は端末とエンジンの上限から決める）。
+     */
+    studyCpuUsage: StudyCpuUsage;
 }
+
+/** 研究ノートの CPU の使い方。自動は端末の半分、控えめは 1、最大は使える数すべて。 */
+export type StudyCpuUsage = "auto" | "low" | "max";
+
+const STUDY_CPU_USAGES: readonly StudyCpuUsage[] = ["auto", "low", "max"];
 
 /**
  * 保存してある解析の設定を、足りない項目を既定値で補って読む。研究ノートと対局画面で同じ値を見るため、
@@ -109,6 +119,9 @@ export function normalizeAnalysisSettings(
     return {
         ...DEFAULT_ANALYSIS_SETTINGS,
         ...stored,
+        studyCpuUsage: STUDY_CPU_USAGES.includes(stored?.studyCpuUsage as StudyCpuUsage)
+            ? (stored?.studyCpuUsage as StudyCpuUsage)
+            : DEFAULT_ANALYSIS_SETTINGS.studyCpuUsage,
         // 候補手の数を全体の解析と分ける前の設定では、1 局面の読みは max(候補手の数, 3) 本読んでいた。
         deepMultiPv: Math.max(
             1,
@@ -127,6 +140,7 @@ export const DEFAULT_ANALYSIS_SETTINGS: AnalysisSettings = {
     batchAnalysisThreads: 1,
     deepAnalysisThreads: 0,
     deepMultiPv: 3,
+    studyCpuUsage: "auto",
 };
 
 export interface AnalysisSnapshotEntryDraft {

@@ -55,6 +55,7 @@ const createAnalysis = (
     live: null,
     settingsLabel: "RAMU・1 秒",
     fullTargetCount: 5,
+    fullTargetLayerId: TEST_LAYER_ID,
     // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
     startFull: vi.fn(async (options?: StudyFullStartOptions) => {
         options?.onCommit?.();
@@ -76,7 +77,6 @@ const createAnalysis = (
         isNnueListLoading: false,
         engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
         engineId: "wasm",
-        maxParallel: null,
         maxThreads: 8,
         onEngineIdChange: vi.fn(),
     },
@@ -3472,110 +3472,62 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={createTestStudy().doc} analysis={externalSelected} />);
         fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
         expect(screen.queryByRole("combobox", { name: "使う AI" })).toBeNull();
-        expect(screen.getByText(/外部エンジンは、そのエンジンに設定されている AI/)).toBeTruthy();
     });
 
-    it("解析の設定で、同時に解析する局面の数を選べる", () => {
+    it("解析の設定は、使う AI・全体の解析の時間・候補手の数・CPU の使い方だけを出す", () => {
         const analysis = createAnalysis();
         render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
-
         fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
         const dialog = screen.getByRole("dialog", { name: "解析の設定" });
-        const group = within(dialog).getByRole("group", { name: /同時に解析する局面の数/ });
-        // 既定は自動（選ばれる数を添える）。
+        for (const name of ["使う AI", "全体の解析の時間（1 手）", "候補手の数", "CPU の使い方"]) {
+            expect(within(dialog).getByRole("group", { name })).toBeTruthy();
+        }
+        expect(within(dialog).getAllByRole("group")).toHaveLength(4);
+        expect(within(dialog).queryByRole("button", { name: /全体を解析/ })).toBeNull();
+
+        const pv = within(dialog).getByRole("group", { name: "候補手の数" });
+        expect(within(pv).getByRole("button", { name: "3" }).getAttribute("aria-pressed")).toBe(
+            "true",
+        );
+        fireEvent.click(within(pv).getByRole("button", { name: "5" }));
+        expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ deepMultiPv: 5 }),
+        );
+
+        const cpu = within(dialog).getByRole("group", { name: "CPU の使い方" });
         expect(
-            within(group)
+            within(cpu)
                 .getByRole("button", { name: /^自動（\d+）$/ })
                 .getAttribute("aria-pressed"),
         ).toBe("true");
-
-        fireEvent.click(within(group).getByRole("button", { name: "2" }));
-
-        expect(analysis.form.onSettingsChange).toHaveBeenCalledWith({
-            ...DEFAULT_ANALYSIS_SETTINGS,
-            parallelWorkers: 2,
-        });
-    });
-
-    it("解析の設定で、全体の解析とこの局面の読みのスレッド数・候補手の数を別々に選べる", () => {
-        const analysis = createAnalysis();
-        render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        const dialog = screen.getByRole("dialog", { name: "解析の設定" });
-        const full = within(dialog).getByRole("region", { name: "全体の解析" });
-        const position = within(dialog).getByRole("region", { name: "この局面の読み" });
-
-        const batch = within(full).getByRole("combobox", { name: /スレッド数/ });
-        // 全体の解析は局面ごとに並べて読むので、「自動」は出さない。
-        expect(within(batch).queryByRole("option", { name: /自動/ })).toBeNull();
-        fireEvent.change(batch, { target: { value: "2" } });
+        fireEvent.click(within(cpu).getByRole("button", { name: /^最大（\d+）$/ }));
         expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ batchAnalysisThreads: 2 }),
-        );
-        const deep = within(position).getByRole("combobox", { name: /スレッド数/ });
-        fireEvent.change(deep, { target: { value: "4" } });
-        expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ deepAnalysisThreads: 4 }),
-        );
-
-        const deepPv = within(position).getByRole("group", { name: /候補手の数/ });
-        expect(within(deepPv).getByRole("button", { name: "3" }).getAttribute("aria-pressed")).toBe(
-            "true",
-        );
-        fireEvent.click(within(deepPv).getByRole("button", { name: "5" }));
-        expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ deepMultiPv: 5, multiPv: 1 }),
+            expect.objectContaining({ studyCpuUsage: "max" }),
         );
     });
 
-    it("同時に解析できる数に上限のあるエンジンでは、上限までの選択肢だけを出す", () => {
+    it("1 スレッドしか使えないエンジンでは、CPU の使い方を出さない", () => {
         const base = createAnalysis();
-        const limited = createAnalysis({
-            form: {
-                ...base.form,
-                maxParallel: 2,
-                settings: { ...DEFAULT_ANALYSIS_SETTINGS, parallelWorkers: 4 },
-            },
-        });
-        const view = render(<Harness initialDoc={createTestStudy().doc} analysis={limited} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        const group = within(screen.getByRole("dialog", { name: "解析の設定" })).getByRole(
-            "group",
-            { name: /同時に解析する局面の数/ },
-        );
-        expect(within(group).queryByRole("button", { name: "4" })).toBeNull();
-        // 保存してある 4 は使えないので、実際に使う 2 を選んだものとして見せる。
-        expect(within(group).getByRole("button", { name: "2" }).getAttribute("aria-pressed")).toBe(
-            "true",
-        );
-        view.unmount();
-
-        // 1 局面ずつしか解析できないエンジンでは、欄ごと出さない。
-        const single = createAnalysis({ form: { ...base.form, maxParallel: 1 } });
-        render(<Harness initialDoc={createTestStudy().doc} analysis={single} />);
+        const analysis = createAnalysis({ form: { ...base.form, maxThreads: 1 } });
+        render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
         fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
         expect(
             within(screen.getByRole("dialog", { name: "解析の設定" })).queryByRole("group", {
-                name: /同時に解析する局面の数/,
+                name: "CPU の使い方",
             }),
         ).toBeNull();
     });
 
-    it("Desktop の一括解析で論理 CPU 数まで任意の局面数を選べる", () => {
-        const base = createAnalysis();
+    it("設定を変えて、その設定の全体の解析がまだ無ければ、グラフの見出しにその設定で解析する操作を出す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
         const analysis = createAnalysis({
-            form: { ...base.form, maxParallel: 11, nativeBatchParallelism: 11 },
+            settingsLabel: "RAMU・2 秒",
+            fullTargetLayerId: null,
+            fullTargetCount: 5,
         });
-        render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        const select = screen.getByRole("combobox", { name: "同時に解析する局面の数" });
-        expect(within(select).getByRole("option", { name: "自動（5）" })).toBeDefined();
-        expect(within(select).getByRole("option", { name: "11" })).toBeDefined();
-        expect(within(select).queryByRole("option", { name: "12" })).toBeNull();
-        fireEvent.change(select, { target: { value: "7" } });
-        expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ parallelWorkers: 7 }),
-        );
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        fireEvent.click(screen.getByRole("button", { name: /RAMU・2 秒で全体を解析/ }));
+        expect(analysis.startFull).toHaveBeenCalled();
     });
 
     it("「残りを解析」は、表示中の設定の未解析分を、その設定で解析する", () => {

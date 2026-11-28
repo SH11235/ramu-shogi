@@ -14,7 +14,7 @@ import type {
 } from "@shogi/engine-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineOption } from "../shogi-match/types";
 import { createTestStudy } from "./study-test-support";
 import { buildStudyViewTree } from "./studyView";
@@ -296,6 +296,9 @@ function useHarness(
 }
 
 describe("useStudyAnalysis", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
     beforeEach(() => {
         localStorage.clear();
         // NNUE を使わない AI（駒得）で解析する（ダウンロードの確認を挟まない）。
@@ -395,16 +398,11 @@ describe("useStudyAnalysis", () => {
         });
     });
 
-    it("全体の解析は、設定した 1 局面あたりのスレッド数でエンジンを用意する", async () => {
+    it("全体の解析は、CPU の使い方の数を局面に分け、並べられない分は 1 局面のスレッドに回す", async () => {
+        vi.stubGlobal("navigator", { ...navigator, hardwareConcurrency: 12 });
         localStorage.setItem(
             "shogi-analysis-settings",
-            JSON.stringify({
-                parallelWorkers: 2,
-                batchAnalysisTimeMs: 500,
-                batchAnalysisDepth: 15,
-                multiPv: 1,
-                batchAnalysisThreads: 3,
-            }),
+            JSON.stringify({ batchAnalysisTimeMs: 500, studyCpuUsage: "max" }),
         );
         const { doc } = createTestStudy();
         const engine = createEngineOption();
@@ -414,26 +412,21 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.startFull();
         });
         await waitFor(() => expect(result.current.flushCount).toBe(1));
-        expect(engine.initThreads()).toEqual([3, 3]);
+        // 12 スレッドを、Web で並べられる 4 局面に 3 スレッドずつ分ける。
+        expect(engine.initThreads()).toEqual([3, 3, 3, 3]);
         const layer = result.current.doc.layers[0];
         expect(Object.values(layer.results)[0].execution).toEqual({
             threads: 3,
             hashMb: null,
-            parallelWorkers: 2,
+            parallelWorkers: 4,
         });
     });
 
-    it("続きから読めないエンジンでも、深く解析は 1 つのエンジンに深く解析のスレッド数を当てる", async () => {
+    it("続きから読めないエンジンでも、深く解析は 1 つのエンジンに CPU の使い方の数を当てる", async () => {
+        vi.stubGlobal("navigator", { ...navigator, hardwareConcurrency: 6 });
         localStorage.setItem(
             "shogi-analysis-settings",
-            JSON.stringify({
-                parallelWorkers: 2,
-                batchAnalysisTimeMs: 500,
-                batchAnalysisDepth: 15,
-                multiPv: 1,
-                batchAnalysisThreads: 1,
-                deepAnalysisThreads: 3,
-            }),
+            JSON.stringify({ batchAnalysisTimeMs: 500, studyCpuUsage: "auto" }),
         );
         const { doc, ids } = createTestStudy();
         const engine = createEngineOption();
@@ -444,6 +437,7 @@ describe("useStudyAnalysis", () => {
         });
         await waitFor(() => expect(result.current.flushCount).toBe(1));
         // 1 つ目は続きから読めるかを確かめるためのエンジン、2 つ目が 1 回だけの読みのエンジン。
+        // 自動は端末の半分（6 の半分で 3）。
         expect(engine.initThreads()).toEqual([3, 3]);
         expect(engine.searches()).toBe(1);
     });
@@ -1331,6 +1325,8 @@ describe("useStudyAnalysis", () => {
     });
 
     it("解析結果を保存できなかったら、黙って続けずに解析を止める", async () => {
+        // 1 局面ずつ読む（並べると、止まる前に次の局面を読み始めてしまう）。
+        localStorage.setItem("shogi-analysis-settings", JSON.stringify({ studyCpuUsage: "low" }));
         const { doc } = createTestStudy();
         // 1 局面 1 秒。結果の反映（400 ms ごと）で保存できないと分かった時点で止まる。
         const engine = createEngineOption(1000);

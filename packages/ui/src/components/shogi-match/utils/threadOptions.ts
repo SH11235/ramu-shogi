@@ -1,5 +1,5 @@
 import { detectParallelism, resolveWorkerCount } from "@shogi/app-core";
-import type { EngineOption } from "../types";
+import type { EngineOption, StudyCpuUsage } from "../types";
 
 type ThreadSelectOption = { value: number; label: string };
 
@@ -82,4 +82,49 @@ export function buildThreadOptions(options?: {
         result.push({ value: i, label: String(i) });
     }
     return result;
+}
+
+/** CPU の使い方ごとに、合わせて使うスレッド数。`maxThreads` はエンジンの上限。 */
+export function resolveStudyCpuThreads(
+    usage: StudyCpuUsage,
+    maxThreads: number | undefined,
+): number {
+    if (usage === "low") return 1;
+    if (usage === "max") return maxSelectableThreads(maxThreads);
+    return autoThreadCount(maxThreads);
+}
+
+/**
+ * CPU の使い方の選択肢と、それぞれで使うスレッド数。選んでも数が変わらない選択肢は出さない
+ * （2 スレッドの端末では、自動と控えめがどちらも 1 になる）。1 つしか残らなければ空。
+ */
+export function buildStudyCpuChoices(
+    maxThreads: number | undefined,
+): { value: StudyCpuUsage; threads: number }[] {
+    const choices: { value: StudyCpuUsage; threads: number }[] = [];
+    for (const value of ["auto", "low", "max"] as const) {
+        const threads = resolveStudyCpuThreads(value, maxThreads);
+        if (!choices.some((choice) => choice.threads === threads)) choices.push({ value, threads });
+    }
+    return choices.length > 1 ? choices : [];
+}
+
+/**
+ * 全体の解析の、同時に読む局面の数と 1 局面のスレッド数。1 局面 1 スレッドで並べるのを基本にし、
+ * 並べられる局面の数に上限があるとき（Web はメモリのため 4 つまで）だけ、余りを 1 局面のスレッドに回す。
+ * 合わせて `totalThreads` を超えない。
+ */
+export function splitStudyBatchThreads(options: {
+    totalThreads: number;
+    nativeLimit?: number;
+    maxParallel?: number;
+    maxThreads?: number;
+}): { workers: number; threadsPerWorker: number } {
+    const total = Math.max(1, options.totalThreads);
+    const workers = resolveBatchWorkerCount(total, options.nativeLimit, options.maxParallel);
+    const threadsPerWorker = Math.max(
+        1,
+        Math.min(Math.floor(total / workers), options.maxThreads ?? Number.POSITIVE_INFINITY),
+    );
+    return { workers, threadsPerWorker };
 }

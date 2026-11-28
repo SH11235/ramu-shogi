@@ -47,7 +47,7 @@ import {
     type Message,
 } from "./shogi-match/types";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
-import { resolveThreadCount } from "./shogi-match/utils/threadOptions";
+import { resolveStudyCpuThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import { StudyAnalysisSettings } from "./study-workspace/StudyAnalysisSettings";
@@ -1408,6 +1408,13 @@ export function StudyWorkspaceView({
         locked: editingDisabled,
         needsFullAnalysis,
         unanalyzedCount,
+        // 設定（AI・時間）を変えて、その設定の全体の解析がまだ済んでいないとき、その設定で始める操作を出す。
+        pendingSettingsLabel:
+            displayLayerId !== null &&
+            analysis.fullTargetLayerId !== displayLayerId &&
+            analysis.fullTargetCount > 0
+                ? analysis.settingsLabel
+                : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
         onStartFull: startFull,
@@ -2054,20 +2061,13 @@ export function StudyWorkspaceView({
                 open={settingsOpen}
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
-                doc={doc}
-                displayLayerId={displayLayerId}
-                onDisplayLayerChange={onDisplayLayerChange}
                 form={analysis.form}
-                settingsLabel={analysis.settingsLabel}
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&
                     !analysisBlocked
                 }
-                onStartFull={startFull}
                 onOpenNnueLibrary={onOpenNnueLibrary}
-                mateSupported={mate?.supported === true}
-                deepReading={analysis.mode === "deep"}
             />
 
             <StudyTreeDialog
@@ -2203,7 +2203,11 @@ export function StudyWorkspace({
     // 1 局面の読みで直近に結果を書いた局面と設定（別の AI で読んだ結果を、帯と候補手に出すのに使う）。
     const [deepRead, setDeepRead] = useState<StudyDeepReadRef | null>(null);
 
-    const displayLayerId = chooseStudyDisplayLayer(doc.layers, preferredLayerId);
+    const displayLayerId = chooseStudyDisplayLayer(
+        doc.layers,
+        preferredLayerId,
+        isStudyAutoReadLayer,
+    );
 
     // 盤面の復元（全ノードの指し手の再生）は重いので、ツリーの形が変わったときだけやり直す。
     // コメント・しおり・解析結果の更新では、復元済みのツリーに評価値を重ねるだけにする。
@@ -2287,8 +2291,8 @@ export function StudyWorkspace({
         engineOption: mateEngine,
         // スマートフォンはメモリが少ないので、置換表を小さくする
         hashMb: isMobile ? 32 : 64,
-        threads: resolveThreadCount(
-            controller.form.settings.deepAnalysisThreads,
+        threads: resolveStudyCpuThreads(
+            controller.form.settings.studyCpuUsage,
             mateEngine?.maxThreads,
         ),
     });
