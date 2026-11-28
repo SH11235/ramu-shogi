@@ -1,4 +1,4 @@
-// 生成した単体の Wasm を Node で直接動かし、局面を替えても解析の置換表・履歴を残すことを確認する。
+// 生成した単体の Wasm を Node で直接動かし、局面を替えても解析の置換表を残すことを確認する。
 // node packages/engine-wasm/scripts/test-analysis-session.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -48,11 +48,20 @@ assert.ok(a.runId < b.runId && b.runId < back.runId, "Run IDs continue across po
 load_position("startpos", ["5g5f"]);
 assert.throws(() => prepare_analysis(true, budget), /analysis session missing/);
 
-// 指し手の途中で失敗したら、局面も準備済みの実行も替えない（前の実行が残っている）。
+// 指し手の途中で失敗したら、局面も準備済みの実行も替えない。
+/** 平手の初期局面で先手が指せる手か（先手の駒は 7〜9 段目＝ g・h・i にある）。 */
+const isSenteMoveFromStart = (move) => /^[1-9][ghi][1-9][a-i]\+?$/.test(move);
+const firstPvMove = () => infos.findLast((info) => info.pv?.length)?.pv[0];
 release_analysis();
 load_position("startpos", []);
-prepare_analysis(false, budget);
+const { runId: pendingRunId } = prepare_analysis(false, budget);
 assert.throws(() => apply_moves(["7g7f", "bad"]), /invalid move/);
-assert.throws(() => prepare_analysis(true, budget), /RunPending/);
+infos = [];
+run_analysis(pendingRunId);
+assert.ok(isSenteMoveFromStart(firstPvMove()), "The prepared run still reads the start position");
+infos = [];
+const { runId: nextRunId } = prepare_analysis(false, budget);
+run_analysis(nextRunId);
+assert.ok(isSenteMoveFromStart(firstPvMove()), "The position was not changed by the failed moves");
 
 console.log(JSON.stringify({ a, b, back }));
