@@ -16,6 +16,7 @@ import {
     cp,
     createTestStudy,
     putScoreOp,
+    TEST_LAYER_ID,
     TEST_LAYER_SPEC,
 } from "./study-workspace/study-test-support";
 import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
@@ -43,6 +44,8 @@ const createAnalysis = (
     settingsLabel: "RAMU・1 秒",
     settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
+    fullTargetLayerId: TEST_LAYER_ID,
+    currentSettingsLayerIds: [TEST_LAYER_ID],
     startFull: fn(async () => {}),
     resumeLayer: fn(async () => {}),
     startDeep: fn(async () => {}),
@@ -59,7 +62,6 @@ const createAnalysis = (
         isNnueListLoading: false,
         engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
         engineId: "wasm",
-        maxParallel: null,
         maxThreads: 8,
         onEngineIdChange: fn(),
     },
@@ -211,6 +213,18 @@ export const 未解析: Story = {
 
 export const 解析結果あり: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
+};
+
+export const 設定を変えたあと: Story = {
+    args: {
+        doc: analyzed.doc,
+        analysis: createAnalysis({
+            settingsLabel: "RAMU・2 秒",
+            fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
+            fullTargetCount: 5,
+        }),
+    },
 };
 
 export const 全体の解析中: Story = {

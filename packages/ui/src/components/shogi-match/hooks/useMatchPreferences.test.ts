@@ -176,4 +176,19 @@ describe("useMatchPreferences の解析の設定", () => {
         const saved = JSON.parse(localStorage.getItem("shogi-analysis-settings") ?? "{}");
         expect(saved).toMatchObject({ batchAnalysisTimeMs: 2000, multiPv: 5, deepMultiPv: 5 });
     });
+
+    it("研究ノートのスレッド数は、前の 1 局面の読みのスレッド数を引き継ぎ、新しい値があればそちらを使う", () => {
+        localStorage.setItem("shogi-analysis-settings", JSON.stringify({ deepAnalysisThreads: 6 }));
+        const migrated = renderHook(() => useMatchPreferences(options(false)));
+        expect(migrated.result.current.analysisSettings.studyThreads).toBe(6);
+        migrated.unmount();
+
+        // 自動（0）を選び直してあれば、前の値には戻さない。
+        localStorage.setItem(
+            "shogi-analysis-settings",
+            JSON.stringify({ studyThreads: 0, deepAnalysisThreads: 6 }),
+        );
+        const { result } = renderHook(() => useMatchPreferences(options(false)));
+        expect(result.current.analysisSettings.studyThreads).toBe(0);
+    });
 });

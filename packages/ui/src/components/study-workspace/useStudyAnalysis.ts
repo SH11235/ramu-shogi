@@ -45,7 +45,7 @@ import {
 } from "../shogi-match/types";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
-import { resolveBatchWorkerCount, resolveThreadCount } from "../shogi-match/utils/threadOptions";
+import { resolveStudyThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -76,6 +76,44 @@ export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
     return (
         layer.spec.limits.timeMs === STUDY_DEEP_TIME_MS &&
         layer.spec.limits.depth === STUDY_DEEP_DEPTH
+    );
+}
+
+/**
+ * 内蔵エンジンの解析結果が、選んでいる AI（評価関数）で作ったものか。解析を始めるときと同じ規則で
+ * 評価関数を選び（プリセットは同じプリセットのいちばん新しいもの）、解析の設定の見分けに使う値を
+ * すべて比べる（名前が同じ別の評価関数や、FV_SCALE を変えた後の結果を取り違えないように）。
+ * 自分で足した評価関数の情報がまだ読めていなければ、一致とはみなさない。
+ */
+export function isStudyLayerOfSelectedAi(
+    layer: Pick<StudyLayer, "spec" | "display">,
+    selection: NnueSelection,
+    nnueList: readonly NnueMeta[],
+    /** 評価関数の一覧を読み込んでいる途中か（途中なら、プリセットが端末に無いとはまだ言えない）。 */
+    isNnueListLoading = false,
+): boolean {
+    const evaluation = layer.spec.evaluation;
+    const { presetKey, nnueId } = selection;
+    if (!presetKey && !nnueId) return evaluation.nnueSha256 === null;
+    const meta = presetKey
+        ? nnueList
+              .filter((item) => item.presetKey === presetKey)
+              .sort((a, b) => b.createdAt - a.createdAt)[0]
+        : nnueList.find((item) => item.id === nnueId);
+    // プリセットをこの端末にまだ用意していなければ、どの版かは分からないので、プリセットで見分ける
+    // （別の端末で解析したノートを開いたときに、同じ設定の結果を別のものとみなさないように）。
+    if (meta === undefined && presetKey) {
+        if (isNnueListLoading) return false;
+        return layer.display.presetKey === presetKey;
+    }
+    if (meta === undefined || meta.fvScale === undefined) return false;
+    return (
+        evaluation.nnueSha256 === meta.contentHashSha256.toLowerCase() &&
+        evaluation.fvScale === meta.fvScale &&
+        evaluation.progressSha256 === (meta.progressCoefficientsSha256?.toLowerCase() ?? null) &&
+        (evaluation.layerStacks?.bucketMode ?? null) === (meta.layerStacks?.bucketMode ?? null) &&
+        (evaluation.layerStacks?.progressBuckets ?? null) ===
+            (meta.layerStacks?.progressBuckets ?? null)
     );
 }
 
@@ -168,12 +206,6 @@ export interface StudyAnalysisSettingsForm {
     engines: Array<{ id: string; label: string; kind: "internal" | "external" }>;
     /** いま選んでいる解析エンジン。 */
     engineId: string;
-    /**
-     * いま選んでいるエンジンが、同時に解析できる局面の数の上限（制限が無ければ null）。
-     * Desktop の内蔵エンジンは 1。
-     */
-    maxParallel: number | null;
-    nativeBatchParallelism?: number;
     /** いま選んでいるエンジンが、1 局面の探索に使えるスレッド数の上限（分からなければ null）。 */
     maxThreads: number | null;
     onEngineIdChange: (engineId: string) => void;
@@ -207,6 +239,10 @@ export interface StudyAnalysisController {
     settingsSummary: StudyAnalysisSettingsSummary;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
     fullTargetCount: number;
+    /** いまの設定に当たる全体の解析の結果のうち、未解析のいちばん少ないもの（まだ無ければ null）。 */
+    fullTargetLayerId: string | null;
+    /** いまの設定に当たる全体の解析の結果すべて（エンジンの版だけが違う結果は、どれも当たる）。 */
+    currentSettingsLayerIds: string[];
     /**
      * いまの設定で、まだ解析していない局面をすべて解析する。深く解析している途中なら、それを
      * 止めて（そこまでの結果は残る）から始める。
@@ -348,6 +384,8 @@ export function useStudyAnalysis({
     const [completedRuns, setCompletedRuns] = useState(0);
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
     const runFailedRef = useRef(false);
+    /** 続きから読める読みを始めたときのスレッド数（スレッド数を変えたら、続きではなく読み直す）。 */
+    const [deepThreads, setDeepThreads] = useState<number | null>(null);
     /** 解析の部品（`useEnginePool`）でいま回している解析の種類。1 局面の読みの結果だけを知らせるのに使う。 */
     const runModeRef = useRef<"full" | "deep" | null>(null);
     /**
@@ -481,6 +519,14 @@ export function useStudyAnalysis({
         }
     };
 
+    // 研究ノートは、全体の解析・読む・詰み探索とも、設定したスレッド数までに収める。
+    const cpuThreads = resolveStudyThreads(settings.studyThreads, engineOption?.maxThreads);
+    const batchThreads = splitStudyBatchThreads({
+        totalThreads: cpuThreads,
+        nativeLimit: engineOption?.batch?.maxParallel,
+        maxParallel: engineOption?.maxParallel,
+        maxThreads: engineOption?.maxThreads,
+    });
     const pool = useEnginePool({
         createClient:
             engineOption?.batch?.createClient ??
@@ -492,15 +538,8 @@ export function useStudyAnalysis({
         // 外部の USI エンジンは、変則ルールのパスを解釈できない。
         supportsPassRights: engineOption?.kind !== "external",
         materialFallback: engineOption?.kind !== "external",
-        threadsPerWorker: Math.min(
-            Math.max(1, settings.batchAnalysisThreads),
-            engineOption?.maxThreads ?? Number.POSITIVE_INFINITY,
-        ),
-        workerCount: resolveBatchWorkerCount(
-            settings.parallelWorkers,
-            engineOption?.batch?.maxParallel,
-            engineOption?.maxParallel,
-        ),
+        threadsPerWorker: batchThreads.threadsPerWorker,
+        workerCount: batchThreads.workers,
         releaseWorkersAfterRun: engineOption?.batch !== undefined,
         nnueId: isExternalEngine ? undefined : analysisNnueId,
         onPositionAnalyzed: (analyzed) => {
@@ -679,25 +718,39 @@ export function useStudyAnalysis({
         ? (engineOption?.label ?? "外部エンジン")
         : nameOf(analysisNnueSelection);
     const settingsLabel = `${aiName}・${formatSeconds(settings.batchAnalysisTimeMs)}`;
-    const settingsSummary: StudyAnalysisSettingsSummary = {
-        aiName,
-        threads: resolveThreadCount(settings.deepAnalysisThreads, engineOption?.maxThreads),
-    };
-    const fullMultiPv = Math.min(STUDY_LIMITS.multiPv, Math.max(1, settings.multiPv));
+    const settingsSummary: StudyAnalysisSettingsSummary = { aiName, threads: cpuThreads };
+    // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
+    const fullMultiPv = 1;
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
-    // ファイルを確かめないと決まらないので、ここでは表示名と探索の条件で見分ける。
-    const fullTargetLayer = doc.layers.find(
+    // ファイルを確かめないと決まらないので、ここでは AI（内蔵エンジンは評価関数、外部エンジンは表示名と
+    // 登録の ID）と探索の条件で見分ける。
+    const isSelectedAi = (layer: StudyLayer): boolean =>
+        isExternalEngine ||
+        isStudyLayerOfSelectedAi(layer, analysisNnueSelection, nnueList, isNnueListLoading);
+    const fullTargetCandidates = doc.layers.filter(
         (layer) =>
+            isSelectedAi(layer) &&
             // 表示名が同じでも、エンジンの種類が違えば別の結果（外部エンジンの名前が、
             // 評価関数の名前と同じことがある）。外部エンジンどうしは、登録の ID でも見分ける。
             layer.spec.engine.kind === layerEngine.kind &&
             (!isExternalEngine || layer.spec.engine.version === layerEngine.version) &&
-            layer.display.label === settingsLabel &&
+            // 内蔵エンジンは評価関数の中身で見分けるので、表示名（あとから変えられる）は比べない。
+            (!isExternalEngine || layer.display.label === settingsLabel) &&
             layer.spec.limits.timeMs === settings.batchAnalysisTimeMs &&
             layer.spec.limits.depth === settings.batchAnalysisDepth &&
             layer.spec.multiPv === fullMultiPv,
     );
-    const fullTargetCount = countStudyUnanalyzed(doc, fullTargetLayer?.id ?? null);
+    // エンジンの版は比べないので、版の違う同じ設定の結果が複数当てはまることがある。未解析のいちばん
+    // 少ない結果を採り、同じなら新しく足した（あとに並ぶ）結果を採る。
+    let fullTargetLayer: StudyLayer | undefined;
+    let fullTargetCount = countStudyUnanalyzed(doc, null);
+    for (const layer of fullTargetCandidates) {
+        const unanalyzed = countStudyUnanalyzed(doc, layer.id);
+        if (fullTargetLayer === undefined || unanalyzed <= fullTargetCount) {
+            fullTargetLayer = layer;
+            fullTargetCount = unanalyzed;
+        }
+    }
 
     /** AI を準備し、解析レイヤーを決める。準備できなければ null（理由は画面に出す）。 */
     const prepareLayer = async (
@@ -786,10 +839,7 @@ export function useStudyAnalysis({
             ...(nextMode === "deep"
                 ? {
                       workerCount: 1,
-                      threadsPerWorker: resolveThreadCount(
-                          settings.deepAnalysisThreads,
-                          engineOption?.maxThreads,
-                      ),
+                      threadsPerWorker: cpuThreads,
                   }
                 : {}),
         });
@@ -1013,6 +1063,7 @@ export function useStudyAnalysis({
                 if (canResumeDeep && studyLineFitsPassLimit(current.tree.startSfen, moves)) {
                     const passRights = studyPassRightsForLine(current.tree.startSfen, moves);
                     setDeepLayer(prepared.layer);
+                    setDeepThreads(cpuThreads);
                     const started = await deep.start({
                         nodeId,
                         sfen: current.tree.startSfen,
@@ -1026,10 +1077,7 @@ export function useStudyAnalysis({
                             fvScale: prepared.resolved?.fvScale,
                             materialFallback: true,
                             multiPv,
-                            threads: resolveThreadCount(
-                                settings.deepAnalysisThreads,
-                                engineOption?.maxThreads,
-                            ),
+                            threads: cpuThreads,
                             hashMb: engineOption?.deepReadHashMb,
                         },
                     });
@@ -1053,10 +1101,7 @@ export function useStudyAnalysis({
                         runId,
                         sideToMove: node.positionAfter.turn,
                         execution: {
-                            threads: resolveThreadCount(
-                                settings.deepAnalysisThreads,
-                                engineOption?.maxThreads,
-                            ),
+                            threads: cpuThreads,
                             parallelWorkers: 1,
                         },
                     }),
@@ -1227,8 +1272,12 @@ export function useStudyAnalysis({
         if (downloadPromptOpen) onDownloadPrompt();
     }, [downloadPromptOpen]);
 
+    // 止めた読みのエンジンは、読み始めたときのスレッド数のまま。スレッド数を変えたら続きを読まない。
+    const canContinueDeep =
+        deep.state.phase === "paused" && deep.state.canContinue && deepThreads === cpuThreads;
     const continueDeep = async (): Promise<void> => {
         if (lockedRef.current || pool.isRunning || isDeepSearching || preparingRef.current) return;
+        if (!canContinueDeep) return;
         await deep.resume();
     };
 
@@ -1258,6 +1307,8 @@ export function useStudyAnalysis({
             settingsLabel,
             settingsSummary,
             fullTargetCount,
+            fullTargetLayerId: fullTargetLayer?.id ?? null,
+            currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),
             startFull: (options) =>
                 afterStoppingDeep(
                     (afterCancel) =>
@@ -1266,8 +1317,7 @@ export function useStudyAnalysis({
                 ),
             resumeLayer,
             startDeep,
-            continuableDeepNodeId:
-                deep.state.phase === "paused" && deep.state.canContinue ? deep.state.nodeId : null,
+            continuableDeepNodeId: canContinueDeep ? deep.state.nodeId : null,
             continueDeep,
             cancel,
             form: {
@@ -1285,8 +1335,6 @@ export function useStudyAnalysis({
                         option.kind === "external" ? ("external" as const) : ("internal" as const),
                 })),
                 engineId: engineOption?.id ?? "",
-                maxParallel: engineOption?.batch?.maxParallel ?? engineOption?.maxParallel ?? null,
-                nativeBatchParallelism: engineOption?.batch?.maxParallel,
                 maxThreads: engineOption?.maxThreads ?? null,
                 onEngineIdChange: setAnalysisEngineId,
             },

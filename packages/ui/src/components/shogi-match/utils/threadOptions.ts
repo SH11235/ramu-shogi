@@ -61,6 +61,17 @@ function autoThreadCount(maxThreads: number | undefined): number {
     return Math.min(detectParallelism().recommendedWorkers, maxSelectableThreads(maxThreads));
 }
 
+/**
+ * 研究ノートのスレッド数（0 は自動）を、選択肢にある数に丸める。選択肢の上限（端末の論理 CPU 数と
+ * エンジンの上限）を超えて保存してある数（別の端末で選んだ数など）は上限にする。
+ */
+export const clampStudyThreads = (threads: number, maxThreads: number | undefined): number =>
+    threads > 0 ? Math.min(threads, maxSelectableThreads(maxThreads)) : 0;
+
+/** 研究ノートで実際に使うスレッド数。選択肢に見せる数と同じ上限で丸める。 */
+export const resolveStudyThreads = (threads: number, maxThreads: number | undefined): number =>
+    resolveThreadCount(clampStudyThreads(threads, maxThreads), maxThreads);
+
 /** 設定したスレッド数（0 は自動）で、実際に使う数。 */
 export const resolveThreadCount = (threads: number, maxThreads: number | undefined): number =>
     threads > 0 ? clampThreads(threads, maxThreads) : autoThreadCount(maxThreads);
@@ -82,4 +93,24 @@ export function buildThreadOptions(options?: {
         result.push({ value: i, label: String(i) });
     }
     return result;
+}
+
+/**
+ * 全体の解析の、同時に読む局面の数と 1 局面のスレッド数。1 局面 1 スレッドで並べるのを基本にし、
+ * 並べられる局面の数に上限があるとき（Web はメモリのため 4 つまで）だけ、余りを 1 局面のスレッドに回す。
+ * 合わせて `totalThreads` を超えない。
+ */
+export function splitStudyBatchThreads(options: {
+    totalThreads: number;
+    nativeLimit?: number;
+    maxParallel?: number;
+    maxThreads?: number;
+}): { workers: number; threadsPerWorker: number } {
+    const total = Math.max(1, options.totalThreads);
+    const workers = resolveBatchWorkerCount(total, options.nativeLimit, options.maxParallel);
+    const threadsPerWorker = Math.max(
+        1,
+        Math.min(Math.floor(total / workers), options.maxThreads ?? Number.POSITIVE_INFINITY),
+    );
+    return { workers, threadsPerWorker };
 }

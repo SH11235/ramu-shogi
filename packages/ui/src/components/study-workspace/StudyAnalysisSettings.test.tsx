@@ -1,14 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ANALYSIS_SETTINGS } from "../shogi-match/types";
 import { StudyAnalysisSettings } from "./StudyAnalysisSettings";
-import { createTestStudy } from "./study-test-support";
 import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 
 const createForm = (
     overrides: Partial<StudyAnalysisSettingsForm> = {},
 ): StudyAnalysisSettingsForm => ({
-    settings: { ...DEFAULT_ANALYSIS_SETTINGS, deepAnalysisThreads: 2 },
+    settings: DEFAULT_ANALYSIS_SETTINGS,
     onSettingsChange: vi.fn(),
     nnueSelection: { presetKey: "ramu", nnueId: null },
     onNnueSelectionChange: vi.fn(),
@@ -17,83 +16,82 @@ const createForm = (
     isNnueListLoading: false,
     engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
     engineId: "wasm",
-    maxParallel: null,
     maxThreads: 8,
     onEngineIdChange: vi.fn(),
     ...overrides,
 });
 
-const renderSettings = (
-    props: {
-        form?: StudyAnalysisSettingsForm;
-        mateSupported?: boolean;
-        deepReading?: boolean;
-    } = {},
-) =>
+const renderSettings = (form: StudyAnalysisSettingsForm = createForm()) =>
     render(
-        <StudyAnalysisSettings
-            open
-            onOpenChange={vi.fn()}
-            isMobile={false}
-            doc={createTestStudy().doc}
-            displayLayerId={null}
-            onDisplayLayerChange={vi.fn()}
-            form={props.form ?? createForm()}
-            settingsLabel="RAMU・1 秒"
-            canStart
-            onStartFull={vi.fn()}
-            mateSupported={props.mateSupported}
-            deepReading={props.deepReading}
-        />,
+        <StudyAnalysisSettings open onOpenChange={vi.fn()} isMobile={false} form={form} canStart />,
     );
 
+const threadSelect = () =>
+    screen.getByRole("combobox", { name: "スレッド数" }) as HTMLSelectElement;
+const optionLabels = () =>
+    within(threadSelect())
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+
 describe("StudyAnalysisSettings", () => {
-    it("詰み探索は、この局面の読みと同じスレッド数を使うと書き、使う AI が効かないと示す", () => {
-        renderSettings({ mateSupported: true });
-        const mate = screen.getByRole("region", { name: "詰み探索" });
-        expect(within(mate).getByText("この局面の読みと同じ（2）")).toBeTruthy();
-        expect(within(mate).getByText(/10 秒まで・最短手順は 2 分まで/)).toBeTruthy();
-        expect(screen.getByRole("list", { name: "効く解析" }).textContent).toContain(
-            "効かない: 詰み探索",
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("スレッド数は、使う数を添えた自動と、1 からエンジンの上限までを選べる", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        renderSettings();
+        expect(threadSelect().value).toBe("0");
+        expect(optionLabels()).toEqual(["自動（4）", "1", "2", "3", "4", "5", "6", "7", "8"]);
+    });
+
+    it("上限を超えて保存してある数は、上限として見せる", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 16 });
+        renderSettings(
+            createForm({
+                maxThreads: 6,
+                settings: { ...DEFAULT_ANALYSIS_SETTINGS, studyThreads: 12 },
+            }),
         );
+        expect(optionLabels().at(-1)).toBe("6");
+        expect(threadSelect().value).toBe("6");
     });
 
-    it("詰み探索を使えないときは、詰み探索の段を出さない", () => {
-        renderSettings({ mateSupported: false });
-        expect(screen.queryByRole("region", { name: "詰み探索" })).toBeNull();
+    it("端末の論理 CPU 数を超えて保存してある数も、選べる上限として見せる", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 4 });
+        renderSettings(createForm({ settings: { ...DEFAULT_ANALYSIS_SETTINGS, studyThreads: 8 } }));
+        expect(optionLabels().at(-1)).toBe("4");
+        expect(threadSelect().value).toBe("4");
     });
 
-    it("この局面を読んでいる間は、変えた値が次に読み始めるときから効くと知らせる", () => {
-        const view = renderSettings({ deepReading: false });
-        const notice = () =>
-            within(screen.getByRole("region", { name: "この局面の読み" })).getByText(
-                /次に読み始めるときから使います/,
-            );
-        // 読んでいない間も場所は取っておき、見せない（読み始めで下の段が動かないように）。
-        expect(notice().classList.contains("invisible")).toBe(true);
-        view.unmount();
-        renderSettings({ deepReading: true });
-        expect(notice().classList.contains("invisible")).toBe(false);
-    });
-
-    it("スレッドを使えないブラウザでは、スレッド数を選ばせず理由を書く", () => {
-        renderSettings({ form: createForm({ maxThreads: 1 }) });
-        const position = screen.getByRole("region", { name: "この局面の読み" });
-        const select = within(position).getByRole("combobox", { name: /スレッド数/ });
-        expect((select as HTMLSelectElement).disabled).toBe(true);
-        expect(within(position).getByText("このブラウザでは 1 スレッドで読みます。")).toBeTruthy();
-    });
-
-    it("全体の解析で使うスレッドの合計を、同時に解析する局面の数と掛けて書く", () => {
-        const form = createForm({
-            settings: { ...DEFAULT_ANALYSIS_SETTINGS, parallelWorkers: 2, batchAnalysisThreads: 3 },
+    it("選んだスレッド数を保存する", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        const form = createForm();
+        renderSettings(form);
+        fireEvent.change(threadSelect(), { target: { value: "4" } });
+        expect(form.onSettingsChange).toHaveBeenCalledWith({
+            ...DEFAULT_ANALYSIS_SETTINGS,
+            studyThreads: 4,
         });
-        renderSettings({ form });
-        const full = screen.getByRole("region", { name: "全体の解析" });
+    });
+
+    it("1 スレッドしか使えないときは、スレッド数を出さない", () => {
+        renderSettings(createForm({ maxThreads: 1 }));
+        expect(screen.queryByRole("combobox", { name: "スレッド数" })).toBeNull();
+    });
+
+    it("解析の準備中・実行中は、使う AI を切り替えさせない", () => {
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={createForm()}
+                canStart={false}
+            />,
+        );
         expect(
-            within(full).getByText(
-                /同時に 2 局面 × 3 スレッドで、多いときは合わせて 6 スレッドを使います/,
-            ),
-        ).toBeTruthy();
+            (screen.getByRole("combobox", { name: "使う AI" }) as HTMLSelectElement).disabled,
+        ).toBe(true);
     });
 });

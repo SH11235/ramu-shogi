@@ -47,7 +47,7 @@ import {
     type Message,
 } from "./shogi-match/types";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
-import { resolveThreadCount } from "./shogi-match/utils/threadOptions";
+import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import { StudyAnalysisSettings } from "./study-workspace/StudyAnalysisSettings";
@@ -1407,13 +1407,37 @@ export function StudyWorkspaceView({
                   onDismiss: () => setFinishedElsewhere(null),
               }
             : undefined);
+    // 表示中の結果がいまの設定に当たるなら、「全体を解析」の文言は表示中の結果の未解析の数で決める
+    // （エンジンの版だけが違う同じ設定の結果が済んでいても「解析済みの結果を表示」としない）。押したときは
+    // いまの設定（いまのエンジンの版）で解析する。版の違う結果の続きは読めないため。
+    const displayIsCurrentSettings =
+        displayLayerId !== null && analysis.currentSettingsLayerIds.includes(displayLayerId);
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         progress: analysis.progress,
-        fullTargetCount: analysis.fullTargetCount,
+        fullTargetCount: displayIsCurrentSettings ? unanalyzedCount : analysis.fullTargetCount,
         locked: editingDisabled,
         needsFullAnalysis,
         unanalyzedCount,
+        // 設定（AI・時間）を変えて、表示中の結果がいまの設定に当たらなくなったら、その設定で解析する（済んでいれば表示する）
+        // 操作を出す。
+        pendingSettings:
+            displayLayerId !== null && !displayIsCurrentSettings
+                ? {
+                      label: analysis.settingsLabel,
+                      unanalyzedCount: analysis.fullTargetCount,
+                      // 済んでいる結果は、解析を始めずに表示を切り替えるだけにする（解析を始めると、
+                      // エンジンの版が変わった後では版の違う結果として全局面を読み直してしまう）。
+                      onShow:
+                          analysis.fullTargetLayerId !== null && analysis.fullTargetCount === 0
+                              ? () => {
+                                    if (analysis.fullTargetLayerId !== null) {
+                                        onDisplayLayerChange(analysis.fullTargetLayerId);
+                                    }
+                                }
+                              : null,
+                  }
+                : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
         onStartFull: startFull,
@@ -1789,7 +1813,11 @@ export function StudyWorkspaceView({
                 onChange={(event) => onDisplayLayerChange(event.target.value)}
                 className="min-h-8 min-w-0 rounded-md border border-input bg-background px-2 text-foreground"
             >
-                {doc.layers.map((layer) => (
+                {/* 「読む」の結果は全体の解析の値に重ねて出すので、全体の解析の結果があれば選択肢に並べない。 */}
+                {(doc.layers.some((layer) => !isStudyAutoReadLayer(layer))
+                    ? doc.layers.filter((layer) => !isStudyAutoReadLayer(layer))
+                    : doc.layers
+                ).map((layer) => (
                     <option key={layer.id} value={layer.id}>
                         {layer.display.label}
                     </option>
@@ -2126,21 +2154,14 @@ export function StudyWorkspaceView({
                 open={settingsOpen}
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
-                doc={doc}
-                displayLayerId={displayLayerId}
-                onDisplayLayerChange={onDisplayLayerChange}
                 form={analysis.form}
-                settingsLabel={analysis.settingsLabel}
                 returnFocusId={isMobile ? mobileMenuTriggerId : undefined}
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&
                     !analysisBlocked
                 }
-                onStartFull={startFull}
                 onOpenNnueLibrary={onOpenNnueLibrary}
-                mateSupported={mate?.supported === true}
-                deepReading={analysis.mode === "deep"}
             />
 
             <StudyTreeDialog
@@ -2276,7 +2297,11 @@ export function StudyWorkspace({
     // 1 局面の読みで直近に結果を書いた局面と設定（別の AI で読んだ結果を、帯と候補手に出すのに使う）。
     const [deepRead, setDeepRead] = useState<StudyDeepReadRef | null>(null);
 
-    const displayLayerId = chooseStudyDisplayLayer(doc.layers, preferredLayerId);
+    const displayLayerId = chooseStudyDisplayLayer(
+        doc.layers,
+        preferredLayerId,
+        isStudyAutoReadLayer,
+    );
 
     // 盤面の復元（全ノードの指し手の再生）は重いので、ツリーの形が変わったときだけやり直す。
     // コメント・しおり・解析結果の更新では、復元済みのツリーに評価値を重ねるだけにする。
@@ -2360,10 +2385,7 @@ export function StudyWorkspace({
         engineOption: mateEngine,
         // スマートフォンはメモリが少ないので、置換表を小さくする
         hashMb: isMobile ? 32 : 64,
-        threads: resolveThreadCount(
-            controller.form.settings.deepAnalysisThreads,
-            mateEngine?.maxThreads,
-        ),
+        threads: resolveStudyThreads(controller.form.settings.studyThreads, mateEngine?.maxThreads),
     });
 
     const analysis: StudyAnalysisController = {

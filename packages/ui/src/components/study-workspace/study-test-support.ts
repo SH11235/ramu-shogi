@@ -85,3 +85,32 @@ export function createTestStudy(scores?: Array<StudyScore | null>): {
     });
     return { doc: applyStudyOps(base, ops), ids };
 }
+
+/** 「読む」の結果を保存する設定（時間・深さで見分ける）。 */
+function testReadLayerSpec(multiPv = 3): StudyLayerSpec {
+    return buildStudyLayerSpec({
+        engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+        appVersion: "0.0.0",
+        nnue: { sha256: "a".repeat(64), fvScale: 24 },
+        limits: { timeMs: 30_000, depth: 64 },
+        multiPv,
+    });
+}
+
+/** 全体の解析（本譜の 3 局面）と「読む」の結果（本譜の全局面）が残っている文書。 */
+export function createTwoLayerTestStudy(): { doc: StudyDocument; readLayerId: string } {
+    const { doc, ids } = createTestStudy([cp(30), cp(-20), cp(45), null, null]);
+    const readSpec = testReadLayerSpec();
+    const readLayerId = studyLayerId(readSpec);
+    return {
+        doc: applyStudyOps(doc, [
+            {
+                type: "ensureLayer",
+                spec: readSpec,
+                display: { label: "RAMU・30 秒", nnueName: "RAMU" },
+            },
+            ...ids.map((id) => putScoreOp(id, cp(40), { layerId: readLayerId, depth: 30 })),
+        ]),
+        readLayerId,
+    };
+}

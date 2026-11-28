@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
     cp,
     createTestStudy,
+    createTwoLayerTestStudy,
     putScoreOp,
     TEST_LAYER_ID,
     TEST_LAYER_SPEC,
@@ -122,6 +123,34 @@ describe("解析結果の選び方", () => {
         expect(chooseStudyDisplayLayer([], null)).toBeNull();
         // 並び順には頼らない。
         expect(chooseStudyDisplayLayer([...withDeep.layers].reverse(), null)).toBe(TEST_LAYER_ID);
+    });
+
+    it("全体の解析の結果があるうちは、「読む」の結果を表示に選ばない", () => {
+        const { doc, readLayerId } = createTwoLayerTestStudy();
+        const isRead = (layer: { id: string }) => layer.id === readLayerId;
+        // 結果の数は「読む」のほうが多い。
+        expect(chooseStudyDisplayLayer(doc.layers, null)).toBe(readLayerId);
+        expect(chooseStudyDisplayLayer(doc.layers, null, isRead)).toBe(TEST_LAYER_ID);
+        expect(chooseStudyDisplayLayer(doc.layers, readLayerId, isRead)).toBe(TEST_LAYER_ID);
+        const readOnly = doc.layers.filter(isRead);
+        expect(chooseStudyDisplayLayer(readOnly, null, isRead)).toBe(readLayerId);
+    });
+
+    it("棋譜の評価値は、同じ AI で深く読んだ値を優先し、無い局面は表示中の設定の値にする", () => {
+        const { doc, ids } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const withDeep = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: DEEP_SPEC, display: { label: "RAMU・10 秒" } },
+            putScoreOp(ids[1], cp(15), { layerId: DEEP_LAYER_ID, depth: 30 }),
+            putScoreOp(ids[3], cp(-40), { layerId: DEEP_LAYER_ID, depth: 30 }),
+        ]);
+        const { tree } = buildStudyViewTree(withDeep, TEST_LAYER_ID);
+        expect(studyLineEvalHistory(tree, ids).map((entry) => entry.evalCp)).toEqual([
+            0,
+            15,
+            20,
+            -40,
+            null,
+        ]);
     });
 
     it("候補手は表示中の設定の結果。より深く読めた結果は、差し替えずに別に返す", () => {
