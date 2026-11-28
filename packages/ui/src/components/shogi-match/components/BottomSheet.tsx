@@ -37,6 +37,10 @@ interface BottomSheetProps {
     surface?: "solid" | "glass";
     /** 開くボタン。渡すと、閉じたときにフォーカスをこのボタンへ戻す。 */
     trigger?: ReactNode;
+    /** 開いたときに、中の最初の操作へフォーカスを移す（既定は移さない）。 */
+    autoFocus?: boolean;
+    /** 閉じたあとのフォーカスの移し方を変える（`event.preventDefault()` で既定の戻し方を止める）。 */
+    onCloseAutoFocus?: (event: Event) => void;
 }
 
 const heightClassName: Record<NonNullable<BottomSheetProps["height"]>, string> = {
@@ -64,6 +68,8 @@ export function BottomSheet({
     overlay = "dim",
     surface = "solid",
     trigger,
+    autoFocus = false,
+    onCloseAutoFocus,
 }: BottomSheetProps): ReactElement {
     const overlayClassName =
         overlay === "transparent" ? "bg-transparent backdrop-blur-none" : undefined;
@@ -76,7 +82,10 @@ export function BottomSheet({
                 // 説明を渡したときだけ関連付ける（渡さない呼び出しは、これまでどおり）。
                 hasDescription={description !== undefined}
                 overlayClassName={overlayClassName}
-                onOpenAutoFocus={(event) => event.preventDefault()}
+                onOpenAutoFocus={(event) => {
+                    if (!autoFocus) event.preventDefault();
+                }}
+                onCloseAutoFocus={onCloseAutoFocus}
                 data-state={open ? "open" : "closed"}
                 className={cn(
                     "fixed bottom-0 left-0 right-0 top-auto",

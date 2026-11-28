@@ -2,7 +2,7 @@
  * PC・タブレットの盤の下に置く操作の行。
  *
  * 書き出す操作（棋譜・局面のコピー、ファイルに保存）を枠だけのボタンで左にまとめ、性質の違う
- * 「ここから対局」「パスを指す」は淡い地のボタンで右に離して置く。ボタンの名前に対象を入れて
+ * 「ここから対局」は淡い地のボタンで右に離して置く。ボタンの名前に対象を入れて
  * 見出しを置かず、行の高さを 1 段のボタンの高さに抑える。
  */
 
@@ -99,7 +99,6 @@ export function StudyActionBar({
     csaUnavailableReason,
     onCopySfen,
     onPlayFromPosition,
-    onPass,
 }: {
     /** いまの局面の識別（ノードの ID）。 */
     positionKey: string;
@@ -114,14 +113,11 @@ export function StudyActionBar({
     onCopySfen: () => Promise<boolean>;
     /** 確認を出してから対局の画面へ移る。押したボタンを渡す（確認を閉じたときのフォーカスの戻り先）。 */
     onPlayFromPosition?: (opener: HTMLElement) => void;
-    /** 渡さなければ出さない（編集できないとき）。 */
-    onPass?: () => void;
 }): ReactElement {
     const [storedFormat, setFormat] = useStudyKifuFormat();
     // 選んだ形式は書き換えずに覚えておき、CSA にできる手順へ戻ったら CSA に戻す。
     const format: StudyKifuFormat = csaUnavailableReason !== undefined ? "kif" : storedFormat;
     const formatLabel = format.toUpperCase();
-    const hasPositionActions = onPlayFromPosition !== undefined || onPass !== undefined;
     const csaReasonId = useId();
     return (
         <div className="flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-border pt-1.5">
@@ -187,38 +183,16 @@ export function StudyActionBar({
                     onCopy={onCopySfen}
                 />
             </fieldset>
-            {hasPositionActions && (
-                <>
-                    {/* 対局とパスは 1 つの塊にし、折り返すときもパスだけが次の行へ落ちないようにする。
-                        区切り線は折り返すと行末に取り残されるので置かず、まとまりの間を空けて分ける。 */}
-                    <fieldset
-                        aria-label="この局面で"
-                        className="m-0 flex min-w-0 shrink-0 items-center gap-1 border-0 p-0"
-                    >
-                        {onPlayFromPosition && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                className={BUTTON_CLASS}
-                                onClick={(event) => onPlayFromPosition(event.currentTarget)}
-                            >
-                                <PlayIcon />
-                                ここから対局…
-                            </Button>
-                        )}
-                        {onPass && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                title="変則ルール「パス権」の棋譜の研究用"
-                                className={BUTTON_CLASS}
-                                onClick={onPass}
-                            >
-                                パスを指す
-                            </Button>
-                        )}
-                    </fieldset>
-                </>
+            {onPlayFromPosition && (
+                <Button
+                    type="button"
+                    variant="secondary"
+                    className={BUTTON_CLASS}
+                    onClick={(event) => onPlayFromPosition(event.currentTarget)}
+                >
+                    <PlayIcon />
+                    ここから対局…
+                </Button>
             )}
             {csaUnavailableReason && (
                 <p id={csaReasonId} className="basis-full text-center text-xs text-status-warning">

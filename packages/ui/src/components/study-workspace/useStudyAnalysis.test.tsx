@@ -340,6 +340,21 @@ describe("useStudyAnalysis", () => {
         consoleError.mockRestore();
     });
 
+    it("「解析の設定」の要点は、評価関数の名前と、この局面の読みのスレッド数", () => {
+        const { doc } = createTestStudy();
+        const { result } = renderHook(() => useHarness(doc, [createEngineOption().option]));
+        expect(result.current.controller.settingsSummary.aiName).toBe("簡易AI（駒得）");
+        // 全体の解析のスレッド数ではなく、この局面の読みのスレッド数を出す。
+        act(() =>
+            result.current.controller.form.onSettingsChange({
+                ...result.current.controller.form.settings,
+                deepAnalysisThreads: 3,
+                batchAnalysisThreads: 1,
+            }),
+        );
+        expect(result.current.controller.settingsSummary.threads).toBe(3);
+    });
+
     it("全体を解析すると、レイヤーを作り、全局面（開始局面を含む）の結果が操作として流れる", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createEngineOption();
@@ -1512,6 +1527,7 @@ describe("useStudyAnalysis", () => {
         act(() => result.current.controller.form.onEngineIdChange("ext-1"));
         expect(result.current.controller.form.engineId).toBe("ext-1");
         expect(result.current.controller.settingsLabel).toBe("MyEngine・0.5 秒");
+        expect(result.current.controller.settingsSummary.aiName).toBe("MyEngine");
 
         await act(async () => {
             await result.current.controller.startFull();
