@@ -21,6 +21,7 @@ import {
 import { cardVariants } from "@shogi/ui/components/card";
 import {
     StudyImportForm,
+    type StudyImportOperation,
     StudyStartFromHirateButton,
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
@@ -113,14 +114,16 @@ function ImportSection({
     onImport,
     isAuthenticated,
     busy,
-    onBusyChange,
+    activeOperation,
+    onOperationChange,
     error,
     onErrorChange,
 }: {
     onImport: (source: StudyKifuSource) => Promise<void>;
     isAuthenticated: boolean;
     busy: boolean;
-    onBusyChange: (busy: boolean) => void;
+    activeOperation: StudyImportOperation | null;
+    onOperationChange: (operation: StudyImportOperation | null) => void;
     error: string | null;
     onErrorChange: (error: string | null) => void;
 }): ReactElement {
@@ -134,7 +137,8 @@ function ImportSection({
             <StudyImportForm
                 onImport={onImport}
                 busy={busy}
-                onBusyChange={onBusyChange}
+                activeOperation={activeOperation}
+                onOperationChange={onOperationChange}
                 error={error}
                 onErrorChange={onErrorChange}
                 sideBySide
@@ -329,12 +333,14 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     }, [router]);
     const [isImporting, setIsImporting] = useState(false);
     // ファイルを読んでいる間（保存の前）も、開き直したフォームから取り込ませない。
-    const [isReadingFile, setIsReadingFile] = useState(false);
+    const [importOperation, setImportOperation] = useState<StudyImportOperation | null>(null);
+    const isReadingFile = importOperation !== null;
     const readingFileRef = useRef(false);
-    const changeReadingFile = (reading: boolean): void => {
+    const changeImportOperation = (operation: StudyImportOperation | null): void => {
+        const reading = operation !== null;
         if (reading) leftRef.current = false;
         readingFileRef.current = reading;
-        setIsReadingFile(reading);
+        setImportOperation(operation);
     };
     const [importError, setImportError] = useState<string | null>(null);
     // ファイルを読んでいる間に「平手の盤から始める」を押すと、読み終えた棋譜の取り込みが黙って捨てられる。
@@ -462,6 +468,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                             </p>
                             <StudyStartFromHirateButton
                                 onImport={startFromHirate}
+                                busy={isImporting || isReadingFile}
                                 className="sm:self-start"
                             />
                         </Section>
@@ -469,7 +476,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                             onImport={handleImport}
                             isAuthenticated={isAuthenticated}
                             busy={isImporting || isReadingFile}
-                            onBusyChange={changeReadingFile}
+                            activeOperation={importOperation}
+                            onOperationChange={changeImportOperation}
                             error={importError}
                             onErrorChange={setImportError}
                         />
@@ -481,7 +489,10 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         <div className="flex items-center justify-between gap-3">
                             <p className="text-xs text-muted-foreground">{items.length} 件</p>
                             <div className="flex flex-wrap items-start justify-end gap-2">
-                                <StudyStartFromHirateButton onImport={startFromHirate} />
+                                <StudyStartFromHirateButton
+                                    onImport={startFromHirate}
+                                    busy={isImporting || isReadingFile}
+                                />
                                 <button
                                     type="button"
                                     aria-expanded={isImportOpen}
@@ -497,7 +508,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                 onImport={handleImport}
                                 isAuthenticated={isAuthenticated}
                                 busy={isImporting || isReadingFile}
-                                onBusyChange={changeReadingFile}
+                                activeOperation={importOperation}
+                                onOperationChange={changeImportOperation}
                                 error={importError}
                                 onErrorChange={setImportError}
                             />

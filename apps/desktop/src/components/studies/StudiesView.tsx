@@ -106,6 +106,7 @@ export function StudiesView({
     };
     // フォームはファイルを読み始めた時点から取り込み中になる（保存はまだ始まっていない）。
     const formBusyRef = useRef(false);
+    const [formBusy, setFormBusy] = useState(false);
     const startFromHirate = (source: StudyKifuSource): Promise<void> =>
         formBusyRef.current
             ? Promise.reject(
@@ -142,7 +143,11 @@ export function StudiesView({
                     平手の開始局面から、盤で手を指して変化を研究できます。指した局面は AI
                     の読みと一緒に保存されます。
                 </p>
-                <StudyStartFromHirateButton onImport={startFromHirate} className="sm:self-start" />
+                <StudyStartFromHirateButton
+                    onImport={startFromHirate}
+                    busy={isCreating || formBusy}
+                    className="sm:self-start"
+                />
             </section>
 
             <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
@@ -155,8 +160,10 @@ export function StudiesView({
                 <StudyImportForm
                     onImport={handleImport}
                     busy={isCreating}
-                    onBusyChange={(busy) => {
+                    onOperationChange={(operation) => {
+                        const busy = operation !== null;
                         formBusyRef.current = busy;
+                        setFormBusy(busy);
                     }}
                     sideBySide
                     storageNote="読んだ棋譜は、この端末の中で研究ノートになります。"

@@ -30,8 +30,10 @@ interface StudyImportFormProps {
     onImport: (source: StudyKifuSource) => Promise<void>;
     /** 取り込んだ棋譜がどこに保存されるかの説明（既定は、ブラウザの中）。 */
     storageNote?: string;
-    /** 取り込み中かどうかを知らせる（呼び出し側で、ほかの作り方を止めるのに使う）。 */
-    onBusyChange?: (busy: boolean) => void;
+    /** フォームを開き直したときに引き継ぐ取り込み操作。 */
+    activeOperation?: StudyImportOperation | null;
+    /** 取り込みの開始と終了を呼び出し側へ知らせる。 */
+    onOperationChange?: (operation: StudyImportOperation | null) => void;
     /**
      * 呼び出し側で、ほかの作り方の保存が進んでいる。フォームを閉じて開き直しても、その間は取り込ませない
      * （フォームの中の状態は開き直すと消えるので、呼び出し側が持つ）。
@@ -52,11 +54,13 @@ interface StudyImportFormProps {
 
 /** 受け付ける拡張子の一覧（画面に出す）。 */
 const ACCEPT_LABEL = STUDY_FILE_ACCEPT.split(",").join(" ");
+export type StudyImportOperation = "paste" | "pick" | "drop";
 
 export function StudyImportForm({
     onImport,
     storageNote = "読んだ棋譜は、このブラウザの中で研究ノートになります。",
-    onBusyChange,
+    activeOperation,
+    onOperationChange,
     busy = false,
     error: errorProp,
     onErrorChange,
@@ -71,18 +75,22 @@ export function StudyImportForm({
         setOwnError(next);
         onErrorChange?.(next);
     };
-    const [ownBusy, setIsBusy] = useState(false);
-    const isBusy = ownBusy || busy;
+    const [ownOperation, setOperation] = useState<StudyImportOperation | null>(null);
+    const operation = ownOperation ?? activeOperation ?? null;
+    const isBusy = operation !== null || busy;
     const [isDragOver, setIsDragOver] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     // 同じ時点の連続の操作（2 回のドロップなど）でも 1 回だけにするため、state でなく ref で見る。
     const busyRef = useRef(false);
-    const runExclusive = async (task: () => Promise<void>): Promise<void> => {
-        if (busyRef.current || busy) return;
+    const runExclusive = async (
+        nextOperation: StudyImportOperation,
+        task: () => Promise<void>,
+    ): Promise<void> => {
+        if (busyRef.current || isBusy) return;
         busyRef.current = true;
-        setIsBusy(true);
-        onBusyChange?.(true);
+        setOperation(nextOperation);
+        onOperationChange?.(nextOperation);
         setError(null);
         try {
             await task();
@@ -90,16 +98,16 @@ export function StudyImportForm({
             setError(failure instanceof Error ? failure.message : "取り込みに失敗しました");
         } finally {
             busyRef.current = false;
-            setIsBusy(false);
-            onBusyChange?.(false);
+            setOperation(null);
+            onOperationChange?.(null);
         }
     };
 
     const submit = (input: string, sourceName?: string): Promise<void> =>
-        runExclusive(() => onImport(parseKifuTextForStudy(input, sourceName)));
+        runExclusive("paste", () => onImport(parseKifuTextForStudy(input, sourceName)));
 
-    const readFile = (file: File): Promise<void> =>
-        runExclusive(async () => {
+    const readFile = (file: File, source: "pick" | "drop"): Promise<void> =>
+        runExclusive(source, async () => {
             const maxBytes = /\.jsonl$/i.test(file.name)
                 ? MAX_JSONL_FILE_BYTES
                 : MAX_KIFU_FILE_BYTES;
@@ -125,7 +133,7 @@ export function StudyImportForm({
             return;
         }
         const file = event.dataTransfer.files[0];
-        if (file) void readFile(file);
+        if (file) void readFile(file, "drop");
     };
 
     return (
@@ -174,7 +182,9 @@ export function StudyImportForm({
                     )}
                 >
                     <legend className="sr-only">棋譜のファイル</legend>
-                    <span className="font-medium text-wafuu-sumi">ファイルをここに落とす</span>
+                    <span className="font-medium text-wafuu-sumi">
+                        {operation === "drop" ? "取り込み中…" : "ファイルをここに落とす"}
+                    </span>
                     <Button
                         type="button"
                         variant="outline"
@@ -182,7 +192,7 @@ export function StudyImportForm({
                         disabled={isBusy}
                         onClick={() => fileInputRef.current?.click()}
                     >
-                        ファイルを選ぶ
+                        {operation === "pick" ? "取り込み中…" : "ファイルを選ぶ"}
                     </Button>
                     <span className="text-xs">{ACCEPT_LABEL}</span>
                     <input
@@ -194,7 +204,7 @@ export function StudyImportForm({
                             const file = input.files?.[0];
                             // 同じファイルを続けて選び直しても change が発火するよう、選択を消しておく。
                             input.value = "";
-                            if (file) void readFile(file);
+                            if (file) void readFile(file, "pick");
                         }}
                         className="sr-only"
                         aria-label={`棋譜のファイル（${STUDY_FILE_ACCEPT.split(",").join(" / ")}）`}
@@ -208,7 +218,7 @@ export function StudyImportForm({
                 </p>
             )}
             <Button type="submit" disabled={isBusy || !text.trim()} className="sm:self-start">
-                {isBusy ? "取り込み中…" : submitLabel}
+                {operation === "paste" ? "取り込み中…" : submitLabel}
             </Button>
             <p className="text-xs text-muted-foreground">{storageNote}</p>
         </form>
@@ -220,15 +230,17 @@ export function StudyImportForm({
  */
 export function StudyStartFromHirateButton({
     onImport,
+    busy = false,
     className,
 }: {
     onImport: (source: StudyKifuSource) => Promise<void>;
+    busy?: boolean;
     className?: string;
 }): ReactElement {
     const [error, setError] = useState<string | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const start = async (): Promise<void> => {
-        if (isBusy) return;
+        if (isBusy || busy) return;
         setIsBusy(true);
         setError(null);
         try {
@@ -241,7 +253,12 @@ export function StudyStartFromHirateButton({
     };
     return (
         <div className={cn("flex flex-col gap-1", className)}>
-            <Button type="button" variant="outline" disabled={isBusy} onClick={() => void start()}>
+            <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy || busy}
+                onClick={() => void start()}
+            >
                 {isBusy ? "作成中…" : "平手の盤から始める"}
             </Button>
             {error && (
