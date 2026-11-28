@@ -535,6 +535,8 @@ describe("useStudyAnalysis", () => {
                 engine.emit({ depth: 14, scoreCp: 90, multipv: 1, pv: ["2g2f"], timeMs: 33_000 }),
             );
             await waitFor(() => expect(saved()?.depth).toBe(14));
+            // 止める前の途中の結果も、エンジンが知らせた時間が区切りを過ぎていれば「済んだ」になる。
+            expect(saved()?.completion).toBe("completed");
             expect(result.current.controller.mode).toBe("deep");
             await act(async () => {
                 await result.current.controller.cancel();

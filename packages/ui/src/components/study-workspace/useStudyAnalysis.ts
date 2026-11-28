@@ -541,12 +541,12 @@ export function useStudyAnalysis({
                 read.throttle.request(now);
                 if (now - read.progressAt >= PROGRESS_INTERVAL_MS) {
                     read.progressAt = now;
-                    // 止めたときと同じく、区切りの時間より長く読んだ途中の結果は「済んだ」として残す
-                    // （止めずにタブを閉じても「済んだ」になるように）。
+                    // 区切りの時間より長く読んだ途中の結果は「済んだ」として残す（止めずにタブを閉じても
+                    // 「済んだ」になるように）。途中では端末の時計を使わず、エンジンが知らせた時間で決める
+                    // （時計が飛ぶと、短い読みを「済んだ」にしてしまう）。
                     const interim = read.collector.finish("aborted");
-                    const readMs = Math.max(interim?.timeMs ?? 0, now - read.firstInfoAt);
                     const result =
-                        interim && readMs >= STUDY_DEEP_TIME_MS
+                        interim && (interim.timeMs ?? 0) >= STUDY_DEEP_TIME_MS
                             ? { ...interim, completion: "completed" as const }
                             : interim;
                     const key = result && progressKeyOf(result);
