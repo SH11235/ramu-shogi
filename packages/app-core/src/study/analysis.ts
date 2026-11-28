@@ -86,6 +86,8 @@ export function createStudyAnalysisCollector(
     let previousLines: StudyCandidate[] = [];
     /** 読み筋の無い更新で、同じ順位の前の読み筋を引き継ぐための控え。 */
     const lastPvByRank = new Map<number, string[]>();
+    /** いまの深さの本のうち、読み筋を前から引き継いだもの。 */
+    const inheritedRanks = new Set<number>();
     let nodes: number | null = null;
     let timeMs: number | null = null;
 
@@ -95,15 +97,23 @@ export function createStudyAnalysisCollector(
     const ordered = (): StudyCandidate[] => {
         // 新しい深さの 1 本目が届くまでは、前の深さの並びのまま。
         if (!current.has(1)) return previousLines;
-        const fresh: StudyCandidate[] = [];
-        const freshMovesSoFar = new Set<string>();
-        for (const candidate of [...current.values()].sort((a, b) => a.rank - b.rank)) {
-            // 読み筋を引き継いだ本が、あとから届いた上の本と同じ手で始まるときは、読み筋を出さない。
+        const sorted = [...current.values()].sort((a, b) => a.rank - b.rank);
+        // 読み筋を引き継いだ本が、届いた読み筋を持つ別の本と同じ手で始まるときは、引き継いだ読み筋を
+        // 出さない（届いた読み筋を優先する）。
+        const arrivedMoves = new Set(
+            sorted.flatMap((candidate) =>
+                inheritedRanks.has(candidate.rank) ? [] : candidate.pv.slice(0, 1),
+            ),
+        );
+        const usedMoves = new Set<string>();
+        const fresh = sorted.map((candidate) => {
             const move = candidate.pv[0];
-            const duplicated = move !== undefined && freshMovesSoFar.has(move);
-            if (move !== undefined) freshMovesSoFar.add(move);
-            fresh.push(duplicated ? { ...candidate, pv: [] } : candidate);
-        }
+            const inherited = inheritedRanks.has(candidate.rank);
+            const duplicated =
+                move !== undefined && inherited && (arrivedMoves.has(move) || usedMoves.has(move));
+            if (move !== undefined && !duplicated) usedMoves.add(move);
+            return duplicated ? { ...candidate, pv: [] } : candidate;
+        });
         const freshMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
         const total = Math.max(previousLines.length, fresh.length);
         const rest = previousLines
@@ -135,6 +145,7 @@ export function createStudyAnalysisCollector(
             if (depth !== null && (currentDepth === null || depth > currentDepth)) {
                 previousLines = ordered();
                 current = new Map();
+                inheritedRanks.clear();
                 currentDepth = depth;
             }
             const sanitized = sanitizeStudyPv(info.pv, pvLimitOf(rank));
@@ -148,6 +159,8 @@ export function createStudyAnalysisCollector(
                 );
                 pv = taken ? [] : kept;
             }
+            if (sanitized.length === 0 && pv.length > 0) inheritedRanks.add(rank);
+            else inheritedRanks.delete(rank);
             lastPvByRank.set(rank, pv);
             current.set(rank, {
                 rank,

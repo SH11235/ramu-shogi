@@ -602,9 +602,9 @@ export function StudyCandidatesPanel({
             ? lastRead
             : null;
     // 止めた読みの行は、保存した結果が同じ探索のものなら、そちらを出す（写す間隔の間に届いた本も入る）。
-    const stoppedRunId = stoppedLive?.preview?.runId;
+    const stoppedRunId = stoppedLive?.runId ?? stoppedLive?.preview?.runId;
     const savedStopped =
-        stoppedRunId === undefined
+        stoppedRunId == null
             ? null
             : ([deeperResult, positionResult].find((saved) => saved?.result.runId === stoppedRunId)
                   ?.result ?? null);

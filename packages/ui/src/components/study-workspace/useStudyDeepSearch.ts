@@ -66,6 +66,8 @@ interface StudyDeepState {
     preview: StudyAnalysisResult | null;
     /** 読みの進み具合（`PREVIEW_INTERVAL_MS` ごとに更新する）。読み始める前は null。 */
     status: StudyReadingStatus | null;
+    /** いまの読みの結果に付ける ID（止めたあとに、保存した結果と見分けるのに使う）。 */
+    runId: string | null;
 }
 
 /**
@@ -97,6 +99,7 @@ const IDLE: StudyDeepState = {
     startedAt: null,
     preview: null,
     status: null,
+    runId: null,
 };
 
 interface Session {
@@ -260,16 +263,26 @@ export function useStudyDeepSearch(options: Options): {
             // 作り直す（残すと、次の写しで区切りの分を二重に足す）。
             session.throttle.cancel();
             writeLive(session);
-            session.nodesBefore = finished.totalNodes;
+            // 区切りの終わりの局面数は、途中に届いた値（補助スレッドの分を含む）より少ないことがある。
+            // 少ないまま保存すると、先に保存した途中の結果に負けるので、多いほうを取る。
+            const totalNodes = Math.max(
+                finished.totalNodes,
+                session.nodesBefore + session.segmentNodes,
+            );
+            const totalTimeMs = Math.max(
+                finished.totalTimeMs,
+                session.timeBefore + session.segmentTimeMs,
+            );
+            session.nodesBefore = totalNodes;
             session.segmentNodes = 0;
-            session.timeBefore = finished.totalTimeMs;
+            session.timeBefore = totalTimeMs;
             session.segmentTimeMs = 0;
             session.tracker = createStudyReadingTracker();
             if (!result) return;
             options.onResult(session.request, {
                 ...result,
-                nodes: finished.totalNodes,
-                timeMs: finished.totalTimeMs,
+                nodes: totalNodes,
+                timeMs: totalTimeMs,
             });
         },
     );
@@ -344,11 +357,12 @@ export function useStudyDeepSearch(options: Options): {
         if (!controller) return false;
         const key = `${request.nodeId}#${++serialRef.current}`;
         sessionRef.current?.throttle.cancel();
+        const runId = crypto.randomUUID();
         const session: Session = {
             key,
             request,
             collector: createStudyAnalysisCollector({
-                runId: crypto.randomUUID(),
+                runId,
                 sideToMove: request.sideToMove,
                 execution: { threads: request.setup.threads, parallelWorkers: 1 },
             }),
@@ -365,7 +379,7 @@ export function useStudyDeepSearch(options: Options): {
             stopping: false,
         };
         sessionRef.current = session;
-        setState({ ...IDLE, phase: "preparing", nodeId: request.nodeId });
+        setState({ ...IDLE, phase: "preparing", nodeId: request.nodeId, runId });
         await controller.select({
             nodeId: key,
             sfen: request.sfen,

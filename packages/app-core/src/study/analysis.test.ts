@@ -187,6 +187,16 @@ describe("createStudyAnalysisCollector", () => {
             [44, "7g7f"],
         ]);
 
+        // 引き継いだ 1 本目より、あとから届いた 2 本目の読み筋を優先する。
+        const inherited = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        inherited.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f", "3c3d"] });
+        inherited.push({ depth: 45, scoreCp: 50, multipv: 1 });
+        inherited.push({ depth: 45, scoreCp: 40, multipv: 2, pv: ["7g7f", "8c8d"] });
+        expect(inherited.finish("aborted")?.candidates.map(({ pv }) => pv)).toEqual([
+            [],
+            ["7g7f", "8c8d"],
+        ]);
+
         const skipped = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         skipped.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
         skipped.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });

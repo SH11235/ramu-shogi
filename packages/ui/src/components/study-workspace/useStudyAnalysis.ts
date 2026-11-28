@@ -148,6 +148,8 @@ export interface StudyLiveSearch {
     hasInfo?: boolean;
     /** 読みの進み具合（時間・毎秒の局面数・いま調べている手）。 */
     status?: StudyReadingStatus | null;
+    /** この読みの結果に付ける ID（止めたあとに、保存した結果と見分けるのに使う）。 */
+    runId?: string | null;
 }
 
 /** 最初の途中経過が届いたか（届くまでは、AI の読み込み・エンジンの起動を待っている）。 */
@@ -1063,6 +1065,7 @@ export function useStudyAnalysis({
                     budgetMs: null,
                     preview: null,
                     layer: prepared.layer,
+                    runId,
                 });
                 run(
                     [
@@ -1221,6 +1224,7 @@ export function useStudyAnalysis({
                   budgetMs: STUDY_DEEP_TIME_MS,
                   preview: deep.state.preview,
                   status: deep.state.status,
+                  runId: deep.state.runId,
                   layer: deepLayer,
               }
             : null;
