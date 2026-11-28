@@ -26,6 +26,32 @@ for (const viewport of [
     });
 }
 
+for (const { viewport, isMobile } of [
+    { viewport: { width: 375, height: 553 }, isMobile: true },
+    { viewport: { width: 1280, height: 800 }, isMobile: false },
+]) {
+    test.describe(`対局の詳細設定 ${viewport.width}px`, () => {
+        test.use({ viewport, isMobile, hasTouch: isMobile });
+
+        test("キーボードのフォーカスが詳細設定に入り、閉じると開いたボタンへ戻る", async ({
+            page,
+        }) => {
+            await page.goto("/play");
+            const trigger = page.getByRole("button", { name: "詳細設定", exact: true });
+            await trigger.focus();
+            await page.keyboard.press("Enter");
+
+            const dialog = page.getByRole("dialog", { name: "詳細設定" });
+            await expect(dialog.getByRole("checkbox", { name: "時間制限あり" })).toBeFocused();
+            await page.keyboard.press("Shift+Tab");
+            await expect(dialog.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+            await page.keyboard.press("Escape");
+            await expect(dialog).toBeHidden();
+            await expect(trigger).toBeFocused();
+        });
+    });
+}
+
 // 高さはブラウザのバーを除いた実際の表示域（iPhone SE・大きめの iPhone）。
 for (const viewport of [
     { width: 320, height: 568 },
@@ -138,6 +164,29 @@ test("375x553 で対局から終局まで、縦にはみ出さず盤が動かな
     await expect(result).toBeHidden();
     await expect.poll(scrollHeight).toBeLessThanOrEqual(553);
     expect(await square.boundingBox()).toEqual(board);
+
+    const kifuButton = page.getByRole("button", { name: "棋譜を表示（2/2）" });
+    await expect(kifuButton).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "もう一局", exact: true })).toBeInViewport({
+        ratio: 1,
+    });
+    await kifuButton.click();
+    const kifu = page.getByRole("dialog", { name: "棋譜", exact: true });
+    const aiMove = kifu.getByRole("button", { name: /^2\D/ });
+    await aiMove.focus();
+    await page.keyboard.press("Enter");
+    const reading = page.getByRole("dialog", { name: /の読み$/ });
+    await expect(reading.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(reading.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(reading).toBeHidden();
+    await expect(aiMove).toBeFocused();
+
+    await kifu.getByRole("button", { name: /^1.*7六歩/ }).click();
+    await kifu.getByRole("button", { name: "閉じる", exact: true }).click();
+    await expect(kifu).toBeHidden();
+    await expect(page.getByRole("button", { name: "棋譜を表示（1/2）" })).toBeFocused();
 });
 
 test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操作に届く", async ({ page }) => {

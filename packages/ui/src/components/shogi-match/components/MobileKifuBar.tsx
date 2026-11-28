@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import type { ReactElement, ReactNode } from "react";
+import type { MouseEventHandler, ReactElement, ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 
 export interface KifuMove {
@@ -23,7 +23,7 @@ interface MobileKifuBarProps {
     /** いまの手に添えるもの（評価値など） */
     currentExtra?: ReactNode;
     /** いまの手をもう一度押したとき（詳しく開くなど）。無ければ押せない */
-    onCurrentSelect?: () => void;
+    onCurrentSelect?: MouseEventHandler<HTMLButtonElement>;
     className?: string;
 }
 

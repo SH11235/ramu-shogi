@@ -18,6 +18,7 @@ import { MobileBoardSection } from "../components/MobileBoardSection";
 import { MobileNavigation } from "../components/MobileNavigation";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { PlayAdvancedSettings } from "./PlayAdvancedSettings";
 import {
@@ -29,7 +30,7 @@ import {
     usePlayPhaseFocus,
 } from "./PlayControls";
 import { PlayEndStamp } from "./PlayEndStamp";
-import { PlayKifuStrip } from "./PlayEngineReading";
+import { PlayKifuSheetButton, PlayKifuStrip } from "./PlayEngineReading";
 import { PlayHintButton, PlayHintLine, usePlayHintMove } from "./PlayHintCard";
 import { PlayMyStatus, PlayPlayerBar } from "./PlayPlayerBar";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
@@ -73,6 +74,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     } = useMatchState();
     const { navigationState, navigationHandlers } = useNavigation();
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const compactResult = useMediaQuery("(max-height: 600px)");
     const hintMove = usePlayHintMove();
     const rootRef = usePlayPhaseFocus<HTMLDivElement>(play?.phase ?? "setup");
 
@@ -83,6 +85,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     // 盤の下の対局者が誰かも分かるよう、アイコンと名前を添える。
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
+    const showReading = hasEngine && displaySettings.showEngineReading;
 
     const boardMaxWidth = useStableBoardMaxWidth(299, 267);
 
@@ -154,7 +157,23 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                     <PlayMessage />
                     <PlaySetupPanel
                         rows
-                        onOpenAdvanced={() => setIsAdvancedOpen(true)}
+                        renderAdvancedSettings={(trigger) => (
+                            <BottomSheet
+                                open={isAdvancedOpen}
+                                onOpenChange={setIsAdvancedOpen}
+                                title="詳細設定"
+                                height="full"
+                                trigger={trigger}
+                                autoFocus
+                            >
+                                <div className="px-1 pb-4">
+                                    <PlayAdvancedSettings
+                                        onDisplaySettingsChange={onDisplaySettingsChange}
+                                        devTools={devTools}
+                                    />
+                                </div>
+                            </BottomSheet>
+                        )}
                         className="flex-1 px-2 pt-3"
                     />
                 </>
@@ -205,13 +224,12 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             )}
             {phase === "finished" && (
                 <>
-                    {/* 振り返りの送りと次の一歩は、対局中の手番の行・操作の行と同じ位置に置く。棋譜の帯は
-                        行の幅いっぱいに置き、その下にほかの画面と同じ手送りの行を置く。 */}
-                    <div className="sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background pb-1">
-                        <PlayKifuStrip
-                            showReading={hasEngine && displaySettings.showEngineReading}
-                            className="h-8"
-                        />
+                    <div
+                        className={`sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background ${compactResult ? "" : "pb-1"}`}
+                    >
+                        {!compactResult && (
+                            <PlayKifuStrip showReading={showReading} className="h-8" />
+                        )}
                         <MobileNavigation
                             currentPly={navigationState.currentPly}
                             totalPly={navigationState.totalPly}
@@ -222,6 +240,11 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             onBackTen={() => navigationHandlers.goBackBy(KIFU_NAV_STEP_TEN)}
                             onForwardTen={() => navigationHandlers.goForwardBy(KIFU_NAV_STEP_TEN)}
                             canGoForward={navigationState.canGoForward}
+                            center={
+                                compactResult ? (
+                                    <PlayKifuSheetButton showReading={showReading} />
+                                ) : undefined
+                            }
                         />
                         <PlayResultCard singleRow hideSummary />
                     </div>
@@ -257,21 +280,6 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                     />
                 </div>
             )}
-
-            {/* 詳細設定（先後それぞれの担当・秒数・変則ルール・評価関数の管理・表示） */}
-            <BottomSheet
-                open={isAdvancedOpen}
-                onOpenChange={setIsAdvancedOpen}
-                title="詳細設定"
-                height="full"
-            >
-                <div className="px-1 pb-4">
-                    <PlayAdvancedSettings
-                        onDisplaySettingsChange={onDisplaySettingsChange}
-                        devTools={devTools}
-                    />
-                </div>
-            </BottomSheet>
         </div>
     );
 }
