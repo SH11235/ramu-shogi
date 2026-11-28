@@ -125,9 +125,10 @@ export function isStudyLayerEvaluationAvailable(
 ): boolean {
     if (layer.spec.limits.nodes !== null) return false;
     const evaluation = layer.spec.evaluation;
-    // 外部エンジンには評価関数を渡さず、評価関数の情報を空にして結果を作るので、空の結果だけが続きになる。
-    if (isExternalEngine) return isEmptyStudyEvaluation(evaluation);
-    if (evaluation.nnueSha256 === null) return true;
+    // 外部エンジンと駒得の評価は、評価関数の情報を空にして結果を作るので、空の結果だけが続きになる。
+    if (isExternalEngine || evaluation.nnueSha256 === null) {
+        return isEmptyStudyEvaluation(evaluation);
+    }
     const presetKey = layer.display.presetKey;
     if (presetKey) {
         const latest = latestStudyPreset(nnueList, presetKey);
@@ -844,7 +845,8 @@ export function useStudyAnalysis({
                 selectedAiIsKnown &&
                 isCurrentEngineLayer(layer) &&
                 layer.spec.limits.nodes === null &&
-                (!isExternalEngine || isEmptyStudyEvaluation(layer.spec.evaluation)),
+                (!(isExternalEngine || layer.spec.evaluation.nnueSha256 === null) ||
+                    isEmptyStudyEvaluation(layer.spec.evaluation)),
         )
         .reduce<StudyLayer | undefined>(
             (best, layer) =>

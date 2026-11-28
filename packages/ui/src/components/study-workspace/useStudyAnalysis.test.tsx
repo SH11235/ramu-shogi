@@ -1850,6 +1850,16 @@ describe("isStudyLayerOfSelectedAi", () => {
         ).toBe(false);
         // 外部エンジンは評価関数を渡さないので、評価関数の情報が入った結果は続きにならない。
         expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], true)).toBe(false);
+        // 駒得の評価も同じ（評価関数の情報が一部だけ入った結果は、同じ設定で作り直せない）。
+        const material = layerOf("a".repeat(64));
+        const partlyEmpty = {
+            ...material,
+            spec: {
+                ...material.spec,
+                evaluation: { ...material.spec.evaluation, nnueSha256: null },
+            },
+        };
+        expect(isStudyLayerEvaluationAvailable(partlyEmpty, [], false)).toBe(false);
         // プリセットでない結果は、同じ中身の評価関数があれば続きを読める。
         expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [custom], false)).toBe(
             true,
