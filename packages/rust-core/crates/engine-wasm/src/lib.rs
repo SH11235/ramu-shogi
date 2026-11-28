@@ -12,9 +12,7 @@ mod nnue_settings;
 #[path = "../../../shared/yo_sfnn.rs"]
 mod yo_sfnn;
 
-use rshogi_core::eval::{
-    MaterialLevel, disable_material, set_eval_hash_enabled, set_material_level,
-};
+use rshogi_core::eval::{MaterialLevel, disable_material, set_material_level};
 use rshogi_core::mate::dfpn::{
     DfpnSolver, MateLimits, MateLine, MateLineKind, MateMode, MateProgress, MateResult,
     ShortestMode,
@@ -35,8 +33,8 @@ use wasm_bindgen::prelude::*;
 use yo_sfnn::detect_format;
 
 const DEFAULT_TT_SIZE_MB: usize = 64;
-const DEFAULT_EVAL_HASH_SIZE_MB: usize = 16;
-const DEFAULT_USE_EVAL_HASH: bool = false;
+/// 評価値は `use-lazy-evaluate` で置換表から再利用するので、EvalHash は確保しない
+const EVAL_HASH_SIZE_MB: usize = 0;
 const DEFAULT_MATE_HASH_MB: usize = 64;
 /// スレッド版の線形メモリは 2 GiB までで、探索の置換表や評価関数もそこに置くので、詰み探索の置換表はその半分まで
 const MAX_MATE_HASH_MB: usize = 1024;
@@ -57,8 +55,6 @@ static TLS_DUMMY: u8 = 0;
 #[serde(rename_all = "camelCase")]
 struct InitOptions {
     tt_size_mb: Option<usize>,
-    eval_hash_size_mb: Option<usize>,
-    use_eval_hash: Option<bool>,
     multi_pv: Option<usize>,
     threads: Option<usize>,
     update_min_nodes: Option<u64>,
@@ -156,7 +152,7 @@ impl EngineState {
         position.set_sfen(SFEN_HIRATE).unwrap();
 
         Self {
-            search: Some(Search::new(tt_size_mb)),
+            search: Some(Search::new_with_eval_hash(tt_size_mb, EVAL_HASH_SIZE_MB)),
             analysis: None,
             analysis_run: None,
             position,
@@ -249,8 +245,6 @@ fn parse_init_options(opts: Option<JsValue>) -> Result<InitOptions, JsValue> {
         tt_size_mb: get_optional_usize(&opts, "ttSizeMb")?,
         multi_pv: get_optional_usize(&opts, "multiPv")?,
         threads: get_optional_usize(&opts, "threads")?,
-        eval_hash_size_mb: get_optional_usize(&opts, "evalHashSizeMb")?,
-        use_eval_hash: get_optional_bool(&opts, "useEvalHash")?,
         update_min_nodes: get_optional_u64(&opts, "updateMinNodes")?,
     })
 }
@@ -651,20 +645,6 @@ pub fn init(opts: Option<JsValue>) -> Result<(), JsValue> {
                 .expect("normal engine owns search")
                 .set_num_threads(threads);
         }
-        if let Some(size) = opts.eval_hash_size_mb {
-            engine
-                .search
-                .as_mut()
-                .expect("normal engine owns search")
-                .resize_eval_hash(size);
-        } else {
-            engine
-                .search
-                .as_mut()
-                .expect("normal engine owns search")
-                .resize_eval_hash(DEFAULT_EVAL_HASH_SIZE_MB);
-        }
-        set_eval_hash_enabled(opts.use_eval_hash.unwrap_or(DEFAULT_USE_EVAL_HASH));
         *state.borrow_mut() = Some(engine);
     });
 
@@ -703,7 +683,28 @@ fn load_model_bytes(bytes: &[u8]) -> Result<(), String> {
     init_nnue_from_bytes(bytes).map_err(|e| e.to_string())?;
     nnue_settings::apply_routing(routing)?;
     disable_material();
+    clear_tt_after_eval_change();
     Ok(())
+}
+
+/// `use-lazy-evaluate` は置換表の評価値を静的評価として再利用するので、評価関数や評価の設定を
+/// 替えたら置換表を空にする。残すと前の評価関数の値で枝刈りする。
+fn clear_tt_after_eval_change() {
+    ENGINE.with(|cell| {
+        if let Some(engine) = cell.borrow_mut().as_mut() {
+            if let Some(session) = engine.analysis.take() {
+                engine.search = Some(session.into_search());
+            }
+            engine.analysis_run = None;
+            clear_engine_tt(engine);
+        }
+    });
+}
+
+fn clear_engine_tt(engine: &mut EngineState) {
+    if let Some(search) = engine.search.as_mut() {
+        search.clear_tt();
+    }
 }
 
 #[wasm_bindgen]
@@ -1306,6 +1307,7 @@ pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
                 if let Some(v) = as_i64(&value) {
                     if let Some(level) = MaterialLevel::from_value(v as u8) {
                         set_material_level(level);
+                        clear_engine_tt(engine);
                     } else {
                         emit_event(EventPayload::Error {
                             message: format!("Invalid MaterialLevel value {v}"),
@@ -1322,6 +1324,7 @@ pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
                         });
                     } else {
                         set_fv_scale_override(fv_scale);
+                        clear_engine_tt(engine);
                     }
                 }
             }
