@@ -187,6 +187,19 @@ describe("createStudyAnalysisCollector", () => {
             [44, "7g7f"],
         ]);
 
+        // 深さの違う本が順位順に送り直されても、同じ手を 2 行に出さない。
+        const resent = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        resent.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        resent.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        resent.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        resent.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        expect(resent.finish("aborted")?.candidates.map(({ depth, pv }) => [depth, pv[0]])).toEqual(
+            [
+                [45, "2g2f"],
+                [44, "7g7f"],
+            ],
+        );
+
         // 引き継いだ 1 本目より、あとから届いた 2 本目の読み筋を優先する。
         const inherited = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         inherited.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f", "3c3d"] });

@@ -141,7 +141,6 @@ export function createStudyAnalysisCollector(
             const rank = info.multipv ?? 1;
             if (!Number.isInteger(rank) || rank < 1 || rank > STUDY_LIMITS.multiPv) return;
             const depth = toCount(info.depth);
-            // 深さの無い情報と浅い深さの情報（延長で浅く報告された本など）は、いまの深さの本として扱う。
             if (depth !== null && (currentDepth === null || depth > currentDepth)) {
                 previousLines = ordered();
                 current = new Map();
@@ -149,6 +148,22 @@ export function createStudyAnalysisCollector(
                 currentDepth = depth;
             }
             const sanitized = sanitizeStudyPv(info.pv, pvLimitOf(rank));
+            if (depth !== null && currentDepth !== null && depth < currentDepth) {
+                // いまの深さより浅い本（前の深さの値の送り直しなど）は、前の深さの並びの同じ順位を替える。
+                const index = previousLines.findIndex((line) => line.rank === rank);
+                const line: StudyCandidate = {
+                    rank,
+                    score,
+                    depth,
+                    seldepth: toCount(info.seldepth),
+                    pv: sanitized.length > 0 ? sanitized : (previousLines[index]?.pv ?? []),
+                };
+                previousLines =
+                    index < 0
+                        ? [...previousLines, line].sort((a, b) => a.rank - b.rank)
+                        : previousLines.map((old, i) => (i === index ? line : old));
+                return;
+            }
             let pv = sanitized;
             if (pv.length === 0) {
                 // 前の読み筋を引き継ぐが、いまの深さの別の本と同じ手で始まるなら引き継がない。

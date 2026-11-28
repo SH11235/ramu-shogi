@@ -124,6 +124,9 @@ interface Session {
      */
     nodesBefore: number;
     segmentNodes: number;
+    /** エンジンが知らせた、前の区切りまでの局面数・時間の通算（補正する前の値）。 */
+    engineNodesBefore: number;
+    engineTimeBefore: number;
     /** 読んだ時間も、局面数と同じく区切りをまたいで通算する。 */
     timeBefore: number;
     segmentTimeMs: number;
@@ -265,14 +268,15 @@ export function useStudyDeepSearch(options: Options): {
             writeLive(session);
             // 区切りの終わりの局面数は、途中に届いた値（補助スレッドの分を含む）より少ないことがある。
             // 少ないまま保存すると、先に保存した途中の結果に負けるので、多いほうを取る。
-            const totalNodes = Math.max(
-                finished.totalNodes,
-                session.nodesBefore + session.segmentNodes,
-            );
-            const totalTimeMs = Math.max(
-                finished.totalTimeMs,
-                session.timeBefore + session.segmentTimeMs,
-            );
+            // 区切りごとに多いほうを取って足す（エンジンの通算は区切りごとの補正を含まない）。
+            const totalNodes =
+                session.nodesBefore +
+                Math.max(finished.totalNodes - session.engineNodesBefore, session.segmentNodes);
+            const totalTimeMs =
+                session.timeBefore +
+                Math.max(finished.totalTimeMs - session.engineTimeBefore, session.segmentTimeMs);
+            session.engineNodesBefore = finished.totalNodes;
+            session.engineTimeBefore = finished.totalTimeMs;
             session.nodesBefore = totalNodes;
             session.segmentNodes = 0;
             session.timeBefore = totalTimeMs;
@@ -373,6 +377,8 @@ export function useStudyDeepSearch(options: Options): {
             progressAt: Date.now(),
             progressKey: null,
             nodesBefore: 0,
+            engineNodesBefore: 0,
+            engineTimeBefore: 0,
             segmentNodes: 0,
             timeBefore: 0,
             segmentTimeMs: 0,
