@@ -45,7 +45,7 @@ import {
 } from "../shogi-match/types";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
-import { resolveThreadCount, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
+import { resolveStudyThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -89,6 +89,8 @@ export function isStudyLayerOfSelectedAi(
     layer: Pick<StudyLayer, "spec" | "display">,
     selection: NnueSelection,
     nnueList: readonly NnueMeta[],
+    /** 評価関数の一覧を読み込んでいる途中か（途中なら、プリセットが端末に無いとはまだ言えない）。 */
+    isNnueListLoading = false,
 ): boolean {
     const evaluation = layer.spec.evaluation;
     const { presetKey, nnueId } = selection;
@@ -101,6 +103,7 @@ export function isStudyLayerOfSelectedAi(
     // プリセットをこの端末にまだ用意していなければ、どの版かは分からないので、プリセットで見分ける
     // （別の端末で解析したノートを開いたときに、同じ設定の結果を別のものとみなさないように）。
     if (meta === undefined && presetKey) {
+        if (isNnueListLoading) return false;
         return layer.display.presetKey === presetKey;
     }
     if (meta === undefined || meta.fvScale === undefined) return false;
@@ -506,7 +509,7 @@ export function useStudyAnalysis({
     };
 
     // 研究ノートは、全体の解析・読む・詰み探索とも、設定したスレッド数までに収める。
-    const cpuThreads = resolveThreadCount(settings.studyThreads, engineOption?.maxThreads);
+    const cpuThreads = resolveStudyThreads(settings.studyThreads, engineOption?.maxThreads);
     const batchThreads = splitStudyBatchThreads({
         totalThreads: cpuThreads,
         nativeLimit: engineOption?.batch?.maxParallel,
@@ -707,9 +710,11 @@ export function useStudyAnalysis({
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
     const fullMultiPv = 1;
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
-    // ファイルを確かめないと決まらないので、ここでは AI・表示名と探索の条件で見分ける。
+    // ファイルを確かめないと決まらないので、ここでは AI（内蔵エンジンは評価関数、外部エンジンは表示名と
+    // 登録の ID）と探索の条件で見分ける。
     const isSelectedAi = (layer: StudyLayer): boolean =>
-        isExternalEngine || isStudyLayerOfSelectedAi(layer, analysisNnueSelection, nnueList);
+        isExternalEngine ||
+        isStudyLayerOfSelectedAi(layer, analysisNnueSelection, nnueList, isNnueListLoading);
     const fullTargetLayer = doc.layers.find(
         (layer) =>
             isSelectedAi(layer) &&
@@ -717,7 +722,8 @@ export function useStudyAnalysis({
             // 評価関数の名前と同じことがある）。外部エンジンどうしは、登録の ID でも見分ける。
             layer.spec.engine.kind === layerEngine.kind &&
             (!isExternalEngine || layer.spec.engine.version === layerEngine.version) &&
-            layer.display.label === settingsLabel &&
+            // 内蔵エンジンは評価関数の中身で見分けるので、表示名（あとから変えられる）は比べない。
+            (!isExternalEngine || layer.display.label === settingsLabel) &&
             layer.spec.limits.timeMs === settings.batchAnalysisTimeMs &&
             layer.spec.limits.depth === settings.batchAnalysisDepth &&
             layer.spec.multiPv === fullMultiPv,

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildThreadOptions, threadCapOf } from "./threadOptions";
+import {
+    buildThreadOptions,
+    resolveStudyThreads,
+    splitStudyBatchThreads,
+    threadCapOf,
+} from "./threadOptions";
 
 describe("buildThreadOptions", () => {
     afterEach(() => vi.unstubAllGlobals());
@@ -34,5 +39,34 @@ describe("threadCapOf", () => {
         // engineId の無い AI は先頭のエンジン（ここでは wasm）として扱う
         expect(threadCapOf(engines, [undefined])).toBe(8);
         expect(threadCapOf(undefined, [undefined])).toBeUndefined();
+    });
+});
+
+describe("研究ノートのスレッド数", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("端末の論理 CPU 数やエンジンの上限を超えて保存してある数は、上限で使う", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 4 });
+        expect(resolveStudyThreads(8, 8)).toBe(4);
+        expect(resolveStudyThreads(8, 2)).toBe(2);
+        expect(resolveStudyThreads(0, 8)).toBe(2);
+    });
+
+    it("全体の解析は 1 局面 1 スレッドで並べ、並べられない分は 1 局面のスレッドに回す", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 16 });
+        // Web は 4 局面まで。
+        expect(splitStudyBatchThreads({ totalThreads: 3 })).toEqual({
+            workers: 3,
+            threadsPerWorker: 1,
+        });
+        expect(splitStudyBatchThreads({ totalThreads: 8 })).toEqual({
+            workers: 4,
+            threadsPerWorker: 2,
+        });
+        // Desktop のネイティブの並列は、その上限まで並べる。
+        expect(splitStudyBatchThreads({ totalThreads: 8, nativeLimit: 16 })).toEqual({
+            workers: 8,
+            threadsPerWorker: 1,
+        });
     });
 });

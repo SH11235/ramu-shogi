@@ -19,7 +19,7 @@ import {
 import {
     ANALYSIS_TIME_OPTIONS,
     buildThreadOptions,
-    clampThreads,
+    clampStudyThreads,
 } from "../shogi-match/utils/threadOptions";
 import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 
@@ -139,7 +139,7 @@ function SettingsBody({
                     <NativeSelect
                         aria-label="スレッド数"
                         // 上限を超えて保存してある数（別の端末で選んだ数など）は、上限として見せる。
-                        value={String(clampThreads(form.settings.studyThreads, maxThreads))}
+                        value={String(clampStudyThreads(form.settings.studyThreads, maxThreads))}
                         onChange={(event) => set({ studyThreads: Number(event.target.value) })}
                         className="text-sm"
                     >

@@ -1719,6 +1719,60 @@ describe("isStudyLayerOfSelectedAi", () => {
         expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, [])).toBe(false);
     });
 
+    it("進み具合の係数や LayerStacks の振り分けが違う結果は一致とみなさない", () => {
+        const layerStacks = { bucketMode: "progresskpabs" as const, progressBuckets: 8 };
+        const base = meta({
+            id: "ls",
+            presetKey: undefined,
+            progressCoefficientsSha256: "d".repeat(64),
+            layerStacks,
+        });
+        const selection = { presetKey: null, nnueId: "ls" };
+        const layerWith = (evaluation: {
+            progressSha256?: string;
+            layerStacks?: { bucketMode: "progresskpabs" | "kingrank9"; progressBuckets?: number };
+        }) => ({
+            display: { label: "RAMU・1 秒" },
+            spec: buildStudyLayerSpec({
+                engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+                appVersion: "0.0.0",
+                nnue: { sha256: "a".repeat(64), fvScale: 24, ...evaluation },
+                limits: { timeMs: 1000, depth: 15 },
+                multiPv: 1,
+            }),
+        });
+        const same = { progressSha256: "d".repeat(64), layerStacks };
+        expect(isStudyLayerOfSelectedAi(layerWith(same), selection, [base])).toBe(true);
+        expect(
+            isStudyLayerOfSelectedAi(
+                layerWith({ ...same, progressSha256: "e".repeat(64) }),
+                selection,
+                [base],
+            ),
+        ).toBe(false);
+        expect(
+            isStudyLayerOfSelectedAi(
+                layerWith({ ...same, layerStacks: { bucketMode: "kingrank9" } }),
+                selection,
+                [base],
+            ),
+        ).toBe(false);
+        expect(
+            isStudyLayerOfSelectedAi(
+                layerWith({ ...same, layerStacks: { ...layerStacks, progressBuckets: 16 } }),
+                selection,
+                [base],
+            ),
+        ).toBe(false);
+    });
+
+    it("評価関数の一覧を読み込んでいる間は、プリセットが端末に無いとはみなさない", () => {
+        const selection = { presetKey: "ramu", nnueId: null };
+        expect(
+            isStudyLayerOfSelectedAi(layerOf("a".repeat(64), 24, "ramu"), selection, [], true),
+        ).toBe(false);
+    });
+
     it("簡易 AI は、評価関数を使わずに作った結果だけを一致とみなす", () => {
         const selection = { presetKey: null, nnueId: null };
         expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, [])).toBe(false);

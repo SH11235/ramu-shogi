@@ -57,6 +57,13 @@ describe("StudyAnalysisSettings", () => {
         expect(threadSelect().value).toBe("6");
     });
 
+    it("端末の論理 CPU 数を超えて保存してある数も、選べる上限として見せる", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 4 });
+        renderSettings(createForm({ settings: { ...DEFAULT_ANALYSIS_SETTINGS, studyThreads: 8 } }));
+        expect(optionLabels().at(-1)).toBe("4");
+        expect(threadSelect().value).toBe("4");
+    });
+
     it("選んだスレッド数を保存する", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
         const form = createForm();

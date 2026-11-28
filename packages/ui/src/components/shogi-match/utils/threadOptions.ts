@@ -61,6 +61,17 @@ function autoThreadCount(maxThreads: number | undefined): number {
     return Math.min(detectParallelism().recommendedWorkers, maxSelectableThreads(maxThreads));
 }
 
+/**
+ * 研究ノートのスレッド数（0 は自動）を、選択肢にある数に丸める。選択肢の上限（端末の論理 CPU 数と
+ * エンジンの上限）を超えて保存してある数（別の端末で選んだ数など）は上限にする。
+ */
+export const clampStudyThreads = (threads: number, maxThreads: number | undefined): number =>
+    threads > 0 ? Math.min(threads, maxSelectableThreads(maxThreads)) : 0;
+
+/** 研究ノートで実際に使うスレッド数。選択肢に見せる数と同じ上限で丸める。 */
+export const resolveStudyThreads = (threads: number, maxThreads: number | undefined): number =>
+    resolveThreadCount(clampStudyThreads(threads, maxThreads), maxThreads);
+
 /** 設定したスレッド数（0 は自動）で、実際に使う数。 */
 export const resolveThreadCount = (threads: number, maxThreads: number | undefined): number =>
     threads > 0 ? clampThreads(threads, maxThreads) : autoThreadCount(maxThreads);

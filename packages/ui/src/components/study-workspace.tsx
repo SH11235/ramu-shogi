@@ -47,7 +47,7 @@ import {
     type Message,
 } from "./shogi-match/types";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
-import { resolveThreadCount } from "./shogi-match/utils/threadOptions";
+import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import { StudyAnalysisSettings } from "./study-workspace/StudyAnalysisSettings";
@@ -2307,7 +2307,7 @@ export function StudyWorkspace({
         engineOption: mateEngine,
         // スマートフォンはメモリが少ないので、置換表を小さくする
         hashMb: isMobile ? 32 : 64,
-        threads: resolveThreadCount(controller.form.settings.studyThreads, mateEngine?.maxThreads),
+        threads: resolveStudyThreads(controller.form.settings.studyThreads, mateEngine?.maxThreads),
     });
 
     const analysis: StudyAnalysisController = {
