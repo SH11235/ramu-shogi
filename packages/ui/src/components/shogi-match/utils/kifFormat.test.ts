@@ -710,7 +710,10 @@ describe("exportToKifString の終局", () => {
                 ending: { specialMove, summary: "先手の勝ち" },
             });
 
-            expect(parseKif(text).moves).toEqual(["7g7f", "3c3d"]);
+            expect(parseKif(text, { strictMoves: true })).toMatchObject({
+                success: true,
+                moves: ["7g7f", "3c3d"],
+            });
         },
     );
 });

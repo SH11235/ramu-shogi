@@ -1,11 +1,14 @@
 import type { KifuEval, PositionService } from "@shogi/app-core";
 import { createInitialPositionState, setPositionServiceFactory } from "@shogi/app-core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
 import { formatEval, MATE_WITHOUT_PLY } from "../utils/kifFormat";
+import { useImportedKifuPlayers } from "./useImportedKifuPlayers";
 import { useKifuImportExport } from "./useKifuImportExport";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
+import { useKifuTextImport } from "./useKifuTextImport";
 
 /**
  * `useKifuImportExport` は React フックを内部で使わない factory なので、テストから
@@ -16,8 +19,12 @@ import type { UseKifuNavigationResult } from "./useKifuNavigation";
  * 「手数不明の詰みが evalMate のまま流れる」「elapsedMs が保持される」こと。
  */
 
-// startpos を返すだけの最小 PositionService。importSfen は parseSfen のみ使う。
-const setupMockPositionService = () => {
+const setupMockPositionService = (
+    replayMovesStrict = vi.fn(async (_sfen: string, moves: string[]) => ({
+        applied: moves,
+        error: undefined as string | undefined,
+    })),
+) => {
     setPositionServiceFactory(
         () =>
             ({
@@ -25,7 +32,7 @@ const setupMockPositionService = () => {
                 parseSfen: async () => createInitialPositionState(),
                 boardToSfen: async () => "startpos",
                 getLegalMoves: async () => [],
-                replayMovesStrict: async () => ({ applied: [], error: undefined }),
+                replayMovesStrict,
             }) as unknown as PositionService,
     );
 };
@@ -37,38 +44,38 @@ interface AddMoveCall {
 
 const makeHarness = () => {
     const addMoveCalls: AddMoveCall[] = [];
-    const noop = () => {};
+    const mutate = vi.fn();
     const navigation = {
-        reset: noop,
+        reset: mutate,
         addMove: (move: string, _next: unknown, options?: AddMoveCall["options"]) => {
             addMoveCalls.push({ move, options });
         },
-        goToPly: noop,
+        goToPly: mutate,
         state: { currentPly: 0, totalPly: 0 },
     } as unknown as UseKifuNavigationResult;
 
-    const { importSfen } = useKifuImportExport({
+    const { importSfen, importKif } = useKifuImportExport({
         navigation,
         passRightsSettings: DEFAULT_PASS_RIGHTS_SETTINGS,
-        clearLegalCache: noop,
-        resetClocks: noop,
+        clearLegalCache: mutate,
+        resetClocks: mutate,
         kifMoves: [],
         boardHistory: [],
         sides: { sente: { role: "human" }, gote: { role: "human" } },
         startSfen: "startpos",
-        setLastMove: noop,
-        setSelection: noop,
-        setMessage: noop,
-        setPositionReady: noop,
-        setBasePosition: noop,
-        setStartSfen: noop,
-        setInitialBoard: noop,
-        setLastAddedBranchInfo: noop,
-        setIsEditMode: noop,
-        setIsMatchRunning: noop,
+        setLastMove: mutate,
+        setSelection: mutate,
+        setMessage: mutate,
+        setPositionReady: mutate,
+        setBasePosition: mutate,
+        setStartSfen: mutate,
+        setInitialBoard: mutate,
+        setLastAddedBranchInfo: mutate,
+        setIsEditMode: mutate,
+        setIsMatchRunning: mutate,
     });
 
-    return { importSfen, addMoveCalls };
+    return { importSfen, importKif, addMoveCalls, mutate };
 };
 
 describe("importSfen: initialReview.moveData スレッディング", () => {
@@ -163,5 +170,47 @@ describe("importSfen: initialReview.moveData スレッディング", () => {
         const { importSfen, addMoveCalls } = makeHarness();
         await importSfen("startpos", ["7g7f"]);
         expect(addMoveCalls[0].options).toEqual({ elapsedMs: undefined, eval: undefined });
+    });
+});
+
+describe("棋譜の貼り付け", () => {
+    it.each([
+        "position startpos moves 7g7f 7g7f",
+        "手数----指手---------消費時間--\n1 ７六歩(77)\n2 ７六歩(77)",
+    ])("途中に不正手がある棋譜を反映せず、入力を保持する", async (text) => {
+        const replay = vi.fn(async (_sfen: string, _moves: string[]) => ({
+            applied: ["7g7f"],
+            error: "2 手目は不正です",
+        }));
+        setupMockPositionService(replay);
+        const harness = makeHarness();
+        const { result } = renderHook(() => {
+            const { importSfenFromPanel, importKifFromPanel } = useImportedKifuPlayers(harness);
+            return useKifuTextImport({
+                onImportSfen: importSfenFromPanel,
+                onImportKif: importKifFromPanel,
+            });
+        });
+
+        act(() => result.current.handleInputChange(text));
+        await act(() => result.current.handleImport());
+
+        expect(replay).toHaveBeenCalledWith(expect.any(String), ["7g7f", "7g7f"], {});
+        expect(harness.mutate).not.toHaveBeenCalled();
+        expect(harness.addMoveCalls).toEqual([]);
+        expect(result.current.error).toContain("2 手目は不正です");
+        expect(result.current.success).toBe(false);
+        expect(result.current.inputValue).toBe(text);
+    });
+
+    it("初期検討局面の取り込みでは、適用できる所まで進める", async () => {
+        const replay = vi.fn();
+        setupMockPositionService(replay);
+        const { importSfen, addMoveCalls } = makeHarness();
+
+        await importSfen("startpos", ["7g7f", "7g7f"]);
+
+        expect(replay).not.toHaveBeenCalled();
+        expect(addMoveCalls.map(({ move }) => move)).toEqual(["7g7f"]);
     });
 });
