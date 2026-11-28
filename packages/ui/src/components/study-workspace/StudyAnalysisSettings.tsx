@@ -5,7 +5,6 @@
  */
 
 import type { ReactElement } from "react";
-import { useId } from "react";
 import { ChoiceGroup } from "../choice-group";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../dialog";
 import { NativeSelect } from "../native-select";
@@ -41,14 +40,11 @@ interface StudyAnalysisSettingsProps {
 const MULTI_PV_OPTIONS = [1, 2, 3, 4, 5].map((count) => ({ value: count, label: count }));
 
 function Field({ label, children }: { label: string; children: ReactElement }): ReactElement {
-    const labelId = useId();
     return (
-        <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
-            <span id={labelId} className="text-xs text-muted-foreground">
-                {label}
-            </span>
+        <fieldset className="flex min-w-0 flex-col">
+            <legend className="pb-1.5 text-xs text-muted-foreground">{label}</legend>
             {children}
-        </div>
+        </fieldset>
     );
 }
 
