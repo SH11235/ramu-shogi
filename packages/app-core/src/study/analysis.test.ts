@@ -214,6 +214,18 @@ describe("createStudyAnalysisCollector", () => {
             "5g5f",
         ]);
 
+        // 新しい深さの 1 本目より先に送り直しが届いても、1 位から順位を振り、同じ手を重ねない。
+        const early = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        early.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        early.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        early.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        early.push({ depth: 45, scoreCp: 30, multipv: 2, pv: ["2g2f"] });
+        early.push({ depth: 44, scoreCp: 40, multipv: 2, pv: ["7g7f"] });
+        expect(early.finish("aborted")?.candidates.map(({ rank, pv }) => [rank, pv[0]])).toEqual([
+            [1, "7g7f"],
+            [2, "5g5f"],
+        ]);
+
         // 浅い深さでも、最後に届いた 1 本目を最善として採る。
         const helper = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         helper.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });

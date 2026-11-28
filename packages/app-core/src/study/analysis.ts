@@ -84,8 +84,6 @@ export function createStudyAnalysisCollector(
     let currentDepth: number | null = null;
     /** 前の深さを読み終えた時点の並び（前の深さの本が揃わずに次へ進んだときは、その時点の並び）。 */
     let previousLines: StudyCandidate[] = [];
-    /** 前の深さの本の数（送り直しで前の深さの行を外しても、行の数は減らさない）。 */
-    let previousCount = 0;
     /** 読み筋の無い更新で、同じ順位の前の読み筋を引き継ぐための控え。 */
     const lastPvByRank = new Map<number, string[]>();
     /** いまの深さの本のうち、読み筋を前から引き継いだもの。 */
@@ -96,9 +94,27 @@ export function createStudyAnalysisCollector(
     const pvLimitOf = (rank: number): number =>
         rank === 1 ? STUDY_LIMITS.pvLength : STUDY_ALTERNATIVE_PV_LENGTH;
 
+    /** 前の深さの行から同じ手で始まる行を外し、上から順位を振り直す。 */
+    const finalize = (fresh: StudyCandidate[]): StudyCandidate[] => {
+        const total = Math.max(previousLines.length, fresh.length);
+        const usedMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
+        const rest: StudyCandidate[] = [];
+        for (const candidate of previousLines) {
+            const move = candidate.pv[0];
+            if (move !== undefined && usedMoves.has(move)) continue;
+            if (move !== undefined) usedMoves.add(move);
+            rest.push(candidate);
+        }
+        return [...fresh, ...rest].slice(0, total).map((candidate, index) => {
+            const rank = index + 1;
+            if (candidate.rank === rank) return candidate;
+            return { ...candidate, rank, pv: candidate.pv.slice(0, pvLimitOf(rank)) };
+        });
+    };
+
     const ordered = (): StudyCandidate[] => {
         // 新しい深さの 1 本目が届くまでは、前の深さの並びのまま。
-        if (!current.has(1)) return previousLines;
+        if (!current.has(1)) return finalize([]);
         const sorted = [...current.values()].sort((a, b) => a.rank - b.rank);
         // 読み筋を引き継いだ本が、届いた読み筋を持つ別の本と同じ手で始まるときは、引き継いだ読み筋を
         // 出さない（届いた読み筋を優先する）。
@@ -116,16 +132,7 @@ export function createStudyAnalysisCollector(
             if (move !== undefined && !duplicated) usedMoves.add(move);
             return duplicated ? { ...candidate, pv: [] } : candidate;
         });
-        const freshMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
-        const total = Math.max(previousCount, previousLines.length, fresh.length);
-        const rest = previousLines
-            .filter((candidate) => candidate.pv.length === 0 || !freshMoves.has(candidate.pv[0]))
-            .slice(0, total - fresh.length);
-        return [...fresh, ...rest].map((candidate, index) => {
-            const rank = index + 1;
-            if (candidate.rank === rank) return candidate;
-            return { ...candidate, rank, pv: candidate.pv.slice(0, pvLimitOf(rank)) };
-        });
+        return finalize(fresh);
     };
 
     return {
@@ -145,7 +152,6 @@ export function createStudyAnalysisCollector(
             const depth = toCount(info.depth);
             if (depth !== null && (currentDepth === null || depth > currentDepth)) {
                 previousLines = ordered();
-                previousCount = previousLines.length;
                 current = new Map();
                 inheritedRanks.clear();
                 currentDepth = depth;
@@ -153,7 +159,7 @@ export function createStudyAnalysisCollector(
             const sanitized = sanitizeStudyPv(info.pv, pvLimitOf(rank));
             if (rank > 1 && depth !== null && currentDepth !== null && depth < currentDepth) {
                 // いまの深さより浅い 2 本目以降（前の深さの値の送り直しなど）は、前の深さの並びの同じ順位を
-                // 替え、同じ手で始まる別の行は外す。1 本目は、浅くても最後に届いたものを最善として採る
+                // 替える（同じ手で始まる行は、出すときに外す）。1 本目は、浅くても最後に届いたものを最善として採る
                 // （補助スレッドの浅い結果を最終の最善手に採ることがあるため）。
                 const index = previousLines.findIndex((line) => line.rank === rank);
                 const line: StudyCandidate = {
@@ -163,13 +169,10 @@ export function createStudyAnalysisCollector(
                     seldepth: toCount(info.seldepth),
                     pv: sanitized.length > 0 ? sanitized : (previousLines[index]?.pv ?? []),
                 };
-                const move = line.pv[0];
-                previousLines = [
-                    ...previousLines.filter(
-                        (old) => old.rank !== rank && (move === undefined || old.pv[0] !== move),
-                    ),
-                    line,
-                ].sort((a, b) => a.rank - b.rank);
+                previousLines =
+                    index < 0
+                        ? [...previousLines, line]
+                        : previousLines.map((old, i) => (i === index ? line : old));
                 return;
             }
             let pv = sanitized;
