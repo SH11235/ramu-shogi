@@ -787,7 +787,8 @@ export function useStudyAnalysis({
     // 続きから解析できるのは、いまのエンジンの版で作り、評価関数がこの端末にある結果だけ（無ければ、
     // 用意した評価関数の中身が保存時と違うかもしれず、同じ結果の続きと言えない）。
     const isResumableLayer = (layer: StudyLayer): boolean => {
-        if (!isCurrentEngineLayer(layer)) return false;
+        // 続きの解析はノード数の上限を付けないので、付けた結果の続きにはならない。
+        if (!isCurrentEngineLayer(layer) || layer.spec.limits.nodes !== null) return false;
         const sha256 = layer.spec.evaluation.nnueSha256;
         return (
             isExternalEngine ||
@@ -796,13 +797,7 @@ export function useStudyAnalysis({
         );
     };
     const fullStartLayer = fullTargetCandidates
-        .filter(
-            (layer) =>
-                selectedAiIsKnown &&
-                isResumableLayer(layer) &&
-                // 全体の解析はノード数の上限を付けないので、付けた結果はいまの設定の続きではない。
-                layer.spec.limits.nodes === null,
-        )
+        .filter((layer) => selectedAiIsKnown && isResumableLayer(layer))
         .reduce<StudyLayer | undefined>(
             (best, layer) =>
                 best === undefined ||

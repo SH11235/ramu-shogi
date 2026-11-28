@@ -82,8 +82,8 @@ export interface StudyDeepReadRef {
  * 同じ AI で探索の上限だけ大きい設定の中から、いちばん深く読めたものを選ぶ（AI が違うと深さは比べられ
  * ないので、別の AI の結果は深くても選ばない）。ただし、この局面を直前に別の AI で読んで結果を書いたら、
  * その結果を出す（読んだのに結果が見当たらない、にならないように）。深さが同じなら直前の読み、
- * 表示中の設定、同じ AI で深く読んだ設定の順に採る。表示中の AI の結果がこの局面に無いときだけ、
- * 別の AI・別のエンジンの版で「読む」で読んだ結果を出す。
+ * 表示中の設定、同じ AI で深く読んだ設定の順に採る。それらの結果がこの局面に無いときだけ、
+ * 重ねて出せない「読む」の結果（別の AI・別のエンジンの版など）を出す。
  * 評価値グラフの線と別の AI の丸も、局面ごとにこれで選ぶ（帯の値とグラフが食い違わないように）。
  */
 export function pickStudyBandResult({
@@ -115,16 +115,12 @@ export function pickStudyBandResult({
         pickStudyDeeperResult(doc, nodeId, displayLayerId),
     ]);
     if (picked !== null || !isReadLayer) return picked;
-    // 表示中の AI の結果がこの局面に無ければ、表示中の値に重ねて出せない「読む」の結果（別の AI・別の
-    // エンジンの版）を出す。棋譜の評価値の結果は選ばせないので、ここで出さないと見る手段が無い。
+    // 表示中の設定の結果がこの局面に無ければ、表示中の値に重ねて出せない「読む」の結果（別の AI・別の
+    // エンジンの版・候補手の数だけが違う同じ AI）を出す。棋譜の評価値の結果は選ばせないので、ここで出さない
+    // と見る手段が無い。
     return pickStudyDeepestResult(
         doc.layers
-            .filter(
-                (layer) =>
-                    isReadLayer(layer) &&
-                    Object.hasOwn(layer.results, nodeId) &&
-                    (!display || !isSameStudyAi(layer, display)),
-            )
+            .filter((layer) => isReadLayer(layer) && Object.hasOwn(layer.results, nodeId))
             .map((layer) => ({ layer, result: layer.results[nodeId] })),
     );
 }

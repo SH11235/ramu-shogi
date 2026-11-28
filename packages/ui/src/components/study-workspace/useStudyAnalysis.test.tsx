@@ -1544,6 +1544,7 @@ describe("useStudyAnalysis", () => {
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
         // TEST_LAYER_SPEC の評価関数は、この端末の評価関数の一覧に無い。
         expect(result.current.controller.resumableLayerIds).not.toContain(TEST_LAYER_ID);
+        expect(result.current.controller.resumableLayerIds).not.toContain(nodesId);
         expect(result.current.controller.fullStartLayerId).toBeNull();
         expect(result.current.controller.fullStartCount).toBe(5);
     });
