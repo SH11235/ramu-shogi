@@ -171,6 +171,14 @@ describe("解析結果の選び方", () => {
         expect(chooseStudyDisplayLayer(withOthers.layers, studyLayerId(otherAiRead), isRead)).toBe(
             studyLayerId(otherAiRead),
         );
+        // 選んでいなければ、件数が多くても「読む」の結果より全体の解析の結果を出す。
+        const moreReads = applyStudyOps(
+            withOthers,
+            Object.keys(withOthers.tree.nodes).map((nodeId) =>
+                putScoreOp(nodeId, cp(5), { layerId: studyLayerId(otherAiRead), depth: 30 }),
+            ),
+        );
+        expect(chooseStudyDisplayLayer(moreReads.layers, null, isRead)).toBe(TEST_LAYER_ID);
     });
 
     it("棋譜の評価値は、同じ AI で深く読んだ値を優先し、無い局面は表示中の設定の値にする", () => {

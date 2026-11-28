@@ -382,9 +382,13 @@ export function chooseStudyDisplayLayer(
     if (preferredLayerId !== null && candidates.some((layer) => layer.id === preferredLayerId)) {
         return preferredLayerId;
     }
+    // 選んでいなければ、全体の解析の結果を出す（「読む」の結果は局面が限られるので、件数が多くても
+    // 全体の解析の値を押し出さない）。「読む」の結果しか無いときだけ、それを出す。
+    const fullLayers = isReadLayer ? candidates.filter((layer) => !isReadLayer(layer)) : [];
+    const defaults = fullLayers.length > 0 ? fullLayers : candidates;
     let best: StudyLayer | null = null;
     let bestCount = -1;
-    for (const layer of candidates) {
+    for (const layer of defaults) {
         const count = Object.keys(layer.results).length;
         if (count > bestCount) {
             best = layer;

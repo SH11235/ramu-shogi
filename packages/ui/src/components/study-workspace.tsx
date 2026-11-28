@@ -1428,6 +1428,8 @@ export function StudyWorkspaceView({
         displayLayerId !== null &&
         !analysis.resumableLayerIds.includes(displayLayerId) &&
         unanalyzedCount > 0;
+    const showsFinishedStart =
+        displayIsStale && analysis.fullStartLayerId !== null && analysis.fullStartCount === 0;
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         progress: analysis.progress,
@@ -1458,17 +1460,18 @@ export function StudyWorkspaceView({
                               : null,
                   }
                 : null,
-        // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
-        startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
+        // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。表示を切り替えるだけのときは、
+        // 詰み探索の途中でも押せる。
+        startDisabled:
+            !showsFinishedStart && (analysisBlocked || (analysis.mode !== null && !autoReadingNow)),
         // いまの版の結果が済んでいれば、解析も AI の準備もせずに表示を切り替える（「読む」も止めない）。
-        onStartFull:
-            displayIsStale && analysis.fullStartLayerId !== null && analysis.fullStartCount === 0
-                ? () => {
-                      if (analysis.fullStartLayerId !== null) {
-                          onDisplayLayerChange(analysis.fullStartLayerId);
-                      }
+        onStartFull: showsFinishedStart
+            ? () => {
+                  if (analysis.fullStartLayerId !== null) {
+                      onDisplayLayerChange(analysis.fullStartLayerId);
                   }
-                : startFull,
+              }
+            : startFull,
         onResume: resumeDisplayLayer,
         onCancel: cancelAnalysis,
     };
