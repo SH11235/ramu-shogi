@@ -358,7 +358,6 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
         ) : activity.kind === "deep" ? (
             <>
                 を読んでいます
-                <ElsewhereReadingClock live={activity.live} />
                 <DeepProgressNote live={activity.live} />
             </>
         ) : (
@@ -377,12 +376,16 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
             <RamRunningIcon />
             <output
                 aria-live="polite"
-                className="flex min-w-0 flex-1 whitespace-nowrap tabular-nums"
+                className="flex min-w-0 whitespace-nowrap tabular-nums"
                 title={activity.kind === "full" ? undefined : activity.positionTitle}
             >
                 {label !== null && <span className="truncate">{label}</span>}
                 <span className="shrink-0">{status}</span>
             </output>
+            {/* 時間は毎秒変わるので、読み上げの領域の外に置く。 */}
+            <span className="flex-1 whitespace-nowrap tabular-nums">
+                {activity.kind === "deep" && <ElsewhereReadingClock live={activity.live} />}
+            </span>
             {activity.kind !== "full" && (
                 <Button
                     type="button"

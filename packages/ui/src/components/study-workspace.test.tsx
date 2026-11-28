@@ -2998,7 +2998,10 @@ describe("StudyWorkspaceView", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const panel = screen.getByRole("region", { name: "候補手" });
-        expect(panel.textContent).toMatch(/3手目を読んでいます・1\d 秒（残り 2\d 秒）/);
+        expect(panel.textContent).toMatch(/3手目を読んでいます（残り 2\d 秒）・1\d 秒/);
+        // 毎秒変わる時間は、読み上げの領域（aria-live）の外に置く。
+        const liveRegion = within(panel).getByText(/3手目/).closest("[aria-live]");
+        expect(liveRegion?.textContent).not.toMatch(/・1\d 秒/);
         fireEvent.click(within(panel).getByRole("button", { name: "その局面へ" }));
         expect(currentMove()).toContain("☗2六歩(27)");
         expect(panel.textContent).not.toContain("3手目を読んでいます");
