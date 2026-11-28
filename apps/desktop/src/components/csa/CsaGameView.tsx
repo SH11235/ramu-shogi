@@ -2,7 +2,7 @@
  * CSA対局メインビュー
  *
  * useCsaGame フックを使用し、対局ステータスに応じた UI を表示する。
- * idle: 設定パネル / connecting: スピナー / waiting: 対局情報 /
+ * idle: 設定パネル / starting・connecting: スピナー / waiting: 対局情報 /
  * playing: visual 盤面 + 探索情報 / finished: 結果 / error: エラー表示
  *
  * resume 経路では `resumeState.lastSfen` を盤面表示の起点として使用する。
@@ -65,8 +65,11 @@ function renderStatusView(
         case "idle":
             return <CsaSettingsPanel onStart={actions.start} />;
 
+        case "starting":
+            return <ConnectingView label="対局セッションを開始中..." />;
+
         case "connecting":
-            return <ConnectingView onStop={actions.stop} />;
+            return <ConnectingView label="サーバーに接続中..." onStop={actions.stop} />;
 
         case "waiting":
             return <WaitingView state={state} onStop={actions.stop} />;
@@ -84,13 +87,21 @@ function renderStatusView(
 
 // ─── Sub Views ───
 
-function ConnectingView({ onStop }: { onStop: () => Promise<void> }): ReactElement {
+function ConnectingView({
+    label,
+    onStop,
+}: {
+    label: string;
+    onStop?: () => Promise<void>;
+}): ReactElement {
     return (
         <div className="flex flex-col items-center gap-4 py-12">
-            <Spinner size="lg" label="サーバーに接続中..." />
-            <Button variant="outline" onClick={() => onStop()}>
-                中断
-            </Button>
+            <Spinner size="lg" label={label} />
+            {onStop && (
+                <Button variant="outline" onClick={() => onStop()}>
+                    中断
+                </Button>
+            )}
         </div>
     );
 }
