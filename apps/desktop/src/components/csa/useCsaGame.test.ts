@@ -1,0 +1,99 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type CsaConfig, useCsaGame } from "./useCsaGame";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+
+const config: CsaConfig = {
+    server: {
+        host: "localhost",
+        port: 4081,
+        user_id: "test",
+        password: "test",
+        floodgate: false,
+        tcp_keepalive: true,
+    },
+    engine: {
+        type: "builtin",
+        registration_id: null,
+        options: {},
+        ponder: false,
+        startup_timeout_sec: 30,
+    },
+    time: { margin_ms: 2500 },
+    game: { max_games: 1, restart_engine_every_game: false },
+    record: { save_dir: "" },
+    reconnect: null,
+};
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+    let resolve: () => void = () => {};
+    const promise = new Promise<void>((resolvePromise) => {
+        resolve = resolvePromise;
+    });
+    return { promise, resolve };
+}
+
+describe("useCsaGame start", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(listen).mockResolvedValue(() => {});
+    });
+
+    it("only invokes one start while the command is pending", async () => {
+        const pending = deferred();
+        vi.mocked(invoke).mockReturnValue(pending.promise);
+        const { result } = renderHook(useCsaGame);
+
+        act(() => {
+            void result.current.start(config);
+            void result.current.start(config);
+        });
+
+        expect(invoke).toHaveBeenCalledExactlyOnceWith("csa_start", { config });
+        expect(result.current.state.status).toBe("starting");
+
+        await act(async () => pending.resolve());
+
+        expect(result.current.state.status).toBe("connecting");
+    });
+
+    it("keeps session events received before the start response", async () => {
+        const pending = deferred();
+        vi.mocked(invoke).mockReturnValue(pending.promise);
+        const { result } = renderHook(useCsaGame);
+        const onSession = vi.mocked(listen).mock.calls[0]?.[1];
+
+        act(() => {
+            void result.current.start(config);
+            onSession?.({ event: "csa://session", id: 1, payload: { type: "game_started" } });
+        });
+
+        expect(result.current.state.status).toBe("playing");
+
+        await act(async () => pending.resolve());
+
+        expect(result.current.state.status).toBe("playing");
+    });
+
+    it("shows a command failure and allows a retry after reset", async () => {
+        vi.mocked(invoke).mockRejectedValueOnce("engine busy").mockResolvedValueOnce(undefined);
+        const { result } = renderHook(useCsaGame);
+
+        await act(() => result.current.start(config));
+
+        expect(result.current.state).toMatchObject({
+            status: "error",
+            error: "start: engine busy",
+        });
+
+        act(() => result.current.reset());
+        await act(() => result.current.start(config));
+
+        expect(invoke).toHaveBeenCalledTimes(2);
+        expect(result.current.state).toMatchObject({ status: "connecting", error: null });
+    });
+});

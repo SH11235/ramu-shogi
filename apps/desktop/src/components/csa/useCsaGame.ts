@@ -44,7 +44,14 @@ export interface CsaConfig {
     } | null;
 }
 
-type CsaGameStatus = "idle" | "connecting" | "waiting" | "playing" | "finished" | "error";
+type CsaGameStatus =
+    | "idle"
+    | "starting"
+    | "connecting"
+    | "waiting"
+    | "playing"
+    | "finished"
+    | "error";
 
 export interface CsaSearchInfo {
     depth: number | null;
@@ -154,7 +161,11 @@ type CsaSessionEvent =
 
 // ─── Reducer ───
 
-type CsaAction = { type: "session_event"; event: CsaSessionEvent } | { type: "reset" };
+type CsaAction =
+    | { type: "session_event"; event: CsaSessionEvent }
+    | { type: "start_requested" }
+    | { type: "start_accepted" }
+    | { type: "reset" };
 
 const INITIAL_STATE: CsaGameState = {
     status: "idle",
@@ -173,6 +184,13 @@ const INITIAL_STATE: CsaGameState = {
 function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
     if (action.type === "reset") {
         return INITIAL_STATE;
+    }
+    if (action.type === "start_requested") {
+        return { ...INITIAL_STATE, status: "starting" };
+    }
+    if (action.type === "start_accepted") {
+        // Session events can arrive before csa_start returns.
+        return state.status === "starting" ? { ...state, status: "connecting" } : state;
     }
 
     const event = action.event;
@@ -277,6 +295,7 @@ export interface UseCsaGameReturn {
 export function useCsaGame(): UseCsaGameReturn {
     const [state, dispatch] = useReducer(csaGameReducer, INITIAL_STATE);
     const unlistenRef = useRef<UnlistenFn | null>(null);
+    const startInFlight = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -307,9 +326,15 @@ export function useCsaGame(): UseCsaGameReturn {
     }, []);
 
     const start = async (config: CsaConfig): Promise<void> => {
-        dispatch({ type: "reset" });
+        if (startInFlight.current || state.status !== "idle") {
+            return;
+        }
+
+        startInFlight.current = true;
+        dispatch({ type: "start_requested" });
         try {
             await invoke("csa_start", { config });
+            dispatch({ type: "start_accepted" });
         } catch (e) {
             dispatch({
                 type: "session_event",
@@ -319,6 +344,8 @@ export function useCsaGame(): UseCsaGameReturn {
                     message: e instanceof Error ? e.message : String(e),
                 },
             });
+        } finally {
+            startInFlight.current = false;
         }
     };
 
