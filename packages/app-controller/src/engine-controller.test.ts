@@ -2,11 +2,21 @@ import type { EngineEvent } from "@shogi/engine-client";
 import { describe, expect, it, vi } from "vitest";
 import {
     accumulateSearchStats,
+    buildPassRightsOption,
     createEngineController,
     determineBestmoveAction,
     handleBestmove,
     handleInfoEvent,
 } from "./engine-controller";
+
+describe("buildPassRightsOption", () => {
+    it("後手開始の手順では後手のパスを数える", () => {
+        const sfen = "4k4/9/9/9/9/9/9/9/4K4 w - 1";
+        expect(buildPassRightsOption(undefined, ["pass", "5i5h", "PASS"], sfen)).toEqual({
+            passRights: { sente: 1, gote: 3 },
+        });
+    });
+});
 
 describe("accumulateSearchStats", () => {
     it("multipv 1 の各フィールドを last-wins で累積する", () => {
@@ -1639,6 +1649,29 @@ describe("createEngineController", () => {
 
         analysisClient.emit({ type: "bestmove", move: "resign" });
         expect(controller.getState().isAnalyzing).toBe(false);
+    });
+
+    it("解析依頼の開始局面からパスを指した側を判定する", async () => {
+        const analysisClient = createMockEngineClient();
+        const controller = createEngineController({
+            createClient: () => analysisClient.client,
+            getClockState: createClockState,
+            now: () => Date.now(),
+            resolveNnue: async () => null,
+            callbacks: { onMoveFromEngine: vi.fn(), onMatchEnd: vi.fn() },
+        });
+        const sfen = "4k4/9/9/9/9/9/9/9/4K4 w - 1";
+
+        await controller.command.startAnalysis({
+            engineId: "engine1",
+            sfen,
+            moves: ["pass"],
+            ply: 1,
+        });
+
+        expect(analysisClient.loadPosition).toHaveBeenCalledWith(sfen, ["pass"], {
+            passRights: { sente: 1, gote: 2 },
+        });
     });
 
     it("解析の 1 局面の探索が終わるごとに、先手視点の結果を 1 回だけ通知する", async () => {

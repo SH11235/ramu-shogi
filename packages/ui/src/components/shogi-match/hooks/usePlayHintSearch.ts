@@ -323,7 +323,11 @@ export function usePlayHintSearch(options: UsePlayHintSearchOptions): PlayHintSe
                 nodeId,
                 sfen: options.startSfen,
                 moves: options.moves,
-                loadOptions: buildPassRightsOption(options.passRightsSettings, options.moves),
+                loadOptions: buildPassRightsOption(
+                    options.passRightsSettings,
+                    options.moves,
+                    options.startSfen,
+                ),
             });
             // 準備（前の読みの停止）を待つ間に止められた・やり直された要求は始めない。
             if (generationRef.current !== generation) return;

@@ -8,7 +8,11 @@ import type {
     StudyAnalysisCompletion,
     StudyLayerRef,
 } from "@shogi/app-core";
-import { createStudyAnalysisCollector, detectParallelism } from "@shogi/app-core";
+import {
+    createStudyAnalysisCollector,
+    detectParallelism,
+    studyPassRightsForLine,
+} from "@shogi/app-core";
 import type {
     EngineClient,
     EngineErrorCode,
@@ -333,9 +337,8 @@ const createInitialAnalysisState = (): AnalysisEngineState => ({
 export function buildPassRightsOption(
     passRightsSettings: PassRightsSettings | undefined,
     moves: string[],
+    startSfen = "startpos",
 ) {
-    const hasPassInMoves = moves.some((m) => m.toLowerCase() === "pass");
-
     if (passRightsSettings?.enabled) {
         return {
             passRights: {
@@ -345,31 +348,11 @@ export function buildPassRightsOption(
         };
     }
 
-    if (hasPassInMoves) {
-        let sentePassCount = 0;
-        let gotePassCount = 0;
-        let isSenteTurn = true;
-        for (const move of moves) {
-            if (move.toLowerCase() === "pass") {
-                if (isSenteTurn) {
-                    sentePassCount++;
-                } else {
-                    gotePassCount++;
-                }
-            }
-            isSenteTurn = !isSenteTurn;
-        }
-        const minSenteRights = sentePassCount + 1;
-        const minGoteRights = gotePassCount + 1;
-        return {
-            passRights: {
-                sente: minSenteRights,
-                gote: minGoteRights,
-            },
-        };
-    }
-
-    return undefined;
+    const passRights = studyPassRightsForLine(
+        startSfen,
+        moves.map((move) => move.toLowerCase()),
+    );
+    return passRights ? { passRights } : undefined;
 }
 
 async function applySkillLevelSettings(
@@ -904,6 +887,7 @@ export function createEngineController(
                     buildPassRightsOption(
                         context.position.passRightsSettings,
                         context.position.moves,
+                        context.position.startSfen,
                     ),
                 );
                 if (!isCurrent()) return false;
@@ -1007,6 +991,7 @@ export function createEngineController(
                     buildPassRightsOption(
                         context.position.passRightsSettings,
                         context.position.moves,
+                        context.position.startSfen,
                     ),
                 );
                 if (!isCurrent()) return null;
@@ -1055,7 +1040,11 @@ export function createEngineController(
             await client.loadPosition(
                 context.position.startSfen,
                 context.position.moves,
-                buildPassRightsOption(context.position.passRightsSettings, context.position.moves),
+                buildPassRightsOption(
+                    context.position.passRightsSettings,
+                    context.position.moves,
+                    context.position.startSfen,
+                ),
             );
 
             if (!isCurrent() || engineState.client !== client || !context.matchRunning) {
@@ -1383,7 +1372,11 @@ export function createEngineController(
             await client.loadPosition(
                 request.sfen,
                 request.moves,
-                buildPassRightsOption(context.position?.passRightsSettings, request.moves),
+                buildPassRightsOption(
+                    context.position?.passRightsSettings,
+                    request.moves,
+                    request.sfen,
+                ),
             );
         } catch (error) {
             analysisState.ready = false;
