@@ -29,6 +29,7 @@ import {
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
+    isStudyLayerEvaluationAvailable,
     isStudyLayerOfSelectedAi,
     STUDY_DEEP_TIME_MS,
     type StudyApplyOpsOptions,
@@ -1820,6 +1821,30 @@ describe("isStudyLayerOfSelectedAi", () => {
             limits: { timeMs: 1000, depth: 15 },
             multiPv: 1,
         }),
+    });
+
+    it("続きを解析できるのは、続きの解析と同じ規則で同じ評価関数を用意できる結果だけ", () => {
+        const custom = meta({ id: "custom", source: "user-uploaded", presetKey: undefined });
+        // プリセットで作った結果は、プリセットの最新の版で続きを読む。同じ中身を手で登録していても、
+        // プリセットが未導入なら続きにならない。
+        expect(
+            isStudyLayerEvaluationAvailable(layerOf("a".repeat(64), 24, "ramu"), [custom], false),
+        ).toBe(false);
+        expect(
+            isStudyLayerEvaluationAvailable(layerOf("a".repeat(64), 24, "ramu"), [meta({})], false),
+        ).toBe(true);
+        expect(
+            isStudyLayerEvaluationAvailable(
+                layerOf("a".repeat(64), 24, "ramu"),
+                [meta({}), meta({ id: "newer", contentHashSha256: "b".repeat(64), createdAt: 2 })],
+                false,
+            ),
+        ).toBe(false);
+        // プリセットでない結果は、同じ中身の評価関数があれば続きを読める。
+        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [custom], false)).toBe(
+            true,
+        );
+        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], false)).toBe(false);
     });
 
     it("プリセットは、同じプリセットのいちばん新しい評価関数で作った結果だけを一致とみなす", () => {

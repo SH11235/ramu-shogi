@@ -86,6 +86,30 @@ export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
  * すべて比べる（名前が同じ別の評価関数や、FV_SCALE を変えた後の結果を取り違えないように）。
  * 自分で足した評価関数の情報がまだ読めていなければ、一致とはみなさない。
  */
+/**
+ * 結果の続きを解析するときに、保存時と同じ評価関数を用意できるか。続きの解析と同じ規則で評価関数を選ぶ
+ * （プリセットで作った結果はプリセットの最新の版、それ以外は同じ中身の評価関数）。プリセットが未導入・
+ * 別の版なら、同じ中身を手で登録していても続きにならない。続きの解析はノード数の上限を付けないので、
+ * 付けた結果も続きにならない。
+ */
+export function isStudyLayerEvaluationAvailable(
+    layer: Pick<StudyLayer, "spec" | "display">,
+    nnueList: readonly NnueMeta[],
+    isExternalEngine: boolean,
+): boolean {
+    if (layer.spec.limits.nodes !== null) return false;
+    const sha256 = layer.spec.evaluation.nnueSha256;
+    if (isExternalEngine || sha256 === null) return true;
+    const presetKey = layer.display.presetKey;
+    if (presetKey) {
+        const latest = nnueList
+            .filter((nnue) => nnue.presetKey === presetKey)
+            .sort((a, b) => b.createdAt - a.createdAt)[0];
+        return latest?.contentHashSha256.toLowerCase() === sha256;
+    }
+    return nnueList.some((nnue) => nnue.contentHashSha256.toLowerCase() === sha256);
+}
+
 export function isStudyLayerOfSelectedAi(
     layer: Pick<StudyLayer, "spec" | "display">,
     selection: NnueSelection,
@@ -786,16 +810,9 @@ export function useStudyAnalysis({
               : true);
     // 続きから解析できるのは、いまのエンジンの版で作り、評価関数がこの端末にある結果だけ（無ければ、
     // 用意した評価関数の中身が保存時と違うかもしれず、同じ結果の続きと言えない）。
-    const isResumableLayer = (layer: StudyLayer): boolean => {
-        // 続きの解析はノード数の上限を付けないので、付けた結果の続きにはならない。
-        if (!isCurrentEngineLayer(layer) || layer.spec.limits.nodes !== null) return false;
-        const sha256 = layer.spec.evaluation.nnueSha256;
-        return (
-            isExternalEngine ||
-            sha256 === null ||
-            nnueList.some((nnue) => nnue.contentHashSha256.toLowerCase() === sha256)
-        );
-    };
+    const isResumableLayer = (layer: StudyLayer): boolean =>
+        isCurrentEngineLayer(layer) &&
+        isStudyLayerEvaluationAvailable(layer, nnueList, isExternalEngine);
     const fullStartLayer = fullTargetCandidates
         .filter((layer) => selectedAiIsKnown && isResumableLayer(layer))
         .reduce<StudyLayer | undefined>(
