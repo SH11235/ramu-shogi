@@ -46,6 +46,8 @@ const createAnalysis = (
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
     currentSettingsLayerIds: [TEST_LAYER_ID],
+    resumableLayerIds: [TEST_LAYER_ID],
+    fullStartCount: 0,
     startFull: fn(async () => {}),
     resumeLayer: fn(async () => {}),
     startDeep: fn(async () => {}),

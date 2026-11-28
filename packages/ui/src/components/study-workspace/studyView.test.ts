@@ -28,6 +28,7 @@ import {
     studyMetaEntries,
     studyMoveLabel,
     studyPlayersLabel,
+    studySelectableLayers,
 } from "./studyView";
 
 const DEEP_SPEC = buildStudyLayerSpec({
@@ -134,6 +135,42 @@ describe("解析結果の選び方", () => {
         expect(chooseStudyDisplayLayer(doc.layers, readLayerId, isRead)).toBe(TEST_LAYER_ID);
         const readOnly = doc.layers.filter(isRead);
         expect(chooseStudyDisplayLayer(readOnly, null, isRead)).toBe(readLayerId);
+    });
+
+    it("全体の解析の値に重ねて出せない「読む」の結果（別の AI・別のエンジンの版）は、選べるように残す", () => {
+        const { doc, readLayerId } = createTwoLayerTestStudy();
+        const otherVersionRead = buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.7.0" },
+            appVersion: "0.0.0",
+            nnue: { sha256: "a".repeat(64), fvScale: 24 },
+            limits: { timeMs: 30_000, depth: 64 },
+            multiPv: 3,
+        });
+        const otherAiRead = buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+            appVersion: "0.0.0",
+            nnue: { sha256: "b".repeat(64), fvScale: 24 },
+            limits: { timeMs: 30_000, depth: 64 },
+            multiPv: 3,
+        });
+        const withOthers = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: otherVersionRead, display: { label: "RAMU・30 秒" } },
+            { type: "ensureLayer", spec: otherAiRead, display: { label: "別のAI・30 秒" } },
+        ]);
+        const readIds = new Set([
+            readLayerId,
+            studyLayerId(otherVersionRead),
+            studyLayerId(otherAiRead),
+        ]);
+        const isRead = (layer: { id: string }) => readIds.has(layer.id);
+        expect(studySelectableLayers(withOthers.layers, isRead).map((layer) => layer.id)).toEqual([
+            TEST_LAYER_ID,
+            studyLayerId(otherVersionRead),
+            studyLayerId(otherAiRead),
+        ]);
+        expect(chooseStudyDisplayLayer(withOthers.layers, studyLayerId(otherAiRead), isRead)).toBe(
+            studyLayerId(otherAiRead),
+        );
     });
 
     it("棋譜の評価値は、同じ AI で深く読んだ値を優先し、無い局面は表示中の設定の値にする", () => {

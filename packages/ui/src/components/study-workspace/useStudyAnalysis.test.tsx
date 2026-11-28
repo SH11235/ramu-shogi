@@ -1505,6 +1505,12 @@ describe("useStudyAnalysis", () => {
             currentSettingsLayerIds: [older, newer],
         });
         expect(pick(4, 4).fullTargetLayerId).toBe(newer);
+
+        // 続きから解析できるのは、いまのエンジンの版（0.8.1）で作った結果だけ。いまの版で全体を解析すると
+        // その結果の続きになるので、解析する局面の数もその結果で数える。
+        const { result } = renderHook(() => useHarness(withResults(4, 3), [engine.option]));
+        expect(result.current.controller.resumableLayerIds).toEqual([newer]);
+        expect(result.current.controller.fullStartCount).toBe(2);
     });
 
     it("いまの設定で実際に解析する局面の数を返す（解析済みの局面は数えない）", async () => {

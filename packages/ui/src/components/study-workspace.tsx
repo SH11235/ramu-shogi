@@ -140,6 +140,7 @@ import {
     studyOriginLabel,
     studyPathTo,
     studyPlayersLabel,
+    studySelectableLayers,
     studyShownCandidates,
     studyStructureKey,
 } from "./study-workspace/studyView";
@@ -1412,13 +1413,24 @@ export function StudyWorkspaceView({
     // いまの設定（いまのエンジンの版）で解析する。版の違う結果の続きは読めないため。
     const displayIsCurrentSettings =
         displayLayerId !== null && analysis.currentSettingsLayerIds.includes(displayLayerId);
+    // 表示中の結果がエンジンの版の違う結果なら、続き（「残りを解析」）は読めない。いまの版で全体を
+    // 解析する操作にし、数もいまの版で解析する局面の数にする。
+    const displayIsStale =
+        displayIsCurrentSettings &&
+        displayLayerId !== null &&
+        !analysis.resumableLayerIds.includes(displayLayerId) &&
+        unanalyzedCount > 0;
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         progress: analysis.progress,
-        fullTargetCount: displayIsCurrentSettings ? unanalyzedCount : analysis.fullTargetCount,
+        fullTargetCount: displayIsStale
+            ? analysis.fullStartCount
+            : displayIsCurrentSettings
+              ? unanalyzedCount
+              : analysis.fullTargetCount,
         locked: editingDisabled,
-        needsFullAnalysis,
-        unanalyzedCount,
+        needsFullAnalysis: needsFullAnalysis || displayIsStale,
+        unanalyzedCount: displayIsStale ? 0 : unanalyzedCount,
         // 設定（AI・時間）を変えて、表示中の結果がいまの設定に当たらなくなったら、その設定で解析する（済んでいれば表示する）
         // 操作を出す。
         pendingSettings:
@@ -1813,11 +1825,7 @@ export function StudyWorkspaceView({
                 onChange={(event) => onDisplayLayerChange(event.target.value)}
                 className="min-h-8 min-w-0 rounded-md border border-input bg-background px-2 text-foreground"
             >
-                {/* 「読む」の結果は全体の解析の値に重ねて出すので、全体の解析の結果があれば選択肢に並べない。 */}
-                {(doc.layers.some((layer) => !isStudyAutoReadLayer(layer))
-                    ? doc.layers.filter((layer) => !isStudyAutoReadLayer(layer))
-                    : doc.layers
-                ).map((layer) => (
+                {studySelectableLayers(doc.layers, isStudyAutoReadLayer).map((layer) => (
                     <option key={layer.id} value={layer.id}>
                         {layer.display.label}
                     </option>

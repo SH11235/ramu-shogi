@@ -8,6 +8,7 @@
 
 import {
     buildStudyLayerRefFromNnue,
+    buildStudyLayerSpec,
     createDefaultNnueSelection,
     createStudyAnalysisCollector,
     DEFAULT_PRESET_KEY,
@@ -243,6 +244,13 @@ export interface StudyAnalysisController {
     fullTargetLayerId: string | null;
     /** いまの設定に当たる全体の解析の結果すべて（エンジンの版だけが違う結果は、どれも当たる）。 */
     currentSettingsLayerIds: string[];
+    /**
+     * いまのエンジン（同じ版）で作った結果。続きから解析できるのはこれだけ（版が違うと、同じ設定でも
+     * 別の結果になる）。
+     */
+    resumableLayerIds: string[];
+    /** いまの設定・いまのエンジンの版で全体を解析したときに、実際に解析する局面の数。 */
+    fullStartCount: number;
     /**
      * いまの設定で、まだ解析していない局面をすべて解析する。深く解析している途中なら、それを
      * 止めて（そこまでの結果は残る）から始める。
@@ -751,6 +759,31 @@ export function useStudyAnalysis({
             fullTargetCount = unanalyzed;
         }
     }
+
+    // 続きから解析できるのは、いまのエンジン（同じ版）で作った結果だけ。版の取れないエンジンの版の
+    // 決め方は、解析を始めるときの規則（`buildStudyLayerSpec`）にそろえる。
+    const currentSpecEngine = buildStudyLayerSpec({
+        engine: layerEngine,
+        appVersion: engine.appVersion,
+        nnue: null,
+        limits: { timeMs: null, depth: null, nodes: null },
+        multiPv: 1,
+    }).engine;
+    const isCurrentEngineLayer = (layer: StudyLayer): boolean =>
+        layer.spec.engine.kind === currentSpecEngine.kind &&
+        layer.spec.engine.name === currentSpecEngine.name &&
+        layer.spec.engine.version === currentSpecEngine.version;
+    const fullStartLayer = fullTargetCandidates
+        .filter(isCurrentEngineLayer)
+        .reduce<StudyLayer | undefined>(
+            (best, layer) =>
+                best === undefined ||
+                countStudyUnanalyzed(doc, layer.id) <= countStudyUnanalyzed(doc, best.id)
+                    ? layer
+                    : best,
+            undefined,
+        );
+    const fullStartCount = countStudyUnanalyzed(doc, fullStartLayer?.id ?? null);
 
     /** AI を準備し、解析レイヤーを決める。準備できなければ null（理由は画面に出す）。 */
     const prepareLayer = async (
@@ -1309,6 +1342,8 @@ export function useStudyAnalysis({
             fullTargetCount,
             fullTargetLayerId: fullTargetLayer?.id ?? null,
             currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),
+            resumableLayerIds: doc.layers.filter(isCurrentEngineLayer).map((layer) => layer.id),
+            fullStartCount,
             startFull: (options) =>
                 afterStoppingDeep(
                     (afterCancel) =>

@@ -349,17 +349,36 @@ export function studyVariationLength(tree: KifuTree, nodeId: string): number {
 }
 
 /**
+ * 表示に選べるレイヤー。「読む」の結果は、同じ AI の全体の解析の結果があれば、その値に深く読んだ値として
+ * 重なって出るので並べない。重ねて出せない「読む」の結果（別の AI・別のエンジンの版）は、選べないと
+ * 見る手段が無くなるので残す。
+ */
+export function studySelectableLayers<T extends StudyLayer>(
+    layers: readonly T[],
+    isReadLayer: (layer: StudyLayer) => boolean,
+): T[] {
+    return layers.filter(
+        (layer) =>
+            !isReadLayer(layer) ||
+            !layers.some(
+                (full) =>
+                    !isReadLayer(full) &&
+                    isSameStudyAi(layer, full) &&
+                    hasLargerStudyLimits(layer, full),
+            ),
+    );
+}
+
+/**
  * 表示するレイヤーを決める。保存してあった選択が残っていればそれ、無ければ結果の最も多いレイヤー。
- * `isReadLayer` を渡すと、全体の解析の結果があるうちは「読む」の結果を表示に選ばない（「読む」の値は、
- * 同じ AI で深く読んだ値として全体の解析の値に重なるので）。
+ * `isReadLayer` を渡すと、全体の解析の結果に重なって出る「読む」の結果は表示に選ばない。
  */
 export function chooseStudyDisplayLayer(
     layers: readonly StudyLayer[],
     preferredLayerId: string | null,
     isReadLayer?: (layer: StudyLayer) => boolean,
 ): string | null {
-    const fullLayers = isReadLayer ? layers.filter((layer) => !isReadLayer(layer)) : [];
-    const candidates = fullLayers.length > 0 ? fullLayers : layers;
+    const candidates = isReadLayer ? studySelectableLayers(layers, isReadLayer) : layers;
     if (preferredLayerId !== null && candidates.some((layer) => layer.id === preferredLayerId)) {
         return preferredLayerId;
     }

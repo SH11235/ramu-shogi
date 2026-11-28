@@ -59,6 +59,8 @@ const createAnalysis = (
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
     currentSettingsLayerIds: [TEST_LAYER_ID],
+    resumableLayerIds: [TEST_LAYER_ID],
+    fullStartCount: 0,
     // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
     startFull: vi.fn(async (options?: StudyFullStartOptions) => {
         options?.onCommit?.();
@@ -3573,6 +3575,20 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
         expect(screen.queryByRole("button", { name: /RAMU・1 秒で/ })).toBeNull();
         expect(screen.getByRole("button", { name: /^残り 2 局面を解析/ })).toBeTruthy();
+    });
+
+    it("表示中の結果がエンジンの版の違う結果なら、「残りを解析」ではなく、いまの版で「全体を解析」を出す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const analysis = createAnalysis({
+            currentSettingsLayerIds: [TEST_LAYER_ID],
+            resumableLayerIds: [],
+            fullStartCount: 5,
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        expect(screen.queryByRole("button", { name: /^残り/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "全体を解析" }));
+        expect(analysis.startFull).toHaveBeenCalledTimes(1);
+        expect(analysis.resumeLayer).not.toHaveBeenCalled();
     });
 
     it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても「全体を解析」を出し、いまの設定で解析する", () => {
