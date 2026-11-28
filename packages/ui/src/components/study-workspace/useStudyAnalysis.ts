@@ -64,11 +64,11 @@ import {
  * この値を使い、これより長く読んでから止めた結果を「済んだ」とする。
  */
 export const STUDY_DEEP_TIME_MS = 30_000;
-/** 「この局面を深く解析」の探索深さの上限（時間で止まる前提の大きめの値）。 */
+/** 「読む」の結果を保存する設定の深さ（設定の見分けに使う。読みは止めるまで続く）。 */
 const STUDY_DEEP_DEPTH = 64;
 /**
- * 続きから読めないエンジンで「読む」ときの探索時間。区切って読み足せないので、1 回の探索で、止めるか
- * 局面を移るまで読み続ける（解析の部品は深さの上限と時間で探索を指定するので、時間をごく長くする）。
+ * 続きから読めないエンジンで「読む」ときの探索時間。止めるか局面を移るまで 1 回の探索で読み続けるが、
+ * 解析の部品は深さの上限と時間で探索を指定するので、時間をごく長くする。
  */
 const STUDY_UNBOUNDED_READ_TIME_MS = 24 * 60 * 60 * 1000;
 /** 「読む」（1 局面の読み）の結果を保存する設定か。 */
@@ -541,7 +541,14 @@ export function useStudyAnalysis({
                 read.throttle.request(now);
                 if (now - read.progressAt >= PROGRESS_INTERVAL_MS) {
                     read.progressAt = now;
-                    const result = read.collector.finish("aborted");
+                    // 止めたときと同じく、区切りの時間より長く読んだ途中の結果は「済んだ」として残す
+                    // （止めずにタブを閉じても「済んだ」になるように）。
+                    const interim = read.collector.finish("aborted");
+                    const readMs = Math.max(interim?.timeMs ?? 0, now - read.firstInfoAt);
+                    const result =
+                        interim && readMs >= STUDY_DEEP_TIME_MS
+                            ? { ...interim, completion: "completed" as const }
+                            : interim;
                     const key = result && progressKeyOf(result);
                     if (result && key !== read.progressKey) {
                         read.progressKey = key;

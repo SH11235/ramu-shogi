@@ -1002,7 +1002,8 @@ export function StudyWorkspaceView({
             startDeep();
         },
     );
-    // 入れている間に、続きから読める読みが止まったら（読み方の切り替えの途中など）、同じ局面の続きを読む。
+    // 入れている間に、続きから読める読みが止まったら（最短手順を求め終えた・詰み探索から戻った、
+    // 保存できずに止めた、など）、同じ局面の続きを読む。
     const onAutoAnalyzePaused = useEffectEvent((nodeId: string | null): void => {
         if (!autoAnalyze || locked || nodeId === null) return;
         if (nodeId !== currentNodeId || autoStartedNodeRef.current !== nodeId) return;
