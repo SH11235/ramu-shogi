@@ -1,8 +1,9 @@
 /**
  * 研究ノートの「この局面を深く解析」を、止めても続きから読める探索で行う。
  *
- * 再開できる解析（Web の wasm エンジンの協調停止）が使えるときは、止めても読みの状態（置換表・深さ）を
- * 残し、「続けて読む」でその続きから読む。止めるたび・上限に届くたびに、そこまでの結果を渡す。
+ * 再開できる解析（Web の wasm エンジンの協調停止）が使えるときは、止めるまで 1 回の探索で読み続け、止めても
+ * 読みの状態（置換表・深さ）を残し、「続けて読む」でその続きから読む。止めるたびに、そこまでの結果を渡す。
+ * 途中の結果は `onProgress` で数秒ごとに渡す。
  * 使えないとき（Desktop のネイティブエンジン、外部 USI エンジン、共有メモリの無いブラウザ）は
  * `start` が false を返すので、呼び出し側が、止めるまで読み続ける 1 回の探索に切り替える。
  */
@@ -83,8 +84,8 @@ interface Options {
     createClient: (() => EngineClient) | null;
     /** エンジンを見分ける値。変わったら、持っている読みを手放す。 */
     clientKey: string | undefined;
-    /** 1 回の読みの上限（ミリ秒）。続けて読むたびに、この分だけ読み足す。 */
-    budgetMs: number;
+    /** この時間（ミリ秒）より長く読んでから止めた結果を「済んだ」として渡す。 */
+    completedAfterMs: number;
     onResult: (request: StudyDeepRequest, result: StudyAnalysisResult) => void;
     /** 読んでいる途中の結果。最善手・評価値・深さが前に渡したときから変わったときだけ渡す。 */
     onProgress: (request: StudyDeepRequest, result: StudyAnalysisResult) => void;
@@ -258,7 +259,7 @@ export function useStudyDeepSearch(options: Options): {
             // 結果は、上限まで読んだ結果より深いので「済んだ」として保存する（同じ局面の結果は「済んだ」
             // ものが「途中まで」より優先されるので、続きの結果で置き換わるように）。
             const completion =
-                finished.reason === "paused" && finished.totalTimeMs < options.budgetMs
+                finished.reason === "paused" && finished.totalTimeMs < options.completedAfterMs
                     ? "aborted"
                     : "completed";
             const result = session.collector.finish(completion);
@@ -353,7 +354,9 @@ export function useStudyDeepSearch(options: Options): {
         return controller;
     };
 
-    const budget = () => ({ type: "time", milliseconds: options.budgetMs }) as const;
+    // 区切らずに、止めるまで読み続ける（区切ると探索を実行し直すたびに、途中経過を出し始める局面数を
+    // 数え直すことになり、深い段の途中経過が届かない）。
+    const budget = () => ({ type: "unlimited" }) as const;
 
     const start = async (request: StudyDeepRequest): Promise<boolean> => {
         if (unsupportedRef.current) return false;

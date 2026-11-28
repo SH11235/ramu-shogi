@@ -7,7 +7,7 @@ import type {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -193,28 +193,6 @@ function searchStats(result: StudyAnalysisResult): string {
     ].join("・");
 }
 
-/** 深く解析している間の「（残り m 秒）」。残りの時間は 1 秒ごとに数え直す。 */
-function DeepProgressNote({ live }: { live: StudyLiveSearch }): ReactElement | null {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (live.startedAt === null) return;
-        setNow(Date.now());
-        const timer = setInterval(() => setNow(Date.now()), 1_000);
-        return () => clearInterval(timer);
-    }, [live.startedAt]);
-    const { budgetMs } = live;
-    const remaining =
-        live.startedAt === null || budgetMs === null
-            ? null
-            : // 読み始めた直後の描画では `now` がまだ古いので、上限の秒数で抑える。
-              Math.min(
-                  budgetMs / 1_000,
-                  Math.max(0, Math.ceil((live.startedAt + budgetMs - now) / 1_000)),
-              );
-    // 深さ・読んだ時間などは、途中の候補の見出しに出す。
-    return remaining !== null ? <>（残り {remaining} 秒）</> : null;
-}
-
 /** 別の局面で読んでいるときの「・1 分 23 秒」。 */
 function ElsewhereReadingClock({ live }: { live: StudyLiveSearch }): ReactElement | null {
     const elapsedMs = useStudyReadingClock(live, true);
@@ -231,7 +209,6 @@ function ReadingHeader({
     stopped,
     elapsedMs,
     rootMoveCount,
-    note,
 }: {
     node: KifuNode;
     /** 読み始める前（AI の準備中）は null。 */
@@ -239,8 +216,6 @@ function ReadingHeader({
     stopped: boolean;
     elapsedMs: number | null;
     rootMoveCount: number | null;
-    /** 1 行目の終わりに添えるもの（残りの時間など）。 */
-    note?: ReactNode;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
     const depth = live && started ? studyReadingDepth(live, rootMoveCount) : null;
@@ -284,7 +259,6 @@ function ReadingHeader({
             <p className="h-5 truncate leading-5 text-wafuu-sumi">
                 <span className="sr-only">今の読み</span>
                 {what}
-                {started && note}
             </p>
             <p className="h-5 truncate leading-5 text-muted-foreground">{stats}</p>
             <p className="h-5 truncate leading-5 text-muted-foreground">{currMoveText}</p>
@@ -356,10 +330,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                 )}
             </>
         ) : activity.kind === "deep" ? (
-            <>
-                を読んでいます
-                <DeepProgressNote live={activity.live} />
-            </>
+            <>を読んでいます</>
         ) : (
             <>
                 ：
@@ -702,15 +673,6 @@ export function StudyCandidatesPanel({
                             stopped={shownLive !== undefined && live === undefined}
                             elapsedMs={shownLive ? elapsedMs : null}
                             rootMoveCount={rootMoveCount}
-                            // 「読む」間は局面を移るまで読み続けるので、残りの時間は無い。
-                            note={
-                                live &&
-                                !autoOn && (
-                                    <span className="text-muted-foreground">
-                                        <DeepProgressNote live={live} />
-                                    </span>
-                                )
-                            }
                         />,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
                         live && !autoOn && (

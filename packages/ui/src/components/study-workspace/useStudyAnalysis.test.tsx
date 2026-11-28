@@ -506,7 +506,6 @@ describe("useStudyAnalysis", () => {
             expect(limits?.maxDepth).toBe(64);
             expect(limits?.movetimeMs).toBeGreaterThanOrEqual(60 * 60 * 1000);
             const live = () => result.current.controller.live as StudyLiveSearch;
-            expect(live().budgetMs).toBeNull();
             const saved = () => result.current.doc.layers[0]?.results[ids[2]];
 
             // 最初の候補は待たずに出す。保存は 3 秒たつまで待つ。
@@ -684,7 +683,6 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.live).toMatchObject({
             nodeId: ids[2],
             depth: 5,
-            budgetMs: 30_000,
         });
         expect(result.current.controller.live?.startedAt).toEqual(expect.any(Number));
 

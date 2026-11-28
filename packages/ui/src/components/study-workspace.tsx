@@ -1002,8 +1002,7 @@ export function StudyWorkspaceView({
             startDeep();
         },
     );
-    // 深く解析は一定の時間ごとに区切って読み、区切りごとに結果を保存する。入れている間は、
-    // 区切りまで読んだら同じ局面の続きを読む（読み続ける）。
+    // 入れている間に、続きから読める読みが止まったら（読み方の切り替えの途中など）、同じ局面の続きを読む。
     const onAutoAnalyzePaused = useEffectEvent((nodeId: string | null): void => {
         if (!autoAnalyze || locked || nodeId === null) return;
         if (nodeId !== currentNodeId || autoStartedNodeRef.current !== nodeId) return;
