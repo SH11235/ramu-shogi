@@ -149,6 +149,7 @@ if (paused.resumable) {
 
 - `start` は現在ロード済みの局面・設定で新規セッションを開始する。`resume` の前に設定や局面を送り直さない。
 - 設定・局面・通常探索・初期化・Worker の再作成は再開状態を失効させる。
+- 局面を替えて新しく読み始めても、置換表・評価値のハッシュ・履歴は残す（前に読んだ局面へ戻ると、続きの深さまで速く読める）。評価関数・FV_SCALE・MaterialLevel を変えたとき、設定（MultiPV・スレッド数・置換表の大きさなど）を変えたとき、通常探索・詰み探索のあとは空から読み直す。
 - `info` はその実行のコールバックにだけ届く。古い session/run の通知と cancel は破棄する。
 - `finished` に main の完了深さ、今回／累積の時間・ノード、終了理由、再開可否を返す。
 - 停止は専用 AtomicU32 への世代付き CAS。停止完了まで 5 秒を超えた場合は Worker を破棄し、再開可能とは報告しない。
@@ -172,8 +173,11 @@ Playwright の Chromium が必要（`pnpm --filter @shogi/engine-wasm exec playw
 pnpm --filter @shogi/engine-wasm test:resume
 pnpm --filter @shogi/engine-wasm test:resume "$SHOGI_DATA/nnue/suisho5.bin"
 pnpm --filter @shogi/engine-wasm test:analysis-client
+pnpm --filter @shogi/engine-wasm test:analysis-session
 ```
 
-前者は生成した共有 Wasm と実 Rayon helper、後者は製品クライアントと Worker キューを通す。
+`test:resume` は生成した共有 Wasm と実 Rayon helper、`test:analysis-client` は製品クライアントと Worker キューを通す。
+`test:analysis-session` は生成した単体の Wasm を Node で直接動かし、局面を替えても置換表が残ること、局面を読み直したあとは
+続きから読めないこと、指し手の適用に失敗しても局面と準備済みの実行を替えないことを確かめる（ブラウザは使わない）。
 1/2/4/8 threads × MultiPV 1/3、追加ノード、古い cancel、10 回の再開、非共有環境の能力表示を確認する。
 UI の追従・保存・区間解析や Desktop の試験とは区別する。
