@@ -20,7 +20,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "../dialog";
-import { StudyImportForm } from "./StudyImportForm";
+import { StudyImportForm, type StudyImportOperation } from "./StudyImportForm";
 import { StudyCreationCancelledError } from "./studyEntry";
 import type { StudyKifuSource } from "./studyImport";
 
@@ -70,7 +70,7 @@ export function StudyNewNoteDialog({
 }: StudyNewNoteDialogProps): ReactElement {
     // 作っている間の印は、閉じても消えないここに持つ（閉じて開き直しても、保存を待たずに別のノートを
     // 作り始めさせない）。保存が止まっても閉じられるよう、閉じること自体は止めない。
-    const [busy, setBusy] = useState(false);
+    const [operation, setOperation] = useState<StudyImportOperation | "copy" | null>(null);
     // 作れなかった理由も、開き直したフォームに出せるようここに持つ。
     const [createError, setCreateError] = useState<string | null>(null);
     const [importError, setImportError] = useState<string | null>(null);
@@ -92,7 +92,7 @@ export function StudyNewNoteDialog({
         <Dialog
             open={open}
             onOpenChange={(next) => {
-                if (!next && !busy) {
+                if (!next && operation === null) {
                     setCreateError(null);
                     setImportError(null);
                 }
@@ -127,8 +127,8 @@ export function StudyNewNoteDialog({
                 <NewNoteBody
                     {...bodyProps}
                     closedCount={closedCount}
-                    busy={busy}
-                    onBusyChange={setBusy}
+                    operation={operation}
+                    onOperationChange={setOperation}
                     createError={createError}
                     onCreateErrorChange={setCreateError}
                     importError={importError}
@@ -144,8 +144,8 @@ export function StudyNewNoteDialog({
 function NewNoteBody({
     storageNote,
     onImport,
-    busy,
-    onBusyChange,
+    operation,
+    onOperationChange,
     createError,
     onCreateErrorChange,
     importError,
@@ -154,8 +154,8 @@ function NewNoteBody({
     onDone,
     ...noteProps
 }: Omit<StudyNewNoteDialogProps, "open" | "onOpenChange" | "fallbackFocusId"> & {
-    busy: boolean;
-    onBusyChange: (busy: boolean) => void;
+    operation: StudyImportOperation | "copy" | null;
+    onOperationChange: (operation: StudyImportOperation | "copy" | null) => void;
     createError: string | null;
     onCreateErrorChange: (error: string | null) => void;
     importError: string | null;
@@ -166,7 +166,9 @@ function NewNoteBody({
     const [openedAt] = useState(() => closedCount.current);
     const shouldOpen = (): boolean => closedCount.current === openedAt;
     // 取り込みに失敗していれば、理由の出る面から始める（閉じている間に失敗したときも見えるように）。
-    const [tab, setTab] = useState<NewNoteTab>(importError ? "import" : "note");
+    const busy = operation !== null;
+    const importOperation = operation === "copy" ? null : operation;
+    const [tab, setTab] = useState<NewNoteTab>(importOperation || importError ? "import" : "note");
     useEffect(() => {
         if (importError) setTab("import");
     }, [importError]);
@@ -229,7 +231,11 @@ function NewNoteBody({
                     {...noteProps}
                     shouldOpen={shouldOpen}
                     busy={busy}
-                    onBusyChange={onBusyChange}
+                    copying={operation === "copy"}
+                    onBusyChange={(copying) => {
+                        if (copying) onImportErrorChange(null);
+                        onOperationChange(copying ? "copy" : null);
+                    }}
                     error={createError}
                     onErrorChange={onCreateErrorChange}
                     onDone={onDone}
@@ -255,7 +261,8 @@ function NewNoteBody({
                         }
                         if (shouldOpen()) onDone();
                     }}
-                    onBusyChange={onBusyChange}
+                    activeOperation={importOperation}
+                    onOperationChange={onOperationChange}
                     busy={busy}
                     error={importError}
                     onErrorChange={onImportErrorChange}
@@ -294,6 +301,7 @@ function FromNoteForm({
     onCreateFromNote,
     shouldOpen,
     busy,
+    copying,
     onBusyChange,
     error,
     onErrorChange: setError,
@@ -304,6 +312,7 @@ function FromNoteForm({
 > & {
     shouldOpen: () => boolean;
     busy: boolean;
+    copying: boolean;
     onBusyChange: (busy: boolean) => void;
     error: string | null;
     onErrorChange: (error: string | null) => void;
@@ -475,7 +484,7 @@ function FromNoteForm({
                     </Button>
                 </DialogClose>
                 <Button type="submit" disabled={busy || title.trim() === ""}>
-                    {busy ? "作成中…" : "ノートを作る"}
+                    {copying ? "作成中…" : "ノートを作る"}
                 </Button>
             </div>
         </form>

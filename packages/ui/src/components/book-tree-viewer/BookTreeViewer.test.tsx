@@ -56,6 +56,17 @@ const current = () =>
 const built = () => screen.findByText(/局面を展開$/);
 
 describe("BookTreeViewer", () => {
+    it("定跡を開く前も開いた後も、ファイルを選ぶボタンは 1 つだけ表示する", async () => {
+        render(<BookTreeViewer fetchLegalMoves={async () => []} />);
+        const fileInput = screen.getByLabelText("定跡ファイル");
+        const chooseFile = vi.spyOn(fileInput, "click");
+        const picker = () => screen.getByRole("button", { name: "定跡ファイルを選ぶ" });
+        fireEvent.click(picker());
+        await upload(`sfen ${key()}\n7g7f`);
+        fireEvent.click(picker());
+        expect(chooseFile).toHaveBeenCalledTimes(2);
+    });
+
     it("StrictMode でも、最後に開いた定跡を開き直す", async () => {
         const text = `sfen ${key()}
 7g7f`;

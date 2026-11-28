@@ -524,9 +524,11 @@ export function BookTreeViewer({
             className={cn("relative flex min-h-0 flex-col gap-2 text-wafuu-sumi", className)}
         >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
-                    定跡ファイルを選ぶ
-                </Button>
+                {book && (
+                    <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+                        定跡ファイルを選ぶ
+                    </Button>
+                )}
                 <input
                     ref={fileRef}
                     type="file"

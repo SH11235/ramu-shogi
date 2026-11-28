@@ -95,7 +95,7 @@ const openBookViewer = (flip: boolean) => async (page: Page) => {
     const moves = page.getByRole("region", { name: "この局面の指し手" });
     for (const move of [/7六歩/, /3四歩/, /2二角成/, /2二銀/])
         await moves.getByRole("button", { name: move }).click();
-    await moves.getByRole("button", { name: /5五角打/ }).waitFor();
+    await moves.getByRole("button", { name: /^5五角/ }).waitFor();
     if (flip) await page.getByRole("button", { name: "反転" }).click();
 };
 
