@@ -245,8 +245,8 @@ export interface StudyAnalysisController {
     /** いまの設定に当たる全体の解析の結果すべて（エンジンの版だけが違う結果は、どれも当たる）。 */
     currentSettingsLayerIds: string[];
     /**
-     * いまのエンジン（同じ版）で作った結果。続きから解析できるのはこれだけ（版が違うと、同じ設定でも
-     * 別の結果になる）。
+     * 続きから解析できる結果（いまのエンジンの版で作り、評価関数がこの端末にあるもの）。版や評価関数の
+     * 中身が違うと、同じ設定でも別の結果になる。
      */
     resumableLayerIds: string[];
     /** いまの設定・いまのエンジンの版で全体を解析したときに、実際に解析する局面の数。 */
@@ -784,8 +784,25 @@ export function useStudyAnalysis({
             : analysisNnueSelection.nnueId
               ? nnueList.some((nnue) => nnue.id === analysisNnueSelection.nnueId)
               : true);
+    // 続きから解析できるのは、いまのエンジンの版で作り、評価関数がこの端末にある結果だけ（無ければ、
+    // 用意した評価関数の中身が保存時と違うかもしれず、同じ結果の続きと言えない）。
+    const isResumableLayer = (layer: StudyLayer): boolean => {
+        if (!isCurrentEngineLayer(layer)) return false;
+        const sha256 = layer.spec.evaluation.nnueSha256;
+        return (
+            isExternalEngine ||
+            sha256 === null ||
+            nnueList.some((nnue) => nnue.contentHashSha256.toLowerCase() === sha256)
+        );
+    };
     const fullStartLayer = fullTargetCandidates
-        .filter((layer) => selectedAiIsKnown && isCurrentEngineLayer(layer))
+        .filter(
+            (layer) =>
+                selectedAiIsKnown &&
+                isResumableLayer(layer) &&
+                // 全体の解析はノード数の上限を付けないので、付けた結果はいまの設定の続きではない。
+                layer.spec.limits.nodes === null,
+        )
         .reduce<StudyLayer | undefined>(
             (best, layer) =>
                 best === undefined ||
@@ -1353,7 +1370,7 @@ export function useStudyAnalysis({
             fullTargetCount,
             fullTargetLayerId: fullTargetLayer?.id ?? null,
             currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),
-            resumableLayerIds: doc.layers.filter(isCurrentEngineLayer).map((layer) => layer.id),
+            resumableLayerIds: doc.layers.filter(isResumableLayer).map((layer) => layer.id),
             fullStartCount,
             fullStartLayerId: fullStartLayer?.id ?? null,
             startFull: (options) =>

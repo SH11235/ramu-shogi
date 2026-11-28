@@ -19,7 +19,13 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineOption } from "../shogi-match/types";
-import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
+import {
+    cp,
+    createTestStudy,
+    putScoreOp,
+    TEST_LAYER_ID,
+    TEST_LAYER_SPEC,
+} from "./study-test-support";
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
@@ -1506,11 +1512,40 @@ describe("useStudyAnalysis", () => {
         });
         expect(pick(4, 4).fullTargetLayerId).toBe(newer);
 
-        // 続きから解析できるのは、いまのエンジンの版（0.8.1）で作った結果だけ。いまの版で全体を解析すると
-        // その結果の続きになるので、解析する局面の数もその結果で数える。
         const { result } = renderHook(() => useHarness(withResults(4, 3), [engine.option]));
         expect(result.current.controller.resumableLayerIds).toEqual([newer]);
         expect(result.current.controller.fullStartCount).toBe(2);
+    });
+
+    it("評価関数がこの端末に無い結果と、ノード数の上限を付けた結果は、続きから解析できる結果に数えない", () => {
+        localStorage.setItem(
+            "shogi-analysis-settings",
+            JSON.stringify({ batchAnalysisTimeMs: 1000, batchAnalysisDepth: 15 }),
+        );
+        const base = createTestStudy();
+        const materialWithNodes = buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+            appVersion: "0.0.0",
+            nnue: null,
+            limits: { timeMs: 1000, depth: 15, nodes: 100_000 },
+            multiPv: 1,
+        });
+        const nodesId = studyLayerId(materialWithNodes);
+        const doc = applyStudyOps(base.doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "RAMU・1 秒" } },
+            {
+                type: "ensureLayer",
+                spec: materialWithNodes,
+                display: { label: "簡易AI（駒得）・1 秒" },
+            },
+            ...base.ids.map((id) => putScoreOp(id, cp(0), { layerId: nodesId })),
+        ]);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        // TEST_LAYER_SPEC の評価関数は、この端末の評価関数の一覧に無い。
+        expect(result.current.controller.resumableLayerIds).not.toContain(TEST_LAYER_ID);
+        expect(result.current.controller.fullStartLayerId).toBeNull();
+        expect(result.current.controller.fullStartCount).toBe(5);
     });
 
     it("いまの設定で実際に解析する局面の数を返す（解析済みの局面は数えない）", async () => {
