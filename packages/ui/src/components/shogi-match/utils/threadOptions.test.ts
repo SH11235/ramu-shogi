@@ -52,6 +52,12 @@ describe("研究ノートのスレッド数", () => {
         expect(resolveStudyThreads(0, 8)).toBe(2);
     });
 
+    it("上限の無いエンジンでも 32 スレッドまでにする", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 64 });
+        expect(resolveStudyThreads(48, undefined)).toBe(32);
+        expect(buildThreadOptions({ compact: true }).at(-1)?.value).toBe(32);
+    });
+
     it("全体の解析は 1 局面 1 スレッドで並べ、並べられない分は 1 局面のスレッドに回す", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 16 });
         // Web は 4 局面まで。

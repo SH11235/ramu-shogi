@@ -5,6 +5,7 @@ import {
     type NnueMeta,
     type StudyDocument,
     type StudyOp,
+    studyLayerId,
 } from "@shogi/app-core";
 import type {
     AnalysisBudget,
@@ -1416,6 +1417,35 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.settingsLabel).toBe("簡易AI（駒得）・1 秒");
         expect(result.current.controller.fullTargetLayerId).toBeNull();
         expect(result.current.controller.fullTargetCount).toBe(5);
+    });
+
+    it("いまの設定の結果が複数あれば、未解析のいちばん少ない結果を採る", () => {
+        localStorage.setItem(
+            "shogi-analysis-settings",
+            JSON.stringify({ batchAnalysisTimeMs: 1000, batchAnalysisDepth: 15 }),
+        );
+        const base = createTestStudy();
+        // エンジンの版だけが違う、簡易 AI・1 秒の結果。先に足したほうは途中まで。
+        const specOf = (version: string) =>
+            buildStudyLayerSpec({
+                engine: { kind: "wasm", name: "rshogi", version },
+                appVersion: "0.0.0",
+                nnue: null,
+                limits: { timeMs: 1000, depth: 15 },
+                multiPv: 1,
+            });
+        const older = specOf("0.8.0");
+        const newer = specOf("0.8.1");
+        const doc = applyStudyOps(base.doc, [
+            { type: "ensureLayer", spec: older, display: { label: "簡易AI（駒得）・1 秒" } },
+            { type: "ensureLayer", spec: newer, display: { label: "簡易AI（駒得）・1 秒" } },
+            putScoreOp(base.ids[0], cp(0), { layerId: studyLayerId(older) }),
+            ...base.ids.map((id) => putScoreOp(id, cp(10), { layerId: studyLayerId(newer) })),
+        ]);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        expect(result.current.controller.fullTargetLayerId).toBe(studyLayerId(newer));
+        expect(result.current.controller.fullTargetCount).toBe(0);
     });
 
     it("いまの設定で実際に解析する局面の数を返す（解析済みの局面は数えない）", async () => {

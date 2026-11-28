@@ -715,7 +715,7 @@ export function useStudyAnalysis({
     const isSelectedAi = (layer: StudyLayer): boolean =>
         isExternalEngine ||
         isStudyLayerOfSelectedAi(layer, analysisNnueSelection, nnueList, isNnueListLoading);
-    const fullTargetLayer = doc.layers.find(
+    const fullTargetCandidates = doc.layers.filter(
         (layer) =>
             isSelectedAi(layer) &&
             // 表示名が同じでも、エンジンの種類が違えば別の結果（外部エンジンの名前が、
@@ -728,7 +728,17 @@ export function useStudyAnalysis({
             layer.spec.limits.depth === settings.batchAnalysisDepth &&
             layer.spec.multiPv === fullMultiPv,
     );
-    const fullTargetCount = countStudyUnanalyzed(doc, fullTargetLayer?.id ?? null);
+    // エンジンの版は比べないので、版の違う同じ設定の結果が複数当てはまることがある。未解析のいちばん
+    // 少ない結果を採り、同じなら新しく足した（あとに並ぶ）結果を採る。
+    let fullTargetLayer: StudyLayer | undefined;
+    let fullTargetCount = countStudyUnanalyzed(doc, null);
+    for (const layer of fullTargetCandidates) {
+        const unanalyzed = countStudyUnanalyzed(doc, layer.id);
+        if (fullTargetLayer === undefined || unanalyzed <= fullTargetCount) {
+            fullTargetLayer = layer;
+            fullTargetCount = unanalyzed;
+        }
+    }
 
     /** AI を準備し、解析レイヤーを決める。準備できなければ null（理由は画面に出す）。 */
     const prepareLayer = async (
