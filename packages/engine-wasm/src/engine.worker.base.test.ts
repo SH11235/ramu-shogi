@@ -138,6 +138,9 @@ describe("worker info throttling", () => {
         handler({ type: "info", depth: 21, scoreCp: 10, multipv: 2, pv: ["2g2f"] });
         handler({ type: "info", depth: 21, nodes: 12_000_000, nps: 900_000, timeMs: 13_000 });
         handler({ type: "info", depth: 21, multipv: 1, currMove: "5g5f", currMoveNumber: 3 });
+        // 読み終えた段の 1 本目は、同じ間引きの間に次の段の 1 本目が届いても残す。
+        handler({ type: "info", depth: 21, scoreCp: 35, multipv: 1, pv: ["2g2f"] });
+        handler({ type: "info", depth: 22, scoreCp: 40, multipv: 1, pv: ["2g2f"] });
         handler({ type: "bestmove", move: "7g7f" });
         const events = postMessage.mock.calls
             .filter(([message]) => message.type === "events")
@@ -149,6 +152,8 @@ describe("worker info throttling", () => {
         // 届いた順に送る（新しい局面数のあとに、それより前に届いた本が来ない）。
         const indexOf = (match: (event: Record<string, unknown>) => boolean) =>
             events.findIndex(match);
+        expect(events).toContainEqual(expect.objectContaining({ depth: 21, multipv: 1 }));
+        expect(events).toContainEqual(expect.objectContaining({ depth: 22, multipv: 1 }));
         expect(indexOf((event) => event.multipv === 2)).toBeLessThan(
             indexOf((event) => event.nodes === 12_000_000),
         );
