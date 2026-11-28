@@ -1,6 +1,8 @@
 import {
     applyStudyOps,
+    buildStudyLayerSpec,
     createStudyDocumentFromMoves,
+    type NnueMeta,
     type StudyDocument,
     type StudyOp,
 } from "@shogi/app-core";
@@ -20,6 +22,7 @@ import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-s
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
+    isStudyLayerOfSelectedAi,
     STUDY_DEEP_TIME_MS,
     type StudyApplyOpsOptions,
     type StudyLiveSearch,
@@ -147,8 +150,11 @@ function createResumableEngineOption(
     clients: () => number;
     /** エンジンの初期化で渡されたスレッド数（作った順）。 */
     initThreads: () => Array<number | undefined>;
+    /** 読み始めたエンジンを初期化したときのスレッド数（読み始めた順）。 */
+    startThreads: () => Array<number | undefined>;
 } {
     const initThreads: Array<number | undefined> = [];
+    const startThreads: Array<number | undefined> = [];
     let starts = 0;
     let resumes = 0;
     let searches = 0;
@@ -200,8 +206,10 @@ function createResumableEngineOption(
     };
     const createClient = (): EngineClient => {
         clients++;
+        let threads: number | undefined;
         return {
             init: vi.fn(async (options?: { threads?: number }) => {
+                threads = options?.threads;
                 initThreads.push(options?.threads);
             }),
             loadPosition: vi.fn().mockResolvedValue(undefined),
@@ -217,6 +225,7 @@ function createResumableEngineOption(
                 available: () => true,
                 async start(sessionId, budget, onInfo) {
                     starts++;
+                    startThreads.push(threads);
                     budgets.push(budget);
                     depth = 0;
                     totalTimeMs = 0;
@@ -244,6 +253,7 @@ function createResumableEngineOption(
         crashRun: (message) => crash?.(new Error(message)),
         clients: () => clients,
         initThreads: () => initThreads,
+        startThreads: () => startThreads,
     };
 }
 
@@ -768,8 +778,7 @@ describe("useStudyAnalysis", () => {
         expect(engine.starts()).toBe(2);
         expect(engine.resumes()).toBe(0);
         // 自動（8 の半分で 4）で読み始め、1 に変えてからの読みは 1 スレッドのエンジンで読む。
-        expect(engine.initThreads()[0]).toBe(4);
-        expect(engine.initThreads().at(-1)).toBe(1);
+        expect(engine.startThreads()).toEqual([4, 1]);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {
@@ -1653,5 +1662,65 @@ describe("useStudyAnalysis", () => {
             expect.objectContaining({ text: expect.stringContaining("内蔵エンジンの結果です") }),
         );
         expect(externalBase.searches()).toBe(0);
+    });
+});
+
+describe("isStudyLayerOfSelectedAi", () => {
+    const meta = (overrides: Partial<NnueMeta>): NnueMeta =>
+        ({
+            id: "nnue-a",
+            displayName: "RAMU",
+            originalFileName: "ramu.nnue",
+            size: 1,
+            contentHashSha256: "a".repeat(64),
+            source: "preset",
+            presetKey: "ramu",
+            fvScale: 24,
+            createdAt: 1,
+            ...overrides,
+        }) as NnueMeta;
+    const layerOf = (sha256: string, fvScale = 24, presetKey?: string) => ({
+        display: { label: "RAMU・1 秒", ...(presetKey ? { presetKey } : {}) },
+        spec: buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+            appVersion: "0.0.0",
+            nnue: { sha256, fvScale },
+            limits: { timeMs: 1000, depth: 15 },
+            multiPv: 1,
+        }),
+    });
+
+    it("プリセットは、同じプリセットのいちばん新しい評価関数で作った結果だけを一致とみなす", () => {
+        const list = [
+            meta({ id: "old", contentHashSha256: "a".repeat(64), createdAt: 1 }),
+            meta({ id: "new", contentHashSha256: "B".repeat(64), createdAt: 2 }),
+        ];
+        const selection = { presetKey: "ramu", nnueId: null };
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, list)).toBe(false);
+        expect(isStudyLayerOfSelectedAi(layerOf("b".repeat(64)), selection, list)).toBe(true);
+    });
+
+    it("プリセットをこの端末にまだ用意していなければ、プリセットで見分ける", () => {
+        const selection = { presetKey: "ramu", nnueId: null };
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64), 24, "ramu"), selection, [])).toBe(
+            true,
+        );
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64), 24, "other"), selection, [])).toBe(
+            false,
+        );
+    });
+
+    it("自分で足した評価関数は、ハッシュと FV_SCALE が同じ結果だけを一致とみなし、情報が無ければ一致としない", () => {
+        const list = [meta({ id: "mine", presetKey: undefined, source: "user-uploaded" })];
+        const selection = { presetKey: null, nnueId: "mine" };
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, list)).toBe(true);
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64), 16), selection, list)).toBe(false);
+        expect(isStudyLayerOfSelectedAi(layerOf("c".repeat(64)), selection, list)).toBe(false);
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, [])).toBe(false);
+    });
+
+    it("簡易 AI は、評価関数を使わずに作った結果だけを一致とみなす", () => {
+        const selection = { presetKey: null, nnueId: null };
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, [])).toBe(false);
     });
 });

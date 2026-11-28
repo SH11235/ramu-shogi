@@ -79,6 +79,41 @@ export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
     );
 }
 
+/**
+ * 内蔵エンジンの解析結果が、選んでいる AI（評価関数）で作ったものか。解析を始めるときと同じ規則で
+ * 評価関数を選び（プリセットは同じプリセットのいちばん新しいもの）、解析の設定の見分けに使う値を
+ * すべて比べる（名前が同じ別の評価関数や、FV_SCALE を変えた後の結果を取り違えないように）。
+ * 自分で足した評価関数の情報がまだ読めていなければ、一致とはみなさない。
+ */
+export function isStudyLayerOfSelectedAi(
+    layer: Pick<StudyLayer, "spec" | "display">,
+    selection: NnueSelection,
+    nnueList: readonly NnueMeta[],
+): boolean {
+    const evaluation = layer.spec.evaluation;
+    const { presetKey, nnueId } = selection;
+    if (!presetKey && !nnueId) return evaluation.nnueSha256 === null;
+    const meta = presetKey
+        ? nnueList
+              .filter((item) => item.presetKey === presetKey)
+              .sort((a, b) => b.createdAt - a.createdAt)[0]
+        : nnueList.find((item) => item.id === nnueId);
+    // プリセットをこの端末にまだ用意していなければ、どの版かは分からないので、プリセットで見分ける
+    // （別の端末で解析したノートを開いたときに、同じ設定の結果を別のものとみなさないように）。
+    if (meta === undefined && presetKey) {
+        return layer.display.presetKey === presetKey;
+    }
+    if (meta === undefined || meta.fvScale === undefined) return false;
+    return (
+        evaluation.nnueSha256 === meta.contentHashSha256.toLowerCase() &&
+        evaluation.fvScale === meta.fvScale &&
+        evaluation.progressSha256 === (meta.progressCoefficientsSha256?.toLowerCase() ?? null) &&
+        (evaluation.layerStacks?.bucketMode ?? null) === (meta.layerStacks?.bucketMode ?? null) &&
+        (evaluation.layerStacks?.progressBuckets ?? null) ===
+            (meta.layerStacks?.progressBuckets ?? null)
+    );
+}
+
 /** NNUE を使わない（駒得だけで評価する）ときの AI の表示名。 */
 const MATERIAL_AI_NAME = "簡易AI（駒得）";
 /** NNUE を使わない AI の選択。ダウンロードなしで解析を始められる。 */
@@ -673,18 +708,8 @@ export function useStudyAnalysis({
     const fullMultiPv = 1;
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
     // ファイルを確かめないと決まらないので、ここでは AI・表示名と探索の条件で見分ける。
-    /** 内蔵エンジンの結果が、いま選んでいる AI（評価関数）で作ったものか。名前が同じ別の評価関数を見分ける。 */
-    const isSelectedAi = (layer: StudyLayer): boolean => {
-        if (isExternalEngine) return true;
-        const sha256 = layer.spec.evaluation.nnueSha256;
-        const { presetKey, nnueId } = analysisNnueSelection;
-        if (presetKey) return layer.display.presetKey === presetKey;
-        if (nnueId) {
-            const nnue = nnueList.find((item) => item.id === nnueId);
-            return nnue === undefined || nnue.contentHashSha256.toLowerCase() === sha256;
-        }
-        return sha256 === null;
-    };
+    const isSelectedAi = (layer: StudyLayer): boolean =>
+        isExternalEngine || isStudyLayerOfSelectedAi(layer, analysisNnueSelection, nnueList);
     const fullTargetLayer = doc.layers.find(
         (layer) =>
             isSelectedAi(layer) &&
