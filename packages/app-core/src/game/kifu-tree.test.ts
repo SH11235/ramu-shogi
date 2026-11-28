@@ -685,6 +685,42 @@ describe("kifu-tree", () => {
             expect(getCurrentNode(tree).multiPvEvals?.[1]).toBeUndefined();
         });
 
+        it("深さを添えない値は、読み筋のある値を読み筋の無い値で消さず、深さの付いた値を外さない", () => {
+            const startPosition = createTestPosition(0);
+            let tree = createKifuTree(startPosition, "startpos");
+            tree = addMove(tree, "7g7f", createTestPosition(1));
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 100,
+                pv: ["3c3d", "2g2f"],
+            });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, { scoreCp: 120 });
+            expect(getCurrentNode(tree).multiPvEvals?.[0]?.pv).toEqual(["3c3d", "2g2f"]);
+
+            let withDepth = createKifuTree(startPosition, "startpos");
+            withDepth = addMove(withDepth, "7g7f", createTestPosition(1));
+            withDepth = setNodeMultiPvEval(withDepth, withDepth.currentNodeId, 1, {
+                scoreCp: 100,
+                depth: 20,
+            });
+            // 深さの付いた値に読み筋が無ければ、深さの無い値で読み筋を補う。
+            withDepth = setNodeMultiPvEval(withDepth, withDepth.currentNodeId, 1, {
+                scoreCp: 100,
+                pv: ["7g7f", "3c3d"],
+            });
+            expect(getCurrentNode(withDepth).multiPvEvals?.[0]?.pv).toEqual(["7g7f", "3c3d"]);
+            withDepth = setNodeMultiPvEval(withDepth, withDepth.currentNodeId, 1, {
+                scoreCp: 90,
+                depth: 20,
+                pv: ["2g2f"],
+            });
+            // 深さの無い 2 本目は、深さの付いた 1 本目を外さない。
+            withDepth = setNodeMultiPvEval(withDepth, withDepth.currentNodeId, 2, {
+                scoreCp: 80,
+                pv: ["2g2f"],
+            });
+            expect(getCurrentNode(withDepth).multiPvEvals?.[0]?.pv).toEqual(["2g2f"]);
+        });
+
         it("同じ深さで同じ読み筋のまま値が変われば置き換える", () => {
             const startPosition = createTestPosition(0);
             let tree = createKifuTree(startPosition, "startpos");

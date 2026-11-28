@@ -668,12 +668,17 @@ export function setNodeComment(tree: KifuTree, nodeId: string, comment: string):
  */
 export function shouldReplaceKifuEval(existing: KifuEval | undefined, next: KifuEval): boolean {
     if (!existing) return true;
-    if (next.depth === undefined) return existing.depth === undefined;
+    const nextPv = next.pv ?? [];
+    const existingPv = existing.pv ?? [];
+    // 深さを添えないエンジンの値は、読み筋の無い値で読み筋のある値を消さず、読み筋を補うときだけ置き換える。
+    if (next.depth === undefined) {
+        return existing.depth === undefined
+            ? nextPv.length > 0 || existingPv.length === 0
+            : existingPv.length === 0 && nextPv.length > 0;
+    }
     if (existing.depth === undefined) return true;
     if (next.depth !== existing.depth) return next.depth > existing.depth;
-    const nextPv = next.pv ?? [];
     if (nextPv.length === 0) return false;
-    const existingPv = existing.pv ?? [];
     if (existingPv.length === 0) return true;
     const isPrefix =
         nextPv.length < existingPv.length &&
@@ -731,13 +736,17 @@ export function setNodeMultiPvEval(
     // 同じ手が別の順位により深い値で入っていれば書かない（探索の終わりに浅い段の本が送り直されたときに、
     // 同じ手を 2 行に出さない）。
     const move = evalData.pv?.[0];
+    // 深さの分からない値どうしは比べない。
+    const depth = evalData.depth;
     if (
         move !== undefined &&
+        depth !== undefined &&
         newEvals.some(
             (other, i) =>
                 i !== index &&
                 other?.pv?.[0] === move &&
-                (other.depth ?? 0) > (evalData.depth ?? Number.POSITIVE_INFINITY),
+                other.depth !== undefined &&
+                other.depth > depth,
         )
     ) {
         return tree;
@@ -747,13 +756,14 @@ export function setNodeMultiPvEval(
     newEvals[index] = evalData;
     // 段の途中で本の順位が入れ替わると、同じ手で始まる値が別の順位に残る。新しい値の手を、その深さ以下の
     // 別の順位からは外す（同じ手を 2 行に出さない）。
-    if (move !== undefined) {
+    if (move !== undefined && depth !== undefined) {
         for (let i = 0; i < newEvals.length; i++) {
             const other = newEvals[i];
             if (
                 i !== index &&
                 other?.pv?.[0] === move &&
-                (other.depth ?? 0) <= (evalData.depth ?? Number.POSITIVE_INFINITY)
+                other.depth !== undefined &&
+                other.depth <= depth
             ) {
                 newEvals[i] = undefined;
             }
