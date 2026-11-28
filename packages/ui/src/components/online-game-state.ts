@@ -60,6 +60,7 @@ type GameAction =
       }
     | ({
           type: "resync";
+          presence: Pick<SnapshotPayload, "status" | "players">;
           turn: "b" | "w";
           clock: ClockState;
           passRights: PassRightsState | null;
@@ -99,7 +100,7 @@ export function makeInitialGameState(
         turn: snapshot.turn,
         clockState: snapshot.clock,
         gameResult: snapshot.result ?? null,
-        offlineSeats: new Set(),
+        offlineSeats: snapshotOfflineSeats(snapshot),
         passRights: snapshot.passRights,
         myAnalysisRemaining:
             remaining !== undefined
@@ -111,6 +112,15 @@ export function makeInitialGameState(
         usiMoveLog: [],
         pendingTakeback: snapshot.pendingTakeback ?? null,
     };
+}
+
+function snapshotOfflineSeats({ status, players }: Pick<SnapshotPayload, "status" | "players">) {
+    const seats = new Set<string>();
+    if (status === "playing") {
+        if (players.b?.online === false) seats.add("b");
+        if (players.w?.online === false) seats.add("w");
+    }
+    return seats;
 }
 
 // パス手は局面変化なし（手番のみ交代）。
@@ -200,6 +210,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 ...restoredRecord(action, state.usiMoveLog),
                 turn: action.turn,
                 clockState: action.clock,
+                offlineSeats: snapshotOfflineSeats(action.presence),
                 passRights: action.passRights,
                 pendingTakeback:
                     action.pendingTakeback === undefined

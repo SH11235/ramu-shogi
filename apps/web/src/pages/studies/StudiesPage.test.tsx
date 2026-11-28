@@ -99,6 +99,38 @@ describe("StudiesPage", () => {
         });
     });
 
+    it("取り込み欄を開き直しても、選んだファイルの取り込み中はそのボタンに進捗を出す", async () => {
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "ブラウザのノート"));
+        render(<StudiesPage api={createOfflineApi()} />);
+        const toggle = await screen.findByRole("button", { name: "棋譜を取り込む" });
+        fireEvent.click(toggle);
+        const textInput = () =>
+            screen.getByRole<HTMLTextAreaElement>("textbox", { name: "棋譜のテキスト" });
+        fireEvent.change(textInput(), { target: { value: CSA } });
+        let finish: (buffer: ArrayBuffer) => void = () => {};
+        const file = {
+            name: "game.csa",
+            size: CSA.length,
+            arrayBuffer: () =>
+                new Promise<ArrayBuffer>((resolve) => {
+                    finish = resolve;
+                }),
+        };
+        fireEvent.change(screen.getByLabelText(/^棋譜のファイル（/), {
+            target: { files: [file] },
+        });
+        fireEvent.click(toggle);
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        fireEvent.click(toggle);
+        expect(textInput().value).toBe("");
+        expect(
+            screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
+        ).toBe(true);
+        expect(screen.getByRole("button", { name: "研究ノートにする" })).toBeTruthy();
+        finish(new TextEncoder().encode(CSA).buffer);
+        await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    });
+
     it("読めない棋譜は、理由を出して作らない", async () => {
         render(<StudiesPage api={createOfflineApi()} />);
 

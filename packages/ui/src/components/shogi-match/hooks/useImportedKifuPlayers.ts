@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
+import type { useKifuImportExport } from "./useKifuImportExport";
 
 /** 棋譜に書かれていた対局者名。 */
 interface KifuPlayers {
@@ -8,7 +9,7 @@ interface KifuPlayers {
 }
 
 interface UseImportedKifuPlayersOptions {
-    importSfen: ImportSfenHandler;
+    importSfen: ReturnType<typeof useKifuImportExport>["importSfen"];
     importKif: ImportKifHandler;
 }
 
@@ -48,21 +49,19 @@ export function useImportedKifuPlayers({
     } | null>(null);
 
     const importSfenFromPanel: ImportSfenHandler = async (sfen, moves, options) => {
-        // 取り込みに失敗しても前の棋譜の名前を残さないよう、先に忘れる。
-        importedRef.current = null;
-        await importSfen(sfen, moves, { moveData: options?.moveData });
-        if (options?.players) {
-            importedRef.current = {
-                startSfen: normalizeSfen(sfen),
-                movesKey: moves.join(" "),
-                players: options.players,
-            };
-        }
+        await importSfen(sfen, moves, { moveData: options?.moveData, strictMoves: true });
+        importedRef.current = options?.players
+            ? {
+                  startSfen: normalizeSfen(sfen),
+                  movesKey: moves.join(" "),
+                  players: options.players,
+              }
+            : null;
     };
 
     const importKifFromPanel: ImportKifHandler = async (moves, moveData, startSfen) => {
-        importedRef.current = null;
         await importKif(moves, moveData, startSfen);
+        importedRef.current = null;
     };
 
     const playersFor = (

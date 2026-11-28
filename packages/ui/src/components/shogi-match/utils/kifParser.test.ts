@@ -57,6 +57,49 @@ describe("parseKif", () => {
         expect(result.startSfen).toBeUndefined();
     });
 
+    it("厳密な取り込みでは途中の読めない指し手を断る", () => {
+        const result = parseKif("1 ７六歩(77)\n2 ３四歩\n3 ２六歩(27)", {
+            strictMoves: true,
+        });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("2 ３四歩");
+    });
+
+    it.each([
+        "中断",
+        "投了",
+        "持将棋",
+        "千日手",
+        "切れ負け",
+        "時間切れ",
+        "反則勝ち",
+        "反則負け",
+        "入玉勝ち",
+        "不戦勝",
+        "不戦敗",
+        "詰み",
+        "不詰",
+    ])("厳密な取り込みでも終局表記 %s を受け入れる", (ending) => {
+        const result = parseKif(`1 ▲７六歩(77)\n2 △${ending} ( 0:05/00:00:05)`, {
+            strictMoves: true,
+        });
+        expect(result).toMatchObject({ success: true, moves: ["7g7f"] });
+    });
+
+    it.each(["2 ３四�(33)", "2 同　�(33)", "2 ３四歩詰み(33)"])(
+        "厳密な取り込みでは壊れた指し手 %s を断る",
+        (line) => {
+            const result = parseKif(`1 ７六歩(77)\n${line}`, { strictMoves: true });
+            expect(result.success).toBe(false);
+            expect(result.error).toContain(line);
+        },
+    );
+
+    it("厳密な取り込みでも駒名と方向を含む表記を読む", () => {
+        const result = parseKif("1 ３三銀右上成(24)\n2 同　成銀左寄(43)", { strictMoves: true });
+        expect(result).toMatchObject({ success: true, moves: ["2d3c+", "4c3c"] });
+    });
+
     describe("成り判定", () => {
         it("成りの指し手に + を付ける", () => {
             const result = parseKif("1 ２二角成(88)");
@@ -158,6 +201,22 @@ describe("parseKif の局面図（BOD）", () => {
         "+---------------------------+",
         "先手の持駒：角　",
     ];
+
+    it("指し手の無い局面図を読む", () => {
+        expect(parseKif(BOD.join("\n"))).toMatchObject({
+            success: true,
+            moves: [],
+            moveData: [],
+            startSfen:
+                "l1sg3nl/1r3kg2/p1npppsp1/2p3p1p/1p5P1/2P2PP1P/PPSPP1N2/5S1R1/LN1GKG2L b Bb 1",
+        });
+    });
+
+    it("読めない指し手があれば局面図だけとして取り込まない", () => {
+        const result = parseKif([...BOD, "手数----指手---------消費時間--", "1 ７八金"].join("\n"));
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("1 ７八金");
+    });
 
     it("局面図を開始局面にし、成る手（香成）も読む", () => {
         const result = parseKif(

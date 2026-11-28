@@ -471,6 +471,19 @@ function detectsPromotion(moveStr: string): boolean {
     return core.endsWith("成") && !core.endsWith("不成");
 }
 
+const KIF_MOVE_LINE =
+    /^(?:[0-9０-９]+(?:\s+(?![0-9０-９](?:\s|$))|[.．]\s*)\S|[▲△☗☖]|[１２３４５６７８９1-9][一二三四五六七八九]|同)/;
+const KIF_MOVE_PREFIX = /^(?:\d+\s+)?(?:[▲△☗☖]\s*)?/;
+const KIF_MOVE_TIME = /\s*[(（]\s*\d+:\d+\s*\/\s*[\d:]+\s*[)）]$/;
+const KIF_END_NOTATION =
+    /^(?:投了|中断|千日手|持将棋|反則(?:勝ち|負け)?|切れ負け|時間切れ(?:負け)?|入玉(?:宣言)?(?:勝ち)?|不戦[勝敗]|詰み|不詰)$/;
+const KIF_PIECE_AND_DIRECTION =
+    /^(?:成[香桂銀]|[歩香桂銀金角飛玉王と杏圭全馬龍竜])(?:[左右][上引寄行]|[左右直上引寄行])?$/;
+
+function stripKifMoveDecoration(line: string): string {
+    return line.replace(KIF_MOVE_PREFIX, "").replace(KIF_MOVE_TIME, "").trimEnd();
+}
+
 /**
  * 1行のKIF指し手をパースしてUSI形式に変換
  *
@@ -489,7 +502,11 @@ function detectsPromotion(moveStr: string): boolean {
  * @param prevTo 直前の移動先（「同」表記解決用）
  * @returns ParsedMoveLine または null
  */
-function parseKifLine(line: string, prevTo: string | null): ParsedMoveLine | null {
+function parseKifLine(
+    line: string,
+    prevTo: string | null,
+    strictMoves = false,
+): ParsedMoveLine | null {
     // 空行やコメント行をスキップ
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("*")) {
@@ -514,33 +531,10 @@ function parseKifLine(line: string, prevTo: string | null): ParsedMoveLine | nul
         return null;
     }
 
-    // 投了・中断などの終局表記をスキップ
-    if (
-        trimmed.includes("投了") ||
-        trimmed.includes("中断") ||
-        trimmed.includes("千日手") ||
-        trimmed.includes("持将棋") ||
-        trimmed.includes("反則") ||
-        trimmed.includes("切れ負け") ||
-        trimmed.includes("入玉")
-    ) {
-        return null;
-    }
+    const moveStr = stripKifMoveDecoration(trimmed);
+    if (!moveStr || KIF_END_NOTATION.test(moveStr)) return null;
 
-    // 消費時間を抽出（除去前に）
     const elapsedMs = parseTimeNotation(trimmed);
-
-    // 手数を除去: "   1 ７六歩(77)" → "７六歩(77)"
-    // 先手後手マークも除去: "▲７六歩(77)" → "７六歩(77)"
-    let moveStr = trimmed
-        .replace(/^\s*\d+\s+/, "") // 手数除去
-        .replace(/^[▲△☗☖]\s*/, "") // 先手後手マーク除去
-        .replace(/\s*\([^)]*\)\s*$/, (match) => match.trim()); // 時間表記は残す
-
-    // 時間表記 "( 0:00/00:00:00)" を除去
-    moveStr = moveStr.replace(/\s*\(\s*\d+:\d+\/[\d:]+\)\s*$/, "");
-
-    if (!moveStr) return null;
 
     // パス（変則ルールの手。書き出し側の「パス」と対）。移動先が無いので、次の「同」は、
     // パスの前の手の移動先を指すものとして読む。
@@ -568,17 +562,13 @@ function parseKifLine(line: string, prevTo: string | null): ParsedMoveLine | nul
 
     // ============================================================
     // 「同」表記のパース: "同　歩(66)" or "同歩(66)"
-    // 駒名部分は検証不要（後続の PIECE_NAME_TO_USI で検証）、移動元座標のみ抽出
     // ============================================================
-    const sameMatch = moveStr.match(/^同[　\s]*(?:.+?)(?:不成|成)?(?:\((\d{2})\))?$/);
+    const sameMatch = moveStr.match(/^同[　\s]*(.+?)(?:不成|成)?\s*\((\d{2})\)$/);
     if (sameMatch && prevTo) {
-        const [, fromDigits] = sameMatch;
+        const [, piece, fromDigits] = sameMatch;
         const promotes = detectsPromotion(moveStr);
 
-        if (!fromDigits) {
-            // 移動元がない場合はパースできない
-            return null;
-        }
+        if (strictMoves && !KIF_PIECE_AND_DIRECTION.test(piece)) return null;
 
         const from = digitsToUsi(fromDigits);
         if (!from) return null;
@@ -591,19 +581,16 @@ function parseKifLine(line: string, prevTo: string | null): ParsedMoveLine | nul
     // 通常移動のパース: "７六歩(77)" or "２二角成(88)"
     // ============================================================
     const normalMatch = moveStr.match(
-        /^([１２３４５６７８９1-9])([一二三四五六七八九])(.+?)(?:不成|成)?(?:\((\d{2})\))?$/,
+        /^([１２３４５６７８９1-9])([一二三四五六七八九])(.+?)(?:不成|成)?\s*\((\d{2})\)$/,
     );
     if (normalMatch) {
-        const [, fileChar, rankChar, , fromDigits] = normalMatch;
+        const [, fileChar, rankChar, piece, fromDigits] = normalMatch;
         const promotes = detectsPromotion(moveStr);
 
         const to = kanjiToUsi(fileChar, rankChar);
         if (!to) return null;
 
-        if (!fromDigits) {
-            // 移動元がない場合はパースできない（盤面情報がないと解決できない）
-            return null;
-        }
+        if (strictMoves && !KIF_PIECE_AND_DIRECTION.test(piece)) return null;
 
         const from = digitsToUsi(fromDigits);
         if (!from) return null;
@@ -624,7 +611,10 @@ function parseKifLine(line: string, prevTo: string | null): ParsedMoveLine | nul
  * @param kifText KIF形式の棋譜テキスト
  * @returns パース結果
  */
-export function parseKif(kifText: string): KifParseResult {
+export function parseKif(
+    kifText: string,
+    { strictMoves = false }: { strictMoves?: boolean } = {},
+): KifParseResult {
     if (!kifText?.trim()) {
         return {
             success: false,
@@ -656,6 +646,7 @@ export function parseKif(kifText: string): KifParseResult {
     }
     let startSfen: string | undefined = bodSfen ?? undefined;
 
+    let unreadableMove: string | undefined;
     for (const line of lines) {
         const startSfenFromLine = parseStartSfenLine(line);
         if (startSfenFromLine && !startSfen) {
@@ -699,7 +690,7 @@ export function parseKif(kifText: string): KifParseResult {
         }
 
         // 指し手行をパース
-        const result = parseKifLine(line, prevTo);
+        const result = parseKifLine(line, prevTo, strictMoves);
         if (result) {
             moves.push(result.usiMove);
             moveData.push({
@@ -707,12 +698,29 @@ export function parseKif(kifText: string): KifParseResult {
                 elapsedMs: result.elapsedMs,
             });
             prevTo = result.toSquare;
+        } else {
+            const trimmed = line.trim();
+            if (
+                KIF_MOVE_LINE.test(trimmed) &&
+                !KIF_END_NOTATION.test(stripKifMoveDecoration(trimmed))
+            ) {
+                unreadableMove ??= trimmed;
+            }
         }
+    }
+
+    if (unreadableMove && (strictMoves || (bodSfen !== null && moves.length === 0))) {
+        return {
+            success: false,
+            moves: [],
+            moveData: [],
+            error: `指し手を読み取れませんでした: ${unreadableMove}`,
+        };
     }
 
     resolvePvTexts(startSfen, moveData, pvTexts);
 
-    if (moves.length === 0) {
+    if (moves.length === 0 && bodSfen === null) {
         return {
             success: false,
             moves: [],

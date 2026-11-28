@@ -10,7 +10,6 @@
 
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
 import { Button } from "../../button";
 import { cardVariants } from "../../card";
 import {
@@ -20,6 +19,7 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
+    DialogTrigger,
 } from "../../dialog";
 import { KIFU_NAV_STEP_TEN, KifuNavigationToolbar } from "../components/KifuNavigationToolbar";
 import { PCBoardContent } from "../components/PCBoardContent";
@@ -86,7 +86,6 @@ export function PlayPCLayout({
         handleDecrementHand,
     } = useMatchState();
     const { navigationState, navigationHandlers } = useNavigation();
-    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
 
     const phase = play?.phase ?? "setup";
     const isEditing = phase === "editing";
@@ -193,7 +192,41 @@ export function PlayPCLayout({
                     <div className="flex w-full max-w-[var(--panel-width)] shrink-0 flex-col gap-4 pt-1 min-[1000px]:w-[var(--panel-width)]">
                         {phase === "finished" && <PlayResultDialog variant="center" />}
                         {phase === "setup" && (
-                            <PlaySetupPanel onOpenAdvanced={() => setIsAdvancedOpen(true)} />
+                            <PlaySetupPanel
+                                renderAdvancedSettings={(trigger) => (
+                                    <Dialog>
+                                        <DialogTrigger asChild>{trigger}</DialogTrigger>
+                                        <DialogContent
+                                            className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100%-24px))] overflow-y-auto"
+                                            hasDescription
+                                        >
+                                            <div className="flex flex-col gap-4">
+                                                <DialogHeader>
+                                                    <DialogTitle>詳細設定</DialogTitle>
+                                                    <DialogDescription>
+                                                        ふだんは変えなくてよい設定です。
+                                                    </DialogDescription>
+                                                </DialogHeader>
+                                                <PlayAdvancedSettings
+                                                    onDisplaySettingsChange={
+                                                        onDisplaySettingsChange
+                                                    }
+                                                    devTools={devTools}
+                                                />
+                                                <DialogClose asChild>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        className={`self-end ${PLAY_OUTLINE_BUTTON}`}
+                                                    >
+                                                        閉じる
+                                                    </Button>
+                                                </DialogClose>
+                                            </div>
+                                        </DialogContent>
+                                    </Dialog>
+                                )}
+                            />
                         )}
                         {isEditing && <PlayPositionEditorPanel />}
                         {phase === "finished" && <PlayResultCard />}
@@ -243,34 +276,6 @@ export function PlayPCLayout({
                     </div>
                 </div>
             </div>
-
-            {/* 詳細設定（先後それぞれの担当・秒数・変則ルール・評価関数の管理・表示） */}
-            <Dialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-                <DialogContent
-                    className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100%-24px))] overflow-y-auto"
-                    hasDescription
-                >
-                    <div className="flex flex-col gap-4">
-                        <DialogHeader>
-                            <DialogTitle>詳細設定</DialogTitle>
-                            <DialogDescription>ふだんは変えなくてよい設定です。</DialogDescription>
-                        </DialogHeader>
-                        <PlayAdvancedSettings
-                            onDisplaySettingsChange={onDisplaySettingsChange}
-                            devTools={devTools}
-                        />
-                        <DialogClose asChild>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className={`self-end ${PLAY_OUTLINE_BUTTON}`}
-                            >
-                                閉じる
-                            </Button>
-                        </DialogClose>
-                    </div>
-                </DialogContent>
-            </Dialog>
         </section>
     );
 }

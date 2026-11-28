@@ -82,13 +82,6 @@ interface UseKifuImportExportProps {
  * useKifuImportExport の返り値
  */
 interface UseKifuImportExportReturn {
-    /** 棋譜を読み込む（内部用） */
-    loadMoves: (
-        list: string[],
-        moveData: KifMoveData[] | undefined,
-        startPosition: PositionState,
-        startSfenToLoad: string,
-    ) => Promise<void>;
     /** KIF形式でコピー */
     handleCopyKif: () => string;
     /** SFENと指し手をインポート */
@@ -98,6 +91,7 @@ interface UseKifuImportExportReturn {
         options?: {
             gotoPly?: number;
             isStale?: () => boolean;
+            strictMoves?: boolean;
             /** `movesToLoad` と同じ index で対応する評価値・消費時間 (先手視点)。 */
             moveData?: (ReviewMoveEval | undefined)[];
         },
@@ -137,73 +131,45 @@ export function useKifuImportExport({
     setIsEditMode,
     setIsMatchRunning,
 }: UseKifuImportExportProps): UseKifuImportExportReturn {
-    /**
-     * 棋譜を読み込む（内部用）
-     */
-    const loadMoves = async (
-        list: string[],
-        moveData: KifMoveData[] | undefined,
+    const prepareMoves = async (
         startPosition: PositionState,
-        startSfenToLoad: string,
+        sfen: string,
+        moves: string[],
+        strict: boolean,
     ) => {
-        const filtered = list.filter(Boolean);
-        const service = getPositionService();
-        // パス入り棋譜の場合はpassRightsを渡す
-        const passRightsOption = buildPassRightsOptionForLegalMoves(
-            passRightsSettings,
-            filtered,
-            startSfenToLoad,
-        );
-        const result = await service.replayMovesStrict(startSfenToLoad, filtered, passRightsOption);
-
-        // 棋譜ナビゲーションをリセット
-        navigation.reset(startPosition, startSfenToLoad);
-        setLastAddedBranchInfo(null); // 分岐状態をクリア
-
-        // 各手を順番に追加
-        let currentPos = startPosition;
-        for (let i = 0; i < result.applied.length; i++) {
-            const move = result.applied[i];
-            const data = moveData?.[i];
-            // パス権の設定が無い局面でも、棋譜にあるパスは進める（進めないと、パスから先の手が
-            // 黙って落ちる。厳密な再生は、上の `replayMovesStrict` がパス権つきで済ませている）。
-            const applyResult = applyMoveAllowingStudyPass(currentPos, move, {
-                validateTurn: false,
-            });
-            if (applyResult.ok) {
-                // 消費時間と評価値を渡す
-                // KIFインポートの評価値は既に先手視点なので normalized: true
-                navigation.addMove(move, applyResult.next, {
-                    elapsedMs: data?.elapsedMs,
-                    eval:
-                        data?.evalCp !== undefined ||
-                        data?.evalMate !== undefined ||
-                        data?.pv !== undefined ||
-                        data?.depth !== undefined
-                            ? {
-                                  scoreCp: data.evalCp,
-                                  scoreMate: data.evalMate,
-                                  depth: data.depth,
-                                  normalized: true,
-                                  pv: data.pv,
-                              }
-                            : undefined,
-                });
-                currentPos = applyResult.next;
+        if (strict && moves.length > 0) {
+            const passRightsOption = buildPassRightsOptionForLegalMoves(
+                passRightsSettings,
+                moves,
+                sfen,
+            );
+            const result = await getPositionService().replayMovesStrict(
+                sfen,
+                moves,
+                passRightsOption,
+            );
+            if (result.error || result.applied.length !== moves.length) {
+                throw new Error(
+                    result.error ?? `${result.applied.length + 1} 手目を適用できません`,
+                );
             }
         }
 
-        setLastMove(deriveLastMove(result.applied.at(-1)));
-        setSelection(null);
-        setMessage(null);
-        resetClocks(false);
-
-        clearLegalCache();
-        setPositionReady(true);
-
-        if (result.error) {
-            throw new Error(result.error);
+        const prepared: { move: string; next: PositionState }[] = [];
+        let current = startPosition;
+        for (const move of moves) {
+            // 変則ルールの設定が無い局面でも棋譜中のパスを再現する。
+            const result = applyMoveAllowingStudyPass(current, move, { validateTurn: false });
+            if (!result.ok) {
+                if (strict) {
+                    throw new Error(`${prepared.length + 1} 手目（${move}）を適用できません`);
+                }
+                break;
+            }
+            prepared.push({ move, next: result.next });
+            current = result.next;
         }
+        return prepared;
     };
 
     /**
@@ -229,6 +195,7 @@ export function useKifuImportExport({
         options?: {
             gotoPly?: number;
             isStale?: () => boolean;
+            strictMoves?: boolean;
             moveData?: (ReviewMoveEval | undefined)[];
         },
     ) => {
@@ -236,6 +203,12 @@ export function useKifuImportExport({
         try {
             // 新しい開始局面を設定
             const newPosition = await service.parseSfen(sfen);
+            const prepared = await prepareMoves(
+                newPosition,
+                sfen,
+                movesToLoad,
+                options?.strictMoves ?? false,
+            );
             // live 観戦の連続着手で先行 import が後着 import に追い越された場合、
             // 古い moves で navigation を上書きしないよう適用前に最新性を確認して中止する。
             if (options?.isStale?.()) {
@@ -251,43 +224,29 @@ export function useKifuImportExport({
 
             // 指し手がある場合は適用
             if (movesToLoad.length > 0) {
-                let currentPos = newPosition;
-                const appliedMoves: string[] = [];
-                for (let i = 0; i < movesToLoad.length; i++) {
-                    const move = movesToLoad[i];
-                    // パス権の設定が無い局面でも、手順にあるパスは進める（`loadMoves` と同じ）。
-                    const applyResult = applyMoveAllowingStudyPass(currentPos, move, {
-                        validateTurn: false,
+                for (const [i, { move, next }] of prepared.entries()) {
+                    const data = options?.moveData?.[i];
+                    navigation.addMove(move, next, {
+                        elapsedMs: data?.elapsedMs,
+                        eval:
+                            data?.evalCp !== undefined || data?.evalMate !== undefined
+                                ? {
+                                      scoreCp: data.evalCp,
+                                      scoreMate: data.evalMate,
+                                      normalized: true,
+                                      pv: data.pv,
+                                  }
+                                : undefined,
                     });
-                    if (applyResult.ok) {
-                        // moveData は先手視点なので loadMoves (KIF) と同じく normalized: true。
-                        const data = options?.moveData?.[i];
-                        navigation.addMove(move, applyResult.next, {
-                            elapsedMs: data?.elapsedMs,
-                            eval:
-                                data?.evalCp !== undefined || data?.evalMate !== undefined
-                                    ? {
-                                          scoreCp: data.evalCp,
-                                          scoreMate: data.evalMate,
-                                          normalized: true,
-                                          pv: data.pv,
-                                      }
-                                    : undefined,
-                        });
-                        currentPos = applyResult.next;
-                        appliedMoves.push(move);
-                    } else {
-                        break;
-                    }
                 }
-                setLastMove(deriveLastMove(appliedMoves.at(-1)));
+                setLastMove(deriveLastMove(prepared.at(-1)?.move));
                 // 末尾以外の局面を検討中だった観戦者のカーソルを維持する。
                 // addMove 群と同じ同期ブロックで goToPly することで 1 レンダーに
                 // まとまり、末尾局面が一瞬見える描画を防ぐ。適用手数を上限にクランプ
                 // して、不正手などで適用手が短縮された場合も範囲外へ飛ばさない。
                 const { gotoPly } = options ?? {};
                 if (gotoPly !== undefined) {
-                    navigation.goToPly(Math.max(0, Math.min(gotoPly, appliedMoves.length)));
+                    navigation.goToPly(Math.max(0, Math.min(gotoPly, prepared.length)));
                 }
             } else {
                 setLastMove(undefined);
@@ -336,11 +295,45 @@ export function useKifuImportExport({
             startPosition = await service.parseSfen(startSfenToLoad);
         }
 
+        const prepared = await prepareMoves(
+            startPosition,
+            startSfenToLoad,
+            movesToLoad.filter(Boolean),
+            true,
+        );
+
         setBasePosition(startPosition);
         setStartSfen(startSfenToLoad);
         setInitialBoard(cloneBoard(startPosition.board));
+        navigation.reset(startPosition, startSfenToLoad);
+        setLastAddedBranchInfo(null);
 
-        await loadMoves(movesToLoad, moveData, startPosition, startSfenToLoad);
+        for (const [i, { move, next }] of prepared.entries()) {
+            const data = moveData[i];
+            navigation.addMove(move, next, {
+                elapsedMs: data?.elapsedMs,
+                eval:
+                    data?.evalCp !== undefined ||
+                    data?.evalMate !== undefined ||
+                    data?.pv !== undefined ||
+                    data?.depth !== undefined
+                        ? {
+                              scoreCp: data.evalCp,
+                              scoreMate: data.evalMate,
+                              depth: data.depth,
+                              normalized: true,
+                              pv: data.pv,
+                          }
+                        : undefined,
+            });
+        }
+
+        setLastMove(deriveLastMove(prepared.at(-1)?.move));
+        setSelection(null);
+        setMessage(null);
+        resetClocks(false);
+        clearLegalCache();
+        setPositionReady(true);
 
         // KIFインポート後は自動的に検討モードに入る
         setIsEditMode(false);
@@ -348,7 +341,6 @@ export function useKifuImportExport({
     };
 
     return {
-        loadMoves,
         handleCopyKif,
         importSfen,
         importKif,
