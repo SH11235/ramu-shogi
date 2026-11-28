@@ -81,9 +81,53 @@ async function restoredState(snapshot: SnapshotPayload): Promise<GameState> {
 
 describe("gameReducer", () => {
     const MOVES = ["7g7f", "3c3d", "8h2b+"];
+    const presence = makeSnapshot(MOVES);
 
     beforeEach(() => {
         useFakePositionService([...MOVES, "3a2b"]);
+    });
+
+    it("対局中の snapshot から切断中の着席者を復元する", () => {
+        const snapshot = {
+            ...presence,
+            players: { b: null, w: { name: "Bob", online: false } },
+        };
+        expect(makeInitialGameState(snapshot, null, "s").offlineSeats).toEqual(new Set(["w"]));
+        expect(
+            makeInitialGameState({ ...snapshot, status: "waiting" }, null, "s").offlineSeats,
+        ).toEqual(new Set());
+        expect(
+            makeInitialGameState({ ...snapshot, status: "finished" }, null, "s").offlineSeats,
+        ).toEqual(new Set());
+    });
+
+    it("再同期の snapshot で切断中の席を置き換え、以降の接続イベントを反映する", async () => {
+        const restored = await restoredState(presence);
+        const offline = gameReducer(restored, { type: "player_offline", seat: "b" });
+        const resync = {
+            type: "resync" as const,
+            ...(await restorePosition(presence)),
+            turn: presence.turn,
+            clock: presence.clock,
+            passRights: presence.passRights,
+            presence: {
+                ...presence,
+                players: { b: presence.players.b, w: { name: "Bob", online: false } },
+            },
+        };
+        const resynced = gameReducer(offline, resync);
+
+        expect(offline.offlineSeats).toEqual(new Set(["b"]));
+        expect(resynced.offlineSeats).toEqual(new Set(["w"]));
+        expect(gameReducer(resynced, { type: "player_online", seat: "w" }).offlineSeats).toEqual(
+            new Set(),
+        );
+        expect(
+            gameReducer(resynced, {
+                ...resync,
+                presence: { ...resync.presence, status: "finished" },
+            }).offlineSeats,
+        ).toEqual(new Set());
     });
 
     it("snapshot から復元すると、局面の履歴は指し手の記録より 1 件多い", async () => {
@@ -160,6 +204,7 @@ describe("gameReducer", () => {
 
         const resynced = gameReducer(moved, {
             type: "resync",
+            presence,
             ...(await restorePosition(makeSnapshot([...MOVES, "3a2b"]))),
             turn: "b",
             clock: CLOCK,
@@ -170,6 +215,7 @@ describe("gameReducer", () => {
 
         const broken = gameReducer(resynced, {
             type: "resync",
+            presence,
             ...(await restorePosition(makeSnapshot(["7g7f", "7g7f"]))),
             turn: "b",
             clock: CLOCK,
@@ -236,6 +282,7 @@ describe("gameReducer", () => {
 
         const resynced = gameReducer(moved, {
             type: "resync",
+            presence,
             ...(await restorePosition({
                 ...makeSnapshot([...MOVES, "3a2b"]),
                 moveElapsedMs: [1_000, 2_000, 3_000, 9_000],
@@ -259,6 +306,7 @@ describe("gameReducer", () => {
         const position = await restorePosition(makeSnapshot(MOVES));
         const resync = {
             type: "resync" as const,
+            presence,
             ...position,
             turn: "w" as const,
             clock: CLOCK,
@@ -297,6 +345,7 @@ describe("gameReducer", () => {
         });
         const resync = {
             type: "resync" as const,
+            presence,
             ...(await restorePosition(makeSnapshot(MOVES))),
             turn: "w" as const,
             clock: CLOCK,
