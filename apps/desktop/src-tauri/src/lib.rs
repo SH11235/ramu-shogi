@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use rshogi_core::movegen::{MoveList, generate_legal_allowing_missing_kings};
 use rshogi_core::nnue::set_fv_scale_override;
@@ -397,6 +398,38 @@ fn bestmove_event(result: &SearchResult) -> EngineEvent {
     EngineEvent::BestMove { mv, ponder }
 }
 
+/// いま調べている手の知らせを送る最短の間隔。根の手ごとに届くので、そのまま送ると IPC が多くなる。
+const CURR_MOVE_INTERVAL: Duration = Duration::from_millis(100);
+
+/// いま調べている手の知らせを間引く。間引いた最新の分は、次の進み具合・本の値の前に送る（進み具合は一定間隔で
+/// 届くので、長く遅れない）。
+#[derive(Default)]
+struct UpdateThrottle {
+    last_curr_move: Option<Instant>,
+    pending_curr_move: Option<EngineEvent>,
+}
+
+impl UpdateThrottle {
+    fn accept(&mut self, update: &SearchUpdate<'_>, now: Instant) -> Vec<EngineEvent> {
+        let event = update_event(update);
+        if matches!(update, SearchUpdate::CurrMove(_)) {
+            let due = self
+                .last_curr_move
+                .is_none_or(|last| now.duration_since(last) >= CURR_MOVE_INTERVAL);
+            if !due {
+                self.pending_curr_move = Some(event);
+                return Vec::new();
+            }
+            self.last_curr_move = Some(now);
+            self.pending_curr_move = None;
+            return vec![event];
+        }
+        let mut events: Vec<EngineEvent> = self.pending_curr_move.take().into_iter().collect();
+        events.push(event);
+        events
+    }
+}
+
 fn send_shared_event<F: Fn(EngineEvent)>(target: &Mutex<F>, event: EngineEvent) {
     let emit = target
         .lock()
@@ -419,8 +452,8 @@ fn spawn_search(
         .name("engine-search".into())
         .stack_size(SEARCH_STACK_SIZE)
         .spawn(move || {
-            // 途中経過は探索を呼んだこのスレッドから届くが、送り先に `Send + 'static` が要るので、送り先を
-            // Mutex に入れて共有する（同じスレッドからしか呼ばないので待たない）。
+            // 送り先は本の値・途中経過・bestmove の 3 か所から呼ぶが、`Sync` でないので `Arc` だけでは共有
+            // できない。Mutex に入れて共有する（どれも探索のこのスレッドから順に呼ぶので待たない）。
             let shared = Arc::new(Mutex::new(emit));
             let emit = {
                 let shared = Arc::clone(&shared);
@@ -431,6 +464,7 @@ fn spawn_search(
                 // 局面の読み込み時と探索時で評価設定が異なると、盤面の利きが未更新のことがある。
                 position.pause_board_effects(false);
                 let update_target = Arc::clone(&shared);
+                let mut updates = UpdateThrottle::default();
                 let result = search.go_with_updates(
                     &mut position,
                     limits,
@@ -440,7 +474,9 @@ fn spawn_search(
                         ..SearchUpdateOptions::default()
                     },
                     move |update: &SearchUpdate<'_>| {
-                        send_shared_event(&update_target, update_event(update));
+                        for event in updates.accept(update, Instant::now()) {
+                            send_shared_event(&update_target, event);
+                        }
                     },
                 );
                 (search, result)
@@ -1135,6 +1171,59 @@ mod tests {
         // 調べている手の無い info には、その項目を出さない。
         assert!(json.get("currMove").is_none());
         assert!(matches!(progress, EngineEvent::Info { .. }));
+    }
+
+    #[test]
+    fn curr_move_updates_are_thinned_and_flushed_before_other_updates() {
+        use super::{EngineEvent, SearchUpdate, UpdateThrottle};
+        use rshogi_core::search::{CurrMove, SearchStatus};
+        use rshogi_core::types::Move;
+        use std::time::{Duration, Instant};
+
+        let curr = |mv: &str| {
+            SearchUpdate::CurrMove(CurrMove {
+                depth: 21,
+                mv: Move::from_usi_strict(mv).expect("legal USI move"),
+                number: 1,
+                multi_pv: 1,
+            })
+        };
+        let curr_move_of = |event: &EngineEvent| match event {
+            EngineEvent::Info { curr_move, .. } => curr_move.clone(),
+            _ => None,
+        };
+        let start = Instant::now();
+        let mut throttle = UpdateThrottle::default();
+        assert_eq!(throttle.accept(&curr("7g7f"), start).len(), 1);
+        // 間隔より短く届いた分は送らずに持つ（最新の 1 件だけ）。
+        assert!(
+            throttle
+                .accept(&curr("2g2f"), start + Duration::from_millis(10))
+                .is_empty()
+        );
+        assert!(
+            throttle
+                .accept(&curr("5g5f"), start + Duration::from_millis(20))
+                .is_empty()
+        );
+        // 次の進み具合の前に、持っていた最新の手を送る。
+        let progress = SearchUpdate::Progress(SearchStatus {
+            depth: 21,
+            nodes: 6_000_000,
+            time_ms: 2_000,
+            nps: 3_000_000,
+        });
+        let events = throttle.accept(&progress, start + Duration::from_millis(30));
+        assert_eq!(events.len(), 2);
+        assert_eq!(curr_move_of(&events[0]).as_deref(), Some("5g5f"));
+        assert_eq!(curr_move_of(&events[1]), None);
+        // 間隔が空けば、すぐ送る。
+        assert_eq!(
+            throttle
+                .accept(&curr("2g2f"), start + Duration::from_millis(200))
+                .len(),
+            1
+        );
     }
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
