@@ -401,8 +401,8 @@ fn bestmove_event(result: &SearchResult) -> EngineEvent {
 /// いま調べている手の知らせを送る最短の間隔。根の手ごとに届くので、そのまま送ると IPC が多くなる。
 const CURR_MOVE_INTERVAL: Duration = Duration::from_millis(100);
 
-/// いま調べている手の知らせを間引く。間引いた最新の分は、次の進み具合・本の値の前に送る（進み具合は一定間隔で
-/// 届くので、長く遅れない）。
+/// いま調べている手の知らせを、送る間隔が `CURR_MOVE_INTERVAL` 以上になるよう間引く。間引いた最新の分は、
+/// 間隔が過ぎていれば次の進み具合・本の値の前に送る（進み具合は一定間隔で届くので、長く遅れない）。
 #[derive(Default)]
 struct UpdateThrottle {
     last_curr_move: Option<Instant>,
@@ -412,10 +412,10 @@ struct UpdateThrottle {
 impl UpdateThrottle {
     fn accept(&mut self, update: &SearchUpdate<'_>, now: Instant) -> Vec<EngineEvent> {
         let event = update_event(update);
+        let due = self
+            .last_curr_move
+            .is_none_or(|last| now.duration_since(last) >= CURR_MOVE_INTERVAL);
         if matches!(update, SearchUpdate::CurrMove(_)) {
-            let due = self
-                .last_curr_move
-                .is_none_or(|last| now.duration_since(last) >= CURR_MOVE_INTERVAL);
             if !due {
                 self.pending_curr_move = Some(event);
                 return Vec::new();
@@ -424,7 +424,11 @@ impl UpdateThrottle {
             self.pending_curr_move = None;
             return vec![event];
         }
-        let mut events: Vec<EngineEvent> = self.pending_curr_move.take().into_iter().collect();
+        let mut events = Vec::with_capacity(2);
+        if due && let Some(pending) = self.pending_curr_move.take() {
+            self.last_curr_move = Some(now);
+            events.push(pending);
+        }
         events.push(event);
         events
     }
@@ -1206,24 +1210,25 @@ mod tests {
                 .accept(&curr("5g5f"), start + Duration::from_millis(20))
                 .is_empty()
         );
-        // 次の進み具合の前に、持っていた最新の手を送る。
         let progress = SearchUpdate::Progress(SearchStatus {
             depth: 21,
             nodes: 6_000_000,
             time_ms: 2_000,
             nps: 3_000_000,
         });
+        // 間隔が過ぎる前の進み具合では、持っている手を送らない。
         let events = throttle.accept(&progress, start + Duration::from_millis(30));
+        assert_eq!(events.len(), 1);
+        assert_eq!(curr_move_of(&events[0]), None);
+        // 間隔が過ぎた次の進み具合の前に、持っていた最新の手を送る。
+        let events = throttle.accept(&progress, start + Duration::from_millis(150));
         assert_eq!(events.len(), 2);
         assert_eq!(curr_move_of(&events[0]).as_deref(), Some("5g5f"));
-        assert_eq!(curr_move_of(&events[1]), None);
-        // 間隔が空けば、すぐ送る。
-        assert_eq!(
-            throttle
-                .accept(&curr("2g2f"), start + Duration::from_millis(200))
-                .len(),
-            1
-        );
+        // 送った時刻から数えるので、すぐ次の手は持つ。
+        let soon = throttle.accept(&curr("2g2f"), start + Duration::from_millis(200));
+        assert!(soon.is_empty());
+        let later = throttle.accept(&curr("2g2f"), start + Duration::from_millis(260));
+        assert_eq!(later.len(), 1);
     }
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
