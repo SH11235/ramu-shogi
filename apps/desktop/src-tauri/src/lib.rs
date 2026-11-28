@@ -36,7 +36,7 @@ use rshogi_core::nnue::set_fv_scale_override;
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
     DEFAULT_EVAL_HASH_SIZE_MB, DEFAULT_MAX_MOVES_TO_DRAW, LimitsType, Search, SearchInfo,
-    SearchResult, SkillOptions, TimeOptions,
+    SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions, TimeOptions,
 };
 use rshogi_core::types::json::{BoardStateJson, ReplayResultJson};
 use rshogi_core::types::{Color, Move, PieceType, Value};
@@ -69,6 +69,12 @@ enum EngineEvent {
         multipv: Option<usize>,
         pv: Option<Vec<String>>,
         hashfull: Option<u32>,
+        /// いま調べている根の手（USI の currmove）。`multipv` はその手を調べている本の番号。
+        #[serde(rename = "currMove", skip_serializing_if = "Option::is_none")]
+        curr_move: Option<String>,
+        /// `curr_move` の通し番号（USI の currmovenumber。MultiPV の確定済みの本の数を含む）。
+        #[serde(rename = "currMoveNumber", skip_serializing_if = "Option::is_none")]
+        curr_move_number: Option<usize>,
     },
     #[serde(rename = "bestmove")]
     BestMove {
@@ -331,6 +337,48 @@ fn info_event(info: &SearchInfo) -> EngineEvent {
         hashfull: Some(info.hashfull),
         score_cp,
         score_mate,
+        curr_move: None,
+        curr_move_number: None,
+    }
+}
+
+/// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始めるメインスレッドの局面数。
+/// 浅い段は段の終わりの info で十分速く更新されるので、深い段だけで出す。
+const SEARCH_UPDATE_MIN_NODES: u64 = 5_000_000;
+
+/// 探索の途中経過を info にする。候補（評価値・読み筋）の無い info は、画面で「いま読んでいる段」の
+/// 知らせとして扱う。
+fn update_event(update: &SearchUpdate<'_>) -> EngineEvent {
+    match update {
+        SearchUpdate::Progress(status) => EngineEvent::Info {
+            depth: Some(status.depth.max(0) as u32),
+            seldepth: None,
+            nodes: Some(status.nodes),
+            nps: Some(status.nps),
+            time_ms: Some(status.time_ms),
+            score_cp: None,
+            score_mate: None,
+            multipv: None,
+            pv: None,
+            hashfull: None,
+            curr_move: None,
+            curr_move_number: None,
+        },
+        SearchUpdate::CurrMove(curr) => EngineEvent::Info {
+            depth: Some(curr.depth.max(0) as u32),
+            seldepth: None,
+            nodes: None,
+            nps: None,
+            time_ms: None,
+            score_cp: None,
+            score_mate: None,
+            multipv: Some(curr.multi_pv),
+            pv: None,
+            hashfull: None,
+            curr_move: Some(curr.mv.to_usi()),
+            curr_move_number: Some(curr.number),
+        },
+        SearchUpdate::PvLine(info) => info_event(info),
     }
 }
 
@@ -349,6 +397,13 @@ fn bestmove_event(result: &SearchResult) -> EngineEvent {
     EngineEvent::BestMove { mv, ponder }
 }
 
+fn send_shared_event<F: Fn(EngineEvent)>(target: &Mutex<F>, event: EngineEvent) {
+    let emit = target
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    emit(event);
+}
+
 fn spawn_search(
     search: Search,
     mut position: Position,
@@ -364,14 +419,29 @@ fn spawn_search(
         .name("engine-search".into())
         .stack_size(SEARCH_STACK_SIZE)
         .spawn(move || {
+            // 途中経過は探索を呼んだこのスレッドから届くが、送り先に `Send + 'static` が要るので、送り先を
+            // Mutex に入れて共有する（同じスレッドからしか呼ばないので待たない）。
+            let shared = Arc::new(Mutex::new(emit));
+            let emit = {
+                let shared = Arc::clone(&shared);
+                move |event: EngineEvent| send_shared_event(&shared, event)
+            };
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut search = search;
                 // 局面の読み込み時と探索時で評価設定が異なると、盤面の利きが未更新のことがある。
                 position.pause_board_effects(false);
-                let result = search.go(
+                let update_target = Arc::clone(&shared);
+                let result = search.go_with_updates(
                     &mut position,
                     limits,
                     Some(|info: &SearchInfo| emit(info_event(info))),
+                    SearchUpdateOptions {
+                        min_nodes: SEARCH_UPDATE_MIN_NODES,
+                        ..SearchUpdateOptions::default()
+                    },
+                    move |update: &SearchUpdate<'_>| {
+                        send_shared_event(&update_target, update_event(update));
+                    },
                 );
                 (search, result)
             }));
@@ -827,6 +897,8 @@ fn engine_search(
             hashfull: None,
             score_cp: None,
             score_mate: None,
+            curr_move: None,
+            curr_move_number: None,
         },
     );
     let event_window = window.clone();
@@ -1031,6 +1103,39 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn search_updates_become_info_events() {
+        use super::{EngineEvent, SearchUpdate, update_event};
+        use rshogi_core::search::{CurrMove, SearchStatus};
+        use rshogi_core::types::Move;
+
+        let curr = update_event(&SearchUpdate::CurrMove(CurrMove {
+            depth: 21,
+            mv: Move::from_usi_strict("7g7f").expect("legal USI move"),
+            number: 5,
+            multi_pv: 2,
+        }));
+        let json = serde_json::to_value(&curr).expect("serializable");
+        assert_eq!(json["currMove"], "7g7f");
+        assert_eq!(json["currMoveNumber"], 5);
+        assert_eq!(json["multipv"], 2);
+        assert_eq!(json["depth"], 21);
+        assert!(json["scoreCp"].is_null() && json["pv"].is_null());
+
+        let progress = update_event(&SearchUpdate::Progress(SearchStatus {
+            depth: 22,
+            nodes: 12_000_000,
+            time_ms: 4_000,
+            nps: 3_000_000,
+        }));
+        let json = serde_json::to_value(&progress).expect("serializable");
+        assert_eq!(json["nodes"], 12_000_000);
+        assert_eq!(json["timeMs"], 4_000);
+        // 調べている手の無い info には、その項目を出さない。
+        assert!(json.get("currMove").is_none());
+        assert!(matches!(progress, EngineEvent::Info { .. }));
+    }
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
