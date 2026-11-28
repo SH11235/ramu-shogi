@@ -200,6 +200,29 @@ describe("createStudyAnalysisCollector", () => {
             ],
         );
 
+        // 送り直しで順位が入れ替わっても、前の深さの並びに同じ手を残さない。
+        const reordered = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        reordered.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        reordered.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        reordered.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        reordered.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        reordered.push({ depth: 44, scoreCp: 40, multipv: 2, pv: ["7g7f"] });
+        reordered.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        expect(reordered.finish("aborted")?.candidates.map(({ pv }) => pv[0])).toEqual([
+            "2g2f",
+            "7g7f",
+            "5g5f",
+        ]);
+
+        // 浅い深さでも、最後に届いた 1 本目を最善として採る。
+        const helper = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        helper.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });
+        helper.push({ depth: 44, scoreCp: 60, multipv: 1, pv: ["2g2f"] });
+        expect(helper.finish("completed")?.candidates[0]).toMatchObject({
+            depth: 44,
+            pv: ["2g2f"],
+        });
+
         // 引き継いだ 1 本目より、あとから届いた 2 本目の読み筋を優先する。
         const inherited = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         inherited.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f", "3c3d"] });

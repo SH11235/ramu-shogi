@@ -84,6 +84,8 @@ export function createStudyAnalysisCollector(
     let currentDepth: number | null = null;
     /** 前の深さを読み終えた時点の並び（前の深さの本が揃わずに次へ進んだときは、その時点の並び）。 */
     let previousLines: StudyCandidate[] = [];
+    /** 前の深さの本の数（送り直しで前の深さの行を外しても、行の数は減らさない）。 */
+    let previousCount = 0;
     /** 読み筋の無い更新で、同じ順位の前の読み筋を引き継ぐための控え。 */
     const lastPvByRank = new Map<number, string[]>();
     /** いまの深さの本のうち、読み筋を前から引き継いだもの。 */
@@ -115,7 +117,7 @@ export function createStudyAnalysisCollector(
             return duplicated ? { ...candidate, pv: [] } : candidate;
         });
         const freshMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
-        const total = Math.max(previousLines.length, fresh.length);
+        const total = Math.max(previousCount, previousLines.length, fresh.length);
         const rest = previousLines
             .filter((candidate) => candidate.pv.length === 0 || !freshMoves.has(candidate.pv[0]))
             .slice(0, total - fresh.length);
@@ -143,13 +145,16 @@ export function createStudyAnalysisCollector(
             const depth = toCount(info.depth);
             if (depth !== null && (currentDepth === null || depth > currentDepth)) {
                 previousLines = ordered();
+                previousCount = previousLines.length;
                 current = new Map();
                 inheritedRanks.clear();
                 currentDepth = depth;
             }
             const sanitized = sanitizeStudyPv(info.pv, pvLimitOf(rank));
-            if (depth !== null && currentDepth !== null && depth < currentDepth) {
-                // いまの深さより浅い本（前の深さの値の送り直しなど）は、前の深さの並びの同じ順位を替える。
+            if (rank > 1 && depth !== null && currentDepth !== null && depth < currentDepth) {
+                // いまの深さより浅い 2 本目以降（前の深さの値の送り直しなど）は、前の深さの並びの同じ順位を
+                // 替え、同じ手で始まる別の行は外す。1 本目は、浅くても最後に届いたものを最善として採る
+                // （補助スレッドの浅い結果を最終の最善手に採ることがあるため）。
                 const index = previousLines.findIndex((line) => line.rank === rank);
                 const line: StudyCandidate = {
                     rank,
@@ -158,10 +163,13 @@ export function createStudyAnalysisCollector(
                     seldepth: toCount(info.seldepth),
                     pv: sanitized.length > 0 ? sanitized : (previousLines[index]?.pv ?? []),
                 };
-                previousLines =
-                    index < 0
-                        ? [...previousLines, line].sort((a, b) => a.rank - b.rank)
-                        : previousLines.map((old, i) => (i === index ? line : old));
+                const move = line.pv[0];
+                previousLines = [
+                    ...previousLines.filter(
+                        (old) => old.rank !== rank && (move === undefined || old.pv[0] !== move),
+                    ),
+                    line,
+                ].sort((a, b) => a.rank - b.rank);
                 return;
             }
             let pv = sanitized;
