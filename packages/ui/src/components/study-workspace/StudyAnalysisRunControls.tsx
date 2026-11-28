@@ -17,7 +17,12 @@ export interface StudyAnalysisRunState {
      * 解析の設定を変えて、表示中とは別の設定になったとき、その設定の名前（例: `RAMU・2 秒`）と、
      * その設定でまだ解析していない局面の数。
      */
-    pendingSettings: { label: string; unanalyzedCount: number } | null;
+    pendingSettings: {
+        label: string;
+        unanalyzedCount: number;
+        /** その設定の結果がすべて済んでいれば、表示をその結果に切り替える。 */
+        onShow: (() => void) | null;
+    } | null;
     /** 解析を始められない（準備中・詰み探索の途中・解析の途中）。 */
     startDisabled: boolean;
     onStartFull: () => void;
@@ -60,7 +65,20 @@ export function StudyCompactAnalysisAction({
     if (run.locked) return null;
     // 設定を変えたら、表示中の設定の「全体を解析」「残りを解析」より、変えた設定の操作を先に出す。
     if (run.pendingSettings !== null) {
-        const { label, unanalyzedCount } = run.pendingSettings;
+        const { label, onShow } = run.pendingSettings;
+        if (onShow !== null) {
+            return (
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 min-w-0 shrink px-2 text-xs"
+                    onClick={onShow}
+                >
+                    <span className="truncate">{label}の結果を表示</span>
+                </Button>
+            );
+        }
         return (
             <Button
                 type="button"
@@ -71,9 +89,7 @@ export function StudyCompactAnalysisAction({
             >
                 <AnalyzeIcon />
                 <span className="truncate">
-                    {unanalyzedCount === 0
-                        ? `${label}の結果を表示`
-                        : `${label}で${wide ? "全体を" : ""}解析`}
+                    {label}で{wide ? "全体を" : ""}解析
                 </span>
             </Button>
         );

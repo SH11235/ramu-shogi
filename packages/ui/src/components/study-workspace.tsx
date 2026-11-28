@@ -1412,7 +1412,20 @@ export function StudyWorkspaceView({
         // 操作を出す。
         pendingSettings:
             displayLayerId !== null && analysis.fullTargetLayerId !== displayLayerId
-                ? { label: analysis.settingsLabel, unanalyzedCount: analysis.fullTargetCount }
+                ? {
+                      label: analysis.settingsLabel,
+                      unanalyzedCount: analysis.fullTargetCount,
+                      // 済んでいる結果は、解析を始めずに表示を切り替えるだけにする（解析を始めると、
+                      // エンジンの版が変わった後では版の違う結果として全局面を読み直してしまう）。
+                      onShow:
+                          analysis.fullTargetLayerId !== null && analysis.fullTargetCount === 0
+                              ? () => {
+                                    if (analysis.fullTargetLayerId !== null) {
+                                        onDisplayLayerChange(analysis.fullTargetLayerId);
+                                    }
+                                }
+                              : null,
+                  }
                 : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),

@@ -753,6 +753,14 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.continueDeep();
         });
         expect(engine.resumes()).toBe(0);
+
+        // 読み直すと、新しいスレッド数のエンジンで始める。
+        await act(async () => {
+            await result.current.controller.startDeep(ids[2]);
+        });
+        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+        expect(engine.starts()).toBe(2);
+        expect(engine.resumes()).toBe(0);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {

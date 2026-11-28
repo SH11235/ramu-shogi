@@ -19,6 +19,7 @@ import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus
 import {
     cp,
     createTestStudy,
+    createTwoLayerTestStudy,
     putScoreOp,
     TEST_LAYER_ID,
     TEST_LAYER_SPEC,
@@ -3530,16 +3531,64 @@ describe("StudyWorkspaceView", () => {
         expect(analysis.startFull).toHaveBeenCalled();
     });
 
-    it("変えた設定の結果が済んでいれば、その結果を表示する操作を出す", () => {
+    it("閲覧のみのノートでは、全体の解析の結果があれば「読む」の結果を切り替えの選択肢に並べない", () => {
+        const { doc: withRead, readLayerId } = createTwoLayerTestStudy();
+        const view = render(<Harness initialDoc={withRead} readOnly />);
+        const options = () =>
+            within(screen.getByRole("combobox", { name: "表示する解析" }))
+                .getAllByRole("option")
+                .map((option) => (option as HTMLOptionElement).value);
+        expect(options()).toEqual([TEST_LAYER_ID]);
+        view.unmount();
+
+        // 「読む」の結果しか無いノートでは、それを並べる。
+        render(
+            <Harness
+                initialDoc={{
+                    ...withRead,
+                    layers: withRead.layers.filter((layer) => layer.id === readLayerId),
+                }}
+                readOnly
+            />,
+        );
+        expect(options()).toEqual([readLayerId]);
+    });
+
+    it("変えた設定の結果が済んでいれば、解析を始めずに、その結果の表示に切り替える", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
+        const layer = doc.layers[0];
+        const twoSeconds = {
+            ...layer,
+            id: "two-seconds",
+            display: { ...layer.display, label: "RAMU・2 秒" },
+        };
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
-            fullTargetLayerId: "other-layer",
+            fullTargetLayerId: twoSeconds.id,
             fullTargetCount: 0,
         });
+        render(
+            <Harness
+                initialDoc={{ ...doc, layers: [layer, twoSeconds] }}
+                initialDisplayLayerId={TEST_LAYER_ID}
+                analysis={analysis}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "RAMU・2 秒の結果を表示" }));
+        expect(analysis.startFull).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "RAMU・2 秒の結果を表示" })).toBeNull();
+    });
+
+    it("表示中の設定に残りがあっても、設定を変えたら変えた設定の操作を「残りを解析」より先に出す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const analysis = createAnalysis({
+            settingsLabel: "RAMU・2 秒",
+            fullTargetLayerId: null,
+            fullTargetCount: 5,
+        });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /RAMU・2 秒の結果を表示/ }));
-        expect(analysis.startFull).toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: /RAMU・2 秒で全体を解析/ })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^残り/ })).toBeNull();
     });
 
     it("表示中の設定が途中まででも、設定を変えたら変えた設定の操作を先に出す", () => {
