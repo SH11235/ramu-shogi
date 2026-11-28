@@ -675,6 +675,31 @@ describe("kifu-tree", () => {
             const node = getCurrentNode(tree);
             expect(node.multiPvEvals?.[0]?.pv).toEqual(["8c8d"]);
             expect(node.multiPvEvals?.[1]).toBeUndefined();
+
+            // 探索の終わりに浅い段の 2 本目が送り直されても、深い値と同じ手は書かない。
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 2, {
+                scoreCp: 80,
+                depth: 20,
+                pv: ["8c8d"],
+            });
+            expect(getCurrentNode(tree).multiPvEvals?.[1]).toBeUndefined();
+        });
+
+        it("同じ深さで同じ読み筋のまま値が変われば置き換える", () => {
+            const startPosition = createTestPosition(0);
+            let tree = createKifuTree(startPosition, "startpos");
+            tree = addMove(tree, "7g7f", createTestPosition(1));
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 300,
+                depth: 20,
+                pv: ["3c3d", "2g2f"],
+            });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 250,
+                depth: 20,
+                pv: ["3c3d", "2g2f"],
+            });
+            expect(getCurrentNode(tree).multiPvEvals?.[0]?.scoreCp).toBe(250);
         });
 
         it("深さが同じでも既存のPVが空で新しいPVがある場合は上書きされる", () => {
