@@ -124,14 +124,23 @@ export function createStudyAnalysisCollector(
             ),
         );
         const usedMoves = new Set<string>();
-        const fresh = sorted.map((candidate) => {
+        const fresh: StudyCandidate[] = [];
+        for (const candidate of sorted) {
             const move = candidate.pv[0];
             const inherited = inheritedRanks.has(candidate.rank);
-            const duplicated =
-                move !== undefined && inherited && (arrivedMoves.has(move) || usedMoves.has(move));
-            if (move !== undefined && !duplicated) usedMoves.add(move);
-            return duplicated ? { ...candidate, pv: [] } : candidate;
-        });
+            if (
+                move !== undefined &&
+                inherited &&
+                (arrivedMoves.has(move) || usedMoves.has(move))
+            ) {
+                fresh.push({ ...candidate, pv: [] });
+                continue;
+            }
+            // 届いた読み筋どうしが同じ手で始まるとき（浅い最善手が別の本の手と重なったなど）は、上の本を残す。
+            if (move !== undefined && usedMoves.has(move)) continue;
+            if (move !== undefined) usedMoves.add(move);
+            fresh.push(candidate);
+        }
         return finalize(fresh);
     };
 
@@ -171,7 +180,7 @@ export function createStudyAnalysisCollector(
                 };
                 previousLines =
                     index < 0
-                        ? [...previousLines, line]
+                        ? [...previousLines, line].sort((a, b) => a.rank - b.rank)
                         : previousLines.map((old, i) => (i === index ? line : old));
                 return;
             }

@@ -226,6 +226,18 @@ describe("createStudyAnalysisCollector", () => {
             [2, "5g5f"],
         ]);
 
+        // まだ無い順位の送り直しは、順位の位置に入れる。
+        const gap = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        gap.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        gap.push({ depth: 45, scoreCp: 30, multipv: 2, pv: ["2g2f"] });
+        gap.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        gap.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        expect(gap.finish("aborted")?.candidates.map(({ pv }) => pv[0])).toEqual([
+            "7g7f",
+            "2g2f",
+            "5g5f",
+        ]);
+
         // 浅い深さでも、最後に届いた 1 本目を最善として採る。
         const helper = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         helper.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });
@@ -234,6 +246,9 @@ describe("createStudyAnalysisCollector", () => {
             depth: 44,
             pv: ["2g2f"],
         });
+        // 浅い最善手が別の本の手と重なっても、同じ手を 2 行に出さない。
+        helper.push({ depth: 45, scoreCp: 40, multipv: 2, pv: ["2g2f"] });
+        expect(helper.finish("completed")?.candidates.map(({ pv }) => pv[0])).toEqual(["2g2f"]);
 
         // 引き継いだ 1 本目より、あとから届いた 2 本目の読み筋を優先する。
         const inherited = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
