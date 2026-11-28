@@ -55,26 +55,29 @@ const gotoAndWait =
         await ready(page);
     };
 
-const openStudyAtEnd = async (page: Page): Promise<void> => {
-    await page.clock.setFixedTime(new Date("2026-01-01T01:00:00Z"));
+const openStudyAtLastPosition = async (page: Page, kifu: string): Promise<void> => {
     await page.goto("/studies");
-    await page.getByRole("textbox", { name: "棋譜のテキスト" }).fill(KIFU_WITH_HANDS);
+    await page.getByRole("textbox", { name: "棋譜のテキスト" }).fill(kifu);
     await page.getByRole("button", { name: "研究ノートにする" }).click();
     await page.waitForURL(/\/studies\/[^/]+$/);
+    if ((page.viewportSize()?.width ?? 0) < 768) {
+        await page.getByRole("tab", { name: "棋譜", exact: true }).click();
+        await page.getByRole("button", { name: "最後へ", exact: true }).click();
+        await page.getByRole("tab", { name: "候補手", exact: true }).click();
+        return;
+    }
     // 幅によって送りのボタンが 2 か所に出ることがある。どちらも同じ操作なので最初のものを押す。
     await page.getByRole("button", { name: "最後の局面へ" }).first().click();
 };
 
+const openStudyAtEnd = async (page: Page): Promise<void> => {
+    await page.clock.setFixedTime(new Date("2026-01-01T01:00:00Z"));
+    await openStudyAtLastPosition(page, KIFU_WITH_HANDS);
+};
+
 const openStudyPv = (flip: boolean) => async (page: Page) => {
-    await page.goto("/studies");
-    await page.getByRole("textbox", { name: "棋譜のテキスト" }).fill(KIFU_WITH_PV);
-    await page.getByRole("button", { name: "研究ノートにする" }).click();
-    await page.waitForURL(/\/studies\/[^/]+$/);
-    await page.getByRole("button", { name: "最後の局面へ" }).first().click();
+    await openStudyAtLastPosition(page, KIFU_WITH_PV);
     if (flip) await page.getByRole("button", { name: "盤面を反転" }).first().click();
-    // スマホでは候補手（対局時の読み筋の欄）を別のタブに出す。
-    const candidatesTab = page.getByRole("tab", { name: "候補手" });
-    if (await candidatesTab.isVisible()) await candidatesTab.click();
     await page.getByRole("button", { name: "対局時の読み筋を見る" }).click();
     await page.getByRole("dialog").waitFor();
     // 読み筋の 1 手目まで送り、直前の手の印と持ち駒の両方を写す。
@@ -254,7 +257,7 @@ const SCENES: Scene[] = [
         open: async (page) => {
             await openStudyAtEnd(page);
             // スマホでは「メニュー」の中にある。
-            const menu = page.getByRole("button", { name: "メニュー" });
+            const menu = page.getByTitle("メニュー", { exact: true });
             if ((page.viewportSize()?.width ?? 0) < 768) await menu.click();
             await page.getByRole("button", { name: /^解析の設定/ }).click();
             await page.getByRole("dialog").waitFor();
