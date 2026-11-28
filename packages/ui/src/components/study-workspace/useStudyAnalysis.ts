@@ -167,6 +167,46 @@ export function isStudyLayerOfSelectedAi(
     return meta !== undefined && isSameStudyEvaluation(evaluation, meta);
 }
 
+/** 解析結果の AI の名前（評価関数の名前。外部エンジンはエンジンの名前）。 */
+export function studyLayerAiName(layer: Pick<StudyLayer, "display">): string {
+    const name =
+        layer.display.nnueName?.trim() || layer.display.label.replace(/・[^・]*$/, "").trim();
+    return name === "" ? "AI" : name;
+}
+
+/** 全体の解析の 1 手あたりの上限（例: `1 手 1 秒`）。解析の設定の「全体の解析の時間（1 手）」と同じ言い方。 */
+function studyBudgetLabel(limits: StudyLayer["spec"]["limits"]): string {
+    if (limits.timeMs !== null) return `1 手 ${formatSeconds(limits.timeMs)}`;
+    if (limits.depth !== null) return `1 手 深さ ${limits.depth} まで`;
+    if (limits.nodes !== null) return `1 手 ${limits.nodes.toLocaleString("ja-JP")} 局面まで`;
+    return "全体の解析";
+}
+
+/**
+ * 解析結果の名前（例: `RAMU・1 手 1 秒`。読み方の「読む」で読んだ結果は `RAMU・読む`）。保存された
+ * 表示名（`display.label`）は、時間が何の時間か分からない形（`RAMU・1 秒`）で残っているので、条件から
+ * 組み立て直す。同じ AI・同じ時間で候補手の数だけが違う結果が並ぶときは、候補手の数を添えて見分ける。
+ */
+export function studyLayerName(
+    layer: Pick<StudyLayer, "spec" | "display">,
+    layers: ReadonlyArray<Pick<StudyLayer, "spec" | "display">> = [],
+): string {
+    const aiName = studyLayerAiName(layer);
+    if (isStudyAutoReadLayer(layer)) return `${aiName}・読む`;
+    const name = `${aiName}・${studyBudgetLabel(layer.spec.limits)}`;
+    const { timeMs, depth, nodes } = layer.spec.limits;
+    const clashes = layers.some(
+        (other) =>
+            other.spec.multiPv !== layer.spec.multiPv &&
+            !isStudyAutoReadLayer(other) &&
+            studyLayerAiName(other) === aiName &&
+            other.spec.limits.timeMs === timeMs &&
+            other.spec.limits.depth === depth &&
+            other.spec.limits.nodes === nodes,
+    );
+    return clashes ? `${name}・候補 ${layer.spec.multiPv}` : name;
+}
+
 /** NNUE を使わない（駒得だけで評価する）ときの AI の表示名。 */
 const MATERIAL_AI_NAME = "簡易AI（駒得）";
 /** NNUE を使わない AI の選択。ダウンロードなしで解析を始められる。 */
@@ -285,6 +325,8 @@ export interface StudyAnalysisController {
     live: StudyLiveSearch | null;
     /** いまの設定で解析したときの表示名（例: 「RAMU・1 秒」）。解析結果の名前にも使う。 */
     settingsLabel: string;
+    /** いまの設定で全体を解析したときの結果の名前（例: 「RAMU・1 手 1 秒」）。画面に出すのはこちら。 */
+    settingsName: string;
     /** 「解析の設定」のボタンに添える、いまの設定の要点。 */
     settingsSummary: StudyAnalysisSettingsSummary;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
@@ -777,6 +819,7 @@ export function useStudyAnalysis({
         ? (engineOption?.label ?? "外部エンジン")
         : nameOf(analysisNnueSelection);
     const settingsLabel = `${aiName}・${formatSeconds(settings.batchAnalysisTimeMs)}`;
+    const settingsName = `${aiName}・1 手 ${formatSeconds(settings.batchAnalysisTimeMs)}`;
     const settingsSummary: StudyAnalysisSettingsSummary = { aiName, threads: cpuThreads };
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
     const fullMultiPv = 1;
@@ -1028,7 +1071,7 @@ export function useStudyAnalysis({
                 if (target && prepared.layer.layerId !== target.id) {
                     // AI のファイルや版が違うと、同じ設定の続きにならない。別の結果を黙って作らない。
                     setMessage({
-                        text: `「${target.display.label}」と同じ条件の AI を用意できないため、続きを解析できません。「設定を変える」から、解析する設定を選び直してください。`,
+                        text: `「${studyLayerName(target, doc.layers)}」と同じ条件の AI を用意できないため、続きを解析できません。「設定を変える」から、解析する設定を選び直してください。`,
                         type: "error",
                     });
                     notStarted();
@@ -1097,8 +1140,8 @@ export function useStudyAnalysis({
         if (!sameEngine) {
             setMessage({
                 text: targetIsExternal
-                    ? `「${target.display.label}」は外部エンジン「${target.spec.engine.name}」の結果です。解析の設定でそのエンジンを選んでから、もう一度お試しください。`
-                    : `「${target.display.label}」は内蔵エンジンの結果です。解析の設定で内蔵エンジンを選んでから、もう一度お試しください。`,
+                    ? `「${studyLayerName(target, doc.layers)}」は外部エンジン「${target.spec.engine.name}」の結果です。解析の設定でそのエンジンを選んでから、もう一度お試しください。`
+                    : `「${studyLayerName(target, doc.layers)}」は内蔵エンジンの結果です。解析の設定で内蔵エンジンを選んでから、もう一度お試しください。`,
                 type: "error",
             });
             return;
@@ -1106,7 +1149,7 @@ export function useStudyAnalysis({
         const selection = selectionOfLayer(target);
         if (selection === null) {
             setMessage({
-                text: `「${target.display.label}」で使った AI がこの端末に無いため、続きを解析できません。「設定を変える」から、解析する設定を選び直してください。`,
+                text: `「${studyLayerName(target, doc.layers)}」で使った AI がこの端末に無いため、続きを解析できません。「設定を変える」から、解析する設定を選び直してください。`,
                 type: "error",
             });
             return;
@@ -1341,7 +1384,7 @@ export function useStudyAnalysis({
         if (request.kind === "full" && request.target) {
             // 残りを解析は、その結果と同じ AI でないと続きにならない。簡易 AI で別の結果を作らない。
             setMessage({
-                text: `簡易 AI に切り替えました。「${request.target.display.label}」の続きは同じ AI でないと解析できないため、解析は始めていません。`,
+                text: `簡易 AI に切り替えました。「${studyLayerName(request.target, doc.layers)}」の続きは同じ AI でないと解析できないため、解析は始めていません。`,
                 type: "warning",
             });
             request.options?.onNotStarted?.();
@@ -1411,6 +1454,7 @@ export function useStudyAnalysis({
             completedRuns,
             live: activeMode === "deep" ? (deepLive ?? live) : null,
             settingsLabel,
+            settingsName,
             settingsSummary,
             fullTargetCount,
             fullTargetLayerId: fullTargetLayer?.id ?? null,

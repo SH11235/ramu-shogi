@@ -152,6 +152,8 @@ import {
     type StudyApplyOpsResult,
     type StudyEngineIdentity,
     type StudyFullStartOptions,
+    studyLayerAiName,
+    studyLayerName,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
 import {
@@ -542,7 +544,7 @@ export function StudyWorkspaceView({
      * 保存の区切りで読んだ長さではないので、AI の名前だけにする。
      */
     const otherAiLabel = (layer: Pick<StudyLayer, "spec" | "display">): string =>
-        isAutoReadLayer(layer) ? layer.display.label.replace(/・[^・]*$/, "") : layer.display.label;
+        isAutoReadLayer(layer) ? studyLayerAiName(layer) : studyLayerName(layer, doc.layers);
     // 読み方の「読む」で読んだ結果には、どの読みかの名前を付けない（深さ・秒数で、どれだけ読んだかは分かる）。
     const graphReadLabel = (layer: Pick<StudyLayer, "spec" | "display">): string =>
         isOtherAi(layer)
@@ -1446,7 +1448,7 @@ export function StudyWorkspaceView({
         pendingSettings:
             displayLayerId !== null && !displayIsCurrentSettings
                 ? {
-                      label: analysis.settingsLabel,
+                      label: analysis.settingsName,
                       unanalyzedCount: analysis.fullTargetCount,
                       // 済んでいる結果は、解析を始めずに表示を切り替えるだけにする（解析を始めると、
                       // エンジンの版が変わった後では版の違う結果として全局面を読み直してしまう）。
@@ -1645,7 +1647,9 @@ export function StudyWorkspaceView({
             currentPly={currentIndex}
             graph={graph}
             displayLayerLabel={
-                displayLayer && !isAutoReadLayer(displayLayer) ? displayLayer.display.label : null
+                displayLayer && !isAutoReadLayer(displayLayer)
+                    ? studyLayerName(displayLayer, doc.layers)
+                    : null
             }
             displayLayerCondition={
                 displayLayer && !isAutoReadLayer(displayLayer) ? graphReadLabel(displayLayer) : null
@@ -1846,7 +1850,7 @@ export function StudyWorkspaceView({
             >
                 {studySelectableLayers(doc.layers, isStudyAutoReadLayer).map((layer) => (
                     <option key={layer.id} value={layer.id}>
-                        {layer.display.label}
+                        {studyLayerName(layer, doc.layers)}
                     </option>
                 ))}
             </select>

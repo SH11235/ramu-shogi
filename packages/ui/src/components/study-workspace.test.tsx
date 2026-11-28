@@ -55,6 +55,7 @@ const createAnalysis = (
     completedRuns: 0,
     live: null,
     settingsLabel: "RAMU・1 秒",
+    settingsName: "RAMU・1 手 1 秒",
     settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
@@ -300,6 +301,7 @@ describe("StudyWorkspaceView", () => {
         const { doc } = createTestStudy([cp(0), null, null, null, null]);
         const analysis = createAnalysis({
             settingsLabel: "簡易AI（駒得）・1 秒",
+            settingsName: "簡易AI（駒得）・1 手 1 秒",
             fullTargetCount: 0,
             fullTargetLayerId: "material-layer",
             currentSettingsLayerIds: ["material-layer"],
@@ -3508,6 +3510,7 @@ describe("StudyWorkspaceView", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
+            settingsName: "RAMU・1 手 2 秒",
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
@@ -3550,6 +3553,7 @@ describe("StudyWorkspaceView", () => {
         };
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
+            settingsName: "RAMU・1 手 2 秒",
             fullTargetLayerId: twoSeconds.id,
             currentSettingsLayerIds: [twoSeconds.id],
             fullTargetCount: 0,
@@ -3638,6 +3642,7 @@ describe("StudyWorkspaceView", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
+            settingsName: "RAMU・1 手 2 秒",
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
@@ -3651,6 +3656,7 @@ describe("StudyWorkspaceView", () => {
         const { doc } = createTestStudy([cp(0), cp(10), null, null, null]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
+            settingsName: "RAMU・1 手 2 秒",
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
@@ -3664,7 +3670,10 @@ describe("StudyWorkspaceView", () => {
     it("「残りを解析」は、表示中の設定の未解析分を、その設定で解析する", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
         // 設定の画面には、表示中とは別の設定（簡易AI・0.5 秒）が残っている。
-        const analysis = createAnalysis({ settingsLabel: "簡易AI（駒得）・0.5 秒" });
+        const analysis = createAnalysis({
+            settingsLabel: "簡易AI（駒得）・0.5 秒",
+            settingsName: "簡易AI（駒得）・1 手 0.5 秒",
+        });
         render(<Harness initialDoc={doc} analysis={analysis} />);
 
         // グラフの欄に出す設定名と局面数は、表示中の設定のもの。
