@@ -740,6 +740,22 @@ describe("kifu-tree", () => {
             expect(node.multiPvEvals?.[1]).toBeUndefined();
         });
 
+        it("深さを添えない値で読み筋を補うときは、引き継いだ深さで別の順位の値を外さない", () => {
+            const startPosition = createTestPosition(0);
+            let tree = createKifuTree(startPosition, "startpos");
+            tree = addMove(tree, "7g7f", createTestPosition(1));
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, { scoreCp: 100, depth: 20 });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 2, { scoreCp: 80, pv: ["7g7f"] });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 100,
+                pv: ["7g7f", "3c3d"],
+            });
+            // 深さを添えない値どうしなので、2 位の同じ手は外す。1 位の深さは残す。
+            const node = getCurrentNode(tree);
+            expect(node.multiPvEvals?.[0]).toMatchObject({ depth: 20, pv: ["7g7f", "3c3d"] });
+            expect(node.multiPvEvals?.[1]).toBeUndefined();
+        });
+
         it("同じ深さで同じ読み筋のまま値が変われば置き換える", () => {
             const startPosition = createTestPosition(0);
             let tree = createKifuTree(startPosition, "startpos");

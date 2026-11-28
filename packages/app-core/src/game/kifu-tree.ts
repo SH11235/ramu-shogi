@@ -687,6 +687,16 @@ export function shouldReplaceKifuEval(existing: KifuEval | undefined, next: Kifu
 }
 
 /**
+ * 置き換える評価値。深さを添えない値で読み筋を補うときは、元の深さを残す（深さが消えると、以後どんな浅い値
+ * にも置き換えられてしまう）。
+ */
+export function mergeKifuEval(existing: KifuEval | undefined, next: KifuEval): KifuEval {
+    return next.depth === undefined && existing?.depth !== undefined
+        ? { ...next, depth: existing.depth }
+        : next;
+}
+
+/**
  * ノードに複数PVの評価値を設定
  *
  * multiPvEvals配列はmultipv順（1-indexed相当）で格納される:
@@ -700,16 +710,6 @@ export function shouldReplaceKifuEval(existing: KifuEval | undefined, next: Kifu
  * @param evalData 評価値データ
  * @returns 更新された棋譜ツリー
  */
-/**
- * 置き換える評価値。深さを添えない値で読み筋を補うときは、元の深さを残す（深さが消えると、以後どんな浅い値
- * にも置き換えられてしまう）。
- */
-export function mergeKifuEval(existing: KifuEval | undefined, next: KifuEval): KifuEval {
-    return next.depth === undefined && existing?.depth !== undefined
-        ? { ...next, depth: existing.depth }
-        : next;
-}
-
 export function setNodeMultiPvEval(
     tree: KifuTree,
     nodeId: string,
@@ -745,9 +745,9 @@ export function setNodeMultiPvEval(
     }
     const stored = mergeKifuEval(newEvals[index], evalData);
     // 同じ手が別の順位により深い値で入っていれば書かない（探索の終わりに浅い段の本が送り直されたときに、
-    // 同じ手を 2 行に出さない）。深さの分からない値とは比べない。
+    // 同じ手を 2 行に出さない）。比べるのはエンジンが送ってきた深さで、分からない値とは比べない。
     const move = stored.pv?.[0];
-    const depth = stored.depth;
+    const depth = evalData.depth;
     if (
         move !== undefined &&
         depth !== undefined &&

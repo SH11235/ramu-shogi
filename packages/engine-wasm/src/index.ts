@@ -792,8 +792,9 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     const buildInitPayload = (effectiveThreads: number): WasmEngineInitOptions => {
         const { wasmModule: _ignored, ...rest } = lastInitOpts ?? {};
         return {
-            updateMinNodes: searchUpdateMinNodes({ coarsePointer: isCoarsePointer() }),
             ...rest,
+            updateMinNodes:
+                rest.updateMinNodes ?? searchUpdateMinNodes({ coarsePointer: isCoarsePointer() }),
             backend: "wasm",
             threads: effectiveThreads,
         };

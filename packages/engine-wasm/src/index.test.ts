@@ -97,14 +97,22 @@ describe("createWasmEngineClient", () => {
         });
 
         it("init オプションを正しく渡す", async () => {
-            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            // 途中経過を出し始める局面数を undefined で渡しても、端末ごとの値を使う。
+            const client = createWasmEngineClient({
+                workerFactory: mockWorkerFactory,
+                defaultInitOptions: { updateMinNodes: undefined },
+            });
 
             const initPromise = client.init({ multiPv: 3, ttSizeMb: 1024 });
 
             expect(mockWorker.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: "init",
-                    opts: expect.objectContaining({ multiPv: 3, ttSizeMb: 1024 }),
+                    opts: expect.objectContaining({
+                        multiPv: 3,
+                        ttSizeMb: 1024,
+                        updateMinNodes: 5_000_000,
+                    }),
                 }),
             );
 
