@@ -49,6 +49,12 @@
   - z-index・影の名前付きトークンを追加したら、`packages/design-system/src/lib/cn.ts` にも登録する
 - 見た目を維持するリファクタリングでは、同じ環境で変更前に `pnpm --filter web test:visual:update`、変更後に `pnpm --filter web test:visual` を実行する
 
+## テストの実行
+
+- 変更のたびに走らせるときは、前回の実行から変わったファイルに関係するテストだけを走らせる: `pnpm test --since-last-run`（1 パッケージなら `pnpm --filter <name> test --run --since-last-run`）
+  - 初回は全テストを走らせて、各テストが読み込んだファイルを記録する。前回失敗したテストは通るまで毎回走る
+- 作業を終える前に、`pnpm test` で全体を一度走らせる
+
 ## テストファイルの配置
 
 - テストファイルはソースファイルと同じディレクトリに `*.test.ts` または `*.test.tsx` として配置する
