@@ -16,7 +16,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineOption } from "../shogi-match/types";
-import { createTestStudy } from "./study-test-support";
+import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
@@ -145,7 +145,10 @@ function createResumableEngineOption(
     crashRun: (message: string) => void;
     /** 作ったエンジンの数。 */
     clients: () => number;
+    /** エンジンの初期化で渡されたスレッド数（作った順）。 */
+    initThreads: () => Array<number | undefined>;
 } {
+    const initThreads: Array<number | undefined> = [];
     let starts = 0;
     let resumes = 0;
     let searches = 0;
@@ -198,7 +201,9 @@ function createResumableEngineOption(
     const createClient = (): EngineClient => {
         clients++;
         return {
-            init: vi.fn().mockResolvedValue(undefined),
+            init: vi.fn(async (options?: { threads?: number }) => {
+                initThreads.push(options?.threads);
+            }),
             loadPosition: vi.fn().mockResolvedValue(undefined),
             setOption: vi.fn().mockResolvedValue(undefined),
             stop: vi.fn().mockResolvedValue(undefined),
@@ -238,6 +243,7 @@ function createResumableEngineOption(
         emitInfo: (info) => emit?.({ type: "info", ...info }),
         crashRun: (message) => crash?.(new Error(message)),
         clients: () => clients,
+        initThreads: () => initThreads,
     };
 }
 
@@ -761,6 +767,9 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
         expect(engine.starts()).toBe(2);
         expect(engine.resumes()).toBe(0);
+        // 自動（8 の半分で 4）で読み始め、控えめ（1）に変えてからの読みは 1 スレッドのエンジンで読む。
+        expect(engine.initThreads()[0]).toBe(4);
+        expect(engine.initThreads().at(-1)).toBe(1);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {
@@ -1376,6 +1385,28 @@ describe("useStudyAnalysis", () => {
         // 5 局面のうち、止まるまでに探索を始めたのは一部だけ。
         expect(engine.searches()).toBeLessThan(5);
         expect(result.current.ops.filter((op) => op.type === "putAnalysis")).toHaveLength(0);
+    });
+
+    it("表示名と探索の条件が同じでも、別の評価関数で作った結果は、いまの設定の結果とみなさない", () => {
+        localStorage.setItem(
+            "shogi-analysis-settings",
+            JSON.stringify({ batchAnalysisTimeMs: 1000, batchAnalysisDepth: 15 }),
+        );
+        const base = createTestStudy();
+        // 簡易AI（駒得）と同じ表示名だが、評価関数のファイルを使って作った結果。
+        const doc = applyStudyOps(base.doc, [
+            {
+                type: "ensureLayer",
+                spec: TEST_LAYER_SPEC,
+                display: { label: "簡易AI（駒得）・1 秒" },
+            },
+            ...base.ids.map((id) => putScoreOp(id, cp(10))),
+        ]);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        expect(result.current.controller.settingsLabel).toBe("簡易AI（駒得）・1 秒");
+        expect(result.current.controller.fullTargetLayerId).toBeNull();
+        expect(result.current.controller.fullTargetCount).toBe(5);
     });
 
     it("いまの設定で実際に解析する局面の数を返す（解析済みの局面は数えない）", async () => {

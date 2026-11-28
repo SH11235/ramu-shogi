@@ -672,9 +672,22 @@ export function useStudyAnalysis({
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
     const fullMultiPv = 1;
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
-    // ファイルを確かめないと決まらないので、ここでは表示名と探索の条件で見分ける。
+    // ファイルを確かめないと決まらないので、ここでは AI・表示名と探索の条件で見分ける。
+    /** 内蔵エンジンの結果が、いま選んでいる AI（評価関数）で作ったものか。名前が同じ別の評価関数を見分ける。 */
+    const isSelectedAi = (layer: StudyLayer): boolean => {
+        if (isExternalEngine) return true;
+        const sha256 = layer.spec.evaluation.nnueSha256;
+        const { presetKey, nnueId } = analysisNnueSelection;
+        if (presetKey) return layer.display.presetKey === presetKey;
+        if (nnueId) {
+            const nnue = nnueList.find((item) => item.id === nnueId);
+            return nnue === undefined || nnue.contentHashSha256.toLowerCase() === sha256;
+        }
+        return sha256 === null;
+    };
     const fullTargetLayer = doc.layers.find(
         (layer) =>
+            isSelectedAi(layer) &&
             // 表示名が同じでも、エンジンの種類が違えば別の結果（外部エンジンの名前が、
             // 評価関数の名前と同じことがある）。外部エンジンどうしは、登録の ID でも見分ける。
             layer.spec.engine.kind === layerEngine.kind &&
