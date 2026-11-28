@@ -1408,12 +1408,11 @@ export function StudyWorkspaceView({
         locked: editingDisabled,
         needsFullAnalysis,
         unanalyzedCount,
-        // 設定（AI・時間）を変えて、その設定の全体の解析がまだ済んでいないとき、その設定で始める操作を出す。
-        pendingSettingsLabel:
-            displayLayerId !== null &&
-            analysis.fullTargetLayerId !== displayLayerId &&
-            analysis.fullTargetCount > 0
-                ? analysis.settingsLabel
+        // 設定（AI・時間）を変えて、表示中とは別の設定になったら、その設定で解析する（済んでいれば表示する）
+        // 操作を出す。
+        pendingSettings:
+            displayLayerId !== null && analysis.fullTargetLayerId !== displayLayerId
+                ? { label: analysis.settingsLabel, unanalyzedCount: analysis.fullTargetCount }
                 : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
@@ -1783,7 +1782,11 @@ export function StudyWorkspaceView({
                 onChange={(event) => onDisplayLayerChange(event.target.value)}
                 className="min-h-8 min-w-0 rounded-md border border-input bg-background px-2 text-foreground"
             >
-                {doc.layers.map((layer) => (
+                {/* 「読む」の結果は全体の解析の値に重ねて出すので、全体の解析の結果があれば選択肢に並べない。 */}
+                {(doc.layers.some((layer) => !isStudyAutoReadLayer(layer))
+                    ? doc.layers.filter((layer) => !isStudyAutoReadLayer(layer))
+                    : doc.layers
+                ).map((layer) => (
                     <option key={layer.id} value={layer.id}>
                         {layer.display.label}
                     </option>

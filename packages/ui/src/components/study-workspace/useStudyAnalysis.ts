@@ -335,6 +335,8 @@ export function useStudyAnalysis({
     const [completedRuns, setCompletedRuns] = useState(0);
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
     const runFailedRef = useRef(false);
+    /** 続きから読める読みを始めたときのスレッド数（CPU の使い方を変えたら、続きではなく読み直す）。 */
+    const [deepThreads, setDeepThreads] = useState<number | null>(null);
     /** 解析の部品（`useEnginePool`）でいま回している解析の種類。1 局面の読みの結果だけを知らせるのに使う。 */
     const runModeRef = useRef<"full" | "deep" | null>(null);
     /**
@@ -995,6 +997,7 @@ export function useStudyAnalysis({
                 if (canResumeDeep && studyLineFitsPassLimit(current.tree.startSfen, moves)) {
                     const passRights = studyPassRightsForLine(current.tree.startSfen, moves);
                     setDeepLayer(prepared.layer);
+                    setDeepThreads(cpuThreads);
                     const started = await deep.start({
                         nodeId,
                         sfen: current.tree.startSfen,
@@ -1202,8 +1205,12 @@ export function useStudyAnalysis({
         if (downloadPromptOpen) onDownloadPrompt();
     }, [downloadPromptOpen]);
 
+    // 止めた読みのエンジンは、読み始めたときのスレッド数のまま。CPU の使い方を変えたら続きを読まない。
+    const canContinueDeep =
+        deep.state.phase === "paused" && deep.state.canContinue && deepThreads === cpuThreads;
     const continueDeep = async (): Promise<void> => {
         if (lockedRef.current || pool.isRunning || isDeepSearching || preparingRef.current) return;
+        if (!canContinueDeep) return;
         await deep.resume();
     };
 
@@ -1241,8 +1248,7 @@ export function useStudyAnalysis({
                 ),
             resumeLayer,
             startDeep,
-            continuableDeepNodeId:
-                deep.state.phase === "paused" && deep.state.canContinue ? deep.state.nodeId : null,
+            continuableDeepNodeId: canContinueDeep ? deep.state.nodeId : null,
             continueDeep,
             cancel,
             form: {

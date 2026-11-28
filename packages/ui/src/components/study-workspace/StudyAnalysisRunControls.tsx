@@ -13,8 +13,11 @@ export interface StudyAnalysisRunState {
     /** 表示中の設定の結果が全体の半分に満たない（「全体を解析」を出す）。 */
     needsFullAnalysis: boolean;
     unanalyzedCount: number;
-    /** 解析の設定を変えて、その設定の全体の解析がまだ済んでいなければ、その設定の名前（例: `RAMU・2 秒`）。 */
-    pendingSettingsLabel: string | null;
+    /**
+     * 解析の設定を変えて、表示中とは別の設定になったとき、その設定の名前（例: `RAMU・2 秒`）と、
+     * その設定でまだ解析していない局面の数。
+     */
+    pendingSettings: { label: string; unanalyzedCount: number } | null;
     /** 解析を始められない（準備中・詰み探索の途中・解析の途中）。 */
     startDisabled: boolean;
     onStartFull: () => void;
@@ -55,6 +58,26 @@ export function StudyCompactAnalysisAction({
         );
     }
     if (run.locked) return null;
+    // 設定を変えたら、表示中の設定の「全体を解析」「残りを解析」より、変えた設定の操作を先に出す。
+    if (run.pendingSettings !== null) {
+        const { label, unanalyzedCount } = run.pendingSettings;
+        return (
+            <Button
+                type="button"
+                size="sm"
+                className="h-7 min-w-0 shrink gap-1 px-2 text-xs"
+                onClick={run.onStartFull}
+                disabled={run.startDisabled}
+            >
+                <AnalyzeIcon />
+                <span className="truncate">
+                    {unanalyzedCount === 0
+                        ? `${label}の結果を表示`
+                        : `${label}で${wide ? "全体を" : ""}解析`}
+                </span>
+            </Button>
+        );
+    }
     if (run.needsFullAnalysis) {
         return (
             <Button
@@ -70,22 +93,6 @@ export function StudyCompactAnalysisAction({
                         ? "解析済みの結果を表示"
                         : "結果を表示"
                     : "全体を解析"}
-            </Button>
-        );
-    }
-    if (run.pendingSettingsLabel !== null) {
-        return (
-            <Button
-                type="button"
-                size="sm"
-                className="h-7 min-w-0 shrink gap-1 px-2 text-xs"
-                onClick={run.onStartFull}
-                disabled={run.startDisabled}
-            >
-                <AnalyzeIcon />
-                <span className="truncate">
-                    {run.pendingSettingsLabel}で{wide ? "全体を" : ""}解析
-                </span>
             </Button>
         );
     }

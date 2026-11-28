@@ -729,6 +729,32 @@ describe("useStudyAnalysis", () => {
         expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
     });
 
+    it("止めた読みは、CPU の使い方を変えたら続きから読まない（読み始めたときのスレッド数のままなので）", async () => {
+        vi.stubGlobal("navigator", { ...navigator, hardwareConcurrency: 8 });
+        const { doc, ids } = createTestStudy();
+        const engine = createResumableEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+
+        await act(async () => {
+            await result.current.controller.startDeep(ids[2]);
+        });
+        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+        await act(async () => {
+            await result.current.controller.cancel();
+        });
+        await waitFor(() => expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]));
+
+        act(() => {
+            const { form } = result.current.controller;
+            form.onSettingsChange({ ...form.settings, studyCpuUsage: "low" });
+        });
+        expect(result.current.controller.continuableDeepNodeId).toBeNull();
+        await act(async () => {
+            await result.current.controller.continueDeep();
+        });
+        expect(engine.resumes()).toBe(0);
+    });
+
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createResumableEngineOption();

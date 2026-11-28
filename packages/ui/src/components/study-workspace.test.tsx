@@ -3530,6 +3530,31 @@ describe("StudyWorkspaceView", () => {
         expect(analysis.startFull).toHaveBeenCalled();
     });
 
+    it("変えた設定の結果が済んでいれば、その結果を表示する操作を出す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
+        const analysis = createAnalysis({
+            settingsLabel: "RAMU・2 秒",
+            fullTargetLayerId: "other-layer",
+            fullTargetCount: 0,
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        fireEvent.click(screen.getByRole("button", { name: /RAMU・2 秒の結果を表示/ }));
+        expect(analysis.startFull).toHaveBeenCalled();
+    });
+
+    it("表示中の設定が途中まででも、設定を変えたら変えた設定の操作を先に出す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), null, null, null]);
+        const analysis = createAnalysis({
+            settingsLabel: "RAMU・2 秒",
+            fullTargetLayerId: null,
+            fullTargetCount: 5,
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        expect(screen.getByRole("button", { name: /RAMU・2 秒で全体を解析/ })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^全体を解析$/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^残り/ })).toBeNull();
+    });
+
     it("「残りを解析」は、表示中の設定の未解析分を、その設定で解析する", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
         // 設定の画面には、表示中とは別の設定（簡易AI・0.5 秒）が残っている。

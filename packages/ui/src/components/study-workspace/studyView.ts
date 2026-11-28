@@ -90,6 +90,7 @@ export function applyStudyLayerToTree(
     for (const source of sources) {
         for (const [nodeId, result] of Object.entries(source.results)) {
             const current = picked.get(nodeId);
+            // 深さが同じなら表示中の設定を採る（帯と同じ）。
             if (current === undefined || result.depth > current.depth) picked.set(nodeId, result);
         }
     }
