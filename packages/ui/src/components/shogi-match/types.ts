@@ -93,21 +93,13 @@ export interface AnalysisSettings {
     multiPv: number;
     /** 全体の解析で、1 局面の探索に使うスレッド数（同時に解析する局面ごと）。 */
     batchAnalysisThreads: number;
-    /** 研究ノートの 1 局面の読み（読む・パス）と詰み探索のスレッド数（0=自動）。 */
-    deepAnalysisThreads: number;
     /** 研究ノートの 1 局面の読み（読む・パス）で読む候補手の数。 */
     deepMultiPv: number;
     /**
-     * 研究ノートで CPU をどれだけ使うか。全体の解析・読む・詰み探索とも、合わせてこの数のスレッドまでに
-     * 収める（数は端末とエンジンの上限から決める）。
+     * 研究ノートで使うスレッド数（0=自動）。全体の解析・読む・詰み探索とも、合わせてこの数までに収める。
      */
-    studyCpuUsage: StudyCpuUsage;
+    studyThreads: number;
 }
-
-/** 研究ノートの CPU の使い方。自動は端末の半分、控えめは 1、最大は使える数すべて。 */
-export type StudyCpuUsage = "auto" | "low" | "max";
-
-const STUDY_CPU_USAGES: readonly StudyCpuUsage[] = ["auto", "low", "max"];
 
 /**
  * 保存してある解析の設定を、足りない項目を既定値で補って読む。研究ノートと対局画面で同じ値を見るため、
@@ -119,9 +111,12 @@ export function normalizeAnalysisSettings(
     return {
         ...DEFAULT_ANALYSIS_SETTINGS,
         ...stored,
-        studyCpuUsage: STUDY_CPU_USAGES.includes(stored?.studyCpuUsage as StudyCpuUsage)
-            ? (stored?.studyCpuUsage as StudyCpuUsage)
-            : DEFAULT_ANALYSIS_SETTINGS.studyCpuUsage,
+        // 研究ノートのスレッド数を 1 つにまとめる前は、1 局面の読みのスレッド数として持っていた。
+        studyThreads: normalizeThreadSetting(
+            stored?.studyThreads ??
+                (stored as { deepAnalysisThreads?: unknown } | null | undefined)
+                    ?.deepAnalysisThreads,
+        ),
         // 候補手の数を全体の解析と分ける前の設定では、1 局面の読みは max(候補手の数, 3) 本読んでいた。
         deepMultiPv: Math.max(
             1,
@@ -131,6 +126,11 @@ export function normalizeAnalysisSettings(
     };
 }
 
+/** 保存してあったスレッド数を読む。数でなければ自動（0）。 */
+function normalizeThreadSetting(value: unknown): number {
+    return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+}
+
 /** デフォルト解析設定 */
 export const DEFAULT_ANALYSIS_SETTINGS: AnalysisSettings = {
     parallelWorkers: 0, // 0 = 自動検出
@@ -138,9 +138,8 @@ export const DEFAULT_ANALYSIS_SETTINGS: AnalysisSettings = {
     batchAnalysisDepth: 15,
     multiPv: 1,
     batchAnalysisThreads: 1,
-    deepAnalysisThreads: 0,
     deepMultiPv: 3,
-    studyCpuUsage: "auto",
+    studyThreads: 0,
 };
 
 export interface AnalysisSnapshotEntryDraft {

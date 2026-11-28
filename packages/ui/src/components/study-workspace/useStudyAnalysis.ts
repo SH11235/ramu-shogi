@@ -45,7 +45,7 @@ import {
 } from "../shogi-match/types";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
-import { resolveStudyCpuThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
+import { resolveThreadCount, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -335,7 +335,7 @@ export function useStudyAnalysis({
     const [completedRuns, setCompletedRuns] = useState(0);
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
     const runFailedRef = useRef(false);
-    /** 続きから読める読みを始めたときのスレッド数（CPU の使い方を変えたら、続きではなく読み直す）。 */
+    /** 続きから読める読みを始めたときのスレッド数（スレッド数を変えたら、続きではなく読み直す）。 */
     const [deepThreads, setDeepThreads] = useState<number | null>(null);
     /** 解析の部品（`useEnginePool`）でいま回している解析の種類。1 局面の読みの結果だけを知らせるのに使う。 */
     const runModeRef = useRef<"full" | "deep" | null>(null);
@@ -470,8 +470,8 @@ export function useStudyAnalysis({
         }
     };
 
-    // 研究ノートは、全体の解析・読む・詰み探索とも、CPU の使い方で決めた数のスレッドまでに収める。
-    const cpuThreads = resolveStudyCpuThreads(settings.studyCpuUsage, engineOption?.maxThreads);
+    // 研究ノートは、全体の解析・読む・詰み探索とも、設定したスレッド数までに収める。
+    const cpuThreads = resolveThreadCount(settings.studyThreads, engineOption?.maxThreads);
     const batchThreads = splitStudyBatchThreads({
         totalThreads: cpuThreads,
         nativeLimit: engineOption?.batch?.maxParallel,
@@ -1218,7 +1218,7 @@ export function useStudyAnalysis({
         if (downloadPromptOpen) onDownloadPrompt();
     }, [downloadPromptOpen]);
 
-    // 止めた読みのエンジンは、読み始めたときのスレッド数のまま。CPU の使い方を変えたら続きを読まない。
+    // 止めた読みのエンジンは、読み始めたときのスレッド数のまま。スレッド数を変えたら続きを読まない。
     const canContinueDeep =
         deep.state.phase === "paused" && deep.state.canContinue && deepThreads === cpuThreads;
     const continueDeep = async (): Promise<void> => {

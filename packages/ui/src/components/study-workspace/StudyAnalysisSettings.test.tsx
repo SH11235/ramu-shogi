@@ -26,47 +26,51 @@ const renderSettings = (form: StudyAnalysisSettingsForm = createForm()) =>
         <StudyAnalysisSettings open onOpenChange={vi.fn()} isMobile={false} form={form} canStart />,
     );
 
-const cpuGroup = () => screen.getByRole("group", { name: "CPU の使い方" });
+const threadSelect = () =>
+    screen.getByRole("combobox", { name: "スレッド数" }) as HTMLSelectElement;
+const optionLabels = () =>
+    within(threadSelect())
+        .getAllByRole("option")
+        .map((option) => option.textContent);
 
 describe("StudyAnalysisSettings", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
     });
 
-    it("CPU の使い方は、自動・控えめ・最大に、それぞれ使うスレッド数を添える", () => {
+    it("スレッド数は、使う数を添えた自動と、1 からエンジンの上限までを選べる", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
         renderSettings();
-        const names = within(cpuGroup())
-            .getAllByRole("button")
-            .map((button) => button.textContent);
-        expect(names).toEqual(["自動（4）", "控えめ（1）", "最大（8）"]);
+        expect(threadSelect().value).toBe("0");
+        expect(optionLabels()).toEqual(["自動（4）", "1", "2", "3", "4", "5", "6", "7", "8"]);
     });
 
-    it("エンジンの上限があれば、最大はその数までにする", () => {
+    it("上限を超えて保存してある数は、上限として見せる", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 16 });
-        renderSettings(createForm({ maxThreads: 10 }));
-        expect(within(cpuGroup()).getByRole("button", { name: "最大（10）" })).toBeTruthy();
-    });
-
-    it("自動と同じ数になる控えめは出さず、控えめを保存していても自動として見せる", () => {
-        vi.stubGlobal("navigator", { hardwareConcurrency: 2 });
         renderSettings(
-            createForm({ settings: { ...DEFAULT_ANALYSIS_SETTINGS, studyCpuUsage: "low" } }),
+            createForm({
+                maxThreads: 6,
+                settings: { ...DEFAULT_ANALYSIS_SETTINGS, studyThreads: 12 },
+            }),
         );
-        const buttons = within(cpuGroup()).getAllByRole("button");
-        expect(buttons.map((button) => button.textContent)).toEqual(["自動（1）", "最大（2）"]);
-        expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
+        expect(optionLabels().at(-1)).toBe("6");
+        expect(threadSelect().value).toBe("6");
     });
 
-    it("選んだ CPU の使い方を保存する", () => {
+    it("選んだスレッド数を保存する", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
         const form = createForm();
         renderSettings(form);
-        fireEvent.click(within(cpuGroup()).getByRole("button", { name: "控えめ（1）" }));
+        fireEvent.change(threadSelect(), { target: { value: "4" } });
         expect(form.onSettingsChange).toHaveBeenCalledWith({
             ...DEFAULT_ANALYSIS_SETTINGS,
-            studyCpuUsage: "low",
+            studyThreads: 4,
         });
+    });
+
+    it("1 スレッドしか使えないときは、スレッド数を出さない", () => {
+        renderSettings(createForm({ maxThreads: 1 }));
+        expect(screen.queryByRole("combobox", { name: "スレッド数" })).toBeNull();
     });
 
     it("解析の準備中・実行中は、使う AI を切り替えさせない", () => {

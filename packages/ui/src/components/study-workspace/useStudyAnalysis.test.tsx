@@ -404,11 +404,11 @@ describe("useStudyAnalysis", () => {
         });
     });
 
-    it("全体の解析は、CPU の使い方の数を局面に分け、並べられない分は 1 局面のスレッドに回す", async () => {
+    it("全体の解析は、設定したスレッド数を局面に分け、並べられない分は 1 局面のスレッドに回す", async () => {
         vi.stubGlobal("navigator", { ...navigator, hardwareConcurrency: 12 });
         localStorage.setItem(
             "shogi-analysis-settings",
-            JSON.stringify({ batchAnalysisTimeMs: 500, studyCpuUsage: "max" }),
+            JSON.stringify({ batchAnalysisTimeMs: 500, studyThreads: 12 }),
         );
         const { doc } = createTestStudy();
         const engine = createEngineOption();
@@ -428,11 +428,11 @@ describe("useStudyAnalysis", () => {
         });
     });
 
-    it("続きから読めないエンジンでも、深く解析は 1 つのエンジンに CPU の使い方の数を当てる", async () => {
+    it("続きから読めないエンジンでも、深く解析は 1 つのエンジンに 設定したスレッド数を当てる", async () => {
         vi.stubGlobal("navigator", { ...navigator, hardwareConcurrency: 6 });
         localStorage.setItem(
             "shogi-analysis-settings",
-            JSON.stringify({ batchAnalysisTimeMs: 500, studyCpuUsage: "auto" }),
+            JSON.stringify({ batchAnalysisTimeMs: 500, studyThreads: 0 }),
         );
         const { doc, ids } = createTestStudy();
         const engine = createEngineOption();
@@ -735,7 +735,7 @@ describe("useStudyAnalysis", () => {
         expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
     });
 
-    it("止めた読みは、CPU の使い方を変えたら続きから読まない（読み始めたときのスレッド数のままなので）", async () => {
+    it("止めた読みは、スレッド数を変えたら続きから読まない（読み始めたときのスレッド数のままなので）", async () => {
         vi.stubGlobal("navigator", { ...navigator, hardwareConcurrency: 8 });
         const { doc, ids } = createTestStudy();
         const engine = createResumableEngineOption();
@@ -752,7 +752,7 @@ describe("useStudyAnalysis", () => {
 
         act(() => {
             const { form } = result.current.controller;
-            form.onSettingsChange({ ...form.settings, studyCpuUsage: "low" });
+            form.onSettingsChange({ ...form.settings, studyThreads: 1 });
         });
         expect(result.current.controller.continuableDeepNodeId).toBeNull();
         await act(async () => {
@@ -767,7 +767,7 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
         expect(engine.starts()).toBe(2);
         expect(engine.resumes()).toBe(0);
-        // 自動（8 の半分で 4）で読み始め、控えめ（1）に変えてからの読みは 1 スレッドのエンジンで読む。
+        // 自動（8 の半分で 4）で読み始め、1 に変えてからの読みは 1 スレッドのエンジンで読む。
         expect(engine.initThreads()[0]).toBe(4);
         expect(engine.initThreads().at(-1)).toBe(1);
     });
@@ -1369,7 +1369,7 @@ describe("useStudyAnalysis", () => {
 
     it("解析結果を保存できなかったら、黙って続けずに解析を止める", async () => {
         // 1 局面ずつ読む（並べると、止まる前に次の局面を読み始めてしまう）。
-        localStorage.setItem("shogi-analysis-settings", JSON.stringify({ studyCpuUsage: "low" }));
+        localStorage.setItem("shogi-analysis-settings", JSON.stringify({ studyThreads: 1 }));
         const { doc } = createTestStudy();
         // 1 局面 1 秒。結果の反映（400 ms ごと）で保存できないと分かった時点で止まる。
         const engine = createEngineOption(1000);

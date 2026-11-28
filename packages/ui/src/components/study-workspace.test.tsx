@@ -3475,12 +3475,12 @@ describe("StudyWorkspaceView", () => {
         expect(screen.queryByRole("combobox", { name: "使う AI" })).toBeNull();
     });
 
-    it("解析の設定は、使う AI・全体の解析の時間・候補手の数・CPU の使い方だけを出す", () => {
+    it("解析の設定は、使う AI・全体の解析の時間・候補手の数・スレッド数だけを出す", () => {
         const analysis = createAnalysis();
         render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
         fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
         const dialog = screen.getByRole("dialog", { name: "解析の設定" });
-        for (const name of ["使う AI", "全体の解析の時間（1 手）", "候補手の数", "CPU の使い方"]) {
+        for (const name of ["使う AI", "全体の解析の時間（1 手）", "候補手の数", "スレッド数"]) {
             expect(within(dialog).getByRole("group", { name })).toBeTruthy();
         }
         expect(within(dialog).getAllByRole("group")).toHaveLength(4);
@@ -3495,26 +3495,23 @@ describe("StudyWorkspaceView", () => {
             expect.objectContaining({ deepMultiPv: 5 }),
         );
 
-        const cpu = within(dialog).getByRole("group", { name: "CPU の使い方" });
-        expect(
-            within(cpu)
-                .getByRole("button", { name: /^自動（\d+）$/ })
-                .getAttribute("aria-pressed"),
-        ).toBe("true");
-        fireEvent.click(within(cpu).getByRole("button", { name: /^最大（\d+）$/ }));
+        const threads = within(dialog).getByRole("combobox", { name: "スレッド数" });
+        expect((threads as HTMLSelectElement).value).toBe("0");
+        expect(within(threads).getByRole("option", { name: /^自動（\d+）$/ })).toBeTruthy();
+        fireEvent.change(threads, { target: { value: "4" } });
         expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ studyCpuUsage: "max" }),
+            expect.objectContaining({ studyThreads: 4 }),
         );
     });
 
-    it("1 スレッドしか使えないエンジンでは、CPU の使い方を出さない", () => {
+    it("1 スレッドしか使えないエンジンでは、スレッド数を出さない", () => {
         const base = createAnalysis();
         const analysis = createAnalysis({ form: { ...base.form, maxThreads: 1 } });
         render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
         fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
         expect(
             within(screen.getByRole("dialog", { name: "解析の設定" })).queryByRole("group", {
-                name: "CPU の使い方",
+                name: "スレッド数",
             }),
         ).toBeNull();
     });
