@@ -57,6 +57,7 @@ const createAnalysis = (
     settingsLabel: "RAMU・1 秒",
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
+    currentSettingsLayerIds: [TEST_LAYER_ID],
     // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
     startFull: vi.fn(async (options?: StudyFullStartOptions) => {
         options?.onCommit?.();
@@ -3521,6 +3522,7 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
             fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
             fullTargetCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
@@ -3562,6 +3564,7 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
             fullTargetLayerId: twoSeconds.id,
+            currentSettingsLayerIds: [twoSeconds.id],
             fullTargetCount: 0,
         });
         render(
@@ -3576,11 +3579,24 @@ describe("StudyWorkspaceView", () => {
         expect(screen.queryByRole("button", { name: "RAMU・2 秒の結果を表示" })).toBeNull();
     });
 
+    it("表示中の結果がいまの設定に当たるなら、版の違う同じ設定の結果があっても設定の操作を出さない", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const analysis = createAnalysis({
+            fullTargetLayerId: "older-version",
+            fullTargetCount: 1,
+            currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        expect(screen.queryByRole("button", { name: /RAMU・1 秒で/ })).toBeNull();
+        expect(screen.getByRole("button", { name: /^残り 2 局面を解析/ })).toBeTruthy();
+    });
+
     it("表示中の設定に残りがあっても、設定を変えたら変えた設定の操作を「残りを解析」より先に出す", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
             fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
             fullTargetCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
@@ -3593,6 +3609,7 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
             fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
             fullTargetCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);

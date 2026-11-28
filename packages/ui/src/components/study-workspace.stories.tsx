@@ -44,6 +44,7 @@ const createAnalysis = (
     settingsLabel: "RAMU・1 秒",
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
+    currentSettingsLayerIds: [TEST_LAYER_ID],
     startFull: fn(async () => {}),
     resumeLayer: fn(async () => {}),
     startDeep: fn(async () => {}),
@@ -219,6 +220,7 @@ export const 設定を変えたあと: Story = {
         analysis: createAnalysis({
             settingsLabel: "RAMU・2 秒",
             fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
             fullTargetCount: 5,
         }),
     },

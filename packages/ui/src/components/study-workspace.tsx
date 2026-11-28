@@ -1408,10 +1408,10 @@ export function StudyWorkspaceView({
         locked: editingDisabled,
         needsFullAnalysis,
         unanalyzedCount,
-        // 設定（AI・時間）を変えて、表示中とは別の設定になったら、その設定で解析する（済んでいれば表示する）
+        // 設定（AI・時間）を変えて、表示中の結果がいまの設定に当たらなくなったら、その設定で解析する（済んでいれば表示する）
         // 操作を出す。
         pendingSettings:
-            displayLayerId !== null && analysis.fullTargetLayerId !== displayLayerId
+            displayLayerId !== null && !analysis.currentSettingsLayerIds.includes(displayLayerId)
                 ? {
                       label: analysis.settingsLabel,
                       unanalyzedCount: analysis.fullTargetCount,

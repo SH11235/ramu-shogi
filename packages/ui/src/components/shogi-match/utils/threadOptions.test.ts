@@ -52,7 +52,9 @@ describe("研究ノートのスレッド数", () => {
         expect(resolveStudyThreads(0, 8)).toBe(2);
     });
 
-    it("上限の無いエンジンでも 32 スレッドまでにする", () => {
+    // Web は wasm のスレッドの上限（8）をエンジンの上限として渡すので、ここに当たるのは上限を持たない
+    // Desktop の外部エンジン。
+    it("上限を持たないエンジン（Desktop の外部エンジン）でも 32 スレッドまでにする", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 64 });
         expect(resolveStudyThreads(48, undefined)).toBe(32);
         expect(buildThreadOptions({ compact: true }).at(-1)?.value).toBe(32);

@@ -230,8 +230,10 @@ export interface StudyAnalysisController {
     settingsLabel: string;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
     fullTargetCount: number;
-    /** いまの設定に当たる全体の解析の結果（まだ無ければ null）。 */
+    /** いまの設定に当たる全体の解析の結果のうち、未解析のいちばん少ないもの（まだ無ければ null）。 */
     fullTargetLayerId: string | null;
+    /** いまの設定に当たる全体の解析の結果すべて（エンジンの版だけが違う結果は、どれも当たる）。 */
+    currentSettingsLayerIds: string[];
     /**
      * いまの設定で、まだ解析していない局面をすべて解析する。深く解析している途中なら、それを
      * 止めて（そこまでの結果は残る）から始める。
@@ -1294,6 +1296,7 @@ export function useStudyAnalysis({
             settingsLabel,
             fullTargetCount,
             fullTargetLayerId: fullTargetLayer?.id ?? null,
+            currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),
             startFull: (options) =>
                 afterStoppingDeep(
                     (afterCancel) =>
