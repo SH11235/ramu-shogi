@@ -12,7 +12,7 @@ import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { BottomSheet } from "../components/BottomSheet";
 import { MobileKifuBar } from "../components/MobileKifuBar";
@@ -240,6 +240,7 @@ export function PlayKifuStrip({
     const { kifMoves, navigationState, positionHistory, handlePlySelect } = useNavigation();
     const reveal = useRevealEval();
     const [open, setOpen] = useState(false);
+    const readingTriggerRef = useRef<HTMLButtonElement>(null);
     const move = kifMoves.find((candidate) => candidate.ply === navigationState.currentPly);
     const reading =
         showReading && move?.engineSearch
@@ -271,7 +272,14 @@ export function PlayKifuStrip({
                         </span>
                     ) : undefined
                 }
-                onCurrentSelect={reading ? () => setOpen(true) : undefined}
+                onCurrentSelect={
+                    reading
+                        ? (event) => {
+                              readingTriggerRef.current = event.currentTarget;
+                              setOpen(true);
+                          }
+                        : undefined
+                }
             />
             {move && reading && (
                 <BottomSheet
@@ -279,6 +287,11 @@ export function PlayKifuStrip({
                     onOpenChange={setOpen}
                     title={readingTitle(move)}
                     height="auto"
+                    autoFocus
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        readingTriggerRef.current?.focus();
+                    }}
                 >
                     <div className="px-1 pb-4">
                         <ReadingDetail title="" reading={reading} reveal={reveal} />
@@ -286,6 +299,31 @@ export function PlayKifuStrip({
                 </BottomSheet>
             )}
         </>
+    );
+}
+
+export function PlayKifuSheetButton({ showReading }: { showReading: boolean }): ReactElement {
+    const { navigationState } = useNavigation();
+    const [open, setOpen] = useState(false);
+    const count = `${navigationState.currentPly}/${navigationState.totalPly}`;
+    return (
+        <BottomSheet
+            open={open}
+            onOpenChange={setOpen}
+            title="棋譜"
+            autoFocus
+            trigger={
+                <button
+                    type="button"
+                    aria-label={`棋譜を表示（${count}）`}
+                    className="h-10 w-full rounded-md border border-border bg-wafuu-washi-warm font-mono text-xs tabular-nums text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[375px]:text-sm"
+                >
+                    {count}
+                </button>
+            }
+        >
+            <PlayKifuStrip showReading={showReading} />
+        </BottomSheet>
     );
 }
 

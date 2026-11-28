@@ -239,7 +239,7 @@ const AI_TIME_SELECT_WIDTH = "w-[7.5rem] shrink-0";
 
 interface PlaySetupPanelProps {
     /** 詳細設定を開く */
-    onOpenAdvanced: () => void;
+    renderAdvancedSettings: (trigger: ReactElement) => ReactElement;
     /**
      * 項目を「左に項目名、右に選択肢」の行で並べる（スマホ用。盤を出さず、設定だけを 1 画面に収める）。
      * 対局開始は欄の下端に置く。
@@ -249,7 +249,7 @@ interface PlaySetupPanelProps {
 }
 
 export function PlaySetupPanel({
-    onOpenAdvanced,
+    renderAdvancedSettings,
     rows = false,
     className,
 }: PlaySetupPanelProps): ReactElement {
@@ -522,7 +522,6 @@ export function PlaySetupPanel({
         <Button
             type="button"
             variant="outline"
-            onClick={onOpenAdvanced}
             className={cn("h-9 min-h-9 gap-1.5 px-3 text-sm", PLAY_OUTLINE_BUTTON)}
         >
             <svg
@@ -573,7 +572,7 @@ export function PlaySetupPanel({
                 {/* 音の切り替えも、対局開始前に止められるよう見出しの行に置く（AI が先手なら初手から鳴る）。 */}
                 <span className="flex shrink-0 items-center gap-2">
                     {rows && <SoundToggle />}
-                    {advancedButton}
+                    {renderAdvancedSettings(advancedButton)}
                 </span>
             </div>
             {/* 棋譜を調べたくて来た人が、最初に気づける位置に置く。行の形（スマホ）では、
