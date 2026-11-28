@@ -56,6 +56,7 @@ vi.mock("../../components/PageHeader", () => ({
 vi.mock("../../platform/wasm-engine-client", () => ({
     createWebWasmEngineClient: vi.fn(),
     getWebWasmMaxThreads: () => 4,
+    getWebStudyReadingHashMb: () => 256,
 }));
 // `lib/studySync`（セッションの伝達・引き継ぎ）は本物を使い、その下の同期エンジンだけを差し替える。
 vi.mock("@shogi/study-client", async (importOriginal) => ({

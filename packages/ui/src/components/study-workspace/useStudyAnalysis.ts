@@ -1030,6 +1030,7 @@ export function useStudyAnalysis({
                                 settings.deepAnalysisThreads,
                                 engineOption?.maxThreads,
                             ),
+                            hashMb: engineOption?.deepReadHashMb,
                         },
                     });
                     if (started) {

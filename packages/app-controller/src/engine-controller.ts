@@ -44,6 +44,8 @@ export type EngineOption = {
     maxThreads?: number;
     /** 詰み探索（`EngineClient.mate`）を持つか（省略時は持たない）。 */
     supportsMate?: boolean;
+    /** 研究ノートの「この局面の読み」に使う置換表の大きさ（MB）。省略するとエンジンの既定のまま。 */
+    deepReadHashMb?: number;
 };
 
 type SideRole = "human" | "engine";
