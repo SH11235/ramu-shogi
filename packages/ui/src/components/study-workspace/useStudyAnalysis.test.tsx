@@ -1840,6 +1840,14 @@ describe("isStudyLayerOfSelectedAi", () => {
                 false,
             ),
         ).toBe(false);
+        // 中身が同じでも、FV_SCALE などの設定が違えば続きにならない。
+        expect(
+            isStudyLayerEvaluationAvailable(
+                layerOf("a".repeat(64), 24, "ramu"),
+                [meta({ fvScale: 32 })],
+                false,
+            ),
+        ).toBe(false);
         // プリセットでない結果は、同じ中身の評価関数があれば続きを読める。
         expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [custom], false)).toBe(
             true,

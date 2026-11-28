@@ -80,12 +80,29 @@ export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
     );
 }
 
-/**
- * 内蔵エンジンの解析結果が、選んでいる AI（評価関数）で作ったものか。解析を始めるときと同じ規則で
- * 評価関数を選び（プリセットは同じプリセットのいちばん新しいもの）、解析の設定の見分けに使う値を
- * すべて比べる（名前が同じ別の評価関数や、FV_SCALE を変えた後の結果を取り違えないように）。
- * 自分で足した評価関数の情報がまだ読めていなければ、一致とはみなさない。
- */
+/** 解析結果の評価関数が、評価関数の情報（`meta`）と同じ中身・同じ設定か。 */
+function isSameStudyEvaluation(
+    evaluation: StudyLayer["spec"]["evaluation"],
+    meta: NnueMeta,
+): boolean {
+    if (meta.fvScale === undefined) return false;
+    return (
+        evaluation.nnueSha256 === meta.contentHashSha256.toLowerCase() &&
+        evaluation.fvScale === meta.fvScale &&
+        evaluation.progressSha256 === (meta.progressCoefficientsSha256?.toLowerCase() ?? null) &&
+        (evaluation.layerStacks?.bucketMode ?? null) === (meta.layerStacks?.bucketMode ?? null) &&
+        (evaluation.layerStacks?.progressBuckets ?? null) ===
+            (meta.layerStacks?.progressBuckets ?? null)
+    );
+}
+
+/** プリセットの評価関数のうち、解析を始めるときに選ぶもの（同じプリセットのいちばん新しいもの）。 */
+function latestStudyPreset(nnueList: readonly NnueMeta[], presetKey: string): NnueMeta | undefined {
+    return nnueList
+        .filter((item) => item.presetKey === presetKey)
+        .sort((a, b) => b.createdAt - a.createdAt)[0];
+}
+
 /**
  * 結果の続きを解析するときに、保存時と同じ評価関数を用意できるか。続きの解析と同じ規則で評価関数を選ぶ
  * （プリセットで作った結果はプリセットの最新の版、それ以外は同じ中身の評価関数）。プリセットが未導入・
@@ -98,18 +115,24 @@ export function isStudyLayerEvaluationAvailable(
     isExternalEngine: boolean,
 ): boolean {
     if (layer.spec.limits.nodes !== null) return false;
-    const sha256 = layer.spec.evaluation.nnueSha256;
-    if (isExternalEngine || sha256 === null) return true;
+    const evaluation = layer.spec.evaluation;
+    if (isExternalEngine || evaluation.nnueSha256 === null) return true;
     const presetKey = layer.display.presetKey;
     if (presetKey) {
-        const latest = nnueList
-            .filter((nnue) => nnue.presetKey === presetKey)
-            .sort((a, b) => b.createdAt - a.createdAt)[0];
-        return latest?.contentHashSha256.toLowerCase() === sha256;
+        const latest = latestStudyPreset(nnueList, presetKey);
+        return latest !== undefined && isSameStudyEvaluation(evaluation, latest);
     }
-    return nnueList.some((nnue) => nnue.contentHashSha256.toLowerCase() === sha256);
+    const sha256 = evaluation.nnueSha256;
+    const stored = nnueList.find((nnue) => nnue.contentHashSha256.toLowerCase() === sha256);
+    return stored !== undefined && isSameStudyEvaluation(evaluation, stored);
 }
 
+/**
+ * 内蔵エンジンの解析結果が、選んでいる AI（評価関数）で作ったものか。解析を始めるときと同じ規則で
+ * 評価関数を選び（プリセットは同じプリセットのいちばん新しいもの）、解析の設定の見分けに使う値を
+ * すべて比べる（名前が同じ別の評価関数や、FV_SCALE を変えた後の結果を取り違えないように）。
+ * 自分で足した評価関数の情報がまだ読めていなければ、一致とはみなさない。
+ */
 export function isStudyLayerOfSelectedAi(
     layer: Pick<StudyLayer, "spec" | "display">,
     selection: NnueSelection,
@@ -121,9 +144,7 @@ export function isStudyLayerOfSelectedAi(
     const { presetKey, nnueId } = selection;
     if (!presetKey && !nnueId) return evaluation.nnueSha256 === null;
     const meta = presetKey
-        ? nnueList
-              .filter((item) => item.presetKey === presetKey)
-              .sort((a, b) => b.createdAt - a.createdAt)[0]
+        ? latestStudyPreset(nnueList, presetKey)
         : nnueList.find((item) => item.id === nnueId);
     // プリセットをこの端末にまだ用意していなければ、どの版かは分からないので、プリセットで見分ける
     // （別の端末で解析したノートを開いたときに、同じ設定の結果を別のものとみなさないように）。
@@ -131,15 +152,7 @@ export function isStudyLayerOfSelectedAi(
         if (isNnueListLoading) return false;
         return layer.display.presetKey === presetKey;
     }
-    if (meta === undefined || meta.fvScale === undefined) return false;
-    return (
-        evaluation.nnueSha256 === meta.contentHashSha256.toLowerCase() &&
-        evaluation.fvScale === meta.fvScale &&
-        evaluation.progressSha256 === (meta.progressCoefficientsSha256?.toLowerCase() ?? null) &&
-        (evaluation.layerStacks?.bucketMode ?? null) === (meta.layerStacks?.bucketMode ?? null) &&
-        (evaluation.layerStacks?.progressBuckets ?? null) ===
-            (meta.layerStacks?.progressBuckets ?? null)
-    );
+    return meta !== undefined && isSameStudyEvaluation(evaluation, meta);
 }
 
 /** NNUE を使わない（駒得だけで評価する）ときの AI の表示名。 */
@@ -813,8 +826,14 @@ export function useStudyAnalysis({
     const isResumableLayer = (layer: StudyLayer): boolean =>
         isCurrentEngineLayer(layer) &&
         isStudyLayerEvaluationAvailable(layer, nnueList, isExternalEngine);
+    // 全体を解析すると、選んでいる AI で作る結果の続きになる（候補は選んでいる AI の中身で絞ってある）。
     const fullStartLayer = fullTargetCandidates
-        .filter((layer) => selectedAiIsKnown && isResumableLayer(layer))
+        .filter(
+            (layer) =>
+                selectedAiIsKnown &&
+                isCurrentEngineLayer(layer) &&
+                layer.spec.limits.nodes === null,
+        )
         .reduce<StudyLayer | undefined>(
             (best, layer) =>
                 best === undefined ||
