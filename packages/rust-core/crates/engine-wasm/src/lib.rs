@@ -625,7 +625,28 @@ fn load_model_bytes(bytes: &[u8]) -> Result<(), String> {
     init_nnue_from_bytes(bytes).map_err(|e| e.to_string())?;
     nnue_settings::apply_routing(routing)?;
     disable_material();
+    clear_tt_after_eval_change();
     Ok(())
+}
+
+/// `use-lazy-evaluate` は置換表の評価値を静的評価として再利用するので、評価関数や評価の設定を
+/// 替えたら置換表を空にする。残すと前の評価関数の値で枝刈りする。
+fn clear_tt_after_eval_change() {
+    ENGINE.with(|cell| {
+        if let Some(engine) = cell.borrow_mut().as_mut() {
+            if let Some(session) = engine.analysis.take() {
+                engine.search = Some(session.into_search());
+            }
+            engine.analysis_run = None;
+            clear_engine_tt(engine);
+        }
+    });
+}
+
+fn clear_engine_tt(engine: &mut EngineState) {
+    if let Some(search) = engine.search.as_mut() {
+        search.clear_tt();
+    }
 }
 
 #[wasm_bindgen]
@@ -1219,6 +1240,7 @@ pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
                 if let Some(v) = as_i64(&value) {
                     if let Some(level) = MaterialLevel::from_value(v as u8) {
                         set_material_level(level);
+                        clear_engine_tt(engine);
                     } else {
                         emit_event(EventPayload::Error {
                             message: format!("Invalid MaterialLevel value {v}"),
@@ -1235,6 +1257,7 @@ pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
                         });
                     } else {
                         set_fv_scale_override(fv_scale);
+                        clear_engine_tt(engine);
                     }
                 }
             }

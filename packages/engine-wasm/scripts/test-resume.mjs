@@ -17,7 +17,7 @@ onmessage = async ({data: command}) => {
   if (command.type === 'init') {
    exports = await initWasm();
    if (command.threads > 1) await engine.initThreadPool(command.threads - 1);
-   engine.init({ threads: command.threads, ttSizeMb: 4, evalHashSizeMb: 1, multiPv: command.multiPv });
+   engine.init({ threads: command.threads, ttSizeMb: 4, multiPv: command.multiPv });
    if (command.model) engine.load_model(new Uint8Array(await (await fetch('/model')).arrayBuffer()));
    else engine.set_option('MaterialLevel', 1);
    engine.load_position('startpos', []);
