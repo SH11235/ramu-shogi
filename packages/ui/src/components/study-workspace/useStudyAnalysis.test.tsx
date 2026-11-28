@@ -1848,6 +1848,8 @@ describe("isStudyLayerOfSelectedAi", () => {
                 false,
             ),
         ).toBe(false);
+        // 外部エンジンは評価関数を渡さないので、評価関数の情報が入った結果は続きにならない。
+        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], true)).toBe(false);
         // プリセットでない結果は、同じ中身の評価関数があれば続きを読める。
         expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [custom], false)).toBe(
             true,

@@ -96,6 +96,15 @@ function isSameStudyEvaluation(
     );
 }
 
+function isEmptyStudyEvaluation(evaluation: StudyLayer["spec"]["evaluation"]): boolean {
+    return (
+        evaluation.nnueSha256 === null &&
+        evaluation.fvScale === null &&
+        evaluation.progressSha256 === null &&
+        evaluation.layerStacks === null
+    );
+}
+
 /** プリセットの評価関数のうち、解析を始めるときに選ぶもの（同じプリセットのいちばん新しいもの）。 */
 function latestStudyPreset(nnueList: readonly NnueMeta[], presetKey: string): NnueMeta | undefined {
     return nnueList
@@ -116,7 +125,9 @@ export function isStudyLayerEvaluationAvailable(
 ): boolean {
     if (layer.spec.limits.nodes !== null) return false;
     const evaluation = layer.spec.evaluation;
-    if (isExternalEngine || evaluation.nnueSha256 === null) return true;
+    // 外部エンジンには評価関数を渡さず、評価関数の情報を空にして結果を作るので、空の結果だけが続きになる。
+    if (isExternalEngine) return isEmptyStudyEvaluation(evaluation);
+    if (evaluation.nnueSha256 === null) return true;
     const presetKey = layer.display.presetKey;
     if (presetKey) {
         const latest = latestStudyPreset(nnueList, presetKey);
@@ -832,7 +843,8 @@ export function useStudyAnalysis({
             (layer) =>
                 selectedAiIsKnown &&
                 isCurrentEngineLayer(layer) &&
-                layer.spec.limits.nodes === null,
+                layer.spec.limits.nodes === null &&
+                (!isExternalEngine || isEmptyStudyEvaluation(layer.spec.evaluation)),
         )
         .reduce<StudyLayer | undefined>(
             (best, layer) =>
