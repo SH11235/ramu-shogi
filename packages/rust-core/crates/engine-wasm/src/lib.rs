@@ -22,7 +22,7 @@ use rshogi_core::nnue::{init_nnue_from_bytes, set_fv_scale_override};
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
     AnalysisBudget, AnalysisRunHandle, AnalysisSession, LimitsType, Search, SearchInfo,
-    SearchResult, SkillOptions,
+    SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions,
 };
 use rshogi_core::types::json::BoardStateJson;
 use rshogi_core::types::{Color, Move, PieceType, Value};
@@ -57,6 +57,7 @@ struct InitOptions {
     tt_size_mb: Option<usize>,
     multi_pv: Option<usize>,
     threads: Option<usize>,
+    update_min_nodes: Option<u64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -97,6 +98,10 @@ enum EventPayload {
         multipv: Option<u32>,
         pv: Option<Vec<String>>,
         hashfull: Option<u32>,
+        #[serde(rename = "currMove", skip_serializing_if = "Option::is_none")]
+        curr_move: Option<String>,
+        #[serde(rename = "currMoveNumber", skip_serializing_if = "Option::is_none")]
+        curr_move_number: Option<u32>,
     },
     #[serde(rename = "bestmove")]
     BestMove {
@@ -128,6 +133,9 @@ struct EngineState {
     analysis_run: Option<AnalysisRunHandle>,
     position: Position,
     default_multi_pv: usize,
+    /// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始める、メインスレッドの局面数。
+    /// 継続解析では 1 回の実行ごとに数え直す。
+    update_min_nodes: u64,
     /// 詰み探索のソルバー (置換表を持ち回る)。置換表の大きさとモードが変わったら作り直す
     mate: Option<MateSolverState>,
 }
@@ -149,6 +157,7 @@ impl EngineState {
             analysis_run: None,
             position,
             default_multi_pv: 1,
+            update_min_nodes: SearchUpdateOptions::default().min_nodes,
             mate: None,
         }
     }
@@ -236,6 +245,7 @@ fn parse_init_options(opts: Option<JsValue>) -> Result<InitOptions, JsValue> {
         tt_size_mb: get_optional_usize(&opts, "ttSizeMb")?,
         multi_pv: get_optional_usize(&opts, "multiPv")?,
         threads: get_optional_usize(&opts, "threads")?,
+        update_min_nodes: get_optional_u64(&opts, "updateMinNodes")?,
     })
 }
 
@@ -411,7 +421,52 @@ fn emit_info(info: &SearchInfo) {
         multipv: Some(info.multi_pv as u32),
         pv: Some(info.pv.iter().map(|m| m.to_usi()).collect()),
         hashfull: Some(info.hashfull),
+        curr_move: None,
+        curr_move_number: None,
     });
+}
+
+fn search_update_options(min_nodes: u64) -> SearchUpdateOptions {
+    SearchUpdateOptions {
+        min_nodes,
+        ..SearchUpdateOptions::default()
+    }
+}
+
+/// 探索の途中経過を info として JS へ流す。候補（評価値・読み筋）の無い info は、受け取る側で
+/// 「いま読んでいる段」の知らせとして扱う。
+fn emit_update(update: &SearchUpdate<'_>) {
+    match update {
+        SearchUpdate::Progress(status) => emit_event(EventPayload::Info {
+            depth: Some(status.depth.max(0) as u32),
+            seldepth: None,
+            score_cp: None,
+            score_mate: None,
+            nodes: Some(status.nodes),
+            nps: Some(status.nps),
+            time_ms: Some(status.time_ms),
+            multipv: None,
+            pv: None,
+            hashfull: None,
+            curr_move: None,
+            curr_move_number: None,
+        }),
+        SearchUpdate::CurrMove(curr) => emit_event(EventPayload::Info {
+            depth: Some(curr.depth.max(0) as u32),
+            seldepth: None,
+            score_cp: None,
+            score_mate: None,
+            nodes: None,
+            nps: None,
+            time_ms: None,
+            multipv: Some(curr.multi_pv as u32),
+            pv: None,
+            hashfull: None,
+            curr_move: Some(curr.mv.to_usi()),
+            curr_move_number: Some(curr.number as u32),
+        }),
+        SearchUpdate::PvLine(info) => emit_info(info),
+    }
 }
 
 fn emit_bestmove(result: SearchResult) {
@@ -579,6 +634,9 @@ pub fn init(opts: Option<JsValue>) -> Result<(), JsValue> {
         let mut engine = EngineState::new(opts.tt_size_mb.unwrap_or(DEFAULT_TT_SIZE_MB));
         if let Some(mpv) = opts.multi_pv {
             engine.default_multi_pv = mpv.max(1);
+        }
+        if let Some(min_nodes) = opts.update_min_nodes {
+            engine.update_min_nodes = min_nodes;
         }
         if let Some(threads) = opts.threads {
             engine
@@ -816,6 +874,7 @@ pub fn prepare_analysis(resume: bool, budget: JsValue) -> Result<JsValue, JsValu
 #[wasm_bindgen]
 pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
     with_analysis_engine(|engine| {
+        let min_nodes = engine.update_min_nodes;
         let handle = engine
             .analysis_run
             .as_ref()
@@ -826,7 +885,12 @@ pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
             .as_mut()
             .ok_or_else(|| JsValue::from_str("analysis session missing"))?;
         let finished = session
-            .run(handle, Some(|info: &SearchInfo| emit_info(info)))
+            .run_with_updates(
+                handle,
+                Some(|info: &SearchInfo| emit_info(info)),
+                search_update_options(min_nodes),
+                |update: &SearchUpdate<'_>| emit_update(update),
+            )
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
         let reason = match finished.reason {
             rshogi_core::search::AnalysisEndReason::Paused => "paused",
@@ -856,6 +920,7 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
 
     with_engine_mut(|engine| {
         ensure_searchable(&engine.position)?;
+        let min_nodes = engine.update_min_nodes;
         // stop/ponderhitフラグをリセット（go()呼び出し前に必須）
         engine
             .search
@@ -899,10 +964,12 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
             .search
             .as_mut()
             .expect("normal engine owns search")
-            .go(
+            .go_with_updates(
                 &mut engine.position,
                 limits,
                 Some(|info: &SearchInfo| emit_info(info)),
+                search_update_options(min_nodes),
+                |update: &SearchUpdate<'_>| emit_update(update),
             );
         emit_bestmove(result);
         Ok(())

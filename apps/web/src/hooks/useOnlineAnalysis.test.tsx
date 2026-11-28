@@ -112,6 +112,23 @@ describe("useOnlineAnalysis lifecycle", () => {
         ]);
     });
 
+    it("次の段の 1 本目が前の段の 2 本目と同じ手なら、同じ手を 2 行に出さない", async () => {
+        const engine = mockEngine();
+        createClient.mockReturnValue(engine);
+        const { result } = renderHook(() => useOnlineAnalysis(12, 1000));
+        await act(async () => {
+            await result.current.startAnalysis("startpos", []);
+        });
+
+        act(() => {
+            engine.emit({ type: "info", depth: 10, scoreCp: 30, multipv: 1, pv: ["7g7f"] });
+            engine.emit({ type: "info", depth: 10, scoreCp: 20, multipv: 2, pv: ["2g2f"] });
+            engine.emit({ type: "info", depth: 11, scoreCp: 40, multipv: 1, pv: ["2g2f"] });
+        });
+
+        expect(result.current.topMoves.map((move) => move.usi)).toEqual(["2g2f"]);
+    });
+
     it("StrictModeのmountでは初期化せず、完了後のunmountで購読とclientを解放する", async () => {
         const engine = mockEngine();
         createClient.mockReturnValue(engine);

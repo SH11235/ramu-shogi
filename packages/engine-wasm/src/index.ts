@@ -39,6 +39,8 @@ interface WasmEngineInitOptions extends EngineInitOptions {
      * Optional default MultiPV value applied on init.
      */
     multiPv?: number;
+    /** 探索の途中経過を出し始めるメインスレッドの局面数。省略すると端末の種類から決める。 */
+    updateMinNodes?: number;
 }
 
 interface WasmEngineClientOptions {
@@ -328,6 +330,16 @@ const isCoarsePointer = (): boolean => {
         typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     return coarsePointerAtStart;
 };
+
+/** 探索の途中経過（局面数・いま調べている手・本ごとの値）を出し始めるメインスレッドの局面数（PC）。 */
+const SEARCH_UPDATE_MIN_NODES_PC = 5_000_000;
+/** 同じく、スマートフォン。PC より局面数を読む速さが遅いので、早めに出し始める。 */
+const SEARCH_UPDATE_MIN_NODES_PHONE = 2_000_000;
+
+/** 探索の途中経過を出し始める局面数を、端末の種類で決める。 */
+export function searchUpdateMinNodes(device: { coarsePointer: boolean }): number {
+    return device.coarsePointer ? SEARCH_UPDATE_MIN_NODES_PHONE : SEARCH_UPDATE_MIN_NODES_PC;
+}
 
 /** この端末で wasm エンジンが使えるスレッド数の上限（スレッドを使えない環境では 1）。 */
 export function getWasmMaxThreads(): number {
@@ -779,7 +791,13 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
     const buildInitPayload = (effectiveThreads: number): WasmEngineInitOptions => {
         const { wasmModule: _ignored, ...rest } = lastInitOpts ?? {};
-        return { ...rest, backend: "wasm", threads: effectiveThreads };
+        return {
+            ...rest,
+            updateMinNodes:
+                rest.updateMinNodes ?? searchUpdateMinNodes({ coarsePointer: isCoarsePointer() }),
+            backend: "wasm",
+            threads: effectiveThreads,
+        };
     };
 
     const getInitWasmModule = (opts?: WasmEngineInitOptions): WasmModuleSource | undefined => {

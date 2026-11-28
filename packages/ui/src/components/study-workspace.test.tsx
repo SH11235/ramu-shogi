@@ -2962,6 +2962,33 @@ describe("StudyWorkspaceView", () => {
         expect(panel.textContent).toContain("7六歩");
     });
 
+    it("エンジンが調べている手を送ってきたら、見出しの 3 行目に何本目・何手目・手を出す", () => {
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: ids[0],
+                depth: 12,
+                startedAt: Date.now() - 10_000,
+                preview: null,
+                layer: { layerId: "layer", spec: { multiPv: 3 } } as never,
+                status: {
+                    elapsedBeforeMs: 0,
+                    engineTime: null,
+                    nodes: 12_000_000,
+                    nps: 1_200_000,
+                    depth: 13,
+                    currMove: { move: "7g7f", number: 12, line: 2, depth: 13 },
+                },
+            },
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const panel = screen.getByRole("region", { name: "候補手" });
+        expect(panel.textContent).toContain("深さ 13 を読んでいます");
+        expect(panel.textContent).toContain("1200 万局面・毎秒 120 万局面");
+        expect(panel.textContent).toContain("2 本目・12 手目（☗7六歩）");
+    });
+
     it("別の局面を深く解析している間は、どの局面かと読んだ時間を伝え、その局面へ戻れる", () => {
         const { doc, ids } = createTestStudy();
         const analysis = createAnalysis({

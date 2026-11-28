@@ -27,10 +27,12 @@ import {
     type KifuEval,
     type KifuNode,
     type KifuTree,
+    mergeKifuEval,
     type PreferredPathCache,
     promoteToMainLine as promoteToMainLineTree,
     setNodeEval,
     setNodeMultiPvEval,
+    shouldReplaceKifuEval,
     switchBranch as switchBranchTree,
     truncateFromCurrent,
 } from "@shogi/app-core";
@@ -548,20 +550,8 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
             if (multipv === 1) {
                 const node = updated.nodes.get(nodeId);
                 if (node) {
-                    const existing = node.eval;
-                    // 更新条件:
-                    // 1. 既存の評価値がない場合
-                    // 2. 新しい探索深さが既存より深い場合
-                    // 3. 既存にPVがなく、新しいデータにPVがある場合
-                    const existingPvMissing = !existing?.pv || existing.pv.length === 0;
-                    const newPvAvailable = !!(event.pv && event.pv.length > 0);
-                    const shouldUpdate =
-                        !existing ||
-                        (event.depth !== undefined && (existing.depth ?? 0) < event.depth) ||
-                        (existingPvMissing && newPvAvailable);
-
-                    if (shouldUpdate) {
-                        updated = setNodeEval(updated, nodeId, evalData);
+                    if (shouldReplaceKifuEval(node.eval, evalData)) {
+                        updated = setNodeEval(updated, nodeId, mergeKifuEval(node.eval, evalData));
                     }
                 }
             }
@@ -597,16 +587,12 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
             if (multipv === 1) {
                 const updatedNode = updated.nodes.get(nodeId);
                 if (updatedNode) {
-                    const existing = updatedNode.eval;
-                    const existingPvMissing = !existing?.pv || existing.pv.length === 0;
-                    const newPvAvailable = !!(event.pv && event.pv.length > 0);
-                    const shouldUpdate =
-                        !existing ||
-                        (event.depth !== undefined && (existing.depth ?? 0) < event.depth) ||
-                        (existingPvMissing && newPvAvailable);
-
-                    if (shouldUpdate) {
-                        updated = setNodeEval(updated, nodeId, evalData);
+                    if (shouldReplaceKifuEval(updatedNode.eval, evalData)) {
+                        updated = setNodeEval(
+                            updated,
+                            nodeId,
+                            mergeKifuEval(updatedNode.eval, evalData),
+                        );
                     }
                 }
             }

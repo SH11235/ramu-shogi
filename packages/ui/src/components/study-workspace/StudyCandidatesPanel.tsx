@@ -240,7 +240,8 @@ function ReadingHeader({
             rootMoveCount !== null
                 ? `${currMove.number} / ${rootMoveCount} 手`
                 : `${currMove.number} 手目`,
-            `（${studyFirstMoveLabel(node, [currMove.move]) ?? currMove.move}）`,
+            // 移動元（「(77)」）は省く（毎秒変わる 1 行なので短くする）。
+            `（${(studyFirstMoveLabel(node, [currMove.move]) ?? currMove.move).replace(/\(\d\d\)$/, "")}）`,
         ].join("");
     const what = !started
         ? PREPARING_TEXT

@@ -94,10 +94,12 @@ export {
     goToStart,
     hasBranchAtCurrent,
     isRewound,
+    mergeKifuEval,
     promoteToMainLine,
     setNodeComment,
     setNodeEval,
     setNodeMultiPvEval,
+    shouldReplaceKifuEval,
     switchBranch,
     truncateFromCurrent,
 } from "./game/kifu-tree";
