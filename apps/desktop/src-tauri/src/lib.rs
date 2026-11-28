@@ -30,13 +30,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use rshogi_core::movegen::{MoveList, generate_legal_allowing_missing_kings};
 use rshogi_core::nnue::set_fv_scale_override;
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
     DEFAULT_EVAL_HASH_SIZE_MB, DEFAULT_MAX_MOVES_TO_DRAW, LimitsType, Search, SearchInfo,
-    SearchResult, SkillOptions, TimeOptions,
+    SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions, TimeOptions,
 };
 use rshogi_core::types::json::{BoardStateJson, ReplayResultJson};
 use rshogi_core::types::{Color, Move, PieceType, Value};
@@ -69,6 +70,12 @@ enum EngineEvent {
         multipv: Option<usize>,
         pv: Option<Vec<String>>,
         hashfull: Option<u32>,
+        /// いま調べている根の手（USI の currmove）。`multipv` はその手を調べている本の番号。
+        #[serde(rename = "currMove", skip_serializing_if = "Option::is_none")]
+        curr_move: Option<String>,
+        /// `curr_move` の通し番号（USI の currmovenumber。MultiPV の確定済みの本の数を含む）。
+        #[serde(rename = "currMoveNumber", skip_serializing_if = "Option::is_none")]
+        curr_move_number: Option<usize>,
     },
     #[serde(rename = "bestmove")]
     BestMove {
@@ -331,6 +338,48 @@ fn info_event(info: &SearchInfo) -> EngineEvent {
         hashfull: Some(info.hashfull),
         score_cp,
         score_mate,
+        curr_move: None,
+        curr_move_number: None,
+    }
+}
+
+/// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始めるメインスレッドの局面数。
+/// 浅い段は段の終わりの info で十分速く更新されるので、深い段だけで出す。
+const SEARCH_UPDATE_MIN_NODES: u64 = 5_000_000;
+
+/// 探索の途中経過を info にする。候補（評価値・読み筋）の無い info は、画面で「いま読んでいる段」の
+/// 知らせとして扱う。
+fn update_event(update: &SearchUpdate<'_>) -> EngineEvent {
+    match update {
+        SearchUpdate::Progress(status) => EngineEvent::Info {
+            depth: Some(status.depth.max(0) as u32),
+            seldepth: None,
+            nodes: Some(status.nodes),
+            nps: Some(status.nps),
+            time_ms: Some(status.time_ms),
+            score_cp: None,
+            score_mate: None,
+            multipv: None,
+            pv: None,
+            hashfull: None,
+            curr_move: None,
+            curr_move_number: None,
+        },
+        SearchUpdate::CurrMove(curr) => EngineEvent::Info {
+            depth: Some(curr.depth.max(0) as u32),
+            seldepth: None,
+            nodes: None,
+            nps: None,
+            time_ms: None,
+            score_cp: None,
+            score_mate: None,
+            multipv: Some(curr.multi_pv),
+            pv: None,
+            hashfull: None,
+            curr_move: Some(curr.mv.to_usi()),
+            curr_move_number: Some(curr.number),
+        },
+        SearchUpdate::PvLine(info) => info_event(info),
     }
 }
 
@@ -349,6 +398,49 @@ fn bestmove_event(result: &SearchResult) -> EngineEvent {
     EngineEvent::BestMove { mv, ponder }
 }
 
+/// いま調べている手の知らせを送る最短の間隔。根の手ごとに届くので、そのまま送ると IPC が多くなる。
+const CURR_MOVE_INTERVAL: Duration = Duration::from_millis(100);
+
+/// いま調べている手の知らせを、送る間隔が `CURR_MOVE_INTERVAL` 以上になるよう間引く。間引いた最新の分は、
+/// 間隔が過ぎていれば次の進み具合・本の値の前に送る（進み具合は一定間隔で届くので、長く遅れない）。
+#[derive(Default)]
+struct UpdateThrottle {
+    last_curr_move: Option<Instant>,
+    pending_curr_move: Option<EngineEvent>,
+}
+
+impl UpdateThrottle {
+    fn accept(&mut self, update: &SearchUpdate<'_>, now: Instant) -> Vec<EngineEvent> {
+        let event = update_event(update);
+        let due = self
+            .last_curr_move
+            .is_none_or(|last| now.duration_since(last) >= CURR_MOVE_INTERVAL);
+        if matches!(update, SearchUpdate::CurrMove(_)) {
+            if !due {
+                self.pending_curr_move = Some(event);
+                return Vec::new();
+            }
+            self.last_curr_move = Some(now);
+            self.pending_curr_move = None;
+            return vec![event];
+        }
+        let mut events = Vec::with_capacity(2);
+        if due && let Some(pending) = self.pending_curr_move.take() {
+            self.last_curr_move = Some(now);
+            events.push(pending);
+        }
+        events.push(event);
+        events
+    }
+}
+
+fn send_shared_event<F: Fn(EngineEvent)>(target: &Mutex<F>, event: EngineEvent) {
+    let emit = target
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    emit(event);
+}
+
 fn spawn_search(
     search: Search,
     mut position: Position,
@@ -364,14 +456,32 @@ fn spawn_search(
         .name("engine-search".into())
         .stack_size(SEARCH_STACK_SIZE)
         .spawn(move || {
+            // 送り先は本の値・途中経過・bestmove の 3 か所から呼ぶが、`Sync` でないので `Arc` だけでは共有
+            // できない。Mutex に入れて共有する（どれも探索のこのスレッドから順に呼ぶので待たない）。
+            let shared = Arc::new(Mutex::new(emit));
+            let emit = {
+                let shared = Arc::clone(&shared);
+                move |event: EngineEvent| send_shared_event(&shared, event)
+            };
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut search = search;
                 // 局面の読み込み時と探索時で評価設定が異なると、盤面の利きが未更新のことがある。
                 position.pause_board_effects(false);
-                let result = search.go(
+                let update_target = Arc::clone(&shared);
+                let mut updates = UpdateThrottle::default();
+                let result = search.go_with_updates(
                     &mut position,
                     limits,
                     Some(|info: &SearchInfo| emit(info_event(info))),
+                    SearchUpdateOptions {
+                        min_nodes: SEARCH_UPDATE_MIN_NODES,
+                        ..SearchUpdateOptions::default()
+                    },
+                    move |update: &SearchUpdate<'_>| {
+                        for event in updates.accept(update, Instant::now()) {
+                            send_shared_event(&update_target, event);
+                        }
+                    },
                 );
                 (search, result)
             }));
@@ -827,6 +937,8 @@ fn engine_search(
             hashfull: None,
             score_cp: None,
             score_mate: None,
+            curr_move: None,
+            curr_move_number: None,
         },
     );
     let event_window = window.clone();
@@ -1031,6 +1143,93 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn search_updates_become_info_events() {
+        use super::{EngineEvent, SearchUpdate, update_event};
+        use rshogi_core::search::{CurrMove, SearchStatus};
+        use rshogi_core::types::Move;
+
+        let curr = update_event(&SearchUpdate::CurrMove(CurrMove {
+            depth: 21,
+            mv: Move::from_usi_strict("7g7f").expect("legal USI move"),
+            number: 5,
+            multi_pv: 2,
+        }));
+        let json = serde_json::to_value(&curr).expect("serializable");
+        assert_eq!(json["currMove"], "7g7f");
+        assert_eq!(json["currMoveNumber"], 5);
+        assert_eq!(json["multipv"], 2);
+        assert_eq!(json["depth"], 21);
+        assert!(json["scoreCp"].is_null() && json["pv"].is_null());
+
+        let progress = update_event(&SearchUpdate::Progress(SearchStatus {
+            depth: 22,
+            nodes: 12_000_000,
+            time_ms: 4_000,
+            nps: 3_000_000,
+        }));
+        let json = serde_json::to_value(&progress).expect("serializable");
+        assert_eq!(json["nodes"], 12_000_000);
+        assert_eq!(json["timeMs"], 4_000);
+        // 調べている手の無い info には、その項目を出さない。
+        assert!(json.get("currMove").is_none());
+        assert!(matches!(progress, EngineEvent::Info { .. }));
+    }
+
+    #[test]
+    fn curr_move_updates_are_thinned_and_flushed_before_other_updates() {
+        use super::{EngineEvent, SearchUpdate, UpdateThrottle};
+        use rshogi_core::search::{CurrMove, SearchStatus};
+        use rshogi_core::types::Move;
+        use std::time::{Duration, Instant};
+
+        let curr = |mv: &str| {
+            SearchUpdate::CurrMove(CurrMove {
+                depth: 21,
+                mv: Move::from_usi_strict(mv).expect("legal USI move"),
+                number: 1,
+                multi_pv: 1,
+            })
+        };
+        let curr_move_of = |event: &EngineEvent| match event {
+            EngineEvent::Info { curr_move, .. } => curr_move.clone(),
+            _ => None,
+        };
+        let start = Instant::now();
+        let mut throttle = UpdateThrottle::default();
+        assert_eq!(throttle.accept(&curr("7g7f"), start).len(), 1);
+        // 間隔より短く届いた分は送らずに持つ（最新の 1 件だけ）。
+        assert!(
+            throttle
+                .accept(&curr("2g2f"), start + Duration::from_millis(10))
+                .is_empty()
+        );
+        assert!(
+            throttle
+                .accept(&curr("5g5f"), start + Duration::from_millis(20))
+                .is_empty()
+        );
+        let progress = SearchUpdate::Progress(SearchStatus {
+            depth: 21,
+            nodes: 6_000_000,
+            time_ms: 2_000,
+            nps: 3_000_000,
+        });
+        // 間隔が過ぎる前の進み具合では、持っている手を送らない。
+        let events = throttle.accept(&progress, start + Duration::from_millis(30));
+        assert_eq!(events.len(), 1);
+        assert_eq!(curr_move_of(&events[0]), None);
+        // 間隔が過ぎた次の進み具合の前に、持っていた最新の手を送る。
+        let events = throttle.accept(&progress, start + Duration::from_millis(150));
+        assert_eq!(events.len(), 2);
+        assert_eq!(curr_move_of(&events[0]).as_deref(), Some("5g5f"));
+        // 送った時刻から数えるので、すぐ次の手は持つ。
+        let soon = throttle.accept(&curr("2g2f"), start + Duration::from_millis(200));
+        assert!(soon.is_empty());
+        let later = throttle.accept(&curr("2g2f"), start + Duration::from_millis(260));
+        assert_eq!(later.len(), 1);
+    }
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
