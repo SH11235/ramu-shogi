@@ -1,10 +1,16 @@
 import type { EngineSpeedEnvironment } from "@shogi/app-controller";
 import { withNpsRecording } from "@shogi/app-controller";
-import { createWasmEngineClient, getWasmMaxThreads } from "@shogi/engine-wasm";
+import {
+    createWasmEngineClient,
+    getStudyReadingHashMb,
+    getWasmMaxThreads,
+} from "@shogi/engine-wasm";
 import { resolveBuiltinEngineIdentity } from "../lib/builtinEngine";
 import { nnueStorage } from "./nnue-storage";
 
 export const getWebWasmMaxThreads = (): number => getWasmMaxThreads();
+
+export const getWebStudyReadingHashMb = (): number => getStudyReadingHashMb();
 
 export const DEFAULT_WASM_THREADS = 4;
 

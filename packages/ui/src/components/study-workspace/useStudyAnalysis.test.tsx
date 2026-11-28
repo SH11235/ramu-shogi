@@ -145,7 +145,10 @@ function createResumableEngineOption(
     crashRun: (message: string) => void;
     /** 作ったエンジンの数。 */
     clients: () => number;
+    /** エンジンに渡した設定（名前と値）。 */
+    optionCalls: () => Array<[string, unknown]>;
 } {
+    const optionCalls: Array<[string, unknown]> = [];
     let starts = 0;
     let resumes = 0;
     let searches = 0;
@@ -200,7 +203,9 @@ function createResumableEngineOption(
         return {
             init: vi.fn().mockResolvedValue(undefined),
             loadPosition: vi.fn().mockResolvedValue(undefined),
-            setOption: vi.fn().mockResolvedValue(undefined),
+            setOption: vi.fn(async (name: string, value: unknown) => {
+                optionCalls.push([name, value]);
+            }),
             stop: vi.fn().mockResolvedValue(undefined),
             dispose: vi.fn().mockResolvedValue(undefined),
             subscribe: () => () => {},
@@ -238,6 +243,7 @@ function createResumableEngineOption(
         emitInfo: (info) => emit?.({ type: "info", ...info }),
         crashRun: (message) => crash?.(new Error(message)),
         clients: () => clients,
+        optionCalls: () => optionCalls,
     };
 }
 
@@ -733,6 +739,19 @@ describe("useStudyAnalysis", () => {
         expect(engine.starts()).toBe(1);
         expect(engine.searches()).toBe(0);
         expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
+    });
+
+    it("この局面の読みのエンジンには、端末に合わせた置換表の大きさを渡す", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createResumableEngineOption();
+        const { result } = renderHook(() =>
+            useHarness(doc, [{ ...engine.option, deepReadHashMb: 256 }]),
+        );
+        await act(async () => {
+            await result.current.controller.startDeep(ids[2]);
+        });
+        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+        expect(engine.optionCalls()).toContainEqual(["USI_Hash", 256]);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {
