@@ -38,10 +38,6 @@ const DEFAULT_TT_SIZE_MB: usize = 64;
 const DEFAULT_EVAL_HASH_SIZE_MB: usize = 16;
 const DEFAULT_USE_EVAL_HASH: bool = false;
 const DEFAULT_MATE_HASH_MB: usize = 64;
-/// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始める、メインスレッドの局面数。
-/// 浅い段は段の終わりの info で十分速く更新されるので、深い段だけで出す。継続解析では 1 回の実行ごとに
-/// 数え直すので、1 回の実行（研究ノートの区切り）の間にメインスレッドがこの数を読めない端末では出ない。
-const SEARCH_UPDATE_MIN_NODES: u64 = 5_000_000;
 /// スレッド版の線形メモリは 2 GiB までで、探索の置換表や評価関数もそこに置くので、詰み探索の置換表はその半分まで
 const MAX_MATE_HASH_MB: usize = 1024;
 
@@ -65,6 +61,7 @@ struct InitOptions {
     use_eval_hash: Option<bool>,
     multi_pv: Option<usize>,
     threads: Option<usize>,
+    update_min_nodes: Option<u64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -140,6 +137,9 @@ struct EngineState {
     analysis_run: Option<AnalysisRunHandle>,
     position: Position,
     default_multi_pv: usize,
+    /// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始める、メインスレッドの局面数。
+    /// 継続解析では 1 回の実行ごとに数え直す。
+    update_min_nodes: u64,
     /// 詰み探索のソルバー (置換表を持ち回る)。置換表の大きさとモードが変わったら作り直す
     mate: Option<MateSolverState>,
 }
@@ -161,6 +161,7 @@ impl EngineState {
             analysis_run: None,
             position,
             default_multi_pv: 1,
+            update_min_nodes: SearchUpdateOptions::default().min_nodes,
             mate: None,
         }
     }
@@ -250,6 +251,7 @@ fn parse_init_options(opts: Option<JsValue>) -> Result<InitOptions, JsValue> {
         threads: get_optional_usize(&opts, "threads")?,
         eval_hash_size_mb: get_optional_usize(&opts, "evalHashSizeMb")?,
         use_eval_hash: get_optional_bool(&opts, "useEvalHash")?,
+        update_min_nodes: get_optional_u64(&opts, "updateMinNodes")?,
     })
 }
 
@@ -430,9 +432,9 @@ fn emit_info(info: &SearchInfo) {
     });
 }
 
-fn search_update_options() -> SearchUpdateOptions {
+fn search_update_options(min_nodes: u64) -> SearchUpdateOptions {
     SearchUpdateOptions {
-        min_nodes: SEARCH_UPDATE_MIN_NODES,
+        min_nodes,
         ..SearchUpdateOptions::default()
     }
 }
@@ -638,6 +640,9 @@ pub fn init(opts: Option<JsValue>) -> Result<(), JsValue> {
         let mut engine = EngineState::new(opts.tt_size_mb.unwrap_or(DEFAULT_TT_SIZE_MB));
         if let Some(mpv) = opts.multi_pv {
             engine.default_multi_pv = mpv.max(1);
+        }
+        if let Some(min_nodes) = opts.update_min_nodes {
+            engine.update_min_nodes = min_nodes;
         }
         if let Some(threads) = opts.threads {
             engine
@@ -868,6 +873,7 @@ pub fn prepare_analysis(resume: bool, budget: JsValue) -> Result<JsValue, JsValu
 #[wasm_bindgen]
 pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
     with_analysis_engine(|engine| {
+        let min_nodes = engine.update_min_nodes;
         let handle = engine
             .analysis_run
             .as_ref()
@@ -881,7 +887,7 @@ pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
             .run_with_updates(
                 handle,
                 Some(|info: &SearchInfo| emit_info(info)),
-                search_update_options(),
+                search_update_options(min_nodes),
                 |update: &SearchUpdate<'_>| emit_update(update),
             )
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
@@ -913,6 +919,7 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
 
     with_engine_mut(|engine| {
         ensure_searchable(&engine.position)?;
+        let min_nodes = engine.update_min_nodes;
         // stop/ponderhitフラグをリセット（go()呼び出し前に必須）
         engine
             .search
@@ -960,7 +967,7 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
                 &mut engine.position,
                 limits,
                 Some(|info: &SearchInfo| emit_info(info)),
-                search_update_options(),
+                search_update_options(min_nodes),
                 |update: &SearchUpdate<'_>| emit_update(update),
             );
         emit_bestmove(result);

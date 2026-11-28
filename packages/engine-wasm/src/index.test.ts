@@ -1,6 +1,6 @@
 import type { EngineEvent } from "@shogi/engine-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createWasmEngineClient, memoryThreadCap } from "./index";
+import { createWasmEngineClient, memoryThreadCap, searchUpdateMinNodes } from "./index";
 
 type WorkerKind = "single" | "threaded";
 type MockWorker = {
@@ -66,7 +66,7 @@ describe("createWasmEngineClient", () => {
             expect(mockWorker.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: "init",
-                    opts: expect.objectContaining({ backend: "wasm" }),
+                    opts: expect.objectContaining({ backend: "wasm", updateMinNodes: 5_000_000 }),
                     requestId: expect.any(String),
                 }),
             );
@@ -1136,6 +1136,13 @@ describe("createWasmEngineClient", () => {
             expect(workers[0].terminate).not.toHaveBeenCalled();
             expect(workerFactory).toHaveBeenCalledTimes(1);
         });
+    });
+});
+
+describe("searchUpdateMinNodes", () => {
+    it("スマートフォンは 200 万、PC は 500 万局面から途中経過を出す", () => {
+        expect(searchUpdateMinNodes({ coarsePointer: true })).toBe(2_000_000);
+        expect(searchUpdateMinNodes({ coarsePointer: false })).toBe(5_000_000);
     });
 });
 
