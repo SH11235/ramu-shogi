@@ -224,7 +224,14 @@ describe("useEnginePool", () => {
                     seldepth: 18,
                     pv: ["2g2f"],
                 },
-                { rank: 2, score: { kind: "cp", value: 20 }, depth: 8, seldepth: null, pv: [] },
+                // 深さ 12 の 2 本目は届いていないので、深さ 8 の並びの先頭（深さ 12 の 1 本目と別の手）を続ける。
+                {
+                    rank: 2,
+                    score: { kind: "cp", value: 50 },
+                    depth: 8,
+                    seldepth: null,
+                    pv: ["7g7f"],
+                },
             ],
         });
         // 後手番の局面の評価値は符号を反転して先手視点にする。

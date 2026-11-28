@@ -140,6 +140,13 @@ export interface EngineInfoEvent {
     multipv?: number;
     pv?: string[];
     hashfull?: number;
+    /** いま調べている根の手（USI の `currmove`）。`multipv` はその手を調べている本の番号。 */
+    currMove?: string;
+    /**
+     * `currMove` の通し番号（USI の `currmovenumber`、1 から）。MultiPV の確定済みの本の数を含むので、
+     * 本の中での番号は `currMoveNumber - (multipv - 1)`。
+     */
+    currMoveNumber?: number;
 }
 
 interface EngineBestMoveEvent {

@@ -93,13 +93,188 @@ describe("createStudyAnalysisCollector", () => {
 
     it("2 位以下の候補の読み筋は 12 手で切る（1 位は 40 手のまま）", () => {
         const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
-        const longPv = Array.from({ length: 50 }, () => "7g7f");
-        collector.push({ depth: 8, scoreCp: 30, multipv: 1, pv: longPv });
-        collector.push({ depth: 8, scoreCp: 10, multipv: 2, pv: longPv });
-        collector.push({ depth: 8, scoreCp: -5, multipv: 3, pv: longPv.slice(0, 5) });
+        const longPv = (move: string) => [move, ...Array.from({ length: 49 }, () => "8c8d")];
+        collector.push({ depth: 8, scoreCp: 30, multipv: 1, pv: longPv("7g7f") });
+        collector.push({ depth: 8, scoreCp: 10, multipv: 2, pv: longPv("2g2f") });
+        collector.push({ depth: 8, scoreCp: -5, multipv: 3, pv: longPv("5g5f").slice(0, 5) });
         const result = collector.finish("completed");
         expect(STUDY_ALTERNATIVE_PV_LENGTH).toBe(12);
         expect(result?.candidates.map((candidate) => candidate.pv.length)).toEqual([40, 12, 5]);
+    });
+
+    it("次の深さの本が揃う前は、届いた本を上に、残りを前の深さの並びで続け、同じ手を 2 行に出さない", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        collector.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f", "3c3d"] });
+        collector.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f", "8c8d"] });
+        collector.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f", "8c8d"] });
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f", "8c8d"] });
+        const lines = (completion: "aborted" | "completed") =>
+            collector
+                .finish(completion)
+                ?.candidates.map(({ rank, depth, pv }) => [rank, depth, pv[0]]);
+        expect(collector.finish("aborted")?.depth).toBe(45);
+        expect(lines("aborted")).toEqual([
+            [1, 45, "2g2f"],
+            [2, 44, "7g7f"],
+            [3, 44, "5g5f"],
+        ]);
+
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f", "8c8d"] });
+        collector.push({ depth: 45, scoreCp: 41, multipv: 2, pv: ["7g7f", "3c3d"] });
+        expect(lines("aborted")).toEqual([
+            [1, 45, "2g2f"],
+            [2, 45, "7g7f"],
+            [3, 44, "5g5f"],
+        ]);
+
+        collector.push({ depth: 45, scoreCp: 9, multipv: 3, pv: ["5g5f", "8c8d"] });
+        // 次の深さの 1 本目は、揃った深さ 45 の並びの上に載る。
+        collector.push({ depth: 46, scoreCp: 60, multipv: 1, pv: ["5g5f", "8c8d"] });
+        expect(lines("completed")).toEqual([
+            [1, 46, "5g5f"],
+            [2, 45, "2g2f"],
+            [3, 45, "7g7f"],
+        ]);
+    });
+
+    it("次の深さの 2 本目が 1 本目より先に届いたら、1 本目が届くまで前の深さの並びのまま", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        collector.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        collector.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        collector.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        collector.push({ depth: 45, scoreCp: 41, multipv: 2, pv: ["7g7f"] });
+        const lines = () =>
+            collector.finish("aborted")?.candidates.map(({ depth, pv }) => [depth, pv[0]]);
+        expect(lines()).toEqual([
+            [44, "7g7f"],
+            [44, "2g2f"],
+            [44, "5g5f"],
+        ]);
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        expect(lines()).toEqual([
+            [45, "2g2f"],
+            [45, "7g7f"],
+            [44, "5g5f"],
+        ]);
+    });
+
+    it("読み筋の無い更新で、いまの深さの別の本と同じ手を引き継がない。繰り下げた本の読み筋は短く切る", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        const longPv = (move: string) => [move, ...Array.from({ length: 39 }, () => "8c8d")];
+        collector.push({ depth: 10, scoreCp: 45, multipv: 1, pv: longPv("7g7f") });
+        collector.push({ depth: 10, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        collector.push({ depth: 11, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        const demoted = collector.finish("aborted")?.candidates[1];
+        expect(demoted?.pv[0]).toBe("7g7f");
+        expect(demoted?.pv).toHaveLength(STUDY_ALTERNATIVE_PV_LENGTH);
+        collector.push({ depth: 11, scoreCp: 30, multipv: 2 });
+        const result = collector.finish("aborted");
+        expect(result?.candidates.map((candidate) => candidate.pv[0])).toEqual(["2g2f", undefined]);
+    });
+
+    it("引き継いだ読み筋があとから届いた上の本と重なれば出さず、間の本が欠けても届いた本は上に並べる", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        collector.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        collector.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        collector.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        collector.push({ depth: 45, scoreCp: 30, multipv: 2 });
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        const lines = () =>
+            collector.finish("aborted")?.candidates.map(({ depth, pv }) => [depth, pv[0]]);
+        expect(lines()).toEqual([
+            [45, "2g2f"],
+            [45, undefined],
+            [44, "7g7f"],
+        ]);
+
+        // 深さの違う本が順位順に送り直されても、同じ手を 2 行に出さない。
+        const resent = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        resent.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        resent.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        resent.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        resent.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        expect(resent.finish("aborted")?.candidates.map(({ depth, pv }) => [depth, pv[0]])).toEqual(
+            [
+                [45, "2g2f"],
+                [44, "7g7f"],
+            ],
+        );
+
+        // 送り直しで順位が入れ替わっても、前の深さの並びに同じ手を残さない。
+        const reordered = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        reordered.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        reordered.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        reordered.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        reordered.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        reordered.push({ depth: 44, scoreCp: 40, multipv: 2, pv: ["7g7f"] });
+        reordered.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        expect(reordered.finish("aborted")?.candidates.map(({ pv }) => pv[0])).toEqual([
+            "2g2f",
+            "7g7f",
+            "5g5f",
+        ]);
+
+        // 新しい深さの 1 本目より先に送り直しが届いても、1 位から順位を振り、同じ手を重ねない。
+        const early = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        early.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        early.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        early.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        early.push({ depth: 45, scoreCp: 30, multipv: 2, pv: ["2g2f"] });
+        early.push({ depth: 44, scoreCp: 40, multipv: 2, pv: ["7g7f"] });
+        expect(early.finish("aborted")?.candidates.map(({ rank, pv }) => [rank, pv[0]])).toEqual([
+            [1, "7g7f"],
+            [2, "5g5f"],
+        ]);
+
+        // まだ無い順位の送り直しは、順位の位置に入れる。
+        const gap = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        gap.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        gap.push({ depth: 45, scoreCp: 30, multipv: 2, pv: ["2g2f"] });
+        gap.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        gap.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        expect(gap.finish("aborted")?.candidates.map(({ pv }) => pv[0])).toEqual([
+            "7g7f",
+            "2g2f",
+            "5g5f",
+        ]);
+
+        // 浅い深さでも、最後に届いた 1 本目を最善として採る。
+        const helper = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        helper.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });
+        helper.push({ depth: 44, scoreCp: 60, multipv: 1, pv: ["2g2f"] });
+        expect(helper.finish("completed")?.candidates[0]).toMatchObject({
+            depth: 44,
+            pv: ["2g2f"],
+        });
+        // 浅い最善手が別の本の手と重なっても、同じ手を 2 行に出さない。
+        helper.push({ depth: 45, scoreCp: 40, multipv: 2, pv: ["2g2f"] });
+        expect(helper.finish("completed")?.candidates.map(({ pv }) => pv[0])).toEqual(["2g2f"]);
+
+        // 引き継いだ 1 本目より、あとから届いた 2 本目の読み筋を優先する。
+        const inherited = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        inherited.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f", "3c3d"] });
+        inherited.push({ depth: 45, scoreCp: 50, multipv: 1 });
+        inherited.push({ depth: 45, scoreCp: 40, multipv: 2, pv: ["7g7f", "8c8d"] });
+        expect(inherited.finish("aborted")?.candidates.map(({ pv }) => pv)).toEqual([
+            [],
+            ["7g7f", "8c8d"],
+        ]);
+
+        const skipped = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        skipped.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        skipped.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        skipped.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        skipped.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });
+        skipped.push({ depth: 45, scoreCp: 20, multipv: 3, pv: ["5g5f"] });
+        expect(
+            skipped
+                .finish("aborted")
+                ?.candidates.map(({ rank, depth, pv }) => [rank, depth, pv[0]]),
+        ).toEqual([
+            [1, 45, "7g7f"],
+            [2, 45, "5g5f"],
+            [3, 44, "2g2f"],
+        ]);
     });
 });
 
