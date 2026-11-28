@@ -22,8 +22,10 @@ describe("useImportedKifuPlayers", () => {
             players: PLAYERS,
         });
 
-        // 既存の取り込みには、従来どおりの引数だけを渡す。
-        expect(importSfen).toHaveBeenCalledWith("startpos", MOVES, { moveData: [] });
+        expect(importSfen).toHaveBeenCalledWith("startpos", MOVES, {
+            moveData: [],
+            strictMoves: true,
+        });
         expect(result.current.playersFor("startpos", MOVES)).toEqual(PLAYERS);
         // 平手の表し方が違っても、同じ棋譜として扱う。
         expect(result.current.playersFor(HIRATE_SFEN, MOVES)).toEqual(PLAYERS);
@@ -55,7 +57,7 @@ describe("useImportedKifuPlayers", () => {
         expect(result.current.playersFor("startpos", [...MOVES, "2g2f"])).toBeUndefined();
     });
 
-    it("取り込みに失敗したときも、前の棋譜の対局者名を残さない", async () => {
+    it("取り込みに失敗したときは、前の棋譜の対局者名を保持する", async () => {
         const importSfen = vi
             .fn<(sfen: string, moves: string[]) => Promise<void>>()
             .mockResolvedValueOnce(undefined)
@@ -67,6 +69,6 @@ describe("useImportedKifuPlayers", () => {
         await expect(
             result.current.importSfenFromPanel("startpos", ["7g7f"], { players: PLAYERS }),
         ).rejects.toThrow("読めない棋譜");
-        expect(result.current.playersFor("startpos", MOVES)).toBeUndefined();
+        expect(result.current.playersFor("startpos", MOVES)).toEqual(PLAYERS);
     });
 });

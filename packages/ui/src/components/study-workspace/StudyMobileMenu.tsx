@@ -1,58 +1,72 @@
 /**
- * スマートフォンの「メニュー」。盤の下に操作を並べる場所が無いので、書き出し・この局面での操作・
- * ノートの操作を、下から出す一覧にまとめる。
+ * スマートフォンの表示の切り替えの行に置く、下から出す 2 つの一覧。
+ *
+ * - 「コピー ▾」: よく使う棋譜・局面の書き出しだけを集める。
+ * - 「メニュー」: 解析の設定を一番上に置き（スクロールせずに届く）、この局面での操作とノートの操作を続ける。
+ *
+ * まとまりは見出しではなく区切りの線で分け、項目の名前に対象を入れる（PC の盤の下の行と同じ言い方）。
  */
 
+import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
-import { MenuIcon } from "./StudyIcons";
+import { ChevronDownIcon, CopyIcon, DownloadIcon, MenuIcon, SettingsIcon } from "./StudyIcons";
+import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyKifuFormat } from "./studyFile";
+import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
 
-interface StudyMobileMenuProps {
-    /** 表示している手順を、表示中の解析の評価値とコメントつきでコピーする。 */
-    onCopyKifu: (format: StudyKifuFormat) => void;
-    /** 表示している手順をファイルに保存する。渡さなければ項目を出さない（保存できない環境）。 */
-    onSaveKifu?: (format: StudyKifuFormat) => void;
-    /** CSA で書き出せない理由（パスを含む手順など）。あれば CSA のボタンを押せなくして添える。 */
-    csaUnavailableReason?: string;
-    /** いま見ている局面までの手順を SFEN でコピーする。 */
-    onCopySfen: () => void;
-    /** いま見ている局面を対局ページで開く。渡さなければ項目を出さない。 */
-    onPlayFromPosition?: () => void;
-    /** いまの局面でパスを指す。渡さなければ項目を出さない（編集できないとき）。 */
-    onPass?: () => void;
-    /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
-    onOpenChange?: (open: boolean) => void;
-    /** 一覧の上に出す、ノートの情報（出典・保存先など）。 */
-    info?: ReactNode;
-    /** 「メニュー」のボタンの id（メニューから開いたダイアログを閉じたとき、フォーカスを戻す先）。 */
-    triggerId?: string;
-    /** 見出し「ノート」に並べる項目（共有・表題の変更・解析の設定・盤の反転など）。 */
-    noteItems?: Array<{ label: string; note?: string; run: () => void }>;
+interface StudyMobileMenuItem {
+    label: string;
+    icon?: ReactNode;
+    /** 右に小さく添える補足（例: コメントがあること）。 */
+    note?: ReactNode;
+    disabled?: boolean;
+    run: () => void;
+    /**
+     * 一覧を閉じたあとにフォーカスを移す先。渡さなければ、一覧を開いたボタンへ戻す（その場に開く欄へ
+     * 移したいときに使う）。
+     */
+    focusAfterClose?: () => HTMLElement | null;
 }
 
+type CloseThen = (fn: () => void, focusAfterClose?: () => HTMLElement | null) => () => void;
+
 const ITEM_CLASS =
-    "flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 const FORMAT_BUTTON_CLASS =
     "h-9 min-w-12 rounded-md border border-border bg-card px-2 text-xs font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card";
-const HEADING_CLASS = "px-3 pb-0.5 pt-2 text-xs font-normal text-muted-foreground";
+const TRIGGER_CLASS =
+    "inline-flex h-10 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-md border border-border bg-background text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const ICON_SLOT_CLASS = "flex w-4 shrink-0 justify-center text-muted-foreground";
+const DIVIDER_CLASS = "mt-1 border-t border-border pt-1";
 
-export function StudyMobileMenu({
-    onCopyKifu,
-    onSaveKifu,
-    csaUnavailableReason,
-    onCopySfen,
-    onPlayFromPosition,
-    onPass,
-    onOpenChange,
-    info,
-    noteItems = [],
+/**
+ * 「メニュー」のボタンから開く一覧の器。項目を押したら閉じてから動かす。
+ * BottomSheet は開いたときに中へフォーカスを移さないので、描いたあとで最初の項目へ移す
+ * （閉じたときは、Radix がボタンへ戻す）。
+ */
+function MobileSheet({
+    title,
+    triggerLabel,
+    triggerIcon,
+    triggerTrailingIcon,
     triggerId,
-}: StudyMobileMenuProps): ReactElement {
+    onOpenChange,
+    children,
+}: {
+    title: string;
+    /** ボタンの名前。アイコンを渡したときは、読み上げとツールチップに使う。 */
+    triggerLabel: string;
+    /** 渡すと、ボタンをアイコンだけの正方形にする（表示の切り替えのタブに幅を残すため）。 */
+    triggerIcon?: ReactNode;
+    /** ラベルの右に置く印。幅の狭い画面でも外さない。 */
+    triggerTrailingIcon?: ReactNode;
+    triggerId?: string;
+    onOpenChange?: (open: boolean) => void;
+    children: (close: CloseThen) => ReactNode;
+}): ReactElement {
     const [open, setOpenState] = useState(false);
-    // BottomSheet は開いたときに中へフォーカスを移さないので、描いたあとで最初の項目へ移す
-    // （閉じたときは、Radix が「メニュー」へ戻す）。
     // 中身の更新で描き直しても、開いたときの 1 回だけにする。
     const focusOnMount = useRef(false);
     const focusFirstItem = (list: HTMLDivElement | null): void => {
@@ -68,106 +82,241 @@ export function StudyMobileMenu({
         setOpenState(next);
         onOpenChange?.(next);
     };
-    const run = (fn: () => void) => () => {
+    const focusAfterCloseRef = useRef<(() => HTMLElement | null) | null>(null);
+    const close: CloseThen = (fn, focusAfterClose) => () => {
+        focusAfterCloseRef.current = focusAfterClose ?? null;
         setOpen(false);
         fn();
     };
-    const formatRow = (label: string, action: (format: StudyKifuFormat) => void): ReactElement => (
-        <div className="flex min-h-11 items-center gap-1.5 px-3">
-            <span className="flex-1 text-sm text-wafuu-sumi">{label}</span>
-            <button
-                type="button"
-                aria-label={`${label}（KIF）`}
-                className={FORMAT_BUTTON_CLASS}
-                onClick={run(() => action("kif"))}
-            >
-                KIF
-            </button>
-            <button
-                type="button"
-                aria-label={`${label}（CSA）`}
-                title={csaUnavailableReason}
-                disabled={csaUnavailableReason !== undefined}
-                className={FORMAT_BUTTON_CLASS}
-                onClick={run(() => action("csa"))}
-            >
-                CSA
-            </button>
-        </div>
-    );
     return (
         <BottomSheet
             open={open}
-            onOpenChange={setOpen}
-            title="メニュー"
+            onOpenChange={(next) => {
+                focusAfterCloseRef.current = null;
+                setOpen(next);
+            }}
+            onCloseAutoFocus={(event) => {
+                const target = focusAfterCloseRef.current?.();
+                focusAfterCloseRef.current = null;
+                if (!target) return;
+                event.preventDefault();
+                target.focus();
+            }}
+            title={title}
             height="auto"
             trigger={
-                <button
-                    id={triggerId}
-                    type="button"
-                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    <MenuIcon />
-                    メニュー
-                </button>
+                triggerIcon ? (
+                    <button
+                        id={triggerId}
+                        type="button"
+                        aria-label={triggerLabel}
+                        title={triggerLabel}
+                        className={cn(
+                            TRIGGER_CLASS,
+                            triggerTrailingIcon ? "pr-1.5 pl-2.5" : "w-10",
+                        )}
+                    >
+                        {triggerIcon}
+                        {triggerTrailingIcon}
+                    </button>
+                ) : (
+                    <button
+                        id={triggerId}
+                        type="button"
+                        className={cn(TRIGGER_CLASS, "pr-1.5 pl-2.5")}
+                    >
+                        {triggerLabel}
+                        {triggerTrailingIcon}
+                    </button>
+                )
             }
         >
             <div ref={focusFirstItem} className="-mx-1 flex flex-col">
-                {info && <div className="mb-1 border-b border-border px-1 pb-2">{info}</div>}
-                <h3 className={HEADING_CLASS}>書き出す（表示中の手順・評価値とコメントつき）</h3>
-                {formatRow("棋譜をコピー", onCopyKifu)}
-                {onSaveKifu && formatRow("棋譜をファイルに保存", onSaveKifu)}
-                {csaUnavailableReason && (
-                    <p className="px-3 pb-1 text-xs text-muted-foreground">
-                        {csaUnavailableReason}
-                    </p>
-                )}
-                <button type="button" className={ITEM_CLASS} onClick={run(onCopySfen)}>
-                    局面をコピー（SFEN）
-                </button>
-                {(onPlayFromPosition || onPass) && (
-                    <>
-                        <h3 className={HEADING_CLASS}>この局面で</h3>
-                        {onPlayFromPosition && (
-                            <button
-                                type="button"
-                                className={ITEM_CLASS}
-                                onClick={run(onPlayFromPosition)}
-                            >
-                                ここから対局…
-                            </button>
-                        )}
-                        {onPass && (
-                            <button type="button" className={ITEM_CLASS} onClick={run(onPass)}>
-                                <span>パスを指す</span>
-                                <span className="text-xs text-muted-foreground">
-                                    パス権の研究用
-                                </span>
-                            </button>
-                        )}
-                    </>
-                )}
-                {noteItems.length > 0 && (
-                    <>
-                        <h3 className={HEADING_CLASS}>ノート</h3>
-                        {noteItems.map((item) => (
-                            <button
-                                key={item.label}
-                                type="button"
-                                className={ITEM_CLASS}
-                                onClick={run(item.run)}
-                            >
-                                <span>{item.label}</span>
-                                {item.note && (
-                                    <span className="truncate text-xs text-muted-foreground">
-                                        {item.note}
-                                    </span>
-                                )}
-                            </button>
-                        ))}
-                    </>
-                )}
+                {children(close)}
             </div>
         </BottomSheet>
+    );
+}
+
+function renderItem(
+    { label, icon, note, disabled, run, focusAfterClose }: StudyMobileMenuItem,
+    close: CloseThen,
+): ReactElement {
+    return (
+        <button
+            key={label}
+            type="button"
+            className={ITEM_CLASS}
+            disabled={disabled}
+            onClick={close(run, focusAfterClose)}
+        >
+            <span className={ICON_SLOT_CLASS}>{icon}</span>
+            <span className="flex-1 whitespace-nowrap">{label}</span>
+            {note && (
+                <span className="flex min-w-0 justify-end text-xs text-muted-foreground">
+                    {note}
+                </span>
+            )}
+        </button>
+    );
+}
+
+interface StudyMobileCopyMenuProps {
+    /** 表示している手順を、表示中の解析の評価値とコメントつきでコピーする。 */
+    onCopyKifu: (format: StudyKifuFormat) => void;
+    /** 表示している手順をファイルに保存する。渡さなければ項目を出さない（保存できない環境）。 */
+    onSaveKifu?: (format: StudyKifuFormat) => void;
+    /** CSA で書き出せない理由（パスを含む手順など）。あれば CSA のボタンを押せなくして添える。 */
+    csaUnavailableReason?: string;
+    /** いま見ている局面までの手順を SFEN でコピーする。 */
+    onCopySfen: () => void;
+    /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
+    onOpenChange?: (open: boolean) => void;
+}
+
+/**
+ * 「コピー ▾」。押すとすぐにはコピーせず、何をどの形式で書き出すかを選ぶ一覧を開く（▾ はその印）。
+ * どの行も「名前＋形式のボタン」の形にそろえ、形式のボタンを 1 回押せば書き出して閉じる。
+ */
+export function StudyMobileCopyMenu({
+    onCopyKifu,
+    onSaveKifu,
+    csaUnavailableReason,
+    onCopySfen,
+    onOpenChange,
+}: StudyMobileCopyMenuProps): ReactElement {
+    return (
+        <MobileSheet
+            title="コピー・保存"
+            triggerLabel="コピー・保存"
+            triggerIcon={<CopyIcon />}
+            triggerTrailingIcon={<ChevronDownIcon className="h-3.5 w-3.5 text-muted-foreground" />}
+            onOpenChange={onOpenChange}
+        >
+            {(close) => {
+                const row = (
+                    label: string,
+                    icon: ReactNode,
+                    formats: Array<{ name: string; disabled?: boolean; run: () => void }>,
+                ): ReactElement => (
+                    <div className="flex min-h-11 items-center gap-2.5 px-3">
+                        <span className={ICON_SLOT_CLASS}>{icon}</span>
+                        <span className="flex-1 text-sm text-wafuu-sumi">{label}</span>
+                        {formats.map((format) => (
+                            <button
+                                key={format.name}
+                                type="button"
+                                aria-label={`${label}（${format.name}）`}
+                                title={format.disabled ? csaUnavailableReason : undefined}
+                                disabled={format.disabled}
+                                className={FORMAT_BUTTON_CLASS}
+                                onClick={close(format.run)}
+                            >
+                                {format.name}
+                            </button>
+                        ))}
+                    </div>
+                );
+                const kifuFormats = (action: (format: StudyKifuFormat) => void) => [
+                    { name: "KIF", run: () => action("kif") },
+                    {
+                        name: "CSA",
+                        disabled: csaUnavailableReason !== undefined,
+                        run: () => action("csa"),
+                    },
+                ];
+                return (
+                    <>
+                        {row("棋譜をコピー", <CopyIcon />, kifuFormats(onCopyKifu))}
+                        {row("局面をコピー", <CopyIcon />, [{ name: "SFEN", run: onCopySfen }])}
+                        {onSaveKifu && (
+                            <div className={DIVIDER_CLASS}>
+                                {row(
+                                    "棋譜をファイルに保存",
+                                    <DownloadIcon />,
+                                    kifuFormats(onSaveKifu),
+                                )}
+                            </div>
+                        )}
+                        {csaUnavailableReason && (
+                            <p className="px-3 pt-1 pb-1 pl-[2.375rem] text-xs text-muted-foreground">
+                                {csaUnavailableReason}
+                            </p>
+                        )}
+                    </>
+                );
+            }}
+        </MobileSheet>
+    );
+}
+
+interface StudyMobileMenuProps {
+    /** 解析の設定を開く。いまの設定の要点を右に添える。渡さなければ項目を出さない。 */
+    analysisSettings?: { summary: StudyAnalysisSettingsSummary; run: () => void };
+    /** この局面での操作（この局面から対局・コメントなど）。 */
+    positionItems?: StudyMobileMenuItem[];
+    /** ノートの操作（新しいノート・共有・表題の変更・盤の反転など）。 */
+    noteItems?: StudyMobileMenuItem[];
+    /** 一覧の下に小さく出す、ノートの情報（対局者・保存先など）。 */
+    info?: ReactNode;
+    /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
+    onOpenChange?: (open: boolean) => void;
+    /** 「メニュー」のボタンの id（メニューから開いたダイアログを閉じたとき、フォーカスを戻す先）。 */
+    triggerId?: string;
+}
+
+/** 「メニュー」。解析の設定・この局面での操作・ノートの操作。 */
+export function StudyMobileMenu({
+    analysisSettings,
+    positionItems = [],
+    noteItems = [],
+    info,
+    onOpenChange,
+    triggerId,
+}: StudyMobileMenuProps): ReactElement {
+    return (
+        <MobileSheet
+            title="メニュー"
+            triggerLabel="メニュー"
+            triggerIcon={<MenuIcon />}
+            triggerId={triggerId}
+            onOpenChange={onOpenChange}
+        >
+            {(close) => {
+                const groups = [
+                    {
+                        key: "analysis",
+                        items: analysisSettings
+                            ? [
+                                  {
+                                      label: "解析の設定",
+                                      icon: <SettingsIcon />,
+                                      note: (
+                                          <StudySettingsSummary
+                                              summary={analysisSettings.summary}
+                                          />
+                                      ),
+                                      run: analysisSettings.run,
+                                  },
+                              ]
+                            : [],
+                    },
+                    { key: "position", items: positionItems },
+                    { key: "note", items: noteItems },
+                ].filter((group) => group.items.length > 0);
+                return (
+                    <>
+                        {groups.map((group, index) => (
+                            <div key={group.key} className={index > 0 ? DIVIDER_CLASS : undefined}>
+                                {group.items.map((item) => renderItem(item, close))}
+                            </div>
+                        ))}
+                        {info && (
+                            <div className="mt-1 border-t border-border px-1 pt-2">{info}</div>
+                        )}
+                    </>
+                );
+            }}
+        </MobileSheet>
     );
 }

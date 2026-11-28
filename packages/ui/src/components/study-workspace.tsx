@@ -73,13 +73,20 @@ import {
 } from "./study-workspace/StudyEvalGraphPanel";
 import { StudyGameInfo } from "./study-workspace/StudyGameInfo";
 import { StudyIconButton } from "./study-workspace/StudyIconButton";
-import { CommentIcon, FlipIcon } from "./study-workspace/StudyIcons";
+import {
+    CommentIcon,
+    FlipIcon,
+    PencilIcon,
+    PlayIcon,
+    PlusIcon,
+    ShareIcon,
+} from "./study-workspace/StudyIcons";
 import {
     StudyMobileLayout,
     type StudyMobileTab,
     useStudyMobileMeasure,
 } from "./study-workspace/StudyMobileLayout";
-import { StudyMobileMenu } from "./study-workspace/StudyMobileMenu";
+import { StudyMobileCopyMenu, StudyMobileMenu } from "./study-workspace/StudyMobileMenu";
 import { StudyMoveList } from "./study-workspace/StudyMoveList";
 import { StudyNavBar } from "./study-workspace/StudyNavBar";
 import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/StudyNewNoteDialog";
@@ -93,7 +100,6 @@ import {
     StudySaveNotice,
     StudySaveStrip,
     type StudyWorkspaceSaveStatus,
-    showsStudySaveStrip,
 } from "./study-workspace/StudySaveStatus";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
@@ -1784,11 +1790,18 @@ export function StudyWorkspaceView({
             onDraftChange={(change) => comments.changeDraft(currentNodeId, change)}
             onConflictChange={(conflicted) => comments.changeConflict(currentNodeId, conflicted)}
             disabled={editingDisabled}
+            readOnly={readOnly}
             baseConfirmed={commentBaseConfirmed}
             onDone={() => {
                 setIsCommentOpen(false);
                 // 閉じると入力欄ごと消えるので、開いたボタンへ戻す（キーボード操作の続きのため）。
-                requestAnimationFrame(() => document.getElementById(commentToggleId)?.focus());
+                // スマートフォンにはコメントのボタンが無いので、開いた「メニュー」へ戻す。
+                requestAnimationFrame(() =>
+                    (
+                        document.getElementById(commentToggleId) ??
+                        document.getElementById(mobileMenuTriggerId)
+                    )?.focus(),
+                );
             }}
         />
     );
@@ -1818,15 +1831,28 @@ export function StudyWorkspaceView({
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
             {/* 畳んでいる間は出典と同じ行に置く（行を足すと、盤の高さの式に見込んだ表題の行の高さを超える）。 */}
             <StudyGameInfo meta={doc.meta} className="open:order-last open:basis-full" />
-            {/* スマートフォンで保存の状態の帯を出している間は、同じ案内をここに重ねない。 */}
             {readOnly && <span>閲覧のみ</span>}
-            {!readOnly && !(isMobile && showsStudySaveStrip(saveStatus, localOnly)) && (
+            {!readOnly && (
                 <StudySaveIndicator
                     status={saveStatus}
                     onLogin={onLogin}
                     localOnly={localOnly}
                     className="md:ml-auto"
                 />
+            )}
+        </div>
+    );
+    // 取り込んだ経路の名前（「貼り付けた棋譜」など）は、狭いメニューでは何の情報か読み取れないので
+    // 出さない。元の棋譜へのリンクがあるときだけ置く。
+    const mobileMenuInfo = (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
+            {playersLabel && <span className="truncate">{playersLabel}</span>}
+            {originLink && <span className="truncate">{originLink}</span>}
+            <StudyGameInfo meta={doc.meta} className="open:order-last open:basis-full" />
+            {readOnly && <span>閲覧のみ</span>}
+            {/* 保存の状態の帯はメニューの幕の後ろに隠れるので、帯を出している間もここに出す。 */}
+            {!readOnly && (
+                <StudySaveIndicator status={saveStatus} onLogin={onLogin} localOnly={localOnly} />
             )}
         </div>
     );
@@ -1842,7 +1868,6 @@ export function StudyWorkspaceView({
               });
           }
         : undefined;
-    const passFromCurrent = editingDisabled ? undefined : () => void editing.passFromCurrent();
     const openShare = shareDialog && !readOnly ? shareDialog.onOpen : undefined;
     // ログインが切れている間は出さない（持ち主を確かめられないノートを、このあとログインする別の
     // アカウントのノートとして写させない）。
@@ -1851,32 +1876,80 @@ export function StudyWorkspaceView({
         <StudyMobileMenu
             onOpenChange={setIsMobileMenuOpen}
             triggerId={mobileMenuTriggerId}
-            // スマートフォンでは出典・保存先の行と、表題・解析の設定・盤の反転を画面に出さず、ここに置く。
-            info={metaRow}
+            // スマートフォンでは表題・解析の設定・盤の反転と、対局者・保存先の行を画面に出さず、ここに置く。
+            info={mobileMenuInfo}
+            analysisSettings={
+                editingDisabled
+                    ? undefined
+                    : { summary: analysis.settingsSummary, run: () => setIsSettingsOpen(true) }
+            }
+            positionItems={[
+                ...(requestPlayFromPosition
+                    ? [
+                          {
+                              label: "この局面から対局…",
+                              icon: <PlayIcon />,
+                              run: () => requestPlayFromPosition(),
+                          },
+                      ]
+                    : []),
+                // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
+                // （コメントのある手は、棋譜の一覧の印で分かる）。
+                {
+                    label: showsComment ? "コメントを閉じる" : "コメントを開く",
+                    icon: <CommentIcon />,
+                    note: commentNeedsAttention
+                        ? "保存できていない書きかけあり"
+                        : hasCommentDraft
+                          ? "書きかけあり"
+                          : savedComment !== ""
+                            ? "この手にあり"
+                            : undefined,
+                    // 対応が要る書きかけがある間は、閉じられない。ログインが切れている間は、コメント欄の
+                    // ある表示の場所ごと操作を止めているので、開いても入れない。
+                    disabled: commentNeedsAttention || locked,
+                    run: () => setIsCommentOpen(!showsComment),
+                    // 開いたら、読み上げでも開いたことが分かるよう、コメント欄へ移す（一覧が閉じきる前に
+                    // 「完了」で閉じていたら移さない）。
+                    focusAfterClose: showsComment
+                        ? undefined
+                        : () =>
+                              document.querySelector<HTMLElement>(
+                                  "#study-comment:not([hidden]) textarea",
+                              ),
+                },
+            ]}
             noteItems={[
-                ...(openNewNote ? [{ label: "新しいノート", run: openNewNote }] : []),
-                ...(openShare ? [{ label: "公開設定・共有リンク", run: openShare }] : []),
+                ...(openNewNote
+                    ? [{ label: "新しいノート", icon: <PlusIcon />, run: openNewNote }]
+                    : []),
+                ...(openShare
+                    ? [{ label: "公開設定・共有リンク", icon: <ShareIcon />, run: openShare }]
+                    : []),
                 ...(!editingDisabled
                     ? [
-                          { label: "表題を変更", run: () => setIsTitleDialogOpen(true) },
                           {
-                              label: "解析の設定",
-                              note: analysis.settingsLabel,
-                              run: () => setIsSettingsOpen(true),
+                              label: "表題を変更",
+                              icon: <PencilIcon />,
+                              run: () => setIsTitleDialogOpen(true),
                           },
                       ]
                     : []),
                 {
                     label: flipBoard ? "盤面を元に戻す" : "盤面を反転",
+                    icon: <FlipIcon />,
                     run: () => setFlipBoard(!flipBoard),
                 },
             ]}
-            onPass={passFromCurrent}
+        />
+    );
+    const mobileCopyMenu = (
+        <StudyMobileCopyMenu
+            onOpenChange={setIsMobileMenuOpen}
             onCopyKifu={(format) => void copyKifu(format, true)}
             onSaveKifu={saveKifu}
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => void copySfen(true)}
-            onPlayFromPosition={requestPlayFromPosition}
         />
     );
     const actionBar = (
@@ -1888,7 +1961,6 @@ export function StudyWorkspaceView({
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
             onPlayFromPosition={requestPlayFromPosition}
-            onPass={passFromCurrent}
         />
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
@@ -1931,7 +2003,7 @@ export function StudyWorkspaceView({
                         onCommitTitle={commitTitle}
                         onOpenShare={openShare}
                         onOpenNewNote={openNewNote}
-                        settingsLabel={analysis.settingsLabel}
+                        settingsSummary={analysis.settingsSummary}
                         onOpenSettings={() => setIsSettingsOpen(true)}
                         metaRow={metaRow}
                         layerPicker={layerPicker}
@@ -2005,7 +2077,7 @@ export function StudyWorkspaceView({
                             board={sideHandBoard}
                             boardSectionRef={boardSectionRef}
                             nav={navProps}
-                            commentButton={commentButton}
+                            copyMenu={mobileCopyMenu}
                             commentBox={commentBox}
                             showsComment={showsComment}
                             // 変化に入ったあと、どの表示からでも本譜へ戻れるようにする。
@@ -2083,6 +2155,7 @@ export function StudyWorkspaceView({
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
                 form={analysis.form}
+                returnFocusId={isMobile ? mobileMenuTriggerId : undefined}
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&

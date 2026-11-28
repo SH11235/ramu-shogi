@@ -8,7 +8,11 @@ import type {
     StudyAnalysisCompletion,
     StudyLayerRef,
 } from "@shogi/app-core";
-import { createStudyAnalysisCollector, detectParallelism } from "@shogi/app-core";
+import {
+    createStudyAnalysisCollector,
+    detectParallelism,
+    studyPassRightsForLine,
+} from "@shogi/app-core";
 import type {
     EngineClient,
     EngineErrorCode,
@@ -44,6 +48,8 @@ export type EngineOption = {
     maxThreads?: number;
     /** 詰み探索（`EngineClient.mate`）を持つか（省略時は持たない）。 */
     supportsMate?: boolean;
+    /** 研究ノートの「この局面の読み」に使う置換表の大きさ（MB）。省略するとエンジンの既定のまま。 */
+    deepReadHashMb?: number;
 };
 
 type SideRole = "human" | "engine";
@@ -331,9 +337,8 @@ const createInitialAnalysisState = (): AnalysisEngineState => ({
 export function buildPassRightsOption(
     passRightsSettings: PassRightsSettings | undefined,
     moves: string[],
+    startSfen = "startpos",
 ) {
-    const hasPassInMoves = moves.some((m) => m.toLowerCase() === "pass");
-
     if (passRightsSettings?.enabled) {
         return {
             passRights: {
@@ -343,31 +348,11 @@ export function buildPassRightsOption(
         };
     }
 
-    if (hasPassInMoves) {
-        let sentePassCount = 0;
-        let gotePassCount = 0;
-        let isSenteTurn = true;
-        for (const move of moves) {
-            if (move.toLowerCase() === "pass") {
-                if (isSenteTurn) {
-                    sentePassCount++;
-                } else {
-                    gotePassCount++;
-                }
-            }
-            isSenteTurn = !isSenteTurn;
-        }
-        const minSenteRights = sentePassCount + 1;
-        const minGoteRights = gotePassCount + 1;
-        return {
-            passRights: {
-                sente: minSenteRights,
-                gote: minGoteRights,
-            },
-        };
-    }
-
-    return undefined;
+    const passRights = studyPassRightsForLine(
+        startSfen,
+        moves.map((move) => move.toLowerCase()),
+    );
+    return passRights ? { passRights } : undefined;
 }
 
 async function applySkillLevelSettings(
@@ -834,6 +819,16 @@ export function createEngineController(
         setEngineStatus(side, "idle");
     };
 
+    const initMatchClient = (side: Player, client: EngineClient) => {
+        const threads = getThreadCountForSide(context.engineThreads, side);
+        const usiThreads = normalizeThreadCount(context.engineThreads[side]);
+        const hasReset = "reset" in client && typeof client.reset === "function";
+        return client.init({
+            threads,
+            ...(!hasReset && usiThreads !== undefined && { usiThreads }),
+        });
+    };
+
     const reinitializeEngineCore = (
         side: Player,
         options: {
@@ -871,8 +866,7 @@ export function createEngineController(
             setEngineStatus(side, "idle");
             engineState.ready = false;
 
-            const threadCount = getThreadCountForSide(context.engineThreads, side);
-            await client.init({ threads: threadCount });
+            await initMatchClient(side, client);
             if (!isCurrent()) return false;
 
             const selection =
@@ -902,6 +896,7 @@ export function createEngineController(
                     buildPassRightsOption(
                         context.position.passRightsSettings,
                         context.position.moves,
+                        context.position.startSfen,
                     ),
                 );
                 if (!isCurrent()) return false;
@@ -975,8 +970,7 @@ export function createEngineController(
         attachSubscription(side, client, selectedId);
 
         if (!engineState.ready) {
-            const threadCount = getThreadCountForSide(context.engineThreads, side);
-            await client.init({ threads: threadCount });
+            await initMatchClient(side, client);
             if (!isCurrent()) return null;
 
             const selection =
@@ -1005,6 +999,7 @@ export function createEngineController(
                     buildPassRightsOption(
                         context.position.passRightsSettings,
                         context.position.moves,
+                        context.position.startSfen,
                     ),
                 );
                 if (!isCurrent()) return null;
@@ -1027,6 +1022,7 @@ export function createEngineController(
         // ensureEngineReady が in-flight 初期化を共有するため、pending は
         // ターン開始全体を覆って同一サイドの並行ターン開始（二重探索）を防ぐ
         searchState.pending = true;
+        let search: EngineControllerActiveSearch | undefined;
 
         try {
             const ready = await ensureEngineReady(side);
@@ -1053,7 +1049,11 @@ export function createEngineController(
             await client.loadPosition(
                 context.position.startSfen,
                 context.position.moves,
-                buildPassRightsOption(context.position.passRightsSettings, context.position.moves),
+                buildPassRightsOption(
+                    context.position.passRightsSettings,
+                    context.position.moves,
+                    context.position.startSfen,
+                ),
             );
 
             if (!isCurrent() || engineState.client !== client || !context.matchRunning) {
@@ -1095,6 +1095,9 @@ export function createEngineController(
             liveThinkLimitMs[side] =
                 searchLimit.kind === "clock" && sendByoyomi ? effectiveByoyomiMs : undefined;
 
+            // IPC の応答より先に bestmove が届くことがある。
+            search = { side, engineId };
+            activeSearch = search;
             const handle = await client.search({
                 limits:
                     searchLimit.kind === "nodes"
@@ -1114,17 +1117,22 @@ export function createEngineController(
                 if (!client.dispose) await handle.cancel().catch(() => undefined);
                 return;
             }
+            if (activeSearch !== search) return;
             if (!context.matchRunning) {
+                activeSearch = null;
+                searchState.pending = false;
                 await handle.cancel().catch(() => undefined);
                 return;
             }
 
             searchState.handle = handle;
-            activeSearch = { side, engineId };
         } catch (error) {
-            if (isCurrent()) throw error;
+            if (!isCurrent() || (search && activeSearch !== search)) return;
+            if (search) activeSearch = null;
+            searchState.pending = false;
+            throw error;
         } finally {
-            if (isCurrent()) searchState.pending = false;
+            if (isCurrent() && (!search || activeSearch === search)) searchState.pending = false;
         }
     };
 
@@ -1381,7 +1389,11 @@ export function createEngineController(
             await client.loadPosition(
                 request.sfen,
                 request.moves,
-                buildPassRightsOption(context.position?.passRightsSettings, request.moves),
+                buildPassRightsOption(
+                    context.position?.passRightsSettings,
+                    request.moves,
+                    request.sfen,
+                ),
             );
         } catch (error) {
             analysisState.ready = false;

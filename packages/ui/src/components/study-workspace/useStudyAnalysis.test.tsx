@@ -153,9 +153,12 @@ function createResumableEngineOption(
     initThreads: () => Array<number | undefined>;
     /** 読み始めたエンジンを初期化したときのスレッド数（読み始めた順）。 */
     startThreads: () => Array<number | undefined>;
+    /** エンジンに渡した設定（名前と値）。 */
+    optionCalls: () => Array<[string, unknown]>;
 } {
     const initThreads: Array<number | undefined> = [];
     const startThreads: Array<number | undefined> = [];
+    const optionCalls: Array<[string, unknown]> = [];
     let starts = 0;
     let resumes = 0;
     let searches = 0;
@@ -214,7 +217,9 @@ function createResumableEngineOption(
                 initThreads.push(options?.threads);
             }),
             loadPosition: vi.fn().mockResolvedValue(undefined),
-            setOption: vi.fn().mockResolvedValue(undefined),
+            setOption: vi.fn(async (name: string, value: unknown) => {
+                optionCalls.push([name, value]);
+            }),
             stop: vi.fn().mockResolvedValue(undefined),
             dispose: vi.fn().mockResolvedValue(undefined),
             subscribe: () => () => {},
@@ -255,6 +260,7 @@ function createResumableEngineOption(
         clients: () => clients,
         initThreads: () => initThreads,
         startThreads: () => startThreads,
+        optionCalls: () => optionCalls,
     };
 }
 
@@ -358,6 +364,21 @@ describe("useStudyAnalysis", () => {
             }),
         );
         consoleError.mockRestore();
+    });
+
+    it("「解析の設定」の要点は、評価関数の名前と、研究ノートのスレッド数", () => {
+        const { doc } = createTestStudy();
+        const { result } = renderHook(() => useHarness(doc, [createEngineOption().option]));
+        expect(result.current.controller.settingsSummary.aiName).toBe("簡易AI（駒得）");
+        // 対局画面の全体の解析のスレッド数ではなく、研究ノートのスレッド数を出す。
+        act(() =>
+            result.current.controller.form.onSettingsChange({
+                ...result.current.controller.form.settings,
+                studyThreads: 3,
+                batchAnalysisThreads: 1,
+            }),
+        );
+        expect(result.current.controller.settingsSummary.threads).toBe(3);
     });
 
     it("全体を解析すると、レイヤーを作り、全局面（開始局面を含む）の結果が操作として流れる", async () => {
@@ -780,6 +801,19 @@ describe("useStudyAnalysis", () => {
         expect(engine.resumes()).toBe(0);
         // 自動（8 の半分で 4）で読み始め、1 に変えてからの読みは 1 スレッドのエンジンで読む。
         expect(engine.startThreads()).toEqual([4, 1]);
+    });
+
+    it("この局面の読みのエンジンには、端末に合わせた置換表の大きさを渡す", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createResumableEngineOption();
+        const { result } = renderHook(() =>
+            useHarness(doc, [{ ...engine.option, deepReadHashMb: 256 }]),
+        );
+        await act(async () => {
+            await result.current.controller.startDeep(ids[2]);
+        });
+        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+        expect(engine.optionCalls()).toContainEqual(["USI_Hash", 256]);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {
@@ -1637,6 +1671,7 @@ describe("useStudyAnalysis", () => {
         act(() => result.current.controller.form.onEngineIdChange("ext-1"));
         expect(result.current.controller.form.engineId).toBe("ext-1");
         expect(result.current.controller.settingsLabel).toBe("MyEngine・0.5 秒");
+        expect(result.current.controller.settingsSummary.aiName).toBe("MyEngine");
 
         await act(async () => {
             await result.current.controller.startFull();

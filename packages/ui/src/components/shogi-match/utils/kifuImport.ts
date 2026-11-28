@@ -122,7 +122,7 @@ export async function importKifuText(
         return;
     }
     if (format === "kif") {
-        const result = parseKif(text);
+        const result = parseKif(text, { strictMoves: true });
         if (!result.success) {
             throw new Error(result.error ?? "KIFのパースに失敗しました");
         }

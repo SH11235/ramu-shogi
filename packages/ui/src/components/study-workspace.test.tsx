@@ -55,6 +55,7 @@ const createAnalysis = (
     completedRuns: 0,
     live: null,
     settingsLabel: "RAMU・1 秒",
+    settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
     currentSettingsLayerIds: [TEST_LAYER_ID],
@@ -281,9 +282,9 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis();
         render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
 
-        // 使う AI と時間は、表題の行の「解析の設定」のボタンで見せる。
+        // 使う評価関数と、読むときのスレッド数は、表題の行の「解析の設定」のボタンで見せる。
         expect(screen.getByRole("button", { name: /^解析の設定/ }).textContent).toContain(
-            "RAMU・1 秒",
+            "RAMU・4 スレッド",
         );
         fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
@@ -1633,8 +1634,6 @@ describe("StudyWorkspaceView", () => {
         const kifuGroup = () => screen.getByRole("group", { name: /^書き出す/ });
         // 局面の SFEN のコピーも、書き出しのまとまりに入る。
         const positionGroup = kifuGroup;
-        const actionGroup = () => screen.getByRole("group", { name: "この局面で" });
-
         afterEach(() => {
             localStorage.clear();
         });
@@ -1780,44 +1779,9 @@ describe("StudyWorkspaceView", () => {
             expect(screen.getByText("パスを含む手順は CSA にできません")).toBeTruthy();
         });
 
-        it("「パスを指す」は、いまの局面にパスの手を足してその手へ移る。編集できないときは出さない", async () => {
-            const { doc, ids } = createTestStudy();
-            const onOps = vi.fn();
-            const fetchLegalMoves = vi.fn(async () => ["7g7f", "pass"]);
-            const view = render(
-                <Harness initialDoc={doc} onOps={onOps} fetchLegalMoves={fetchLegalMoves} />,
-            );
-            fireEvent.click(within(actionGroup()).getByRole("button", { name: "パスを指す" }));
-            await waitFor(() =>
-                expect(onOps).toHaveBeenCalledWith([
-                    { type: "addMoves", parentId: ids[0], moves: ["pass"] },
-                ]),
-            );
-            // パスできるかは、パスを足したあとの手順と同じパス権（先手 2・後手 1）で確かめる。
-            expect(fetchLegalMoves).toHaveBeenCalledWith(expect.any(String), [], {
-                passRights: { sente: 2, gote: 1 },
-            });
-            await waitFor(() => expect(currentMove()).toContain("パス"));
-            // パスのあとは後手番。
-            expect(screen.getByText("☖後手番")).toBeTruthy();
-            view.unmount();
-
-            render(<Harness initialDoc={doc} locked />);
+        it("盤の下に「パスを指す」は出さない（パスは読み方の「パス」で足す）", () => {
+            render(<Harness initialDoc={createTestStudy().doc} />);
             expect(screen.queryByRole("button", { name: "パスを指す" })).toBeNull();
-        });
-
-        it("パスできない局面（合法手にパスが無い。王手がかかっている、など）では、手を足さずに知らせる", async () => {
-            const onOps = vi.fn();
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    onOps={onOps}
-                    fetchLegalMoves={async () => ["7g7f"]}
-                />,
-            );
-            fireEvent.click(within(actionGroup()).getByRole("button", { name: "パスを指す" }));
-            expect(await screen.findByText(/この局面ではパスできません/)).toBeTruthy();
-            expect(onOps).not.toHaveBeenCalled();
         });
 
         it("コピーできなかったら、そう知らせ、ボタンの文字は変えない", async () => {
@@ -1846,7 +1810,7 @@ describe("StudyWorkspaceView", () => {
                 />,
             );
             fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-            const playButton = within(actionGroup()).getByRole("button", { name: "ここから対局…" });
+            const playButton = screen.getByRole("button", { name: "ここから対局…" });
             // クリックでボタンにフォーカスが移らない環境（Safari）でも、閉じたらボタンへ戻す。
             fireEvent.click(playButton);
             // ページを移る前に確認を出す。開いている間は矢印キーで局面を動かさず、やめれば移らない。
@@ -1857,7 +1821,7 @@ describe("StudyWorkspaceView", () => {
             fireEvent.click(within(confirm).getByRole("button", { name: "やめる" }));
             expect(onPlayFromPosition).not.toHaveBeenCalled();
             await waitFor(() => expect(document.activeElement).toBe(playButton));
-            fireEvent.click(within(actionGroup()).getByRole("button", { name: "ここから対局…" }));
+            fireEvent.click(screen.getByRole("button", { name: "ここから対局…" }));
             fireEvent.click(screen.getByRole("button", { name: "対局の画面へ" }));
             expect(onPlayFromPosition).toHaveBeenCalledWith({
                 sfen: expect.any(String),
@@ -2551,6 +2515,21 @@ describe("StudyWorkspaceView", () => {
 
         render(<Harness initialDoc={doc} locked />);
         expect(screen.queryByRole("button", { name: "パス" })).toBeNull();
+    });
+
+    it("パスできない局面（合法手にパスが無い。王手がかかっている、など）で「パス」を選んだら、手を足さずに知らせる", async () => {
+        const onOps = vi.fn();
+        render(
+            <Harness
+                initialDoc={createTestStudy().doc}
+                analysis={createAnalysis()}
+                onOps={onOps}
+                fetchLegalMoves={async () => ["7g7f"]}
+            />,
+        );
+        fireEvent.click(readModeButton("パス"));
+        expect(await screen.findByText(/この局面ではパスできません/)).toBeTruthy();
+        expect(onOps).not.toHaveBeenCalled();
     });
 
     it("「パス」の合法手の確認を待つ間に「詰み」を選んだら、パスは足さず、読み方は「詰み」にする", async () => {
@@ -4982,49 +4961,144 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(screen.queryByRole("textbox", { name: "研究ノートの表題" })).toBeNull();
     });
 
-    it("編集できない間も、「メニュー」から棋譜を持ち出せる（止めるのは表示の場所だけ）", () => {
+    it("編集できない間も、「コピー・保存」から棋譜を持ち出せる（止めるのは表示の場所だけ）", () => {
         render(<Harness initialDoc={createTestStudy().doc} locked />);
-        const menuButton = screen.getByRole("button", { name: "メニュー" });
-        expect(menuButton.closest("[inert]")).toBeNull();
+        const copyButton = screen.getByRole("button", { name: "コピー・保存" });
+        expect(copyButton.closest("[inert]")).toBeNull();
         expect(screen.getByRole("tabpanel").hasAttribute("inert")).toBe(true);
-        fireEvent.click(menuButton);
+        fireEvent.click(copyButton);
         expect(screen.getByRole("button", { name: "棋譜をコピー（KIF）" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /表題を変更/ })).toBeNull();
     });
 
-    it("「メニュー」は見出し「書き出す」「この局面で」「ノート」で分け、コピーしたら通知で知らせる", async () => {
+    it("ログインが切れている間の「メニュー」には、解析の設定と表題の変更を出さず、コメントは開けない", () => {
+        render(<Harness initialDoc={createTestStudy().doc} locked />);
+        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        expect(screen.queryByRole("button", { name: /表題を変更/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /解析の設定/ })).toBeNull();
+        expect(
+            (screen.getByRole("button", { name: /^コメントを開く/ }) as HTMLButtonElement).disabled,
+        ).toBe(true);
+    });
+
+    it("「メニュー」は解析の設定（評価関数・スレッド数）を先頭に、この局面の操作とノートの操作を並べる", async () => {
+        render(
+            <Harness
+                initialDoc={createTestStudy().doc}
+                onPlayFromPosition={() => {}}
+                shareDialog={{ open: false, onOpen: () => {} }}
+            />,
+        );
+        const menuButton = screen.getByRole("button", { name: "メニュー" });
+        menuButton.focus();
+        fireEvent.click(menuButton);
+        const sheet = screen.getByRole("dialog", { name: "メニュー" });
+        const items = within(sheet)
+            .getAllByRole("button")
+            .map((button) => button.textContent);
+        expect(items.slice(0, 4)).toEqual([
+            "解析の設定RAMU・4 スレッド",
+            "この局面から対局…",
+            "コメントを開く",
+            "公開設定・共有リンク",
+        ]);
+        // 書き出しは「コピー・保存」に分け、パスを指す操作は置かない。
+        expect(within(sheet).queryByRole("button", { name: /棋譜をコピー/ })).toBeNull();
+        expect(within(sheet).queryByRole("button", { name: /パスを指す/ })).toBeNull();
+        // 取り込んだ経路の名前（貼り付けた棋譜など）は出さない。
+        expect(within(sheet).queryByText("貼り付けた棋譜")).toBeNull();
+        // 開いたらフォーカスを中へ移す。
+        await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+        fireEvent.click(within(sheet).getByRole("button", { name: /^解析の設定/ }));
+        const settings = screen.getByRole("dialog", { name: "解析の設定" });
+        // 閉じた一覧の「メニュー」のボタンに残さず、設定の中へ移し、閉じたら「メニュー」へ戻す。
+        await waitFor(() => expect(settings.contains(document.activeElement)).toBe(true));
+        fireEvent.click(within(settings).getByRole("button", { name: "閉じる" }));
+        await waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "解析の設定" })).toBeNull(),
+        );
+        await waitFor(() => expect(document.activeElement).toBe(menuButton));
+    });
+
+    it("「コピー・保存」は棋譜・局面を書き出し、通知で知らせて閉じる", async () => {
         const writeText = vi.fn(async (_text: string) => {});
         vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
         try {
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    onPlayFromPosition={() => {}}
-                    shareDialog={{ open: false, onOpen: () => {} }}
-                />,
-            );
-            const menuButton = screen.getByRole("button", { name: "メニュー" });
-            menuButton.focus();
-            fireEvent.click(menuButton);
-            const sheet = screen.getByRole("dialog", { name: "メニュー" });
-            expect(within(sheet).getByRole("heading", { name: /^書き出す/ })).toBeTruthy();
-            expect(within(sheet).getByRole("heading", { name: "この局面で" })).toBeTruthy();
-            expect(within(sheet).getByRole("heading", { name: "ノート" })).toBeTruthy();
-            // 開いたらフォーカスを中へ移す。
-            await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
-            expect(within(sheet).getByRole("button", { name: "ここから対局…" })).toBeTruthy();
+            render(<Harness initialDoc={createTestStudy().doc} />);
+            const copyButton = screen.getByRole("button", { name: "コピー・保存" });
+            copyButton.focus();
+            fireEvent.click(copyButton);
+            const sheet = screen.getByRole("dialog", { name: "コピー・保存" });
             expect(
-                within(sheet).getByRole("button", { name: /公開設定・共有リンク/ }),
+                within(sheet).getByRole("button", { name: "局面をコピー（SFEN）" }),
             ).toBeTruthy();
+            await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
             fireEvent.click(within(sheet).getByRole("button", { name: "棋譜をコピー（KIF）" }));
             await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
             expect(await screen.findByText(/を KIF でコピーしました/)).toBeTruthy();
-            expect(screen.queryByRole("dialog", { name: "メニュー" })).toBeNull();
-            // 閉じたらフォーカスを「メニュー」に戻す。
-            await waitFor(() => expect(document.activeElement).toBe(menuButton));
+            expect(screen.queryByRole("dialog", { name: "コピー・保存" })).toBeNull();
+            // 閉じたらフォーカスを開いたボタンに戻す。
+            await waitFor(() => expect(document.activeElement).toBe(copyButton));
         } finally {
             vi.unstubAllGlobals();
         }
+    });
+
+    it("コメントは「メニュー」から開き、この手にコメントがあればそう添える", async () => {
+        const { doc, ids } = createTestStudy();
+        const withComment = applyStudyOps(doc, [
+            { type: "setComment", nodeId: ids[0], value: "序盤の分かれ" },
+        ]);
+        render(<Harness initialDoc={withComment} />);
+        // 表示の切り替えの行には、コメントのボタンを置かない。
+        expect(screen.queryByRole("button", { name: /^コメントを開く/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        const item = screen.getByRole("button", { name: /^コメントを開く/ });
+        expect(item.textContent).toContain("この手にあり");
+        fireEvent.click(item);
+        expect(document.getElementById("study-comment")?.hidden).toBe(false);
+        // 開いたら、コメント欄へフォーカスを移す（「メニュー」には戻さない）。
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "コメント" })),
+        );
+    });
+
+    it("コメントを「完了」で閉じたら、フォーカスを「メニュー」へ戻す", async () => {
+        render(<Harness initialDoc={createTestStudy().doc} />);
+        const menuButton = screen.getByRole("button", { name: "メニュー" });
+        fireEvent.click(menuButton);
+        fireEvent.click(screen.getByRole("button", { name: /^コメントを開く/ }));
+        const textbox = screen.getByRole("textbox", { name: "コメント" });
+        await waitFor(() => expect(document.activeElement).toBe(textbox));
+        fireEvent.click(screen.getByRole("button", { name: "完了" }));
+        await waitFor(() => expect(document.getElementById("study-comment")?.hidden).toBe(true));
+        await waitFor(() => expect(document.activeElement).toBe(menuButton));
+    });
+
+    it("コメントを「メニュー」の「コメントを閉じる」で閉じたら、フォーカスを「メニュー」へ戻す", async () => {
+        render(<Harness initialDoc={createTestStudy().doc} />);
+        const menuButton = screen.getByRole("button", { name: "メニュー" });
+        fireEvent.click(menuButton);
+        fireEvent.click(screen.getByRole("button", { name: /^コメントを開く/ }));
+        const textbox = screen.getByRole("textbox", { name: "コメント" });
+        await waitFor(() => expect(document.activeElement).toBe(textbox));
+        fireEvent.click(menuButton);
+        fireEvent.click(screen.getByRole("button", { name: /^コメントを閉じる/ }));
+        await waitFor(() => expect(document.getElementById("study-comment")?.hidden).toBe(true));
+        await waitFor(() => expect(document.activeElement).toBe(menuButton));
+    });
+
+    it("閲覧のみのノートでは、コメントを見せるだけで書かせない", () => {
+        const { doc, ids } = createTestStudy();
+        const withComment = applyStudyOps(doc, [
+            { type: "setComment", nodeId: ids[0], value: "序盤の分かれ" },
+        ]);
+        render(<Harness initialDoc={withComment} readOnly />);
+        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: /^コメントを開く/ }));
+        const textbox = screen.getByRole("textbox", { name: "コメント" }) as HTMLTextAreaElement;
+        expect(textbox.readOnly).toBe(true);
+        expect(textbox.value).toBe("序盤の分かれ");
+        expect(screen.queryByText(/自動で保存/)).toBeNull();
     });
 
     it("「メニュー」の「新しいノート」から、新しいノートのモーダルを開く", () => {
@@ -5039,12 +5113,12 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(screen.getByRole("dialog", { name: "新しい研究ノート" })).toBeTruthy();
     });
 
-    it("「メニュー」を開いている間は、矢印キーで局面が動かない（コピーする局面が変わらない）", async () => {
+    it("「コピー・保存」を開いている間は、矢印キーで局面が動かない（コピーする局面が変わらない）", async () => {
         const writeText = vi.fn(async (_text: string) => {});
         vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
         try {
             render(<Harness initialDoc={createTestStudy().doc} />);
-            fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+            fireEvent.click(screen.getByRole("button", { name: "コピー・保存" }));
             const item = screen.getByRole("button", { name: /局面をコピー（SFEN）/ });
             fireEvent.keyDown(item, { key: "ArrowDown" });
             fireEvent.keyDown(item, { key: "ArrowRight" });

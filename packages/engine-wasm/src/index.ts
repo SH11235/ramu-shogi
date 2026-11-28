@@ -313,6 +313,28 @@ export function memoryThreadCap(device: {
     return memory <= 2 ? 1 : memory <= 4 ? 2 : MAX_WASM_THREADS;
 }
 
+/**
+ * 研究ノートの「この局面の読み」の置換表の大きさ（MB）。止めるまで 1 局面を読み続けるので、全体の解析・対局
+ * （既定 64 MB）より大きくする。メモリの少ない端末とスマートフォンは既定のままにする。`deviceMemory` は
+ * Chromium だけが返し、8 で頭打ちになる。
+ */
+export function studyReadingHashMb(device: {
+    deviceMemoryGb?: number;
+    coarsePointer: boolean;
+}): number {
+    const memory = device.deviceMemoryGb;
+    if (memory === undefined) return device.coarsePointer ? 64 : 256;
+    return memory >= 8 ? 256 : 64;
+}
+
+/** この端末での、研究ノートの「この局面の読み」の置換表の大きさ（MB）。 */
+export function getStudyReadingHashMb(): number {
+    return studyReadingHashMb({
+        deviceMemoryGb: readDeviceMemoryGb(),
+        coarsePointer: isCoarsePointer(),
+    });
+}
+
 const readDeviceMemoryGb = (): number | undefined => {
     if (typeof navigator === "undefined") return undefined;
     const value = (navigator as Navigator & { deviceMemory?: unknown }).deviceMemory;

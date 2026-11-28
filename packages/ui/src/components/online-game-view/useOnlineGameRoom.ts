@@ -266,6 +266,7 @@ export function useOnlineGameRoom({
                     dispatch({
                         type: "resync",
                         ...restored,
+                        presence: payload,
                         turn: payload.turn,
                         clock: payload.clock,
                         passRights: payload.passRights,

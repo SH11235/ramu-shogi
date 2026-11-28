@@ -87,7 +87,7 @@ export function StudyMobileLayout({
     board,
     boardSectionRef,
     nav,
-    commentButton,
+    copyMenu,
     commentBox,
     showsComment,
     onBackToMainLine,
@@ -121,7 +121,8 @@ export function StudyMobileLayout({
         onBackTen: () => void;
         onForwardTen: () => void;
     };
-    commentButton: ReactNode;
+    /** 「コピー・保存」（棋譜・局面の書き出し）。よく使うので、メニューとは別に置く。 */
+    copyMenu: ReactNode;
     commentBox: ReactNode;
     showsComment: boolean;
     /** 変化を見ているときの「本譜に戻る」。本譜にいる間は null。 */
@@ -192,8 +193,7 @@ export function StudyMobileLayout({
                         </button>
                     ))}
                 </div>
-                {/* 手送りの行には手送りだけを置くので、コメントはどの表示でも出るこの行に置く。 */}
-                {commentButton}
+                {copyMenu}
                 {menu}
             </div>
             {saveStrip}

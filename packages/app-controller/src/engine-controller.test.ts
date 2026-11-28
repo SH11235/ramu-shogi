@@ -2,11 +2,21 @@ import type { EngineEvent } from "@shogi/engine-client";
 import { describe, expect, it, vi } from "vitest";
 import {
     accumulateSearchStats,
+    buildPassRightsOption,
     createEngineController,
     determineBestmoveAction,
     handleBestmove,
     handleInfoEvent,
 } from "./engine-controller";
+
+describe("buildPassRightsOption", () => {
+    it("後手開始の手順では後手のパスを数える", () => {
+        const sfen = "4k4/9/9/9/9/9/9/9/4K4 w - 1";
+        expect(buildPassRightsOption(undefined, ["pass", "5i5h", "PASS"], sfen)).toEqual({
+            passRights: { sente: 1, gote: 3 },
+        });
+    });
+});
 
 describe("accumulateSearchStats", () => {
     it("multipv 1 の各フィールドを last-wins で累積する", () => {
@@ -616,6 +626,53 @@ describe("createEngineController", () => {
             expect(controller.getClientForSide("sente")).toBeNull();
         },
     );
+
+    it.each(["before", "after"] as const)(
+        "bestmove %s the search reply completes the turn without retaining the handle",
+        async (timing) => {
+            const { controller, mock, createClient, callbacks } =
+                createGameLifecycleFixture("sente");
+            createClient.mockReturnValue({ ...mock.client, dispose: undefined });
+            await controller.command.prepare("sente");
+            const entered = deferred();
+            const gate = deferred();
+            mock.search.mockImplementationOnce(async () => {
+                entered.resolve();
+                await gate.promise;
+                return { cancel: mock.cancel };
+            });
+
+            controller.command.setMatchRunning(true);
+            await entered.promise;
+            if (timing === "before") {
+                mock.emit({ type: "bestmove", move: "7g7f" });
+                expect(callbacks.onMoveFromEngine).toHaveBeenCalledWith("7g7f");
+            }
+            gate.resolve();
+            await flushPromises();
+            if (timing === "after") mock.emit({ type: "bestmove", move: "7g7f" });
+            mock.emit({ type: "bestmove", move: "2g2f" });
+
+            expect(callbacks.onMoveFromEngine).toHaveBeenCalledExactlyOnceWith("7g7f");
+            expect(controller.getState().engineStatus.sente).toBe("idle");
+            await controller.command.disposeAll();
+            expect(mock.cancel).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each([0, 4])("対局用外部エンジンの初期化とリトライに Threads=%s を渡す", async (threads) => {
+        const { controller, mock, createClient } = createGameLifecycleFixture("sente");
+        const { reset: _reset, ...client } = mock.client;
+        createClient.mockReturnValue(client);
+        controller.command.syncContext({ engineThreads: { sente: threads, gote: 0 } });
+
+        await controller.command.prepare("sente");
+        await controller.command.retry("sente");
+
+        const initOpts =
+            threads === 0 ? { threads: expect.any(Number) } : { threads, usiThreads: threads };
+        expect(mock.init.mock.calls).toEqual([[initOpts], [initOpts]]);
+    });
 
     it.each(["cancel", "setOption", "loadPosition", "search"] as const)(
         "準備済み解析の%s待機中に新要求が来ても同じclientとNNUEを再利用する",
@@ -1639,6 +1696,29 @@ describe("createEngineController", () => {
 
         analysisClient.emit({ type: "bestmove", move: "resign" });
         expect(controller.getState().isAnalyzing).toBe(false);
+    });
+
+    it("解析依頼の開始局面からパスを指した側を判定する", async () => {
+        const analysisClient = createMockEngineClient();
+        const controller = createEngineController({
+            createClient: () => analysisClient.client,
+            getClockState: createClockState,
+            now: () => Date.now(),
+            resolveNnue: async () => null,
+            callbacks: { onMoveFromEngine: vi.fn(), onMatchEnd: vi.fn() },
+        });
+        const sfen = "4k4/9/9/9/9/9/9/9/4K4 w - 1";
+
+        await controller.command.startAnalysis({
+            engineId: "engine1",
+            sfen,
+            moves: ["pass"],
+            ply: 1,
+        });
+
+        expect(analysisClient.loadPosition).toHaveBeenCalledWith(sfen, ["pass"], {
+            passRights: { sente: 1, gote: 2 },
+        });
     });
 
     it("解析の 1 局面の探索が終わるごとに、先手視点の結果を 1 回だけ通知する", async () => {

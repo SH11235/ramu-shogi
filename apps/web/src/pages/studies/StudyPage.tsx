@@ -33,7 +33,11 @@ import {
 } from "../../lib/studyDrafts";
 import { createStudyFromDocument, createStudyFromKifuSource } from "../../lib/studyEntry";
 import { ensureStudySession, getStudySync } from "../../lib/studySync";
-import { createWebWasmEngineClient, getWebWasmMaxThreads } from "../../platform/wasm-engine-client";
+import {
+    createWebWasmEngineClient,
+    getWebStudyReadingHashMb,
+    getWebWasmMaxThreads,
+} from "../../platform/wasm-engine-client";
 import { StudyShareDialog } from "./StudyShareDialog";
 
 const engineOptions: EngineOption[] = [
@@ -44,6 +48,7 @@ const engineOptions: EngineOption[] = [
         kind: "internal",
         supportsMate: true,
         maxThreads: getWebWasmMaxThreads(),
+        deepReadHashMb: getWebStudyReadingHashMb(),
     },
 ];
 

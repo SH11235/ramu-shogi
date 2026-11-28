@@ -211,6 +211,13 @@ export interface StudyAnalysisSettingsForm {
     onEngineIdChange: (engineId: string) => void;
 }
 
+export interface StudyAnalysisSettingsSummary {
+    /** 評価関数の名前（外部エンジンはエンジンの名前）。 */
+    aiName: string;
+    /** 読み方の「読む」「パス」で使うスレッド数（「自動」のときも、実際に使う数）。 */
+    threads: number;
+}
+
 /** 画面が解析を操作するための窓口。 */
 export interface StudyAnalysisController {
     /** 実行中の解析。`full` = 全体、`deep` = いまの局面を深く。 */
@@ -226,8 +233,10 @@ export interface StudyAnalysisController {
     completedRuns: number;
     /** 深く解析している途中経過。 */
     live: StudyLiveSearch | null;
-    /** いまの設定で解析したときの表示名（例: 「RAMU・1 秒」）。 */
+    /** いまの設定で解析したときの表示名（例: 「RAMU・1 秒」）。解析結果の名前にも使う。 */
     settingsLabel: string;
+    /** 「解析の設定」のボタンに添える、いまの設定の要点。 */
+    settingsSummary: StudyAnalysisSettingsSummary;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
     fullTargetCount: number;
     /** いまの設定に当たる全体の解析の結果のうち、未解析のいちばん少ないもの（まだ無ければ null）。 */
@@ -709,6 +718,7 @@ export function useStudyAnalysis({
         ? (engineOption?.label ?? "外部エンジン")
         : nameOf(analysisNnueSelection);
     const settingsLabel = `${aiName}・${formatSeconds(settings.batchAnalysisTimeMs)}`;
+    const settingsSummary: StudyAnalysisSettingsSummary = { aiName, threads: cpuThreads };
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
     const fullMultiPv = 1;
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
@@ -1068,6 +1078,7 @@ export function useStudyAnalysis({
                             materialFallback: true,
                             multiPv,
                             threads: cpuThreads,
+                            hashMb: engineOption?.deepReadHashMb,
                         },
                     });
                     if (started) {
@@ -1294,6 +1305,7 @@ export function useStudyAnalysis({
             completedRuns,
             live: activeMode === "deep" ? (deepLive ?? live) : null,
             settingsLabel,
+            settingsSummary,
             fullTargetCount,
             fullTargetLayerId: fullTargetLayer?.id ?? null,
             currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),

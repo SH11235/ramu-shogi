@@ -21,8 +21,8 @@ use rshogi_core::movegen::{MoveList, generate_legal_allowing_missing_kings};
 use rshogi_core::nnue::{init_nnue_from_bytes, set_fv_scale_override};
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
-    AnalysisBudget, AnalysisRunHandle, AnalysisSession, LimitsType, Search, SearchInfo,
-    SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions,
+    AnalysisBudget, AnalysisError, AnalysisRunHandle, AnalysisSession, LimitsType, Search,
+    SearchInfo, SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions,
 };
 use rshogi_core::types::json::BoardStateJson;
 use rshogi_core::types::{Color, Move, PieceType, Value};
@@ -129,8 +129,15 @@ fn install_panic_hook() {}
 
 struct EngineState {
     search: Option<Search>,
+    /// 継続解析のセッション。局面を替えても置換表・履歴を残すため、局面の読み込みや解放では壊さず、次の
+    /// 解析の準備で `set_position` する。
     analysis: Option<AnalysisSession>,
+    /// `analysis` が解放済み、または局面を読み直した（続きから読めない）。
+    analysis_stale: bool,
     analysis_run: Option<AnalysisRunHandle>,
+    /// 探索が panic で失敗したときに `Search` を作り直すための大きさとスレッド数。
+    tt_size_mb: usize,
+    threads: usize,
     position: Position,
     default_multi_pv: usize,
     /// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始める、メインスレッドの局面数。
@@ -154,7 +161,10 @@ impl EngineState {
         Self {
             search: Some(Search::new_with_eval_hash(tt_size_mb, EVAL_HASH_SIZE_MB)),
             analysis: None,
+            analysis_stale: false,
             analysis_run: None,
+            tt_size_mb,
+            threads: 1,
             position,
             default_multi_pv: 1,
             update_min_nodes: SearchUpdateOptions::default().min_nodes,
@@ -644,6 +654,7 @@ pub fn init(opts: Option<JsValue>) -> Result<(), JsValue> {
                 .as_mut()
                 .expect("normal engine owns search")
                 .set_num_threads(threads);
+            engine.threads = threads;
         }
         *state.borrow_mut() = Some(engine);
     });
@@ -802,8 +813,11 @@ pub fn load_position(
         .map_err(|e| JsValue::from_str(&format!("invalid passRights: {e}")))?;
     let position = build_position(sfen, &moves, pass_rights)?;
 
-    with_engine_mut(|engine| {
+    // 解析のセッションは壊さずに残す（次の解析の準備で、置換表・履歴を残したまま局面を替える）。
+    with_analysis_engine(|engine| {
         engine.position = position;
+        engine.analysis_stale = true;
+        engine.analysis_run = None;
         Ok(())
     })
 }
@@ -812,10 +826,15 @@ pub fn load_position(
 pub fn apply_moves(moves: JsValue) -> Result<(), JsValue> {
     let parsed_moves = parse_moves(Some(moves))?;
 
-    with_engine_mut(|engine| {
+    with_analysis_engine(|engine| {
+        // 途中の手で失敗しても、局面と解析の状態がずれないよう、全部の手を適用できてから反映する。
+        let mut position = engine.position.clone();
         for mv in &parsed_moves {
-            apply_move_to_position(&mut engine.position, mv)?;
+            apply_move_to_position(&mut position, mv)?;
         }
+        engine.position = position;
+        engine.analysis_stale = true;
+        engine.analysis_run = None;
         Ok(())
     })
 }
@@ -837,27 +856,35 @@ pub fn prepare_analysis(resume: bool, budget: JsValue) -> Result<JsValue, JsValu
             Budget::Nodes { nodes } => AnalysisBudget::Nodes(nodes),
         };
     with_analysis_engine(|engine| {
-        if !resume {
-            ensure_searchable(&engine.position)?;
-            if let Some(old) = engine.analysis.take() {
-                engine.search = Some(old.into_search());
+        if resume {
+            if engine.analysis_stale {
+                return Err(JsValue::from_str("analysis session missing"));
             }
-            let search = engine
-                .search
-                .take()
-                .ok_or_else(|| JsValue::from_str("search state missing"))?;
-            engine.analysis = Some(
-                AnalysisSession::new(search, engine.position.clone(), engine.default_multi_pv)
-                    .map_err(|e| JsValue::from_str(&e.to_string()))?,
-            );
+        } else {
+            ensure_searchable(&engine.position)?;
+            start_analysis_session(engine)?;
         }
         let session = engine
             .analysis
             .as_mut()
             .ok_or_else(|| JsValue::from_str("analysis session missing"))?;
-        let handle = session
-            .prepare(budget)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let handle = match session.prepare(budget) {
+            Ok(handle) => handle,
+            // 実行 ID を使い切ったら、新しく読み始めるときだけ、同じ探索器で新しいセッションを作り直す。
+            Err(AnalysisError::GenerationExhausted) if !resume => {
+                if let Some(old) = engine.analysis.take() {
+                    engine.search = Some(old.into_search());
+                }
+                start_analysis_session(engine)?;
+                engine
+                    .analysis
+                    .as_mut()
+                    .ok_or_else(|| JsValue::from_str("analysis session missing"))?
+                    .prepare(budget)
+                    .map_err(|e| JsValue::from_str(&e.to_string()))?
+            }
+            Err(error) => return Err(JsValue::from_str(&error.to_string())),
+        };
         #[cfg(target_arch = "wasm32")]
         let address = handle.control_address();
         #[cfg(not(target_arch = "wasm32"))]
@@ -908,10 +935,47 @@ pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
     })
 }
 
-/// 停止済み解析の状態を解放する。
+/// 停止済み解析を、続きから読めない状態にする。置換表・履歴は次の局面のために残す。
 #[wasm_bindgen]
 pub fn release_analysis() -> Result<(), JsValue> {
-    with_engine_mut(|_| Ok(()))
+    with_analysis_engine(|engine| {
+        engine.analysis_stale = true;
+        engine.analysis_run = None;
+        Ok(())
+    })
+}
+
+/// いまの局面で新しく解析を始められるようにする。前のセッションがあれば、置換表・履歴を残したまま局面を替える
+/// （評価関数が替わっていれば、rshogi 側で空にする）。
+fn start_analysis_session(engine: &mut EngineState) -> Result<(), JsValue> {
+    let position = engine.position.clone();
+    let multi_pv = engine.default_multi_pv;
+    if let Some(session) = engine.analysis.as_mut() {
+        match session.set_position(position.clone(), multi_pv) {
+            Ok(()) => {
+                engine.analysis_stale = false;
+                return Ok(());
+            }
+            // 前の実行が panic で失敗した探索器は引き継がず、新しい探索器から作り直す。
+            Err(AnalysisError::RunFailed) => {
+                engine.analysis = None;
+                let mut search = Search::new_with_eval_hash(engine.tt_size_mb, EVAL_HASH_SIZE_MB);
+                search.set_num_threads(engine.threads);
+                engine.search = Some(search);
+            }
+            Err(error) => return Err(JsValue::from_str(&error.to_string())),
+        }
+    }
+    let search = engine
+        .search
+        .take()
+        .ok_or_else(|| JsValue::from_str("search state missing"))?;
+    engine.analysis = Some(
+        AnalysisSession::new(search, position, multi_pv)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?,
+    );
+    engine.analysis_stale = false;
+    Ok(())
 }
 
 #[wasm_bindgen]
@@ -1152,6 +1216,7 @@ pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
                         .as_mut()
                         .expect("normal engine owns search")
                         .resize_tt(size.max(1));
+                    engine.tt_size_mb = size.max(1);
                 }
             }
             "NetworkDelay" => {
