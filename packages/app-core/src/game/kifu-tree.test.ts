@@ -622,7 +622,36 @@ describe("kifu-tree", () => {
             expect(node.multiPvEvals?.[2]?.scoreCp).toBe(50);
         });
 
-        it("深さが同じ場合は上書きされない（PVが既にある場合）", () => {
+        it("同じ深さでも別の読み筋なら上書きし、今の読み筋の先頭部分なら残す", () => {
+            const startPosition = createTestPosition(0);
+            let tree = createKifuTree(startPosition, "startpos");
+            tree = addMove(tree, "7g7f", createTestPosition(1));
+
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 100,
+                depth: 20,
+                pv: ["3c3d", "2g2f"],
+            });
+            // 打ち切った最後の値で読み筋が縮んだだけなら、長い読み筋を残す。
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 90,
+                depth: 20,
+                pv: ["3c3d"],
+            });
+            expect(getCurrentNode(tree).multiPvEvals?.[0]?.pv).toEqual(["3c3d", "2g2f"]);
+            // 段の途中で読み直されて別の読み筋になったら、新しい値にする。
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 80,
+                depth: 20,
+                pv: ["8c8d"],
+            });
+
+            const node = getCurrentNode(tree);
+            expect(node.multiPvEvals?.[0]?.scoreCp).toBe(80);
+            expect(node.multiPvEvals?.[0]?.pv).toEqual(["8c8d"]);
+        });
+
+        it("順位が入れ替わったら、同じ手を別の順位に残さない", () => {
             const startPosition = createTestPosition(0);
             let tree = createKifuTree(startPosition, "startpos");
             tree = addMove(tree, "7g7f", createTestPosition(1));
@@ -632,16 +661,20 @@ describe("kifu-tree", () => {
                 depth: 20,
                 pv: ["3c3d"],
             });
-            // 同じ深さで別の評価値を設定しようとしても上書きされない（既存にPVがある場合）
-            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 2, {
                 scoreCp: 80,
                 depth: 20,
                 pv: ["8c8d"],
             });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, {
+                scoreCp: 120,
+                depth: 21,
+                pv: ["8c8d"],
+            });
 
             const node = getCurrentNode(tree);
-            expect(node.multiPvEvals?.[0]?.scoreCp).toBe(100);
-            expect(node.multiPvEvals?.[0]?.pv).toEqual(["3c3d"]);
+            expect(node.multiPvEvals?.[0]?.pv).toEqual(["8c8d"]);
+            expect(node.multiPvEvals?.[1]).toBeUndefined();
         });
 
         it("深さが同じでも既存のPVが空で新しいPVがある場合は上書きされる", () => {

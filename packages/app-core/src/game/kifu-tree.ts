@@ -675,6 +675,26 @@ export function setNodeComment(tree: KifuTree, nodeId: string, comment: string):
  * @param evalData 評価値データ
  * @returns 更新された棋譜ツリー
  */
+/**
+ * 同じ局面・同じ順位の評価値を、新しく届いた値で置き換えるか。深い値で置き換え、浅い値では置き換えない。
+ * 同じ深さでは、読み筋のある新しい値で置き換える（段の途中で本が読み直されて値が変わるため）。ただし
+ * 新しい読み筋が今の読み筋の先頭部分（探索を打ち切った最後の値で読み筋が縮んだもの）なら残す。
+ */
+export function shouldReplaceKifuEval(existing: KifuEval | undefined, next: KifuEval): boolean {
+    if (!existing) return true;
+    if (next.depth === undefined) return existing.depth === undefined;
+    if (existing.depth === undefined) return true;
+    if (next.depth !== existing.depth) return next.depth > existing.depth;
+    const nextPv = next.pv ?? [];
+    if (nextPv.length === 0) return false;
+    const existingPv = existing.pv ?? [];
+    if (existingPv.length === 0) return true;
+    const isPrefix =
+        nextPv.length <= existingPv.length &&
+        nextPv.every((move, index) => existingPv[index] === move);
+    return !isPrefix;
+}
+
 export function setNodeMultiPvEval(
     tree: KifuTree,
     nodeId: string,
@@ -705,36 +725,27 @@ export function setNodeMultiPvEval(
         }
     }
 
-    // 既存エントリがある場合は深さを比較して更新判定
-    const existing = newEvals[index];
-    if (existing) {
-        // 両方に深さがある場合
-        if (evalData.depth !== undefined && existing.depth !== undefined) {
-            if (existing.depth > evalData.depth) {
-                // 既存のほうが深い場合はスキップ
-                return tree;
-            }
-            if (existing.depth === evalData.depth) {
-                // 同じ深さの場合、新しいPVがあり既存のPVが空なら更新を許可
-                const existingHasPv = existing.pv && existing.pv.length > 0;
-                const newHasPv = evalData.pv && evalData.pv.length > 0;
-                if (existingHasPv || !newHasPv) {
-                    // 既存にPVがある、または新しいデータにもPVがない場合はスキップ
-                    return tree;
-                }
-                // 新しいデータにPVがあり既存にPVがない場合は更新を許可
-            }
-            // 新しいほうが深い場合は更新を許可
-        } else if (evalData.depth === undefined && existing.depth !== undefined) {
-            // 新規に深さ情報がなく、既存にある場合はスキップ
-            // （深さ情報がない新しいデータで上書きしない）
-            return tree;
-        }
-        // それ以外（新規に深さがあり既存にない、または両方に深さがない）は更新を許可
+    if (!shouldReplaceKifuEval(newEvals[index], evalData)) {
+        return tree;
     }
 
     // 評価値を設定
     newEvals[index] = evalData;
+    // 段の途中で本の順位が入れ替わると、同じ手で始まる値が別の順位に残る。新しい値の手を、その深さ以下の
+    // 別の順位からは外す（同じ手を 2 行に出さない）。
+    const move = evalData.pv?.[0];
+    if (move !== undefined) {
+        for (let i = 0; i < newEvals.length; i++) {
+            const other = newEvals[i];
+            if (
+                i !== index &&
+                other?.pv?.[0] === move &&
+                (other.depth ?? 0) <= (evalData.depth ?? Number.POSITIVE_INFINITY)
+            ) {
+                newEvals[i] = undefined;
+            }
+        }
+    }
 
     const newNodes = new Map(tree.nodes);
     newNodes.set(nodeId, {
