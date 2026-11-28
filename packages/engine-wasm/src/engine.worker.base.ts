@@ -380,12 +380,13 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     let wasmExports: WasmExports | null = null;
 
     let lastInfoPostedAt = Number.NEGATIVE_INFINITY;
-    const pendingInfoByPv = new Map<number, EngineEvent>();
     /**
-     * 候補（評価値・読み筋）の無い途中経過（一定間隔の局面数と、いま調べている手）。本ごとの info と
-     * 同じ枠に入れると、間引きの間に届いた本の値を上書きしてしまうので、種類ごとに最後の 1 件を持つ。
+     * 間引きの間に届いた info を、本ごと（`pv:<multipv>`）と、候補（評価値・読み筋）の無い途中経過の種類ごと
+     * （`progress` / `currMove`）に最後の 1 件だけ持つ。途中経過を本と同じ枠に入れると、届いた本の値を上書き
+     * してしまう。送るときは届いた順に並べる（新しい局面数のあとに古い本が届いて、値が戻って見えないように）。
      */
-    const pendingStatusInfo = new Map<"progress" | "currMove", EngineEvent>();
+    const pendingInfo = new Map<string, { seq: number; event: EngineEvent }>();
+    let infoSeq = 0;
     let pendingEvents: EngineEvent[] = [];
 
     const getNowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -402,17 +403,12 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     const flushEvents = () => {
         const batch: EngineEvent[] = [];
 
-        if (pendingStatusInfo.size) {
-            batch.push(...pendingStatusInfo.values());
-            pendingStatusInfo.clear();
-        }
-
-        if (pendingInfoByPv.size) {
-            const infos = Array.from(pendingInfoByPv.entries())
-                .sort(([a], [b]) => a - b)
-                .map(([, event]) => event);
+        if (pendingInfo.size) {
+            const infos = Array.from(pendingInfo.values())
+                .sort((a, b) => a.seq - b.seq)
+                .map(({ event }) => event);
             batch.push(...infos);
-            pendingInfoByPv.clear();
+            pendingInfo.clear();
         }
 
         if (pendingEvents.length) {
@@ -426,19 +422,17 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
 
     const postEvent = (event: EngineEvent) => {
         if (event.type === "info") {
-            if (event.currMove !== undefined) {
-                pendingStatusInfo.set("currMove", event);
-            } else if (
-                event.scoreCp === undefined &&
-                event.scoreMate === undefined &&
-                (event.pv === undefined || event.pv.length === 0)
-            ) {
-                pendingStatusInfo.set("progress", event);
-            } else {
-                const pv =
-                    typeof event.multipv === "number" && event.multipv > 0 ? event.multipv : 1;
-                pendingInfoByPv.set(pv, event);
-            }
+            const key =
+                event.currMove !== undefined
+                    ? "currMove"
+                    : event.scoreCp === undefined &&
+                        event.scoreMate === undefined &&
+                        (event.pv === undefined || event.pv.length === 0)
+                      ? "progress"
+                      : `pv:${typeof event.multipv === "number" && event.multipv > 0 ? event.multipv : 1}`;
+            // 同じ枠の古い値を消してから入れ直し、届いた順の最後に並べる。
+            pendingInfo.delete(key);
+            pendingInfo.set(key, { seq: ++infoSeq, event });
             const now = getNowMs();
             if (now - lastInfoPostedAt >= INFO_THROTTLE_MS) {
                 lastInfoPostedAt = now;
@@ -447,7 +441,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
             return;
         }
         // Force flush pending info before bestmove to ensure final stats are sent
-        if (event.type === "bestmove" && (pendingInfoByPv.size > 0 || pendingStatusInfo.size > 0)) {
+        if (event.type === "bestmove" && pendingInfo.size > 0) {
             flushEvents();
         }
         pendingEvents.push(event);

@@ -115,9 +115,16 @@ export function useOnlineAnalysis(
                             mate: event.scoreMate,
                             pv,
                         });
+                        // 次の段の本は 1 本ずつ届くので、前の段の本と同じ手が並ぶことがある。上の本を残す。
+                        const seen = new Set<string>();
                         const sorted = Array.from(topMovesMapRef.current.entries())
                             .sort(([a], [b]) => a - b)
-                            .map(([, v]) => v);
+                            .map(([, v]) => v)
+                            .filter((move) => {
+                                if (seen.has(move.usi)) return false;
+                                seen.add(move.usi);
+                                return true;
+                            });
                         setTopMoves(sorted);
                     } else if (event.type === "bestmove") {
                         ended = true;

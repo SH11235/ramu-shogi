@@ -238,6 +238,24 @@ describe("createStudyAnalysisCollector", () => {
             "5g5f",
         ]);
 
+        // 探索の終わりに読み終えた段が送り直されたら、読みかけの深い段の本を捨ててその段の並びに戻す。
+        const resentFinal = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        resentFinal.push({ depth: 20, scoreCp: 30, multipv: 1, pv: ["7g7f"] });
+        resentFinal.push({ depth: 20, scoreCp: 20, multipv: 2, pv: ["2g2f"] });
+        resentFinal.push({ depth: 20, scoreCp: 10, multipv: 3, pv: ["5g5f"] });
+        resentFinal.push({ depth: 21, scoreCp: 35, multipv: 1, pv: ["2g2f"] });
+        resentFinal.push({ depth: 21, scoreCp: 15, multipv: 2, pv: ["5g5f"] });
+        resentFinal.push({ depth: 20, scoreCp: 20, multipv: 2, pv: ["2g2f"] });
+        resentFinal.push({ depth: 20, scoreCp: 10, multipv: 3, pv: ["5g5f"] });
+        resentFinal.push({ depth: 20, scoreCp: 30, multipv: 1, pv: ["7g7f"] });
+        expect(
+            resentFinal.finish("completed")?.candidates.map(({ depth, pv }) => [depth, pv[0]]),
+        ).toEqual([
+            [20, "7g7f"],
+            [20, "2g2f"],
+            [20, "5g5f"],
+        ]);
+
         // 浅い深さでも、最後に届いた 1 本目を最善として採る。
         const helper = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         helper.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });

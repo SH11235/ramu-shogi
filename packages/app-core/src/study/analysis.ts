@@ -164,12 +164,22 @@ export function createStudyAnalysisCollector(
                 current = new Map();
                 inheritedRanks.clear();
                 currentDepth = depth;
+            } else if (
+                rank === 1 &&
+                depth !== null &&
+                currentDepth !== null &&
+                depth < currentDepth
+            ) {
+                // 浅い 1 本目は、探索の終わりに読み終えた段の値が送り直されたもの（補助スレッドの結果を最善に
+                // 採ったときも含む）。読みかけの深い段の本は捨て、その段の並びに戻す。
+                current = new Map();
+                inheritedRanks.clear();
+                currentDepth = depth;
             }
             const sanitized = sanitizeStudyPv(info.pv, pvLimitOf(rank));
             if (rank > 1 && depth !== null && currentDepth !== null && depth < currentDepth) {
                 // いまの深さより浅い 2 本目以降（前の深さの値の送り直しなど）は、前の深さの並びの同じ順位を
-                // 替える（同じ手で始まる行は、出すときに外す）。1 本目は、浅くても最後に届いたものを最善として採る
-                // （補助スレッドの浅い結果を最終の最善手に採ることがあるため）。
+                // 替える（同じ手で始まる行は、出すときに外す）。
                 const index = previousLines.findIndex((line) => line.rank === rank);
                 const line: StudyCandidate = {
                     rank,

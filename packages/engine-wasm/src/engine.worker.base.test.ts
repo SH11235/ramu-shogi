@@ -146,5 +146,11 @@ describe("worker info throttling", () => {
         expect(events).toContainEqual(expect.objectContaining({ nodes: 12_000_000 }));
         expect(events).toContainEqual(expect.objectContaining({ currMove: "5g5f" }));
         expect(events.at(-1)).toMatchObject({ type: "bestmove" });
+        // 届いた順に送る（新しい局面数のあとに、それより前に届いた本が来ない）。
+        const indexOf = (match: (event: Record<string, unknown>) => boolean) =>
+            events.findIndex(match);
+        expect(indexOf((event) => event.multipv === 2)).toBeLessThan(
+            indexOf((event) => event.nodes === 12_000_000),
+        );
     });
 });
