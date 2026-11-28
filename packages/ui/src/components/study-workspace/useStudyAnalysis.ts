@@ -251,6 +251,8 @@ export interface StudyAnalysisController {
     resumableLayerIds: string[];
     /** いまの設定・いまのエンジンの版で全体を解析したときに、実際に解析する局面の数。 */
     fullStartCount: number;
+    /** いまの設定・いまのエンジンの版で作った結果（全体を解析すると、その続きになる）。無ければ null。 */
+    fullStartLayerId: string | null;
     /**
      * いまの設定で、まだ解析していない局面をすべて解析する。深く解析している途中なら、それを
      * 止めて（そこまでの結果は残る）から始める。
@@ -773,8 +775,17 @@ export function useStudyAnalysis({
         layer.spec.engine.kind === currentSpecEngine.kind &&
         layer.spec.engine.name === currentSpecEngine.name &&
         layer.spec.engine.version === currentSpecEngine.version;
+    // プリセットがこの端末に無いと、どの評価関数で解析するかは用意するまで分からない（プリセットの
+    // 中身が変わっていれば別の結果になる）。そのときは、続きになる結果を決めない。
+    const selectedAiIsKnown =
+        isExternalEngine ||
+        (analysisNnueSelection.presetKey
+            ? nnueList.some((nnue) => nnue.presetKey === analysisNnueSelection.presetKey)
+            : analysisNnueSelection.nnueId
+              ? nnueList.some((nnue) => nnue.id === analysisNnueSelection.nnueId)
+              : true);
     const fullStartLayer = fullTargetCandidates
-        .filter(isCurrentEngineLayer)
+        .filter((layer) => selectedAiIsKnown && isCurrentEngineLayer(layer))
         .reduce<StudyLayer | undefined>(
             (best, layer) =>
                 best === undefined ||
@@ -1344,6 +1355,7 @@ export function useStudyAnalysis({
             currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),
             resumableLayerIds: doc.layers.filter(isCurrentEngineLayer).map((layer) => layer.id),
             fullStartCount,
+            fullStartLayerId: fullStartLayer?.id ?? null,
             startFull: (options) =>
                 afterStoppingDeep(
                     (afterCancel) =>

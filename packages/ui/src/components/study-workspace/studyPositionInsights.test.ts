@@ -44,6 +44,28 @@ const picks = (
 };
 
 describe("局面の帯と候補手の欄の結果", () => {
+    it("表示中の AI の結果が無い局面では、重ねて出せない「読む」の結果（別の AI）を出す", () => {
+        const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(10), null]);
+        const withOther = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: OTHER_AI_SPEC, display: { label: "別の AI" } },
+            putScoreOp(ids[4], cp(555), { layerId: OTHER_AI_ID, depth: 20 }),
+            putScoreOp(ids[3], cp(777), { layerId: OTHER_AI_ID, depth: 40 }),
+        ]);
+        const isReadLayer = (layer: { id: string }) => layer.id === OTHER_AI_ID;
+        const band = (nodeId: string, withRead: boolean) =>
+            pickStudyBandResult({
+                doc: withOther,
+                nodeId,
+                displayLayerId: TEST_LAYER_ID,
+                deepRead: null,
+                ...(withRead ? { isReadLayer } : {}),
+            })?.layer.id;
+        expect(band(ids[4], true)).toBe(OTHER_AI_ID);
+        expect(band(ids[4], false)).toBeUndefined();
+        // 表示中の AI の結果がある局面では、別の AI の結果は深くても出さない。
+        expect(band(ids[3], true)).toBe(TEST_LAYER_ID);
+    });
+
     it("別の AI の結果は、深くても表示中の AI の結果より優先しない", () => {
         const { doc, nodeId } = createWithOtherAi(30);
         expect(picks(doc, nodeId, null)).toEqual({ band: TEST_LAYER_ID, panel: TEST_LAYER_ID });

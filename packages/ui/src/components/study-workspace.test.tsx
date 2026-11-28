@@ -61,6 +61,7 @@ const createAnalysis = (
     currentSettingsLayerIds: [TEST_LAYER_ID],
     resumableLayerIds: [TEST_LAYER_ID],
     fullStartCount: 0,
+    fullStartLayerId: TEST_LAYER_ID,
     // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
     startFull: vi.fn(async (options?: StudyFullStartOptions) => {
         options?.onCommit?.();
@@ -3575,6 +3576,34 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
         expect(screen.queryByRole("button", { name: /RAMU・1 秒で/ })).toBeNull();
         expect(screen.getByRole("button", { name: /^残り 2 局面を解析/ })).toBeTruthy();
+    });
+
+    it("表示中の結果がエンジンの版の違う結果で、いまの版の結果が済んでいれば、解析せずに表示を切り替える", () => {
+        const base = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const newerSpec = buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.9.0" },
+            appVersion: "0.0.0",
+            nnue: { sha256: "a".repeat(64), fvScale: 24 },
+            limits: { timeMs: 1000, depth: 15 },
+            multiPv: 1,
+        });
+        const newerId = studyLayerId(newerSpec);
+        const doc = applyStudyOps(base.doc, [
+            { type: "ensureLayer", spec: newerSpec, display: { label: "RAMU・1 秒" } },
+            ...base.ids.map((id) => putScoreOp(id, cp(5), { layerId: newerId })),
+        ]);
+        const analysis = createAnalysis({
+            currentSettingsLayerIds: [TEST_LAYER_ID, newerId],
+            resumableLayerIds: [newerId],
+            fullStartCount: 0,
+            fullStartLayerId: newerId,
+        });
+        render(
+            <Harness initialDoc={doc} analysis={analysis} initialDisplayLayerId={TEST_LAYER_ID} />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "解析済みの結果を表示" }));
+        expect(analysis.startFull).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "解析済みの結果を表示" })).toBeNull();
     });
 
     it("表示中の結果がエンジンの版の違う結果なら、「残りを解析」ではなく、いまの版で「全体を解析」を出す", () => {

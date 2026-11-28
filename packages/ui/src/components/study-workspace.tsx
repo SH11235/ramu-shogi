@@ -498,6 +498,7 @@ export function StudyWorkspaceView({
         currentNodeId,
         displayLayerId,
         deepRead,
+        isReadLayer: isStudyAutoReadLayer,
     });
     const { highlightKinds, displayLayer, unanalyzedCount } = insights;
     const hasResults = insights.analyzedCount > 0;
@@ -515,6 +516,7 @@ export function StudyWorkspaceView({
         nodeId: currentNodeId,
         displayLayerId,
         deepRead,
+        isReadLayer: isStudyAutoReadLayer,
     });
     const liveHere = analysis.live?.nodeId === currentNodeId ? analysis.live : undefined;
     // 読んでいる間は、この局面の合法手の数を確かめる（段の本が揃ったかと「12 / 87 手」の全体に使う）。
@@ -554,7 +556,13 @@ export function StudyWorkspaceView({
         const picked =
             nodeId === currentNodeId
                 ? savedPicked
-                : pickStudyBandResult({ doc, nodeId, displayLayerId, deepRead });
+                : pickStudyBandResult({
+                      doc,
+                      nodeId,
+                      displayLayerId,
+                      deepRead,
+                      isReadLayer: isStudyAutoReadLayer,
+                  });
         // 帯が別の AI の値を出す局面でも、線は表示中の AI でいちばん深く読めた値でつなぐ。
         const sameAi =
             picked && !isOtherAi(picked.layer)
@@ -1452,7 +1460,15 @@ export function StudyWorkspaceView({
                 : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
-        onStartFull: startFull,
+        // いまの版の結果が済んでいれば、解析も AI の準備もせずに表示を切り替える（「読む」も止めない）。
+        onStartFull:
+            displayIsStale && analysis.fullStartLayerId !== null && analysis.fullStartCount === 0
+                ? () => {
+                      if (analysis.fullStartLayerId !== null) {
+                          onDisplayLayerChange(analysis.fullStartLayerId);
+                      }
+                  }
+                : startFull,
         onResume: resumeDisplayLayer,
         onCancel: cancelAnalysis,
     };
