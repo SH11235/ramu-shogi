@@ -677,8 +677,8 @@ describe("StudyWorkspaceView", () => {
         const panel = screen.getByRole("region", { name: "候補手" });
         expect(within(panel).getByText("今の読み")).toBeTruthy();
         expect(within(panel).queryByText("AI を準備しています…")).toBeNull();
-        // 途中の候補が無くても、届いた深さは見出しに出す。
-        expect(within(panel).getByText("深さ 12")).toBeTruthy();
+        // 途中の候補が無くても、届いた深さから読んでいる段を見出しに出す。
+        expect(panel.textContent).toContain("深さ 13 を読んでいます");
     });
 
     it("前に深く読んだ記録のある局面では、準備中の間も今の読みの枠に記録を添える", () => {
@@ -2978,7 +2978,9 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
 
         const panel = screen.getByRole("region", { name: "候補手" });
-        expect(panel.textContent).toMatch(/今の読み（残り 2\d 秒）深さ 12・12 秒・482 万局面/);
+        expect(panel.textContent).toMatch(
+            /今の読み深さ 13 を読んでいます（残り 2\d 秒）1\d 秒・482 万局面・毎秒 39 万局面/,
+        );
         expect(panel.textContent).toContain("7六歩");
     });
 
@@ -2996,10 +2998,47 @@ describe("StudyWorkspaceView", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const panel = screen.getByRole("region", { name: "候補手" });
-        expect(panel.textContent).toMatch(/3手目を読んでいます（残り 2\d 秒）/);
+        expect(panel.textContent).toMatch(/3手目を読んでいます・1\d 秒（残り 2\d 秒）/);
         fireEvent.click(within(panel).getByRole("button", { name: "その局面へ" }));
         expect(currentMove()).toContain("☗2六歩(27)");
-        expect(panel.textContent).not.toContain("を読んでいます（");
+        expect(panel.textContent).not.toContain("3手目を読んでいます");
+    });
+
+    it("次の段の本が揃う前は前の段の行を薄く「（前の段）」と出し、停止にしたら止めた時点の行を残す", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc } = createTestStudy();
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: doc.tree.rootId,
+                depth: 45,
+                startedAt: Date.now() - 83_000,
+                budgetMs: 30_000,
+                preview: {
+                    runId: "preview",
+                    completion: "aborted",
+                    depth: 45,
+                    nodes: 420_000_000,
+                    timeMs: 83_000,
+                    execution: { threads: null, hashMb: null, parallelWorkers: null },
+                    candidates: [
+                        { rank: 1, score: cp(52), depth: 45, seldepth: null, pv: ["2g2f"] },
+                        { rank: 2, score: cp(45), depth: 44, seldepth: null, pv: ["7g7f"] },
+                    ],
+                },
+            },
+        });
+        const { rerender } = render(<Harness initialDoc={doc} analysis={analysis} />);
+        const panel = screen.getByRole("region", { name: "候補手" });
+        expect(panel.textContent).toContain("深さ 45 を読んでいます");
+        expect(panel.textContent).toContain("深さ 45");
+        expect(panel.textContent).toContain("深さ 44（前の段）");
+
+        fireEvent.click(readModeButton("停止"));
+        rerender(<Harness initialDoc={doc} analysis={{ ...analysis, mode: null, live: null }} />);
+        expect(panel.textContent).toContain("深さ 45 の途中で止めました");
+        expect(panel.textContent).toContain("4.2 億局面");
+        expect(panel.textContent).toContain("深さ 44（前の段）");
     });
 
     it("止めるまで読み続ける読みは、別の局面で読んでいる間も残りの時間を出さない", () => {
@@ -4456,6 +4495,35 @@ describe("StudyWorkspaceView: スマートフォン", () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it("読んでいる間、帯の右端に読んだ時間を、記録の無い下の段に読んでいる段と局面数を出す", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc } = createTestStudy();
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: doc.tree.rootId,
+                depth: 12,
+                startedAt: Date.now() - 150_000,
+                budgetMs: 30_000,
+                preview: {
+                    runId: "preview",
+                    completion: "aborted",
+                    depth: 12,
+                    nodes: 760_000_000,
+                    timeMs: 150_000,
+                    execution: { threads: null, hashMb: null, parallelWorkers: null },
+                    candidates: [
+                        { rank: 1, score: cp(40), depth: 12, seldepth: null, pv: ["7g7f"] },
+                    ],
+                },
+            },
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const band = screen.getByLabelText("この局面の最善手").parentElement;
+        expect(band?.textContent).toContain("深さ 13 を読み中・7.6 億局面");
+        expect(band?.textContent).toMatch(/読んだ時間 2:3\d/);
     });
 
     it("最初は候補手を開き、画面の上のタブで棋譜・グラフに切り替える", () => {

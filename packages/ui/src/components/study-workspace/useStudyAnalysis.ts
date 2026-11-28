@@ -46,6 +46,7 @@ import {
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
 import { resolveBatchWorkerCount, resolveThreadCount } from "../shogi-match/utils/threadOptions";
+import { createStudyReadingTracker, type StudyReadingStatus } from "./studyReadingProgress";
 import { countStudyUnanalyzed, studyPathTo } from "./studyView";
 import {
     PREVIEW_INTERVAL_MS,
@@ -141,6 +142,8 @@ export interface StudyLiveSearch {
     layer?: StudyLayerRef | null;
     /** 途中経過（info）が届いた（深さを添えない AI もあるので、深さとは別に持つ）。 */
     hasInfo?: boolean;
+    /** 読みの進み具合（時間・毎秒の局面数・いま調べている手）。 */
+    status?: StudyReadingStatus | null;
 }
 
 /** 最初の途中経過が届いたか（届くまでは、AI の読み込み・エンジンの起動を待っている）。 */
@@ -347,6 +350,8 @@ export function useStudyAnalysis({
         /** 最初の info が届いた時刻。エンジンの用意にかかった時間を、読んだ時間に数えない。 */
         firstInfoAt: number | null;
         previewAt: number;
+        tracker: ReturnType<typeof createStudyReadingTracker>;
+        statusAt: number;
         progressAt: number;
         progressKey: string | null;
     } | null>(null);
@@ -515,13 +520,16 @@ export function useStudyAnalysis({
                 event.depth !== undefined ||
                 event.scoreCp !== undefined ||
                 event.scoreMate !== undefined ||
-                event.nodes !== undefined;
+                event.nodes !== undefined ||
+                event.currMove !== undefined;
             if (!hasProgress) return;
             let preview: StudyAnalysisResult | null = null;
+            let status: StudyReadingStatus | null = null;
             const read = unboundedReadRef.current;
             if (read && read.nodeId === nodeId) {
                 read.collector.push(event);
                 const now = Date.now();
+                read.tracker.push(event, now);
                 read.firstInfoAt ??= now;
                 const showsPreview = now - read.previewAt >= PREVIEW_INTERVAL_MS;
                 const reportsProgress = now - read.progressAt >= PROGRESS_INTERVAL_MS;
@@ -530,6 +538,10 @@ export function useStudyAnalysis({
                 if (result && showsPreview) {
                     read.previewAt = now;
                     preview = result;
+                }
+                if (preview || now - read.statusAt >= PREVIEW_INTERVAL_MS) {
+                    read.statusAt = now;
+                    status = read.tracker.status(0);
                 }
                 if (result && reportsProgress) {
                     read.progressAt = now;
@@ -549,8 +561,14 @@ export function useStudyAnalysis({
                 if (!previous || previous.nodeId !== nodeId) return previous;
                 // 深さの無い info もあるので、届いた深さは次の深さが届くまで残す（読み始めたかの判定にも使う）。
                 const depth = event.depth ?? previous.depth;
-                return previous.depth !== depth || previous.hasInfo !== true || preview
-                    ? { ...previous, depth, hasInfo: true, preview: preview ?? previous.preview }
+                return previous.depth !== depth || previous.hasInfo !== true || preview || status
+                    ? {
+                          ...previous,
+                          depth,
+                          hasInfo: true,
+                          preview: preview ?? previous.preview,
+                          status: status ?? previous.status,
+                      }
                     : previous;
             });
         },
@@ -1030,6 +1048,8 @@ export function useStudyAnalysis({
                     firstInfoAt: null,
                     // 最初の候補は待たずに出す（読み始めの欄が空のままにならないように）。
                     previewAt: Number.NEGATIVE_INFINITY,
+                    tracker: createStudyReadingTracker(),
+                    statusAt: Number.NEGATIVE_INFINITY,
                     progressAt: startedAt,
                     progressKey: null,
                 };
@@ -1197,6 +1217,7 @@ export function useStudyAnalysis({
                   startedAt: deep.state.startedAt,
                   budgetMs: STUDY_DEEP_TIME_MS,
                   preview: deep.state.preview,
+                  status: deep.state.status,
                   layer: deepLayer,
               }
             : null;

@@ -22,6 +22,16 @@ import {
     studyShortestProgressText,
 } from "./StudyMateSection";
 import {
+    formatStudyElapsed,
+    formatStudyNodes,
+    formatStudyNps,
+    isStudyCandidateStale,
+    studyReadingDepth,
+    studyReadingNodes,
+    studyReadingNps,
+    useStudyReadingClock,
+} from "./studyReadingProgress";
+import {
     formatStudyScore,
     type StudyPositionResult,
     studyBestCandidate,
@@ -116,6 +126,13 @@ interface StudyCandidatesPanelProps {
      */
     readingSoon?: boolean;
     /**
+     * 読み方の「停止」を選んでいる。この局面の読みを止めたら、止めた時点の読みの行と見出しを残す（局面を
+     * 移るまで）。
+     */
+    readingStopped?: boolean;
+    /** この局面の合法手の数（いま調べている手の「12 / 87 手」に使う）。分からなければ null。 */
+    rootMoveCount?: number | null;
+    /**
      * 欄のいちばん上に置く、局面の帯と読み方のグループ（PC）。スマートフォンは局面の移動の下に置くので
      * 渡さない。
      */
@@ -163,19 +180,12 @@ function resultNote(result: StudyPositionResult): string {
     ].join("・");
 }
 
-/** 読んだ局面の数（1 万以上は「万」「億」で丸める）。 */
-function formatNodes(nodes: number): string {
-    if (nodes >= 100_000_000) return `${(nodes / 100_000_000).toFixed(1)} 億局面`;
-    if (nodes >= 10_000) return `${Math.round(nodes / 10_000)} 万局面`;
-    return `${nodes} 局面`;
-}
-
 /** 読みの深さ・読んだ時間・読んだ局面の数（続けて読んだ分も足した値）。取れないものは出さない。 */
 function searchStats(result: StudyAnalysisResult): string {
     return [
         `深さ ${result.depth}`,
         ...(result.timeMs != null ? [`${Math.round(result.timeMs / 1000)} 秒`] : []),
-        ...(result.nodes != null ? [formatNodes(result.nodes)] : []),
+        ...(result.nodes != null ? [formatStudyNodes(result.nodes)] : []),
     ].join("・");
 }
 
@@ -199,6 +209,77 @@ function DeepProgressNote({ live }: { live: StudyLiveSearch }): ReactElement | n
               );
     // 深さ・読んだ時間などは、途中の候補の見出しに出す。
     return remaining !== null ? <>（残り {remaining} 秒）</> : null;
+}
+
+/** 別の局面で読んでいるときの「・1 分 23 秒」。 */
+function ElsewhereReadingClock({ live }: { live: StudyLiveSearch }): ReactElement | null {
+    const elapsedMs = useStudyReadingClock(live, true);
+    return elapsedMs === null ? null : <>・{formatStudyElapsed(elapsedMs)}</>;
+}
+
+/**
+ * 今の読みの見出し（3 行）。1 行目は読んでいる段、2 行目は時間と局面数、3 行目はいま調べている手。
+ * 3 行目はエンジンが送ってくるまで空けておき、送られ始めても下の候補が動かないよう高さを取っておく。
+ */
+function ReadingHeader({
+    node,
+    live,
+    stopped,
+    elapsedMs,
+    rootMoveCount,
+    note,
+}: {
+    node: KifuNode;
+    /** 読み始める前（AI の準備中）は null。 */
+    live: StudyLiveSearch | null;
+    stopped: boolean;
+    elapsedMs: number | null;
+    rootMoveCount: number | null;
+    /** 1 行目の終わりに添えるもの（残りの時間など）。 */
+    note?: ReactNode;
+}): ReactElement {
+    const started = live !== null && hasStudyLiveStarted(live);
+    const depth = live && started ? studyReadingDepth(live) : null;
+    const nodes = live ? studyReadingNodes(live) : null;
+    const nps = live && !stopped ? studyReadingNps(live) : null;
+    const stats = [
+        ...(elapsedMs !== null ? [formatStudyElapsed(elapsedMs)] : []),
+        ...(nodes !== null ? [formatStudyNodes(nodes)] : []),
+        ...(nps !== null ? [formatStudyNps(nps)] : []),
+    ].join("・");
+    const currMove = !stopped ? (live?.status?.currMove ?? null) : null;
+    const lines = live?.layer?.spec.multiPv ?? live?.preview?.candidates.length ?? 1;
+    const currMoveText =
+        currMove &&
+        [
+            lines > 1 || currMove.line > 1 ? `${currMove.line} 本目・` : "",
+            rootMoveCount !== null
+                ? `${currMove.number} / ${rootMoveCount} 手`
+                : `${currMove.number} 手目`,
+            `（${studyFirstMoveLabel(node, [currMove.move]) ?? currMove.move}）`,
+        ].join("");
+    const what = !started
+        ? PREPARING_TEXT
+        : stopped
+          ? depth === null
+              ? "途中で止めました"
+              : `深さ ${depth} の途中で止めました`
+          : depth === null
+            ? "読んでいます"
+            : `深さ ${depth} を読んでいます`;
+    // 毎秒変わるので、読み上げの領域にはしない（読み続ける間ずっと読み上げられてしまう）。今の読みで
+    // あることは、帯で走るラムで分かる。
+    return (
+        <div className="flex min-w-0 flex-col text-xs tabular-nums">
+            <p className="h-5 truncate leading-5 text-wafuu-sumi">
+                <span className="sr-only">今の読み</span>
+                {what}
+                {started && note}
+            </p>
+            <p className="h-5 truncate leading-5 text-muted-foreground">{stats}</p>
+            <p className="h-5 truncate leading-5 text-muted-foreground">{currMoveText}</p>
+        </div>
+    );
 }
 
 const FINISHED_TEXT = {
@@ -267,6 +348,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
         ) : activity.kind === "deep" ? (
             <>
                 を読んでいます
+                <ElsewhereReadingClock live={activity.live} />
                 <DeepProgressNote live={activity.live} />
             </>
         ) : (
@@ -351,11 +433,14 @@ function CandidateRow({
     candidate,
     groupLabel,
     arrowEmphasis,
+    stale = false,
     onPreviewPv,
     onAddPvAsVariation,
 }: {
     node: KifuNode;
     candidate: StudyCandidate;
+    /** 前の段の値のまま残っている候補（薄く出し、深さに「（前の段）」を添える）。 */
+    stale?: boolean;
     /** 盤に矢印を出している候補なら、その太さ・濃さ（行に同じ見た目の小さな矢印を添える）。 */
     arrowEmphasis?: "primary" | "secondary";
     /** ボタンの読み上げで、どの局面の候補かを区別するための言葉。 */
@@ -370,7 +455,12 @@ function CandidateRow({
     const firstLabel = studyFirstMoveLabel(node, candidate.pv);
     const request: StudyPvRequest = { nodeId: node.id, pv: candidate.pv, score: candidate.score };
     return (
-        <li className="flex items-baseline gap-2 rounded-md px-1 py-1">
+        <li
+            className={cn(
+                "flex items-baseline gap-2 rounded-md px-1 py-1 transition-opacity motion-reduce:transition-none",
+                stale && "opacity-55",
+            )}
+        >
             <span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">
                 {candidate.rank}
             </span>
@@ -393,6 +483,7 @@ function CandidateRow({
                     {/* 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。 */}
                     <span className="shrink-0 text-xs text-muted-foreground">
                         深さ {candidate.depth}
+                        {stale && "（前の段）"}
                     </span>
                 </div>
                 {rest.length > 0 && (
@@ -464,6 +555,8 @@ export function StudyCandidatesPanel({
     autoAnalyze,
     arrows,
     readingSoon = false,
+    readingStopped = false,
+    rootMoveCount = null,
     band,
     onCancel,
     onPreviewPv,
@@ -481,14 +574,40 @@ export function StudyCandidatesPanel({
      * ラムを走らせ、今の読みの枠を先に出す。
      */
     const autoPreparing = readingSoon && !isDeepHere;
+    /** この局面の最後の読み（止めたあとも、止めた時点の行と見出しを残すため）。 */
+    const [lastLive, setLastLive] = useState<StudyLiveSearch | null>(null);
+    useEffect(() => {
+        if (live) setLastLive(live);
+    }, [live]);
+    useEffect(() => {
+        setLastLive((previous) => (previous?.nodeId === node.id ? previous : null));
+    }, [node.id]);
+    /** 「止める」を押した読み（読み始めた時刻で見分ける）。 */
+    const [stopRequested, setStopRequested] = useState<{
+        nodeId: string;
+        startedAt: number | null;
+    } | null>(null);
+    const stoppedLive =
+        !live &&
+        !autoPreparing &&
+        lastLive !== null &&
+        lastLive.nodeId === node.id &&
+        hasStudyLiveStarted(lastLive) &&
+        (readingStopped ||
+            (stopRequested?.nodeId === lastLive.nodeId &&
+                stopRequested.startedAt === lastLive.startedAt))
+            ? lastLive
+            : null;
+    const shownLive = live ?? stoppedLive ?? undefined;
+    const elapsedMs = useStudyReadingClock(shownLive, live !== undefined);
     // 別の局面の深い解析・詰み探索は、押せばそれを止めて切り替える。全体の解析の途中だけは始めない。
     const startDisabled = isPreparing || analysisMode === "full";
     const sourceText = formatStudyScore(source?.score);
     const mainResult = deeperResult ?? positionResult;
     const mainNote = mainResult ? resultNote(mainResult) : null;
 
-    const shownCandidates = live
-        ? (live.preview?.candidates ?? [])
+    const shownCandidates = shownLive
+        ? (shownLive.preview?.candidates ?? [])
         : (mainResult?.result.candidates ?? []);
     const arrowPlan =
         arrows?.enabled === true
@@ -553,53 +672,57 @@ export function StudyCandidatesPanel({
             <h2 className="sr-only">候補手</h2>
             {band}
             {!controlsLast && controls}
-            {/* 読んでいる途中の候補。満足したら「止める」で、その時点の結果を残せる。 */}
-            {live && (
+            {/* 読んでいる途中の候補。満足したら「止める」で、その時点の結果を残せる。止めたあとは、止めた
+                時点の見出しと行を、局面を移るまで残す。読み始める前（AI の準備中）も同じ高さの枠を先に出す。 */}
+            {(shownLive || autoPreparing) && (
                 <div className="flex flex-col gap-1 rounded-lg bg-wafuu-washi px-2 py-2">
                     {resultHeader(
-                        // 深さ・秒数は 1 秒ごとに変わるので、読み上げの領域にはしない（読み続ける間ずっと
-                        // 読み上げられてしまう）。今の読みであることは、帯で走るラムで分かる。
-                        <p>
-                            <span className="sr-only">今の読み</span>
-                            {/* 「読む」間は局面を移るまで読み続けるので、残りの時間は無い。 */}
-                            {!autoOn && (
-                                <span className="tabular-nums">
-                                    <DeepProgressNote live={live} />
-                                </span>
-                            )}
-                            {live.preview ? (
-                                <span className="tabular-nums">{searchStats(live.preview)}</span>
-                            ) : (
-                                // 途中の候補を返さない AI でも、届いた深さは出す。
-                                live.depth !== null && (
-                                    <span className="tabular-nums">深さ {live.depth}</span>
+                        <ReadingHeader
+                            node={node}
+                            live={shownLive ?? null}
+                            stopped={shownLive !== undefined && live === undefined}
+                            elapsedMs={shownLive ? elapsedMs : null}
+                            rootMoveCount={rootMoveCount}
+                            // 「読む」間は局面を移るまで読み続けるので、残りの時間は無い。
+                            note={
+                                live &&
+                                !autoOn && (
+                                    <span className="text-muted-foreground">
+                                        <DeepProgressNote live={live} />
+                                    </span>
                                 )
-                            )}
-                        </p>,
+                            }
+                        />,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
-                        !autoOn && (
+                        live && !autoOn && (
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 className={COMPACT_BUTTON_CLASS}
-                                onClick={onCancel}
+                                onClick={() => {
+                                    setStopRequested({
+                                        nodeId: live.nodeId,
+                                        startedAt: live.startedAt,
+                                    });
+                                    onCancel();
+                                }}
                             >
                                 止める
                             </Button>
                         ),
                     )}
-                    {/* エンジンの起動中など、最初の途中経過が届くまで。 */}
-                    {!hasStudyLiveStarted(live) && (
-                        <p className="px-1 text-sm text-muted-foreground">{PREPARING_TEXT}</p>
-                    )}
-                    {live.preview && (
+                    {shownLive?.preview && (
                         <ol className="flex flex-col">
-                            {live.preview.candidates.map((candidate) => (
+                            {shownLive.preview.candidates.map((candidate) => (
                                 <CandidateRow
                                     key={candidate.rank}
                                     node={node}
                                     candidate={candidate}
+                                    stale={
+                                        shownLive.preview !== null &&
+                                        isStudyCandidateStale(shownLive.preview, candidate)
+                                    }
                                     groupLabel="途中の"
                                     arrowEmphasis={arrowEmphasisOf(candidate.rank)}
                                     onPreviewPv={onPreviewPv}
@@ -611,19 +734,10 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
-            {autoPreparing && (
-                <div className="flex flex-col gap-1 rounded-lg bg-wafuu-washi px-2 py-2">
-                    <p className="flex min-h-7 items-center px-1 text-sm text-muted-foreground">
-                        <span className="sr-only">今の読み</span>
-                        {PREPARING_TEXT}
-                    </p>
-                </div>
-            )}
-
             {/* 深く解析した結果があれば、それを候補手の一覧にする（同じ局面をより深く読んだ結果なので）。
                 全体の解析の結果は、最善手だけを 1 行で添える。読んでいる間は今の読みだけを出す（前に深く
                 読んだ記録は帯に出す）。 */}
-            {!live && !autoPreparing && (
+            {!shownLive && !autoPreparing && (
                 <div className="flex flex-col gap-1">
                     {mainResult &&
                         resultHeader(
@@ -639,6 +753,7 @@ export function StudyCandidatesPanel({
                                     key={candidate.rank}
                                     node={node}
                                     candidate={candidate}
+                                    stale={isStudyCandidateStale(mainResult.result, candidate)}
                                     groupLabel=""
                                     arrowEmphasis={arrowEmphasisOf(candidate.rank)}
                                     onPreviewPv={onPreviewPv}

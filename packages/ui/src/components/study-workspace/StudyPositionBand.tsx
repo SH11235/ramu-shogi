@@ -5,6 +5,14 @@ import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
 import { type StudyReadMode, StudyReadModeGroup } from "./StudyReadModeGroup";
+import {
+    formatStudyClock,
+    formatStudyNodes,
+    type StudyReadingSnapshot,
+    studyReadingDepth,
+    studyReadingNodes,
+    useStudyReadingClock,
+} from "./studyReadingProgress";
 import { formatStudyScore, studyScoreSide } from "./studyView";
 
 /** 帯の 1 段に出す読み（最善手・評価値・深さ）。 */
@@ -32,6 +40,7 @@ export function StudyPositionBand({
     awaitingFirstReading = false,
     readMode,
     onPlayRecord,
+    readingProgress,
 }: {
     /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
     live: StudyBandLine | null;
@@ -57,8 +66,22 @@ export function StudyPositionBand({
      * 記録の読み筋はここから見る。読み筋が無ければ渡さない。
      */
     onPlayRecord?: () => void;
+    /**
+     * 読みの進み具合（読んだ時間・読んでいる段・局面数）を帯に出す（スマートフォン。PC は候補手の欄の
+     * 見出しに出す）。時計は右端でいつも同じ所に置き、下の段は記録を出さないときに進み具合を出す。
+     * 読み始める前は null。渡さなければ出さない。
+     */
+    readingProgress?: StudyReadingSnapshot | null;
 }): ReactElement {
     const statusId = useId();
+    const showsProgress = reading && readingProgress !== undefined;
+    const elapsedMs = useStudyReadingClock(readingProgress, showsProgress);
+    const progressDepth = readingProgress ? studyReadingDepth(readingProgress) : null;
+    const progressNodes = readingProgress ? studyReadingNodes(readingProgress) : null;
+    const progressText = [
+        ...(progressDepth !== null ? [`深さ ${progressDepth} を読み中`] : []),
+        ...(progressNodes !== null ? [formatStudyNodes(progressNodes)] : []),
+    ].join("・");
     // 評価値の無い結果でも、最善手があれば記録として出す。
     const hasRecord = record !== null && (record.score !== null || record.bestMove !== null);
     const recordAhead =
@@ -119,7 +142,7 @@ export function StudyPositionBand({
                         >
                             {noticeShort ?? shownNotice}
                         </span>
-                    ) : !reading || !hasRecord ? null : recordAhead ? (
+                    ) : reading && hasRecord && recordAhead ? (
                         <BandRow
                             label="記録"
                             line={record}
@@ -128,10 +151,22 @@ export function StudyPositionBand({
                             playSlot={playSlot}
                             onPlay={onPlayRecord}
                         />
-                    ) : (
+                    ) : showsProgress ? (
+                        <span className="flex h-[1.1rem] min-w-0 items-baseline gap-1.5 text-xs tabular-nums text-muted-foreground max-[359px]:gap-1">
+                            {/* 上の段の手の表記と左端をそろえる。 */}
+                            <span className="w-[2.5em] shrink-0 max-[359px]:w-[2.2em]" />
+                            <span className="min-w-0 truncate">{progressText}</span>
+                        </span>
+                    ) : reading && hasRecord ? (
                         <span aria-hidden="true" className="h-[1.1rem]" />
-                    )}
+                    ) : null}
                 </output>
+                {showsProgress && (
+                    <span className="flex h-full w-14 shrink-0 items-center justify-end border-l border-border pr-2.5 text-xs tabular-nums text-muted-foreground max-[359px]:w-12 max-[359px]:pr-2">
+                        <span className="sr-only">読んだ時間 </span>
+                        {elapsedMs !== null ? formatStudyClock(elapsedMs) : ""}
+                    </span>
+                )}
                 {/* 帯のほかの値は読み上げないが、読み終えたことは知らせる。読み上げの領域は先に置いておき、
                     文だけを入れ替える（領域と文を同時に足すと読み上げられないことがある）。 */}
                 <span role="status" className="sr-only">

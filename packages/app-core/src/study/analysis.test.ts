@@ -101,6 +101,41 @@ describe("createStudyAnalysisCollector", () => {
         expect(STUDY_ALTERNATIVE_PV_LENGTH).toBe(12);
         expect(result?.candidates.map((candidate) => candidate.pv.length)).toEqual([40, 12, 5]);
     });
+
+    it("次の深さの本が揃う前は、届いた本を上に、残りを前の深さの並びで続け、同じ手を 2 行に出さない", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        collector.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f", "3c3d"] });
+        collector.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f", "8c8d"] });
+        collector.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f", "8c8d"] });
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f", "8c8d"] });
+        const lines = (completion: "aborted" | "completed") =>
+            collector
+                .finish(completion)
+                ?.candidates.map(({ rank, depth, pv }) => [rank, depth, pv[0]]);
+        expect(collector.finish("aborted")?.depth).toBe(45);
+        expect(lines("aborted")).toEqual([
+            [1, 45, "2g2f"],
+            [2, 44, "7g7f"],
+            [3, 44, "5g5f"],
+        ]);
+
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f", "8c8d"] });
+        collector.push({ depth: 45, scoreCp: 41, multipv: 2, pv: ["7g7f", "3c3d"] });
+        expect(lines("aborted")).toEqual([
+            [1, 45, "2g2f"],
+            [2, 45, "7g7f"],
+            [3, 44, "5g5f"],
+        ]);
+
+        collector.push({ depth: 45, scoreCp: 9, multipv: 3, pv: ["5g5f", "8c8d"] });
+        // 次の深さの 1 本目は、揃った深さ 45 の並びの上に載る。
+        collector.push({ depth: 46, scoreCp: 60, multipv: 1, pv: ["5g5f", "8c8d"] });
+        expect(lines("completed")).toEqual([
+            [1, 46, "5g5f"],
+            [2, 45, "2g2f"],
+            [3, 45, "7g7f"],
+        ]);
+    });
 });
 
 describe("buildStudyLayerSpec", () => {

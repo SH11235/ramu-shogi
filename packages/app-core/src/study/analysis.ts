@@ -70,13 +70,35 @@ const toCount = (value: number | undefined): number | null =>
  * 候補（MultiPV の順位）ごとに最後に届いた評価値つきの情報を採用する。別の探索の候補は
  * 継ぎ足さない（探索ごとに作り直すこと）。評価値は `sideToMove` で先手視点に直す。
  * 読み筋は 1 位を 40 手、2 位以下を `STUDY_ALTERNATIVE_PV_LENGTH` 手で切る。
+ *
+ * MultiPV の本が 1 本ずつ届くエンジンでは、ある深さの本が揃う前に結果を作ることがある。そのときは
+ * 新しい深さで届いた本を上に並べ、残りは前の深さの並びで続ける。前の深さの行のうち、新しい深さの
+ * 本と同じ手で始まるものは外す（同じ手が 2 行に出ないように）。
  */
 export function createStudyAnalysisCollector(
     options: StudyAnalysisCollectorOptions,
 ): StudyAnalysisCollector {
-    const candidates = new Map<number, StudyCandidate>();
+    /** いまの深さで届いた本（順位ごと）。 */
+    let current = new Map<number, StudyCandidate>();
+    let currentDepth: number | null = null;
+    /** 前の深さを読み終えた時点の並び（前の深さの本が揃わずに次へ進んだときは、その時点の並び）。 */
+    let previousLines: StudyCandidate[] = [];
+    /** 読み筋の無い更新で、同じ順位の前の読み筋を引き継ぐための控え。 */
+    const lastPvByRank = new Map<number, string[]>();
     let nodes: number | null = null;
     let timeMs: number | null = null;
+
+    const ordered = (): StudyCandidate[] => {
+        const fresh = [...current.values()].sort((a, b) => a.rank - b.rank);
+        const freshMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
+        const total = Math.max(previousLines.length, fresh.length);
+        const rest = previousLines
+            .filter((candidate) => candidate.pv.length === 0 || !freshMoves.has(candidate.pv[0]))
+            .slice(0, total - fresh.length);
+        return [...fresh, ...rest].map((candidate, index) =>
+            candidate.rank === index + 1 ? candidate : { ...candidate, rank: index + 1 },
+        );
+    };
 
     return {
         push(info) {
@@ -92,23 +114,31 @@ export function createStudyAnalysisCollector(
             if (score === null) return;
             const rank = info.multipv ?? 1;
             if (!Number.isInteger(rank) || rank < 1 || rank > STUDY_LIMITS.multiPv) return;
-            const previous = candidates.get(rank);
-            const pv = sanitizeStudyPv(
+            const depth = toCount(info.depth);
+            // 次の深さは 1 本目が届いたときに始める。深さの無い情報・浅い深さの情報と、1 本目より先に
+            // 届いた 2 本目以降は、いまの深さの本として扱う。
+            if (rank === 1 && depth !== null && (currentDepth === null || depth > currentDepth)) {
+                if (current.size > 0) previousLines = ordered();
+                current = new Map();
+                currentDepth = depth;
+            }
+            const sanitized = sanitizeStudyPv(
                 info.pv,
                 rank === 1 ? STUDY_LIMITS.pvLength : STUDY_ALTERNATIVE_PV_LENGTH,
             );
-            candidates.set(rank, {
+            const pv = sanitized.length > 0 ? sanitized : (lastPvByRank.get(rank) ?? []);
+            lastPvByRank.set(rank, pv);
+            current.set(rank, {
                 rank,
                 score,
-                depth: toCount(info.depth) ?? 0,
+                depth: depth ?? 0,
                 seldepth: toCount(info.seldepth),
-                pv: pv.length > 0 ? pv : (previous?.pv ?? []),
+                pv,
             });
         },
         finish(completion) {
-            const best = candidates.get(1);
+            const best = current.get(1);
             if (!best) return null;
-            const ordered = [...candidates.values()].sort((a, b) => a.rank - b.rank);
             return {
                 runId: options.runId,
                 completion,
@@ -120,7 +150,7 @@ export function createStudyAnalysisCollector(
                     hashMb: options.execution?.hashMb ?? null,
                     parallelWorkers: options.execution?.parallelWorkers ?? null,
                 },
-                candidates: ordered,
+                candidates: ordered(),
             };
         },
     };

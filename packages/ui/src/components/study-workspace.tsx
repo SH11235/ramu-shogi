@@ -156,6 +156,7 @@ import {
     useStudyMoveEditing,
 } from "./study-workspace/useStudyMoveEditing";
 import { useStudyNodeNavigation } from "./study-workspace/useStudyNodeNavigation";
+import { useStudyRootMoveCount } from "./study-workspace/useStudyRootMoveCount";
 import { TooltipProvider } from "./tooltip";
 
 /**
@@ -1615,6 +1616,13 @@ export function StudyWorkspaceView({
                       score: recordBest.score,
                   })
             : undefined;
+    // いま調べている手が届き始めたら、その局面の合法手の数を確かめる（「12 / 87 手」の全体）。
+    const rootMoveCount = useStudyRootMoveCount({
+        enabled: liveHere?.status?.currMove != null,
+        startSfen: tree.startSfen,
+        moves: movesToCurrent,
+        fetchLegalMoves,
+    });
     /** 帯の 1 段に出す値。 */
     const bandLineOf = (
         result: StudyAnalysisResult | null,
@@ -1670,6 +1678,8 @@ export function StudyWorkspaceView({
             )}
             onPlayRecord={playRecordPv}
             reading={bandReading}
+            // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
+            readingProgress={isMobile ? (liveHere ?? null) : undefined}
             notice={autoReading === STUDY_AUTO_ANALYZE_FINISHED ? autoReading : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
             noticeShort={STUDY_AUTO_ANALYZE_FINISHED_SHORT}
@@ -1710,6 +1720,8 @@ export function StudyWorkspaceView({
                     })),
             }}
             readingSoon={bandShowsReading && liveHere === undefined}
+            readingStopped={readMode === "stop"}
+            rootMoveCount={rootMoveCount}
             controlsLast={isMobile}
             band={isMobile ? undefined : positionBand}
             onCancel={cancelAnalysis}

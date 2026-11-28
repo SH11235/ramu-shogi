@@ -16,9 +16,15 @@ import {
     type StudyAnalysisResult,
     type StudyLayerRef,
 } from "@shogi/app-core";
-import type { EngineClient, LayerStacksOptions, LoadPositionOptions } from "@shogi/engine-client";
+import type {
+    EngineClient,
+    EngineInfoEvent,
+    LayerStacksOptions,
+    LoadPositionOptions,
+} from "@shogi/engine-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MATERIAL_FALLBACK_LEVEL } from "../shogi-match/hooks/useEnginePool";
+import { createStudyReadingTracker, type StudyReadingStatus } from "./studyReadingProgress";
 
 /** エンジンの準備に使う条件。変わったらエンジンを作り直す（読みの続きは無くなる）。 */
 interface StudyDeepSetup {
@@ -54,6 +60,8 @@ interface StudyDeepState {
     startedAt: number | null;
     /** 読んでいる途中の候補（`PREVIEW_INTERVAL_MS` ごとに更新する。最初の info ではすぐ出す）。 */
     preview: StudyAnalysisResult | null;
+    /** 読みの進み具合（`PREVIEW_INTERVAL_MS` ごとに更新する）。読み始める前は null。 */
+    status: StudyReadingStatus | null;
 }
 
 /**
@@ -84,6 +92,7 @@ const IDLE: StudyDeepState = {
     canContinue: false,
     startedAt: null,
     preview: null,
+    status: null,
 };
 
 interface Session {
@@ -93,6 +102,10 @@ interface Session {
     collector: StudyAnalysisCollector;
     /** 途中の候補を最後に画面へ写した時刻。 */
     previewAt: number;
+    /** いまの区切りの進み具合。区切りごとに作り直す。 */
+    tracker: ReturnType<typeof createStudyReadingTracker>;
+    /** 進み具合を最後に画面へ写した時刻。 */
+    statusAt: number;
     /** 途中の結果を最後に `onProgress` へ渡すか確かめた時刻。 */
     progressAt: number;
     /** 最後に `onProgress` へ渡した結果の最善手・評価値・深さ（変わったときだけ渡すため）。 */
@@ -157,6 +170,7 @@ export function useStudyDeepSearch(options: Options): {
                           nodeId,
                           canContinue: false,
                           startedAt: Date.now(),
+                          status: session.tracker.status(session.timeBefore),
                       },
             );
         } else if (controllerState.phase === "paused" || controllerState.phase === "idle") {
@@ -170,47 +184,54 @@ export function useStudyDeepSearch(options: Options): {
         }
     });
 
-    const onControllerInfo = useEffectEvent(
-        (key: string, info: Parameters<StudyAnalysisCollector["push"]>[0]) => {
-            const session = sessionRef.current;
-            if (!session || session.key !== key) return;
-            session.collector.push(info);
-            if (info.nodes !== undefined && Number.isFinite(info.nodes)) {
-                session.segmentNodes = Math.max(session.segmentNodes, Math.trunc(info.nodes));
+    const onControllerInfo = useEffectEvent((key: string, info: EngineInfoEvent) => {
+        const session = sessionRef.current;
+        if (!session || session.key !== key) return;
+        session.collector.push(info);
+        const now = Date.now();
+        session.tracker.push(info, now);
+        if (info.nodes !== undefined && Number.isFinite(info.nodes)) {
+            session.segmentNodes = Math.max(session.segmentNodes, Math.trunc(info.nodes));
+        }
+        if (info.timeMs !== undefined && Number.isFinite(info.timeMs)) {
+            session.segmentTimeMs = Math.max(session.segmentTimeMs, Math.trunc(info.timeMs));
+        }
+        const depth = info.depth ?? null;
+        const showsPreview = now - session.previewAt >= PREVIEW_INTERVAL_MS;
+        const reportsProgress = now - session.progressAt >= PROGRESS_INTERVAL_MS;
+        const collected =
+            showsPreview || reportsProgress ? session.collector.finish("aborted") : null;
+        const result = collected && {
+            ...collected,
+            nodes: session.nodesBefore + session.segmentNodes,
+            timeMs: session.timeBefore + session.segmentTimeMs,
+        };
+        const preview = showsPreview ? result : null;
+        if (preview) session.previewAt = now;
+        if (result && reportsProgress) {
+            session.progressAt = now;
+            const key = progressKeyOf(result);
+            if (key !== session.progressKey) {
+                session.progressKey = key;
+                options.onProgress(session.request, result);
             }
-            if (info.timeMs !== undefined && Number.isFinite(info.timeMs)) {
-                session.segmentTimeMs = Math.max(session.segmentTimeMs, Math.trunc(info.timeMs));
-            }
-            const depth = info.depth ?? null;
-            const now = Date.now();
-            const showsPreview = now - session.previewAt >= PREVIEW_INTERVAL_MS;
-            const reportsProgress = now - session.progressAt >= PROGRESS_INTERVAL_MS;
-            const collected =
-                showsPreview || reportsProgress ? session.collector.finish("aborted") : null;
-            const result = collected && {
-                ...collected,
-                nodes: session.nodesBefore + session.segmentNodes,
-                timeMs: session.timeBefore + session.segmentTimeMs,
-            };
-            const preview = showsPreview ? result : null;
-            if (preview) session.previewAt = now;
-            if (result && reportsProgress) {
-                session.progressAt = now;
-                const key = progressKeyOf(result);
-                if (key !== session.progressKey) {
-                    session.progressKey = key;
-                    options.onProgress(session.request, result);
-                }
-            }
-            if (depth !== null || preview) {
-                setState((prev) =>
-                    (depth === null || prev.depth === depth) && !preview
-                        ? prev
-                        : { ...prev, depth: depth ?? prev.depth, preview: preview ?? prev.preview },
-                );
-            }
-        },
-    );
+        }
+        const showsStatus = preview !== null || now - session.statusAt >= PREVIEW_INTERVAL_MS;
+        const status = showsStatus ? session.tracker.status(session.timeBefore) : null;
+        if (status) session.statusAt = now;
+        if (depth !== null || preview || status) {
+            setState((prev) =>
+                (depth === null || prev.depth === depth) && !preview && !status
+                    ? prev
+                    : {
+                          ...prev,
+                          depth: depth ?? prev.depth,
+                          preview: preview ?? prev.preview,
+                          status: status ?? prev.status,
+                      },
+            );
+        }
+    });
 
     const onControllerFinished = useEffectEvent(
         (key: string, finished: { reason: string; totalNodes: number; totalTimeMs: number }) => {
@@ -315,6 +336,8 @@ export function useStudyDeepSearch(options: Options): {
             }),
             // 最初の候補は待たずに出す（読み始めの帯が空のままにならないように）。
             previewAt: Number.NEGATIVE_INFINITY,
+            tracker: createStudyReadingTracker(),
+            statusAt: Number.NEGATIVE_INFINITY,
             progressAt: Date.now(),
             progressKey: null,
             nodesBefore: 0,
@@ -345,6 +368,8 @@ export function useStudyDeepSearch(options: Options): {
         // 続きから読めるかは、画面の状態ではなく解析の部品の状態で確かめる。
         if (!controller || !sessionRef.current || !controller.getState().canResume) return false;
         sessionRef.current.stopping = false;
+        // 前の区切りの時間・局面数の知らせを、続きの区切りの値と混ぜない。
+        sessionRef.current.tracker = createStudyReadingTracker();
         setState((prev) => ({ ...prev, phase: "preparing", canContinue: false }));
         await controller.start(budget());
         return true;
