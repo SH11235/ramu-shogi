@@ -27,6 +27,7 @@ import {
     type KifuEval,
     type KifuNode,
     type KifuTree,
+    mergeKifuEval,
     type PreferredPathCache,
     promoteToMainLine as promoteToMainLineTree,
     setNodeEval,
@@ -550,7 +551,7 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
                 const node = updated.nodes.get(nodeId);
                 if (node) {
                     if (shouldReplaceKifuEval(node.eval, evalData)) {
-                        updated = setNodeEval(updated, nodeId, evalData);
+                        updated = setNodeEval(updated, nodeId, mergeKifuEval(node.eval, evalData));
                     }
                 }
             }
@@ -587,7 +588,11 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
                 const updatedNode = updated.nodes.get(nodeId);
                 if (updatedNode) {
                     if (shouldReplaceKifuEval(updatedNode.eval, evalData)) {
-                        updated = setNodeEval(updated, nodeId, evalData);
+                        updated = setNodeEval(
+                            updated,
+                            nodeId,
+                            mergeKifuEval(updatedNode.eval, evalData),
+                        );
                     }
                 }
             }

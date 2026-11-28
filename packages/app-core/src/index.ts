@@ -94,6 +94,7 @@ export {
     goToStart,
     hasBranchAtCurrent,
     isRewound,
+    mergeKifuEval,
     promoteToMainLine,
     setNodeComment,
     setNodeEval,

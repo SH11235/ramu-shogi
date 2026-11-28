@@ -700,6 +700,16 @@ export function shouldReplaceKifuEval(existing: KifuEval | undefined, next: Kifu
  * @param evalData 評価値データ
  * @returns 更新された棋譜ツリー
  */
+/**
+ * 置き換える評価値。深さを添えない値で読み筋を補うときは、元の深さを残す（深さが消えると、以後どんな浅い値
+ * にも置き換えられてしまう）。
+ */
+export function mergeKifuEval(existing: KifuEval | undefined, next: KifuEval): KifuEval {
+    return next.depth === undefined && existing?.depth !== undefined
+        ? { ...next, depth: existing.depth }
+        : next;
+}
+
 export function setNodeMultiPvEval(
     tree: KifuTree,
     nodeId: string,
@@ -733,11 +743,11 @@ export function setNodeMultiPvEval(
     if (!shouldReplaceKifuEval(newEvals[index], evalData)) {
         return tree;
     }
+    const stored = mergeKifuEval(newEvals[index], evalData);
     // 同じ手が別の順位により深い値で入っていれば書かない（探索の終わりに浅い段の本が送り直されたときに、
-    // 同じ手を 2 行に出さない）。
-    const move = evalData.pv?.[0];
-    // 深さの分からない値どうしは比べない。
-    const depth = evalData.depth;
+    // 同じ手を 2 行に出さない）。深さの分からない値とは比べない。
+    const move = stored.pv?.[0];
+    const depth = stored.depth;
     if (
         move !== undefined &&
         depth !== undefined &&
@@ -753,18 +763,18 @@ export function setNodeMultiPvEval(
     }
 
     // 評価値を設定
-    newEvals[index] = evalData;
+    newEvals[index] = stored;
     // 段の途中で本の順位が入れ替わると、同じ手で始まる値が別の順位に残る。新しい値の手を、その深さ以下の
-    // 別の順位からは外す（同じ手を 2 行に出さない）。
-    if (move !== undefined && depth !== undefined) {
+    // 別の順位からは外す（同じ手を 2 行に出さない）。深さの付いた値と付かない値は比べず、深さを添えない
+    // エンジンどうしなら外す。
+    if (move !== undefined) {
         for (let i = 0; i < newEvals.length; i++) {
             const other = newEvals[i];
-            if (
-                i !== index &&
-                other?.pv?.[0] === move &&
-                other.depth !== undefined &&
-                other.depth <= depth
-            ) {
+            const comparable =
+                depth === undefined
+                    ? other?.depth === undefined
+                    : other?.depth !== undefined && other.depth <= depth;
+            if (i !== index && other?.pv?.[0] === move && comparable) {
                 newEvals[i] = undefined;
             }
         }

@@ -708,6 +708,13 @@ describe("kifu-tree", () => {
                 pv: ["7g7f", "3c3d"],
             });
             expect(getCurrentNode(withDepth).multiPvEvals?.[0]?.pv).toEqual(["7g7f", "3c3d"]);
+            // 補っても深さは残す（読み筋の無い同じ深さの値で消されない）。
+            expect(getCurrentNode(withDepth).multiPvEvals?.[0]?.depth).toBe(20);
+            withDepth = setNodeMultiPvEval(withDepth, withDepth.currentNodeId, 1, {
+                scoreCp: 100,
+                depth: 20,
+            });
+            expect(getCurrentNode(withDepth).multiPvEvals?.[0]?.pv).toEqual(["7g7f", "3c3d"]);
             withDepth = setNodeMultiPvEval(withDepth, withDepth.currentNodeId, 1, {
                 scoreCp: 90,
                 depth: 20,
@@ -719,6 +726,18 @@ describe("kifu-tree", () => {
                 pv: ["2g2f"],
             });
             expect(getCurrentNode(withDepth).multiPvEvals?.[0]?.pv).toEqual(["2g2f"]);
+        });
+
+        it("深さを添えない値どうしでも、順位が入れ替わったら同じ手を別の順位に残さない", () => {
+            const startPosition = createTestPosition(0);
+            let tree = createKifuTree(startPosition, "startpos");
+            tree = addMove(tree, "7g7f", createTestPosition(1));
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, { scoreCp: 100, pv: ["7g7f"] });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 2, { scoreCp: 90, pv: ["2g2f"] });
+            tree = setNodeMultiPvEval(tree, tree.currentNodeId, 1, { scoreCp: 120, pv: ["2g2f"] });
+            const node = getCurrentNode(tree);
+            expect(node.multiPvEvals?.[0]?.pv).toEqual(["2g2f"]);
+            expect(node.multiPvEvals?.[1]).toBeUndefined();
         });
 
         it("同じ深さで同じ読み筋のまま値が変われば置き換える", () => {
