@@ -827,9 +827,12 @@ pub fn apply_moves(moves: JsValue) -> Result<(), JsValue> {
     let parsed_moves = parse_moves(Some(moves))?;
 
     with_analysis_engine(|engine| {
+        // 途中の手で失敗しても、局面と解析の状態がずれないよう、全部の手を適用できてから反映する。
+        let mut position = engine.position.clone();
         for mv in &parsed_moves {
-            apply_move_to_position(&mut engine.position, mv)?;
+            apply_move_to_position(&mut position, mv)?;
         }
+        engine.position = position;
         engine.analysis_stale = true;
         engine.analysis_run = None;
         Ok(())
@@ -865,9 +868,23 @@ pub fn prepare_analysis(resume: bool, budget: JsValue) -> Result<JsValue, JsValu
             .analysis
             .as_mut()
             .ok_or_else(|| JsValue::from_str("analysis session missing"))?;
-        let handle = session
-            .prepare(budget)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let handle = match session.prepare(budget) {
+            Ok(handle) => handle,
+            // 実行 ID を使い切ったら、新しく読み始めるときだけ、同じ探索器で新しいセッションを作り直す。
+            Err(AnalysisError::GenerationExhausted) if !resume => {
+                if let Some(old) = engine.analysis.take() {
+                    engine.search = Some(old.into_search());
+                }
+                start_analysis_session(engine)?;
+                engine
+                    .analysis
+                    .as_mut()
+                    .ok_or_else(|| JsValue::from_str("analysis session missing"))?
+                    .prepare(budget)
+                    .map_err(|e| JsValue::from_str(&e.to_string()))?
+            }
+            Err(error) => return Err(JsValue::from_str(&error.to_string())),
+        };
         #[cfg(target_arch = "wasm32")]
         let address = handle.control_address();
         #[cfg(not(target_arch = "wasm32"))]
@@ -945,12 +962,6 @@ fn start_analysis_session(engine: &mut EngineState) -> Result<(), JsValue> {
                 let mut search = Search::new_with_eval_hash(engine.tt_size_mb, EVAL_HASH_SIZE_MB);
                 search.set_num_threads(engine.threads);
                 engine.search = Some(search);
-            }
-            // 実行 ID を使い切ったときは、同じ探索器で新しいセッションを作る。
-            Err(AnalysisError::GenerationExhausted) => {
-                if let Some(old) = engine.analysis.take() {
-                    engine.search = Some(old.into_search());
-                }
             }
             Err(error) => return Err(JsValue::from_str(&error.to_string())),
         }
