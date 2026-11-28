@@ -1,8 +1,9 @@
 /**
  * 研究ノートの「この局面を深く解析」を、止めても続きから読める探索で行う。
  *
- * 再開できる解析（Web の wasm エンジンの協調停止）が使えるときは、止めても読みの状態（置換表・深さ）を
- * 残し、「続けて読む」でその続きから読む。止めるたび・上限に届くたびに、そこまでの結果を渡す。
+ * 再開できる解析（Web の wasm エンジンの協調停止）が使えるときは、止めるまで 1 回の探索で読み続け、止めても
+ * 読みの状態（置換表・深さ）を残し、「続けて読む」でその続きから読む。止めるたびに、そこまでの結果を渡す。
+ * 途中の結果は `onProgress` で数秒ごとに渡す。
  * 使えないとき（Desktop のネイティブエンジン、外部 USI エンジン、共有メモリの無いブラウザ）は
  * `start` が false を返すので、呼び出し側が、止めるまで読み続ける 1 回の探索に切り替える。
  */
@@ -60,7 +61,7 @@ interface StudyDeepState {
     depth: number | null;
     /** 止めた読みを、同じ局面の続きから読める。 */
     canContinue: boolean;
-    /** いまの読みを始めた時刻（`Date.now()`。読んでいる間だけ）。残りの時間を出すのに使う。 */
+    /** いまの読みを始めた時刻（`Date.now()`。読んでいる間だけ）。画面の時計の起点に使う。 */
     startedAt: number | null;
     /** 読んでいる途中の候補（`PREVIEW_INTERVAL_MS` ごとに更新する。最初の info ではすぐ出す）。 */
     preview: StudyAnalysisResult | null;
@@ -83,8 +84,8 @@ interface Options {
     createClient: (() => EngineClient) | null;
     /** エンジンを見分ける値。変わったら、持っている読みを手放す。 */
     clientKey: string | undefined;
-    /** 1 回の読みの上限（ミリ秒）。続けて読むたびに、この分だけ読み足す。 */
-    budgetMs: number;
+    /** この時間（ミリ秒）より長く読んでから止めた結果を「済んだ」として渡す。 */
+    completedAfterMs: number;
     onResult: (request: StudyDeepRequest, result: StudyAnalysisResult) => void;
     /** 読んでいる途中の結果。最善手・評価値・深さが前に渡したときから変わったときだけ渡す。 */
     onProgress: (request: StudyDeepRequest, result: StudyAnalysisResult) => void;
@@ -134,11 +135,17 @@ interface Session {
     stopping: boolean;
 }
 
-/** 途中の結果を渡し直すかを見分ける値（深さ・最善手・評価値）。 */
-export const progressKeyOf = (result: StudyAnalysisResult): string => {
-    const best = result.candidates[0];
-    return JSON.stringify([result.depth, best?.pv[0] ?? null, best?.score ?? null]);
-};
+/** 途中の結果を渡し直すかを見分ける値（読み切ったか・深さと、候補ごとの深さ・手・評価値）。 */
+export const progressKeyOf = (result: StudyAnalysisResult): string =>
+    JSON.stringify([
+        result.completion,
+        result.depth,
+        result.candidates.map((candidate) => [
+            candidate.depth,
+            candidate.pv[0] ?? null,
+            candidate.score,
+        ]),
+    ]);
 
 export function useStudyDeepSearch(options: Options): {
     state: StudyDeepState;
@@ -195,9 +202,16 @@ export function useStudyDeepSearch(options: Options): {
         }
     });
 
-    /** いまの区切りまでの途中の結果（局面数・時間は区切りをまたいで通算する）。 */
+    /**
+     * いままでの途中の結果（局面数・時間は、止めて続けた分もまたいで通算する）。通算で
+     * `completedAfterMs` より長く読んでいれば「済んだ」とする（止めずにタブを閉じても、保存した途中の
+     * 結果が「済んだ」になるように）。
+     */
     const resultOf = (session: Session): StudyAnalysisResult | null => {
-        const collected = session.collector.finish("aborted");
+        const readMs = session.timeBefore + session.segmentTimeMs;
+        const collected = session.collector.finish(
+            readMs >= options.completedAfterMs ? "completed" : "aborted",
+        );
         return (
             collected && {
                 ...collected,
@@ -254,11 +268,10 @@ export function useStudyDeepSearch(options: Options): {
         (key: string, finished: { reason: string; totalNodes: number; totalTimeMs: number }) => {
             const session = sessionRef.current;
             if (!session || session.key !== key) return;
-            // 上限の時間まで読む前に止めた結果は「途中まで」。上限まで読んだあとに続けて読んで止めた
-            // 結果は、上限まで読んだ結果より深いので「済んだ」として保存する（同じ局面の結果は「済んだ」
-            // ものが「途中まで」より優先されるので、続きの結果で置き換わるように）。
+            // 通算で `completedAfterMs` より長く読んでから止めた結果は「済んだ」、それより前に止めた結果は
+            // 「途中まで」として保存する。深さの上限・終局で読み終えたときも「済んだ」。
             const completion =
-                finished.reason === "paused" && finished.totalTimeMs < options.budgetMs
+                finished.reason === "paused" && finished.totalTimeMs < options.completedAfterMs
                     ? "aborted"
                     : "completed";
             const result = session.collector.finish(completion);
@@ -353,7 +366,9 @@ export function useStudyDeepSearch(options: Options): {
         return controller;
     };
 
-    const budget = () => ({ type: "time", milliseconds: options.budgetMs }) as const;
+    // 区切らずに、止めるまで読み続ける（区切ると探索を実行し直すたびに、途中経過を出し始める局面数を
+    // 数え直すことになり、深い段の途中経過が届かない）。
+    const budget = () => ({ type: "unlimited" }) as const;
 
     const start = async (request: StudyDeepRequest): Promise<boolean> => {
         if (unsupportedRef.current) return false;

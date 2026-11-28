@@ -338,7 +338,6 @@ describe("StudyWorkspaceView", () => {
                         nodeId: doc.tree.rootId,
                         depth: 5,
                         startedAt: null,
-                        budgetMs: 30_000,
                         preview: {
                             runId: "preview",
                             completion: "aborted",
@@ -396,7 +395,6 @@ describe("StudyWorkspaceView", () => {
             nodeId: doc.tree.rootId,
             depth,
             startedAt: null,
-            budgetMs: 30_000,
             preview: preview(depth),
         });
         const view = render(
@@ -442,7 +440,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -469,7 +466,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -522,7 +518,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -557,7 +552,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 64,
                 startedAt: null,
-                budgetMs: null,
                 preview: null,
             },
         });
@@ -584,7 +578,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
             // AI のダウンロードを断った、など。
@@ -607,7 +600,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -646,7 +638,6 @@ describe("StudyWorkspaceView", () => {
                         nodeId: doc.tree.rootId,
                         depth: null,
                         startedAt: null,
-                        budgetMs: 30_000,
                         preview: null,
                     },
                 })}
@@ -668,7 +659,6 @@ describe("StudyWorkspaceView", () => {
                         nodeId: doc.tree.rootId,
                         depth: 12,
                         startedAt: null,
-                        budgetMs: 30_000,
                         preview: null,
                     },
                 })}
@@ -700,7 +690,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -740,7 +729,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -766,7 +754,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -792,7 +779,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
             cancel: vi.fn(
@@ -950,7 +936,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[3],
                 depth: 12,
                 startedAt: Date.now(),
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -1144,7 +1129,6 @@ describe("StudyWorkspaceView", () => {
                             nodeId: ids[0],
                             depth: 12,
                             startedAt: null,
-                            budgetMs: 30_000,
                             preview,
                             // 表示中の設定がまだ無いので、どの AI の読みでも解析の線にする。
                             layer: {
@@ -1347,7 +1331,6 @@ describe("StudyWorkspaceView", () => {
                             nodeId: ids[0],
                             depth: 30,
                             startedAt: null,
-                            budgetMs: 30_000,
                             preview,
                         },
                     })}
@@ -1380,7 +1363,6 @@ describe("StudyWorkspaceView", () => {
                             nodeId: ids[0],
                             depth: 9,
                             startedAt: null,
-                            budgetMs: 1_000,
                             preview,
                         },
                     })}
@@ -1442,7 +1424,6 @@ describe("StudyWorkspaceView", () => {
                             nodeId: ids[0],
                             depth: 30,
                             startedAt: null,
-                            budgetMs: 30_000,
                             preview,
                             layer: {
                                 layerId: OTHER_ID,
@@ -2693,7 +2674,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
             startFull: vi.fn(async (options?: StudyFullStartOptions) => {
@@ -2855,7 +2835,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -2953,7 +2932,7 @@ describe("StudyWorkspaceView", () => {
         );
     });
 
-    it("深く解析している間は、残りの時間と、読んでいる途中の候補を出す", () => {
+    it("深く解析している間は、読んだ時間と、読んでいる途中の候補を出す", () => {
         const { doc, ids } = createTestStudy();
         const analysis = createAnalysis({
             mode: "deep",
@@ -2961,7 +2940,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[0],
                 depth: 12,
                 startedAt: Date.now() - 10_000,
-                budgetMs: 30_000,
                 preview: {
                     runId: "preview",
                     completion: "aborted",
@@ -2979,7 +2957,7 @@ describe("StudyWorkspaceView", () => {
 
         const panel = screen.getByRole("region", { name: "候補手" });
         expect(panel.textContent).toMatch(
-            /今の読み深さ 13 を読んでいます（残り 2\d 秒）1\d 秒・482 万局面・毎秒 39 万局面/,
+            /今の読み深さ 13 を読んでいます1\d 秒・482 万局面・毎秒 39 万局面/,
         );
         expect(panel.textContent).toContain("7六歩");
     });
@@ -2992,7 +2970,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[0],
                 depth: 12,
                 startedAt: Date.now() - 10_000,
-                budgetMs: null,
                 preview: null,
                 layer: { layerId: "layer", spec: { multiPv: 3 } } as never,
                 status: {
@@ -3012,7 +2989,7 @@ describe("StudyWorkspaceView", () => {
         expect(panel.textContent).toContain("2 本目・12 手目（☗7六歩）");
     });
 
-    it("別の局面を深く解析している間は、どの局面かと残りの時間を伝え、その局面へ戻れる", () => {
+    it("別の局面を深く解析している間は、どの局面かと読んだ時間を伝え、その局面へ戻れる", () => {
         const { doc, ids } = createTestStudy();
         const analysis = createAnalysis({
             mode: "deep",
@@ -3020,13 +2997,12 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[3],
                 depth: 12,
                 startedAt: Date.now() - 10_000,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const panel = screen.getByRole("region", { name: "候補手" });
-        expect(panel.textContent).toMatch(/3手目を読んでいます（残り 2\d 秒）・1\d 秒/);
+        expect(panel.textContent).toMatch(/3手目を読んでいます・1\d 秒/);
         // 毎秒変わる時間は、読み上げの領域（aria-live）の外に置く。
         const liveRegion = within(panel).getByText(/3手目/).closest("[aria-live]");
         expect(liveRegion?.textContent).not.toMatch(/・1\d 秒/);
@@ -3044,7 +3020,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 45,
                 startedAt: Date.now() - 83_000,
-                budgetMs: 30_000,
                 preview: {
                     runId: "preview",
                     completion: "aborted",
@@ -3072,31 +3047,12 @@ describe("StudyWorkspaceView", () => {
         expect(panel.textContent).toContain("深さ 44（前の段）");
     });
 
-    it("止めるまで読み続ける読みは、別の局面で読んでいる間も残りの時間を出さない", () => {
-        const { doc, ids } = createTestStudy();
-        const analysis = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: ids[3],
-                depth: 12,
-                startedAt: Date.now() - 10_000,
-                budgetMs: null,
-                preview: null,
-            },
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const panel = screen.getByRole("region", { name: "候補手" });
-        expect(panel.textContent).toContain("3手目を読んでいます");
-        expect(panel.textContent).not.toContain("残り");
-    });
-
     it("別の局面の深く解析が終わったら、行を消さずに知らせに替え、局面を移ると消す", () => {
         const { doc, ids } = createTestStudy();
         const live = {
             nodeId: ids[3],
             depth: 12,
             startedAt: Date.now(),
-            budgetMs: 30_000,
             preview: null,
         };
         const view = render(
@@ -3136,7 +3092,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[3],
                 depth: 12,
                 startedAt: Date.now(),
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -3158,7 +3113,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 12,
                 startedAt: Date.now(),
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -3180,7 +3134,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 12,
                 startedAt: Date.now(),
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -3204,7 +3157,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[3],
                 depth: 12,
                 startedAt: Date.now(),
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -3229,7 +3181,6 @@ describe("StudyWorkspaceView", () => {
                 nodeId: doc.tree.rootId,
                 depth: 12,
                 startedAt: Date.now(),
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -4537,7 +4488,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 nodeId: doc.tree.rootId,
                 depth: 12,
                 startedAt: Date.now() - 150_000,
-                budgetMs: 30_000,
                 preview: {
                     runId: "preview",
                     completion: "aborted",
@@ -4654,7 +4604,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             nodeId: doc.tree.rootId,
             depth,
             startedAt: null,
-            budgetMs: 30_000,
             preview: {
                 runId: "preview",
                 completion: "aborted" as const,
@@ -4717,7 +4666,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                         nodeId: withPv.tree.rootId,
                         depth: 5,
                         startedAt: null,
-                        budgetMs: 30_000,
                         preview: {
                             runId: "preview",
                             completion: "aborted",
@@ -4777,7 +4725,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                         nodeId: doc.tree.rootId,
                         depth: null,
                         startedAt: null,
-                        budgetMs: 30_000,
                         preview: null,
                     },
                 })}
@@ -4796,7 +4743,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                         nodeId: "previous-node",
                         depth: 12,
                         startedAt: null,
-                        budgetMs: 30_000,
                         preview: null,
                     },
                 })}
@@ -4829,7 +4775,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 nodeId: doc.tree.rootId,
                 depth: 18,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });
@@ -4867,7 +4812,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 nodeId: doc.tree.rootId,
                 depth: 12,
                 startedAt: null,
-                budgetMs: 30_000,
                 preview: null,
             },
         });

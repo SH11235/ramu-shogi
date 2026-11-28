@@ -5,6 +5,7 @@ import {
     type StudyOp,
 } from "@shogi/app-core";
 import type {
+    AnalysisBudget,
     AnalysisFinished,
     EngineClient,
     EngineEventHandler,
@@ -124,7 +125,7 @@ function createManualEngineOption(): {
 
 /**
  * 止めても続きから読める探索（`analysis`）を持つエンジン。読み始める・続けるたびに 5 ずつ深く読んだ
- * info を 1 回流す。読みは `finishRun` で上限に届かせるか、止められるまで続く。
+ * info を 1 回流す。読みは止められるまで続く（`stopAfter` で、読んだ時間を決めて止めたことにできる）。
  */
 function createResumableEngineOption(
     /** 渡すと、読みを止めるのをこの Promise が解決するまで遅らせる。 */
@@ -134,8 +135,10 @@ function createResumableEngineOption(
     starts: () => number;
     resumes: () => number;
     searches: () => number;
-    /** いまの読みを、上限に届いたことにして終える。 */
-    finishRun: (elapsedMs: number) => void;
+    /** 読み始める・続けるときに渡された上限。 */
+    budgets: () => AnalysisBudget[];
+    /** いまの読みを、この区切りで `elapsedMs` 読んでから止めたことにする。 */
+    stopAfter: (elapsedMs: number) => void;
     /** いまの読みの info を流す（同じ深さで最善手が入れ替わる、など）。 */
     emitInfo: (info: Omit<EngineInfoEvent, "type">) => void;
     /** いまの読みを、エンジンが落ちたことにして終える。 */
@@ -147,6 +150,7 @@ function createResumableEngineOption(
     let resumes = 0;
     let searches = 0;
     let clients = 0;
+    const budgets: AnalysisBudget[] = [];
     let crash: ((cause: Error) => void) | null = null;
     let depth = 0;
     let totalTimeMs = 0;
@@ -206,14 +210,16 @@ function createResumableEngineOption(
             },
             analysis: {
                 available: () => true,
-                async start(sessionId, _budget, onInfo) {
+                async start(sessionId, budget, onInfo) {
                     starts++;
+                    budgets.push(budget);
                     depth = 0;
                     totalTimeMs = 0;
                     return run(sessionId, onInfo);
                 },
-                async resume(sessionId, _budget, onInfo) {
+                async resume(sessionId, budget, onInfo) {
                     resumes++;
+                    budgets.push(budget);
                     return run(sessionId, onInfo);
                 },
                 release: vi.fn().mockResolvedValue(undefined),
@@ -225,8 +231,9 @@ function createResumableEngineOption(
         starts: () => starts,
         resumes: () => resumes,
         searches: () => searches,
-        finishRun: (elapsedMs) => {
-            end?.("budgetReached", elapsedMs);
+        budgets: () => budgets,
+        stopAfter: (elapsedMs) => {
+            end?.("paused", elapsedMs);
         },
         emitInfo: (info) => emit?.({ type: "info", ...info }),
         crashRun: (message) => crash?.(new Error(message)),
@@ -506,7 +513,6 @@ describe("useStudyAnalysis", () => {
             expect(limits?.maxDepth).toBe(64);
             expect(limits?.movetimeMs).toBeGreaterThanOrEqual(60 * 60 * 1000);
             const live = () => result.current.controller.live as StudyLiveSearch;
-            expect(live().budgetMs).toBeNull();
             const saved = () => result.current.doc.layers[0]?.results[ids[2]];
 
             // 最初の候補は待たずに出す。保存は 3 秒たつまで待つ。
@@ -529,6 +535,8 @@ describe("useStudyAnalysis", () => {
                 engine.emit({ depth: 14, scoreCp: 90, multipv: 1, pv: ["2g2f"], timeMs: 33_000 }),
             );
             await waitFor(() => expect(saved()?.depth).toBe(14));
+            // 止める前の途中の結果も、エンジンが知らせた時間が区切りを過ぎていれば「済んだ」になる。
+            expect(saved()?.completion).toBe("completed");
             expect(result.current.controller.mode).toBe("deep");
             await act(async () => {
                 await result.current.controller.cancel();
@@ -684,7 +692,6 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.live).toMatchObject({
             nodeId: ids[2],
             depth: 5,
-            budgetMs: 30_000,
         });
         expect(result.current.controller.live?.startedAt).toEqual(expect.any(Number));
 
@@ -710,9 +717,10 @@ describe("useStudyAnalysis", () => {
             new Set([`deep:${layerId}:${ids[2]}`]),
         );
 
-        // 続きの読みが上限に届くと、深くなった結果で置き換わる（読んだ時間は通算）。
+        // 続きを通算 30 秒より長く読んでから止めると、深くなった結果が「済んだ」として置き換わる（読んだ時間は
+        // 通算）。区切らずに止めるまで読む。
         await act(async () => {
-            engine.finishRun(30_000);
+            engine.stopAfter(30_000);
         });
         await waitFor(() =>
             expect(result.current.doc.layers[0].results[ids[2]].completion).toBe("completed"),
@@ -724,6 +732,7 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]);
         expect(engine.starts()).toBe(1);
         expect(engine.searches()).toBe(0);
+        expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {
@@ -833,6 +842,28 @@ describe("useStudyAnalysis", () => {
             expect(saved()?.nodes).toBe(before + 10);
             // 読んだ時間も前の区切りまでの通算に足す。
             expect(saved()?.timeMs).toBe(timeBefore + 500);
+
+            // 2 本目だけが替わっても残す。
+            now += 3_000;
+            act(() => {
+                // 同じ深さの結果は局面数の多いほうが残るので、届くたびに増える局面数を添える。
+                engine.emitInfo({ depth: 10, scoreCp: 20, multipv: 2, pv: ["7g7f"], nodes: 20 });
+            });
+            await waitFor(() => expect(saved()?.candidates[1]?.pv[0]).toBe("7g7f"));
+            expect(saved()?.completion).toBe("aborted");
+
+            // 通算で 30 秒より長く読んだ途中の結果は「済んだ」として残す。
+            now += 3_000;
+            act(() => {
+                engine.emitInfo({
+                    depth: 10,
+                    scoreCp: 80,
+                    multipv: 1,
+                    pv: ["2g2f"],
+                    timeMs: 25_000,
+                });
+            });
+            await waitFor(() => expect(saved()?.completion).toBe("completed"));
         } finally {
             clock.mockRestore();
         }
@@ -924,7 +955,7 @@ describe("useStudyAnalysis", () => {
         }
     });
 
-    it("上限まで読み終えた局面の結果を保存できなくても、次に始めた局面の読みは止めない", async () => {
+    it("長く読んでから止めた局面の結果を保存できなくても、次に始めた局面の読みは止めない", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createResumableEngineOption();
         let now = 1_000_000;
@@ -944,7 +975,7 @@ describe("useStudyAnalysis", () => {
             now += 3_000;
             act(() => {
                 engine.emitInfo({ depth: 5, scoreCp: 300, multipv: 1, pv: ["2g2f"] });
-                engine.finishRun(30_000);
+                engine.stopAfter(30_000);
             });
             await waitFor(() => expect(result.current.controller.mode).toBeNull());
             // 次の局面を始めてから、前の局面の保存が失敗する。

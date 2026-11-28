@@ -92,7 +92,6 @@ const live = (nodeId: string, options: Partial<StudyLiveSearch> = {}): StudyLive
     nodeId,
     depth: 18,
     startedAt: Date.now() - 6_000,
-    budgetMs: 30_000,
     preview: null,
     ...options,
 });
