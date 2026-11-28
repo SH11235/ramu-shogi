@@ -819,6 +819,16 @@ export function createEngineController(
         setEngineStatus(side, "idle");
     };
 
+    const initMatchClient = (side: Player, client: EngineClient) => {
+        const threads = getThreadCountForSide(context.engineThreads, side);
+        const usiThreads = normalizeThreadCount(context.engineThreads[side]);
+        const hasReset = "reset" in client && typeof client.reset === "function";
+        return client.init({
+            threads,
+            ...(!hasReset && usiThreads !== undefined && { usiThreads }),
+        });
+    };
+
     const reinitializeEngineCore = (
         side: Player,
         options: {
@@ -856,8 +866,7 @@ export function createEngineController(
             setEngineStatus(side, "idle");
             engineState.ready = false;
 
-            const threadCount = getThreadCountForSide(context.engineThreads, side);
-            await client.init({ threads: threadCount });
+            await initMatchClient(side, client);
             if (!isCurrent()) return false;
 
             const selection =
@@ -961,8 +970,7 @@ export function createEngineController(
         attachSubscription(side, client, selectedId);
 
         if (!engineState.ready) {
-            const threadCount = getThreadCountForSide(context.engineThreads, side);
-            await client.init({ threads: threadCount });
+            await initMatchClient(side, client);
             if (!isCurrent()) return null;
 
             const selection =
@@ -1014,6 +1022,7 @@ export function createEngineController(
         // ensureEngineReady が in-flight 初期化を共有するため、pending は
         // ターン開始全体を覆って同一サイドの並行ターン開始（二重探索）を防ぐ
         searchState.pending = true;
+        let search: EngineControllerActiveSearch | undefined;
 
         try {
             const ready = await ensureEngineReady(side);
@@ -1086,6 +1095,9 @@ export function createEngineController(
             liveThinkLimitMs[side] =
                 searchLimit.kind === "clock" && sendByoyomi ? effectiveByoyomiMs : undefined;
 
+            // IPC の応答より先に bestmove が届くことがある。
+            search = { side, engineId };
+            activeSearch = search;
             const handle = await client.search({
                 limits:
                     searchLimit.kind === "nodes"
@@ -1105,17 +1117,22 @@ export function createEngineController(
                 if (!client.dispose) await handle.cancel().catch(() => undefined);
                 return;
             }
+            if (activeSearch !== search) return;
             if (!context.matchRunning) {
+                activeSearch = null;
+                searchState.pending = false;
                 await handle.cancel().catch(() => undefined);
                 return;
             }
 
             searchState.handle = handle;
-            activeSearch = { side, engineId };
         } catch (error) {
-            if (isCurrent()) throw error;
+            if (!isCurrent() || (search && activeSearch !== search)) return;
+            if (search) activeSearch = null;
+            searchState.pending = false;
+            throw error;
         } finally {
-            if (isCurrent()) searchState.pending = false;
+            if (isCurrent() && (!search || activeSearch === search)) searchState.pending = false;
         }
     };
 
