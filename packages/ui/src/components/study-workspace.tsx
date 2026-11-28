@@ -115,6 +115,7 @@ import {
     pickStudyBandResult,
     type StudyDeepReadRef,
 } from "./study-workspace/studyPositionInsights";
+import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
@@ -509,6 +510,16 @@ export function StudyWorkspaceView({
         deepRead,
     });
     const liveHere = analysis.live?.nodeId === currentNodeId ? analysis.live : undefined;
+    // 読んでいる間は、この局面の合法手の数を確かめる（段の本が揃ったかと「12 / 87 手」の全体に使う）。
+    const rootMoveCount = useStudyRootMoveCount({
+        enabled: liveHere !== undefined,
+        startSfen: tree.startSfen,
+        moves: movesToCurrent,
+        fetchLegalMoves,
+    });
+    // この局面の最後の読み。止めたあとも、止めた時点の見出しと行を候補手の欄に残すのに使う（スマートフォン
+    // で候補手の欄を開いていない間に止めても残るよう、欄の外で覚える）。
+    const lastLive = useStudyLastLive(liveHere, currentNodeId);
     // グラフは局面ごとに帯と同じ値を置く。表示中の AI の値は線につなぎ、別の AI の値は線に混ぜずに
     // 丸で置く（AI が違うと深さを比べられないので）。
     const lineReads = new Map<string, StudyGraphRead>();
@@ -1271,7 +1282,8 @@ export function StudyWorkspaceView({
         // 前の局面の読みを止め終わるまで live は前の局面を指す。「読む」は見ている局面を読むので、
         // 前の局面の深さは出さない。
         const live = analysis.live?.nodeId === currentNodeId ? analysis.live : null;
-        const depth = live?.preview?.depth ?? live?.depth ?? null;
+        // 候補手の欄の見出しと同じく、いま読んでいる段を伝える。
+        const depth = live ? studyReadingDepth(live, rootMoveCount) : null;
         return `${positionOf(currentNodeId).positionLabel}を読んでいます${depth === null ? "" : `・深さ ${depth}`}`;
     })();
     /** いま読んでいる（CPU を使っている）か。スマートフォンで、候補手の欄を開いていない間に知らせる。 */
@@ -1616,13 +1628,6 @@ export function StudyWorkspaceView({
                       score: recordBest.score,
                   })
             : undefined;
-    // いま調べている手が届き始めたら、その局面の合法手の数を確かめる（「12 / 87 手」の全体）。
-    const rootMoveCount = useStudyRootMoveCount({
-        enabled: liveHere?.status?.currMove != null,
-        startSfen: tree.startSfen,
-        moves: movesToCurrent,
-        fetchLegalMoves,
-    });
     /** 帯の 1 段に出す値。 */
     const bandLineOf = (
         result: StudyAnalysisResult | null,
@@ -1680,6 +1685,7 @@ export function StudyWorkspaceView({
             reading={bandReading}
             // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
             readingProgress={isMobile ? (liveHere ?? null) : undefined}
+            rootMoveCount={rootMoveCount}
             notice={autoReading === STUDY_AUTO_ANALYZE_FINISHED ? autoReading : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
             noticeShort={STUDY_AUTO_ANALYZE_FINISHED_SHORT}
@@ -1721,6 +1727,7 @@ export function StudyWorkspaceView({
             }}
             readingSoon={bandShowsReading && liveHere === undefined}
             readingStopped={readMode === "stop"}
+            lastLive={lastLive}
             rootMoveCount={rootMoveCount}
             controlsLast={isMobile}
             band={isMobile ? undefined : positionBand}

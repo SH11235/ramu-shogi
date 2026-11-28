@@ -31,6 +31,8 @@ export interface StudyReadingStatus {
     elapsedBeforeMs: number;
     /** いまの区切りでエンジンが送ってきた時間（`elapsedBeforeMs` を足した値）。届く前は null。 */
     engineTime: StudyEngineTime | null;
+    /** 読んだ局面の数（いまの区切りより前の分を足した値）。届く前は null。 */
+    nodes: number | null;
     /** 毎秒の局面数。 */
     nps: number | null;
     /** エンジンが「いま読んでいる段」として送ってきた深さ（currmove や一定間隔の値に付く）。 */
@@ -42,6 +44,7 @@ type StudyReadingInfo = Pick<
     EngineInfoEvent,
     | "depth"
     | "timeMs"
+    | "nodes"
     | "nps"
     | "scoreCp"
     | "scoreMate"
@@ -57,13 +60,14 @@ const finiteCount = (value: number | undefined): number | null =>
 /** 1 回の区切りの info から、進み具合を集める。区切り（続けて読む）ごとに作り直す。 */
 export function createStudyReadingTracker(): {
     push: (info: StudyReadingInfo, now: number) => void;
-    status: (elapsedBeforeMs: number) => StudyReadingStatus;
+    status: (elapsedBeforeMs: number, nodesBefore?: number) => StudyReadingStatus;
 } {
     let timeMs: number | null = null;
     let timeAt: number | null = null;
+    let nodes: number | null = null;
     let nps: number | null = null;
     let depth: number | null = null;
-    let currMove: StudyCurrMove | null = null;
+    let currMove: (StudyCurrMove & { depth: number | null }) | null = null;
     return {
         push(info, now) {
             const time = finiteCount(info.timeMs);
@@ -72,6 +76,8 @@ export function createStudyReadingTracker(): {
                 timeMs = time;
                 timeAt = now;
             }
+            const infoNodes = finiteCount(info.nodes);
+            if (infoNodes !== null) nodes = Math.max(nodes ?? 0, infoNodes);
             nps = finiteCount(info.nps) ?? nps;
             const infoDepth = finiteCount(info.depth);
             if (info.currMove !== undefined) {
@@ -80,7 +86,12 @@ export function createStudyReadingTracker(): {
                 currMove =
                     serial === null
                         ? null
-                        : { move: info.currMove, number: Math.max(1, serial - (line - 1)), line };
+                        : {
+                              move: info.currMove,
+                              number: Math.max(1, serial - (line - 1)),
+                              line,
+                              depth: infoDepth,
+                          };
                 depth = infoDepth ?? depth;
             } else if (
                 infoDepth !== null &&
@@ -91,17 +102,26 @@ export function createStudyReadingTracker(): {
                 // 候補の無い深さ付きの値は、いま読んでいる段の知らせ。
                 depth = infoDepth;
             }
+            // 次の段へ進んだら、前の段で調べていた手は出さない。
+            if (currMove?.depth != null && depth !== null && depth > currMove.depth) {
+                currMove = null;
+            }
         },
-        status(elapsedBeforeMs) {
+        status(elapsedBeforeMs, nodesBefore = 0) {
             return {
                 elapsedBeforeMs,
                 engineTime:
                     timeMs === null || timeAt === null
                         ? null
                         : { ms: elapsedBeforeMs + timeMs, at: timeAt },
+                nodes: nodes === null ? null : nodesBefore + nodes,
                 nps,
                 depth,
-                currMove,
+                currMove: currMove && {
+                    move: currMove.move,
+                    number: currMove.number,
+                    line: currMove.line,
+                },
             };
         },
     };
@@ -153,26 +173,39 @@ export interface StudyReadingSnapshot {
     startedAt: number | null;
     preview: StudyAnalysisResult | null;
     status?: StudyReadingStatus | null;
+    /** 結果を保存する設定（読んでいる本の数を見るのに使う）。 */
+    layer?: { spec: { multiPv: number } } | null;
 }
 
 /**
  * いま読んでいる段。エンジンが読んでいる段を送ってきていればそれを、無ければ候補から「読み終えた段 + 1」
  * （次の段の本がまだ揃っていなければ、その段）を使う。どちらもあれば深いほう。
  */
-export function studyReadingDepth(live: StudyReadingSnapshot): number | null {
+export function studyReadingDepth(
+    live: StudyReadingSnapshot,
+    /** 局面の合法手の数。本の数がこれより少なくても段は揃う。分からなければ null。 */
+    rootMoveCount: number | null = null,
+): number | null {
     const reported = live.status?.depth ?? null;
     const { preview } = live;
     if (preview === null) return reported ?? (live.depth === null ? null : live.depth + 1);
-    const settled = preview.candidates.every(
-        (candidate) => !isStudyCandidateStale(preview, candidate),
+    const lines = Math.min(
+        live.layer?.spec.multiPv ?? 1,
+        rootMoveCount ?? Number.POSITIVE_INFINITY,
     );
+    const settled =
+        preview.candidates.length >= lines &&
+        preview.candidates.every((candidate) => !isStudyCandidateStale(preview, candidate));
     const fromLines = preview.depth + (settled ? 1 : 0);
     return reported === null ? fromLines : Math.max(reported, fromLines);
 }
 
-/** 読んだ局面の数。届いた値が前より少なくても戻さないよう、候補の値は収集側で最大を取っている。 */
+/** 読んだ局面の数。候補の値と進み具合の値の多いほう（届いた値が前より少なくても戻さない）。 */
 export function studyReadingNodes(live: StudyReadingSnapshot): number | null {
-    return live.preview?.nodes ?? null;
+    const fromLines = live.preview?.nodes ?? null;
+    const reported = live.status?.nodes ?? null;
+    if (fromLines === null) return reported;
+    return reported === null ? fromLines : Math.max(fromLines, reported);
 }
 
 /** 毎秒の局面数。エンジンが送ってこなければ、局面数と時間から求める。 */
@@ -239,6 +272,7 @@ export function useStudyReadingClock(
                 elapsedBeforeMs: elapsedBefore,
                 engineTime:
                     engineMs === null || engineAt === null ? null : { ms: engineMs, at: engineAt },
+                nodes: null,
                 nps: null,
                 depth: null,
                 currMove: null,
@@ -250,6 +284,41 @@ export function useStudyReadingClock(
         const timer = setInterval(update, CLOCK_TICK_MS);
         return () => clearInterval(timer);
     }, [running, nodeId, startedAt, elapsedBefore, engineMs, engineAt]);
-    if (clock === null || (nodeId !== null && clock.nodeId !== nodeId)) return null;
+    if (clock === null || clock.nodeId !== nodeId) return null;
     return clock.ms;
+}
+
+/** 読み始めてから `at` までの時間（止めた時点の時計に使う）。読み始める前は null。 */
+export function studyElapsedAt(live: StudyReadingSnapshot, at: number): number | null {
+    return nextStudyClock(null, live, at)?.ms ?? null;
+}
+
+/** ある局面の最後の読みと、その読みが終わった時刻（読んでいる間は null）。 */
+export interface StudyLastLive<T extends StudyReadingSnapshot> {
+    live: T;
+    endedAt: number | null;
+}
+
+/**
+ * いま見ている局面の最後の読みを覚える。読みが終わったら終わった時刻を添えて残し、局面を移ったら忘れる。
+ */
+export function useStudyLastLive<T extends StudyReadingSnapshot>(
+    live: T | undefined,
+    nodeId: string,
+): StudyLastLive<T> | null {
+    const [last, setLast] = useState<StudyLastLive<T> | null>(null);
+    useEffect(() => {
+        if (live) {
+            setLast({ live, endedAt: null });
+            return;
+        }
+        setLast((previous) =>
+            previous === null || previous.live.nodeId !== nodeId
+                ? null
+                : previous.endedAt === null
+                  ? { ...previous, endedAt: Date.now() }
+                  : previous,
+        );
+    }, [live, nodeId]);
+    return last !== null && last.live.nodeId === nodeId ? last : null;
 }

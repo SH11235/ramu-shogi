@@ -23,9 +23,15 @@ export function useStudyRootMoveCount({
     const fetchCount = useEffectEvent((requestKey: string, isCancelled: () => boolean): void => {
         const passRights = studyPassRightsForLine(startSfen, moves);
         const options = passRights ? { passRights } : undefined;
-        const legalMoves = fetchLegalMoves
-            ? fetchLegalMoves(startSfen, moves, options)
-            : getPositionService().getLegalMoves(startSfen, moves, options);
+        let legalMoves: Promise<string[]>;
+        try {
+            legalMoves = fetchLegalMoves
+                ? fetchLegalMoves(startSfen, moves, options)
+                : getPositionService().getLegalMoves(startSfen, moves, options);
+        } catch {
+            // 局面の部品を用意していない画面（テストなど）では数えない。
+            return;
+        }
         legalMoves
             .then((legal) => {
                 if (!isCancelled()) setCount({ key: requestKey, value: legal.length });

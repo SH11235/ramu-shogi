@@ -72,8 +72,9 @@ const toCount = (value: number | undefined): number | null =>
  * 読み筋は 1 位を 40 手、2 位以下を `STUDY_ALTERNATIVE_PV_LENGTH` 手で切る。
  *
  * MultiPV の本が 1 本ずつ届くエンジンでは、ある深さの本が揃う前に結果を作ることがある。そのときは
- * 新しい深さで届いた本を上に並べ、残りは前の深さの並びで続ける。前の深さの行のうち、新しい深さの
- * 本と同じ手で始まるものは外す（同じ手が 2 行に出ないように）。
+ * 新しい深さで 1 本目から続けて届いた本を上に並べ、残りは前の深さの並びで続ける。前の深さの行のうち、
+ * 新しい深さの本と同じ手で始まるものは外す（同じ手が 2 行に出ないように）。新しい深さの 1 本目が
+ * まだなければ、前の深さの並びのまま返す。
  */
 export function createStudyAnalysisCollector(
     options: StudyAnalysisCollectorOptions,
@@ -88,16 +89,25 @@ export function createStudyAnalysisCollector(
     let nodes: number | null = null;
     let timeMs: number | null = null;
 
+    const pvLimitOf = (rank: number): number =>
+        rank === 1 ? STUDY_LIMITS.pvLength : STUDY_ALTERNATIVE_PV_LENGTH;
+
     const ordered = (): StudyCandidate[] => {
-        const fresh = [...current.values()].sort((a, b) => a.rank - b.rank);
+        const fresh: StudyCandidate[] = [];
+        for (let rank = 1; current.has(rank); rank += 1) {
+            fresh.push(current.get(rank) as StudyCandidate);
+        }
+        if (fresh.length === 0) return previousLines;
         const freshMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
         const total = Math.max(previousLines.length, fresh.length);
         const rest = previousLines
             .filter((candidate) => candidate.pv.length === 0 || !freshMoves.has(candidate.pv[0]))
             .slice(0, total - fresh.length);
-        return [...fresh, ...rest].map((candidate, index) =>
-            candidate.rank === index + 1 ? candidate : { ...candidate, rank: index + 1 },
-        );
+        return [...fresh, ...rest].map((candidate, index) => {
+            const rank = index + 1;
+            if (candidate.rank === rank) return candidate;
+            return { ...candidate, rank, pv: candidate.pv.slice(0, pvLimitOf(rank)) };
+        });
     };
 
     return {
@@ -115,29 +125,35 @@ export function createStudyAnalysisCollector(
             const rank = info.multipv ?? 1;
             if (!Number.isInteger(rank) || rank < 1 || rank > STUDY_LIMITS.multiPv) return;
             const depth = toCount(info.depth);
-            // 次の深さは 1 本目が届いたときに始める。深さの無い情報・浅い深さの情報と、1 本目より先に
-            // 届いた 2 本目以降は、いまの深さの本として扱う。
-            if (rank === 1 && depth !== null && (currentDepth === null || depth > currentDepth)) {
-                if (current.size > 0) previousLines = ordered();
+            // 深さの無い情報と浅い深さの情報（延長で浅く報告された本など）は、いまの深さの本として扱う。
+            if (depth !== null && (currentDepth === null || depth > currentDepth)) {
+                previousLines = ordered();
                 current = new Map();
                 currentDepth = depth;
             }
-            const sanitized = sanitizeStudyPv(
-                info.pv,
-                rank === 1 ? STUDY_LIMITS.pvLength : STUDY_ALTERNATIVE_PV_LENGTH,
-            );
-            const pv = sanitized.length > 0 ? sanitized : (lastPvByRank.get(rank) ?? []);
+            const sanitized = sanitizeStudyPv(info.pv, pvLimitOf(rank));
+            let pv = sanitized;
+            if (pv.length === 0) {
+                // 前の読み筋を引き継ぐが、いまの深さの別の本と同じ手で始まるなら引き継がない。
+                const kept = current.get(rank)?.pv ?? lastPvByRank.get(rank) ?? [];
+                const taken = [...current.values()].some(
+                    (other) =>
+                        other.rank !== rank && other.pv[0] !== undefined && other.pv[0] === kept[0],
+                );
+                pv = taken ? [] : kept;
+            }
             lastPvByRank.set(rank, pv);
             current.set(rank, {
                 rank,
                 score,
-                depth: depth ?? 0,
+                depth: depth ?? currentDepth ?? 0,
                 seldepth: toCount(info.seldepth),
                 pv,
             });
         },
         finish(completion) {
-            const best = current.get(1);
+            const candidates = ordered();
+            const best = candidates[0];
             if (!best) return null;
             return {
                 runId: options.runId,
@@ -150,7 +166,7 @@ export function createStudyAnalysisCollector(
                     hashMb: options.execution?.hashMb ?? null,
                     parallelWorkers: options.execution?.parallelWorkers ?? null,
                 },
-                candidates: ordered(),
+                candidates,
             };
         },
     };

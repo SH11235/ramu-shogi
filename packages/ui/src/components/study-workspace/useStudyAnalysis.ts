@@ -352,6 +352,8 @@ export function useStudyAnalysis({
         previewAt: number;
         tracker: ReturnType<typeof createStudyReadingTracker>;
         statusAt: number;
+        /** 間隔より短く届いて写さなかった値を、間隔が空いたら写す予約。 */
+        trailingTimer: ReturnType<typeof setTimeout> | null;
         progressAt: number;
         progressKey: string | null;
     } | null>(null);
@@ -532,6 +534,33 @@ export function useStudyAnalysis({
                 read.tracker.push(event, now);
                 read.firstInfoAt ??= now;
                 const showsPreview = now - read.previewAt >= PREVIEW_INTERVAL_MS;
+                if (showsPreview && read.trailingTimer !== null) {
+                    clearTimeout(read.trailingTimer);
+                    read.trailingTimer = null;
+                }
+                if (!showsPreview && read.trailingTimer === null) {
+                    read.trailingTimer = setTimeout(
+                        () => {
+                            read.trailingTimer = null;
+                            if (unboundedReadRef.current !== read) return;
+                            const at = Date.now();
+                            const trailing = read.collector.finish("aborted");
+                            read.previewAt = at;
+                            read.statusAt = at;
+                            const trailingStatus = read.tracker.status(0);
+                            setLive((previous) =>
+                                !previous || previous.nodeId !== read.nodeId
+                                    ? previous
+                                    : {
+                                          ...previous,
+                                          preview: trailing ?? previous.preview,
+                                          status: trailingStatus,
+                                      },
+                            );
+                        },
+                        read.previewAt + PREVIEW_INTERVAL_MS - now,
+                    );
+                }
                 const reportsProgress = now - read.progressAt >= PROGRESS_INTERVAL_MS;
                 const result =
                     showsPreview || reportsProgress ? read.collector.finish("aborted") : null;
@@ -1050,6 +1079,7 @@ export function useStudyAnalysis({
                     previewAt: Number.NEGATIVE_INFINITY,
                     tracker: createStudyReadingTracker(),
                     statusAt: Number.NEGATIVE_INFINITY,
+                    trailingTimer: null,
                     progressAt: startedAt,
                     progressKey: null,
                 };

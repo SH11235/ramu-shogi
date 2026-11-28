@@ -448,9 +448,9 @@ describe("StudyWorkspaceView", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         expect(isSelected(readModeButton("読む"))).toBe(true);
-        // 選んでいる読み方の説明に、読んでいる局面と深さを添える。
+        // 選んでいる読み方の説明に、読んでいる局面と、読んでいる段（読み終えた深さ 18 の次）を添える。
         expect(
-            screen.getByText("開いている局面を読み続けます。開始局面を読んでいます・深さ 18"),
+            screen.getByText("開いている局面を読み続けます。開始局面を読んでいます・深さ 19"),
         ).toBeTruthy();
         // 読む間の止めるボタンは無い（「停止」を選べば止まる）。
         const candidates = screen.getByRole("region", { name: "候補手" });

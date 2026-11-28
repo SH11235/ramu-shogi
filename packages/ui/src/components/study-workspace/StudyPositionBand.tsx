@@ -41,6 +41,7 @@ export function StudyPositionBand({
     readMode,
     onPlayRecord,
     readingProgress,
+    rootMoveCount = null,
 }: {
     /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
     live: StudyBandLine | null;
@@ -72,11 +73,15 @@ export function StudyPositionBand({
      * 読み始める前は null。渡さなければ出さない。
      */
     readingProgress?: StudyReadingSnapshot | null;
+    /** この局面の合法手の数（読んでいる段の本が揃ったかに使う）。分からなければ null。 */
+    rootMoveCount?: number | null;
 }): ReactElement {
     const statusId = useId();
     const showsProgress = reading && readingProgress !== undefined;
     const elapsedMs = useStudyReadingClock(readingProgress, showsProgress);
-    const progressDepth = readingProgress ? studyReadingDepth(readingProgress) : null;
+    const progressDepth = readingProgress
+        ? studyReadingDepth(readingProgress, rootMoveCount)
+        : null;
     const progressNodes = readingProgress ? studyReadingNodes(readingProgress) : null;
     const progressText = [
         ...(progressDepth !== null ? [`深さ ${progressDepth} を読み中`] : []),

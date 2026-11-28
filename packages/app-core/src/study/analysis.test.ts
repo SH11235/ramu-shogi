@@ -136,6 +136,41 @@ describe("createStudyAnalysisCollector", () => {
             [3, 45, "7g7f"],
         ]);
     });
+
+    it("次の深さの 2 本目が 1 本目より先に届いたら、1 本目が届くまで前の深さの並びのまま", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        collector.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        collector.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        collector.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        collector.push({ depth: 45, scoreCp: 41, multipv: 2, pv: ["7g7f"] });
+        const lines = () =>
+            collector.finish("aborted")?.candidates.map(({ depth, pv }) => [depth, pv[0]]);
+        expect(lines()).toEqual([
+            [44, "7g7f"],
+            [44, "2g2f"],
+            [44, "5g5f"],
+        ]);
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        expect(lines()).toEqual([
+            [45, "2g2f"],
+            [45, "7g7f"],
+            [44, "5g5f"],
+        ]);
+    });
+
+    it("読み筋の無い更新で、いまの深さの別の本と同じ手を引き継がない。繰り下げた本の読み筋は短く切る", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        const longPv = (move: string) => [move, ...Array.from({ length: 39 }, () => "8c8d")];
+        collector.push({ depth: 10, scoreCp: 45, multipv: 1, pv: longPv("7g7f") });
+        collector.push({ depth: 10, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        collector.push({ depth: 11, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        const demoted = collector.finish("aborted")?.candidates[1];
+        expect(demoted?.pv[0]).toBe("7g7f");
+        expect(demoted?.pv).toHaveLength(STUDY_ALTERNATIVE_PV_LENGTH);
+        collector.push({ depth: 11, scoreCp: 30, multipv: 2 });
+        const result = collector.finish("aborted");
+        expect(result?.candidates.map((candidate) => candidate.pv[0])).toEqual(["2g2f", undefined]);
+    });
 });
 
 describe("buildStudyLayerSpec", () => {

@@ -7,6 +7,7 @@ import {
     nextStudyClock,
     type StudyReadingSnapshot,
     studyReadingDepth,
+    studyReadingNodes,
     studyReadingNps,
 } from "./studyReadingProgress";
 
@@ -63,6 +64,11 @@ describe("studyReadingDepth", () => {
             46,
         );
         expect(studyReadingDepth(snapshot({ depth: 3 }))).toBe(4);
+        // MultiPV 3 で 1 本目しか届いていなければ、その段はまだ揃っていない（合法手が 1 つなら揃う）。
+        const first = result(45, [candidate(1, 45, "7g7f")]);
+        const layer = { spec: { multiPv: 3 } };
+        expect(studyReadingDepth(snapshot({ preview: first, layer }))).toBe(45);
+        expect(studyReadingDepth(snapshot({ preview: first, layer }), 1)).toBe(46);
     });
 });
 
@@ -75,10 +81,23 @@ describe("createStudyReadingTracker", () => {
         expect(tracker.status(30_000)).toEqual({
             elapsedBeforeMs: 30_000,
             engineTime: { ms: 113_000, at: 10_000 },
+            nodes: null,
             nps: 5_100_000,
             depth: 45,
             currMove: { move: "1g1f", number: 4, line: 2 },
         });
+    });
+
+    it("候補より先に届いた局面数を出し、次の段へ進んだら前の段で調べていた手を消す", () => {
+        const tracker = createStudyReadingTracker();
+        tracker.push({ depth: 45, currMove: "7g7f", currMoveNumber: 1, multipv: 1 }, 0);
+        tracker.push({ depth: 45, nodes: 9_000_000, timeMs: 3_000 }, 0);
+        expect(studyReadingNodes(snapshot({ status: tracker.status(0, 1_000_000) }))).toBe(
+            10_000_000,
+        );
+        expect(tracker.status(0).currMove).not.toBeNull();
+        tracker.push({ depth: 46, nodes: 12_000_000 }, 0);
+        expect(tracker.status(0)).toMatchObject({ depth: 46, currMove: null });
     });
 
     it("毎秒の局面数が届かなければ、局面数と時間から求める", () => {

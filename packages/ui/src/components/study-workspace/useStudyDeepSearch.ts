@@ -106,6 +106,11 @@ interface Session {
     tracker: ReturnType<typeof createStudyReadingTracker>;
     /** 進み具合を最後に画面へ写した時刻。 */
     statusAt: number;
+    /**
+     * 間隔より短く届いて写さなかった値を、間隔が空いたら写す予約。次の値が数分届かなくても、届いた本を
+     * 写し損ねないように。
+     */
+    trailingTimer: ReturnType<typeof setTimeout> | null;
     /** 途中の結果を最後に `onProgress` へ渡すか確かめた時刻。 */
     progressAt: number;
     /** 最後に `onProgress` へ渡した結果の最善手・評価値・深さ（変わったときだけ渡すため）。 */
@@ -170,7 +175,7 @@ export function useStudyDeepSearch(options: Options): {
                           nodeId,
                           canContinue: false,
                           startedAt: Date.now(),
-                          status: session.tracker.status(session.timeBefore),
+                          status: session.tracker.status(session.timeBefore, session.nodesBefore),
                       },
             );
         } else if (controllerState.phase === "paused" || controllerState.phase === "idle") {
@@ -183,6 +188,18 @@ export function useStudyDeepSearch(options: Options): {
             }));
         }
     });
+
+    /** いまの区切りまでの途中の結果（局面数・時間は区切りをまたいで通算する）。 */
+    const resultOf = (session: Session): StudyAnalysisResult | null => {
+        const collected = session.collector.finish("aborted");
+        return (
+            collected && {
+                ...collected,
+                nodes: session.nodesBefore + session.segmentNodes,
+                timeMs: session.timeBefore + session.segmentTimeMs,
+            }
+        );
+    };
 
     const onControllerInfo = useEffectEvent((key: string, info: EngineInfoEvent) => {
         const session = sessionRef.current;
@@ -198,14 +215,31 @@ export function useStudyDeepSearch(options: Options): {
         }
         const depth = info.depth ?? null;
         const showsPreview = now - session.previewAt >= PREVIEW_INTERVAL_MS;
+        if (showsPreview && session.trailingTimer !== null) {
+            clearTimeout(session.trailingTimer);
+            session.trailingTimer = null;
+        }
+        if (!showsPreview && session.trailingTimer === null) {
+            session.trailingTimer = setTimeout(
+                () => {
+                    session.trailingTimer = null;
+                    if (sessionRef.current !== session) return;
+                    const at = Date.now();
+                    const trailing = resultOf(session);
+                    session.previewAt = at;
+                    session.statusAt = at;
+                    const status = session.tracker.status(session.timeBefore, session.nodesBefore);
+                    setState((prev) =>
+                        prev.nodeId !== session.request.nodeId
+                            ? prev
+                            : { ...prev, preview: trailing ?? prev.preview, status },
+                    );
+                },
+                session.previewAt + PREVIEW_INTERVAL_MS - now,
+            );
+        }
         const reportsProgress = now - session.progressAt >= PROGRESS_INTERVAL_MS;
-        const collected =
-            showsPreview || reportsProgress ? session.collector.finish("aborted") : null;
-        const result = collected && {
-            ...collected,
-            nodes: session.nodesBefore + session.segmentNodes,
-            timeMs: session.timeBefore + session.segmentTimeMs,
-        };
+        const result = showsPreview || reportsProgress ? resultOf(session) : null;
         const preview = showsPreview ? result : null;
         if (preview) session.previewAt = now;
         if (result && reportsProgress) {
@@ -217,7 +251,9 @@ export function useStudyDeepSearch(options: Options): {
             }
         }
         const showsStatus = preview !== null || now - session.statusAt >= PREVIEW_INTERVAL_MS;
-        const status = showsStatus ? session.tracker.status(session.timeBefore) : null;
+        const status = showsStatus
+            ? session.tracker.status(session.timeBefore, session.nodesBefore)
+            : null;
         if (status) session.statusAt = now;
         if (depth !== null || preview || status) {
             setState((prev) =>
@@ -338,6 +374,7 @@ export function useStudyDeepSearch(options: Options): {
             previewAt: Number.NEGATIVE_INFINITY,
             tracker: createStudyReadingTracker(),
             statusAt: Number.NEGATIVE_INFINITY,
+            trailingTimer: null,
             progressAt: Date.now(),
             progressKey: null,
             nodesBefore: 0,

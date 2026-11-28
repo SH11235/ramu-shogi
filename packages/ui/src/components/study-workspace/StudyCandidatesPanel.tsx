@@ -26,6 +26,8 @@ import {
     formatStudyNodes,
     formatStudyNps,
     isStudyCandidateStale,
+    type StudyLastLive,
+    studyElapsedAt,
     studyReadingDepth,
     studyReadingNodes,
     studyReadingNps,
@@ -130,6 +132,8 @@ interface StudyCandidatesPanelProps {
      * 移るまで）。
      */
     readingStopped?: boolean;
+    /** いま見ている局面の最後の読み（`useStudyLastLive`）。止めたあとに残す見出しと行に使う。 */
+    lastLive?: StudyLastLive<StudyLiveSearch> | null;
     /** この局面の合法手の数（いま調べている手の「12 / 87 手」に使う）。分からなければ null。 */
     rootMoveCount?: number | null;
     /**
@@ -239,7 +243,7 @@ function ReadingHeader({
     note?: ReactNode;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
-    const depth = live && started ? studyReadingDepth(live) : null;
+    const depth = live && started ? studyReadingDepth(live, rootMoveCount) : null;
     const nodes = live ? studyReadingNodes(live) : null;
     const nps = live && !stopped ? studyReadingNps(live) : null;
     const stats = [
@@ -556,6 +560,7 @@ export function StudyCandidatesPanel({
     arrows,
     readingSoon = false,
     readingStopped = false,
+    lastLive = null,
     rootMoveCount = null,
     band,
     onCancel,
@@ -574,32 +579,29 @@ export function StudyCandidatesPanel({
      * ラムを走らせ、今の読みの枠を先に出す。
      */
     const autoPreparing = readingSoon && !isDeepHere;
-    /** この局面の最後の読み（止めたあとも、止めた時点の行と見出しを残すため）。 */
-    const [lastLive, setLastLive] = useState<StudyLiveSearch | null>(null);
-    useEffect(() => {
-        if (live) setLastLive(live);
-    }, [live]);
-    useEffect(() => {
-        setLastLive((previous) => (previous?.nodeId === node.id ? previous : null));
-    }, [node.id]);
     /** 「止める」を押した読み（読み始めた時刻で見分ける）。 */
     const [stopRequested, setStopRequested] = useState<{
         nodeId: string;
         startedAt: number | null;
     } | null>(null);
+    const lastRead = lastLive?.live.nodeId === node.id ? lastLive.live : null;
     const stoppedLive =
         !live &&
         !autoPreparing &&
-        lastLive !== null &&
-        lastLive.nodeId === node.id &&
-        hasStudyLiveStarted(lastLive) &&
+        lastRead !== null &&
+        hasStudyLiveStarted(lastRead) &&
         (readingStopped ||
-            (stopRequested?.nodeId === lastLive.nodeId &&
-                stopRequested.startedAt === lastLive.startedAt))
-            ? lastLive
+            (stopRequested?.nodeId === lastRead.nodeId &&
+                stopRequested.startedAt === lastRead.startedAt))
+            ? lastRead
             : null;
     const shownLive = live ?? stoppedLive ?? undefined;
-    const elapsedMs = useStudyReadingClock(shownLive, live !== undefined);
+    const runningElapsedMs = useStudyReadingClock(live, live !== undefined);
+    const elapsedMs = live
+        ? runningElapsedMs
+        : stoppedLive
+          ? studyElapsedAt(stoppedLive, lastLive?.endedAt ?? Date.now())
+          : null;
     // 別の局面の深い解析・詰み探索は、押せばそれを止めて切り替える。全体の解析の途中だけは始めない。
     const startDisabled = isPreparing || analysisMode === "full";
     const sourceText = formatStudyScore(source?.score);
