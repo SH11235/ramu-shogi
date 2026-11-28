@@ -297,13 +297,18 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis({
             settingsLabel: "簡易AI（駒得）・1 秒",
             fullTargetCount: 0,
+            fullTargetLayerId: "material-layer",
+            currentSettingsLayerIds: ["material-layer"],
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
 
         expect(document.body.textContent).not.toContain("0 局面を解析します");
         expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "解析済みの結果を表示" }));
-        expect(analysis.startFull).toHaveBeenCalledTimes(1);
+        // 済んでいる結果は、解析を始めずに表示を切り替える。
+        expect(
+            screen.getByRole("button", { name: "簡易AI（駒得）・1 秒の結果を表示" }),
+        ).toBeTruthy();
+        expect(analysis.startFull).not.toHaveBeenCalled();
     });
 
     it("解析中は進み具合と止めるを出し、全体を解析は出さない", () => {
@@ -3589,6 +3594,19 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
         expect(screen.queryByRole("button", { name: /RAMU・1 秒で/ })).toBeNull();
         expect(screen.getByRole("button", { name: /^残り 2 局面を解析/ })).toBeTruthy();
+    });
+
+    it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても、表示中の結果の続きを解析する", () => {
+        const { doc } = createTestStudy([cp(0), null, null, null, null]);
+        const analysis = createAnalysis({
+            fullTargetLayerId: "older-version",
+            fullTargetCount: 0,
+            currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        fireEvent.click(screen.getByRole("button", { name: "全体を解析" }));
+        expect(analysis.resumeLayer).toHaveBeenCalledWith(TEST_LAYER_ID, expect.anything());
+        expect(analysis.startFull).not.toHaveBeenCalled();
     });
 
     it("表示中の設定に残りがあっても、設定を変えたら変えた設定の操作を「残りを解析」より先に出す", () => {

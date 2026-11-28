@@ -1401,17 +1401,21 @@ export function StudyWorkspaceView({
                   onDismiss: () => setFinishedElsewhere(null),
               }
             : undefined);
+    // 表示中の結果がいまの設定に当たるなら、「全体を解析」も表示中の結果の続きにする（エンジンの版だけが
+    // 違う同じ設定の結果があっても、表示中の結果の数で判断し、表示中の結果を解析する）。
+    const displayIsCurrentSettings =
+        displayLayerId !== null && analysis.currentSettingsLayerIds.includes(displayLayerId);
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         progress: analysis.progress,
-        fullTargetCount: analysis.fullTargetCount,
+        fullTargetCount: displayIsCurrentSettings ? unanalyzedCount : analysis.fullTargetCount,
         locked: editingDisabled,
         needsFullAnalysis,
         unanalyzedCount,
         // 設定（AI・時間）を変えて、表示中の結果がいまの設定に当たらなくなったら、その設定で解析する（済んでいれば表示する）
         // 操作を出す。
         pendingSettings:
-            displayLayerId !== null && !analysis.currentSettingsLayerIds.includes(displayLayerId)
+            displayLayerId !== null && !displayIsCurrentSettings
                 ? {
                       label: analysis.settingsLabel,
                       unanalyzedCount: analysis.fullTargetCount,
@@ -1429,7 +1433,7 @@ export function StudyWorkspaceView({
                 : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
-        onStartFull: startFull,
+        onStartFull: displayIsCurrentSettings ? resumeDisplayLayer : startFull,
         onResume: resumeDisplayLayer,
         onCancel: cancelAnalysis,
     };
