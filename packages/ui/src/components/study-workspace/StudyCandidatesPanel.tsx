@@ -7,7 +7,7 @@ import type {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -175,8 +175,7 @@ const sideClass = (side: "sente" | "gote" | null): string =>
 /** どの結果かの注記（例: `RAMU・深さ 15・1 秒・48 万局面`）。 */
 function resultNote(result: StudyPositionResult): string {
     return [
-        // 設定の名前（「RAMU・30 秒」）の時間は 1 回に読む上限で、実際に読んだ時間と紛らわしいので、
-        // AI の名前だけを出す。
+        // 設定の名前（「RAMU・30 秒」）の時間は、実際に読んだ時間と紛らわしいので、AI の名前だけを出す。
         result.layer.display.nnueName ?? result.layer.display.label,
         // 上限の前に止めたかどうかは出さない（止めるのは利用者が満足したときで、どこまで読んだかは
         // 深さ・時間で分かる）。
@@ -191,28 +190,6 @@ function searchStats(result: StudyAnalysisResult): string {
         ...(result.timeMs != null ? [`${Math.round(result.timeMs / 1000)} 秒`] : []),
         ...(result.nodes != null ? [formatStudyNodes(result.nodes)] : []),
     ].join("・");
-}
-
-/** 深く解析している間の「（残り m 秒）」。残りの時間は 1 秒ごとに数え直す。 */
-function DeepProgressNote({ live }: { live: StudyLiveSearch }): ReactElement | null {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (live.startedAt === null) return;
-        setNow(Date.now());
-        const timer = setInterval(() => setNow(Date.now()), 1_000);
-        return () => clearInterval(timer);
-    }, [live.startedAt]);
-    const { budgetMs } = live;
-    const remaining =
-        live.startedAt === null || budgetMs === null
-            ? null
-            : // 読み始めた直後の描画では `now` がまだ古いので、上限の秒数で抑える。
-              Math.min(
-                  budgetMs / 1_000,
-                  Math.max(0, Math.ceil((live.startedAt + budgetMs - now) / 1_000)),
-              );
-    // 深さ・読んだ時間などは、途中の候補の見出しに出す。
-    return remaining !== null ? <>（残り {remaining} 秒）</> : null;
 }
 
 /** 別の局面で読んでいるときの「・1 分 23 秒」。 */
@@ -231,7 +208,6 @@ function ReadingHeader({
     stopped,
     elapsedMs,
     rootMoveCount,
-    note,
 }: {
     node: KifuNode;
     /** 読み始める前（AI の準備中）は null。 */
@@ -239,8 +215,6 @@ function ReadingHeader({
     stopped: boolean;
     elapsedMs: number | null;
     rootMoveCount: number | null;
-    /** 1 行目の終わりに添えるもの（残りの時間など）。 */
-    note?: ReactNode;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
     const depth = live && started ? studyReadingDepth(live, rootMoveCount) : null;
@@ -284,7 +258,6 @@ function ReadingHeader({
             <p className="h-5 truncate leading-5 text-wafuu-sumi">
                 <span className="sr-only">今の読み</span>
                 {what}
-                {started && note}
             </p>
             <p className="h-5 truncate leading-5 text-muted-foreground">{stats}</p>
             <p className="h-5 truncate leading-5 text-muted-foreground">{currMoveText}</p>
@@ -356,10 +329,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                 )}
             </>
         ) : activity.kind === "deep" ? (
-            <>
-                を読んでいます
-                <DeepProgressNote live={activity.live} />
-            </>
+            <>を読んでいます</>
         ) : (
             <>
                 ：
@@ -702,15 +672,6 @@ export function StudyCandidatesPanel({
                             stopped={shownLive !== undefined && live === undefined}
                             elapsedMs={shownLive ? elapsedMs : null}
                             rootMoveCount={rootMoveCount}
-                            // 「読む」間は局面を移るまで読み続けるので、残りの時間は無い。
-                            note={
-                                live &&
-                                !autoOn && (
-                                    <span className="text-muted-foreground">
-                                        <DeepProgressNote live={live} />
-                                    </span>
-                                )
-                            }
                         />,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
                         live && !autoOn && (
