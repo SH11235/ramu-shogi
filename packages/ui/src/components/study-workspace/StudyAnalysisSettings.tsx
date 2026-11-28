@@ -45,6 +45,11 @@ interface StudyAnalysisSettingsProps {
     form: StudyAnalysisSettingsForm;
     /** いまの設定で解析したときの表示名。 */
     settingsLabel: string;
+    /**
+     * 閉じたときにフォーカスを戻す要素の id（スマートフォンで「メニュー」から開いたとき）。開いた項目は
+     * 閉じた一覧の中にあって戻れないので、一覧を開いたボタンへ戻す。
+     */
+    returnFocusId?: string;
     /** 解析を始められるか（実行中・準備中は false）。 */
     canStart: boolean;
     onStartFull: () => void;
@@ -438,6 +443,7 @@ function SettingsBody({
 export function StudyAnalysisSettings({
     open,
     onOpenChange,
+    returnFocusId,
     ...props
 }: StudyAnalysisSettingsProps): ReactElement {
     if (props.isMobile) {
@@ -448,6 +454,15 @@ export function StudyAnalysisSettings({
                 title="解析の設定"
                 description="使う AI と、解析ごとの読み方を決めます。"
                 height="auto"
+                // 「メニュー」の一覧を閉じた直後に開くので、中へフォーカスを移さないと、閉じた一覧の
+                // 「メニュー」のボタン（幕の後ろ）に残る。
+                autoFocus
+                onCloseAutoFocus={(event) => {
+                    const target = returnFocusId ? document.getElementById(returnFocusId) : null;
+                    if (!target) return;
+                    event.preventDefault();
+                    target.focus();
+                }}
             >
                 <SettingsBody onOpenChange={onOpenChange} {...props} />
             </BottomSheet>

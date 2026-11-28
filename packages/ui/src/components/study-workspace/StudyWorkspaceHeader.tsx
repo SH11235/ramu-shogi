@@ -3,6 +3,8 @@ import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { PlusIcon, SettingsIcon, ShareIcon } from "./StudyIcons";
+import { StudySettingsSummary } from "./StudySettingsSummary";
+import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
 
 const HEADER_BUTTON_CLASS =
     "flex h-10 shrink-0 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
@@ -61,7 +63,7 @@ export function StudyWorkspaceHeader({
     onCommitTitle,
     onOpenShare,
     onOpenNewNote,
-    settingsLabel,
+    settingsSummary,
     onOpenSettings,
     metaRow,
 }: {
@@ -74,7 +76,7 @@ export function StudyWorkspaceHeader({
     onOpenShare?: () => void;
     /** 「新しいノート」のモーダルを開く。渡さなければ出さない。 */
     onOpenNewNote?: () => void;
-    settingsLabel: string;
+    settingsSummary: StudyAnalysisSettingsSummary;
     onOpenSettings: () => void;
     metaRow: ReactNode;
 }): ReactElement {
@@ -115,7 +117,7 @@ export function StudyWorkspaceHeader({
                         共有
                     </button>
                 )}
-                {/* 解析に使う AI と 1 局面の時間は結果を大きく左右するので、アイコンだけにせず
+                {/* 解析に使う評価関数とスレッド数は読みの強さを大きく左右するので、アイコンだけにせず
                     いまの値を見せ、押せば変えられるようにする。 */}
                 {readOnly ? (
                     layerPicker
@@ -129,7 +131,7 @@ export function StudyWorkspaceHeader({
                     >
                         <SettingsIcon />
                         <span className="text-xs text-muted-foreground">解析の設定</span>
-                        <span className="truncate font-medium">{settingsLabel}</span>
+                        <StudySettingsSummary summary={settingsSummary} className="font-medium" />
                     </button>
                 )}
             </div>

@@ -75,6 +75,8 @@ interface StudyCommentBoxProps {
     onConflictChange?: (conflicted: boolean) => void;
     /** 保存できない状態（入力は残すが、保存はしない）。 */
     disabled?: boolean;
+    /** 閲覧のみ（他の人のノート）。保存済みのコメントを見せるだけで、書かせない。 */
+    readOnly?: boolean;
     /**
      * `value`（保存済みのコメント）が最新だと確かめられているか。false の間（ノートを開いた直後で、
      * サーバーの最新の内容をまだ取り込めていない）は、書きかけを自動では保存しない。省略時は true。
@@ -144,6 +146,7 @@ export function StudyCommentBox({
     onDraftChange,
     onConflictChange,
     disabled = false,
+    readOnly = false,
     baseConfirmed = true,
     onDone,
     className,
@@ -470,11 +473,12 @@ export function StudyCommentBox({
                         saveState === "failed" ? "text-destructive" : "text-muted-foreground",
                     )}
                 >
-                    {saveStatusText({
-                        saveState,
-                        dirty: draft !== value,
-                        blocked: isOver || conflict !== null || isHeld,
-                    })}
+                    {!readOnly &&
+                        saveStatusText({
+                            saveState,
+                            dirty: draft !== value,
+                            blocked: isOver || conflict !== null || isHeld,
+                        })}
                 </span>
                 {onDone && (
                     <button
@@ -510,10 +514,14 @@ export function StudyCommentBox({
                     reportDraft();
                 }}
                 onBlur={save}
-                readOnly={isClosing}
+                readOnly={isClosing || readOnly}
                 rows={2}
                 aria-invalid={isOver}
-                placeholder="この手について気づいたことを書けます（自動で保存されます）"
+                placeholder={
+                    readOnly
+                        ? "この手にコメントはありません"
+                        : "この手について気づいたことを書けます（自動で保存されます）"
+                }
                 className={cn(
                     "w-full resize-y rounded-md border bg-background p-2 text-base text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
                     isOver ? "border-destructive" : "border-border",
@@ -543,6 +551,7 @@ export function StudyCommentBox({
                     文字ぶん短くしてください（短くするまで保存されません）。
                 </p>
             ) : (
+                !readOnly &&
                 remaining < REMAINING_NOTICE_BYTES && (
                     <p className="text-xs text-muted-foreground">
                         あと約 {approxChars} 文字まで書けます。
