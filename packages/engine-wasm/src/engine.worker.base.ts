@@ -381,6 +381,11 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
 
     let lastInfoPostedAt = Number.NEGATIVE_INFINITY;
     const pendingInfoByPv = new Map<number, EngineEvent>();
+    /**
+     * 候補（評価値・読み筋）の無い途中経過（一定間隔の局面数と、いま調べている手）。本ごとの info と
+     * 同じ枠に入れると、間引きの間に届いた本の値を上書きしてしまうので、種類ごとに最後の 1 件を持つ。
+     */
+    const pendingStatusInfo = new Map<"progress" | "currMove", EngineEvent>();
     let pendingEvents: EngineEvent[] = [];
 
     const getNowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -396,6 +401,11 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
 
     const flushEvents = () => {
         const batch: EngineEvent[] = [];
+
+        if (pendingStatusInfo.size) {
+            batch.push(...pendingStatusInfo.values());
+            pendingStatusInfo.clear();
+        }
 
         if (pendingInfoByPv.size) {
             const infos = Array.from(pendingInfoByPv.entries())
@@ -416,8 +426,19 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
 
     const postEvent = (event: EngineEvent) => {
         if (event.type === "info") {
-            const pv = typeof event.multipv === "number" && event.multipv > 0 ? event.multipv : 1;
-            pendingInfoByPv.set(pv, event);
+            if (event.currMove !== undefined) {
+                pendingStatusInfo.set("currMove", event);
+            } else if (
+                event.scoreCp === undefined &&
+                event.scoreMate === undefined &&
+                (event.pv === undefined || event.pv.length === 0)
+            ) {
+                pendingStatusInfo.set("progress", event);
+            } else {
+                const pv =
+                    typeof event.multipv === "number" && event.multipv > 0 ? event.multipv : 1;
+                pendingInfoByPv.set(pv, event);
+            }
             const now = getNowMs();
             if (now - lastInfoPostedAt >= INFO_THROTTLE_MS) {
                 lastInfoPostedAt = now;
@@ -426,7 +447,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
             return;
         }
         // Force flush pending info before bestmove to ensure final stats are sent
-        if (event.type === "bestmove" && pendingInfoByPv.size > 0) {
+        if (event.type === "bestmove" && (pendingInfoByPv.size > 0 || pendingStatusInfo.size > 0)) {
             flushEvents();
         }
         pendingEvents.push(event);

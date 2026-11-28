@@ -24,7 +24,7 @@ use rshogi_core::nnue::{init_nnue_from_bytes, set_fv_scale_override};
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
     AnalysisBudget, AnalysisRunHandle, AnalysisSession, LimitsType, Search, SearchInfo,
-    SearchResult, SkillOptions,
+    SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions,
 };
 use rshogi_core::types::json::BoardStateJson;
 use rshogi_core::types::{Color, Move, PieceType, Value};
@@ -38,6 +38,10 @@ const DEFAULT_TT_SIZE_MB: usize = 64;
 const DEFAULT_EVAL_HASH_SIZE_MB: usize = 16;
 const DEFAULT_USE_EVAL_HASH: bool = false;
 const DEFAULT_MATE_HASH_MB: usize = 64;
+/// 探索の途中経過（局面数・いま調べている手・MultiPV の本ごとの値）を出し始める、メインスレッドの局面数。
+/// 浅い段は段の終わりの info で十分速く更新されるので、深い段だけで出す。継続解析では 1 回の実行ごとに
+/// 数え直すので、1 回の実行（研究ノートの区切り）の間にメインスレッドがこの数を読めない端末では出ない。
+const SEARCH_UPDATE_MIN_NODES: u64 = 10_000_000;
 /// スレッド版の線形メモリは 2 GiB までで、探索の置換表や評価関数もそこに置くので、詰み探索の置換表はその半分まで
 const MAX_MATE_HASH_MB: usize = 1024;
 
@@ -101,6 +105,10 @@ enum EventPayload {
         multipv: Option<u32>,
         pv: Option<Vec<String>>,
         hashfull: Option<u32>,
+        #[serde(rename = "currMove", skip_serializing_if = "Option::is_none")]
+        curr_move: Option<String>,
+        #[serde(rename = "currMoveNumber", skip_serializing_if = "Option::is_none")]
+        curr_move_number: Option<u32>,
     },
     #[serde(rename = "bestmove")]
     BestMove {
@@ -417,7 +425,52 @@ fn emit_info(info: &SearchInfo) {
         multipv: Some(info.multi_pv as u32),
         pv: Some(info.pv.iter().map(|m| m.to_usi()).collect()),
         hashfull: Some(info.hashfull),
+        curr_move: None,
+        curr_move_number: None,
     });
+}
+
+fn search_update_options() -> SearchUpdateOptions {
+    SearchUpdateOptions {
+        min_nodes: SEARCH_UPDATE_MIN_NODES,
+        ..SearchUpdateOptions::default()
+    }
+}
+
+/// 探索の途中経過を info として JS へ流す。候補（評価値・読み筋）の無い info は、受け取る側で
+/// 「いま読んでいる段」の知らせとして扱う。
+fn emit_update(update: &SearchUpdate<'_>) {
+    match update {
+        SearchUpdate::Progress(status) => emit_event(EventPayload::Info {
+            depth: Some(status.depth.max(0) as u32),
+            seldepth: None,
+            score_cp: None,
+            score_mate: None,
+            nodes: Some(status.nodes),
+            nps: Some(status.nps),
+            time_ms: Some(status.time_ms),
+            multipv: None,
+            pv: None,
+            hashfull: None,
+            curr_move: None,
+            curr_move_number: None,
+        }),
+        SearchUpdate::CurrMove(curr) => emit_event(EventPayload::Info {
+            depth: Some(curr.depth.max(0) as u32),
+            seldepth: None,
+            score_cp: None,
+            score_mate: None,
+            nodes: None,
+            nps: None,
+            time_ms: None,
+            multipv: Some(curr.multi_pv as u32),
+            pv: None,
+            hashfull: None,
+            curr_move: Some(curr.mv.to_usi()),
+            curr_move_number: Some(curr.number as u32),
+        }),
+        SearchUpdate::PvLine(info) => emit_info(info),
+    }
 }
 
 fn emit_bestmove(result: SearchResult) {
@@ -825,7 +878,12 @@ pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
             .as_mut()
             .ok_or_else(|| JsValue::from_str("analysis session missing"))?;
         let finished = session
-            .run(handle, Some(|info: &SearchInfo| emit_info(info)))
+            .run_with_updates(
+                handle,
+                Some(|info: &SearchInfo| emit_info(info)),
+                search_update_options(),
+                |update: &SearchUpdate<'_>| emit_update(update),
+            )
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
         let reason = match finished.reason {
             rshogi_core::search::AnalysisEndReason::Paused => "paused",
@@ -898,10 +956,12 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
             .search
             .as_mut()
             .expect("normal engine owns search")
-            .go(
+            .go_with_updates(
                 &mut engine.position,
                 limits,
                 Some(|info: &SearchInfo| emit_info(info)),
+                search_update_options(),
+                |update: &SearchUpdate<'_>| emit_update(update),
             );
         emit_bestmove(result);
         Ok(())

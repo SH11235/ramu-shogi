@@ -12,6 +12,7 @@ function setup() {
     const loadModelFromPtr = vi.fn();
     const freeNnueBuffer = vi.fn();
     const loadModel = vi.fn();
+    const setEventHandler = vi.fn();
 
     createEngineWorker({
         initWasm: async () => ({ memory }),
@@ -25,7 +26,7 @@ function setup() {
         freeNnueBuffer,
         loadPosition: vi.fn(),
         runSearch: vi.fn(),
-        setEventHandler: vi.fn(),
+        setEventHandler,
         setOption: vi.fn(),
         stopEngine: vi.fn(),
     });
@@ -43,7 +44,15 @@ function setup() {
         return ack;
     }
 
-    return { allocNnueBuffer, freeNnueBuffer, load, loadModel, loadModelFromPtr, postMessage };
+    return {
+        allocNnueBuffer,
+        freeNnueBuffer,
+        load,
+        loadModel,
+        loadModelFromPtr,
+        postMessage,
+        setEventHandler,
+    };
 }
 
 const bytes = new Uint8Array([1, 2, 3]);
@@ -116,5 +125,26 @@ describe("worker NNUE direct write", () => {
         });
         expect(worker.allocNnueBuffer).not.toHaveBeenCalled();
         expect(worker.loadModel).toHaveBeenCalledExactlyOnceWith(large);
+    });
+});
+
+describe("worker info throttling", () => {
+    it("keeps candidate lines when progress and current-move infos arrive in the same interval", async () => {
+        const { load, postMessage, setEventHandler } = setup();
+        await load({ type: "bytes", bytes });
+        const handler = setEventHandler.mock.calls[0]?.[0];
+        if (!handler) throw new Error("Expected event handler");
+        handler({ type: "info", depth: 20, scoreCp: 30, multipv: 1, pv: ["7g7f"] });
+        handler({ type: "info", depth: 21, scoreCp: 10, multipv: 2, pv: ["2g2f"] });
+        handler({ type: "info", depth: 21, nodes: 12_000_000, nps: 900_000, timeMs: 13_000 });
+        handler({ type: "info", depth: 21, multipv: 1, currMove: "5g5f", currMoveNumber: 3 });
+        handler({ type: "bestmove", move: "7g7f" });
+        const events = postMessage.mock.calls
+            .filter(([message]) => message.type === "events")
+            .flatMap(([message]) => message.payload);
+        expect(events).toContainEqual(expect.objectContaining({ multipv: 2, pv: ["2g2f"] }));
+        expect(events).toContainEqual(expect.objectContaining({ nodes: 12_000_000 }));
+        expect(events).toContainEqual(expect.objectContaining({ currMove: "5g5f" }));
+        expect(events.at(-1)).toMatchObject({ type: "bestmove" });
     });
 });
