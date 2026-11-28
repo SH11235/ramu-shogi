@@ -1401,8 +1401,9 @@ export function StudyWorkspaceView({
                   onDismiss: () => setFinishedElsewhere(null),
               }
             : undefined);
-    // 表示中の結果がいまの設定に当たるなら、「全体を解析」も表示中の結果の続きにする（エンジンの版だけが
-    // 違う同じ設定の結果があっても、表示中の結果の数で判断し、表示中の結果を解析する）。
+    // 表示中の結果がいまの設定に当たるなら、「全体を解析」の文言は表示中の結果の未解析の数で決める
+    // （エンジンの版だけが違う同じ設定の結果が済んでいても「解析済みの結果を表示」としない）。押したときは
+    // いまの設定（いまのエンジンの版）で解析する。版の違う結果の続きは読めないため。
     const displayIsCurrentSettings =
         displayLayerId !== null && analysis.currentSettingsLayerIds.includes(displayLayerId);
     const analysisRun: StudyAnalysisRunState = {
@@ -1433,7 +1434,7 @@ export function StudyWorkspaceView({
                 : null,
         // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
         startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
-        onStartFull: displayIsCurrentSettings ? resumeDisplayLayer : startFull,
+        onStartFull: startFull,
         onResume: resumeDisplayLayer,
         onCancel: cancelAnalysis,
     };

@@ -3596,7 +3596,7 @@ describe("StudyWorkspaceView", () => {
         expect(screen.getByRole("button", { name: /^残り 2 局面を解析/ })).toBeTruthy();
     });
 
-    it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても、表示中の結果の続きを解析する", () => {
+    it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても「全体を解析」を出し、いまの設定で解析する", () => {
         const { doc } = createTestStudy([cp(0), null, null, null, null]);
         const analysis = createAnalysis({
             fullTargetLayerId: "older-version",
@@ -3604,9 +3604,10 @@ describe("StudyWorkspaceView", () => {
             currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
+        expect(screen.queryByRole("button", { name: "解析済みの結果を表示" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "全体を解析" }));
-        expect(analysis.resumeLayer).toHaveBeenCalledWith(TEST_LAYER_ID, expect.anything());
-        expect(analysis.startFull).not.toHaveBeenCalled();
+        expect(analysis.startFull).toHaveBeenCalledTimes(1);
+        expect(analysis.resumeLayer).not.toHaveBeenCalled();
     });
 
     it("表示中の設定に残りがあっても、設定を変えたら変えた設定の操作を「残りを解析」より先に出す", () => {
