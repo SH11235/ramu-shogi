@@ -1,6 +1,7 @@
 import type { StudyAnalysisResult } from "@shogi/app-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+    createStudyLiveThrottle,
     createStudyReadingTracker,
     formatStudyClock,
     formatStudyElapsed,
@@ -84,7 +85,7 @@ describe("createStudyReadingTracker", () => {
             nodes: null,
             nps: 5_100_000,
             depth: 45,
-            currMove: { move: "1g1f", number: 4, line: 2 },
+            currMove: { move: "1g1f", number: 4, line: 2, depth: 45 },
         });
     });
 
@@ -134,5 +135,29 @@ describe("nextStudyClock", () => {
         expect(nextStudyClock(before, snapshot({ startedAt: null }), 99_000)).toBe(before);
         expect(nextStudyClock(before, snapshot({ startedAt: 90_000 }), 91_000)?.ms).toBe(1_000);
         expect(nextStudyClock(before, snapshot({ nodeId: "n2" }), 2_000)?.ms).toBe(1_000);
+    });
+});
+
+describe("createStudyLiveThrottle", () => {
+    it("間隔より短く届いた分は、間隔が空いたときに 1 回だけ写す", () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(10_000);
+            const write = vi.fn();
+            const throttle = createStudyLiveThrottle(write, 500);
+            throttle.request(10_000);
+            expect(write).toHaveBeenCalledTimes(1);
+            throttle.request(10_100);
+            throttle.request(10_200);
+            expect(write).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(400);
+            expect(write).toHaveBeenCalledTimes(2);
+            throttle.request(10_600);
+            throttle.cancel();
+            vi.advanceTimersByTime(1_000);
+            expect(write).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

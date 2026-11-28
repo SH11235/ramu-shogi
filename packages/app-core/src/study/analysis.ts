@@ -72,7 +72,7 @@ const toCount = (value: number | undefined): number | null =>
  * 読み筋は 1 位を 40 手、2 位以下を `STUDY_ALTERNATIVE_PV_LENGTH` 手で切る。
  *
  * MultiPV の本が 1 本ずつ届くエンジンでは、ある深さの本が揃う前に結果を作ることがある。そのときは
- * 新しい深さで 1 本目から続けて届いた本を上に並べ、残りは前の深さの並びで続ける。前の深さの行のうち、
+ * 新しい深さで届いた本を上に並べ、残りは前の深さの並びで続ける。前の深さの行のうち、
  * 新しい深さの本と同じ手で始まるものは外す（同じ手が 2 行に出ないように）。新しい深さの 1 本目が
  * まだなければ、前の深さの並びのまま返す。
  */
@@ -93,11 +93,17 @@ export function createStudyAnalysisCollector(
         rank === 1 ? STUDY_LIMITS.pvLength : STUDY_ALTERNATIVE_PV_LENGTH;
 
     const ordered = (): StudyCandidate[] => {
+        // 新しい深さの 1 本目が届くまでは、前の深さの並びのまま。
+        if (!current.has(1)) return previousLines;
         const fresh: StudyCandidate[] = [];
-        for (let rank = 1; current.has(rank); rank += 1) {
-            fresh.push(current.get(rank) as StudyCandidate);
+        const freshMovesSoFar = new Set<string>();
+        for (const candidate of [...current.values()].sort((a, b) => a.rank - b.rank)) {
+            // 読み筋を引き継いだ本が、あとから届いた上の本と同じ手で始まるときは、読み筋を出さない。
+            const move = candidate.pv[0];
+            const duplicated = move !== undefined && freshMovesSoFar.has(move);
+            if (move !== undefined) freshMovesSoFar.add(move);
+            fresh.push(duplicated ? { ...candidate, pv: [] } : candidate);
         }
-        if (fresh.length === 0) return previousLines;
         const freshMoves = new Set(fresh.flatMap((candidate) => candidate.pv.slice(0, 1)));
         const total = Math.max(previousLines.length, fresh.length);
         const rest = previousLines

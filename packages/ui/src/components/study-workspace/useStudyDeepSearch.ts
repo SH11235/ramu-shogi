@@ -24,7 +24,11 @@ import type {
 } from "@shogi/engine-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MATERIAL_FALLBACK_LEVEL } from "../shogi-match/hooks/useEnginePool";
-import { createStudyReadingTracker, type StudyReadingStatus } from "./studyReadingProgress";
+import {
+    createStudyLiveThrottle,
+    createStudyReadingTracker,
+    type StudyReadingStatus,
+} from "./studyReadingProgress";
 
 /** エンジンの準備に使う条件。変わったらエンジンを作り直す（読みの続きは無くなる）。 */
 interface StudyDeepSetup {
@@ -100,17 +104,12 @@ interface Session {
     key: string;
     request: StudyDeepRequest;
     collector: StudyAnalysisCollector;
-    /** 途中の候補を最後に画面へ写した時刻。 */
-    previewAt: number;
     /** いまの区切りの進み具合。区切りごとに作り直す。 */
     tracker: ReturnType<typeof createStudyReadingTracker>;
-    /** 進み具合を最後に画面へ写した時刻。 */
-    statusAt: number;
-    /**
-     * 間隔より短く届いて写さなかった値を、間隔が空いたら写す予約。次の値が数分届かなくても、届いた本を
-     * 写し損ねないように。
-     */
-    trailingTimer: ReturnType<typeof setTimeout> | null;
+    /** 途中の候補・進み具合を `PREVIEW_INTERVAL_MS` ごとに画面へ写す。 */
+    throttle: ReturnType<typeof createStudyLiveThrottle>;
+    /** 最後に届いた深さ。 */
+    lastDepth: number | null;
     /** 途中の結果を最後に `onProgress` へ渡すか確かめた時刻。 */
     progressAt: number;
     /** 最後に `onProgress` へ渡した結果の最善手・評価値・深さ（変わったときだけ渡すため）。 */
@@ -157,6 +156,7 @@ export function useStudyDeepSearch(options: Options): {
     const onControllerState = useEffectEvent((controllerState: InteractiveAnalysisState) => {
         const session = sessionRef.current;
         if (controllerState.phase === "error") {
+            sessionRef.current?.throttle.cancel();
             sessionRef.current = null;
             setState(IDLE);
             options.onError(controllerState.error ?? "解析に失敗しました");
@@ -201,6 +201,24 @@ export function useStudyDeepSearch(options: Options): {
         );
     };
 
+    /** いまの途中の候補と進み具合を画面へ写す。 */
+    const writeLive = (session: Session): void => {
+        if (sessionRef.current !== session) return;
+        const preview = resultOf(session);
+        const status = session.tracker.status(session.timeBefore, session.nodesBefore);
+        const depth = session.lastDepth;
+        setState((prev) =>
+            prev.nodeId !== session.request.nodeId
+                ? prev
+                : {
+                      ...prev,
+                      depth: depth ?? prev.depth,
+                      preview: preview ?? prev.preview,
+                      status,
+                  },
+        );
+    };
+
     const onControllerInfo = useEffectEvent((key: string, info: EngineInfoEvent) => {
         const session = sessionRef.current;
         if (!session || session.key !== key) return;
@@ -213,59 +231,16 @@ export function useStudyDeepSearch(options: Options): {
         if (info.timeMs !== undefined && Number.isFinite(info.timeMs)) {
             session.segmentTimeMs = Math.max(session.segmentTimeMs, Math.trunc(info.timeMs));
         }
-        const depth = info.depth ?? null;
-        const showsPreview = now - session.previewAt >= PREVIEW_INTERVAL_MS;
-        if (showsPreview && session.trailingTimer !== null) {
-            clearTimeout(session.trailingTimer);
-            session.trailingTimer = null;
-        }
-        if (!showsPreview && session.trailingTimer === null) {
-            session.trailingTimer = setTimeout(
-                () => {
-                    session.trailingTimer = null;
-                    if (sessionRef.current !== session) return;
-                    const at = Date.now();
-                    const trailing = resultOf(session);
-                    session.previewAt = at;
-                    session.statusAt = at;
-                    const status = session.tracker.status(session.timeBefore, session.nodesBefore);
-                    setState((prev) =>
-                        prev.nodeId !== session.request.nodeId
-                            ? prev
-                            : { ...prev, preview: trailing ?? prev.preview, status },
-                    );
-                },
-                session.previewAt + PREVIEW_INTERVAL_MS - now,
-            );
-        }
-        const reportsProgress = now - session.progressAt >= PROGRESS_INTERVAL_MS;
-        const result = showsPreview || reportsProgress ? resultOf(session) : null;
-        const preview = showsPreview ? result : null;
-        if (preview) session.previewAt = now;
-        if (result && reportsProgress) {
+        if (info.depth !== undefined) session.lastDepth = info.depth;
+        session.throttle.request(now);
+        if (now - session.progressAt >= PROGRESS_INTERVAL_MS) {
             session.progressAt = now;
-            const key = progressKeyOf(result);
-            if (key !== session.progressKey) {
+            const result = resultOf(session);
+            const key = result && progressKeyOf(result);
+            if (result && key !== session.progressKey) {
                 session.progressKey = key;
                 options.onProgress(session.request, result);
             }
-        }
-        const showsStatus = preview !== null || now - session.statusAt >= PREVIEW_INTERVAL_MS;
-        const status = showsStatus
-            ? session.tracker.status(session.timeBefore, session.nodesBefore)
-            : null;
-        if (status) session.statusAt = now;
-        if (depth !== null || preview || status) {
-            setState((prev) =>
-                (depth === null || prev.depth === depth) && !preview && !status
-                    ? prev
-                    : {
-                          ...prev,
-                          depth: depth ?? prev.depth,
-                          preview: preview ?? prev.preview,
-                          status: status ?? prev.status,
-                      },
-            );
         }
     });
 
@@ -281,10 +256,15 @@ export function useStudyDeepSearch(options: Options): {
                     ? "aborted"
                     : "completed";
             const result = session.collector.finish(completion);
+            // 写し待ちの値は捨て、区切りの終わりの値を写す。この区切りの値は通算に移すので、進み具合は
+            // 作り直す（残すと、次の写しで区切りの分を二重に足す）。
+            session.throttle.cancel();
+            writeLive(session);
             session.nodesBefore = finished.totalNodes;
             session.segmentNodes = 0;
             session.timeBefore = finished.totalTimeMs;
             session.segmentTimeMs = 0;
+            session.tracker = createStudyReadingTracker();
             if (!result) return;
             options.onResult(session.request, {
                 ...result,
@@ -300,6 +280,7 @@ export function useStudyDeepSearch(options: Options): {
         await current?.controller.pause();
         if (controllerRef.current !== current) return;
         controllerRef.current = null;
+        sessionRef.current?.throttle.cancel();
         sessionRef.current = null;
         setState(IDLE);
         await current?.controller.dispose();
@@ -362,7 +343,8 @@ export function useStudyDeepSearch(options: Options): {
         const controller = controllerFor(request.setup);
         if (!controller) return false;
         const key = `${request.nodeId}#${++serialRef.current}`;
-        sessionRef.current = {
+        sessionRef.current?.throttle.cancel();
+        const session: Session = {
             key,
             request,
             collector: createStudyAnalysisCollector({
@@ -370,11 +352,10 @@ export function useStudyDeepSearch(options: Options): {
                 sideToMove: request.sideToMove,
                 execution: { threads: request.setup.threads, parallelWorkers: 1 },
             }),
-            // 最初の候補は待たずに出す（読み始めの帯が空のままにならないように）。
-            previewAt: Number.NEGATIVE_INFINITY,
             tracker: createStudyReadingTracker(),
-            statusAt: Number.NEGATIVE_INFINITY,
-            trailingTimer: null,
+            // 最初の値は待たずに写す（読み始めの帯が空のままにならないように）。
+            throttle: createStudyLiveThrottle(() => writeLive(session), PREVIEW_INTERVAL_MS),
+            lastDepth: null,
             progressAt: Date.now(),
             progressKey: null,
             nodesBefore: 0,
@@ -383,6 +364,7 @@ export function useStudyDeepSearch(options: Options): {
             segmentTimeMs: 0,
             stopping: false,
         };
+        sessionRef.current = session;
         setState({ ...IDLE, phase: "preparing", nodeId: request.nodeId });
         await controller.select({
             nodeId: key,

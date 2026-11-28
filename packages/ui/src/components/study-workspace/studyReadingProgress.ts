@@ -23,6 +23,8 @@ export interface StudyCurrMove {
     number: number;
     /** 何本目を読んでいるか（1 から）。 */
     line: number;
+    /** その手を調べている段。分からなければ null。 */
+    depth: number | null;
 }
 
 /** 候補とは別に届く、読みの進み具合。 */
@@ -67,7 +69,7 @@ export function createStudyReadingTracker(): {
     let nodes: number | null = null;
     let nps: number | null = null;
     let depth: number | null = null;
-    let currMove: (StudyCurrMove & { depth: number | null }) | null = null;
+    let currMove: StudyCurrMove | null = null;
     return {
         push(info, now) {
             const time = finiteCount(info.timeMs);
@@ -117,13 +119,44 @@ export function createStudyReadingTracker(): {
                 nodes: nodes === null ? null : nodesBefore + nodes,
                 nps,
                 depth,
-                currMove: currMove && {
-                    move: currMove.move,
-                    number: currMove.number,
-                    line: currMove.line,
-                },
+                currMove,
             };
         },
+    };
+}
+
+/**
+ * 読みの途中経過を、間隔を空けて画面へ写す。間隔より短く届いた分は捨てずに、間隔が空いたときに写す
+ * （次の値が数分届かなくても、届いた本や局面数を写し損ねないように）。
+ */
+export function createStudyLiveThrottle(
+    write: () => void,
+    intervalMs: number,
+): { request: (now: number) => void; cancel: () => void } {
+    let writtenAt = Number.NEGATIVE_INFINITY;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const cancel = () => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+    };
+    return {
+        request(now) {
+            if (now - writtenAt >= intervalMs) {
+                cancel();
+                writtenAt = now;
+                write();
+                return;
+            }
+            timer ??= setTimeout(
+                () => {
+                    timer = null;
+                    writtenAt = Date.now();
+                    write();
+                },
+                writtenAt + intervalMs - now,
+            );
+        },
+        cancel,
     };
 }
 
@@ -308,6 +341,19 @@ export function useStudyLastLive<T extends StudyReadingSnapshot>(
 ): StudyLastLive<T> | null {
     const [last, setLast] = useState<StudyLastLive<T> | null>(null);
     useEffect(() => {
+        if (live && live.startedAt === null) {
+            // 続きを読む準備の間（読み始める前）は、前の区切りの読みを残す（そこで止めても時計を出せるよう）。
+            setLast((previous) =>
+                previous !== null &&
+                previous.live.nodeId === live.nodeId &&
+                previous.live.startedAt !== null
+                    ? previous.endedAt === null
+                        ? { ...previous, endedAt: Date.now() }
+                        : previous
+                    : { live, endedAt: null },
+            );
+            return;
+        }
         if (live) {
             setLast({ live, endedAt: null });
             return;

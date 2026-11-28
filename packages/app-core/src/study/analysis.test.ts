@@ -93,10 +93,10 @@ describe("createStudyAnalysisCollector", () => {
 
     it("2 位以下の候補の読み筋は 12 手で切る（1 位は 40 手のまま）", () => {
         const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
-        const longPv = Array.from({ length: 50 }, () => "7g7f");
-        collector.push({ depth: 8, scoreCp: 30, multipv: 1, pv: longPv });
-        collector.push({ depth: 8, scoreCp: 10, multipv: 2, pv: longPv });
-        collector.push({ depth: 8, scoreCp: -5, multipv: 3, pv: longPv.slice(0, 5) });
+        const longPv = (move: string) => [move, ...Array.from({ length: 49 }, () => "8c8d")];
+        collector.push({ depth: 8, scoreCp: 30, multipv: 1, pv: longPv("7g7f") });
+        collector.push({ depth: 8, scoreCp: 10, multipv: 2, pv: longPv("2g2f") });
+        collector.push({ depth: 8, scoreCp: -5, multipv: 3, pv: longPv("5g5f").slice(0, 5) });
         const result = collector.finish("completed");
         expect(STUDY_ALTERNATIVE_PV_LENGTH).toBe(12);
         expect(result?.candidates.map((candidate) => candidate.pv.length)).toEqual([40, 12, 5]);
@@ -170,6 +170,38 @@ describe("createStudyAnalysisCollector", () => {
         collector.push({ depth: 11, scoreCp: 30, multipv: 2 });
         const result = collector.finish("aborted");
         expect(result?.candidates.map((candidate) => candidate.pv[0])).toEqual(["2g2f", undefined]);
+    });
+
+    it("引き継いだ読み筋があとから届いた上の本と重なれば出さず、間の本が欠けても届いた本は上に並べる", () => {
+        const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        collector.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        collector.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        collector.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        collector.push({ depth: 45, scoreCp: 30, multipv: 2 });
+        collector.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["2g2f"] });
+        const lines = () =>
+            collector.finish("aborted")?.candidates.map(({ depth, pv }) => [depth, pv[0]]);
+        expect(lines()).toEqual([
+            [45, "2g2f"],
+            [45, undefined],
+            [44, "7g7f"],
+        ]);
+
+        const skipped = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
+        skipped.push({ depth: 44, scoreCp: 45, multipv: 1, pv: ["7g7f"] });
+        skipped.push({ depth: 44, scoreCp: 38, multipv: 2, pv: ["2g2f"] });
+        skipped.push({ depth: 44, scoreCp: 12, multipv: 3, pv: ["5g5f"] });
+        skipped.push({ depth: 45, scoreCp: 52, multipv: 1, pv: ["7g7f"] });
+        skipped.push({ depth: 45, scoreCp: 20, multipv: 3, pv: ["5g5f"] });
+        expect(
+            skipped
+                .finish("aborted")
+                ?.candidates.map(({ rank, depth, pv }) => [rank, depth, pv[0]]),
+        ).toEqual([
+            [1, 45, "7g7f"],
+            [2, 45, "5g5f"],
+            [3, 44, "2g2f"],
+        ]);
     });
 });
 

@@ -251,7 +251,13 @@ function ReadingHeader({
         ...(nodes !== null ? [formatStudyNodes(nodes)] : []),
         ...(nps !== null ? [formatStudyNps(nps)] : []),
     ].join("・");
-    const currMove = !stopped ? (live?.status?.currMove ?? null) : null;
+    const reportedMove = !stopped ? (live?.status?.currMove ?? null) : null;
+    // 段が揃って次の段の見出しに進んだら、前の段で調べていた手は出さない。
+    const currMove =
+        reportedMove &&
+        (reportedMove.depth === null || depth === null || reportedMove.depth >= depth)
+            ? reportedMove
+            : null;
     const lines = live?.layer?.spec.multiPv ?? live?.preview?.candidates.length ?? 1;
     const currMoveText =
         currMove &&
@@ -595,13 +601,21 @@ export function StudyCandidatesPanel({
                 stopRequested.startedAt === lastRead.startedAt))
             ? lastRead
             : null;
-    const shownLive = live ?? stoppedLive ?? undefined;
-    const runningElapsedMs = useStudyReadingClock(live, live !== undefined);
-    const elapsedMs = live
-        ? runningElapsedMs
-        : stoppedLive
-          ? studyElapsedAt(stoppedLive, lastLive?.endedAt ?? Date.now())
-          : null;
+    // 止めた読みの行は、保存した結果が同じ探索のものなら、そちらを出す（写す間隔の間に届いた本も入る）。
+    const stoppedRunId = stoppedLive?.preview?.runId;
+    const savedStopped =
+        stoppedRunId === undefined
+            ? null
+            : ([deeperResult, positionResult].find((saved) => saved?.result.runId === stoppedRunId)
+                  ?.result ?? null);
+    const stoppedView =
+        stoppedLive && savedStopped ? { ...stoppedLive, preview: savedStopped } : stoppedLive;
+    const shownLive = live ?? stoppedView ?? undefined;
+    // 止めたら、画面の時計をその値のまま残す（欄を付け直したときは、止めた時刻から求め直す）。
+    const shownClockMs = useStudyReadingClock(live ?? stoppedLive, live !== undefined);
+    const elapsedMs =
+        shownClockMs ??
+        (stoppedLive ? studyElapsedAt(stoppedLive, lastLive?.endedAt ?? Date.now()) : null);
     // 別の局面の深い解析・詰み探索は、押せばそれを止めて切り替える。全体の解析の途中だけは始めない。
     const startDisabled = isPreparing || analysisMode === "full";
     const sourceText = formatStudyScore(source?.score);

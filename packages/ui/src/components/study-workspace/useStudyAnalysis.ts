@@ -46,7 +46,11 @@ import {
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
 import { resolveBatchWorkerCount, resolveThreadCount } from "../shogi-match/utils/threadOptions";
-import { createStudyReadingTracker, type StudyReadingStatus } from "./studyReadingProgress";
+import {
+    createStudyLiveThrottle,
+    createStudyReadingTracker,
+    type StudyReadingStatus,
+} from "./studyReadingProgress";
 import { countStudyUnanalyzed, studyPathTo } from "./studyView";
 import {
     PREVIEW_INTERVAL_MS,
@@ -349,14 +353,17 @@ export function useStudyAnalysis({
         collector: StudyAnalysisCollector;
         /** 最初の info が届いた時刻。エンジンの用意にかかった時間を、読んだ時間に数えない。 */
         firstInfoAt: number | null;
-        previewAt: number;
         tracker: ReturnType<typeof createStudyReadingTracker>;
-        statusAt: number;
-        /** 間隔より短く届いて写さなかった値を、間隔が空いたら写す予約。 */
-        trailingTimer: ReturnType<typeof setTimeout> | null;
+        /** 途中の候補・進み具合を `PREVIEW_INTERVAL_MS` ごとに画面へ写す。 */
+        throttle: ReturnType<typeof createStudyLiveThrottle>;
         progressAt: number;
         progressKey: string | null;
     } | null>(null);
+    /** 止めるまで読む 1 局面の読みを手放す（写し待ちの値も捨てる）。 */
+    const dropUnboundedRead = (): void => {
+        unboundedReadRef.current?.throttle.cancel();
+        unboundedReadRef.current = null;
+    };
 
     // 解析は非同期に進むので、結果が届いた時点の最新の文書・コールバックを参照する。
     const latestRef = useRef({ doc, tree, onApplyOps, onFlush, onDeepResult });
@@ -491,7 +498,7 @@ export function useStudyAnalysis({
             let completion = analyzed;
             const read = unboundedReadRef.current;
             if (read && runModeRef.current === "deep" && analyzed.runtimeNodeId === read.nodeId) {
-                unboundedReadRef.current = null;
+                dropUnboundedRead();
                 // 続きから読める探索と同じく、区切りの時間より長く読んでから止めた結果は「済んだ」とする。
                 // 最後の info の時間は止めた時刻より前なので、届き始めてからの時間とも比べる。
                 const { result } = analyzed;
@@ -525,57 +532,18 @@ export function useStudyAnalysis({
                 event.nodes !== undefined ||
                 event.currMove !== undefined;
             if (!hasProgress) return;
-            let preview: StudyAnalysisResult | null = null;
-            let status: StudyReadingStatus | null = null;
             const read = unboundedReadRef.current;
             if (read && read.nodeId === nodeId) {
                 read.collector.push(event);
                 const now = Date.now();
                 read.tracker.push(event, now);
                 read.firstInfoAt ??= now;
-                const showsPreview = now - read.previewAt >= PREVIEW_INTERVAL_MS;
-                if (showsPreview && read.trailingTimer !== null) {
-                    clearTimeout(read.trailingTimer);
-                    read.trailingTimer = null;
-                }
-                if (!showsPreview && read.trailingTimer === null) {
-                    read.trailingTimer = setTimeout(
-                        () => {
-                            read.trailingTimer = null;
-                            if (unboundedReadRef.current !== read) return;
-                            const at = Date.now();
-                            const trailing = read.collector.finish("aborted");
-                            read.previewAt = at;
-                            read.statusAt = at;
-                            const trailingStatus = read.tracker.status(0);
-                            setLive((previous) =>
-                                !previous || previous.nodeId !== read.nodeId
-                                    ? previous
-                                    : {
-                                          ...previous,
-                                          preview: trailing ?? previous.preview,
-                                          status: trailingStatus,
-                                      },
-                            );
-                        },
-                        read.previewAt + PREVIEW_INTERVAL_MS - now,
-                    );
-                }
-                const reportsProgress = now - read.progressAt >= PROGRESS_INTERVAL_MS;
-                const result =
-                    showsPreview || reportsProgress ? read.collector.finish("aborted") : null;
-                if (result && showsPreview) {
-                    read.previewAt = now;
-                    preview = result;
-                }
-                if (preview || now - read.statusAt >= PREVIEW_INTERVAL_MS) {
-                    read.statusAt = now;
-                    status = read.tracker.status(0);
-                }
-                if (result && reportsProgress) {
+                read.throttle.request(now);
+                if (now - read.progressAt >= PROGRESS_INTERVAL_MS) {
                     read.progressAt = now;
-                    const key = progressKeyOf(result);
-                    if (key !== read.progressKey) {
+                    const result = read.collector.finish("aborted");
+                    const key = result && progressKeyOf(result);
+                    if (result && key !== read.progressKey) {
                         read.progressKey = key;
                         saveReadingProgress(
                             read.layer,
@@ -590,19 +558,13 @@ export function useStudyAnalysis({
                 if (!previous || previous.nodeId !== nodeId) return previous;
                 // 深さの無い info もあるので、届いた深さは次の深さが届くまで残す（読み始めたかの判定にも使う）。
                 const depth = event.depth ?? previous.depth;
-                return previous.depth !== depth || previous.hasInfo !== true || preview || status
-                    ? {
-                          ...previous,
-                          depth,
-                          hasInfo: true,
-                          preview: preview ?? previous.preview,
-                          status: status ?? previous.status,
-                      }
+                return previous.depth !== depth || previous.hasInfo !== true
+                    ? { ...previous, depth, hasInfo: true }
                     : previous;
             });
         },
         onComplete: () => {
-            unboundedReadRef.current = null;
+            dropUnboundedRead();
             // 保存を待たずに終えるので、そのあとに始めた解析は、この保存の失敗で止めない。
             const generation = generationRef.current;
             flushResults(() => generationRef.current === generation);
@@ -670,6 +632,8 @@ export function useStudyAnalysis({
             // 画面を離れたら、準備中の解析は始めない。読み終えていた結果は捨てずに保存する。
             mountedRef.current = false;
             generationRef.current += 1;
+            // 写し待ちの途中経過を、画面を離れたあとに写さない。
+            unboundedReadRef.current?.throttle.cancel();
             preparingRef.current = false;
             if (buffer.timer !== null) {
                 clearTimeout(buffer.timer);
@@ -785,7 +749,7 @@ export function useStudyAnalysis({
         // 一覧に残らないようにするため。結果を保存できなかったら `flushResults` が解析を止める。
         if (nextMode === "full") {
             onLayerStarted(layer.layerId);
-            unboundedReadRef.current = null;
+            dropUnboundedRead();
         }
         runModeRef.current = nextMode;
         setMode(nextMode);
@@ -1059,7 +1023,8 @@ export function useStudyAnalysis({
                 }
                 const startedAt = Date.now();
                 const runId = crypto.randomUUID();
-                unboundedReadRef.current = {
+                dropUnboundedRead();
+                const read: NonNullable<typeof unboundedReadRef.current> = {
                     nodeId,
                     layer: prepared.layer,
                     runId,
@@ -1075,14 +1040,22 @@ export function useStudyAnalysis({
                         },
                     }),
                     firstInfoAt: null,
-                    // 最初の候補は待たずに出す（読み始めの欄が空のままにならないように）。
-                    previewAt: Number.NEGATIVE_INFINITY,
                     tracker: createStudyReadingTracker(),
-                    statusAt: Number.NEGATIVE_INFINITY,
-                    trailingTimer: null,
+                    // 最初の値は待たずに写す（読み始めの欄が空のままにならないように）。
+                    throttle: createStudyLiveThrottle(() => {
+                        if (unboundedReadRef.current !== read) return;
+                        const preview = read.collector.finish("aborted");
+                        const status = read.tracker.status(0);
+                        setLive((previous) =>
+                            !previous || previous.nodeId !== read.nodeId
+                                ? previous
+                                : { ...previous, preview: preview ?? previous.preview, status },
+                        );
+                    }, PREVIEW_INTERVAL_MS),
                     progressAt: startedAt,
                     progressKey: null,
                 };
+                unboundedReadRef.current = read;
                 setLive({
                     nodeId,
                     depth: null,
@@ -1142,7 +1115,7 @@ export function useStudyAnalysis({
             await deep.stop();
             // 止めた探索は、そこまでの結果が「中断」として `onPositionAnalyzed` に届く。
             await pool.cancel();
-            unboundedReadRef.current = null;
+            dropUnboundedRead();
             // 止めている途中なので、保存できなくても止め直さない（止め直すと、このあとに始める読みを
             // 取り消してしまう）。
             flushResults(() => false);
