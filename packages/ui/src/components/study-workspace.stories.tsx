@@ -41,6 +41,7 @@ const createAnalysis = (
     completedRuns: 0,
     live: null,
     settingsLabel: "RAMU・1 秒",
+    settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
     startFull: fn(async () => {}),
     resumeLayer: fn(async () => {}),
@@ -452,6 +453,25 @@ export const 新しいノート_この局面だけ: Story = {
         await openNewNote(context);
         await userEvent.click(inDialog().getByRole("radio", { name: /この局面だけ/ }));
     },
+};
+
+/** スマートフォンの幅（768px 未満）で、表示の切り替えの行のボタンから下の一覧を開く。 */
+const openPhoneSheet =
+    (name: string) =>
+    async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+        await userEvent.click(await within(canvasElement).findByRole("button", { name }));
+    };
+
+export const スマートフォンのメニュー: Story = {
+    args: { doc: analyzed.doc, initialPly: 3 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: openPhoneSheet("メニュー"),
+};
+
+export const スマートフォンのコピー保存: Story = {
+    args: { doc: analyzed.doc, initialPly: 3 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: openPhoneSheet("コピー・保存"),
 };
 
 export const 新しいノート_棋譜を読む: Story = {

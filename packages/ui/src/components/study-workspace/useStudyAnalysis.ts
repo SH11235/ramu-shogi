@@ -179,6 +179,13 @@ export interface StudyAnalysisSettingsForm {
     onEngineIdChange: (engineId: string) => void;
 }
 
+export interface StudyAnalysisSettingsSummary {
+    /** 評価関数の名前（外部エンジンはエンジンの名前）。 */
+    aiName: string;
+    /** 読み方の「読む」「パス」で使うスレッド数（「自動」のときも、実際に使う数）。 */
+    threads: number;
+}
+
 /** 画面が解析を操作するための窓口。 */
 export interface StudyAnalysisController {
     /** 実行中の解析。`full` = 全体、`deep` = いまの局面を深く。 */
@@ -194,8 +201,10 @@ export interface StudyAnalysisController {
     completedRuns: number;
     /** 深く解析している途中経過。 */
     live: StudyLiveSearch | null;
-    /** いまの設定で解析したときの表示名（例: 「RAMU・1 秒」）。 */
+    /** いまの設定で解析したときの表示名（例: 「RAMU・1 秒」）。解析結果の名前にも使う。 */
     settingsLabel: string;
+    /** 「解析の設定」のボタンに添える、いまの設定の要点。 */
+    settingsSummary: StudyAnalysisSettingsSummary;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
     fullTargetCount: number;
     /**
@@ -670,6 +679,10 @@ export function useStudyAnalysis({
         ? (engineOption?.label ?? "外部エンジン")
         : nameOf(analysisNnueSelection);
     const settingsLabel = `${aiName}・${formatSeconds(settings.batchAnalysisTimeMs)}`;
+    const settingsSummary: StudyAnalysisSettingsSummary = {
+        aiName,
+        threads: resolveThreadCount(settings.deepAnalysisThreads, engineOption?.maxThreads),
+    };
     const fullMultiPv = Math.min(STUDY_LIMITS.multiPv, Math.max(1, settings.multiPv));
     // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
     // ファイルを確かめないと決まらないので、ここでは表示名と探索の条件で見分ける。
@@ -1017,6 +1030,7 @@ export function useStudyAnalysis({
                                 settings.deepAnalysisThreads,
                                 engineOption?.maxThreads,
                             ),
+                            hashMb: engineOption?.deepReadHashMb,
                         },
                     });
                     if (started) {
@@ -1242,6 +1256,7 @@ export function useStudyAnalysis({
             completedRuns,
             live: activeMode === "deep" ? (deepLive ?? live) : null,
             settingsLabel,
+            settingsSummary,
             fullTargetCount,
             startFull: (options) =>
                 afterStoppingDeep(

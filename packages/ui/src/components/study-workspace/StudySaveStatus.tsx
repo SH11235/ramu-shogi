@@ -132,10 +132,6 @@ const saveStripAction = (status: StudyWorkspaceSaveStatus, localOnly: boolean): 
     return null;
 };
 
-/** `StudySaveStrip` を出すか（出すときは、ほかの場所に同じ保存の状態を重ねて出さない）。 */
-export const showsStudySaveStrip = (status: StudyWorkspaceSaveStatus, localOnly = false): boolean =>
-    saveStripAction(status, localOnly) !== null;
-
 /**
  * スマートフォンで、保存先がこのブラウザだけのとき（未ログイン・ログインが切れた）に、表示の切り替えの
  * 下へ出す 1 行の帯。上部の小さな表示を置けない狭い画面でも、クラウドに保存されていないことと

@@ -1,6 +1,11 @@
 import type { EngineEvent } from "@shogi/engine-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createWasmEngineClient, memoryThreadCap, searchUpdateMinNodes } from "./index";
+import {
+    createWasmEngineClient,
+    memoryThreadCap,
+    searchUpdateMinNodes,
+    studyReadingHashMb,
+} from "./index";
 
 type WorkerKind = "single" | "threaded";
 type MockWorker = {
@@ -1151,6 +1156,15 @@ describe("searchUpdateMinNodes", () => {
     it("スマートフォンは 200 万、PC は 500 万局面から途中経過を出す", () => {
         expect(searchUpdateMinNodes({ coarsePointer: true })).toBe(2_000_000);
         expect(searchUpdateMinNodes({ coarsePointer: false })).toBe(5_000_000);
+    });
+});
+
+describe("studyReadingHashMb", () => {
+    it("メモリが 8 GB なら 256 MB、それ未満は 64 MB。分からなければスマートフォンは 64 MB、PC は 256 MB", () => {
+        expect(studyReadingHashMb({ deviceMemoryGb: 8, coarsePointer: true })).toBe(256);
+        expect(studyReadingHashMb({ deviceMemoryGb: 4, coarsePointer: false })).toBe(64);
+        expect(studyReadingHashMb({ coarsePointer: true })).toBe(64);
+        expect(studyReadingHashMb({ coarsePointer: false })).toBe(256);
     });
 });
 

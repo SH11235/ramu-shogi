@@ -40,6 +40,8 @@ interface StudyDeepSetup {
     materialFallback: boolean;
     multiPv: number;
     threads: number;
+    /** 置換表の大きさ（MB）。省略するとエンジンの既定のまま。 */
+    hashMb?: number;
 }
 
 interface StudyDeepRequest {
@@ -345,6 +347,9 @@ export function useStudyDeepSearch(options: Options): {
                     await client.setOption("MaterialLevel", MATERIAL_FALLBACK_LEVEL);
                 }
                 await client.setOption("MultiPV", String(setup.multiPv));
+                if (setup.hashMb !== undefined) {
+                    await client.setOption("USI_Hash", setup.hashMb);
+                }
             },
             onState: (controllerState) => {
                 if (controllerRef.current?.controller === controller) {

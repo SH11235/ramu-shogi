@@ -121,6 +121,25 @@ export function PlusIcon({ className }: IconProps): ReactElement {
     );
 }
 
+/** 書き換え（鉛筆）。 */
+export function PencilIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+            <path d="m13.5 6.5 4 4" />
+        </StrokeIcon>
+    );
+}
+
+/** 下向きの山（押すと一覧が開くボタンの印）。 */
+export function ChevronDownIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="m6 9 6 6 6-6" />
+        </StrokeIcon>
+    );
+}
+
 /** メニュー（3 本線）。 */
 export function MenuIcon({ className }: IconProps): ReactElement {
     return (
