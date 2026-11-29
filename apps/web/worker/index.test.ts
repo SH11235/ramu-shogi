@@ -470,3 +470,29 @@ describe("利用状況のイベント", () => {
         expect(backendCalls).toEqual([]);
     });
 });
+
+describe("検索エンジン向けの応答", () => {
+    it("stg は robots.txt で全体を拒否し、ページに noindex を付ける", async () => {
+        const { env } = createEnv();
+
+        const robots = await worker.fetch(
+            new Request("https://stg.ramu-shogi.example.test/robots.txt"),
+            env,
+        );
+        expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+
+        const page = await worker.fetch(
+            new Request("https://stg.ramu-shogi.example.test/play"),
+            env,
+        );
+        expect(page.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    });
+
+    it("本番はアセットの robots.txt を返し、noindex を付けない", async () => {
+        const { env } = createEnv();
+
+        const robots = await worker.fetch(new Request(`${ORIGIN}/robots.txt`), env);
+        expect(await robots.text()).toBe("asset");
+        expect(robots.headers.get("X-Robots-Tag")).toBeNull();
+    });
+});

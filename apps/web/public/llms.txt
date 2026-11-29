@@ -1,0 +1,18 @@
+# ラム将棋
+
+> ブラウザだけで AI と将棋を指し、棋譜を調べられる無料の将棋アプリ。インストール不要で、PC とスマートフォンで動く。将棋エンジン（rshogi）を WebAssembly でブラウザ内で動かすので、思考はサーバーではなく利用者の端末で行う。
+
+## できること
+
+- [AI と対局](https://ramu-shogi.sh11235.com/play): 強さと持ち時間を選んで AI と指す。用意された局面や任意の局面からも始められる
+- [定跡ビュアー](https://ramu-shogi.sh11235.com/book-viewer): 定跡の分岐と評価値を局面ごとにたどる
+- [観戦](https://ramu-shogi.sh11235.com/rshogi-viewer): rshogi の CSA サーバーの対局をライブと棋譜で観る
+- [公開棋譜](https://ramu-shogi.sh11235.com/public/games): 公開された棋譜の一覧
+- [AI（評価関数）](https://ramu-shogi.sh11235.com/nnue): ブラウザ内のエンジンが使う NNUE 評価関数を選ぶ
+- 研究ノート: 棋譜を読み込み、エンジンで解析し、分岐とメモを残す
+- 友達との対局: ルームを作って URL を送るとオンラインで指せる
+
+## その他
+
+- [プライバシーポリシー](https://ramu-shogi.sh11235.com/privacy)
+- デスクトップ版（Tauri）もある

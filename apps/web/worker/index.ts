@@ -35,9 +35,21 @@ function applyHeaders(headers: Headers, entries: Record<string, string>): void {
     }
 }
 
-function withStandardHeaders(response: Response): Response {
+/** stg は本番と同じ内容を出すので、検索に載ると本番の重複として扱われる */
+function isStagingHost(hostname: string): boolean {
+    return hostname.startsWith("stg.");
+}
+
+function stagingRobotsResponse(): Response {
+    return new Response("User-agent: *\nDisallow: /\n", {
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+}
+
+function withStandardHeaders(response: Response, noindex: boolean): Response {
     const headers = new Headers(response.headers);
     applyHeaders(headers, SECURITY_HEADERS);
+    if (noindex) headers.set("X-Robots-Tag", "noindex, nofollow");
     return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -304,7 +316,8 @@ async function handleNnueRequest(request: Request, env: Env): Promise<Response |
 
 export default {
     async fetch(request: Request, env: Env): Promise<Response> {
-        const { pathname } = new URL(request.url);
+        const { pathname, hostname } = new URL(request.url);
+        const staging = isStagingHost(hostname);
 
         // backend のルーターはパスを percent-decode してから照合するので、エンコードされたパスは
         // ここでの判定（ルーム API の振り分けとルーム作成のレート制限）に掛からないまま backend の
@@ -336,6 +349,10 @@ export default {
         const nnueResponse = await handleNnueRequest(request, env);
         if (nnueResponse) return nnueResponse;
 
+        if (staging && pathname === "/robots.txt") {
+            return stagingRobotsResponse();
+        }
+
         // 静的アセットを取得
         const response = await env.ASSETS.fetch(request);
 
@@ -352,6 +369,6 @@ export default {
         }
 
         // レスポンスヘッダーを追加（WASM SharedArrayBuffer対応）
-        return withStandardHeaders(response);
+        return withStandardHeaders(response, staging);
     },
 };

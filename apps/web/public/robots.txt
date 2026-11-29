@@ -1,0 +1,10 @@
+# 個人の棋譜・研究ノート・対局ルームは URL を知る人だけが開く前提なので、検索に載せない
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /games/
+Disallow: /studies/
+Disallow: /online/
+Disallow: /auth
+
+Sitemap: https://ramu-shogi.sh11235.com/sitemap.xml
