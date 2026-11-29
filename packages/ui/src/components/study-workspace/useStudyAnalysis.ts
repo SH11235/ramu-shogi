@@ -52,7 +52,7 @@ import {
     createStudyReadingTracker,
     type StudyReadingStatus,
 } from "./studyReadingProgress";
-import { countStudyUnanalyzed, studyPathTo } from "./studyView";
+import { countStudyUnanalyzed, studyLimitsLabel, studyPathTo } from "./studyView";
 import {
     PREVIEW_INTERVAL_MS,
     PROGRESS_INTERVAL_MS,
@@ -174,14 +174,6 @@ export function studyLayerAiName(layer: Pick<StudyLayer, "display">): string {
     return name === "" ? "AI" : name;
 }
 
-/** 全体の解析の 1 手あたりの上限（例: `1 手 1 秒`）。解析の設定の「全体の解析の時間（1 手）」と同じ言い方。 */
-function studyBudgetLabel(limits: StudyLayer["spec"]["limits"]): string {
-    if (limits.timeMs !== null) return `1 手 ${formatSeconds(limits.timeMs)}`;
-    if (limits.depth !== null) return `1 手 深さ ${limits.depth} まで`;
-    if (limits.nodes !== null) return `1 手 ${limits.nodes.toLocaleString("ja-JP")} 局面まで`;
-    return "全体の解析";
-}
-
 /**
  * 解析結果の名前（例: `RAMU・1 手 1 秒`。読み方の「読む」で読んだ結果は `RAMU・読む`）。保存された
  * 表示名（`display.label`）は、時間が何の時間か分からない形（`RAMU・1 秒`）で残っているので、条件から
@@ -193,7 +185,7 @@ export function studyLayerName(
 ): string {
     const aiName = studyLayerAiName(layer);
     if (isStudyAutoReadLayer(layer)) return `${aiName}・読む`;
-    const name = `${aiName}・${studyBudgetLabel(layer.spec.limits)}`;
+    const name = `${aiName}・${studyLimitsLabel(layer.spec.limits)}`;
     const { timeMs, depth, nodes } = layer.spec.limits;
     const clashes = layers.some(
         (other) =>
