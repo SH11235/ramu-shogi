@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { fn } from "storybook/test";
 import { type AnalysisSettings, DEFAULT_ANALYSIS_SETTINGS } from "../shogi-match/types";
-import { StudyAnalysisSettings } from "./StudyAnalysisSettings";
+import { StudyAnalysisSettings, type StudyFullAnalysisStart } from "./StudyAnalysisSettings";
 import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 
 // 解析の設定。値を押すと見本の中の値も変わる（保存はしない）。
@@ -11,10 +11,12 @@ function Demo({
     isMobile = false,
     maxThreads = 8,
     engines = [{ id: "wasm", label: "内蔵エンジン", kind: "internal" as const }],
+    start,
 }: {
     isMobile?: boolean;
     maxThreads?: number;
     engines?: StudyAnalysisSettingsForm["engines"];
+    start?: StudyFullAnalysisStart;
 }) {
     const [settings, setSettings] = useState<AnalysisSettings>(DEFAULT_ANALYSIS_SETTINGS);
     const form: StudyAnalysisSettingsForm = {
@@ -38,6 +40,7 @@ function Demo({
             form={form}
             canStart
             onOpenNnueLibrary={fn()}
+            start={start}
         />
     );
 }
@@ -66,4 +69,24 @@ export const 外部エンジンを選べるDesktop: Story = {
             { id: "usi", label: "外部エンジン", kind: "external" },
         ],
     },
+};
+
+export const 全体を解析する前: Story = {
+    args: {
+        start: { kind: "full", count: 42, stopsReading: false, disabled: false, onStart: fn() },
+    },
+};
+
+export const 全体を解析する前_読んでいる途中: Story = {
+    args: {
+        start: { kind: "full", count: 42, stopsReading: true, disabled: false, onStart: fn() },
+    },
+};
+
+export const 全体を解析する前_スマートフォン: Story = {
+    args: {
+        isMobile: true,
+        start: { kind: "full", count: 42, stopsReading: true, disabled: false, onStart: fn() },
+    },
+    globals: { viewport: { value: "phone", isRotated: false } },
 };

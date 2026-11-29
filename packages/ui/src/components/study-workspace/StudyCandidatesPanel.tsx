@@ -41,7 +41,7 @@ import {
     studyFirstMoveLabel,
     studyScoreSide,
 } from "./studyView";
-import { hasStudyLiveStarted, type StudyLiveSearch } from "./useStudyAnalysis";
+import { hasStudyLiveStarted, type StudyLiveSearch, studyLayerAiName } from "./useStudyAnalysis";
 
 /** 「読む」で、続きから読めずに読み終えたときの知らせ。 */
 export const STUDY_AUTO_ANALYZE_FINISHED = "この局面は読み終えました。局面を移ると読みます";
@@ -176,7 +176,7 @@ const sideClass = (side: "sente" | "gote" | null): string =>
 function resultNote(result: StudyPositionResult): string {
     return [
         // 設定の名前（「RAMU・30 秒」）の時間は、実際に読んだ時間と紛らわしいので、AI の名前だけを出す。
-        result.layer.display.nnueName ?? result.layer.display.label,
+        studyLayerAiName(result.layer),
         // 上限の前に止めたかどうかは出さない（止めるのは利用者が満足したときで、どこまで読んだかは
         // 深さ・時間で分かる）。
         searchStats(result.result),

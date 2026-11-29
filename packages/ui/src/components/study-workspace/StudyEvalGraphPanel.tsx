@@ -297,7 +297,7 @@ function DesktopGraphHeader({
     return (
         <div className="flex min-h-7 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <h2 className="font-display text-sm font-semibold text-wafuu-sumi">評価値グラフ</h2>
+                <h2 className="sr-only">評価値グラフ</h2>
                 {graph.secondaryHistory ? (
                     // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
                     // ボタンの線の見本が、そのまま凡例になる。

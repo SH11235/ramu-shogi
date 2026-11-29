@@ -1,10 +1,12 @@
 import {
     applyStudyOps,
+    buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     type StudyAnalysisResult,
     type StudyDocument,
     type StudyOp,
     type StudyScore,
+    studyLayerId,
 } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
@@ -42,12 +44,13 @@ const createAnalysis = (
     completedRuns: 0,
     live: null,
     settingsLabel: "RAMU・1 秒",
+    settingsName: "RAMU・1 手 1 秒",
     settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
     fullTargetLayerId: TEST_LAYER_ID,
     currentSettingsLayerIds: [TEST_LAYER_ID],
     resumableLayerIds: [TEST_LAYER_ID],
-    fullStartCount: 0,
+    fullStartCount: 5,
     fullStartLayerId: TEST_LAYER_ID,
     startFull: fn(async () => {}),
     resumeLayer: fn(async () => {}),
@@ -111,6 +114,38 @@ const analyzed = (() => {
     const ops: StudyOp[] = [
         { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "RAMU・1 秒" } },
         ...base.ids.map((id, index) => putScoreOp(id, scores[index], { pv: pvs[index] })),
+    ];
+    return { doc: applyStudyOps(base.doc, ops), ids: base.ids };
+})();
+
+/**
+ * 解析結果を 4 つ持つノート: 全体の解析（RAMU で 1 局面 1 秒・3 秒、簡易AI（駒得）で 1 秒）と、
+ * 読み方の「読む」で読んだ RAMU の結果。
+ */
+const manyLayers = (() => {
+    const base = analyzed;
+    const layer = (nnue: string | null, timeMs: number, depth: number) =>
+        buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+            appVersion: "0.0.0",
+            nnue: nnue === null ? null : { sha256: nnue.repeat(64), fvScale: 24 },
+            limits: { timeMs, depth },
+            multiPv: 1,
+        });
+    const ramu3 = layer("a", 3000, 15);
+    const read = layer("a", 30_000, 64);
+    const material = layer(null, 1000, 15);
+    const ops: StudyOp[] = [
+        { type: "ensureLayer", spec: ramu3, display: { label: "RAMU・3 秒", nnueName: "RAMU" } },
+        { type: "ensureLayer", spec: read, display: { label: "RAMU・30 秒", nnueName: "RAMU" } },
+        {
+            type: "ensureLayer",
+            spec: material,
+            display: { label: "簡易AI（駒得）・1 秒", nnueName: "簡易AI（駒得）" },
+        },
+        putScoreOp(base.ids[1], cp(40), { layerId: studyLayerId(ramu3), pv: ["3c3d"] }),
+        putScoreOp(base.ids[3], cp(95), { layerId: studyLayerId(read), depth: 28, pv: ["8c8d"] }),
+        putScoreOp(base.ids[2], cp(10), { layerId: studyLayerId(material), pv: ["2g2f"] }),
     ];
     return { doc: applyStudyOps(base.doc, ops), ids: base.ids };
 })();
@@ -223,6 +258,52 @@ export const 設定を変えたあと: Story = {
         doc: analyzed.doc,
         analysis: createAnalysis({
             settingsLabel: "RAMU・2 秒",
+            settingsName: "RAMU・1 手 2 秒",
+            fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
+            fullTargetCount: 5,
+        }),
+    },
+};
+
+const LONG_AI = "Suisho5_halfkp_256x2-32-32_20211123";
+/** 自分で足した評価関数（ファイル名のままの長い名前）で全体の解析を済ませたノート。 */
+const longAiAnalyzed = (() => {
+    const base = createTestStudy();
+    const ops: StudyOp[] = [
+        {
+            type: "ensureLayer",
+            spec: TEST_LAYER_SPEC,
+            display: { label: `${LONG_AI}・1 秒`, nnueName: LONG_AI },
+        },
+        ...base.ids.map((id, index) => putScoreOp(id, cp(30 + index * 15))),
+    ];
+    return applyStudyOps(base.doc, ops);
+})();
+
+export const 長い評価関数名_時間を変えた: Story = {
+    args: {
+        doc: longAiAnalyzed,
+        initialPly: 3,
+        analysis: createAnalysis({
+            settingsLabel: `${LONG_AI}・2 秒`,
+            settingsName: `${LONG_AI}・1 手 2 秒`,
+            settingsSummary: { aiName: LONG_AI, threads: 4 },
+            fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
+            fullTargetCount: 5,
+        }),
+    },
+};
+
+export const 長い評価関数名_AIを変えた: Story = {
+    args: {
+        doc: analyzed.doc,
+        initialPly: 3,
+        analysis: createAnalysis({
+            settingsLabel: `${LONG_AI}・1 秒`,
+            settingsName: `${LONG_AI}・1 手 1 秒`,
+            settingsSummary: { aiName: LONG_AI, threads: 4 },
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
@@ -489,6 +570,14 @@ export const スマートフォンのコピー保存: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
     globals: { viewport: { value: "phone", isRotated: false } },
     play: openPhoneSheet("コピー・保存"),
+};
+
+export const 解析結果が複数ある: Story = {
+    args: { doc: manyLayers.doc, initialPly: 3 },
+};
+
+export const 解析結果が複数ある_閲覧のみ: Story = {
+    args: { doc: manyLayers.doc, initialPly: 3, readOnly: true },
 };
 
 export const 新しいノート_棋譜を読む: Story = {

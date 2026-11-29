@@ -490,15 +490,15 @@ export function pickStudyDeepestResult(
 }
 
 /**
- * 探索の条件を短く表す（例: `1秒`、`深さ20`）。グラフの見出しで、どの条件で読んだ値かを示すのに
+ * 全体の解析の 1 手あたりの上限（例: `1 手 1 秒`）。解析の設定の「全体の解析の時間（1 手）」と同じ言い方。グラフの見出しで、どの条件で読んだ値かを示すのに
  * 使う（狭い画面に収まるよう、AI の名前は入れない）。
  */
 export function studyLimitsLabel(limits: StudyLayer["spec"]["limits"]): string {
     const { timeMs, depth, nodes } = limits;
-    if (timeMs !== null) return `${Number((timeMs / 1000).toFixed(2))}秒`;
-    if (depth !== null) return `深さ${depth}`;
-    if (nodes !== null) return `${nodes.toLocaleString("ja-JP")}局面`;
-    return "解析";
+    if (timeMs !== null) return `1 手 ${Number((timeMs / 1000).toFixed(2))} 秒`;
+    if (depth !== null) return `1 手 深さ ${depth} まで`;
+    if (nodes !== null) return `1 手 ${nodes.toLocaleString("ja-JP")} 局面まで`;
+    return "全体の解析";
 }
 
 /** 解析結果の 1 位の候補。無ければ null。 */
