@@ -50,7 +50,10 @@ import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
-import { StudyAnalysisSettings } from "./study-workspace/StudyAnalysisSettings";
+import {
+    StudyAnalysisSettings,
+    type StudyFullAnalysisStart,
+} from "./study-workspace/StudyAnalysisSettings";
 import {
     STUDY_AUTO_ANALYZE_FINISHED,
     STUDY_AUTO_ANALYZE_FINISHED_SHORT,
@@ -135,12 +138,10 @@ import {
     studyBestCandidate,
     studyCandidateArrowPlan,
     studyFirstMoveLabel,
-    studyLimitsLabel,
     studyMoveLabel,
     studyOriginLabel,
     studyPathTo,
     studyPlayersLabel,
-    studySelectableLayers,
     studyShownCandidates,
     studyStructureKey,
 } from "./study-workspace/studyView";
@@ -370,6 +371,7 @@ export function StudyWorkspaceView({
     const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries>("source");
     const sideColumnRef = useRef<HTMLDivElement | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isStartOpen, setIsStartOpen] = useState(false);
     const [ownTitleDialogOpen, setOwnTitleDialogOpen] = useState(false);
     const isTitleDialogOpen = titleDialog?.open ?? ownTitleDialogOpen;
     const setIsTitleDialogOpen = titleDialog?.onOpenChange ?? setOwnTitleDialogOpen;
@@ -539,10 +541,7 @@ export function StudyWorkspaceView({
     const isOtherAi = (layer: Pick<StudyLayer, "spec">): boolean =>
         displayLayer !== undefined && !isSameStudyAi(layer, displayLayer);
     const isAutoReadLayer = isStudyAutoReadLayer;
-    /**
-     * 別の AI の設定の名前（例: `簡易AI（駒得）・1 秒`）。読み方の「読む」で読んだ結果は、設定の時間が
-     * 保存の区切りで読んだ長さではないので、AI の名前だけにする。
-     */
+    // 読み方の「読む」で読んだ結果は、設定の時間が保存の区切りで読んだ長さではないので、AI の名前だけにする。
     const otherAiLabel = (layer: Pick<StudyLayer, "spec" | "display">): string =>
         isAutoReadLayer(layer) ? studyLayerAiName(layer) : studyLayerName(layer, doc.layers);
     // 読み方の「読む」で読んだ結果には、どの読みかの名前を付けない（深さ・秒数で、どれだけ読んだかは分かる）。
@@ -551,7 +550,7 @@ export function StudyWorkspaceView({
             ? otherAiLabel(layer)
             : isAutoReadLayer(layer)
               ? ""
-              : studyLimitsLabel(layer.spec.limits);
+              : studyLayerName(layer, doc.layers);
     /** いまの局面を自動で読んでいる設定。 */
     const liveLayer = analysis.mode === "deep" ? (liveHere?.layer ?? undefined) : undefined;
     for (const nodeId of line) {
@@ -713,6 +712,7 @@ export function StudyWorkspaceView({
     useEffect(() => {
         if (!locked) return;
         setIsSettingsOpen(false);
+        setIsStartOpen(false);
         setIsTitleDialogOpen(false);
         setIsNewNoteOpen(false);
         setDeleteTargetId(null);
@@ -1475,8 +1475,52 @@ export function StudyWorkspaceView({
               }
             : startFull,
         onResume: resumeDisplayLayer,
+        onOpenStart: () => setIsStartOpen(true),
         onCancel: cancelAnalysis,
     };
+    // 確認で選んでいる設定で何をするか。設定を変えると、表示中の結果との関係（別の設定・続き・済み）が
+    // 変わるので、見出しのボタンと同じ材料から毎回決め直す。
+    const startAction = ((): Omit<StudyFullAnalysisStart, "stopsReading"> => {
+        const close = (action: () => void) => () => {
+            setIsStartOpen(false);
+            action();
+        };
+        const pending = analysisRun.pendingSettings;
+        if (pending !== null) {
+            return pending.onShow !== null
+                ? { kind: "show", count: 0, disabled: false, onStart: close(pending.onShow) }
+                : {
+                      kind: "full",
+                      count: pending.unanalyzedCount,
+                      disabled: analysisRun.startDisabled,
+                      onStart: close(analysisRun.onStartFull),
+                  };
+        }
+        if (analysisRun.needsFullAnalysis) {
+            return analysisRun.fullTargetCount === 0
+                ? {
+                      kind: "show",
+                      count: 0,
+                      disabled: analysisRun.startDisabled,
+                      onStart: close(analysisRun.onStartFull),
+                  }
+                : {
+                      kind: "full",
+                      count: analysisRun.fullTargetCount,
+                      disabled: analysisRun.startDisabled,
+                      onStart: close(analysisRun.onStartFull),
+                  };
+        }
+        if (analysisRun.unanalyzedCount > 0) {
+            return {
+                kind: "rest",
+                count: analysisRun.unanalyzedCount,
+                disabled: analysisRun.startDisabled,
+                onStart: close(analysisRun.onResume),
+            };
+        }
+        return { kind: "none", count: 0, disabled: true, onStart: () => {} };
+    })();
 
     // --- 表示 ---
     const grid = (() => {
@@ -1840,22 +1884,6 @@ export function StudyWorkspaceView({
             }}
         />
     );
-    const layerPicker = readOnly && doc.layers.length > 0 && (
-        <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            表示する解析
-            <select
-                value={displayLayerId ?? ""}
-                onChange={(event) => onDisplayLayerChange(event.target.value)}
-                className="min-h-8 min-w-0 rounded-md border border-input bg-background px-2 text-foreground"
-            >
-                {studySelectableLayers(doc.layers, isStudyAutoReadLayer).map((layer) => (
-                    <option key={layer.id} value={layer.id}>
-                        {studyLayerName(layer, doc.layers)}
-                    </option>
-                ))}
-            </select>
-        </label>
-    );
     const metaRow = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
@@ -2037,7 +2065,6 @@ export function StudyWorkspaceView({
                         settingsSummary={analysis.settingsSummary}
                         onOpenSettings={() => setIsSettingsOpen(true)}
                         metaRow={metaRow}
-                        layerPicker={layerPicker}
                     />
                 )}
 
@@ -2095,9 +2122,7 @@ export function StudyWorkspaceView({
                             // 詰み探索・別の局面の読み）だけを知らせる。
                             isReading={isReading && !bandReading}
                             saveStrip={
-                                readOnly ? (
-                                    layerPicker
-                                ) : (
+                                readOnly ? null : (
                                     <StudySaveStrip
                                         status={saveStatus}
                                         onLogin={onLogin}
@@ -2193,6 +2218,20 @@ export function StudyWorkspaceView({
                     !analysisBlocked
                 }
                 onOpenNnueLibrary={onOpenNnueLibrary}
+            />
+
+            <StudyAnalysisSettings
+                open={isStartOpen && !editingDisabled}
+                onOpenChange={setIsStartOpen}
+                isMobile={isMobile}
+                form={analysis.form}
+                canStart={
+                    !editingDisabled &&
+                    (analysis.mode === null || autoReadingNow) &&
+                    !analysisBlocked
+                }
+                onOpenNnueLibrary={onOpenNnueLibrary}
+                start={{ ...startAction, stopsReading: autoReadingNow }}
             />
 
             <StudyTreeDialog

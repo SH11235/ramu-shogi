@@ -266,6 +266,51 @@ export const 設定を変えたあと: Story = {
     },
 };
 
+const LONG_AI = "Suisho5_halfkp_256x2-32-32_20211123";
+/** 自分で足した評価関数（ファイル名のままの長い名前）で全体の解析を済ませたノート。 */
+const longAiAnalyzed = (() => {
+    const base = createTestStudy();
+    const ops: StudyOp[] = [
+        {
+            type: "ensureLayer",
+            spec: TEST_LAYER_SPEC,
+            display: { label: `${LONG_AI}・1 秒`, nnueName: LONG_AI },
+        },
+        ...base.ids.map((id, index) => putScoreOp(id, cp(30 + index * 15))),
+    ];
+    return applyStudyOps(base.doc, ops);
+})();
+
+export const 長い評価関数名_時間を変えた: Story = {
+    args: {
+        doc: longAiAnalyzed,
+        initialPly: 3,
+        analysis: createAnalysis({
+            settingsLabel: `${LONG_AI}・2 秒`,
+            settingsName: `${LONG_AI}・1 手 2 秒`,
+            settingsSummary: { aiName: LONG_AI, threads: 4 },
+            fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
+            fullTargetCount: 5,
+        }),
+    },
+};
+
+export const 長い評価関数名_AIを変えた: Story = {
+    args: {
+        doc: analyzed.doc,
+        initialPly: 3,
+        analysis: createAnalysis({
+            settingsLabel: `${LONG_AI}・1 秒`,
+            settingsName: `${LONG_AI}・1 手 1 秒`,
+            settingsSummary: { aiName: LONG_AI, threads: 4 },
+            fullTargetLayerId: null,
+            currentSettingsLayerIds: [],
+            fullTargetCount: 5,
+        }),
+    },
+};
+
 export const 全体の解析中: Story = {
     args: {
         doc: unanalyzed.doc,

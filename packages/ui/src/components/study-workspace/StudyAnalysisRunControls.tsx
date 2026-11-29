@@ -27,6 +27,8 @@ export interface StudyAnalysisRunState {
     startDisabled: boolean;
     onStartFull: () => void;
     onResume: () => void;
+    /** 全体を解析する前の確認を開く。 */
+    onOpenStart: () => void;
     onCancel: () => void;
 }
 
@@ -63,67 +65,18 @@ export function StudyCompactAnalysisAction({
         );
     }
     if (run.locked) return null;
-    // 設定を変えたら、表示中の設定の「全体を解析」「残りを解析」より、変えた設定の操作を先に出す。
-    if (run.pendingSettings !== null) {
-        const { label, onShow } = run.pendingSettings;
-        if (onShow !== null) {
-            return (
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 min-w-0 shrink px-2 text-xs"
-                    onClick={onShow}
-                >
-                    <span className="truncate">{label}の結果を表示</span>
-                </Button>
-            );
-        }
-        return (
-            <Button
-                type="button"
-                size="sm"
-                className="h-7 min-w-0 shrink gap-1 px-2 text-xs"
-                onClick={run.onStartFull}
-                disabled={run.startDisabled}
-            >
-                <AnalyzeIcon />
-                <span className="truncate">
-                    {label}で{wide ? "全体を" : ""}解析
-                </span>
-            </Button>
-        );
-    }
-    if (run.needsFullAnalysis) {
+    // 何を・どの設定で解析するかは、押したあとの確認で選ぶ。ここは解析する局面があるかだけを示す。
+    if (run.pendingSettings !== null || run.needsFullAnalysis || run.unanalyzedCount > 0) {
         return (
             <Button
                 type="button"
                 size="sm"
                 className="h-7 shrink-0 gap-1 px-2 text-xs"
-                onClick={run.onStartFull}
-                disabled={run.startDisabled}
+                onClick={run.onOpenStart}
+                aria-haspopup="dialog"
             >
                 <AnalyzeIcon />
-                {run.fullTargetCount === 0
-                    ? wide
-                        ? "解析済みの結果を表示"
-                        : "結果を表示"
-                    : "全体を解析"}
-            </Button>
-        );
-    }
-    // 解析の途中で止めた・手を足したなどで、未解析の局面が残っているとき。
-    if (run.unanalyzedCount > 0) {
-        return (
-            <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 shrink-0 gap-1 px-2 text-xs"
-                onClick={run.onResume}
-                disabled={run.startDisabled}
-            >
-                残り {run.unanalyzedCount} 局面を解析
+                全体を解析
             </Button>
         );
     }

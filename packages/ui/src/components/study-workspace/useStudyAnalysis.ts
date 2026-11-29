@@ -175,28 +175,33 @@ export function studyLayerAiName(layer: Pick<StudyLayer, "display">): string {
 }
 
 /**
- * 解析結果の名前（例: `RAMU・1 手 1 秒`。読み方の「読む」で読んだ結果は `RAMU・読む`）。保存された
- * 表示名（`display.label`）は、時間が何の時間か分からない形（`RAMU・1 秒`）で残っているので、条件から
- * 組み立て直す。同じ AI・同じ時間で候補手の数だけが違う結果が並ぶときは、候補手の数を添えて見分ける。
+ * 解析結果の名前。評価関数の名前だけにし、同じ評価関数の結果どうしを見分ける必要があるときだけ条件を添える
+ * （時間を変えた結果が並べば `RAMU・1 手 1 秒`、候補手の数だけが違えば `RAMU・候補 3`）。条件を常に付けると、長い評価関数名では末尾の条件から切れて、
+ * どの名前も同じに見える。
  */
 export function studyLayerName(
     layer: Pick<StudyLayer, "spec" | "display">,
     layers: ReadonlyArray<Pick<StudyLayer, "spec" | "display">> = [],
 ): string {
     const aiName = studyLayerAiName(layer);
-    if (isStudyAutoReadLayer(layer)) return `${aiName}・読む`;
-    const name = `${aiName}・${studyLimitsLabel(layer.spec.limits)}`;
-    const { timeMs, depth, nodes } = layer.spec.limits;
-    const clashes = layers.some(
-        (other) =>
-            other.spec.multiPv !== layer.spec.multiPv &&
-            !isStudyAutoReadLayer(other) &&
-            studyLayerAiName(other) === aiName &&
-            other.spec.limits.timeMs === timeMs &&
-            other.spec.limits.depth === depth &&
-            other.spec.limits.nodes === nodes,
-    );
-    return clashes ? `${name}・候補 ${layer.spec.multiPv}` : name;
+    const peers = layers.filter((other) => other !== layer && studyLayerAiName(other) === aiName);
+    if (isStudyAutoReadLayer(layer)) return aiName;
+    const limitsText = studyLimitsLabel(layer.spec.limits);
+    const fullPeers = peers.filter((other) => !isStudyAutoReadLayer(other));
+    const parts = [aiName];
+    if (fullPeers.some((other) => studyLimitsLabel(other.spec.limits) !== limitsText)) {
+        parts.push(limitsText);
+    }
+    if (
+        fullPeers.some(
+            (other) =>
+                studyLimitsLabel(other.spec.limits) === limitsText &&
+                other.spec.multiPv !== layer.spec.multiPv,
+        )
+    ) {
+        parts.push(`候補 ${layer.spec.multiPv}`);
+    }
+    return parts.join("・");
 }
 
 /** NNUE を使わない（駒得だけで評価する）ときの AI の表示名。 */

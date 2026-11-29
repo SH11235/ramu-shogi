@@ -5,8 +5,16 @@
  */
 
 import type { ReactElement } from "react";
+import { Button } from "../button";
 import { ChoiceGroup } from "../choice-group";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../dialog";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "../dialog";
 import { NativeSelect } from "../native-select";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
 import {
@@ -35,6 +43,32 @@ interface StudyAnalysisSettingsProps {
     /** 解析を始められるか（実行中・準備中は false）。AI とエンジンは、その間は切り替えさせない。 */
     canStart: boolean;
     onOpenNnueLibrary?: () => void;
+    /**
+     * 渡すと、全体の解析を始める前の確認にする。待ち時間の長い解析なので、使う AI・時間・スレッド数を
+     * 確かめてから始める。候補手の数は全体の解析では使わないので出さない。
+     */
+    start?: StudyFullAnalysisStart;
+}
+
+export interface StudyFullAnalysisStart {
+    /**
+     * 選んでいる設定で何をするか。`full` は全局面を解析、`rest` は済んだ結果の残りを解析、`show` は
+     * 済んでいる結果へ表示を切り替えるだけ、`none` は解析する局面が無い。
+     */
+    kind: "full" | "rest" | "show" | "none";
+    /** 解析する局面の数。 */
+    count: number;
+    /** いまの局面を「読む」で読んでいる途中か（始めると、その読みは止まる）。 */
+    stopsReading: boolean;
+    /** 始められない（準備中・詰み探索の途中など）。 */
+    disabled: boolean;
+    onStart: () => void;
+}
+
+function startLabel({ kind, count }: StudyFullAnalysisStart): string {
+    if (kind === "show") return "解析済みの結果を表示";
+    if (kind === "none") return "解析する局面はありません";
+    return kind === "rest" ? `残りの ${count} 局面を解析する` : `${count} 局面を解析する`;
 }
 
 const MULTI_PV_OPTIONS = [1, 2, 3, 4, 5].map((count) => ({ value: count, label: count }));
@@ -52,6 +86,7 @@ function SettingsBody({
     form,
     canStart,
     onOpenNnueLibrary,
+    start,
 }: Omit<StudyAnalysisSettingsProps, "open" | "isMobile" | "onOpenChange">): ReactElement {
     const nnueOptions = buildNnueOptions({
         presets: form.presets,
@@ -127,14 +162,16 @@ function SettingsBody({
                     size="sm"
                 />
             </Field>
-            <Field label="候補手の数">
-                <ChoiceGroup
-                    options={MULTI_PV_OPTIONS}
-                    value={form.settings.deepMultiPv}
-                    onChange={(deepMultiPv) => set({ deepMultiPv })}
-                    size="sm"
-                />
-            </Field>
+            {start === undefined && (
+                <Field label="候補手の数">
+                    <ChoiceGroup
+                        options={MULTI_PV_OPTIONS}
+                        value={form.settings.deepMultiPv}
+                        onChange={(deepMultiPv) => set({ deepMultiPv })}
+                        size="sm"
+                    />
+                </Field>
+            )}
             {threadOptions.length > 2 && (
                 <Field label="スレッド数">
                     <NativeSelect
@@ -156,6 +193,39 @@ function SettingsBody({
     );
 }
 
+function StartFooter({
+    start,
+    onCancel,
+}: {
+    start: StudyFullAnalysisStart;
+    /** 渡さなければ「やめる」を出さない（スマートフォンのシートには「閉じる」がある）。 */
+    onCancel?: () => void;
+}): ReactElement {
+    return (
+        <div className="flex flex-col gap-3">
+            {start.stopsReading && start.kind !== "show" && start.kind !== "none" && (
+                <p role="note" className="text-xs text-destructive">
+                    始めると、いまの局面の「読む」は止まります。
+                </p>
+            )}
+            <DialogFooter>
+                {onCancel && (
+                    <Button type="button" variant="outline" onClick={onCancel}>
+                        やめる
+                    </Button>
+                )}
+                <Button
+                    type="button"
+                    onClick={start.onStart}
+                    disabled={start.disabled || start.kind === "none"}
+                >
+                    {startLabel(start)}
+                </Button>
+            </DialogFooter>
+        </div>
+    );
+}
+
 export function StudyAnalysisSettings({
     open,
     onOpenChange,
@@ -163,13 +233,23 @@ export function StudyAnalysisSettings({
     returnFocusId,
     ...props
 }: StudyAnalysisSettingsProps): ReactElement {
+    const title = props.start ? "全体を解析" : "解析の設定";
+    const description = props.start
+        ? "この設定で、未解析の局面を順に解析します。"
+        : "使う AI と、解析の読み方を決めます。";
+    const footer = props.start && (
+        <StartFooter
+            start={props.start}
+            onCancel={isMobile ? undefined : () => onOpenChange(false)}
+        />
+    );
     if (isMobile) {
         return (
             <BottomSheet
                 open={open}
                 onOpenChange={onOpenChange}
-                title="解析の設定"
-                description="使う AI と、解析の読み方を決めます。"
+                title={title}
+                description={description}
                 height="auto"
                 // 「メニュー」の一覧を閉じた直後に開くので、中へフォーカスを移さないと、閉じた一覧の
                 // 「メニュー」のボタン（幕の後ろ）に残る。
@@ -181,7 +261,10 @@ export function StudyAnalysisSettings({
                     target.focus();
                 }}
             >
-                <SettingsBody {...props} />
+                <div className="flex flex-col gap-4">
+                    <SettingsBody {...props} />
+                    {footer}
+                </div>
             </BottomSheet>
         );
     }
@@ -190,12 +273,13 @@ export function StudyAnalysisSettings({
             <DialogContent className="w-[min(400px,calc(100%-24px))]" hasDescription>
                 <div className="flex flex-col gap-4">
                     <DialogHeader>
-                        <DialogTitle>解析の設定</DialogTitle>
-                        <DialogDescription className="sr-only">
-                            使う AI と、解析の読み方を決めます。
+                        <DialogTitle>{title}</DialogTitle>
+                        <DialogDescription className={props.start ? undefined : "sr-only"}>
+                            {description}
                         </DialogDescription>
                     </DialogHeader>
                     <SettingsBody {...props} />
+                    {footer}
                 </div>
             </DialogContent>
         </Dialog>

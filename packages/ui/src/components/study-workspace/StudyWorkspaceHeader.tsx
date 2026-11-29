@@ -59,7 +59,6 @@ export function StudyWorkspaceHeader({
     title,
     locked,
     readOnly,
-    layerPicker,
     onCommitTitle,
     onOpenShare,
     onOpenNewNote,
@@ -70,7 +69,6 @@ export function StudyWorkspaceHeader({
     title: string;
     locked: boolean;
     readOnly: boolean;
-    layerPicker?: ReactNode;
     onCommitTitle: (title: string) => void;
     /** 公開設定・共有リンクを開く。渡さなければ出さない（閲覧のみのノートなど）。 */
     onOpenShare?: () => void;
@@ -119,9 +117,7 @@ export function StudyWorkspaceHeader({
                 )}
                 {/* 解析に使う評価関数とスレッド数は読みの強さを大きく左右するので、アイコンだけにせず
                     いまの値を見せ、押せば変えられるようにする。 */}
-                {readOnly ? (
-                    layerPicker
-                ) : (
+                {!readOnly && (
                     <button
                         type="button"
                         onClick={onOpenSettings}
