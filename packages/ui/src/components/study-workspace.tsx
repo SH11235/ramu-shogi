@@ -380,6 +380,7 @@ export function StudyWorkspaceView({
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
     const mobileMenuTriggerId = useId();
+    const startButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
     useEffect(() => {
         if (!isMobile) setIsMobileMenuOpen(false);
@@ -487,6 +488,7 @@ export function StudyWorkspaceView({
             deleteTargetId !== null ||
             playConfirm !== null ||
             isSettingsOpen ||
+            isStartOpen ||
             isTitleDialogOpen ||
             shareDialog?.open === true ||
             isMobileMenuOpen ||
@@ -717,6 +719,11 @@ export function StudyWorkspaceView({
         setIsNewNoteOpen(false);
         setDeleteTargetId(null);
     }, [locked, setIsTitleDialogOpen]);
+    // 閲覧のみに変わったときも閉じる（開いたままだと棋譜のキー操作が止まったままになり、編集できる
+    // ようになったときに勝手に開き直す）。
+    useEffect(() => {
+        if (editingDisabled) setIsStartOpen(false);
+    }, [editingDisabled]);
     const settingsOpen = isSettingsOpen && !editingDisabled;
     const deleteDialogTargetId = editingDisabled ? null : deleteTargetId;
 
@@ -1476,8 +1483,11 @@ export function StudyWorkspaceView({
             : startFull,
         onResume: resumeDisplayLayer,
         onOpenStart: () => setIsStartOpen(true),
+        startButtonId,
         onCancel: cancelAnalysis,
     };
+    // 解析を始めるときの数は、始めたときに読む結果（いまのエンジンの版で続きになるもの）で数える。
+    // 版の違う結果の済んだ局面は読み直すので、済んだ数に入れない。
     // 確認で選んでいる設定で何をするか。設定を変えると、表示中の結果との関係（別の設定・続き・済み）が
     // 変わるので、見出しのボタンと同じ材料から毎回決め直す。
     const startAction = ((): Omit<StudyFullAnalysisStart, "stopsReading"> => {
@@ -1491,7 +1501,7 @@ export function StudyWorkspaceView({
                 ? { kind: "show", count: 0, disabled: false, onStart: close(pending.onShow) }
                 : {
                       kind: "full",
-                      count: pending.unanalyzedCount,
+                      count: analysis.fullStartCount,
                       disabled: analysisRun.startDisabled,
                       onStart: close(analysisRun.onStartFull),
                   };
@@ -1506,7 +1516,7 @@ export function StudyWorkspaceView({
                   }
                 : {
                       kind: "full",
-                      count: analysisRun.fullTargetCount,
+                      count: analysis.fullStartCount,
                       disabled: analysisRun.startDisabled,
                       onStart: close(analysisRun.onStartFull),
                   };
@@ -2231,6 +2241,7 @@ export function StudyWorkspaceView({
                     !analysisBlocked
                 }
                 onOpenNnueLibrary={onOpenNnueLibrary}
+                returnFocusId={startButtonId}
                 start={{ ...startAction, stopsReading: autoReadingNow }}
             />
 

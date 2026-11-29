@@ -56,7 +56,6 @@ export interface StudyFullAnalysisStart {
      * 済んでいる結果へ表示を切り替えるだけ、`none` は解析する局面が無い。
      */
     kind: "full" | "rest" | "show" | "none";
-    /** 解析する局面の数。 */
     count: number;
     /** いまの局面を「読む」で読んでいる途中か（始めると、その読みは止まる）。 */
     stopsReading: boolean;
@@ -270,7 +269,17 @@ export function StudyAnalysisSettings({
     }
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="w-[min(400px,calc(100%-24px))]" hasDescription>
+            <DialogContent
+                className="w-[min(400px,calc(100%-24px))]"
+                hasDescription
+                // 開いたボタンが Radix の Trigger ではないので、閉じたら自分で戻す。
+                onCloseAutoFocus={(event) => {
+                    const target = returnFocusId ? document.getElementById(returnFocusId) : null;
+                    if (!target) return;
+                    event.preventDefault();
+                    target.focus();
+                }}
+            >
                 <div className="flex flex-col gap-4">
                     <DialogHeader>
                         <DialogTitle>{title}</DialogTitle>

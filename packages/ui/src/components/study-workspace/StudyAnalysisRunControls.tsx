@@ -29,6 +29,8 @@ export interface StudyAnalysisRunState {
     onResume: () => void;
     /** 全体を解析する前の確認を開く。 */
     onOpenStart: () => void;
+    /** 確認を閉じたときにフォーカスを戻す先（確認を開いたボタン）の id。 */
+    startButtonId?: string;
     onCancel: () => void;
 }
 
@@ -72,6 +74,7 @@ export function StudyCompactAnalysisAction({
                 type="button"
                 size="sm"
                 className="h-7 shrink-0 gap-1 px-2 text-xs"
+                id={run.startButtonId}
                 onClick={run.onOpenStart}
                 aria-haspopup="dialog"
             >

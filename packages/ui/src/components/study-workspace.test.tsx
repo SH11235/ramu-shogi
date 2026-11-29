@@ -26,9 +26,10 @@ import {
 } from "./study-workspace/study-test-support";
 import type { StudyDeepReadRef } from "./study-workspace/studyPositionInsights";
 import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
-import type {
-    StudyAnalysisController,
-    StudyFullStartOptions,
+import {
+    isStudyAutoReadLayer,
+    type StudyAnalysisController,
+    type StudyFullStartOptions,
 } from "./study-workspace/useStudyAnalysis";
 import type { StudyMateController, StudyMateState } from "./study-workspace/useStudyMate";
 
@@ -61,7 +62,7 @@ const createAnalysis = (
     fullTargetLayerId: TEST_LAYER_ID,
     currentSettingsLayerIds: [TEST_LAYER_ID],
     resumableLayerIds: [TEST_LAYER_ID],
-    fullStartCount: 0,
+    fullStartCount: 5,
     fullStartLayerId: TEST_LAYER_ID,
     // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
     startFull: vi.fn(async (options?: StudyFullStartOptions) => {
@@ -169,7 +170,11 @@ function Harness({
     const [preferredLayerId, setPreferredLayerId] = useState<string | null>(
         initialDisplayLayerId ?? null,
     );
-    const displayLayerId = chooseStudyDisplayLayer(doc.layers, preferredLayerId);
+    const displayLayerId = chooseStudyDisplayLayer(
+        doc.layers,
+        preferredLayerId,
+        isStudyAutoReadLayer,
+    );
     onExternal?.((ops) => setDoc((previous) => applyStudyOps(previous, ops)));
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     return (
@@ -214,6 +219,16 @@ function Harness({
 }
 
 const graphRegion = () => screen.getByRole("region", { name: "評価値グラフ" });
+const openFullAnalysisDialog = (): HTMLElement => {
+    fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+    return screen.getByRole("dialog", { name: "全体を解析" });
+};
+// 主ボタンの文言は、選んでいる設定で何をするか（全局面・残り・表示の切り替え）で変わる。
+const fullAnalysisStartButton = (name: string | RegExp): HTMLButtonElement =>
+    within(openFullAnalysisDialog()).getByRole("button", { name }) as HTMLButtonElement;
+const confirmFullAnalysis = (name: string | RegExp = /^\d+ 局面を解析する$/): void => {
+    fireEvent.click(fullAnalysisStartButton(name));
+};
 /** 読み方のグループの枠（読む・パス・詰み・停止）。 */
 const readModeButton = (
     label: "読む" | "パス" | "詰み" | "停止",
@@ -290,8 +305,16 @@ describe("StudyWorkspaceView", () => {
         expect(screen.getByRole("button", { name: /^解析の設定/ }).textContent).toContain(
             "RAMU・4 スレッド",
         );
-        fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+        const dialog = openFullAnalysisDialog();
+        expect(analysis.startFull).not.toHaveBeenCalled();
+        for (const name of ["使う AI", "全体の解析の時間（1 手）", "スレッド数"]) {
+            expect(within(dialog).getByRole("group", { name })).toBeTruthy();
+        }
+        expect(within(dialog).queryByRole("group", { name: "候補手の数" })).toBeNull();
+        expect(within(dialog).queryByRole("note")).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "5 局面を解析する" }));
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("dialog")).toBeNull();
         // 候補手はまだ無い。
         expect(screen.getByText("この局面はまだ解析していません。")).toBeTruthy();
     });
@@ -309,11 +332,10 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
 
         expect(document.body.textContent).not.toContain("0 局面を解析します");
-        expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
         // 済んでいる結果は、解析を始めずに表示を切り替える。
-        expect(
-            screen.getByRole("button", { name: "簡易AI（駒得）・1 秒の結果を表示" }),
-        ).toBeTruthy();
+        const dialog = openFullAnalysisDialog();
+        expect(within(dialog).queryByRole("button", { name: /局面を解析する/ })).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "解析済みの結果を表示" }));
         expect(analysis.startFull).not.toHaveBeenCalled();
     });
 
@@ -515,7 +537,7 @@ describe("StudyWorkspaceView", () => {
         const { doc } = createTestStudy();
         const analysis = createAnalysis();
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+        confirmFullAnalysis();
         const options = vi.mocked(analysis.startFull).mock.calls[0]?.[0];
         expect(options?.isWanted?.()).toBe(true);
         fireEvent.click(readModeButton("読む"));
@@ -535,9 +557,15 @@ describe("StudyWorkspaceView", () => {
             },
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        const full = within(graphRegion()).getByRole("button", { name: "全体を解析" });
-        expect((full as HTMLButtonElement).disabled).toBe(false);
-        fireEvent.click(full);
+        const dialog = openFullAnalysisDialog();
+        expect(within(dialog).getByRole("note").textContent).toBe(
+            "始めると、いまの局面の「読む」は止まります。",
+        );
+        const start = within(dialog).getByRole("button", {
+            name: "5 局面を解析する",
+        }) as HTMLButtonElement;
+        expect(start.disabled).toBe(false);
+        fireEvent.click(start);
         // 読みを止めるのは全体の解析を始める側（止め終わるのを待ってから始める）。切った知らせも、
         // 始めるときに消されないよう、始める側が出す。
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
@@ -600,7 +628,7 @@ describe("StudyWorkspaceView", () => {
             }),
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+        confirmFullAnalysis();
         await waitFor(() => expect(isSelected(readModeButton("読む"))).toBe(true));
     });
 
@@ -882,8 +910,8 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis();
         const mate = createMate({ runningNodeId: ids[3] });
         render(<Harness initialDoc={doc} analysis={analysis} mate={mate} />);
-        const full = within(graphRegion()).getByRole("button", { name: "全体を解析" });
-        expect((full as HTMLButtonElement).disabled).toBe(true);
+        expect(fullAnalysisStartButton("5 局面を解析する").disabled).toBe(true);
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "やめる" }));
         fireEvent.click(readModeButton("読む"));
         await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
         expect(mate.stop).toHaveBeenCalled();
@@ -1077,7 +1105,7 @@ describe("StudyWorkspaceView", () => {
         expect(currentMove()).toContain("☗2六歩(27)");
         expect(screen.getByText("3手目 ☗2六歩(27)", { selector: "output span" })).toBeTruthy();
         // その局面の候補手（表示中の解析の結果）が出る。
-        expect(screen.getByText("RAMU・1 秒・深さ 15")).toBeTruthy();
+        expect(screen.getByText("RAMU・深さ 15")).toBeTruthy();
     });
 
     describe("評価値グラフ: 対局時の評価値と解析", () => {
@@ -1108,7 +1136,7 @@ describe("StudyWorkspaceView", () => {
 
             const sourceButton = within(graph()).getByRole("button", { name: "対局時" });
             const analysisButton = within(graph()).getByRole("button", {
-                name: "解析（RAMU・1 秒）",
+                name: "解析（RAMU）",
             });
             // 既定は対局時が主の線で、解析の線は破線で重ねる。
             expect(sourceButton.getAttribute("aria-pressed")).toBe("true");
@@ -1291,13 +1319,11 @@ describe("StudyWorkspaceView", () => {
 
             expect(linePoints()).toBe(before);
             const mark = within(graphRegion()).getByRole("button", {
-                name: "開始局面（別の AI・簡易AI（駒得）・10 秒 +61 深さ22）へ移動",
+                name: "開始局面（別の AI・簡易AI（駒得） +61 深さ22）へ移動",
             });
             // 開始局面にいるので、帯の値の元になった印として囲む。
             expect(mark.getAttribute("aria-current")).toBe("true");
-            expect(
-                within(graphRegion()).getByText("別の AI（簡易AI（駒得）・10 秒）"),
-            ).toBeTruthy();
+            expect(within(graphRegion()).getByText("別の AI（簡易AI（駒得））")).toBeTruthy();
         });
 
         it("別の AI で読んでいない局面へ移ると丸の囲みを外し、丸を押すとその局面へ戻る", () => {
@@ -1451,7 +1477,7 @@ describe("StudyWorkspaceView", () => {
             expect(linePoints()).toBe(before);
             expect(
                 within(graphRegion()).getByRole("button", {
-                    name: "開始局面（別の AI・簡易AI（駒得）・30 秒 -400 深さ30）へ移動",
+                    name: "開始局面（別の AI・簡易AI（駒得） -400 深さ30）へ移動",
                 }),
             ).toBeTruthy();
         });
@@ -1469,12 +1495,16 @@ describe("StudyWorkspaceView", () => {
         });
     });
 
-    it("閲覧専用でも棋譜と変化をたどり、解析を切り替えられる", async () => {
+    it("閲覧専用でも棋譜と変化をたどれ、表示する解析は選ばせずに結果の最も多い全体の解析を出す", async () => {
         const { doc, ids } = createTestStudy([cp(0), cp(20)]);
         const branched = applyStudyOps(doc, [
             { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
         ]);
         const layer = branched.layers[0];
+        const fewer = {
+            ...layer,
+            results: Object.fromEntries(Object.entries(layer.results).slice(0, 1)),
+        };
         const second = {
             ...layer,
             id: "another-layer",
@@ -1486,7 +1516,7 @@ describe("StudyWorkspaceView", () => {
         const fetchLegalMoves = vi.fn(async () => ["4g4f"]);
         render(
             <Harness
-                initialDoc={{ ...branched, layers: [layer, second] }}
+                initialDoc={{ ...branched, layers: [fewer, second] }}
                 readOnly
                 analysis={analysis}
                 onOps={onOps}
@@ -1510,10 +1540,9 @@ describe("StudyWorkspaceView", () => {
         expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
         expect(within(moveList()).queryByRole("button", { name: /削除/ })).toBeNull();
 
-        fireEvent.change(screen.getByRole("combobox", { name: "表示する解析" }), {
-            target: { value: second.id },
-        });
+        expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
         expect(within(graphRegion()).getByText("解析（別の解析）")).toBeTruthy();
+        expect(within(graphRegion()).queryByText("解析（RAMU）")).toBeNull();
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
@@ -2613,7 +2642,7 @@ describe("StudyWorkspaceView", () => {
         );
 
         fireEvent.click(readModeButton("パス"));
-        fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+        confirmFullAnalysis();
         await act(async () => {
             answerLegalMoves(["3c3d", "pass"]);
         });
@@ -2676,7 +2705,7 @@ describe("StudyWorkspaceView", () => {
             }),
         });
         render(<Harness initialDoc={doc} analysis={analysis} mate={createMate()} />);
-        fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+        confirmFullAnalysis();
         await waitFor(() => expect(analysis.startFull).toHaveBeenCalled());
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -2731,7 +2760,7 @@ describe("StudyWorkspaceView", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} mate={createMate()} />);
         localStorage.setItem("shogi:studyReadMode", '"mate"');
-        fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
+        confirmFullAnalysis();
         await waitFor(() => expect(analysis.startFull).toHaveBeenCalled());
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -3273,7 +3302,7 @@ describe("StudyWorkspaceView", () => {
 
             const candidates = screen.getByRole("region", { name: "候補手" });
             // 一覧は 1 秒の設定（より深い結果）の候補手。開閉や表示の切り替えは出さない。
-            expect(candidates.textContent).toContain("RAMU・1 秒・");
+            expect(candidates.textContent).toContain("RAMU・深さ 20");
             expect(within(candidates).getByText("☗5六歩(57)")).toBeTruthy();
             expect(within(candidates).queryByText("☗4六歩(47)")).toBeNull();
             expect(
@@ -3297,7 +3326,7 @@ describe("StudyWorkspaceView", () => {
             fireEvent.click(readModeButton("読む"));
 
             const candidates = screen.getByRole("region", { name: "候補手" });
-            await waitFor(() => expect(candidates.textContent).toContain("RAMU・1 秒・"));
+            await waitFor(() => expect(candidates.textContent).toContain("RAMU・深さ 20"));
             expect(within(candidates).getByText(/全体の解析（深さ/)).toBeTruthy();
         });
 
@@ -3323,11 +3352,11 @@ describe("StudyWorkspaceView", () => {
 
             const candidates = screen.getByRole("region", { name: "候補手" });
             // 読む前は、別の AI の結果は出さない。
-            expect(candidates.textContent).not.toContain("簡易AI（駒得）・10 秒・深さ 30");
+            expect(candidates.textContent).not.toContain("簡易AI（駒得）・深さ 30");
             rerender(
                 <Harness initialDoc={withOther} deepRead={{ nodeId: ids[0], layerId: otherId }} />,
             );
-            expect(candidates.textContent).toContain("簡易AI（駒得）・10 秒・深さ 30");
+            expect(candidates.textContent).toContain("簡易AI（駒得）・深さ 30");
             expect(candidates.textContent).toContain("☗2六歩(27)");
         });
     });
@@ -3351,9 +3380,12 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={withLonger} />);
         const candidates = screen.getByRole("region", { name: "候補手" });
 
-        expect(candidates.textContent).not.toContain("RAMU・10 秒");
+        // 一覧の名前はどちらも AI の名前だけなので、評価値と深さで見分ける。
+        expect(candidates.textContent).toContain("+30");
+        expect(candidates.textContent).not.toContain("+35");
         fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-        expect(candidates.textContent).toContain("RAMU・10 秒");
+        expect(candidates.textContent).toContain("RAMU・深さ 16");
+        expect(candidates.textContent).toContain("+45");
     });
 
     describe("見ている局面が文書から消えたとき", () => {
@@ -3506,7 +3538,7 @@ describe("StudyWorkspaceView", () => {
         ).toBeNull();
     });
 
-    it("設定を変えて、その設定の全体の解析がまだ無ければ、グラフの見出しにその設定で解析する操作を出す", () => {
+    it("設定を変えて、その設定の全体の解析がまだ無ければ、全体を解析の確認でその設定の全局面を解析する", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
@@ -3514,23 +3546,22 @@ describe("StudyWorkspaceView", () => {
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
+            fullStartCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /RAMU・2 秒で全体を解析/ }));
+        confirmFullAnalysis("5 局面を解析する");
         expect(analysis.startFull).toHaveBeenCalled();
     });
 
-    it("閲覧のみのノートでは、全体の解析の結果があれば「読む」の結果を切り替えの選択肢に並べない", () => {
+    it("閲覧のみのノートでは表示する解析を選ぶ欄を出さず、全体の解析の結果があればそれを表示する", () => {
         const { doc: withRead, readLayerId } = createTwoLayerTestStudy();
         const view = render(<Harness initialDoc={withRead} readOnly />);
-        const options = () =>
-            within(screen.getByRole("combobox", { name: "表示する解析" }))
-                .getAllByRole("option")
-                .map((option) => (option as HTMLOptionElement).value);
-        expect(options()).toEqual([TEST_LAYER_ID]);
+        expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
+        // 凡例の名前は全体の解析の結果にだけ付く（「読む」の結果には付けない）。
+        expect(within(graphRegion()).getByText("解析（RAMU）")).toBeTruthy();
         view.unmount();
 
-        // 「読む」の結果しか無いノートでは、それを並べる。
+        // 「読む」の結果しか無いノートでは、それを表示する。
         render(
             <Harness
                 initialDoc={{
@@ -3540,7 +3571,8 @@ describe("StudyWorkspaceView", () => {
                 readOnly
             />,
         );
-        expect(options()).toEqual([readLayerId]);
+        expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
+        expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+40");
     });
 
     it("変えた設定の結果が済んでいれば、解析を始めずに、その結果の表示に切り替える", () => {
@@ -3565,9 +3597,11 @@ describe("StudyWorkspaceView", () => {
                 analysis={analysis}
             />,
         );
-        fireEvent.click(screen.getByRole("button", { name: "RAMU・2 秒の結果を表示" }));
+        confirmFullAnalysis("解析済みの結果を表示");
         expect(analysis.startFull).not.toHaveBeenCalled();
-        expect(screen.queryByRole("button", { name: "RAMU・2 秒の結果を表示" })).toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        // 切り替えた結果は全局面が済んでいるので、解析する操作は出ない。
+        expect(within(graphRegion()).queryByRole("button", { name: "全体を解析" })).toBeNull();
     });
 
     it("表示中の結果がいまの設定に当たるなら、版の違う同じ設定の結果があっても設定の操作を出さない", () => {
@@ -3575,11 +3609,15 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis({
             fullTargetLayerId: "older-version",
             fullTargetCount: 1,
+            fullStartCount: 1,
             currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        expect(screen.queryByRole("button", { name: /RAMU・1 秒で/ })).toBeNull();
-        expect(screen.getByRole("button", { name: /^残り 2 局面を解析/ })).toBeTruthy();
+        const dialog = openFullAnalysisDialog();
+        expect(within(dialog).queryByRole("button", { name: /^\d+ 局面を解析する$/ })).toBeNull();
+        expect(
+            within(dialog).getByRole("button", { name: "残りの 2 局面を解析する" }),
+        ).toBeTruthy();
     });
 
     it("表示中の結果がエンジンの版の違う結果で、いまの版の結果が済んでいれば、解析せずに表示を切り替える", () => {
@@ -3605,12 +3643,13 @@ describe("StudyWorkspaceView", () => {
         render(
             <Harness initialDoc={doc} analysis={analysis} initialDisplayLayerId={TEST_LAYER_ID} />,
         );
-        fireEvent.click(screen.getByRole("button", { name: "解析済みの結果を表示" }));
+        confirmFullAnalysis("解析済みの結果を表示");
         expect(analysis.startFull).not.toHaveBeenCalled();
-        expect(screen.queryByRole("button", { name: "解析済みの結果を表示" })).toBeNull();
+        // 切り替えた結果は全局面が済んでいるので、解析する操作は出ない。
+        expect(within(graphRegion()).queryByRole("button", { name: "全体を解析" })).toBeNull();
     });
 
-    it("表示中の結果がエンジンの版の違う結果なら、「残りを解析」ではなく、いまの版で「全体を解析」を出す", () => {
+    it("表示中の結果がエンジンの版の違う結果なら、「残りを解析」ではなく、いまの版で全体を解析する", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
         const analysis = createAnalysis({
             currentSettingsLayerIds: [TEST_LAYER_ID],
@@ -3618,27 +3657,31 @@ describe("StudyWorkspaceView", () => {
             fullStartCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        expect(screen.queryByRole("button", { name: /^残り/ })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "全体を解析" }));
+        const dialog = openFullAnalysisDialog();
+        expect(within(dialog).queryByRole("button", { name: /^残りの/ })).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "5 局面を解析する" }));
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
         expect(analysis.resumeLayer).not.toHaveBeenCalled();
     });
 
-    it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても「全体を解析」を出し、いまの設定で解析する", () => {
+    it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても全体を解析し、いまの設定で解析する", () => {
         const { doc } = createTestStudy([cp(0), null, null, null, null]);
         const analysis = createAnalysis({
             fullTargetLayerId: "older-version",
             fullTargetCount: 0,
             currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
+            fullStartLayerId: TEST_LAYER_ID,
+            fullStartCount: 4,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        expect(screen.queryByRole("button", { name: "解析済みの結果を表示" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "全体を解析" }));
+        const dialog = openFullAnalysisDialog();
+        expect(within(dialog).queryByRole("button", { name: "解析済みの結果を表示" })).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "4 局面を解析する" }));
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
         expect(analysis.resumeLayer).not.toHaveBeenCalled();
     });
 
-    it("表示中の設定に残りがあっても、設定を変えたら変えた設定の操作を「残りを解析」より先に出す", () => {
+    it("表示中の設定に残りがあっても、設定を変えたら「残りを解析」ではなく変えた設定で全体を解析する", () => {
         const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
@@ -3646,13 +3689,17 @@ describe("StudyWorkspaceView", () => {
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
+            fullStartCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        expect(screen.getByRole("button", { name: /RAMU・2 秒で全体を解析/ })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /^残り/ })).toBeNull();
+        const dialog = openFullAnalysisDialog();
+        expect(within(dialog).queryByRole("button", { name: /^残りの/ })).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "5 局面を解析する" }));
+        expect(analysis.startFull).toHaveBeenCalledTimes(1);
+        expect(analysis.resumeLayer).not.toHaveBeenCalled();
     });
 
-    it("表示中の設定が途中まででも、設定を変えたら変えた設定の操作を先に出す", () => {
+    it("表示中の設定が途中まででも、設定を変えたら変えた設定の局面の数で全体を解析する", () => {
         const { doc } = createTestStudy([cp(0), cp(10), null, null, null]);
         const analysis = createAnalysis({
             settingsLabel: "RAMU・2 秒",
@@ -3660,11 +3707,14 @@ describe("StudyWorkspaceView", () => {
             fullTargetLayerId: null,
             currentSettingsLayerIds: [],
             fullTargetCount: 5,
+            fullStartCount: 5,
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        expect(screen.getByRole("button", { name: /RAMU・2 秒で全体を解析/ })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /^全体を解析$/ })).toBeNull();
-        expect(screen.queryByRole("button", { name: /^残り/ })).toBeNull();
+        const dialog = openFullAnalysisDialog();
+        // 表示中の設定の未解析（3 局面）ではなく、変えた設定で解析する局面の数を出す。
+        expect(within(dialog).queryByRole("button", { name: "3 局面を解析する" })).toBeNull();
+        expect(within(dialog).queryByRole("button", { name: /^残りの/ })).toBeNull();
+        expect(within(dialog).getByRole("button", { name: "5 局面を解析する" })).toBeTruthy();
     });
 
     it("「残りを解析」は、表示中の設定の未解析分を、その設定で解析する", () => {
@@ -3676,16 +3726,56 @@ describe("StudyWorkspaceView", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
 
-        // グラフの欄に出す設定名と局面数は、表示中の設定のもの。
-        expect(graphRegion().textContent).toContain("RAMU・1 秒");
+        // グラフの欄に出す設定名は、表示中の設定のもの。
+        expect(graphRegion().textContent).toContain("解析（RAMU）");
         expect(graphRegion().textContent).not.toContain("簡易AI");
-        fireEvent.click(screen.getByRole("button", { name: "残り 2 局面を解析" }));
+        confirmFullAnalysis("残りの 2 局面を解析する");
 
         expect(analysis.resumeLayer).toHaveBeenCalledWith(
             TEST_LAYER_ID,
             expect.objectContaining({ isWanted: expect.any(Function) }),
         );
         expect(analysis.startFull).not.toHaveBeenCalled();
+    });
+
+    it("確認を開いたまま、済んだ結果のある設定に変えたら、解析せずにその結果へ表示を切り替える", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const analysis = createAnalysis();
+        const { rerender } = render(<Harness initialDoc={doc} analysis={analysis} />);
+        const dialog = openFullAnalysisDialog();
+        expect(
+            within(dialog).getByRole("button", { name: "残りの 2 局面を解析する" }),
+        ).toBeTruthy();
+
+        const changed = {
+            ...analysis,
+            settingsLabel: "RAMU・2 秒",
+            settingsName: "RAMU・1 手 2 秒",
+            currentSettingsLayerIds: [],
+            fullTargetLayerId: "finished-layer",
+            fullTargetCount: 0,
+        };
+        rerender(<Harness initialDoc={doc} analysis={changed} />);
+        fireEvent.click(
+            within(screen.getByRole("dialog", { name: "全体を解析" })).getByRole("button", {
+                name: "解析済みの結果を表示",
+            }),
+        );
+
+        expect(analysis.startFull).not.toHaveBeenCalled();
+        expect(analysis.resumeLayer).not.toHaveBeenCalled();
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("確認を開いたまま閲覧のみに変わったら確認を閉じ、編集できるように戻っても開き直さない", () => {
+        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+        const analysis = createAnalysis();
+        const { rerender } = render(<Harness initialDoc={doc} analysis={analysis} />);
+        openFullAnalysisDialog();
+        rerender(<Harness initialDoc={doc} analysis={analysis} readOnly />);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        rerender(<Harness initialDoc={doc} analysis={analysis} />);
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("長すぎて保存できないコメントを残して手を移ると、知らせて、その手に下書きと印を残す", () => {
