@@ -19,10 +19,17 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineOption } from "../shogi-match/types";
-import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
+import {
+    cp,
+    createTestStudy,
+    putScoreOp,
+    TEST_LAYER_ID,
+    TEST_LAYER_SPEC,
+} from "./study-test-support";
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
+    isStudyLayerEvaluationAvailable,
     isStudyLayerOfSelectedAi,
     STUDY_DEEP_TIME_MS,
     type StudyApplyOpsOptions,
@@ -1505,6 +1512,42 @@ describe("useStudyAnalysis", () => {
             currentSettingsLayerIds: [older, newer],
         });
         expect(pick(4, 4).fullTargetLayerId).toBe(newer);
+
+        const { result } = renderHook(() => useHarness(withResults(4, 3), [engine.option]));
+        expect(result.current.controller.resumableLayerIds).toEqual([newer]);
+        expect(result.current.controller.fullStartCount).toBe(2);
+    });
+
+    it("評価関数がこの端末に無い結果と、ノード数の上限を付けた結果は、続きから解析できる結果に数えない", () => {
+        localStorage.setItem(
+            "shogi-analysis-settings",
+            JSON.stringify({ batchAnalysisTimeMs: 1000, batchAnalysisDepth: 15 }),
+        );
+        const base = createTestStudy();
+        const materialWithNodes = buildStudyLayerSpec({
+            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+            appVersion: "0.0.0",
+            nnue: null,
+            limits: { timeMs: 1000, depth: 15, nodes: 100_000 },
+            multiPv: 1,
+        });
+        const nodesId = studyLayerId(materialWithNodes);
+        const doc = applyStudyOps(base.doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "RAMU・1 秒" } },
+            {
+                type: "ensureLayer",
+                spec: materialWithNodes,
+                display: { label: "簡易AI（駒得）・1 秒" },
+            },
+            ...base.ids.map((id) => putScoreOp(id, cp(0), { layerId: nodesId })),
+        ]);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        // TEST_LAYER_SPEC の評価関数は、この端末の評価関数の一覧に無い。
+        expect(result.current.controller.resumableLayerIds).not.toContain(TEST_LAYER_ID);
+        expect(result.current.controller.resumableLayerIds).not.toContain(nodesId);
+        expect(result.current.controller.fullStartLayerId).toBeNull();
+        expect(result.current.controller.fullStartCount).toBe(5);
     });
 
     it("いまの設定で実際に解析する局面の数を返す（解析済みの局面は数えない）", async () => {
@@ -1778,6 +1821,50 @@ describe("isStudyLayerOfSelectedAi", () => {
             limits: { timeMs: 1000, depth: 15 },
             multiPv: 1,
         }),
+    });
+
+    it("続きを解析できるのは、続きの解析と同じ規則で同じ評価関数を用意できる結果だけ", () => {
+        const custom = meta({ id: "custom", source: "user-uploaded", presetKey: undefined });
+        // プリセットで作った結果は、プリセットの最新の版で続きを読む。同じ中身を手で登録していても、
+        // プリセットが未導入なら続きにならない。
+        expect(
+            isStudyLayerEvaluationAvailable(layerOf("a".repeat(64), 24, "ramu"), [custom], false),
+        ).toBe(false);
+        expect(
+            isStudyLayerEvaluationAvailable(layerOf("a".repeat(64), 24, "ramu"), [meta({})], false),
+        ).toBe(true);
+        expect(
+            isStudyLayerEvaluationAvailable(
+                layerOf("a".repeat(64), 24, "ramu"),
+                [meta({}), meta({ id: "newer", contentHashSha256: "b".repeat(64), createdAt: 2 })],
+                false,
+            ),
+        ).toBe(false);
+        // 中身が同じでも、FV_SCALE などの設定が違えば続きにならない。
+        expect(
+            isStudyLayerEvaluationAvailable(
+                layerOf("a".repeat(64), 24, "ramu"),
+                [meta({ fvScale: 32 })],
+                false,
+            ),
+        ).toBe(false);
+        // 外部エンジンは評価関数を渡さないので、評価関数の情報が入った結果は続きにならない。
+        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], true)).toBe(false);
+        // 駒得の評価も同じ（評価関数の情報が一部だけ入った結果は、同じ設定で作り直せない）。
+        const material = layerOf("a".repeat(64));
+        const partlyEmpty = {
+            ...material,
+            spec: {
+                ...material.spec,
+                evaluation: { ...material.spec.evaluation, nnueSha256: null },
+            },
+        };
+        expect(isStudyLayerEvaluationAvailable(partlyEmpty, [], false)).toBe(false);
+        // プリセットでない結果は、同じ中身の評価関数があれば続きを読める。
+        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [custom], false)).toBe(
+            true,
+        );
+        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], false)).toBe(false);
     });
 
     it("プリセットは、同じプリセットのいちばん新しい評価関数で作った結果だけを一致とみなす", () => {

@@ -140,6 +140,7 @@ import {
     studyOriginLabel,
     studyPathTo,
     studyPlayersLabel,
+    studySelectableLayers,
     studyShownCandidates,
     studyStructureKey,
 } from "./study-workspace/studyView";
@@ -497,6 +498,7 @@ export function StudyWorkspaceView({
         currentNodeId,
         displayLayerId,
         deepRead,
+        isReadLayer: isStudyAutoReadLayer,
     });
     const { highlightKinds, displayLayer, unanalyzedCount } = insights;
     const hasResults = insights.analyzedCount > 0;
@@ -514,6 +516,7 @@ export function StudyWorkspaceView({
         nodeId: currentNodeId,
         displayLayerId,
         deepRead,
+        isReadLayer: isStudyAutoReadLayer,
     });
     const liveHere = analysis.live?.nodeId === currentNodeId ? analysis.live : undefined;
     // 読んでいる間は、この局面の合法手の数を確かめる（段の本が揃ったかと「12 / 87 手」の全体に使う）。
@@ -553,7 +556,13 @@ export function StudyWorkspaceView({
         const picked =
             nodeId === currentNodeId
                 ? savedPicked
-                : pickStudyBandResult({ doc, nodeId, displayLayerId, deepRead });
+                : pickStudyBandResult({
+                      doc,
+                      nodeId,
+                      displayLayerId,
+                      deepRead,
+                      isReadLayer: isStudyAutoReadLayer,
+                  });
         // 帯が別の AI の値を出す局面でも、線は表示中の AI でいちばん深く読めた値でつなぐ。
         const sameAi =
             picked && !isOtherAi(picked.layer)
@@ -1412,13 +1421,26 @@ export function StudyWorkspaceView({
     // いまの設定（いまのエンジンの版）で解析する。版の違う結果の続きは読めないため。
     const displayIsCurrentSettings =
         displayLayerId !== null && analysis.currentSettingsLayerIds.includes(displayLayerId);
+    // 表示中の結果がエンジンの版の違う結果なら、続き（「残りを解析」）は読めない。いまの版で全体を
+    // 解析する操作にし、数もいまの版で解析する局面の数にする。
+    const displayIsStale =
+        displayIsCurrentSettings &&
+        displayLayerId !== null &&
+        !analysis.resumableLayerIds.includes(displayLayerId) &&
+        unanalyzedCount > 0;
+    const showsFinishedStart =
+        displayIsStale && analysis.fullStartLayerId !== null && analysis.fullStartCount === 0;
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         progress: analysis.progress,
-        fullTargetCount: displayIsCurrentSettings ? unanalyzedCount : analysis.fullTargetCount,
+        fullTargetCount: displayIsStale
+            ? analysis.fullStartCount
+            : displayIsCurrentSettings
+              ? unanalyzedCount
+              : analysis.fullTargetCount,
         locked: editingDisabled,
-        needsFullAnalysis,
-        unanalyzedCount,
+        needsFullAnalysis: needsFullAnalysis || displayIsStale,
+        unanalyzedCount: displayIsStale ? 0 : unanalyzedCount,
         // 設定（AI・時間）を変えて、表示中の結果がいまの設定に当たらなくなったら、その設定で解析する（済んでいれば表示する）
         // 操作を出す。
         pendingSettings:
@@ -1438,9 +1460,18 @@ export function StudyWorkspaceView({
                               : null,
                   }
                 : null,
-        // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。
-        startDisabled: analysisBlocked || (analysis.mode !== null && !autoReadingNow),
-        onStartFull: startFull,
+        // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。表示を切り替えるだけのときは、
+        // 詰み探索の途中でも押せる。
+        startDisabled:
+            !showsFinishedStart && (analysisBlocked || (analysis.mode !== null && !autoReadingNow)),
+        // いまの版の結果が済んでいれば、解析も AI の準備もせずに表示を切り替える（「読む」も止めない）。
+        onStartFull: showsFinishedStart
+            ? () => {
+                  if (analysis.fullStartLayerId !== null) {
+                      onDisplayLayerChange(analysis.fullStartLayerId);
+                  }
+              }
+            : startFull,
         onResume: resumeDisplayLayer,
         onCancel: cancelAnalysis,
     };
@@ -1813,11 +1844,7 @@ export function StudyWorkspaceView({
                 onChange={(event) => onDisplayLayerChange(event.target.value)}
                 className="min-h-8 min-w-0 rounded-md border border-input bg-background px-2 text-foreground"
             >
-                {/* 「読む」の結果は全体の解析の値に重ねて出すので、全体の解析の結果があれば選択肢に並べない。 */}
-                {(doc.layers.some((layer) => !isStudyAutoReadLayer(layer))
-                    ? doc.layers.filter((layer) => !isStudyAutoReadLayer(layer))
-                    : doc.layers
-                ).map((layer) => (
+                {studySelectableLayers(doc.layers, isStudyAutoReadLayer).map((layer) => (
                     <option key={layer.id} value={layer.id}>
                         {layer.display.label}
                     </option>

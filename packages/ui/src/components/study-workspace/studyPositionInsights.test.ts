@@ -44,6 +44,58 @@ const picks = (
 };
 
 describe("局面の帯と候補手の欄の結果", () => {
+    it("表示中の AI の結果が無い局面では、重ねて出せない「読む」の結果（別の AI）を出す", () => {
+        const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(10), null]);
+        const withOther = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: OTHER_AI_SPEC, display: { label: "別の AI" } },
+            putScoreOp(ids[4], cp(555), { layerId: OTHER_AI_ID, depth: 20 }),
+            putScoreOp(ids[3], cp(777), { layerId: OTHER_AI_ID, depth: 40 }),
+        ]);
+        const isReadLayer = (layer: { id: string }) => layer.id === OTHER_AI_ID;
+        const band = (nodeId: string, withRead: boolean) =>
+            pickStudyBandResult({
+                doc: withOther,
+                nodeId,
+                displayLayerId: TEST_LAYER_ID,
+                deepRead: null,
+                ...(withRead ? { isReadLayer } : {}),
+            })?.layer.id;
+        expect(band(ids[4], true)).toBe(OTHER_AI_ID);
+        expect(band(ids[4], false)).toBeUndefined();
+        // 表示中の AI の結果がある局面では、別の AI の結果は深くても出さない。
+        expect(band(ids[3], true)).toBe(TEST_LAYER_ID);
+    });
+
+    it("候補手の数だけが違う同じ AI の「読む」の結果も、表示中の結果が無い局面では出す", () => {
+        const { doc, ids } = createTestStudy();
+        const readOf = (multiPv: number) =>
+            buildStudyLayerSpec({
+                engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+                appVersion: "0.0.0",
+                nnue: { sha256: "a".repeat(64), fvScale: 24 },
+                limits: { timeMs: 30_000, depth: 64 },
+                multiPv,
+            });
+        const one = studyLayerId(readOf(1));
+        const three = studyLayerId(readOf(3));
+        const withReads = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: readOf(1), display: { label: "RAMU・30 秒" } },
+            { type: "ensureLayer", spec: readOf(3), display: { label: "RAMU・30 秒" } },
+            putScoreOp(ids[1], cp(10), { layerId: one, depth: 20 }),
+            putScoreOp(ids[2], cp(20), { layerId: three, depth: 20 }),
+        ]);
+        const isReadLayer = (layer: { id: string }) => layer.id === one || layer.id === three;
+        expect(
+            pickStudyBandResult({
+                doc: withReads,
+                nodeId: ids[2],
+                displayLayerId: one,
+                deepRead: null,
+                isReadLayer,
+            })?.layer.id,
+        ).toBe(three);
+    });
+
     it("別の AI の結果は、深くても表示中の AI の結果より優先しない", () => {
         const { doc, nodeId } = createWithOtherAi(30);
         expect(picks(doc, nodeId, null)).toEqual({ band: TEST_LAYER_ID, panel: TEST_LAYER_ID });
