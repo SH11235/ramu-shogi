@@ -8,8 +8,9 @@ import {
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import type { KifMove } from "../utils/kifFormat";
 import { exportToKifString } from "../utils/kifFormat";
-import type { KifMoveData } from "../utils/kifParser";
 import { parseSfen } from "../utils/kifParser";
+import { buildKifTree, getKifuLeafLines } from "../utils/kifTree";
+import type { ImportKifHandler } from "../utils/kifuImport";
 import { buildPassRightsOptionForLegalMoves } from "../utils/passRightsSettings";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
@@ -97,11 +98,7 @@ interface UseKifuImportExportReturn {
         },
     ) => Promise<void>;
     /** KIF形式をインポート */
-    importKif: (
-        movesToLoad: string[],
-        moveData: KifMoveData[],
-        startSfenFromKif?: string,
-    ) => Promise<void>;
+    importKif: ImportKifHandler;
 }
 
 /**
@@ -131,29 +128,26 @@ export function useKifuImportExport({
     setIsEditMode,
     setIsMatchRunning,
 }: UseKifuImportExportProps): UseKifuImportExportReturn {
+    const assertLegalMoves = async (sfen: string, moves: string[]) => {
+        if (moves.length === 0) return;
+        const passRightsOption = buildPassRightsOptionForLegalMoves(
+            passRightsSettings,
+            moves,
+            sfen,
+        );
+        const result = await getPositionService().replayMovesStrict(sfen, moves, passRightsOption);
+        if (result.error || result.applied.length !== moves.length) {
+            throw new Error(result.error ?? `${result.applied.length + 1} 手目を適用できません`);
+        }
+    };
+
     const prepareMoves = async (
         startPosition: PositionState,
         sfen: string,
         moves: string[],
         strict: boolean,
     ) => {
-        if (strict && moves.length > 0) {
-            const passRightsOption = buildPassRightsOptionForLegalMoves(
-                passRightsSettings,
-                moves,
-                sfen,
-            );
-            const result = await getPositionService().replayMovesStrict(
-                sfen,
-                moves,
-                passRightsOption,
-            );
-            if (result.error || result.applied.length !== moves.length) {
-                throw new Error(
-                    result.error ?? `${result.applied.length + 1} 手目を適用できません`,
-                );
-            }
-        }
+        if (strict) await assertLegalMoves(sfen, moves);
 
         const prepared: { move: string; next: PositionState }[] = [];
         let current = startPosition;
@@ -269,10 +263,11 @@ export function useKifuImportExport({
      * KIFインポート（開始局面情報があれば使用）
      * インポート後は自動的に検討モードに入る
      */
-    const importKif = async (
-        movesToLoad: string[],
-        moveData: KifMoveData[],
-        startSfenFromKif?: string,
+    const importKif: ImportKifHandler = async (
+        movesToLoad,
+        moveData,
+        startSfenFromKif,
+        variations,
     ) => {
         const service = getPositionService();
 
@@ -295,40 +290,25 @@ export function useKifuImportExport({
             startPosition = await service.parseSfen(startSfenToLoad);
         }
 
-        const prepared = await prepareMoves(
-            startPosition,
-            startSfenToLoad,
-            movesToLoad.filter(Boolean),
-            true,
-        );
+        const moves = movesToLoad.filter(Boolean);
+        await assertLegalMoves(startSfenToLoad, moves);
+        const mainLine = moves.map((usiMove, index) => ({ ...moveData[index], usiMove }));
+        const tree = buildKifTree(startPosition, startSfenToLoad, mainLine, variations);
+        if (variations?.length) {
+            for (const line of getKifuLeafLines(tree)) {
+                if (line.length === moves.length && line.every((move, i) => move === moves[i])) {
+                    continue;
+                }
+                await assertLegalMoves(startSfenToLoad, line);
+            }
+        }
 
         setBasePosition(startPosition);
         setStartSfen(startSfenToLoad);
         setInitialBoard(cloneBoard(startPosition.board));
-        navigation.reset(startPosition, startSfenToLoad);
+        navigation.loadTree(tree);
         setLastAddedBranchInfo(null);
-
-        for (const [i, { move, next }] of prepared.entries()) {
-            const data = moveData[i];
-            navigation.addMove(move, next, {
-                elapsedMs: data?.elapsedMs,
-                eval:
-                    data?.evalCp !== undefined ||
-                    data?.evalMate !== undefined ||
-                    data?.pv !== undefined ||
-                    data?.depth !== undefined
-                        ? {
-                              scoreCp: data.evalCp,
-                              scoreMate: data.evalMate,
-                              depth: data.depth,
-                              normalized: true,
-                              pv: data.pv,
-                          }
-                        : undefined,
-            });
-        }
-
-        setLastMove(deriveLastMove(prepared.at(-1)?.move));
+        setLastMove(deriveLastMove(moves.at(-1)));
         setSelection(null);
         setMessage(null);
         resetClocks(false);

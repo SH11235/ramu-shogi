@@ -21,7 +21,12 @@ import {
     type StudyImportAnnotation,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
-import { parseKif, parseSfen } from "../shogi-match/utils/kifParser";
+import {
+    type KifMoveData,
+    type KifVariation,
+    parseKif,
+    parseSfen,
+} from "../shogi-match/utils/kifParser";
 import { detectKifuTextFormat } from "../shogi-match/utils/kifuImport";
 
 /** 研究ノートを作る材料。`title` は棋譜の見出し・ファイル名から決めた表題（無ければ取り込む側が決める）。 */
@@ -38,6 +43,13 @@ export type StudyKifuSource =
           annotations?: (StudyImportAnnotation | null)[];
           /** `annotations` の出どころ（`source.kind`）。 */
           sourceKind?: string;
+      }
+    | {
+          kind: "kif";
+          title?: string;
+          startSfen: string;
+          moveData: KifMoveData[];
+          variations: KifVariation[];
       }
     /** 連続対局の JSONL（1 局ずつ研究ノートにする）。 */
     | { kind: "selfplay_jsonl"; log: SelfplayJsonlLog; sourceName?: string };
@@ -297,6 +309,18 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             throw new Error(result.error ?? "KIF の解析に失敗しました");
         }
         assertStandardMoves(result.moves);
+        const startSfen = result.startSfen ?? "startpos";
+        if (result.variations) {
+            for (const { moveData } of result.variations) {
+                assertStandardMoves(moveData.map((data) => data.usiMove));
+            }
+            return {
+                kind: "kif",
+                startSfen,
+                moveData: result.moveData,
+                variations: result.variations,
+            };
+        }
         const annotations = result.moveData.map((data): StudyImportAnnotation | null => {
             // KIF の評価値コメントは先手視点。
             const score = kifuEvalToStudyScore(
@@ -313,7 +337,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
         });
         return {
             kind: "moves",
-            startSfen: result.startSfen ?? "startpos",
+            startSfen,
             moves: result.moves,
             ...(annotations.some((annotation) => annotation !== null)
                 ? { annotations, sourceKind: "kif" }

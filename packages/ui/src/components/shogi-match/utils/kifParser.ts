@@ -9,7 +9,6 @@ import {
     normalizeStudyStartSfen,
     type PositionState,
     parseKifPv,
-    parseMove,
     parseStudySfen,
     type Square,
 } from "@shogi/app-core";
@@ -93,6 +92,20 @@ export interface KifMoveData {
     depth?: number;
     /** 読み筋（USI）。その手を指した後の局面から始まる（ShogiHome 形式のコメントから読む）。 */
     pv?: string[];
+    comment?: string;
+}
+
+export interface KifVariation {
+    /** 本譜・変化を出現順に並べた指し手の添字。-1 は開始局面。 */
+    parentMoveIndex: number;
+    moveData: KifMoveData[];
+}
+
+interface ParsedKifMove {
+    data: KifMoveData;
+    parentMoveIndex: number;
+    toSquare: Square | null;
+    pvText?: string;
 }
 
 interface KifParseResult {
@@ -102,12 +115,11 @@ interface KifParseResult {
     moves: string[];
     /** 各手の詳細データ（消費時間・評価値含む） */
     moveData: KifMoveData[];
+    variations?: KifVariation[];
     /** 開始局面のSFEN（KIFに記載がある場合のみ） */
     startSfen?: string;
     /** エラーメッセージ（失敗時） */
     error?: string;
-    /** パースできなかった行（警告用） */
-    warnings?: string[];
 }
 
 // ============================================================
@@ -137,13 +149,13 @@ function digitsToUsi(digits: string): string | null {
  * @param rankChar 段の文字（"六" など）
  * @returns "7f" のようなUSI形式、またはnull
  */
-function kanjiToUsi(fileChar: string, rankChar: string): string | null {
+function kanjiToUsi(fileChar: string, rankChar: string): Square | null {
     const file = FILE_KANJI_TO_NUM[fileChar];
     const rankAlpha = RANK_KANJI_TO_ALPHA[rankChar];
 
     if (!file || !rankAlpha) return null;
 
-    return `${file}${rankAlpha}`;
+    return `${file}${rankAlpha}` as Square;
 }
 
 /** 指し手行のパース結果 */
@@ -151,7 +163,7 @@ interface ParsedMoveLine {
     /** USI形式の指し手 */
     usiMove: string;
     /** 移動先マス（次の「同」判定用） */
-    toSquare: string;
+    toSquare: Square | null;
     /** 消費時間（ミリ秒） */
     elapsedMs?: number;
 }
@@ -257,36 +269,28 @@ function parseSearchComment(line: string): SearchComment | null {
     return null;
 }
 
-/**
- * 読み筋のテキストを、本譜を開始局面から再生した局面に照らして USI の手順にする。
- * 移動元の書かれていない読み筋（ShogiHome）は局面が無いと決められないため、棋譜を読み終えてから行う。
- * 本譜が再生できなくなったら、そこから先の読み筋は付けない。
- */
-function resolvePvTexts(
-    startSfen: string | undefined,
-    moveData: KifMoveData[],
-    pvTexts: Map<number, string>,
-): void {
-    if (pvTexts.size === 0) return;
-    let state: PositionState;
+/** 移動元のない読み筋は、その手を指した局面がないと USI に変換できない。 */
+function resolvePvTexts(startSfen: string | undefined, moves: ParsedKifMove[]): void {
+    if (!moves.some((move) => move.pvText !== undefined)) return;
+    let start: PositionState;
     try {
-        state = parseStudySfen(normalizeStudyStartSfen(startSfen ?? "startpos"));
+        start = parseStudySfen(normalizeStudyStartSfen(startSfen ?? "startpos"));
     } catch {
         return;
     }
-    // 読み筋の 1 手目の「同」は直前の盤上の手の移動先（パスは移動先を持たないので、その前の手）。
-    let lastTo: Square | null = null;
-    for (const [index, data] of moveData.entries()) {
-        // パスを含む棋譜も再生できるよう、取り込みと同じくパスを進める。
-        const applied = applyMoveAllowingStudyPass(state, data.usiMove, { validateTurn: false });
-        if (!applied.ok) return;
-        state = applied.next;
-        const parsedMove = parseMove(data.usiMove);
-        if (parsedMove && "to" in parsedMove) lastTo = parsedMove.to;
-        const text = pvTexts.get(index);
-        if (text === undefined) continue;
-        const pv = parseKifPv(state, text, lastTo);
-        if (pv.length > 0) data.pv = pv;
+
+    const positions: (PositionState | undefined)[] = [];
+    for (const [index, move] of moves.entries()) {
+        const parent = move.parentMoveIndex === -1 ? start : positions[move.parentMoveIndex];
+        if (!parent) continue;
+        const applied = applyMoveAllowingStudyPass(parent, move.data.usiMove, {
+            validateTurn: false,
+        });
+        if (!applied.ok) continue;
+        positions[index] = applied.next;
+        if (move.pvText === undefined) continue;
+        const pv = parseKifPv(applied.next, move.pvText, move.toSquare);
+        if (pv.length > 0) move.data.pv = pv;
     }
 }
 
@@ -473,6 +477,8 @@ function detectsPromotion(moveStr: string): boolean {
 
 const KIF_MOVE_LINE =
     /^(?:[0-9０-９]+(?:\s+(?![0-9０-９](?:\s|$))|[.．]\s*)\S|[▲△☗☖]|[１２３４５６７８９1-9][一二三四五六七八九]|同)/;
+const KIF_VARIATION_PREFIX = /^変化[:：]/;
+const KIF_VARIATION_HEADER = /^変化[:：]\s*(\d+)\s*手$/;
 const KIF_MOVE_PREFIX = /^(?:\d+\s+)?(?:[▲△☗☖]\s*)?/;
 const KIF_MOVE_TIME = /\s*[(（]\s*\d+:\d+\s*\/\s*[\d:]+\s*[)）]$/;
 const KIF_END_NOTATION =
@@ -481,7 +487,12 @@ const KIF_PIECE_AND_DIRECTION =
     /^(?:成[香桂銀]|[歩香桂銀金角飛玉王と杏圭全馬龍竜])(?:[左右][上引寄行]|[左右直上引寄行])?$/;
 
 function stripKifMoveDecoration(line: string): string {
-    return line.replace(KIF_MOVE_PREFIX, "").replace(KIF_MOVE_TIME, "").trimEnd();
+    return line
+        .replace(KIF_MOVE_PREFIX, "")
+        .replace(/\s*\+$/, "")
+        .replace(KIF_MOVE_TIME, "")
+        .replace(/\s*\+$/, "")
+        .trimEnd();
 }
 
 /**
@@ -504,7 +515,7 @@ function stripKifMoveDecoration(line: string): string {
  */
 function parseKifLine(
     line: string,
-    prevTo: string | null,
+    prevTo: Square | null,
     strictMoves = false,
 ): ParsedMoveLine | null {
     // 空行やコメント行をスキップ
@@ -539,7 +550,7 @@ function parseKifLine(
     // パス（変則ルールの手。書き出し側の「パス」と対）。移動先が無いので、次の「同」は、
     // パスの前の手の移動先を指すものとして読む。
     if (moveStr === "パス") {
-        return { usiMove: "pass", toSquare: prevTo ?? "", elapsedMs };
+        return { usiMove: "pass", toSquare: prevTo, elapsedMs };
     }
 
     // ============================================================
@@ -626,12 +637,16 @@ export function parseKif(
     }
 
     const lines = kifText.split(/\r?\n/);
-    const moves: string[] = [];
     const moveData: KifMoveData[] = [];
-    const warnings: string[] = [];
-    let prevTo: string | null = null;
-    // 手の番号 → その手に付いた読み筋のテキスト。
-    const pvTexts = new Map<number, string>();
+    const variations: KifVariation[] = [];
+    const parsedMoves: ParsedKifMove[] = [];
+    const latestMoveByNumber = new Map<number, ParsedKifMove>();
+    const hasVariations = lines.some((line) => KIF_VARIATION_PREFIX.test(line.trim()));
+    const strict = strictMoves || hasVariations;
+    let section = moveData;
+    let parentMoveIndex = -1;
+    let nextMoveNumber: number | undefined;
+    let lastInSection: ParsedKifMove | undefined;
     // 局面図があれば、それが開始局面（「手合割」より優先する。局面図のある KIF の手合割は飾り）。
     let bodSfen: string | null;
     try {
@@ -654,62 +669,90 @@ export function parseKif(
             continue;
         }
 
-        // まず評価値コメントかチェック
-        const searchData = parseSearchComment(line);
-        if (searchData) {
-            const lastMoveData = moveData.at(-1);
-            if (lastMoveData) {
-                const { pvText, ...rest } = searchData;
-                Object.assign(lastMoveData, rest);
-                // ShogiHome は詰みを見つけた後も前の評価値を併記する。詰みがあれば詰みだけを持つ。
-                if (lastMoveData.evalMate !== undefined) delete lastMoveData.evalCp;
-                if (pvText !== undefined) pvTexts.set(moveData.length - 1, pvText);
+        const trimmed = line.trim();
+        if (KIF_VARIATION_PREFIX.test(trimmed)) {
+            const variation = trimmed.match(KIF_VARIATION_HEADER);
+            const variationNumber = Number(variation?.[1]);
+            if (!Number.isSafeInteger(variationNumber) || variationNumber < 1) {
+                return {
+                    success: false,
+                    moves: [],
+                    moveData: [],
+                    error: `変化の手数を読み取れませんでした: ${trimmed}`,
+                };
+            }
+            // 同じ手数を持つ最後の系列から、対象の手と同じ親を引き継ぐ。
+            const sibling = latestMoveByNumber.get(variationNumber);
+            if (!sibling) {
+                return {
+                    success: false,
+                    moves: [],
+                    moveData: [],
+                    error: `変化の分岐元が見つかりません: ${trimmed}`,
+                };
+            }
+            nextMoveNumber = variationNumber;
+            parentMoveIndex = sibling.parentMoveIndex;
+            section = [];
+            variations.push({ parentMoveIndex, moveData: section });
+            lastInSection = undefined;
+            continue;
+        }
+
+        if (trimmed.startsWith("*")) {
+            if (!lastInSection) continue;
+            const data = lastInSection.data;
+            const search = parseSearchComment(line);
+            const evaluation = search ?? parseEvalComment(line);
+            if (evaluation) {
+                if (evaluation.evalCp !== undefined) data.evalCp = evaluation.evalCp;
+                if (evaluation.evalMate !== undefined) data.evalMate = evaluation.evalMate;
+                if (evaluation.depth !== undefined) data.depth = evaluation.depth;
+                if (search?.pvText !== undefined) lastInSection.pvText = search.pvText;
+                // ShogiHome は詰みを見つけた後も前の評価値を併記する。
+                if (data.evalMate !== undefined) delete data.evalCp;
+            } else if (hasVariations && !trimmed.startsWith("**") && !trimmed.startsWith("*#")) {
+                const comment = line.trimStart().slice(1);
+                data.comment = data.comment === undefined ? comment : `${data.comment}\n${comment}`;
             }
             continue;
         }
 
-        // ramu 自身の書き出す評価値コメント（`*評価値=+50 (深さ20)`）
-        const evalData = parseEvalComment(line);
-        if (evalData) {
-            // 直前の指し手に評価値を追加
-            if (moveData.length > 0) {
-                const lastMoveData = moveData[moveData.length - 1];
-                if (evalData.evalCp !== undefined) {
-                    lastMoveData.evalCp = evalData.evalCp;
-                }
-                if (evalData.evalMate !== undefined) {
-                    lastMoveData.evalMate = evalData.evalMate;
-                }
-                if (evalData.depth !== undefined) {
-                    lastMoveData.depth = evalData.depth;
-                }
-                // 書式が混ざっても、詰みがあれば詰みだけを持つ（ShogiHome 形式の行と同じ扱い）。
-                if (lastMoveData.evalMate !== undefined) delete lastMoveData.evalCp;
-            }
-            continue;
-        }
-
-        // 指し手行をパース
-        const result = parseKifLine(line, prevTo, strictMoves);
+        const prevTo = parsedMoves[parentMoveIndex]?.toSquare ?? null;
+        const result = parseKifLine(line, prevTo, strict);
         if (result) {
-            moves.push(result.usiMove);
-            moveData.push({
-                usiMove: result.usiMove,
-                elapsedMs: result.elapsedMs,
-            });
-            prevTo = result.toSquare;
-        } else {
-            const trimmed = line.trim();
+            const explicitNumber = trimmed.match(/^(\d+)\s+/);
+            const moveNumber = explicitNumber ? Number(explicitNumber[1]) : (nextMoveNumber ?? 1);
             if (
-                KIF_MOVE_LINE.test(trimmed) &&
-                !KIF_END_NOTATION.test(stripKifMoveDecoration(trimmed))
+                hasVariations &&
+                (!Number.isSafeInteger(moveNumber) ||
+                    moveNumber < 1 ||
+                    (nextMoveNumber !== undefined && moveNumber !== nextMoveNumber))
             ) {
+                return {
+                    success: false,
+                    moves: [],
+                    moveData: [],
+                    error: `指し手の手数が連続していません: ${trimmed}`,
+                };
+            }
+            const data = { usiMove: result.usiMove, elapsedMs: result.elapsedMs };
+            lastInSection = { data, parentMoveIndex, toSquare: result.toSquare };
+            parentMoveIndex = parsedMoves.length;
+            parsedMoves.push(lastInSection);
+            latestMoveByNumber.set(moveNumber, lastInSection);
+            section.push(data);
+            nextMoveNumber = moveNumber + 1;
+        } else if (KIF_MOVE_LINE.test(trimmed)) {
+            if (KIF_END_NOTATION.test(stripKifMoveDecoration(trimmed))) {
+                if (hasVariations) lastInSection = undefined;
+            } else {
                 unreadableMove ??= trimmed;
             }
         }
     }
 
-    if (unreadableMove && (strictMoves || (bodSfen !== null && moves.length === 0))) {
+    if (unreadableMove && (strict || (bodSfen !== null && moveData.length === 0))) {
         return {
             success: false,
             moves: [],
@@ -718,7 +761,8 @@ export function parseKif(
         };
     }
 
-    resolvePvTexts(startSfen, moveData, pvTexts);
+    resolvePvTexts(startSfen, parsedMoves);
+    const moves = moveData.map((data) => data.usiMove);
 
     if (moves.length === 0 && bodSfen === null) {
         return {
@@ -735,7 +779,7 @@ export function parseKif(
         moves,
         moveData,
         startSfen,
-        warnings: warnings.length > 0 ? warnings : undefined,
+        ...(variations.length > 0 ? { variations } : {}),
     };
 }
 

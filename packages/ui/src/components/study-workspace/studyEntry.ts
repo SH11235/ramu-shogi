@@ -17,6 +17,9 @@ import {
     getPositionService,
     isStudyUsiMove,
     type KifuTree,
+    normalizeStudyStartSfen,
+    parseStudySfen,
+    STUDY_LIMITS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
     StudyLimitError,
@@ -27,6 +30,7 @@ import {
     validateStudyDocument,
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
+import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import { type StudyKifuSource, studyStartPositionError } from "./studyImport";
 
 /** 入口が使う、同期エンジンの口（`@shogi/study-client` の `StudySync` が満たす）。 */
@@ -240,24 +244,6 @@ async function assertLegalLine(
     );
 }
 
-/** 棋譜ツリーの、ルートから末端までの手順をすべて挙げる。 */
-function leafLines(tree: KifuTree): string[][] {
-    const lines: string[][] = [];
-    const stack: Array<{ nodeId: string; moves: string[] }> = [{ nodeId: tree.rootId, moves: [] }];
-    while (stack.length > 0) {
-        const item = stack.pop() as { nodeId: string; moves: string[] };
-        const node = tree.nodes.get(item.nodeId);
-        if (!node) continue;
-        const moves = node.usiMove === null ? item.moves : [...item.moves, node.usiMove];
-        if (node.children.length === 0) {
-            if (moves.length > 0) lines.push(moves);
-            continue;
-        }
-        for (const childId of node.children) stack.push({ nodeId: childId, moves });
-    }
-    return lines;
-}
-
 const RESULT_BY_WINNER = { sente: "WIN_BLACK", gote: "WIN_WHITE" } as const;
 
 /** rshogi viewer の棋譜（Floodgate・大会・自己対局）のメタ情報を、研究ノートのメタにする。 */
@@ -378,6 +364,17 @@ export async function createStudyFromKifuSource(
     if (source.kind === "selfplay_jsonl") {
         return createStudiesFromSelfplayLog(source, deps);
     }
+    if (source.kind === "kif") {
+        const reason = studyStartPositionError(source.startSfen);
+        if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
+        const start = parseStudySfen(normalizeStudyStartSfen(source.startSfen));
+        const tree = buildKifTree(start, source.startSfen, source.moveData, source.variations);
+        return createStudyFromImportedTree(
+            tree,
+            { title: source.title ?? importedTitle(true), sourceKind: "kif" },
+            deps,
+        );
+    }
     if (source.kind === "moves") {
         await assertLegalLine(source.startSfen, source.moves, deps.replayMovesStrict);
     }
@@ -471,15 +468,39 @@ export async function createStudyFromKifuTree(
     info: { players?: { sente?: string; gote?: string } },
     deps: StudyImportDeps,
 ): Promise<OpenOrCreateStudyResult> {
-    const origin: StudyOrigin = { kind: "paste", ref: null };
-    const lines = leafLines(tree);
-    // 指し手の無い棋譜（編集した局面だけ）は、局面を確かめる（`leafLines` はルートだけの
-    // ツリーで `[]` を返すので、空の手順を 1 件として渡す）。
-    for (const line of lines.length > 0 ? lines : [[]]) {
-        await assertLegalLine(tree.startSfen, line, deps.replayMovesStrict);
-    }
     const sente = info.players?.sente?.trim() || undefined;
     const gote = info.players?.gote?.trim() || undefined;
+    return createStudyFromImportedTree(
+        tree,
+        {
+            title: sente && gote ? `${sente} 対 ${gote}` : importedTitle(tree.nodes.size > 1),
+            sourceKind: "kifu",
+            meta: {
+                ...(sente ? { blackName: sente } : {}),
+                ...(gote ? { whiteName: gote } : {}),
+            },
+        },
+        deps,
+    );
+}
+
+async function createStudyFromImportedTree(
+    tree: KifuTree,
+    options: { title: string; sourceKind: string; meta?: StudyMeta },
+    deps: StudyImportDeps,
+): Promise<OpenOrCreateStudyResult> {
+    const origin: StudyOrigin = { kind: "paste", ref: null };
+    if (tree.nodes.size > STUDY_LIMITS.nodesPerStudy) {
+        throw new Error(IMPORT_LIMIT_MESSAGE.nodesPerStudy);
+    }
+    for (const node of tree.nodes.values()) {
+        if (node.ply > STUDY_LIMITS.lineLength) {
+            throw new Error(IMPORT_LIMIT_MESSAGE.lineLength);
+        }
+    }
+    for (const line of getKifuLeafLines(tree)) {
+        await assertLegalLine(tree.startSfen, line, deps.replayMovesStrict);
+    }
     return openOrCreateStudy({
         sync: deps.sync,
         api: deps.api,
@@ -489,14 +510,9 @@ export async function createStudyFromKifuTree(
         build: (id) =>
             createStudyDocumentFromKifuTree({
                 id,
-                title: sente && gote ? `${sente} 対 ${gote}` : importedTitle(tree.nodes.size > 1),
                 origin,
                 tree,
-                sourceKind: "kifu",
-                meta: {
-                    ...(sente ? { blackName: sente } : {}),
-                    ...(gote ? { whiteName: gote } : {}),
-                },
+                ...options,
             }).doc,
     });
 }

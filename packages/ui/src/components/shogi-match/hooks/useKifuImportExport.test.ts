@@ -1,10 +1,12 @@
-import type { KifuEval, PositionService } from "@shogi/app-core";
+import type { KifuEval, KifuTree, PositionService, StudyDocument } from "@shogi/app-core";
 import { createInitialPositionState, setPositionServiceFactory } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createStudyFromKifuTree } from "../../study-workspace/studyEntry";
 import { DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
 import { formatEval, MATE_WITHOUT_PLY } from "../utils/kifFormat";
+import { importKifuText } from "../utils/kifuImport";
 import { useImportedKifuPlayers } from "./useImportedKifuPlayers";
 import { useKifuImportExport } from "./useKifuImportExport";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
@@ -45,7 +47,9 @@ interface AddMoveCall {
 const makeHarness = () => {
     const addMoveCalls: AddMoveCall[] = [];
     const mutate = vi.fn();
+    const loadTree = vi.fn((_tree: KifuTree) => {});
     const navigation = {
+        loadTree,
         reset: mutate,
         addMove: (move: string, _next: unknown, options?: AddMoveCall["options"]) => {
             addMoveCalls.push({ move, options });
@@ -75,7 +79,7 @@ const makeHarness = () => {
         setIsMatchRunning: mutate,
     });
 
-    return { importSfen, importKif, addMoveCalls, mutate };
+    return { importSfen, importKif, addMoveCalls, mutate, loadTree };
 };
 
 describe("importSfen: initialReview.moveData スレッディング", () => {
@@ -212,5 +216,86 @@ describe("棋譜の貼り付け", () => {
 
         expect(replay).not.toHaveBeenCalled();
         expect(addMoveCalls.map(({ move }) => move)).toEqual(["7g7f"]);
+    });
+});
+
+describe("変化つき KIF の棋譜読込", () => {
+    const kif = [
+        "1 ７六歩(77)",
+        "2 ３四歩(33) +",
+        "**評価値=60",
+        "",
+        "変化：2手",
+        "2 ８四歩(83)",
+        "**評価値=-80",
+        "*別の応手",
+    ].join("\n");
+
+    it("本譜の末尾を表示し、研究ノートに渡す木に分岐と注記を残す", async () => {
+        setupMockPositionService();
+        const harness = makeHarness();
+        const { result } = renderHook(() => useImportedKifuPlayers(harness));
+
+        await importKifuText(kif, {
+            onImportKif: result.current.importKifFromPanel,
+            onImportSfen: result.current.importSfenFromPanel,
+        });
+
+        const [[tree]] = harness.loadTree.mock.calls;
+        const root = tree.nodes.get(tree.rootId);
+        const first = tree.nodes.get(root?.children[0] ?? "");
+        const branches = first?.children.map((id) => tree.nodes.get(id));
+        expect(tree.nodes.size).toBe(4);
+        expect(tree.currentNodeId).toBe(first?.children[0]);
+        expect(branches).toMatchObject([
+            { usiMove: "3c3d", eval: { normalized: true, scoreCp: 60 } },
+            { usiMove: "8c8d", comment: "別の応手", eval: { normalized: true, scoreCp: -80 } },
+        ]);
+
+        const createStudy = vi.fn(async (_doc: StudyDocument) => {});
+        await createStudyFromKifuTree(
+            tree,
+            {},
+            {
+                sync: { createStudy, getSession: () => null, findLocalByOrigin: async () => null },
+            },
+        );
+        const [[doc]] = createStudy.mock.calls;
+        expect(Object.values(doc.tree.nodes)).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    usiMove: "3c3d",
+                    source: expect.objectContaining({
+                        score: { kind: "cp", value: 60 },
+                    }),
+                }),
+                expect.objectContaining({
+                    usiMove: "8c8d",
+                    comment: "別の応手",
+                    source: expect.objectContaining({
+                        score: { kind: "cp", value: -80 },
+                    }),
+                }),
+            ]),
+        );
+    });
+
+    it("変化に指せない手があれば棋譜を置き換えない", async () => {
+        setupMockPositionService(
+            vi.fn(async (_sfen, moves) =>
+                moves.at(-1) === "8c8d"
+                    ? { applied: moves.slice(0, -1), error: "指せない手です" }
+                    : { applied: moves, error: undefined },
+            ),
+        );
+        const harness = makeHarness();
+        await expect(
+            importKifuText(kif, {
+                onImportKif: harness.importKif,
+                onImportSfen: harness.importSfen,
+            }),
+        ).rejects.toThrow("指せない手です");
+        expect(harness.loadTree).not.toHaveBeenCalled();
+        expect(harness.mutate).not.toHaveBeenCalled();
     });
 });
