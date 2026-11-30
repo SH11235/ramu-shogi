@@ -45,6 +45,27 @@ describe("buildKifTree", () => {
         expect(node.eval?.scoreMate).toBeUndefined();
     });
 
+    it("本譜の評価値を残し、変化の深さと読み筋を補う", () => {
+        const tree = buildKifTree(
+            createInitialPositionState(),
+            startSfen,
+            [{ usiMove: "7g7f" }, { usiMove: "3c3d", evalCp: 42 }],
+            [
+                {
+                    parentMoveIndex: 0,
+                    moveData: [{ usiMove: "3c3d", depth: 18, pv: ["2g2f", "8c8d"] }],
+                },
+            ],
+        );
+
+        expect(tree.nodes.size).toBe(3);
+        expect(getCurrentNode(tree).eval).toMatchObject({
+            scoreCp: 42,
+            depth: 18,
+            pv: ["2g2f", "8c8d"],
+        });
+    });
+
     it("本譜に深さだけがあれば変化の評価値を補い、本譜の深さとコメントを残す", () => {
         const tree = buildKifTree(
             createInitialPositionState(),

@@ -63,13 +63,13 @@ export function buildKifTree(
                     normalized: true,
                     pv: data.pv,
                 };
-            } else if (
-                node.eval &&
-                node.eval.scoreCp === undefined &&
-                node.eval.scoreMate === undefined
-            ) {
-                node.eval.scoreCp = data.evalCp;
-                node.eval.scoreMate = data.evalMate;
+            } else if (node.eval) {
+                if (node.eval.scoreCp === undefined && node.eval.scoreMate === undefined) {
+                    node.eval.scoreCp = data.evalCp;
+                    node.eval.scoreMate = data.evalMate;
+                }
+                node.eval.depth ??= data.depth;
+                node.eval.pv ??= data.pv;
             }
             importedNodes.push(node);
             parent = node;
