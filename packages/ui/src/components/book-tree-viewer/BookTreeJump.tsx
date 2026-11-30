@@ -10,9 +10,46 @@ import { ChoiceGroup } from "../choice-group";
 import { bookValue, formatBookValue, moveLabel, valueClass } from "./bookLabels";
 
 /** 一覧に一度に出す数（大きな定跡で分かれ目や合流が数千になっても、描く量を抑える）。続きはボタンで足す。 */
-const LIST_PAGE = 200;
+export const LIST_PAGE = 200;
 
-type JumpKind = "forks" | "exits" | "warnings" | "links" | "bookmarks";
+export function JumpMore({
+    count,
+    limit,
+    onMore,
+}: {
+    count: number;
+    limit: number;
+    onMore: () => void;
+}) {
+    if (count <= limit) return null;
+    return (
+        <button
+            type="button"
+            onClick={onMore}
+            className="rounded border border-border px-2 py-1 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            続きを出す（ほか {(count - limit).toLocaleString("ja-JP")} 件）
+        </button>
+    );
+}
+
+export function focusPanelOnRowRemoval(button: HTMLButtonElement | null) {
+    if (!button) return;
+    return () => {
+        if (button === document.activeElement)
+            button.closest<HTMLElement>("[data-tree-jump]")?.focus({ preventScroll: true });
+    };
+}
+
+export interface StudyJumpContent {
+    nodeIds: readonly string[];
+    kind: JumpKind;
+    onKindChange: (kind: JumpKind) => void;
+    bookmarked: ReadonlySet<number>;
+    exits: (jump: (id: number) => void) => ReactNode;
+}
+
+export type JumpKind = "forks" | "exits" | "warnings" | "links" | "bookmarks";
 type ExitOrder = "ply" | "sente" | "gote";
 
 const byPly = (a: BookTreeNode, b: BookTreeNode) =>
@@ -60,13 +97,15 @@ function nodeTitle(tree: BookTree, node: BookTreeNode) {
 export function BookTreeJump({
     tree,
     book,
+    study,
     counts,
     bookmarks,
     onSelect,
     onClose,
 }: {
     tree: BookTree;
-    book: BookData;
+    book?: BookData;
+    study?: StudyJumpContent;
     /** 手ごとの、その先の手の数。 */
     counts: Int32Array;
     bookmarks: readonly string[];
@@ -81,7 +120,8 @@ export function BookTreeJump({
     }, []);
     const [limit, setLimit] = useState(LIST_PAGE);
     const warnings = warningNodes(tree);
-    const [kind, setKind] = useState<JumpKind>("forks");
+    const [bookKind, setBookKind] = useState<JumpKind>("forks");
+    const kind = study?.kind ?? bookKind;
     const [exitOrder, setExitOrder] = useState<ExitOrder>("ply");
     const [query, setQuery] = useState("");
     const [message, setMessage] = useState<string | null>(null);
@@ -89,10 +129,10 @@ export function BookTreeJump({
     const kinds: { value: JumpKind; label: string }[] = [
         { value: "forks", label: "分かれ目" },
         { value: "exits", label: "出口" },
-        ...(warnings.length > 0
+        ...(book && warnings.length > 0
             ? [{ value: "warnings" as const, label: `警告 ${warnings.length}` }]
             : []),
-        { value: "links", label: "点線・合流" },
+        ...(book ? [{ value: "links" as const, label: "点線・合流" }] : []),
         { value: "bookmarks", label: "しおり" },
     ];
 
@@ -101,7 +141,7 @@ export function BookTreeJump({
         onClose(true);
     }
     function choose(next: JumpKind) {
-        setKind(next);
+        (study?.onKindChange ?? setBookKind)(next);
         setLimit(LIST_PAGE);
     }
     function search() {
@@ -116,11 +156,11 @@ export function BookTreeJump({
         if (id !== undefined) {
             setMessage(null);
             jump(id);
-        } else if (book.positions.has(key))
+        } else if (book?.positions.has(key))
             setMessage(
                 "定跡にはありますが、木にはまだ出ていません（開始局面が違うか、展開していない枝の先です）",
             );
-        else setMessage("この局面は定跡にありません");
+        else setMessage(book ? "この局面は定跡にありません" : "この局面は木にありません");
     }
 
     let nodes: BookTreeNode[];
@@ -131,7 +171,11 @@ export function BookTreeJump({
         detail = (node) =>
             `${node.children.length} 通り・先に ${counts[node.id].toLocaleString("ja-JP")} 手`;
         empty = "分かれ目はありません";
-    } else if (shownKind === "exits") {
+    } else if (shownKind === "exits" && study) {
+        nodes = [];
+        detail = () => null;
+        empty = "";
+    } else if (shownKind === "exits" && book) {
         nodes = exitNodes(tree);
         const values = new Map(nodes.map((node) => [node.id, bookValue(tree, book, node)]));
         if (exitOrder !== "ply") {
@@ -167,13 +211,18 @@ export function BookTreeJump({
     } else {
         const marked = new Set(bookmarks);
         nodes = tree.nodes
-            .filter((node) => node.status !== "merge" && marked.has(node.key))
+            .filter(
+                (node) =>
+                    node.status !== "merge" &&
+                    (study ? study.bookmarked.has(node.id) : marked.has(node.key)),
+            )
             .sort(byPly);
         detail = () => null;
-        empty =
-            bookmarks.length > 0
-                ? "この木の中にしおりの局面はありません"
-                : "しおりはありません（局面を選んで「しおり」を押すと付きます）";
+        empty = study
+            ? "しおりはありません"
+            : bookmarks.length > 0
+              ? "この木の中にしおりの局面はありません"
+              : "しおりはありません（局面を選んで「しおり」を押すと付きます）";
     }
     const shown = nodes.slice(0, limit);
 
@@ -181,6 +230,7 @@ export function BookTreeJump({
         <div
             ref={panel}
             role="dialog"
+            data-tree-jump=""
             aria-label="局面へ移動"
             tabIndex={-1}
             onKeyDown={(event) => {
@@ -191,7 +241,10 @@ export function BookTreeJump({
                 // 矢印キーは一覧の中で使う（木の選択を動かす窓のキー操作へ渡さない）。
                 if (event.key.startsWith("Arrow")) event.stopPropagation();
             }}
-            className="absolute top-1 right-2 z-30 flex max-h-[70%] w-80 max-w-[calc(100%-1rem)] flex-col gap-2 rounded-md border border-border bg-background p-2 text-xs text-wafuu-sumi shadow-popover"
+            className={cn(
+                "absolute top-1 right-2 z-30 flex max-h-[70%] w-80 max-w-[calc(100%-1rem)] flex-col gap-2 rounded-md border border-border bg-background p-2 text-xs text-wafuu-sumi shadow-popover",
+                study && "w-[32rem] max-h-[calc(100%-0.5rem)]",
+            )}
         >
             <form
                 className="flex gap-1"
@@ -224,43 +277,52 @@ export function BookTreeJump({
                 className="flex-wrap gap-1"
                 optionClassName="px-2 py-1 text-xs"
             />
-            {shownKind === "exits" && (
-                <ChoiceGroup
-                    size="sm"
-                    options={[
-                        { value: "ply", label: "手数順" },
-                        { value: "sente", label: "先手よし順" },
-                        { value: "gote", label: "後手よし順" },
-                    ]}
-                    value={exitOrder}
-                    onChange={setExitOrder}
-                    className="flex-wrap gap-1"
-                    optionClassName="px-2 py-0.5 text-xs"
-                />
-            )}
-            <ul aria-label="移る局面" className="min-h-0 flex-1 overflow-y-auto">
-                {shown.map((node) => (
-                    <li key={node.id}>
-                        <button
-                            type="button"
-                            onClick={() => jump(node.id)}
-                            className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                            <span className="min-w-0 flex-1 truncate">{nodeTitle(tree, node)}</span>
-                            <span className="shrink-0 text-wafuu-sumi-light">{detail(node)}</span>
-                        </button>
-                    </li>
-                ))}
-            </ul>
-            {nodes.length === 0 && empty && <p className="text-wafuu-sumi-light">{empty}</p>}
-            {nodes.length > limit && (
-                <button
-                    type="button"
-                    onClick={() => setLimit((current) => current + LIST_PAGE)}
-                    className="rounded border border-border px-2 py-1 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    続きを出す（ほか {(nodes.length - limit).toLocaleString("ja-JP")} 件）
-                </button>
+            {study && shownKind === "exits" ? (
+                study.exits(jump)
+            ) : (
+                <>
+                    {shownKind === "exits" && (
+                        <ChoiceGroup
+                            size="sm"
+                            options={[
+                                { value: "ply", label: "手数順" },
+                                { value: "sente", label: "先手よし順" },
+                                { value: "gote", label: "後手よし順" },
+                            ]}
+                            value={exitOrder}
+                            onChange={setExitOrder}
+                            className="flex-wrap gap-1"
+                            optionClassName="px-2 py-0.5 text-xs"
+                        />
+                    )}
+                    <ul aria-label="移る局面" className="min-h-0 flex-1 overflow-y-auto">
+                        {shown.map((node) => (
+                            <li key={study?.nodeIds[node.id] ?? node.id}>
+                                <button
+                                    type="button"
+                                    ref={study ? focusPanelOnRowRemoval : undefined}
+                                    onClick={() => jump(node.id)}
+                                    className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {nodeTitle(tree, node)}
+                                    </span>
+                                    <span className="shrink-0 text-wafuu-sumi-light">
+                                        {detail(node)}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    {nodes.length === 0 && empty && (
+                        <p className="text-wafuu-sumi-light">{empty}</p>
+                    )}
+                    <JumpMore
+                        count={nodes.length}
+                        limit={limit}
+                        onMore={() => setLimit(limit + LIST_PAGE)}
+                    />
+                </>
             )}
         </div>
     );

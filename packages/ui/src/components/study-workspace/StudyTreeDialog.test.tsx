@@ -1,0 +1,373 @@
+import { applyStudyOps, studyChildNodeId } from "@shogi/app-core";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { StudyTreeDialog } from "./StudyTreeDialog";
+import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
+import * as exits from "./studyExits";
+import * as studyView from "./studyView";
+import { buildStudyViewTree } from "./studyView";
+
+afterEach(() => vi.restoreAllMocks());
+
+function fixture() {
+    const { doc, ids } = createTestStudy([null, cp(30)]);
+    const a = ids[1];
+    const b = studyChildNodeId(ids[0], "5g5f");
+    const branched = applyStudyOps(doc, [
+        { type: "deleteSubtree", nodeId: ids[2] },
+        { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
+        putScoreOp(b, cp(20)),
+    ]);
+    const props = {
+        open: true,
+        onOpenChange: vi.fn(),
+        currentNodeId: a,
+        flipBoard: false,
+        onSelect: vi.fn(),
+        returnFocus: { current: null },
+        tree: buildStudyViewTree(branched, TEST_LAYER_ID).tree,
+        storedTree: branched.tree,
+        boardFooter: <span>選んだ局面の読み方</span>,
+    };
+    return { a, b, props, branched };
+}
+
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+function openExits() {
+    click("移動");
+    click("出口");
+}
+const candidates = () => screen.getByRole("switch", { name: "伸ばしていない候補を除く" });
+const pass = () => screen.getByRole("switch", { name: "パスを含む線を除く" });
+const table = () => within(screen.getByRole("table"));
+const graph = () => within(screen.getByRole("region", { name: "変化の木" }));
+
+it("出口を開いたときだけ列挙し、読みの途中値は選択と独立して一つの出口に重ねる", () => {
+    const enumerate = vi.spyOn(exits, "studyExits");
+    const format = vi.spyOn(studyView, "formatStudyScore");
+    const arrange = vi.spyOn(exits, "exitView");
+    const { props, a, b } = fixture();
+    const view = render(<StudyTreeDialog {...props} />);
+    click("移動");
+    expect(enumerate).not.toHaveBeenCalled();
+    click("出口");
+    expect(enumerate).toHaveBeenCalledTimes(1);
+    expect(candidates().getAttribute("aria-checked")).toBe("true");
+    expect(table().getAllByRole("row")).toHaveLength(2);
+    fireEvent.click(candidates());
+    const arrangements = arrange.mock.calls.length;
+    function reading(selected: string, nodeId: string, value: number | null, expected: number) {
+        view.rerender(
+            <StudyTreeDialog
+                {...props}
+                currentNodeId={selected}
+                live={{ nodeId, score: value === null ? null : cp(value) }}
+            />,
+        );
+        expect(table().getAllByText("●")).toHaveLength(1);
+        expect(table().getByRole("cell", { name: `読み中 +${expected}` })).toBeTruthy();
+        const dotted = graph()
+            .getAllByRole("button")
+            .filter((card) => card.classList.contains("border-dotted"));
+        expect(dotted).toHaveLength(1);
+        expect(dotted[0].getAttribute("aria-label")).toContain(`評価値 +${expected}、読み中`);
+        expect(dotted[0].textContent).toContain(nodeId === a ? "7六歩" : "5六歩");
+    }
+    reading(b, a, null, 30);
+    expect(screen.queryByText(/並びはそのまま/)).toBeNull();
+    format.mockClear();
+    reading(b, a, 90, 90);
+    expect(format).not.toHaveBeenCalledWith(cp(20));
+    reading(a, b, 110, 110);
+    expect(table().getByRole("cell", { name: "+30" })).toBeTruthy();
+    expect(
+        graph()
+            .getByRole("button", { name: /7六歩.*評価値 \+30/ })
+            .classList.contains("border-dotted"),
+    ).toBe(false);
+    expect(enumerate).toHaveBeenCalledTimes(1);
+    expect(arrange).toHaveBeenCalledTimes(arrangements);
+    expect(screen.getByText(/解析の値が変わった出口があります/)).toBeTruthy();
+    click("解析 ▼");
+    expect(table().getAllByRole("row")[1].textContent).toContain("5六歩");
+    expect(screen.queryByText(/並びはそのまま/)).toBeNull();
+    click("解析 ▼");
+    expect(table().getAllByRole("row")[1].textContent).toContain("7六歩");
+    expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
+});
+
+it("枝の増減で番号が変わっても解析順、絞り込み、フォーカスを保つ", () => {
+    const { props, a, b, branched } = fixture();
+    const view = render(<StudyTreeDialog {...props} />);
+    openExits();
+    fireEvent.click(candidates());
+    click("解析 ▼");
+    const filter = screen.getByRole("combobox");
+    fireEvent.change(filter, { target: { value: "sente" } });
+    filter.focus();
+    const next = applyStudyOps(branched, [
+        { type: "addMoves", parentId: a, moves: ["3c3d", "2g2f"] },
+        putScoreOp(b, cp(100), { depth: 18 }),
+    ]);
+    view.rerender(
+        <StudyTreeDialog
+            {...props}
+            tree={buildStudyViewTree(next, TEST_LAYER_ID).tree}
+            storedTree={next.tree}
+        />,
+    );
+    expect(document.activeElement).toBe(filter);
+    expect((filter as HTMLSelectElement).value).toBe("sente");
+    expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
+    expect(
+        table()
+            .getAllByRole("row")
+            .slice(1)
+            .map((row) => row.textContent),
+    ).toEqual([expect.stringContaining("5六歩"), expect.stringContaining("2六歩")]);
+    expect(screen.getByText(/並びはそのまま/)).toBeTruthy();
+    table().getByRole("button", { name: /5六歩/ }).focus();
+    const removed = applyStudyOps(next, [{ type: "deleteSubtree", nodeId: b }]);
+    view.rerender(
+        <StudyTreeDialog
+            {...props}
+            tree={buildStudyViewTree(removed, TEST_LAYER_ID).tree}
+            storedTree={removed.tree}
+        />,
+    );
+    expect(screen.queryByRole("switch", { name: "伸ばしていない候補を除く" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "局面へ移動" }));
+});
+
+it("取り込んだ値の降順で開き、後手の出口がない理由を表示する", () => {
+    const { props, a, branched } = fixture();
+    const next = applyStudyOps(branched, [
+        {
+            type: "setSource",
+            nodeId: a,
+            value: { kind: "kif", score: cp(80), elapsedMs: null, pv: null },
+        },
+    ]);
+    render(<StudyTreeDialog {...props} storedTree={next.tree} />);
+    openExits();
+    expect(screen.getByRole("button", { name: "取り込んだ値 ▼" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "gote" } });
+    expect(screen.getByText("後手の手で終わる出口はありません")).toBeTruthy();
+});
+
+it("カードにマウスを置くと盤だけがプレビューに切り替わる", async () => {
+    const { props } = fixture();
+    render(<StudyTreeDialog {...props} />);
+    const card = graph().getByRole("button", { name: /5六歩/ });
+    fireEvent.pointerMove(card, { pointerType: "mouse" });
+    const dock = within(screen.getByRole("complementary", { name: "局面" }));
+    await waitFor(() => expect(dock.getByText("マウスを置いた手")).toBeTruthy());
+    expect(dock.getByText(/5六歩/)).toBeTruthy();
+    expect(dock.getByText("選んだ局面の読み方")).toBeTruthy();
+    fireEvent.pointerLeave(card);
+    await waitFor(() => expect(dock.getByText(/7六歩/)).toBeTruthy());
+});
+
+it.each([false, true])(
+    "375px で欄を開く前の盤の開閉（折りたたみ %s）に戻り、選ぶと木にフォーカスする",
+    (collapsed) => {
+        const { happyDOM } = window as unknown as import("happy-dom").Window;
+        const original = { width: window.innerWidth, height: window.innerHeight };
+        happyDOM.setViewport({ width: 375, height: 812 });
+        try {
+            const { props, b, a, branched } = fixture();
+            const next = applyStudyOps(branched, [
+                { type: "addMoves", parentId: branched.tree.rootId, moves: ["pass"] },
+            ]);
+            const config = {
+                ...props,
+                storedTree: next.tree,
+                tree: buildStudyViewTree(next, TEST_LAYER_ID).tree,
+            };
+            const view = render(<StudyTreeDialog {...config} />);
+            if (collapsed) click("盤をたたむ");
+            openExits();
+            expect(screen.queryByRole("button", { name: "盤をたたむ" })).toBeNull();
+            expect(screen.getByText("選んだ局面の読み方")).toBeTruthy();
+            click("解析 ▼");
+            fireEvent.change(screen.getByRole("combobox"), { target: { value: "sente" } });
+            fireEvent.click(pass());
+            fireEvent.click(candidates());
+            fireEvent.click(table().getByRole("button", { name: /5六歩/ }));
+            expect(props.onSelect).toHaveBeenCalledWith(b);
+            expect(screen.queryByRole("dialog", { name: "局面へ移動" })).toBeNull();
+            expect(document.activeElement).toBe(screen.getByRole("region", { name: "変化の木" }));
+            expect(
+                screen.getByRole("button", { name: collapsed ? "盤を出す" : "盤をたたむ" }),
+            ).toBeTruthy();
+            view.rerender(
+                <StudyTreeDialog
+                    {...config}
+                    currentNodeId={b}
+                    live={{ nodeId: a, score: cp(1) }}
+                />,
+            );
+            click("移動");
+            expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
+            expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("sente");
+            expect(candidates().getAttribute("aria-checked")).toBe("false");
+            expect(pass().getAttribute("aria-checked")).toBe("false");
+            expect(screen.getByText(/並びはそのまま/)).toBeTruthy();
+            expect(table().getAllByRole("row")[1].textContent).toContain("5六歩");
+        } finally {
+            happyDOM.setViewport(original);
+        }
+    },
+);
+
+it.each([
+    [1000, 1000, 38, 398],
+    [1000, 650, 20, 288],
+])(
+    "盤の欄を %i × %i に収めて読み方の高さを空ける",
+    (width, height, expectedCell, expectedWidth) => {
+        function observeSize(callback: ResizeObserverCallback) {
+            const observer = {
+                observe(target: Element) {
+                    callback(
+                        [{ target, contentRect: { width, height } } as ResizeObserverEntry],
+                        observer,
+                    );
+                },
+                unobserve() {},
+                disconnect() {},
+            };
+            return observer;
+        }
+        vi.stubGlobal("ResizeObserver", observeSize);
+        try {
+            const { props } = fixture();
+            render(
+                <StudyTreeDialog
+                    {...props}
+                    renderBoard={({ cellSize }) => <span>{cellSize}px のマス</span>}
+                />,
+            );
+            const dock = screen.getByRole("complementary", { name: "局面" });
+            expect(within(dock).getByText(`${expectedCell}px のマス`)).toBeTruthy();
+            expect(dock.style.width).toBe(`${expectedWidth}px`);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    },
+);
+
+it.each([768, 896, 1024])("%i px の移動欄は盤の帯を覆わない", (width) => {
+    const { happyDOM } = window as unknown as import("happy-dom").Window;
+    const original = { width: window.innerWidth, height: window.innerHeight };
+    happyDOM.setViewport({ width, height: 800 });
+    try {
+        const { props } = fixture();
+        render(<StudyTreeDialog {...props} renderBoard={() => <span>選んだ盤</span>} />);
+        openExits();
+        const dock = screen.getByRole("complementary", { name: "局面" });
+        expect(dock.classList.contains("absolute")).toBe(width === 1024);
+        expect(Boolean(within(dock).queryByText("選んだ盤"))).toBe(width === 1024);
+        expect(within(dock).getByText("選んだ局面の読み方")).toBeTruthy();
+        if (width < 1024)
+            expect(dock.parentElement).not.toBe(
+                screen.getByRole("dialog", { name: "局面へ移動" }).parentElement,
+            );
+    } finally {
+        happyDOM.setViewport(original);
+    }
+});
+
+it("手前の枝が増減しても道筋でフォーカスした手は同じ局面を選ぶ", () => {
+    const { props, a, b, branched } = fixture();
+    const line = applyStudyOps(branched, [{ type: "addMoves", parentId: b, moves: ["3c3d"] }]);
+    const element = (doc: typeof line) => (
+        <StudyTreeDialog
+            {...props}
+            currentNodeId={studyChildNodeId(b, "3c3d")}
+            tree={buildStudyViewTree(doc, TEST_LAYER_ID).tree}
+            storedTree={doc.tree}
+        />
+    );
+    const view = render(element(line));
+    const trail = within(screen.getByRole("navigation", { name: "選んだ手までの道筋" }));
+    const button = trail.getByRole("button", { name: /5六歩/ });
+    button.focus();
+    const expanded = applyStudyOps(line, [{ type: "addMoves", parentId: a, moves: ["3c3d"] }]);
+    for (const doc of [expanded, line]) {
+        view.rerender(element(doc));
+        expect(document.activeElement).toBe(button);
+        fireEvent.click(button);
+        expect(props.onSelect).toHaveBeenLastCalledWith(b);
+    }
+});
+
+it.each(["しおり", "分かれ目"])("%s の行は枝の増減後も同じ局面を指し、消えたら欄に戻る", (kind) => {
+    const { props, a, b, branched } = fixture();
+    const marked = applyStudyOps(branched, [
+        { type: "setBookmark", nodeId: b, value: true },
+        { type: "addMoves", parentId: b, moves: ["3c3d"] },
+        { type: "addMoves", parentId: b, moves: ["8c8d"] },
+    ]);
+    const element = (doc: typeof marked) => (
+        <StudyTreeDialog
+            {...props}
+            tree={buildStudyViewTree(doc, TEST_LAYER_ID).tree}
+            storedTree={doc.tree}
+        />
+    );
+    const view = render(element(marked));
+    click("移動");
+    click(kind);
+    const panel = screen.getByRole("dialog", { name: "局面へ移動" });
+    const button = within(panel).getByRole("button", { name: /5六歩/ });
+    button.focus();
+    const expanded = applyStudyOps(marked, [{ type: "addMoves", parentId: a, moves: ["3c3d"] }]);
+    view.rerender(element(expanded));
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(props.onSelect).toHaveBeenCalledWith(b);
+    view.rerender(element(applyStudyOps(expanded, [{ type: "deleteSubtree", nodeId: b }])));
+    expect(document.activeElement).toBe(panel);
+});
+
+it("解析順の固定後に増えた出口を通知し、同じ見出しで降順に組み直す", () => {
+    const { props, a, b, branched } = fixture();
+    const base = applyStudyOps(branched, [
+        putScoreOp(a, cp(10), { depth: 20 }),
+        putScoreOp(b, null, { depth: 20 }),
+    ]);
+    const element = (doc: typeof base) => (
+        <StudyTreeDialog
+            {...props}
+            tree={buildStudyViewTree(doc, TEST_LAYER_ID).tree}
+            storedTree={doc.tree}
+        />
+    );
+    const view = render(element(base));
+    openExits();
+    fireEvent.click(candidates());
+    const c = studyChildNodeId(base.tree.rootId, "2g2f");
+    view.rerender(
+        element(
+            applyStudyOps(base, [
+                { type: "addMoves", parentId: base.tree.rootId, moves: ["2g2f"] },
+                putScoreOp(c, cp(90)),
+            ]),
+        ),
+    );
+    expect(screen.getByText(/並びはそのまま/)).toBeTruthy();
+    const labels = () =>
+        table()
+            .getAllByRole("row")
+            .slice(1)
+            .map((row) => row.textContent);
+    expect(labels()).toEqual(
+        ["7六歩", "5六歩", "2六歩"].map((label) => expect.stringContaining(label)),
+    );
+    click("解析 ▼");
+    expect(labels()).toEqual(
+        ["2六歩", "7六歩", "5六歩"].map((label) => expect.stringContaining(label)),
+    );
+    expect(screen.queryByText(/並びはそのまま/)).toBeNull();
+});

@@ -10,7 +10,7 @@ import {
 } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
-import { fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspaceView } from "./study-workspace";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
@@ -587,3 +587,93 @@ export const 新しいノート_棋譜を読む: Story = {
         await userEvent.click(inDialog().getByRole("tab", { name: "棋譜・局面を読む" }));
     },
 };
+
+function exitExample(includeSource: boolean, includePass: boolean) {
+    const moves: StudyOp[] = [];
+    for (let first = 1; first <= 9; first++) {
+        for (let reply = 1; reply <= 9; reply++)
+            moves.push({
+                type: "addMoves",
+                parentId: analyzed.doc.tree.rootId,
+                moves: [`${first}g${first}f`, `${reply}c${reply}d`],
+            });
+    }
+    for (const continuation of [
+        ["2g2f", "2c2d"],
+        ["2g2f", "3c3d"],
+        ["2g2f", "4c4d"],
+        ["3g3f"],
+        ["4g4f"],
+    ]) {
+        moves.push({
+            type: "addMoves",
+            parentId: analyzed.doc.tree.rootId,
+            moves: ["1g1f", "1c1d", ...continuation],
+        });
+    }
+    if (includePass)
+        moves.push({
+            type: "addMoves",
+            parentId: analyzed.doc.tree.rootId,
+            moves: ["pass", "3c3d", "7g7f"],
+        });
+    const doc = applyStudyOps(analyzed.doc, moves);
+    const scores: StudyOp[] = [];
+    Object.entries(doc.tree.nodes)
+        .filter(([, node]) => !node.children.length)
+        .forEach(([id], index) => {
+            if (index % 4) scores.push(putScoreOp(id, cp(((index * 37) % 500) - 250)));
+            if (includeSource && index % 5)
+                scores.push({
+                    type: "setSource",
+                    nodeId: id,
+                    value: {
+                        kind: "kif",
+                        score: cp(((index * 53) % 600) - 300),
+                        elapsedMs: null,
+                        pv: null,
+                    },
+                });
+        });
+    return applyStudyOps(doc, scores);
+}
+const exitStory = (doc: StudyDocument, viewport: "desktop" | "phone"): Story => ({
+    args: { doc },
+    globals: { viewport: { value: viewport, isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        if (viewport === "phone") await userEvent.click(canvas.getByRole("tab", { name: "棋譜" }));
+        await userEvent.click(await canvas.findByRole("button", { name: "木で見る" }));
+        const dialog = within(await inDialog().findByRole("dialog", { name: "変化の木" }));
+        await userEvent.click(dialog.getByRole("button", { name: "移動" }));
+        await userEvent.click(dialog.getByRole("button", { name: "出口" }));
+        if (viewport === "phone") {
+            const panel = dialog.getByRole("dialog", { name: "局面へ移動" });
+            const dock = dialog.getByRole("complementary", { name: "局面" });
+            await expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+                dock.getBoundingClientRect().top,
+            );
+            await expect(within(dock).getByRole("button", { name: "読む" })).toBeVisible();
+            const status = within(panel).getByRole("status");
+            await expect(status.scrollHeight).toBeLessThanOrEqual(status.clientHeight);
+            const table = within(panel).getByRole("table");
+            const scroller = table.parentElement;
+            if (!scroller) throw new Error("出口の表のスクロール領域が見つかりません");
+            const right = scroller.getBoundingClientRect().left + scroller.clientWidth;
+            const range = document.createRange();
+            for (const cell of table.querySelectorAll("tbody td:last-child")) {
+                range.selectNodeContents(cell.querySelector("span") ?? cell);
+                await expect(range.getBoundingClientRect().right).toBeLessThan(right);
+            }
+        }
+    },
+});
+const manyExits = exitExample(true, false);
+const passExits = exitExample(true, true);
+const analysisExits = exitExample(false, false);
+export const 出口_PC = exitStory(manyExits, "desktop");
+export const 出口_スマホ = exitStory(manyExits, "phone");
+export const パスを含む出口_PC = exitStory(passExits, "desktop");
+export const パスを含む出口_スマホ = exitStory(passExits, "phone");
+export const 取り込んだ値のない出口_PC = exitStory(analysisExits, "desktop");
+export const 取り込んだ値のない出口_スマホ = exitStory(analysisExits, "phone");

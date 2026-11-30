@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import preset from "../../tailwind.preset";
 import { cn } from "./cn";
 
 describe("cn", () => {
@@ -57,7 +58,16 @@ describe("cn", () => {
         ).toBe("base-class conditional-class array-class-1 array-class-2 final-class");
     });
 
+    it("モーダルの幕と本体は通知より上、小窓より下の同じ高さに並ぶ", () => {
+        const levels = preset.theme.extend.zIndex;
+        expect(levels.overlay).toBe(levels.modal);
+        expect(Number(levels.modal)).toBeGreaterThan(Number(levels.notice));
+        expect(Number(levels.modal)).toBeLessThan(Number(levels.window));
+    });
+
     it("preset で足した名前付きの重なり順・影は、後から渡したクラスで打ち消せる", () => {
+        expect(cn("z-overlay", "z-modal")).toBe("z-modal");
+        expect(cn("z-notice", "z-modal")).toBe("z-modal");
         expect(cn("z-modal", "z-50")).toBe("z-50");
         expect(cn("shadow-modal", "shadow-sm")).toBe("shadow-sm");
         expect(cn("drop-shadow-piece", "drop-shadow-md")).toBe("drop-shadow-md");

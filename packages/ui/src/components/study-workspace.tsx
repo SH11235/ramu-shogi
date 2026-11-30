@@ -104,6 +104,7 @@ import {
     StudySaveStrip,
     type StudyWorkspaceSaveStatus,
 } from "./study-workspace/StudySaveStatus";
+import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
@@ -380,6 +381,7 @@ export function StudyWorkspaceView({
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
     const mobileMenuTriggerId = useId();
+    const treeSettingsId = useId();
     const startButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
     useEffect(() => {
@@ -2221,7 +2223,9 @@ export function StudyWorkspaceView({
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
                 form={analysis.form}
-                returnFocusId={isMobile ? mobileMenuTriggerId : undefined}
+                returnFocusId={
+                    isTreeOpen ? treeSettingsId : isMobile ? mobileMenuTriggerId : undefined
+                }
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&
@@ -2253,6 +2257,33 @@ export function StudyWorkspaceView({
                 onSelect={(nodeId) => navigateTo(nodeId)}
                 flipBoard={flipBoard}
                 returnFocus={treeOpener}
+                storedTree={doc.tree}
+                live={
+                    analysis.live
+                        ? {
+                              nodeId: analysis.live.nodeId,
+                              score:
+                                  analysis.live.preview?.candidates.find((item) => item.rank === 1)
+                                      ?.score ?? null,
+                          }
+                        : undefined
+                }
+                boardFooter={
+                    <div className="flex w-full min-w-0 flex-col gap-1">
+                        {positionBand}
+                        {!editingDisabled && (
+                            <button
+                                type="button"
+                                id={treeSettingsId}
+                                className="flex min-w-0 items-center justify-center text-xs text-muted-foreground hover:underline"
+                                onClick={() => setIsSettingsOpen(true)}
+                            >
+                                <span className="shrink-0">解析の設定：</span>
+                                <StudySettingsSummary summary={analysis.settingsSummary} />
+                            </button>
+                        )}
+                    </div>
+                }
                 renderBoard={
                     locked
                         ? undefined
@@ -2348,6 +2379,12 @@ export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
     notice?: { id: number; text: string; type: Message["type"] } | null;
 }
 
+// 描画中に ref を更新する StudyWorkspace は Compiler の最適化対象外なので、木の写しをこのフックで再利用する。
+function useLayerTree(tree: KifuTree, doc: StudyDocument, layerId: string | null) {
+    "use memo";
+    return applyStudyLayerToTree(tree, doc, layerId);
+}
+
 /**
  * 研究ノートの画面。文書と保存の状態を受け取り、解析の実行（エンジン・NNUE）をつないで表示する。
  * `NnueProvider` の内側で使うこと。ノートを切り替えるときは `key={doc.id}` で作り直す。
@@ -2392,7 +2429,7 @@ export function StudyWorkspace({
         structureRef.current = { key: structureKey, value: buildStudyStructureTree(doc) };
     }
     const structure = structureRef.current.value;
-    const tree = applyStudyLayerToTree(structure.tree, doc, displayLayerId);
+    const tree = useLayerTree(structure.tree, doc, displayLayerId);
 
     const changeDisplayLayer = (layerId: string): void => {
         setPreferredLayerId(layerId);

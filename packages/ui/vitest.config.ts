@@ -1,6 +1,13 @@
+import babel from "@rolldown/plugin-babel";
+import { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+    plugins: [
+        babel({
+            presets: [reactCompilerPreset()],
+        }),
+    ],
     test: {
         environment: "happy-dom",
         globals: true,
