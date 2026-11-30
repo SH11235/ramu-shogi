@@ -35,9 +35,65 @@ function applyHeaders(headers: Headers, entries: Record<string, string>): void {
     }
 }
 
-function withStandardHeaders(response: Response): Response {
+/** stg は本番と同じ内容を出すので、検索に載ると本番の重複として扱われる */
+function isStagingHost(hostname: string): boolean {
+    return hostname.startsWith("stg.");
+}
+
+// クロールを拒否すると X-Robots-Tag の noindex が読まれず、外部リンクから URL だけ載り得るので許可する
+// (本番の robots.txt は sitemap に本番 URL を持つので返さない)
+function stagingRobotsResponse(): Response {
+    return new Response("User-agent: *\nDisallow:\n", {
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+}
+
+/** 個人の棋譜・研究ノート・対局ルーム。URL を知る人だけが開く前提なので検索に載せない */
+const PRIVATE_PATH_PREFIXES = ["/games", "/studies", "/online", "/auth"];
+
+// アプリのルーターは大文字・小文字を区別しないので、比較も揃える
+function isPrivatePath(pathname: string): boolean {
+    const lower = pathname.toLowerCase();
+    return PRIVATE_PATH_PREFIXES.some(
+        (prefix) => lower === prefix || lower.startsWith(`${prefix}/`),
+    );
+}
+
+// 個人のページは nofollow にしない (ページ内の公開ページへのリンクはたどらせる)
+function resolveRobotsTag(hostname: string, pathname: string): string | null {
+    if (isStagingHost(hostname)) return "noindex, nofollow";
+    if (isPrivatePath(pathname)) return "noindex";
+    return null;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LEGACY_PUBLIC_GAME_RE = /^\/games\/([^/]+)\/?$/i;
+
+/**
+ * 非 UUID の /games/<id> は公開棋譜で、アプリのルーターが /public/games/<id> へ転送する。
+ * noindex のページでは JavaScript が実行されないことがあるので、クローラー向けにここで 301 にする
+ */
+function legacyPublicGameRedirect(url: URL): Response | null {
+    const match = LEGACY_PUBLIC_GAME_RE.exec(url.pathname);
+    if (!match || UUID_RE.test(match[1])) return null;
+    const location = new URL(`/public/games/${match[1]}${url.search}`, url.origin);
+    return Response.redirect(location.toString(), 301);
+}
+
+function withRobotsTag(response: Response, robotsTag: string): Response {
+    const headers = new Headers(response.headers);
+    headers.set("X-Robots-Tag", robotsTag);
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+    });
+}
+
+function withStandardHeaders(response: Response, robotsTag: string | null): Response {
     const headers = new Headers(response.headers);
     applyHeaders(headers, SECURITY_HEADERS);
+    if (robotsTag) headers.set("X-Robots-Tag", robotsTag);
     return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -302,56 +358,78 @@ async function handleNnueRequest(request: Request, env: Env): Promise<Response |
     });
 }
 
+async function handleRequest(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const { pathname, hostname } = url;
+
+    // backend のルーターはパスを percent-decode してから照合するので、エンコードされたパスは
+    // ここでの判定（ルーム API の振り分けとルーム作成のレート制限）に掛からないまま backend の
+    // ルーム API に届く。クライアントが使う API のパスにエンコードが要る文字は無いので受け付けない
+    if (pathname.startsWith(API_PREFIX) && pathname.includes("%")) {
+        console.warn(JSON.stringify({ event: "api_path_rejected", reason: "percent_encoded" }));
+        return apiErrorResponse(
+            400,
+            "INVALID_REQUEST",
+            "Percent-encoded API paths are not supported",
+        );
+    }
+
+    const usageResponse = await handleUsageRequest(request, env);
+    if (usageResponse) return usageResponse;
+
+    // /api/rooms/* はレート制限と記録を挟んで backend Worker へ転送する
+    const roomResponse = await handleRoomRequest(request, env);
+    if (roomResponse) return roomResponse;
+
+    // その他の /api/* はバックエンド Worker にプロキシ
+    const proxiedApiResponse = await handleApiProxyRequest(request, env);
+    if (proxiedApiResponse) return proxiedApiResponse;
+
+    if (pathname.startsWith(API_PREFIX)) {
+        return apiNotFoundResponse();
+    }
+
+    const nnueResponse = await handleNnueRequest(request, env);
+    if (nnueResponse) return nnueResponse;
+
+    if (isStagingHost(hostname) && pathname === "/robots.txt") {
+        return stagingRobotsResponse();
+    }
+
+    const legacyRedirect = legacyPublicGameRedirect(url);
+    if (legacyRedirect) return legacyRedirect;
+
+    // 静的アセットを取得
+    const response = await env.ASSETS.fetch(request);
+
+    // /assets/* への SPA fallback（text/html）は本来存在しないファイルへのリクエスト
+    // MIME type エラーを防ぐため 404 を返す
+    if (
+        pathname.startsWith("/assets/") &&
+        response.headers.get("content-type")?.includes("text/html")
+    ) {
+        return new Response("Not Found", {
+            status: 404,
+            headers: { "cache-control": "no-store" },
+        });
+    }
+
+    // レスポンスヘッダーを追加（WASM SharedArrayBuffer対応）
+    return withStandardHeaders(response, resolveRobotsTag(hostname, pathname));
+}
+
 export default {
     async fetch(request: Request, env: Env): Promise<Response> {
-        const { pathname } = new URL(request.url);
-
-        // backend のルーターはパスを percent-decode してから照合するので、エンコードされたパスは
-        // ここでの判定（ルーム API の振り分けとルーム作成のレート制限）に掛からないまま backend の
-        // ルーム API に届く。クライアントが使う API のパスにエンコードが要る文字は無いので受け付けない
-        if (pathname.startsWith(API_PREFIX) && pathname.includes("%")) {
-            console.warn(JSON.stringify({ event: "api_path_rejected", reason: "percent_encoded" }));
-            return apiErrorResponse(
-                400,
-                "INVALID_REQUEST",
-                "Percent-encoded API paths are not supported",
-            );
-        }
-
-        const usageResponse = await handleUsageRequest(request, env);
-        if (usageResponse) return usageResponse;
-
-        // /api/rooms/* はレート制限と記録を挟んで backend Worker へ転送する
-        const roomResponse = await handleRoomRequest(request, env);
-        if (roomResponse) return roomResponse;
-
-        // その他の /api/* はバックエンド Worker にプロキシ
-        const proxiedApiResponse = await handleApiProxyRequest(request, env);
-        if (proxiedApiResponse) return proxiedApiResponse;
-
-        if (pathname.startsWith(API_PREFIX)) {
-            return apiNotFoundResponse();
-        }
-
-        const nnueResponse = await handleNnueRequest(request, env);
-        if (nnueResponse) return nnueResponse;
-
-        // 静的アセットを取得
-        const response = await env.ASSETS.fetch(request);
-
-        // /assets/* への SPA fallback（text/html）は本来存在しないファイルへのリクエスト
-        // MIME type エラーを防ぐため 404 を返す
+        const response = await handleRequest(request, env);
+        // stg は API の応答 (限定公開ノートの JSON など) も検索に載せない。
+        // 101 は WebSocket を保持した応答で、作り直すと接続を引き継げない
         if (
-            pathname.startsWith("/assets/") &&
-            response.headers.get("content-type")?.includes("text/html")
+            !isStagingHost(new URL(request.url).hostname) ||
+            response.status === 101 ||
+            response.headers.has("X-Robots-Tag")
         ) {
-            return new Response("Not Found", {
-                status: 404,
-                headers: { "cache-control": "no-store" },
-            });
+            return response;
         }
-
-        // レスポンスヘッダーを追加（WASM SharedArrayBuffer対応）
-        return withStandardHeaders(response);
+        return withRobotsTag(response, "noindex, nofollow");
     },
 };

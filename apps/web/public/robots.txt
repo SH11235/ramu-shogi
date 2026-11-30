@@ -1,0 +1,10 @@
+# 個人の棋譜・研究ノート・対局ルームは、Worker が X-Robots-Tag で noindex にする。
+# robots.txt で拒否すると noindex が読まれず、外部リンクから URL だけ検索に載り得る
+User-agent: *
+Allow: /
+Disallow: /api/
+# 公開ページの本文はこれらの API から描画するので、クローラーにも取得させる
+Allow: /api/public/games
+Allow: /api/nnue/files$
+
+Sitemap: https://ramu-shogi.sh11235.com/sitemap.xml
