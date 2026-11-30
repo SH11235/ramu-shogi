@@ -2,6 +2,9 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+# 公開ページの本文はこれらの API から描画するので、クローラーにも取得させる
+Allow: /api/public/
+Allow: /api/nnue/files$
 Disallow: /games/
 Disallow: /studies/
 Disallow: /online/

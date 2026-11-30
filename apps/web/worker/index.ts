@@ -40,8 +40,10 @@ function isStagingHost(hostname: string): boolean {
     return hostname.startsWith("stg.");
 }
 
+// クロールを拒否すると X-Robots-Tag の noindex が読まれず、外部リンクから URL だけ載り得るので許可する
+// (本番の robots.txt は sitemap に本番 URL を持つので返さない)
 function stagingRobotsResponse(): Response {
-    return new Response("User-agent: *\nDisallow: /\n", {
+    return new Response("User-agent: *\nDisallow:\n", {
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
 }
