@@ -161,6 +161,7 @@ function MateLine({
  * いる間は前の結果を薄く出しておく（欄が消えて下の内容が動かないように）。
  */
 export function StudyMateResult({
+    allowThreatVariation = true,
     node,
     moveLabel,
     state,
@@ -171,6 +172,7 @@ export function StudyMateResult({
     node: KifuNode;
     /** この局面に至った手の表記（例: `☗7六歩(77)`）。開始局面は null。 */
     moveLabel: string | null;
+    allowThreatVariation?: boolean;
     state: StudyMateState | undefined;
     /** 最短手順。詰みがあると分かった局面で出す（渡さなければ出さない）。 */
     shortest?: StudyShortestProps;
@@ -216,6 +218,7 @@ export function StudyMateResult({
                     className={cn("flex flex-col", state.status === "running" && "opacity-50")}
                 >
                     <MateResults
+                        allowThreatVariation={allowThreatVariation}
                         node={node}
                         moveLabel={moveLabel}
                         state={done}
@@ -271,6 +274,7 @@ function MateGlossary(): ReactElement {
 }
 
 function MateResults({
+    allowThreatVariation = true,
     node,
     moveLabel,
     state,
@@ -280,6 +284,7 @@ function MateResults({
 }: {
     node: KifuNode;
     moveLabel: string | null;
+    allowThreatVariation?: boolean;
     state: StudyMateState & { status: "done" };
     mateIsProvenShortest: boolean;
     onPreviewPv: (request: StudyPvRequest) => void;
@@ -347,7 +352,9 @@ function MateResults({
                                 what="詰めろの手順"
                                 request={threatRequest}
                                 onPreviewPv={onPreviewPv}
-                                onAddPvAsVariation={onAddPvAsVariation}
+                                onAddPvAsVariation={
+                                    allowThreatVariation ? onAddPvAsVariation : undefined
+                                }
                             />
                         ) : undefined
                     }
@@ -377,19 +384,21 @@ function PvActions({
     what: "詰み手順" | "詰めろの手順";
     request: StudyPvRequest;
     onPreviewPv: (request: StudyPvRequest) => void;
-    onAddPvAsVariation: (request: StudyPvRequest) => void;
+    onAddPvAsVariation?: (request: StudyPvRequest) => void;
 }): ReactElement {
     return (
         <div className="flex items-center">
             <StudyIconButton label={`${what}を盤で見る`} onClick={() => onPreviewPv(request)}>
                 <PlayIcon />
             </StudyIconButton>
-            <StudyIconButton
-                label={`${what}を変化として追加`}
-                onClick={() => onAddPvAsVariation(request)}
-            >
-                <AddBranchIcon />
-            </StudyIconButton>
+            {onAddPvAsVariation && (
+                <StudyIconButton
+                    label={`${what}を変化として追加`}
+                    onClick={() => onAddPvAsVariation(request)}
+                >
+                    <AddBranchIcon />
+                </StudyIconButton>
+            )}
         </div>
     );
 }

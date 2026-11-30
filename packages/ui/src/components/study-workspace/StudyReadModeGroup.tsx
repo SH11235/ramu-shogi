@@ -30,16 +30,18 @@ export const STUDY_READ_MODE_STATUS: Record<StudyReadMode, string> = {
 };
 
 /**
- * 読み方を選ぶ 4 つの枠。選んだ枠は塗りで示す。読んでいることは、局面の帯の左で走るラムで伝える
+ * 読み方を選ぶ枠。選んだ枠は塗りで示す。読んでいることは、局面の帯の左で走るラムで伝える
  * （枠の中に置くと名前に重ならない大きさまで縮めることになり、見えない）。
  */
 export function StudyReadModeGroup({
+    passEnabled,
     mode,
     onChange,
     disabled = {},
     describedBy,
     className,
 }: {
+    passEnabled: boolean;
     mode: StudyReadMode;
     onChange: (mode: StudyReadMode) => void;
     /** 選べない読み方（全体の解析の途中のパス、詰み探索の無いエンジンの詰み など）。 */
@@ -54,12 +56,14 @@ export function StudyReadModeGroup({
         <fieldset
             aria-describedby={describedBy}
             className={cn(
-                "m-0 grid min-w-0 grid-cols-4 overflow-hidden rounded-lg border border-border bg-wafuu-washi p-0",
+                "m-0 grid min-w-0 overflow-hidden rounded-lg border border-border bg-wafuu-washi p-0",
+                passEnabled ? "grid-cols-4" : "grid-cols-3",
                 className,
             )}
         >
             <legend className="sr-only">読み方</legend>
             {OPTIONS.map((option, index) => {
+                if (option.mode === "pass" && !passEnabled) return null;
                 const selected = option.mode === mode;
                 return (
                     <button

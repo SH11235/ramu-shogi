@@ -32,6 +32,7 @@ describe("buildStudyReviewItems", () => {
             tree,
             line: base.ids,
             highlights: computeStudyHighlights(doc, TEST_LAYER_ID),
+            visibleMainLine: null,
             displayLayerId: TEST_LAYER_ID,
         });
 
@@ -41,6 +42,26 @@ describe("buildStudyReviewItems", () => {
             { ply: 2, kind: "blunder", bestLabel: expect.stringContaining("8四歩"), comment: "" },
             { ply: 4, kind: null, bestLabel: null, comment: "ここを考える" },
         ]);
+    });
+
+    it("変化のパスで始まる最善手は、パスを表示するときだけ添える", () => {
+        const base = createTestStudy([cp(0), cp(50), cp(1500), cp(1500), cp(1500)]);
+        const doc = applyStudyOps(base.doc, [
+            putScoreOp(base.ids[1], cp(50), { pv: ["pass"], depth: 20 }),
+        ]);
+        const options = {
+            doc,
+            tree: buildStudyStructureTree(doc).tree,
+            line: base.ids,
+            highlights: computeStudyHighlights(doc, TEST_LAYER_ID),
+            displayLayerId: TEST_LAYER_ID,
+        };
+        expect(
+            buildStudyReviewItems({ ...options, visibleMainLine: new Set(base.ids) })[0].bestLabel,
+        ).toBeNull();
+        expect(buildStudyReviewItems({ ...options, visibleMainLine: null })[0].bestLabel).toContain(
+            "パス",
+        );
     });
 
     it("指した手が最善と同じなら最善手を添えない", () => {
@@ -53,6 +74,7 @@ describe("buildStudyReviewItems", () => {
             tree: buildStudyStructureTree(doc).tree,
             line: base.ids,
             highlights: computeStudyHighlights(doc, TEST_LAYER_ID),
+            visibleMainLine: null,
             displayLayerId: TEST_LAYER_ID,
         });
 
@@ -74,6 +96,7 @@ describe("buildStudyReviewItems", () => {
             highlights: computeStudyHighlights(doc, TEST_LAYER_ID, {
                 deeperLayerIds: studyDeeperLayerIds(doc, TEST_LAYER_ID),
             }),
+            visibleMainLine: null,
             displayLayerId: TEST_LAYER_ID,
         });
 

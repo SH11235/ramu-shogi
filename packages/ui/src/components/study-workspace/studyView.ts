@@ -226,11 +226,11 @@ export function resolveStudyLine(
 }
 
 /** 対局の本譜（開始局面から先頭の子をたどった手順）にあるノードの ID。 */
-export function studyMainLineIds(tree: KifuTree): Set<string> {
+export function studyMainLineIds(tree: StudyDocument["tree"]): Set<string> {
     const ids = new Set<string>();
     let cursor: string | undefined = tree.rootId;
     while (cursor !== undefined && !ids.has(cursor)) {
-        const node = tree.nodes.get(cursor);
+        const node: StudyDocument["tree"]["nodes"][string] = tree.nodes[cursor];
         if (!node) break;
         ids.add(cursor);
         cursor = node.children[0];
@@ -244,18 +244,22 @@ export function studyMainLineIds(tree: KifuTree): Set<string> {
  * いま見ているノードからルートへさかのぼり、兄弟のいる最初のノードを返す。それが本譜の上なら
  * 消せないので null（本譜は、ほかの手順と入れ替えて変化にしてからでないと消せない）。
  */
-export function studyDeletableBranchHead(tree: KifuTree, nodeId: string): string | null {
-    const mainLine = studyMainLineIds(tree);
-    let cursor = tree.nodes.get(nodeId);
-    while (cursor && cursor.parentId !== null) {
-        const parent = tree.nodes.get(cursor.parentId);
+export function studyDeletableBranchHead(
+    tree: StudyDocument["tree"],
+    nodeId: string,
+    mainLine: ReadonlySet<string> = studyMainLineIds(tree),
+): string | null {
+    let id = nodeId;
+    while (true) {
+        const parentId = tree.nodes[id]?.parentId;
+        if (parentId == null) return null;
+        const parent = tree.nodes[parentId];
         if (!parent) return null;
-        if (parent.children.length > 1 || mainLine.has(parent.id)) {
-            return mainLine.has(cursor.id) ? null : cursor.id;
+        if (parent.children.length > 1 || mainLine.has(parentId)) {
+            return mainLine.has(id) ? null : id;
         }
-        cursor = parent;
+        id = parentId;
     }
-    return null;
 }
 
 /** ノードとその配下にある局面の数。 */
@@ -518,10 +522,14 @@ export function countStudyLayerResults(doc: StudyDocument, layer: StudyLayer): n
 }
 
 /** レイヤーでまだ解析が済んでいない（結果が無い・中断した）ノードの数。レイヤーが無ければ全ノード。 */
-export function countStudyUnanalyzed(doc: StudyDocument, layerId: string | null): number {
+export function countStudyUnanalyzed(
+    doc: StudyDocument,
+    layerId: string | null,
+    nodeIds: Iterable<string> = Object.keys(doc.tree.nodes),
+): number {
     const layer = layerId === null ? undefined : doc.layers.find((item) => item.id === layerId);
     let count = 0;
-    for (const nodeId of Object.keys(doc.tree.nodes)) {
+    for (const nodeId of nodeIds) {
         const result =
             layer && Object.hasOwn(layer.results, nodeId) ? layer.results[nodeId] : undefined;
         if (result?.completion !== "completed") count++;

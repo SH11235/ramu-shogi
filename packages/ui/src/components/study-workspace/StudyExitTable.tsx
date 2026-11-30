@@ -39,7 +39,6 @@ function Score({ score, live }: { score: StudyScore | null; live?: boolean }) {
 export function useExitTableState() {
     const [sort, setSort] = useState<ReturnType<typeof sortExits> | null>(null);
     const [mover, setMover] = useState<Player | "both">("both");
-    const [excludePass, setExcludePass] = useState(true);
     const [excludeUnextended, setExcludeUnextended] = useState(true);
     return {
         excludeUnextended,
@@ -48,8 +47,6 @@ export function useExitTableState() {
         setSort,
         mover,
         setMover,
-        excludePass,
-        setExcludePass,
     };
 }
 
@@ -72,11 +69,10 @@ function useExitView(
     rows: ExitRow[],
     sort: ReturnType<typeof sortExits>,
     mover: Player | "both",
-    excludePass: boolean,
     excludeUnextended: boolean,
 ) {
     "use memo";
-    return exitView(rows, sort, mover, excludePass, excludeUnextended);
+    return exitView(rows, sort, mover, excludeUnextended);
 }
 
 function SortedExitTable({
@@ -88,8 +84,7 @@ function SortedExitTable({
 }: ExitTableProps & { rows: ExitRow[] }) {
     const candidateId = useId();
     const { excludeUnextended, setExcludeUnextended } = state;
-    const passId = useId();
-    const { sort: savedSort, setSort, mover, setMover, excludePass, setExcludePass } = state;
+    const { sort: savedSort, setSort, mover, setMover } = state;
     const sort =
         savedSort ??
         sortExits(rows, rows.some((row) => row.source) ? "source" : "analysis", true, live);
@@ -97,7 +92,7 @@ function SortedExitTable({
         if (!savedSort) setSort(sort);
     }, [savedSort, sort, setSort]);
     const [limit, setLimit] = useState(LIST_PAGE);
-    const view = useExitView(rows, sort, mover, excludePass, excludeUnextended);
+    const view = useExitView(rows, sort, mover, excludeUnextended);
     const { visible, empty } = view;
     const { status, changed } = exitStatus(view, sort, live);
     return (
@@ -118,19 +113,6 @@ function SortedExitTable({
                         <option value="gote">△後手</option>
                     </select>
                 </label>
-                {view.hasPass && (
-                    <label htmlFor={passId} className="flex items-center gap-1">
-                        <Switch
-                            id={passId}
-                            checked={excludePass}
-                            onCheckedChange={(checked) => {
-                                setExcludePass(checked);
-                                setLimit(LIST_PAGE);
-                            }}
-                        />
-                        パスを含む線を除く
-                    </label>
-                )}
                 {view.hasUnextended && (
                     <label htmlFor={candidateId} className="flex items-center gap-1">
                         <Switch

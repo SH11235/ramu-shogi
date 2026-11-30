@@ -1,5 +1,6 @@
 import {
     computeStudyHighlights,
+    type KifuTree,
     type StudyDocument,
     type StudyHighlightKind,
     type StudyLayer,
@@ -20,12 +21,14 @@ import {
  */
 export function deriveStudyPositionInsights({
     doc,
+    visibleNodes,
     currentNodeId,
     displayLayerId,
     deepRead,
     isReadLayer,
 }: {
     doc: StudyDocument;
+    visibleNodes?: KifuTree["nodes"];
     currentNodeId: string;
     displayLayerId: string | null;
     /** 1 局面の読みで、直近に結果を書いた局面と設定。 */
@@ -42,8 +45,8 @@ export function deriveStudyPositionInsights({
         if (highlight.kind) highlightKinds.set(highlight.nodeId, highlight.kind);
     }
     const displayLayer = doc.layers.find((layer) => layer.id === displayLayerId);
-    const totalCount = Object.keys(doc.tree.nodes).length;
-    const unanalyzedCount = countStudyUnanalyzed(doc, displayLayerId);
+    const totalCount = visibleNodes?.size ?? Object.keys(doc.tree.nodes).length;
+    const unanalyzedCount = countStudyUnanalyzed(doc, displayLayerId, visibleNodes?.keys());
     const analyzedCount = displayLayer === undefined ? 0 : totalCount - unanalyzedCount;
     const positionResult = pickStudyPositionResult(doc, currentNodeId, displayLayerId);
 

@@ -1,10 +1,10 @@
 /**
- * 解析の設定。使う AI・全体の解析の時間・候補手の数・スレッド数だけを置く。
+ * 解析の設定。使う AI・読み方・パスの表示を選ぶ。
  * 解析を始める操作は評価値グラフの見出しの行に置き、ここには置かない。設定の値と保存先は対局画面の
  * 検討モードと共通（研究ノートだけで使う項目もある）。
  */
 
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 import { Button } from "../button";
 import { ChoiceGroup } from "../choice-group";
 import {
@@ -28,6 +28,7 @@ import {
     buildThreadOptions,
     clampStudyThreads,
 } from "../shogi-match/utils/threadOptions";
+import { Switch } from "../switch";
 import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 
 interface StudyAnalysisSettingsProps {
@@ -42,6 +43,7 @@ interface StudyAnalysisSettingsProps {
     returnFocusId?: string;
     /** 解析を始められるか（実行中・準備中は false）。AI とエンジンは、その間は切り替えさせない。 */
     canStart: boolean;
+    passSetting?: { enabled: boolean; onChange: (enabled: boolean) => void; hiddenCount: number };
     onOpenNnueLibrary?: () => void;
     /**
      * 渡すと、全体の解析を始める前の確認にする。待ち時間の長い解析なので、使う AI・時間・スレッド数を
@@ -83,10 +85,13 @@ function Field({ label, children }: { label: string; children: ReactElement }): 
 
 function SettingsBody({
     form,
+    passSetting,
     canStart,
     onOpenNnueLibrary,
     start,
 }: Omit<StudyAnalysisSettingsProps, "open" | "isMobile" | "onOpenChange">): ReactElement {
+    const passId = useId();
+    const descriptionId = useId();
     const nnueOptions = buildNnueOptions({
         presets: form.presets,
         nnueList: form.nnueList,
@@ -173,6 +178,26 @@ function SettingsBody({
                         size="sm"
                     />
                 </Field>
+            )}
+            {passSetting && (
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor={passId} className="text-sm font-medium">
+                            パスを使う
+                        </label>
+                        <p id={descriptionId} className="text-xs text-muted-foreground">
+                            読み方に「パス」を加え、パスの変化を表示します。
+                            {passSetting.hiddenCount > 0 &&
+                                `このノートのパスの変化 ${passSetting.hiddenCount} 本を隠しています。`}
+                        </p>
+                    </div>
+                    <Switch
+                        id={passId}
+                        aria-describedby={descriptionId}
+                        checked={passSetting.enabled}
+                        onCheckedChange={passSetting.onChange}
+                    />
+                </div>
             )}
             {threadOptions.length > 2 && (
                 <Field label="スレッド数">

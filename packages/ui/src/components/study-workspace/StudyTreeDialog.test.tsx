@@ -38,7 +38,6 @@ function openExits() {
     click("出口");
 }
 const candidates = () => screen.getByRole("switch", { name: "伸ばしていない候補を除く" });
-const pass = () => screen.getByRole("switch", { name: "パスを含む線を除く" });
 const table = () => within(screen.getByRole("table"));
 const graph = () => within(screen.getByRole("region", { name: "変化の木" }));
 
@@ -191,7 +190,6 @@ it.each([false, true])(
             expect(screen.getByText("選んだ局面の読み方")).toBeTruthy();
             click("解析 ▼");
             fireEvent.change(screen.getByRole("combobox"), { target: { value: "sente" } });
-            fireEvent.click(pass());
             fireEvent.click(candidates());
             fireEvent.click(table().getByRole("button", { name: /5六歩/ }));
             expect(props.onSelect).toHaveBeenCalledWith(b);
@@ -211,7 +209,6 @@ it.each([false, true])(
             expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
             expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("sente");
             expect(candidates().getAttribute("aria-checked")).toBe("false");
-            expect(pass().getAttribute("aria-checked")).toBe("false");
             expect(screen.getByText(/並びはそのまま/)).toBeTruthy();
             expect(table().getAllByRole("row")[1].textContent).toContain("5六歩");
         } finally {

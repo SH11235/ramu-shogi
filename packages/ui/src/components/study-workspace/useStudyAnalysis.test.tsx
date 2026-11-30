@@ -26,6 +26,7 @@ import {
     TEST_LAYER_ID,
     TEST_LAYER_SPEC,
 } from "./study-test-support";
+import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
@@ -276,6 +277,7 @@ function useHarness(
     initialDoc: StudyDocument,
     engineOptions: EngineOption[],
     options: {
+        passEnabled?: boolean;
         rejectAnalysis?: boolean;
         /** この局面の解析結果だけ保存できなかったことにする。 */
         rejectAnalysisOf?: string;
@@ -293,7 +295,10 @@ function useHarness(
     const { tree } = buildStudyViewTree(doc, null);
     const { controller } = useStudyAnalysis({
         doc,
-        tree,
+        tree: visibleStudyTree(
+            tree,
+            hiddenStudyPassBranches(doc.tree, options.passEnabled ?? true).ancestors,
+        ),
         engineOptions,
         manifestUrl: "",
         engine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "1.2.3" },
@@ -346,6 +351,34 @@ describe("useStudyAnalysis", () => {
             }),
         );
     });
+
+    it.each([false, true])(
+        "パス表示 %s で全体解析の件数と保存先が一致する",
+        async (passEnabled) => {
+            const { doc, ids } = createTestStudy();
+            const branched = applyStudyOps(doc, [
+                { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d"] },
+            ]);
+            const engine = createEngineOption();
+            const { result } = renderHook(() =>
+                useHarness(branched, [engine.option], { passEnabled }),
+            );
+            const targets = passEnabled ? Object.keys(branched.tree.nodes) : ids;
+            expect(result.current.controller.fullStartCount).toBe(targets.length);
+            expect(result.current.controller.fullTargetCount).toBe(targets.length);
+            await act(async () => {
+                await result.current.controller.startFull();
+            });
+            await waitFor(() => expect(result.current.controller.fullTargetCount).toBe(0));
+            expect(
+                new Set(
+                    result.current.ops
+                        .filter((op) => op.type === "putAnalysis")
+                        .map((op) => op.nodeId),
+                ),
+            ).toEqual(new Set(targets));
+        },
+    );
 
     it("エンジンが失敗したときは、内部の言葉を出さずに読み込み直しを促す", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});

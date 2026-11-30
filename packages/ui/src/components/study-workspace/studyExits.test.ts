@@ -13,7 +13,7 @@ import {
 import { studyGraphFromKifuTree } from "./studyTreeGraph";
 import { buildStudyViewTree } from "./studyView";
 
-it("末端だけを列挙し、途中のパスを子孫に引き継ぐ", () => {
+it("パスの変化を含めて末端だけを列挙する", () => {
     const { doc, ids } = createTestStudy();
     const branched = applyStudyOps(doc, [
         { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d", "2g2f"] },
@@ -24,9 +24,9 @@ it("末端だけを列挙し、途中のパスを子孫に引き継ぐ", () => {
         source: null,
         analysis: null,
     }));
-    expect(exits.map(({ ply, pass, mover }) => [ply, pass, mover])).toEqual([
-        [4, false, "gote"],
-        [3, true, "sente"],
+    expect(exits.map(({ ply, mover }) => [ply, mover])).toEqual([
+        [4, "gote"],
+        [3, "sente"],
     ]);
     expect(
         studyExits({ ...graph.tree, nodes: [{ ...graph.tree.nodes[0], children: [] }] }, () => ({
@@ -71,7 +71,6 @@ const rows: ExitRow[] = [null, 20, 20, -10, null].map((n, id) => ({
     ply: 5 - id,
     label: "",
     mover: "sente",
-    pass: false,
     unextended: false,
     analysis: n === null ? null : cp(n),
     source: n === null ? null : cp(-n),
@@ -85,29 +84,27 @@ it.each<[ExitColumn, boolean, number[]]>([
     ["source", false, [2, 1, 3, 4, 0]],
 ])("%s の降順 %s。同値と欠測は短い順", (column, desc, ids) => {
     expect(
-        exitView(rows, sortExits(rows, column, desc), "both", true, true).visible.map((r) =>
+        exitView(rows, sortExits(rows, column, desc), "both", true).visible.map((r) =>
             Number(r.id),
         ),
     ).toEqual(ids);
 });
 it("読みが進んでも行を移さず、新しい値と状態を表示する", () => {
     const sort = sortExits(rows, "analysis", true);
-    expect(exitStatus(exitView(rows, sort, "both", true, true), sort).status).toBe(
+    expect(exitStatus(exitView(rows, sort, "both", true), sort).status).toBe(
         "出口 5 件・解析の大きい順（先手よし）・値の無い 2 件は後ろ",
     );
     const next = rows.map((r) => (r.id === "3" ? { ...r, analysis: cp(90) } : r));
-    const view = exitView(next, sort, "both", true, true);
+    const view = exitView(next, sort, "both", true);
     expect(view.visible.map((r) => Number(r.id))).toEqual([2, 1, 3, 4, 0]);
     expect(view.visible[2].analysis).toEqual(cp(90));
     expect(exitStatus(view, sort).status).toContain("並びはそのまま");
-    expect(
-        exitView(next, sortExits(next, "analysis", true), "both", true, true).visible[0].id,
-    ).toBe("3");
+    expect(exitView(next, sortExits(next, "analysis", true), "both", true).visible[0].id).toBe("3");
 });
 it.each(["source", "ply"] as const)("%s 順は変更した値に追従する", (column) => {
     const sort = sortExits(rows, column, true);
     const next = rows.map((row) => (row.id === "4" ? { ...row, source: cp(200), ply: 20 } : row));
-    expect(exitView(next, sort, "both", true, true).visible[0].id).toBe("4");
+    expect(exitView(next, sort, "both", true).visible[0].id).toBe("4");
 });
 
 it("詰みと評価値を先手から見た順に比較する", () => {
@@ -135,28 +132,16 @@ it("詰みと評価値を先手から見た順に比較する", () => {
     }
 });
 
-it("手番とパスで絞った後に除いた候補数を数える", () => {
+it("手番で絞った後に除いた候補数を数える", () => {
     const mixed = rows.slice(0, 4).map((row, i) => ({
         ...row,
-        pass: i < 2,
         unextended: i % 2 === 0,
         mover: i === 3 ? ("gote" as const) : ("sente" as const),
     }));
     const sort = sortExits(mixed, "source", true);
-    for (const [pass, candidates, expected] of [
-        [false, false, 3],
-        [false, true, 1],
-        [true, false, 1],
-        [true, true, 0],
-    ] as const) {
-        const view = exitView(mixed, sort, "sente", pass, candidates);
-        expect(view.visible).toHaveLength(expected);
-        expect(view.excludedCandidates).toBe(candidates ? (pass ? 1 : 2) : 0);
-        if (!expected)
-            expect(view.empty).toBe(
-                "パスを含む線と伸ばしていない候補を除いたので、出口はありません",
-            );
-    }
-    const candidateOnly = exitView(mixed.slice(2, 3), sort, "both", true, true);
+    const view = exitView(mixed, sort, "sente", true);
+    expect(view.visible).toHaveLength(1);
+    expect(view.excludedCandidates).toBe(2);
+    const candidateOnly = exitView(mixed.slice(2, 3), sort, "both", true);
     expect(candidateOnly.empty).toBe("伸ばしていない候補を除いたので、出口はありません");
 });

@@ -2,6 +2,7 @@ import type { KifuTree, StudyDocument, StudyHighlight, StudyHighlightKind } from
 import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { cardVariants } from "../card";
+import { visibleStudyPv } from "./studyPassVisibility";
 import {
     pickStudyPositionResult,
     studyBestCandidate,
@@ -40,11 +41,13 @@ export function buildStudyReviewItems({
     tree,
     line,
     highlights,
+    visibleMainLine,
     displayLayerId,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
     line: readonly string[];
+    visibleMainLine: ReadonlySet<string> | null;
     highlights: readonly StudyHighlight[];
     displayLayerId: string | null;
 }): StudyReviewItem[] {
@@ -59,9 +62,10 @@ export function buildStudyReviewItems({
                 ? pickStudyPositionResult(doc, parent.id, displayLayerId)
                 : null;
         const best = parentResult ? studyBestCandidate(parentResult.result) : null;
+        const pv = parent && best ? visibleStudyPv(parent.id, best.pv, visibleMainLine) : [];
         const bestLabel =
-            parent && best && best.pv[0] !== highlight.usiMove
-                ? studyFirstMoveLabel(parent, best.pv)
+            parent && pv.length > 0 && pv[0] !== highlight.usiMove
+                ? studyFirstMoveLabel(parent, pv)
                 : null;
         const stored = Object.hasOwn(doc.tree.nodes, highlight.nodeId)
             ? doc.tree.nodes[highlight.nodeId]

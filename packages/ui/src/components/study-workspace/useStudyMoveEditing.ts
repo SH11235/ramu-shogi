@@ -22,6 +22,7 @@ import {
 import type { Message } from "../shogi-match/types";
 import { LegalMoveCache } from "../shogi-match/utils/legalMoveCache";
 import type { StudyPvRequest } from "./StudyCandidatesPanel";
+import { visibleStudyPv } from "./studyPassVisibility";
 import { studyPathTo } from "./studyView";
 import type { StudyApplyOpsResult } from "./useStudyAnalysis";
 import type { useStudyNodeNavigation } from "./useStudyNodeNavigation";
@@ -41,6 +42,7 @@ const noop = (): void => {};
 export function useStudyMoveEditing({
     doc,
     tree,
+    visibleMainLine,
     nav,
     locked,
     readOnly,
@@ -50,6 +52,7 @@ export function useStudyMoveEditing({
 }: {
     doc: StudyDocument;
     tree: KifuTree;
+    visibleMainLine: ReadonlySet<string> | null;
     nav: ReturnType<typeof useStudyNodeNavigation>;
     locked: boolean;
     readOnly: boolean;
@@ -84,7 +87,7 @@ export function useStudyMoveEditing({
             return rejected;
         }
         const childId = studyChildNodeId(currentNodeId, usiMove);
-        if (!tree.nodes.has(childId)) {
+        if (!Object.hasOwn(doc.tree.nodes, childId)) {
             if (Object.keys(doc.tree.nodes).length >= STUDY_LIMITS.nodesPerStudy) {
                 onMessageChange({
                     text: `このノートの局面の数が上限（${STUDY_LIMITS.nodesPerStudy}）に達しました。これ以上、手を足せません。`,
@@ -103,7 +106,12 @@ export function useStudyMoveEditing({
                 { type: "addMoves", parentId: currentNodeId, moves: [usiMove] },
             ]);
             trackAddedNodes(currentNodeId, [usiMove], saved);
-            navigateTo(childId);
+            const hiddenPass =
+                visibleMainLine &&
+                isStudyPassMove(usiMove) &&
+                (!visibleMainLine.has(currentNodeId) ||
+                    doc.tree.nodes[currentNodeId].children.length > 0);
+            navigateTo(hiddenPass ? currentNodeId : childId);
             return { added: true, saved };
         }
         navigateTo(childId);
@@ -224,15 +232,18 @@ export function useStudyMoveEditing({
         if (!baseNode) return;
         const moves: string[] = [];
         let cursor = baseNode.positionAfter;
-        const room = Math.min(
-            STUDY_LIMITS.lineLength - baseNode.ply,
-            STUDY_LIMITS.nodesPerStudy - Object.keys(doc.tree.nodes).length,
-        );
+        const room = STUDY_LIMITS.nodesPerStudy - Object.keys(doc.tree.nodes).length;
+        let parentId = baseNode.id;
+        let existing = 0;
         const movesToBase = studyPathTo(tree, request.nodeId)
             .map((nodeId) => tree.nodes.get(nodeId)?.usiMove ?? null)
             .filter((move): move is string => move !== null);
-        for (const move of request.pv) {
-            if (moves.length >= room || !isStudyUsiMove(move)) break;
+        for (const move of visibleStudyPv(baseNode.id, request.pv, visibleMainLine)) {
+            if (baseNode.ply + moves.length >= STUDY_LIMITS.lineLength || !isStudyUsiMove(move))
+                break;
+            const childId = studyChildNodeId(parentId, move);
+            const saved = existing === moves.length && Object.hasOwn(doc.tree.nodes, childId);
+            if (!saved && moves.length - existing >= room) break;
             // エンジンが読み込めない回数のパスになる手前で切る。
             if (
                 isStudyPassMove(move) &&
@@ -244,6 +255,10 @@ export function useStudyMoveEditing({
                 ? applyStudyMoveWithState(cursor, move)
                 : applyMoveWithState(cursor, move, { validateTurn: false });
             if (!applied.ok) break;
+            if (saved) {
+                existing++;
+                parentId = childId;
+            }
             moves.push(move);
             cursor = applied.next;
         }
@@ -251,12 +266,16 @@ export function useStudyMoveEditing({
             onMessageChange({ text: "この読み筋は変化として追加できません", type: "error" });
             return;
         }
-        trackAddedNodes(
-            baseNode.id,
-            moves,
-            onApplyOps([{ type: "addMoves", parentId: baseNode.id, moves }]),
-        );
+        const added = moves.slice(existing);
+        if (added.length > 0) {
+            trackAddedNodes(
+                parentId,
+                added,
+                onApplyOps([{ type: "addMoves", parentId, moves: added }]),
+            );
+        }
         navigateTo(studyChildNodeId(baseNode.id, moves[0]));
+        if (added.length === 0) return;
         onMessageChange({
             text: `読み筋を変化として追加しました（${moves.length} 手）`,
             type: "success",

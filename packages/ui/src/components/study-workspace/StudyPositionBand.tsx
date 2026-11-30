@@ -57,6 +57,7 @@ export function StudyPositionBand({
     awaitingFirstReading?: boolean;
     /** 渡さなければ読み方のグループを出さない（編集できないとき）。`status` は画面読み上げ向けの状態。 */
     readMode?: {
+        passEnabled: boolean;
         mode: StudyReadMode;
         onChange: (mode: StudyReadMode) => void;
         disabled: Partial<Record<StudyReadMode, boolean>>;
@@ -182,6 +183,7 @@ export function StudyPositionBand({
                 <div>
                     <StudyReadModeGroup
                         describedBy={statusId}
+                        passEnabled={readMode.passEnabled}
                         mode={readMode.mode}
                         onChange={readMode.onChange}
                         disabled={readMode.disabled}

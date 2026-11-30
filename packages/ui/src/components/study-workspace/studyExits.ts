@@ -1,4 +1,4 @@
-import { type BookTree, isPassMove, type Player, type StudyScore } from "@shogi/app-core";
+import type { BookTree, Player, StudyScore } from "@shogi/app-core";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
 
 export const exitColumns = { ply: "手数・指し手", analysis: "解析", source: "取り込んだ値" };
@@ -8,7 +8,6 @@ export interface ExitRow {
     ply: number;
     label: string;
     mover: Player;
-    pass: boolean;
     unextended: boolean;
     analysis: StudyScore | null;
     source: StudyScore | null;
@@ -18,11 +17,9 @@ export function studyExits(
     tree: BookTree,
     scores: (id: number) => Pick<ExitRow, "id" | "analysis" | "source">,
 ): ExitRow[] {
-    const passes = new Set<number>();
     const rows: ExitRow[] = [];
     for (const node of tree.nodes) {
         if (node.parent === null) continue;
-        if (passes.has(node.parent) || isPassMove(node.move ?? "")) passes.add(node.id);
         if (node.children.length) continue;
         const siblings = tree.nodes[node.parent].children;
         rows.push({
@@ -32,7 +29,6 @@ export function studyExits(
             ply: (node.position.ply ?? 1) - 1,
             label: moveLabel(tree, node),
             mover: tree.nodes[node.parent].position.turn,
-            pass: passes.has(node.id),
             ...scores(node.id),
         });
     }
@@ -84,7 +80,6 @@ export function exitView(
     rows: ExitRow[],
     sort: ReturnType<typeof sortExits>,
     mover: Player | "both",
-    excludePass: boolean,
     excludeUnextended: boolean,
 ) {
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -97,14 +92,9 @@ export function exitView(
     const changedIds = new Set<string>();
     let missing = 0;
     let excludedCandidates = 0;
-    let excludedPass = false;
     for (const id of ids) {
         const row = byId.get(id);
         if (!row || (mover !== "both" && mover !== row.mover)) continue;
-        if (excludePass && row.pass) {
-            excludedPass = true;
-            continue;
-        }
         if (excludeUnextended && row.unextended) {
             excludedCandidates++;
             continue;
@@ -122,12 +112,8 @@ export function exitView(
         )
             changedIds.add(row.id);
     }
-    const exclusions = [
-        ...(excludedPass ? ["パスを含む線"] : []),
-        ...(excludedCandidates ? ["伸ばしていない候補"] : []),
-    ];
-    const empty = exclusions.length
-        ? `${exclusions.join("と")}を除いたので、出口はありません`
+    const empty = excludedCandidates
+        ? "伸ばしていない候補を除いたので、出口はありません"
         : mover === "both"
           ? "出口はありません"
           : `${mover === "sente" ? "先手" : "後手"}の手で終わる出口はありません`;
@@ -140,7 +126,6 @@ export function exitView(
         changedIds,
         missing,
         empty,
-        hasPass: rows.some((row) => row.pass),
     };
 }
 
