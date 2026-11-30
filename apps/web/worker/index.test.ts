@@ -499,7 +499,12 @@ describe("検索エンジン向けの応答", () => {
     it("本番の個人のページには noindex だけを付ける", async () => {
         const { env } = createEnv();
 
-        for (const path of ["/games/abc", "/studies", "/online/room01", "/auth"]) {
+        for (const path of [
+            "/games/123e4567-e89b-12d3-a456-426614174000",
+            "/studies",
+            "/online/room01",
+            "/auth",
+        ]) {
             const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
             expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
         }
@@ -507,5 +512,39 @@ describe("検索エンジン向けの応答", () => {
         expect(publicGame.headers.get("X-Robots-Tag")).toBeNull();
         const similar = await worker.fetch(new Request(`${ORIGIN}/gamesx`), env);
         expect(similar.headers.get("X-Robots-Tag")).toBeNull();
+    });
+
+    it("大文字を含むパスの個人のページにも noindex を付ける", async () => {
+        const { env } = createEnv();
+        const response = await worker.fetch(new Request(`${ORIGIN}/Studies/abc`), env);
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+    });
+
+    it("stg は API の応答にも noindex を付ける", async () => {
+        const { env } = createEnv();
+        const response = await worker.fetch(
+            new Request("https://stg.ramu-shogi.example.test/api/public/studies/abc"),
+            env,
+        );
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    });
+
+    it("非 UUID の /games/<id> は公開棋譜へ 301 で転送し、UUID はそのまま返す", async () => {
+        const { env } = createEnv();
+
+        const legacy = await worker.fetch(
+            new Request(`${ORIGIN}/games/room01-1700000000000?ply=3`),
+            env,
+        );
+        expect(legacy.status).toBe(301);
+        expect(legacy.headers.get("Location")).toBe(
+            `${ORIGIN}/public/games/room01-1700000000000?ply=3`,
+        );
+
+        const owned = await worker.fetch(
+            new Request(`${ORIGIN}/games/123e4567-e89b-12d3-a456-426614174000`),
+            env,
+        );
+        expect(owned.status).toBe(200);
     });
 });
