@@ -8,7 +8,7 @@
 import { type CsaMoveAnnotation, parseCsaGameRecord } from "@shogi/app-core";
 import type { ReviewMoveEval } from "../hooks/useKifuImportExport";
 import { MATE_WITHOUT_PLY } from "./kifFormat";
-import { type KifMoveData, parseKif, parseSfen } from "./kifParser";
+import { type KifMoveData, type KifVariation, parseKif, parseSfen } from "./kifParser";
 
 /** SFEN (開始局面 + 指し手) を盤面へ取り込むコールバック。 */
 export type ImportSfenHandler = (
@@ -26,6 +26,7 @@ export type ImportKifHandler = (
     moves: string[],
     moveData: KifMoveData[],
     startSfen?: string,
+    variations?: KifVariation[],
 ) => Promise<void>;
 
 /** 読み込む棋譜ファイルの大きさの上限。棋譜は大きくても数百 KB なので 2MB で足りる。 */
@@ -75,7 +76,7 @@ export function detectKifuTextFormat(text: string): KifuTextFormat {
     // CSA は指し手行 (`+7776FU`) が決め手。指し手の無い棋譜はヘッダーか局面の行で見る。
     if (CSA_MOVE_LINE.test(normalized)) return "csa";
     const looksLikeKif =
-        /#KIF|手数----|開始日時|終了日時|手合割|開始局面|先手：|後手：|持ち時間|表題|棋戦/.test(
+        /#KIF|手数----|開始日時|終了日時|手合割|開始局面|変化[:：]|先手：|後手：|持ち時間|表題|棋戦/.test(
             normalized,
         ) ||
         /[▲△☗☖]/.test(normalized) ||
@@ -126,7 +127,12 @@ export async function importKifuText(
         if (!result.success) {
             throw new Error(result.error ?? "KIFのパースに失敗しました");
         }
-        await handlers.onImportKif(result.moves, result.moveData, result.startSfen);
+        await handlers.onImportKif(
+            result.moves,
+            result.moveData,
+            result.startSfen,
+            ...(result.variations ? [result.variations] : []),
+        );
         return;
     }
     const { sfen, moves } = parseSfen(text);

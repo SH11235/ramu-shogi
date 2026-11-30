@@ -1,0 +1,124 @@
+import { STUDY_LIMITS, type StudyDocument } from "@shogi/app-core";
+import { describe, expect, it, vi } from "vitest";
+import { createStudyFromKifuSource, type StudyImportDeps } from "./studyEntry";
+import { parseKifuTextForStudy } from "./studyImport";
+
+const setupImport = () => {
+    const createStudy = vi.fn(async (_doc: StudyDocument) => {});
+    const replayMovesStrict = vi.fn(async (_sfen: string, moves: string[]) => ({ applied: moves }));
+    const deps: StudyImportDeps = {
+        replayMovesStrict,
+        sync: { createStudy, findLocalByOrigin: async () => null, getSession: () => null },
+    };
+    return { createStudy, replayMovesStrict, deps };
+};
+
+const goldMoves = (count: number): string[] => {
+    const cycle = ["７八金(69)", "３二金(41)", "６九金(78)", "４一金(32)"];
+    return Array.from({ length: count }, (_, i) => `${i + 3} ${cycle[i % cycle.length]}`);
+};
+
+const variationKif = (mainLength: number, variationLength: number): string =>
+    [
+        "1 ７六歩(77)",
+        "2 ３四歩(33)",
+        ...goldMoves(mainLength - 2),
+        "",
+        "変化：1手",
+        "1 ２六歩(27)",
+        "2 ３四歩(33)",
+        ...goldMoves(variationLength - 2),
+    ].join("\n");
+
+describe("変化つき KIF から研究ノートを作る", () => {
+    it("本譜とすべての変化の指し手・評価値・コメントを保存する", async () => {
+        const { createStudy, replayMovesStrict, deps } = setupImport();
+        const source = parseKifuTextForStudy(
+            [
+                "表題：角換わり",
+                "1 ７六歩(77)",
+                "**評価値=10",
+                "*本譜",
+                "2 ３四歩(33)",
+                "**評価値=-20",
+                "",
+                "変化：2手",
+                "2 ８四歩(83)",
+                "**評価値=30",
+                "*別の応手",
+                "3 ２六歩(27)",
+                "**評価値=40",
+                "",
+                "変化：3手",
+                "3 ６六歩(67)",
+                "**評価値=-50",
+                "*入れ子",
+            ].join("\n"),
+        );
+
+        await createStudyFromKifuSource(source, deps);
+
+        expect(createStudy).toHaveBeenCalledOnce();
+        const [doc] = createStudy.mock.calls[0];
+        expect(doc.title).toBe("角換わり");
+        const { nodes, rootId } = doc.tree;
+        expect(Object.keys(nodes)).toHaveLength(6);
+        const children = (id: string) => nodes[id].children;
+        const [first] = children(rootId);
+        const [main, alternate] = children(first);
+        const [continuation, nested] = children(alternate);
+        expect(
+            [first, main, alternate, continuation, nested].map((id) => nodes[id].usiMove),
+        ).toEqual(["7g7f", "3c3d", "8c8d", "2g2f", "6g6f"]);
+        expect(
+            [first, main, alternate, continuation, nested].map((id) => nodes[id].source?.score),
+        ).toEqual([10, -20, 30, 40, -50].map((value) => ({ kind: "cp", value })));
+        expect([nodes[first].comment, nodes[alternate].comment, nodes[nested].comment]).toEqual([
+            "本譜",
+            "別の応手",
+            "入れ子",
+        ]);
+        expect(replayMovesStrict.mock.calls.map(([, moves]) => moves)).toEqual([
+            ["7g7f", "3c3d"],
+            ["7g7f", "8c8d", "2g2f"],
+            ["7g7f", "8c8d", "6g6f"],
+        ]);
+    });
+
+    it("開始局面を含めて 2,000 局面を保存できる", async () => {
+        const { createStudy, deps } = setupImport();
+        const source = parseKifuTextForStudy(variationKif(1000, STUDY_LIMITS.nodesPerStudy - 1001));
+        await createStudyFromKifuSource(source, deps);
+        expect(Object.keys(createStudy.mock.calls[0][0].tree.nodes)).toHaveLength(
+            STUDY_LIMITS.nodesPerStudy,
+        );
+    });
+
+    it("変化を含む局面数が上限を超えると保存しない", async () => {
+        const { createStudy, replayMovesStrict, deps } = setupImport();
+        const source = parseKifuTextForStudy(variationKif(1001, 1000));
+        await expect(createStudyFromKifuSource(source, deps)).rejects.toThrow(
+            "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
+        );
+        expect(replayMovesStrict).not.toHaveBeenCalled();
+        expect(createStudy).not.toHaveBeenCalled();
+    });
+
+    it("変化の手順長は開始局面から数え、上限を超えると保存しない", async () => {
+        const { createStudy, deps } = setupImport();
+        const source = parseKifuTextForStudy(
+            [
+                "1 ７六歩(77)",
+                "2 ３四歩(33)",
+                "",
+                "変化：2手",
+                "2 ８四歩(83)",
+                ...goldMoves(STUDY_LIMITS.lineLength - 1),
+            ].join("\n"),
+        );
+        await expect(createStudyFromKifuSource(source, deps)).rejects.toThrow(
+            "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
+        );
+        expect(createStudy).not.toHaveBeenCalled();
+    });
+});

@@ -492,3 +492,111 @@ describe("parseKif の ShogiHome 形式の探索の情報", () => {
         expect(result.moveData[1].evalCp).toBe(-20);
     });
 });
+
+describe("KIF の変化", () => {
+    it.each(["", " +"])("変化の印 %j に関係なく評価値とコメントを各手に付ける", (marker) => {
+        const result = parseKif(
+            [
+                "1 ７六歩(77)",
+                "*本譜の初手",
+                `2 ３四歩(33) ( 0:05/00:00:05)${marker}`,
+                "**評価値=-42",
+                "",
+                "変化：2手",
+                "2 ８四歩(83)",
+                "**評価値=125",
+                "*変化の手",
+                "*コメントの続き",
+                "**読み筋=▲２六歩(27)",
+                "3 ２六歩(27)",
+                "**評価値=130",
+            ].join("\n"),
+            { strictMoves: true },
+        );
+        expect(result).toMatchObject({
+            success: true,
+            moves: ["7g7f", "3c3d"],
+            moveData: [
+                { usiMove: "7g7f", comment: "本譜の初手" },
+                { usiMove: "3c3d", elapsedMs: 5000, evalCp: -42 },
+            ],
+            variations: [
+                {
+                    parentMoveIndex: 0,
+                    moveData: [
+                        {
+                            usiMove: "8c8d",
+                            evalCp: 125,
+                            comment: "変化の手\nコメントの続き",
+                            pv: ["2g2f"],
+                        },
+                        { usiMove: "2g2f", evalCp: 130 },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it("入れ子と同じ手数の変化を、その手数が最後に出た手の兄弟にする", () => {
+        const result = parseKif(
+            [
+                "1 ７六歩(77)",
+                "2 ３四歩(33)",
+                "3 ２六歩(27)",
+                "4 ８四歩(83)",
+                "",
+                "変化：2手",
+                "2 ８四歩(83)",
+                "3 ２六歩(27)",
+                "4 ８五歩(84)",
+                "",
+                "変化：3手",
+                "3 ６六歩(67)",
+                "",
+                "変化：4手",
+                "4 ３四歩(33)",
+                "",
+                "変化：4手",
+                "4 ４四歩(43)",
+                "",
+                "変化：2手",
+                "2 ４四歩(43)",
+            ].join("\n"),
+        );
+        expect(result.success).toBe(true);
+        expect(result.variations?.map(({ parentMoveIndex }) => parentMoveIndex)).toEqual([
+            0, 4, 5, 5, 0,
+        ]);
+    });
+
+    it("変化の先頭の「同」は分岐元の直前手の移動先を指す", () => {
+        const result = parseKif(
+            [
+                "1 ２六歩(27)",
+                "2 ８四歩(83)",
+                "3 ２五歩(26)",
+                "4 ８五歩(84)",
+                "5 ２四歩(25)",
+                "6 ６二銀(71)",
+                "",
+                "変化：6手",
+                "6 同　歩(23)",
+            ].join("\n"),
+        );
+        expect(result).toMatchObject({
+            success: true,
+            variations: [{ parentMoveIndex: 4, moveData: [{ usiMove: "2c2d" }] }],
+        });
+    });
+
+    it("変化の印がある成りの手を USI の成りとして読む", () => {
+        expect(parseKif("1 ２二角成(88) +", { strictMoves: true }).moves).toEqual(["8h2b+"]);
+    });
+
+    it("分岐元のない変化を断る", () => {
+        expect(parseKif("1 ７六歩(77)\n\n変化：3手\n3 ２六歩(27)")).toMatchObject({
+            success: false,
+            error: expect.stringContaining("変化の分岐元が見つかりません"),
+        });
+    });
+});

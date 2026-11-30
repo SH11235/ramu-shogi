@@ -167,6 +167,7 @@ export interface UseKifuNavigationResult {
     ) => void;
     /** 新規対局でリセット */
     reset: (startPosition: PositionState, startSfen: string) => void;
+    loadTree: (newTree: KifuTree) => void;
     /** 現在のラインの指し手配列を取得（互換性用） */
     getMovesArray: () => string[];
     /** メインラインの指し手配列を取得 */
@@ -737,14 +738,15 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
         }
     };
 
-    /**
-     * リセット
-     */
-    const reset = (startPosition: PositionState, startSfen: string) => {
-        pathCacheRef.current = null; // キャッシュを無効化
-        const newTree = createKifuTree(startPosition, startSfen);
+    const loadTree = (newTree: KifuTree) => {
+        pathCacheRef.current = null;
         setTree(newTree);
-        onPositionChange?.(startPosition);
+        const node = getCurrentNode(newTree);
+        onPositionChange?.(node.positionAfter, deriveLastMoveFromUsi(node.usiMove));
+    };
+
+    const reset = (startPosition: PositionState, startSfen: string) => {
+        loadTree(createKifuTree(startPosition, startSfen));
     };
 
     /**
@@ -1045,6 +1047,7 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
         clearEvalByNodeId,
         addPvAsBranch,
         reset,
+        loadTree,
         getMovesArray,
         getMainLineMoves: getMainLineMovesArray,
         kifMoves,

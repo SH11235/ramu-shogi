@@ -59,8 +59,8 @@ export function useImportedKifuPlayers({
             : null;
     };
 
-    const importKifFromPanel: ImportKifHandler = async (moves, moveData, startSfen) => {
-        await importKif(moves, moveData, startSfen);
+    const importKifFromPanel: ImportKifHandler = async (...args) => {
+        await importKif(...args);
         importedRef.current = null;
     };
 
