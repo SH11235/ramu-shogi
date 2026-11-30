@@ -11,9 +11,15 @@ function renderResult(
     state: StudyMateState | undefined,
     {
         index = 2,
+        allowThreatVariation = true,
         moveLabel = "☖3四歩(33)",
         shortest,
-    }: { index?: number; moveLabel?: string | null; shortest?: StudyShortestProps } = {},
+    }: {
+        allowThreatVariation?: boolean;
+        index?: number;
+        moveLabel?: string | null;
+        shortest?: StudyShortestProps;
+    } = {},
 ) {
     const { doc, ids } = createTestStudy();
     const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
@@ -27,6 +33,7 @@ function renderResult(
                 moveLabel={moveLabel}
                 state={state}
                 shortest={shortest}
+                allowThreatVariation={allowThreatVariation}
                 {...handlers}
             />
         </TooltipProvider>,
@@ -121,6 +128,22 @@ describe("StudyMateResult", () => {
         expect(handlers.onPreviewPv).toHaveBeenCalledWith(request);
         fireEvent.click(screen.getByRole("button", { name: "詰めろの手順を変化として追加" }));
         expect(handlers.onAddPvAsVariation).toHaveBeenCalledWith(request);
+    });
+
+    it("パスを使わないときも詰めろの手順は盤で見られる", () => {
+        const { handlers } = renderResult(
+            {
+                status: "done",
+                mate: { kind: "noMate" },
+                mateMs: 100,
+                threat: { kind: "mate", pv: ["2b8h+"] },
+                threatMs: 200,
+            },
+            { allowThreatVariation: false },
+        );
+        fireEvent.click(screen.getByRole("button", { name: "詰めろの手順を盤で見る" }));
+        expect(handlers.onPreviewPv).toHaveBeenCalledOnce();
+        expect(screen.queryByRole("button", { name: "詰めろの手順を変化として追加" })).toBeNull();
     });
 
     it("後手番の局面では、先手の玉の詰みと後手の玉への詰めろを調べたことになる", () => {

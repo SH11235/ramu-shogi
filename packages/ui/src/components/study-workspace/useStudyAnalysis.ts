@@ -842,9 +842,9 @@ export function useStudyAnalysis({
     // エンジンの版は比べないので、版の違う同じ設定の結果が複数当てはまることがある。未解析のいちばん
     // 少ない結果を採り、同じなら新しく足した（あとに並ぶ）結果を採る。
     let fullTargetLayer: StudyLayer | undefined;
-    let fullTargetCount = countStudyUnanalyzed(doc, null);
+    let fullTargetCount = countStudyUnanalyzed(doc, null, tree.nodes.keys());
     for (const layer of fullTargetCandidates) {
-        const unanalyzed = countStudyUnanalyzed(doc, layer.id);
+        const unanalyzed = countStudyUnanalyzed(doc, layer.id, tree.nodes.keys());
         if (fullTargetLayer === undefined || unanalyzed <= fullTargetCount) {
             fullTargetLayer = layer;
             fullTargetCount = unanalyzed;
@@ -891,12 +891,13 @@ export function useStudyAnalysis({
         .reduce<StudyLayer | undefined>(
             (best, layer) =>
                 best === undefined ||
-                countStudyUnanalyzed(doc, layer.id) <= countStudyUnanalyzed(doc, best.id)
+                countStudyUnanalyzed(doc, layer.id, tree.nodes.keys()) <=
+                    countStudyUnanalyzed(doc, best.id, tree.nodes.keys())
                     ? layer
                     : best,
             undefined,
         );
-    const fullStartCount = countStudyUnanalyzed(doc, fullStartLayer?.id ?? null);
+    const fullStartCount = countStudyUnanalyzed(doc, fullStartLayer?.id ?? null, tree.nodes.keys());
 
     /** AI を準備し、解析レイヤーを決める。準備できなければ null（理由は画面に出す）。 */
     const prepareLayer = async (

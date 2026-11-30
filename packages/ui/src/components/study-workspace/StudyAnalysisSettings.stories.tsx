@@ -10,14 +10,17 @@ import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 function Demo({
     isMobile = false,
     maxThreads = 8,
+    hiddenCount = 0,
     engines = [{ id: "wasm", label: "内蔵エンジン", kind: "internal" as const }],
     start,
 }: {
     isMobile?: boolean;
     maxThreads?: number;
+    hiddenCount?: number;
     engines?: StudyAnalysisSettingsForm["engines"];
     start?: StudyFullAnalysisStart;
 }) {
+    const [passEnabled, setPassEnabled] = useState(false);
     const [settings, setSettings] = useState<AnalysisSettings>(DEFAULT_ANALYSIS_SETTINGS);
     const form: StudyAnalysisSettingsForm = {
         settings,
@@ -38,6 +41,15 @@ function Demo({
             onOpenChange={fn()}
             isMobile={isMobile}
             form={form}
+            passSetting={
+                start
+                    ? undefined
+                    : {
+                          enabled: passEnabled,
+                          onChange: setPassEnabled,
+                          hiddenCount: passEnabled ? 0 : hiddenCount,
+                      }
+            }
             canStart
             onOpenNnueLibrary={fn()}
             start={start}
@@ -54,6 +66,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PC: Story = {};
+
+export const パスの変化を隠したノート: Story = { args: { hiddenCount: 2 } };
 
 export const スマートフォン: Story = {
     args: { isMobile: true },

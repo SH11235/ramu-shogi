@@ -1,7 +1,7 @@
 import { type KifuNode, type KifuTree, studyChildNodeId } from "@shogi/app-core";
 import { useEffect, useRef, useState } from "react";
 import type { Message, PromotionSelection, Selection } from "../shogi-match/types";
-import { resolveStudyLine, studyMainLineIds, studyPathTo } from "./studyView";
+import { resolveStudyLine, studyPathTo } from "./studyView";
 import type { StudyApplyOpsResult } from "./useStudyAnalysis";
 
 /**
@@ -12,6 +12,8 @@ import type { StudyApplyOpsResult } from "./useStudyAnalysis";
  */
 export function useStudyNodeNavigation({
     tree,
+    hiddenAncestors,
+    mainLine,
     initialNodeId,
     onCurrentNodeChange,
     onMessageChange,
@@ -19,6 +21,8 @@ export function useStudyNodeNavigation({
     locked,
 }: {
     tree: KifuTree;
+    mainLine: ReadonlySet<string>;
+    hiddenAncestors: ReadonlyMap<string, string>;
     initialNodeId: string | null | undefined;
     onCurrentNodeChange: ((nodeId: string) => void) | undefined;
     onMessageChange: (message: Message | null) => void;
@@ -44,6 +48,8 @@ export function useStudyNodeNavigation({
     const unconfirmedAddsRef = useRef(new Set<string>());
 
     const currentNodeId = ((): string => {
+        const ancestor = hiddenAncestors.get(requestedNodeId);
+        if (ancestor !== undefined && tree.nodes.has(ancestor)) return ancestor;
         if (tree.nodes.has(requestedNodeId)) return requestedNodeId;
         // 見ていた局面の、残っている最も近い祖先（直前に見ていた別の局面へは飛ばさない）。
         const seenPath = seenPathRef.current;
@@ -88,7 +94,7 @@ export function useStudyNodeNavigation({
         setSelection(null);
         setPromotionSelection(null);
         onCurrentNodeChange?.(currentNodeId);
-        if (wasSeen && !wasRejectedAdd) {
+        if (wasSeen && !wasRejectedAdd && !hiddenAncestors.has(requestedNodeId)) {
             onMessageChange({
                 text: "見ていた変化は別の画面で削除されました。分岐の手前の局面に移りました。",
                 type: "warning",
@@ -122,7 +128,8 @@ export function useStudyNodeNavigation({
         });
     };
 
-    const navigateTo = (nodeId: string, options?: { resetLine?: boolean }): void => {
+    const navigateTo = (targetId: string, options?: { resetLine?: boolean }): void => {
+        const nodeId = hiddenAncestors.get(targetId) ?? targetId;
         if (nodeId !== currentNodeId) onLeave(currentNode);
         setLineState(options?.resetLine ? [] : line);
         setFallbackNodeId(currentNodeId);
@@ -146,7 +153,6 @@ export function useStudyNodeNavigation({
     const goToStart = (): void => navigateTo(tree.rootId);
     const goToEnd = (): void => navigateTo(line[line.length - 1]);
 
-    const mainLine = studyMainLineIds(tree);
     const onMainLine = line.every((nodeId) => mainLine.has(nodeId));
     const backToMainLine = (): void => {
         // 変化の中を見ていたら本譜から外れる直前の局面へ戻り、そこから先は本譜をたどる。

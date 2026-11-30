@@ -68,13 +68,13 @@ describe("resolveStudyLine", () => {
     it("何も見ていなければ本譜を末端までたどる", () => {
         const line = resolveStudyLine(tree, ids[0]);
         expect(line).toEqual(ids);
-        expect(line.every((id) => studyMainLineIds(tree).has(id))).toBe(true);
+        expect(line.every((id) => studyMainLineIds(doc.tree).has(id))).toBe(true);
     });
 
     it("変化の手を見ていれば、その変化を末端までたどる", () => {
         const line = resolveStudyLine(tree, branch1);
         expect(line).toEqual([ids[0], ids[1], branch1, branch2]);
-        expect(line.every((id) => studyMainLineIds(tree).has(id))).toBe(false);
+        expect(line.every((id) => studyMainLineIds(doc.tree).has(id))).toBe(false);
     });
 
     it("手を戻しても、見ていた変化の続きを保つ", () => {
@@ -288,17 +288,16 @@ describe("変化の削除の対象", () => {
             { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d", "2g2f"] },
             { type: "addMoves", parentId: head, moves: ["8c8d"] },
         ]);
-        const { tree } = buildStudyViewTree(nested, null);
-        expect([...studyMainLineIds(tree)]).toEqual(ids);
+        expect([...studyMainLineIds(nested.tree)]).toEqual(ids);
         // 本譜の上では消せない。
-        expect(studyDeletableBranchHead(tree, ids[2])).toBeNull();
-        expect(studyDeletableBranchHead(tree, ids[0])).toBeNull();
+        expect(studyDeletableBranchHead(nested.tree, ids[2])).toBeNull();
+        expect(studyDeletableBranchHead(nested.tree, ids[0])).toBeNull();
         // 変化の頭は、変化全体。
-        expect(studyDeletableBranchHead(tree, head)).toBe(head);
+        expect(studyDeletableBranchHead(nested.tree, head)).toBe(head);
         // 変化の中の枝は、その枝だけ（1 つ目の子でも「本譜」扱いにしない）。
-        expect(studyDeletableBranchHead(tree, first)).toBe(first);
-        expect(studyDeletableBranchHead(tree, firstNext)).toBe(first);
-        expect(studyDeletableBranchHead(tree, second)).toBe(second);
+        expect(studyDeletableBranchHead(nested.tree, first)).toBe(first);
+        expect(studyDeletableBranchHead(nested.tree, firstNext)).toBe(first);
+        expect(studyDeletableBranchHead(nested.tree, second)).toBe(second);
     });
 });
 

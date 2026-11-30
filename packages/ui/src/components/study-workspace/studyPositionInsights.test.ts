@@ -1,7 +1,9 @@
 import { applyStudyOps, buildStudyLayerSpec, studyLayerId } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
+import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { deriveStudyPositionInsights, pickStudyBandResult } from "./studyPositionInsights";
+import { buildStudyViewTree } from "./studyView";
 
 const spec = (nnue: { sha256: string; fvScale: number } | null, timeMs: number) =>
     buildStudyLayerSpec({
@@ -44,6 +46,31 @@ const picks = (
 };
 
 describe("局面の帯と候補手の欄の結果", () => {
+    it.each([false, true])("パス表示 %s の解析済みと残りの数は表示局面だけを含む", (enabled) => {
+        const { doc, ids } = createTestStudy([cp(1)]);
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d"] },
+        ]);
+        const pass = branched.tree.nodes[ids[0]].children[1];
+        const analyzed = applyStudyOps(branched, [putScoreOp(pass, cp(10))]);
+        const tree = visibleStudyTree(
+            buildStudyViewTree(analyzed, null).tree,
+            hiddenStudyPassBranches(analyzed.tree, enabled).ancestors,
+        );
+        expect(
+            deriveStudyPositionInsights({
+                doc: analyzed,
+                visibleNodes: tree.nodes,
+                currentNodeId: ids[0],
+                displayLayerId: TEST_LAYER_ID,
+                deepRead: null,
+            }),
+        ).toMatchObject({
+            totalCount: enabled ? 7 : 5,
+            analyzedCount: enabled ? 2 : 1,
+            unanalyzedCount: enabled ? 5 : 4,
+        });
+    });
     it("表示中の AI の結果が無い局面では、重ねて出せない「読む」の結果（別の AI）を出す", () => {
         const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(10), null]);
         const withOther = applyStudyOps(doc, [

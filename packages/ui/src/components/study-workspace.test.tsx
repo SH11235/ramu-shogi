@@ -109,6 +109,7 @@ const createMate = (overrides: Partial<StudyMateController> = {}): StudyMateCont
 
 interface HarnessProps {
     initialDoc: StudyDocument;
+    initialNodeId?: string;
     analysis?: StudyAnalysisController;
     saveStatus?: StudyWorkspaceSaveStatus;
     onOps?: (ops: StudyOp[]) => void;
@@ -146,6 +147,7 @@ interface HarnessProps {
 /** 呼び出し側（ページ）の代わりに、操作を文書へ適用して画面に渡し直す。 */
 function Harness({
     initialDoc,
+    initialNodeId,
     analysis = createAnalysis(),
     saveStatus = LOCAL_STATUS,
     onOps,
@@ -185,6 +187,7 @@ function Harness({
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     return (
         <StudyWorkspaceView
+            initialNodeId={initialNodeId}
             doc={doc}
             tree={tree}
             localOnly={localOnly}
@@ -370,6 +373,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("解析中は進み具合と止めるを出し、全体を解析は出さない", () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const analysis = createAnalysis({ mode: "full", progress: { completed: 2, total: 5 } });
         render(
             <Harness
@@ -923,6 +927,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("候補手の欄には読み方の 4 つの枠を並べ、調べる前に詰みの見出しを出さない", () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         render(<Harness initialDoc={createTestStudy().doc} mate={createMate()} />);
         const candidates = screen.getByRole("region", { name: "候補手" });
         // 局面を読むのは読み方のグループだけにし、1 回だけ読むボタンは出さない。
@@ -1737,7 +1742,7 @@ describe("StudyWorkspaceView", () => {
         expect(dialog.getByText(/並びはそのまま/)).toBeTruthy();
     });
 
-    it("木の出口を並べ替えて選び、最後の手と途中のパスで絞り込める", async () => {
+    it("木の出口を並べ替えて選び、最後の手で絞り込み、設定でパスの出口を表示できる", async () => {
         const { doc, ids } = createTestStudy([null, null, null, null, cp(-40)]);
         const branched = applyStudyOps(doc, [
             { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
@@ -1750,6 +1755,7 @@ describe("StudyWorkspaceView", () => {
         fireEvent.click(dialog.getByRole("button", { name: "移動" }));
         const jump = within(dialog.getByRole("dialog", { name: "局面へ移動" }));
         fireEvent.click(jump.getByRole("button", { name: "出口" }));
+        expect(jump.queryByRole("row", { name: /3 ☗2六歩/ })).toBeNull();
         expect(jump.getByRole("button", { name: "解析 ▼" })).toBeTruthy();
         fireEvent.click(jump.getByRole("button", { name: "手数・指し手" }));
         const first = () => within(jump.getByRole("table")).getAllByRole("row")[1];
@@ -1761,19 +1767,19 @@ describe("StudyWorkspaceView", () => {
         fireEvent.change(jump.getByRole("combobox", { name: "最後の手" }), {
             target: { value: "sente" },
         });
-        expect(jump.getByText("パスを含む線を除いたので、出口はありません")).toBeTruthy();
-        fireEvent.click(jump.getByRole("switch"));
-        expect(first().textContent).toContain("3 ☗2六歩");
+        expect(jump.getByText("先手の手で終わる出口はありません")).toBeTruthy();
         const jumpPanel = dialog.getByRole("dialog", { name: "局面へ移動" });
         jumpPanel.setAttribute("aria-label", "移動先");
-        jump.getByRole("switch").focus();
-        fireEvent.keyDown(jump.getByRole("switch"), { key: "Escape" });
+        jump.getByRole("combobox").focus();
+        fireEvent.keyDown(jump.getByRole("combobox"), { key: "Escape" });
         expect(jumpPanel.isConnected).toBe(false);
         expect(dialog.queryByRole("dialog", { name: "局面へ移動" })).toBeNull();
         const settings = dialog.getByRole("button", { name: /解析の設定/ });
         fireEvent.click(settings);
         const panel = screen.getByRole("dialog", { name: "解析の設定" });
         expectModalAbove(panel, tree);
+        expect(within(panel).getByText(/このノートのパスの変化 1 本を隠しています/)).toBeTruthy();
+        fireEvent.click(within(panel).getByRole("switch", { name: "パスを使う" }));
         const add = within(panel).getByRole("button", { name: /自分の評価関数/ });
         fireEvent.click(add);
         const library = screen.getByRole("dialog", { name: "AI（評価関数）" });
@@ -1782,6 +1788,8 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(document.activeElement).toBe(add));
         fireEvent.keyDown(panel, { key: "Escape" });
         await waitFor(() => expect(document.activeElement).toBe(settings));
+        fireEvent.click(dialog.getByRole("button", { name: "移動" }));
+        expect(dialog.getByRole("row", { name: /3 ☗2六歩/ })).toBeTruthy();
     });
 
     it("木を開いている間に別の画面で手が足されても、選んでいる手のまま新しい手を描く", () => {
@@ -2698,7 +2706,208 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]));
     });
 
+    it("保存した先頭の子を復元できなくても、表示上の本譜は削除できない", () => {
+        const { doc, ids } = createTestStudy();
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["5e5d"] },
+            {
+                type: "reorderChildren",
+                parentId: ids[0],
+                value: [studyChildNodeId(ids[0], "5e5d"), ids[1]],
+            },
+        ]);
+        render(<Harness initialDoc={branched} initialNodeId={ids[1]} />);
+        expect(currentMove()).toContain("7六歩");
+        const list = within(moveList());
+        expect(list.queryByText("変化を表示中")).toBeNull();
+        expect(list.queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
+        expect(list.queryByRole("button", { name: "いま見ている変化を削除" })).toBeNull();
+    });
+
+    it.each([false, true])("パス表示 %s で通常手を消しても兄弟のパスと分岐点が残る", (enabled) => {
+        localStorage.setItem("shogi:studyPassEnabled", JSON.stringify(enabled));
+        const { doc, ids } = createTestStudy();
+        const fork = studyChildNodeId(ids[0], "5g5f");
+        const child = studyChildNodeId(fork, "3c3d");
+        const pass = studyChildNodeId(fork, "pass");
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
+            { type: "addMoves", parentId: fork, moves: ["pass", "2g2f"] },
+        ]);
+        const onOps = vi.fn();
+        render(<Harness initialDoc={branched} initialNodeId={child} onOps={onOps} />);
+        fireEvent.click(within(moveList()).getByRole("button", { name: "いま見ている変化を削除" }));
+        fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+        const remaining = applyStudyOps(branched, onOps.mock.calls[0][0]).tree.nodes;
+        expect(remaining[child]).toBeUndefined();
+        expect(remaining[fork].children).toEqual([pass]);
+        expect(remaining[studyChildNodeId(pass, "2g2f")]).toBeDefined();
+    });
+
+    it.each(["readOnly", "locked"] as const)(
+        "%s ではパスの局面をそのまま開き、知らせを出さない",
+        (mode) => {
+            const { doc, ids } = createTestStudy();
+            const branched = applyStudyOps(doc, [
+                { type: "addMoves", parentId: ids[0], moves: ["pass"] },
+            ]);
+            render(
+                <Harness
+                    initialDoc={branched}
+                    initialNodeId={studyChildNodeId(ids[0], "pass")}
+                    {...{ [mode]: true }}
+                />,
+            );
+            expect(currentMove()).toContain("パス");
+            expect(screen.queryByText(/解析の設定で表示できます/)).toBeNull();
+        },
+    );
+
+    it("隠した知らせは端末でノートごとに一度だけ出す", () => {
+        const { doc, ids } = createTestStudy();
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["pass"] },
+        ]);
+        const notice = () => screen.queryByText(/解析の設定で表示できます/);
+        const first = render(<Harness initialDoc={branched} />);
+        expect(notice()).toBeTruthy();
+        first.rerender(<Harness initialDoc={branched} locked />);
+        expect(notice()).toBeNull();
+        first.unmount();
+        const second = render(<Harness initialDoc={branched} />);
+        expect(notice()).toBeNull();
+        second.unmount();
+        render(
+            <Harness initialDoc={{ ...branched, id: "22222222-2222-4222-8222-222222222222" }} />,
+        );
+        expect(notice()).toBeTruthy();
+    });
+
+    it.each([
+        { pv: ["pass", "3c3d"], disabled: true },
+        { pv: ["7g7f", "pass", "2g2f"], disabled: false },
+    ])("候補の読み筋 $pv は変化のパスの手前まで使う", ({ pv, disabled }) => {
+        const { doc, ids } = createTestStudy([cp(1)]);
+        const branched = applyStudyOps(doc, [
+            putScoreOp(ids[0], cp(2), { pv }),
+            { type: "addMoves", parentId: ids[0], moves: ["pass"] },
+        ]);
+        const onOps = vi.fn();
+        render(<Harness initialDoc={branched} onOps={onOps} />);
+        const preview = screen.getByRole("button", {
+            name: "候補 1 の読み筋を盤で見る",
+        }) as HTMLButtonElement;
+        const add = screen.getByRole("button", {
+            name: "候補 1 の読み筋を変化として追加",
+        }) as HTMLButtonElement;
+        expect(preview.disabled).toBe(disabled);
+        expect(add.disabled).toBe(disabled);
+        if (!disabled) {
+            fireEvent.click(preview);
+            const dialog = within(screen.getByRole("dialog", { name: /開始局面からの読み筋/ }));
+            fireEvent.click(dialog.getByRole("button", { name: ">|" }));
+            expect(dialog.getByText("1/1手")).toBeTruthy();
+            fireEvent.click(dialog.getByRole("button", { name: "閉じる" }));
+        }
+        fireEvent.click(add);
+        expect(onOps).not.toHaveBeenCalled();
+        if (!disabled) expect(currentMove()).toContain("7六歩");
+    });
+
+    it("パスで使えない読み筋の操作はフォーカスで理由を示し、クリックで通知する", async () => {
+        const { doc, ids } = createTestStudy([cp(1)]);
+        const pv = ["pass", "3c3d"];
+        const analyzed = applyStudyOps(doc, [
+            putScoreOp(ids[0], cp(2), { pv }),
+            {
+                type: "setSource",
+                nodeId: ids[0],
+                value: { kind: "csa", score: null, pv, elapsedMs: null },
+            },
+        ]);
+        const onOps = vi.fn();
+        render(<Harness initialDoc={analyzed} onOps={onOps} />);
+        const reason = "パスの変化は隠しています（解析の設定の「パスを使う」で表示）";
+        for (const name of [
+            "候補 1 の読み筋を盤で見る",
+            "候補 1 の読み筋を変化として追加",
+            "対局時の読み筋を見る",
+        ]) {
+            const description = `${name}（${reason}）`;
+            const button = screen.getByRole("button", {
+                name,
+                description,
+            }) as HTMLButtonElement;
+            expect(button.disabled).toBe(true);
+            const trigger = screen.getByRole("button", {
+                name: `${name}を使えない理由`,
+                description,
+            });
+            act(() => trigger.focus());
+            expect((await screen.findByRole("tooltip")).textContent).toBe(description);
+            fireEvent.click(trigger);
+            expect(
+                screen.getAllByRole("status").some((el) => within(el).queryByText(description)),
+            ).toBe(true);
+            expect(screen.queryByRole("dialog")).toBeNull();
+            expect(onOps).not.toHaveBeenCalled();
+            act(() => trigger.blur());
+        }
+    });
+
+    it("パスの先を開き直すと分岐の手前に戻り、隠した本数を知らせる", () => {
+        const { doc, ids } = createTestStudy();
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[1], moves: ["pass", "2g2f"] },
+        ]);
+        const pass = studyChildNodeId(ids[1], "pass");
+        render(<Harness initialDoc={branched} initialNodeId={studyChildNodeId(pass, "2g2f")} />);
+        expect(currentMove()).toContain("7六歩");
+        expect(screen.getByText(/パスの変化 1 本は隠しています/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
+        expect(currentMove()).toContain("3四歩");
+    });
+
+    it("設定でパスを有効にして読み、無効にすると停止して直前の局面に戻る", async () => {
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis();
+        const { rerender } = render(
+            <Harness initialDoc={doc} analysis={analysis} fetchLegalMoves={async () => ["pass"]} />,
+        );
+        const buttons = () =>
+            within(screen.getByRole("group", { name: "読み方" })).getAllByRole("button");
+        const toggle = () => {
+            fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+            const dialog = screen.getByRole("dialog", { name: "解析の設定" });
+            fireEvent.click(within(dialog).getByRole("switch", { name: "パスを使う" }));
+            fireEvent.keyDown(dialog, { key: "Escape" });
+        };
+        expect(buttons().map((b) => b.textContent)).toEqual(["読む", "詰み", "停止"]);
+        toggle();
+        expect(buttons()).toHaveLength(4);
+        fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
+        const parent = currentMove();
+        fireEvent.click(readModeButton("パス"));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(studyChildNodeId(ids[1], "pass")),
+        );
+        rerender(<Harness initialDoc={doc} analysis={{ ...analysis, mode: "deep" }} />);
+        expect(currentMove()).toContain("パス");
+        toggle();
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+        rerender(<Harness initialDoc={doc} analysis={analysis} />);
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        expect(buttons()).toHaveLength(3);
+        expect(isSelected(readModeButton("停止"))).toBe(true);
+        expect(currentMove()).toEqual(parent);
+        expect(localStorage.getItem("shogi:studyPassEnabled")).toBe("false");
+    });
+
     it("「パス」は、パスを変化として足してその局面へ移って読み続け、局面を移ると「読む」になる", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc, ids } = createTestStudy();
         const analysis = createAnalysis();
         const onOps = vi.fn();
@@ -2732,6 +2941,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("パスできない局面（合法手にパスが無い。王手がかかっている、など）で「パス」を選んだら、手を足さずに知らせる", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const onOps = vi.fn();
         render(
             <Harness
@@ -2747,6 +2957,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("「パス」の合法手の確認を待つ間に「詰み」を選んだら、パスは足さず、読み方は「詰み」にする", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc } = createTestStudy();
         const analysis = createAnalysis();
         const mate = createMate();
@@ -2779,6 +2990,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("「パス」の合法手の確認を待つ間に「停止」を選んだら、パスは足さない", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc } = createTestStudy();
         const onOps = vi.fn();
         let answerLegalMoves = (_moves: string[]): void => {};
@@ -2804,6 +3016,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("「パス」の合法手の確認を待つ間に全体を解析を押したら、パスは足さない", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc } = createTestStudy();
         const onOps = vi.fn();
         const analysis = createAnalysis();
@@ -2831,6 +3044,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("別のタブで「停止」から「読む」へ戻したのを、このタブが前に書いた「読む」と取り違えない", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         localStorage.setItem("shogi:studyReadMode", '"stop"');
         const { doc } = createTestStudy();
         const onOps = vi.fn();
@@ -2895,6 +3109,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("別のタブで「読む」から「停止」に戻した知らせが続けて届いても、確かめ中のパスを取りやめる", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         localStorage.setItem("shogi:studyReadMode", '"stop"');
         const { doc } = createTestStudy();
         const onOps = vi.fn();
@@ -2949,6 +3164,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("パスの保存を待つ間に利用者が局面を移ったら、保存できても読み方を変えない", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         localStorage.setItem("shogi:studyReadMode", '"stop"');
         const { doc } = createTestStudy();
         const analysis = createAnalysis();
@@ -2985,6 +3201,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("保存層がパスを受け付けなかったら、読み方を変えない", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         localStorage.setItem("shogi:studyReadMode", '"stop"');
         const { doc, ids } = createTestStudy();
         const analysis = createAnalysis();
@@ -3106,6 +3323,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("「パス」を確認を待つ間に押し直しても、パスの局面を読む", async () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc, ids } = createTestStudy();
         const analysis = createAnalysis();
         let answerLegalMoves = (_moves: string[]): void => {};

@@ -13,6 +13,7 @@ import { cardVariants } from "../card";
 import { RamRunningIcon } from "../ram-running-icon";
 import { convertPvToDisplay } from "../shogi-match/utils/kifFormat";
 import { Switch } from "../switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyIconButton } from "./StudyIconButton";
 import { AddBranchIcon, PlayIcon } from "./StudyIcons";
 import {
@@ -21,6 +22,7 @@ import {
     studyMateProgressText,
     studyShortestProgressText,
 } from "./StudyMateSection";
+import { visibleStudyPv } from "./studyPassVisibility";
 import {
     formatStudyElapsed,
     formatStudyNodes,
@@ -99,6 +101,7 @@ export type StudyElsewhereActivity =
 
 /** ある局面の候補手のまとまり。 */
 interface StudyCandidatesPanelProps {
+    visibleMainLine?: ReadonlySet<string> | null;
     /** いま見ている局面のノード。 */
     node: KifuNode;
     /** いま見ている局面の解析結果。無ければ null。 */
@@ -142,6 +145,7 @@ interface StudyCandidatesPanelProps {
      */
     band?: ReactNode;
     onCancel: () => void;
+    onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
     /** 詰み探索。使えないエンジンでは渡さない。 */
@@ -412,32 +416,99 @@ function ArrowSwatch({
     );
 }
 
+const HIDDEN_PASS_REASON = "パスの変化は隠しています（解析の設定の「パスを使う」で表示）";
+
+function StudyPvAction({
+    label,
+    icon,
+    hiddenPass,
+    onDisabledReason,
+    onClick,
+}: {
+    label: string;
+    icon?: ReactElement;
+    hiddenPass: boolean;
+    onDisabledReason: (reason: string) => void;
+    onClick: () => void;
+}): ReactElement {
+    const reasonId = useId();
+    const description = hiddenPass ? reasonId : undefined;
+    const button = icon ? (
+        <StudyIconButton
+            label={label}
+            disabled={hiddenPass}
+            aria-describedby={description}
+            onClick={onClick}
+        >
+            {icon}
+        </StudyIconButton>
+    ) : (
+        <button
+            type="button"
+            disabled={hiddenPass}
+            aria-describedby={description}
+            onClick={onClick}
+            className="rounded-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:text-muted-foreground disabled:no-underline"
+        >
+            {label}
+        </button>
+    );
+    if (!hiddenPass) return button;
+    const reason = `${label}（${HIDDEN_PASS_REASON}）`;
+    return (
+        <span className="relative inline-flex">
+            {button}
+            <span id={reasonId} className="sr-only">
+                {reason}
+            </span>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <button
+                        type="button"
+                        aria-label={`${label}を使えない理由`}
+                        onClick={() => onDisabledReason(reason)}
+                        aria-describedby={reasonId}
+                        className="absolute inset-0 cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                </TooltipTrigger>
+                <TooltipContent>{reason}</TooltipContent>
+            </Tooltip>
+        </span>
+    );
+}
+
 function CandidateRow({
     node,
     candidate,
+    visibleMainLine,
     groupLabel,
     arrowEmphasis,
     stale = false,
+    onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
 }: {
     node: KifuNode;
     candidate: StudyCandidate;
+    visibleMainLine: ReadonlySet<string> | null;
     /** 前の段の値のまま残っている候補（薄く出し、深さに「（前の段）」を添える）。 */
     stale?: boolean;
     /** 盤に矢印を出している候補なら、その太さ・濃さ（行に同じ見た目の小さな矢印を添える）。 */
     arrowEmphasis?: "primary" | "secondary";
     /** ボタンの読み上げで、どの局面の候補かを区別するための言葉。 */
     groupLabel: string;
+    onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
 }): ReactElement {
-    const display = convertPvToDisplay(candidate.pv, node.positionAfter);
+    const pv = visibleStudyPv(node.id, candidate.pv, visibleMainLine);
+    const hiddenPass = candidate.pv.length > 0 && pv.length === 0;
+    const display = convertPvToDisplay(pv, node.positionAfter);
     const [, ...rest] = display;
     const hasPv = display.length > 0;
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
-    const firstLabel = studyFirstMoveLabel(node, candidate.pv);
-    const request: StudyPvRequest = { nodeId: node.id, pv: candidate.pv, score: candidate.score };
+    const firstLabel = studyFirstMoveLabel(node, pv);
+    const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
     return (
         <li
             className={cn(
@@ -476,21 +547,23 @@ function CandidateRow({
                     </p>
                 )}
             </div>
-            {hasPv && (
+            {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
-                    <StudyIconButton
+                    <StudyPvAction
                         label={`${groupLabel}候補 ${candidate.rank} の読み筋を盤で見る`}
+                        onDisabledReason={onDisabledReason}
+                        hiddenPass={hiddenPass}
                         onClick={() => onPreviewPv(request)}
-                    >
-                        <PlayIcon />
-                    </StudyIconButton>
+                        icon={<PlayIcon />}
+                    />
                     {onAddPvAsVariation && (
-                        <StudyIconButton
+                        <StudyPvAction
                             label={`${groupLabel}候補 ${candidate.rank} の読み筋を変化として追加`}
+                            onDisabledReason={onDisabledReason}
+                            hiddenPass={hiddenPass}
                             onClick={() => onAddPvAsVariation(request)}
-                        >
-                            <AddBranchIcon />
-                        </StudyIconButton>
+                            icon={<AddBranchIcon />}
+                        />
                     )}
                 </div>
             )}
@@ -504,18 +577,22 @@ function CandidateRow({
  */
 /** 深く解析した局面に添える、全体の解析の最善手（1 行）。 */
 function ShallowResultLine({
+    visibleMainLine,
     node,
     result,
 }: {
     node: KifuNode;
     result: StudyPositionResult;
+    visibleMainLine: ReadonlySet<string> | null;
 }): ReactElement | null {
     const best = studyBestCandidate(result.result);
     if (!best) return null;
     return (
         <p className="flex flex-wrap items-baseline gap-x-1.5 border-t border-border px-1 pt-1.5 text-xs text-muted-foreground">
             <span>全体の解析（深さ {result.result.depth}）</span>
-            <span className="text-sm text-wafuu-sumi">{studyFirstMoveLabel(node, best.pv)}</span>
+            <span className="text-sm text-wafuu-sumi">
+                {studyFirstMoveLabel(node, visibleStudyPv(node.id, best.pv, visibleMainLine))}
+            </span>
             <span
                 className={cn(
                     "font-mono text-sm tabular-nums",
@@ -530,6 +607,7 @@ function ShallowResultLine({
 
 export function StudyCandidatesPanel({
     node,
+    visibleMainLine = null,
     positionResult,
     deeperResult = null,
     source,
@@ -544,6 +622,7 @@ export function StudyCandidatesPanel({
     rootMoveCount = null,
     band,
     onCancel,
+    onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
     mate,
@@ -592,6 +671,7 @@ export function StudyCandidatesPanel({
         (stoppedLive ? studyElapsedAt(stoppedLive, lastLive?.endedAt ?? Date.now()) : null);
     // 別の局面の深い解析・詰み探索は、押せばそれを止めて切り替える。全体の解析の途中だけは始めない。
     const startDisabled = isPreparing || analysisMode === "full";
+    const sourcePv = visibleStudyPv(node.id, source?.pv ?? [], visibleMainLine);
     const sourceText = formatStudyScore(source?.score);
     const mainResult = deeperResult ?? positionResult;
     const mainNote = mainResult ? resultNote(mainResult) : null;
@@ -641,6 +721,7 @@ export function StudyCandidatesPanel({
                     node={node}
                     moveLabel={mate.moveLabel}
                     state={mate.state}
+                    allowThreatVariation={visibleMainLine === null}
                     shortest={{ ...mate.shortest, disabled: startDisabled }}
                     onPreviewPv={onPreviewPv}
                     onAddPvAsVariation={onAddPvAsVariation}
@@ -700,12 +781,14 @@ export function StudyCandidatesPanel({
                                     key={candidate.rank}
                                     node={node}
                                     candidate={candidate}
+                                    visibleMainLine={visibleMainLine}
                                     stale={
                                         shownLive.preview !== null &&
                                         isStudyCandidateStale(shownLive.preview, candidate)
                                     }
                                     groupLabel="途中の"
                                     arrowEmphasis={arrowEmphasisOf(candidate.rank)}
+                                    onDisabledReason={onDisabledReason}
                                     onPreviewPv={onPreviewPv}
                                     onAddPvAsVariation={onAddPvAsVariation}
                                 />
@@ -734,9 +817,11 @@ export function StudyCandidatesPanel({
                                     key={candidate.rank}
                                     node={node}
                                     candidate={candidate}
+                                    visibleMainLine={visibleMainLine}
                                     stale={isStudyCandidateStale(mainResult.result, candidate)}
                                     groupLabel=""
                                     arrowEmphasis={arrowEmphasisOf(candidate.rank)}
+                                    onDisabledReason={onDisabledReason}
                                     onPreviewPv={onPreviewPv}
                                     onAddPvAsVariation={onAddPvAsVariation}
                                 />
@@ -748,7 +833,11 @@ export function StudyCandidatesPanel({
                         </p>
                     )}
                     {deeperResult && positionResult && (
-                        <ShallowResultLine node={node} result={positionResult} />
+                        <ShallowResultLine
+                            visibleMainLine={visibleMainLine}
+                            node={node}
+                            result={positionResult}
+                        />
                     )}
                 </div>
             )}
@@ -767,19 +856,18 @@ export function StudyCandidatesPanel({
                         </span>
                     )}
                     {source.pv && source.pv.length > 0 && (
-                        <button
-                            type="button"
+                        <StudyPvAction
+                            label="対局時の読み筋を見る"
+                            onDisabledReason={onDisabledReason}
+                            hiddenPass={sourcePv.length === 0}
                             onClick={() =>
                                 onPreviewPv({
                                     nodeId: node.id,
-                                    pv: source.pv ?? [],
+                                    pv: sourcePv,
                                     score: source.score,
                                 })
                             }
-                            className="rounded-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                            対局時の読み筋を見る
-                        </button>
+                        />
                     )}
                 </div>
             )}

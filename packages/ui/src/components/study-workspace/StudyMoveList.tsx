@@ -21,7 +21,6 @@ import { BranchIcon, CommentIcon, TrashIcon } from "./StudyIcons";
 import {
     formatStudyScore,
     studyDeletableBranchHead,
-    studyMainLineIds,
     studyMoveLabel,
     studyVariationLength,
 } from "./studyView";
@@ -29,6 +28,7 @@ import {
 interface StudyMoveListProps {
     doc: StudyDocument;
     tree: KifuTree;
+    mainLineIds: ReadonlySet<string>;
     /** 表示する手順（ルートから末端までのノード ID）。 */
     line: readonly string[];
     currentNodeId: string;
@@ -82,6 +82,7 @@ const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; class
 export function StudyMoveList({
     doc,
     tree,
+    mainLineIds,
     line,
     currentNodeId,
     highlightKinds,
@@ -99,10 +100,9 @@ export function StudyMoveList({
         ROW_GRIDS[
             hasMarks ? (hasSource ? "marksSource" : "marks") : hasSource ? "source" : "plain"
         ];
-    const mainLineIds = studyMainLineIds(tree);
     const onMainLine = line.every((nodeId) => mainLineIds.has(nodeId));
     // いま見ている枝の、直近の分岐点から先（本譜は消せないので、本譜の上なら null）。
-    const deletableHeadId = studyDeletableBranchHead(tree, currentNodeId);
+    const deletableHeadId = studyDeletableBranchHead(doc.tree, currentNodeId, mainLineIds);
 
     const listRef = useRef<HTMLOListElement | null>(null);
     const currentRowRef = useRef<HTMLLIElement | null>(null);

@@ -588,7 +588,7 @@ export const 新しいノート_棋譜を読む: Story = {
     },
 };
 
-function exitExample(includeSource: boolean, includePass: boolean) {
+function exitExample(includeSource: boolean) {
     const moves: StudyOp[] = [];
     for (let first = 1; first <= 9; first++) {
         for (let reply = 1; reply <= 9; reply++)
@@ -611,12 +611,6 @@ function exitExample(includeSource: boolean, includePass: boolean) {
             moves: ["1g1f", "1c1d", ...continuation],
         });
     }
-    if (includePass)
-        moves.push({
-            type: "addMoves",
-            parentId: analyzed.doc.tree.rootId,
-            moves: ["pass", "3c3d", "7g7f"],
-        });
     const doc = applyStudyOps(analyzed.doc, moves);
     const scores: StudyOp[] = [];
     Object.entries(doc.tree.nodes)
@@ -637,11 +631,21 @@ function exitExample(includeSource: boolean, includePass: boolean) {
         });
     return applyStudyOps(doc, scores);
 }
-const exitStory = (doc: StudyDocument, viewport: "desktop" | "phone"): Story => ({
+const exitStory = (
+    doc: StudyDocument,
+    viewport: "desktop" | "phone",
+    passEnabled = false,
+): Story => ({
+    beforeEach: () => {
+        localStorage.setItem("shogi:studyPassEnabled", JSON.stringify(passEnabled));
+        return () => localStorage.removeItem("shogi:studyPassEnabled");
+    },
     args: { doc },
     globals: { viewport: { value: viewport, isRotated: false } },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
+        const modes = within(await canvas.findByRole("group", { name: "読み方" }));
+        await expect(modes.getAllByRole("button")).toHaveLength(passEnabled ? 4 : 3);
         if (viewport === "phone") await userEvent.click(canvas.getByRole("tab", { name: "棋譜" }));
         await userEvent.click(await canvas.findByRole("button", { name: "木で見る" }));
         const dialog = within(await inDialog().findByRole("dialog", { name: "変化の木" }));
@@ -668,12 +672,16 @@ const exitStory = (doc: StudyDocument, viewport: "desktop" | "phone"): Story => 
         }
     },
 });
-const manyExits = exitExample(true, false);
-const passExits = exitExample(true, true);
-const analysisExits = exitExample(false, false);
+const manyExits = exitExample(true);
+const passExits = applyStudyOps(analyzed.doc, [
+    { type: "addMoves", parentId: analyzed.doc.tree.rootId, moves: ["pass", "3c3d", "5g5f"] },
+]);
+const analysisExits = exitExample(false);
 export const 出口_PC = exitStory(manyExits, "desktop");
 export const 出口_スマホ = exitStory(manyExits, "phone");
-export const パスを含む出口_PC = exitStory(passExits, "desktop");
-export const パスを含む出口_スマホ = exitStory(passExits, "phone");
+export const パスを使う_PC = exitStory(passExits, "desktop", true);
+export const パスを隠す_PC = exitStory(passExits, "desktop");
+export const パスを使う_スマホ = exitStory(passExits, "phone", true);
+export const パスを隠す_スマホ = exitStory(passExits, "phone");
 export const 取り込んだ値のない出口_PC = exitStory(analysisExits, "desktop");
 export const 取り込んだ値のない出口_スマホ = exitStory(analysisExits, "phone");

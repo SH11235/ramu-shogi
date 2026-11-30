@@ -121,6 +121,12 @@ import {
 } from "./study-workspace/studyFile";
 import type { StudyKifuSource } from "./study-workspace/studyImport";
 import {
+    hiddenStudyPassBranches,
+    STUDY_PASS_ENABLED_KEY,
+    visibleStudyPv,
+    visibleStudyTree,
+} from "./study-workspace/studyPassVisibility";
+import {
     deriveStudyPositionInsights,
     pickStudyBandResult,
     type StudyDeepReadRef,
@@ -135,6 +141,7 @@ import {
     pickStudyDeeperResult,
     pickStudyDeepestResult,
     pickStudyPositionResult,
+    resolveStudyLine,
     type StudyStructureTree,
     studyBestCandidate,
     studyCandidateArrowPlan,
@@ -310,9 +317,19 @@ function lastMoveOf(usiMove: string | null): LastMove | undefined {
 }
 
 /** 研究ノートの画面の見た目と操作（解析の実行は `analysis` として受け取る）。 */
-export function StudyWorkspaceView({
+export function StudyWorkspaceView(props: StudyWorkspaceViewProps): ReactElement {
+    const visibility = useVisibleStudyTree(
+        props.tree,
+        props.doc.tree,
+        Boolean(props.locked || props.readOnly),
+    );
+    return <StudyWorkspaceContent {...props} visibility={visibility} />;
+}
+
+function StudyWorkspaceContent({
     doc,
-    tree,
+    tree: fullTree,
+    visibility,
     unrestoredCount = 0,
     onApplyOps,
     saveStatus,
@@ -342,7 +359,29 @@ export function StudyWorkspaceView({
     onCurrentNodeChange,
     deepRead = null,
     mate,
-}: StudyWorkspaceViewProps): ReactElement {
+}: StudyWorkspaceViewProps & { visibility: ReturnType<typeof useVisibleStudyTree> }): ReactElement {
+    const { tree, hidden, passEnabled, setPassEnabled, visibleMainLine } = visibility;
+    const noticeKey = `shogi:studyHiddenPassNotice:${doc.id}`;
+    const seenNotice = useRef<{ key: string; message: Message } | null>(null);
+    const notifyOnOpen = useEffectEvent((key: string) => {
+        if (seenNotice.current?.key === key || readStoredValue(key, false)) return;
+        const notice: Message = {
+            text: `パスの変化 ${hidden.count} 本は隠しています（解析の設定で表示できます）。`,
+            type: "warning",
+        };
+        seenNotice.current = { key, message: notice };
+        onMessageChange(notice);
+        try {
+            localStorage.setItem(key, "true");
+        } catch {
+            // 保存できない端末では、開いている間だけ記憶する。
+        }
+    });
+    useEffect(() => {
+        if (hidden.count && !message) notifyOnOpen(noticeKey);
+        if (!hidden.count && message && message === seenNotice.current?.message)
+            onMessageChange(null);
+    }, [noticeKey, hidden.count, message, onMessageChange]);
     const track = useUsageTracker();
     const editingDisabled = locked || readOnly;
     const isMobile = useIsMobile();
@@ -434,7 +473,10 @@ export function StudyWorkspaceView({
     /** 押したときから局面を移っていないか。 */
     const isSamePositionAs = (pressed: { nodeId: string; leaveCount: number }): boolean =>
         leaveCountRef.current === pressed.leaveCount && currentNodeIdRef.current === pressed.nodeId;
+    const mainLine = new Set(resolveStudyLine(tree, tree.rootId));
     const nav = useStudyNodeNavigation({
+        hiddenAncestors: hidden.ancestors,
+        mainLine,
         tree,
         initialNodeId,
         onCurrentNodeChange,
@@ -466,7 +508,8 @@ export function StudyWorkspaceView({
 
     const editing = useStudyMoveEditing({
         doc,
-        tree,
+        tree: fullTree,
+        visibleMainLine,
         nav,
         locked: editingDisabled,
         readOnly,
@@ -503,6 +546,7 @@ export function StudyWorkspaceView({
     // --- 悪手・疑問手・解析の状態 ---
     const insights = deriveStudyPositionInsights({
         doc,
+        visibleNodes: tree.nodes,
         currentNodeId,
         displayLayerId,
         deepRead,
@@ -517,6 +561,7 @@ export function StudyWorkspaceView({
         tree,
         line,
         highlights: insights.highlights,
+        visibleMainLine,
         displayLayerId,
     });
     const savedPicked = pickStudyBandResult({
@@ -968,6 +1013,27 @@ export function StudyWorkspaceView({
         },
         [],
     );
+    const stopDisabledPass = useEffectEvent(() => {
+        const readingNode = analysis.live?.nodeId ?? autoStartedNodeRef.current;
+        const readingHidden =
+            analysis.mode === "deep" && readingNode !== null && hidden.ancestors.has(readingNode);
+        if (
+            !readingHidden &&
+            passNodeId === null &&
+            passPendingNodeId === null &&
+            !passingRef.current
+        )
+            return;
+        cancelPendingPass();
+        setPassNodeId(null);
+        setPendingPassDeepNodeId(null);
+        changeAutoAnalyze(false);
+        setStoredMateMode(false);
+        stopMate();
+    });
+    useEffect(() => {
+        if (!passEnabled) stopDisabledPass();
+    }, [passEnabled]);
     // 別のタブで読み方を選び直したら、このタブの「パス」は取りやめ、「パス」と出すのもやめる。
     const onReadModeChangedElsewhere = useEffectEvent((): void => {
         readModeChangedElsewhereRef.current += 1;
@@ -1325,6 +1391,7 @@ export function StudyWorkspaceView({
             analysis.mode === "deep" &&
             !autoAnalyze &&
             deepLive &&
+            tree.nodes.has(deepLive.nodeId) &&
             deepLive.nodeId !== currentNodeId
         ) {
             return {
@@ -1336,7 +1403,12 @@ export function StudyWorkspaceView({
             };
         }
         const mateNodeId = mate?.runningNodeId ?? null;
-        if (mate && mateNodeId !== null && mateNodeId !== currentNodeId) {
+        if (
+            mate &&
+            mateNodeId !== null &&
+            tree.nodes.has(mateNodeId) &&
+            mateNodeId !== currentNodeId
+        ) {
             return {
                 kind: "mate",
                 ...positionOf(mateNodeId),
@@ -1410,7 +1482,8 @@ export function StudyWorkspaceView({
     }, [runningKey, currentNodeId]);
     const elsewhere: StudyElsewhereActivity | undefined =
         running ??
-        (finishedElsewhere
+        (finishedElsewhere &&
+        (finishedElsewhere.nodeId === null || tree.nodes.has(finishedElsewhere.nodeId))
             ? {
                   kind: "finished",
                   what: finishedElsewhere.what,
@@ -1720,6 +1793,7 @@ export function StudyWorkspaceView({
     );
     const moveList = (
         <StudyMoveList
+            mainLineIds={mainLine}
             doc={doc}
             tree={tree}
             line={line}
@@ -1740,12 +1814,13 @@ export function StudyWorkspaceView({
     );
     const recordResult = savedPicked?.result ?? null;
     const recordBest = recordResult ? studyBestCandidate(recordResult) : null;
+    const recordPv = visibleStudyPv(currentNodeId, recordBest?.pv ?? [], visibleMainLine);
     const playRecordPv =
-        recordBest && recordBest.pv.length > 0
+        recordBest && recordPv.length > 0
             ? () =>
                   previewPv({
                       nodeId: currentNodeId,
-                      pv: recordBest.pv,
+                      pv: recordPv,
                       score: recordBest.score,
                   })
             : undefined;
@@ -1758,7 +1833,10 @@ export function StudyWorkspaceView({
         const best = studyBestCandidate(result);
         return best
             ? {
-                  bestMove: studyFirstMoveLabel(currentNode, best.pv),
+                  bestMove: studyFirstMoveLabel(
+                      currentNode,
+                      visibleStudyPv(currentNodeId, best.pv, visibleMainLine),
+                  ),
                   score: best.score,
                   depth: result.depth,
                   otherAi,
@@ -1781,6 +1859,7 @@ export function StudyWorkspaceView({
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     /** 読み方のグループに渡す内容。 */
     const readModeProps = {
+        passEnabled,
         mode: readMode,
         onChange: selectReadMode,
         disabled: {
@@ -1828,6 +1907,7 @@ export function StudyWorkspaceView({
     );
     const candidatesPanel = (
         <StudyCandidatesPanel
+            visibleMainLine={visibleMainLine}
             node={currentNode}
             positionResult={insights.positionResult}
             deeperResult={insights.deeperResult}
@@ -1853,6 +1933,7 @@ export function StudyWorkspaceView({
             controlsLast={isMobile}
             band={isMobile ? undefined : positionBand}
             onCancel={cancelAnalysis}
+            onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
             onPreviewPv={previewPv}
             onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
             mate={
@@ -2219,6 +2300,11 @@ export function StudyWorkspaceView({
             />
 
             <StudyAnalysisSettings
+                passSetting={{
+                    enabled: passEnabled,
+                    onChange: setPassEnabled,
+                    hiddenCount: hidden.count,
+                }}
                 open={settingsOpen}
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
@@ -2322,7 +2408,7 @@ export function StudyWorkspaceView({
 
             <StudyDeleteVariationDialog
                 doc={doc}
-                tree={tree}
+                tree={fullTree}
                 open={deleteDialogTargetId !== null}
                 targetId={deleteTargetId}
                 onCancel={() => setDeleteTargetId(null)}
@@ -2379,6 +2465,24 @@ export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
     notice?: { id: number; text: string; type: Message["type"] } | null;
 }
 
+function useVisibleStudyTree(
+    fullTree: KifuTree,
+    stored: StudyDocument["tree"],
+    editingDisabled: boolean,
+) {
+    "use memo";
+    const [passEnabled, setPassEnabled] = useLocalStorage(STUDY_PASS_ENABLED_KEY, false);
+    const showPass = passEnabled || editingDisabled;
+    const hidden = hiddenStudyPassBranches(stored, showPass);
+    return {
+        tree: visibleStudyTree(fullTree, hidden.ancestors),
+        hidden,
+        visibleMainLine: showPass ? null : hidden.mainLine,
+        passEnabled,
+        setPassEnabled,
+    };
+}
+
 // 描画中に ref を更新する StudyWorkspace は Compiler の最適化対象外なので、木の写しをこのフックで再利用する。
 function useLayerTree(tree: KifuTree, doc: StudyDocument, layerId: string | null) {
     "use memo";
@@ -2431,6 +2535,7 @@ export function StudyWorkspace({
     const structure = structureRef.current.value;
     const tree = useLayerTree(structure.tree, doc, displayLayerId);
 
+    const visibility = useVisibleStudyTree(tree, doc.tree, locked || readOnly);
     const changeDisplayLayer = (layerId: string): void => {
         setPreferredLayerId(layerId);
         onViewChange?.({ selectedLayerId: layerId, currentNodeId: viewNodeIdRef.current });
@@ -2438,7 +2543,7 @@ export function StudyWorkspace({
 
     const { controller, download, switchToSimpleAi } = useStudyAnalysis({
         doc,
-        tree,
+        tree: visibility.tree,
         engineOptions,
         manifestUrl,
         engine,
@@ -2525,12 +2630,13 @@ export function StudyWorkspace({
 
     return (
         <>
-            <StudyWorkspaceView
+            <StudyWorkspaceContent
                 {...viewProps}
                 locked={locked}
                 readOnly={readOnly}
                 doc={doc}
                 tree={tree}
+                visibility={visibility}
                 unrestoredCount={structure.unrestoredCount}
                 onApplyOps={onApplyOps}
                 displayLayerId={displayLayerId}
