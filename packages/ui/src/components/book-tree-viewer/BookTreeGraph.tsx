@@ -12,9 +12,9 @@ import {
     useState,
 } from "react";
 import { Button } from "../button";
-import { useIsMobile } from "../shogi-match/hooks/useMediaQuery";
+import { useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
 import { StaticBoardView } from "../static-board-view";
-import { BookTreeJump } from "./BookTreeJump";
+import { BookTreeJump, type StudyJumpContent } from "./BookTreeJump";
 import { bookValue, formatBookValue, moveLabel, valueClass } from "./bookLabels";
 import { loadBookmarks, saveBookmarks } from "./bookmarks";
 
@@ -26,6 +26,11 @@ const BOX_HEIGHT = 26;
 /** 同じ局面から出る手を囲む帯と、手の箱との間。 */
 const BAND_INSET = 3;
 const HEADER_HEIGHT = 22;
+// 局面の帯、読み方の枠、解析設定ボタンとその間の余白に取る高さ。
+const STUDY_FOOTER_HEIGHT = 140;
+const STUDY_DOCK_MIN_WIDTH = 288;
+const BOARD_WIDTH_IN_CELLS = 9.4;
+const DOCK_HORIZONTAL_CHROME = 40;
 const PAD = 10;
 /**
  * キーや一覧で選んだ手を置いておく範囲（枠の幅・高さに対する割合）。外へ出たら範囲の端まで滑らかに送る
@@ -65,7 +70,9 @@ const DOCK_WIDE_HEIGHT = 0.65;
 const DOCK_NARROW_HEIGHT = 0.45;
 
 function dockCellSize(width: number, height: number, narrow: boolean) {
-    const byWidth = narrow ? (width - 110) / 10.6 : (width * DOCK_WIDE_WIDTH - 40) / 9.4;
+    const byWidth = narrow
+        ? (width - 110) / 10.6
+        : (width * DOCK_WIDE_WIDTH - DOCK_HORIZONTAL_CHROME) / BOARD_WIDTH_IN_CELLS;
     const byHeight = narrow
         ? (height * DOCK_NARROW_HEIGHT - 110) / 9
         : (height * DOCK_WIDE_HEIGHT - 110) / 10.8;
@@ -90,6 +97,7 @@ const AREA_STEP = 200;
 export interface BookTreeValue {
     value: number;
     text: string;
+    live?: boolean;
 }
 export type BookTreeValueOf = (node: BookTreeNode) => BookTreeValue | undefined;
 
@@ -226,6 +234,7 @@ function AreaSvg({ area, children }: { area: GraphView; children: ReactNode }) {
 }
 
 function GraphNodes({
+    nodeIds,
     tree,
     valueFor,
     layout,
@@ -250,6 +259,7 @@ function GraphNodes({
     onHover?: (id: number | null) => void;
     /** 描く範囲（見えている範囲と、その周り）。この中の手と線だけを描く（大きな定跡を全部開いても重くならないように）。 */
     area: GraphView;
+    nodeIds?: readonly string[];
     /** 範囲の外でも描く手（フォーカスを持ち続けられるように、選んでいる手）。 */
     keep: number;
 }) {
@@ -324,13 +334,14 @@ function GraphNodes({
                     node.children.length > 1 || (node.children.length > 0 && !isOpen(node));
                 const open = isOpen(node);
                 const notes = [
+                    value?.live && "読み中",
                     node.inBook === false && "定跡に登録の無い手（定跡の局面へつながる）",
                     node.status === "merge" && "前に出た局面に合流",
                     node.status === "pending" && "この先は未展開（選ぶと読み込む）",
                     node.error,
                 ].filter(Boolean);
                 return (
-                    <div key={id}>
+                    <div key={nodeIds?.[id] ?? id}>
                         <button
                             type="button"
                             data-node={id}
@@ -358,6 +369,7 @@ function GraphNodes({
                                 // 選んでいる手は盤の最後の一手と同じ金色で塗る（枠の太さだけでは見分けにくいので）。
                                 id === keep &&
                                     "border-solid border-wafuu-sumi bg-wafuu-kin font-semibold",
+                                value?.live && "border-dotted",
                                 compact && mark === "☗" && "bg-wafuu-shu/25",
                                 compact && mark === "☖" && "bg-wafuu-ai/25",
                             )}
@@ -535,6 +547,7 @@ function DockedPosition({
     onPointerLeave,
     collapsed = false,
     onCollapse,
+    boardFooter,
     renderBoard,
 }: {
     tree: BookTree;
@@ -545,6 +558,7 @@ function DockedPosition({
     renderBoard?: BookTreeBoardRenderer;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
+    boardFooter?: ReactNode;
     /** 盤をたたむ・出す（狭い画面だけ）。 */
     onCollapse?: (collapsed: boolean) => void;
     flipBoard: boolean;
@@ -561,8 +575,19 @@ function DockedPosition({
             onPointerEnter={onPointerEnter}
             onPointerLeave={onPointerLeave}
             aria-label="局面"
+            style={
+                boardFooter && overlay
+                    ? {
+                          width: Math.max(
+                              STUDY_DOCK_MIN_WIDTH,
+                              Math.ceil(cellSize * BOARD_WIDTH_IN_CELLS + DOCK_HORIZONTAL_CHROME),
+                          ),
+                      }
+                    : undefined
+            }
             className={cn(
                 "flex shrink-0 flex-col gap-1 bg-background p-2",
+                boardFooter && overlay && "max-w-full",
                 overlay
                     ? "absolute bottom-2 left-2 z-20 rounded-lg border border-border shadow-popover"
                     : "items-center border-t border-border",
@@ -602,6 +627,7 @@ function DockedPosition({
                     renderBoard={hovering ? undefined : renderBoard}
                 />
             )}
+            {boardFooter}
             {onOpen && !collapsed && (
                 <Button
                     type="button"
@@ -644,6 +670,9 @@ function wheelPixels(event: WheelEvent, delta: number, page: number) {
 export function BookTreeGraph({
     tree,
     book,
+    studyJump,
+    nodeIds,
+    boardFooter,
     valueFor: givenValueOf,
     label = "定跡の木",
     selected,
@@ -657,6 +686,9 @@ export function BookTreeGraph({
 }: {
     tree: BookTree;
     book?: BookData;
+    nodeIds?: readonly string[];
+    studyJump?: StudyJumpContent;
+    boardFooter?: ReactNode;
     /** 箱に出す評価値。省くと `book` に書かれた値。 */
     valueFor?: BookTreeValueOf;
     /** 木の枠の名前（読み上げ用）。 */
@@ -679,7 +711,8 @@ export function BookTreeGraph({
     const frame = useRef<HTMLElement>(null);
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const [rootSize, setRootSize] = useState({ width: 0, height: 0 });
-    const narrow = useIsMobile();
+    // 研究ノートでは幅 32rem の移動欄と、木の幅の最大 4 割を使う盤を左右に並べる。
+    const narrow = useMediaQuery(studyJump ? "(max-width: 959px)" : "(max-width: 767px)");
     useEffect(() => {
         if (!root) return;
         const observer = new ResizeObserver(([entry]) =>
@@ -706,11 +739,15 @@ export function BookTreeGraph({
     const jumpButton = useRef<HTMLButtonElement>(null);
     /** 一覧を閉じる。局面を選んで閉じたら木へ、それ以外は「移動」へフォーカスを戻す。 */
     function closeJump(selectedFromList: boolean) {
+        if (studyJump && selectedFromList && !narrow) return;
         setJumpOpen(false);
         if (selectedFromList) frame.current?.focus({ preventScroll: true });
         else jumpButton.current?.focus();
     }
-    const [overrides, setOverrides] = useState<ReadonlyMap<number, boolean>>(() => new Map());
+    const nodeKey = (id: number) => nodeIds?.[id] ?? id;
+    const [overrides, setOverrides] = useState<ReadonlyMap<string | number, boolean>>(
+        () => new Map(),
+    );
     const [zoomSetting, setZoomSetting] = useState(1);
     const zoom = explore ? zoomSetting : 1;
     const compact = zoom < COMPACT_ZOOM;
@@ -725,7 +762,7 @@ export function BookTreeGraph({
     // 選んでいる手の祖先はいつも開く（組み立て中に枝が大きくなってたたまれ、選んだ手が消えないように）。
     const isOpen = (node: BookTreeNode) =>
         (node.id !== selected && path.has(node.id)) ||
-        (overrides.get(node.id) ?? openByDefault(node));
+        (overrides.get(nodeKey(node.id)) ?? openByDefault(node));
     const layout = layoutBookGraph(tree, isOpen);
     const width = PAD * 2 + layout.cols * COL_WIDTH;
     const height = HEADER_HEIGHT + PAD * 2 + layout.rows * ROW_HEIGHT;
@@ -736,12 +773,12 @@ export function BookTreeGraph({
             (id) =>
                 id !== selected &&
                 tree.nodes[id] &&
-                !(overrides.get(id) ?? openByDefault(tree.nodes[id])),
+                !(overrides.get(nodeKey(id)) ?? openByDefault(tree.nodes[id])),
         );
         if (closed.length === 0) return;
         setOverrides((current) => {
             const next = new Map(current);
-            for (const id of closed) next.set(id, true);
+            for (const id of closed) next.set(nodeKey(id), true);
             return next;
         });
     });
@@ -753,13 +790,13 @@ export function BookTreeGraph({
         // 選んでいる手の祖先をたたむときは、たたんだ手を選び直す（選んだ手が見えなくならないように）。
         if (!open && path.has(id) && id !== selected) onSelect(id);
         setOverrides((current) => {
-            const next = new Map(current).set(id, open);
+            const next = new Map(current).set(nodeKey(id), open);
             if (!deep) return next;
             const stack = [...tree.nodes[id].children];
             for (let child = stack.pop(); child !== undefined; child = stack.pop()) {
                 const node = tree.nodes[child];
                 if (node.children.length === 0) continue;
-                next.set(child, open);
+                next.set(nodeKey(child), open);
                 stack.push(...node.children);
             }
             return next;
@@ -919,15 +956,16 @@ export function BookTreeGraph({
     // 描く範囲。AREA_STEP 刻みにそろえ、刻みをまたいだときだけ描き直す（少し送るたびに描き直さないように）。
     const [view, setView] = useState<GraphView>({ left: 0, top: 0, width: 0, height: 0 });
     // 欄に出す手。手の上を通り過ぎるだけで切り替わらないように少し待ち、離れたら少し待って選んでいる手に戻す。
-    const [docked, setDocked] = useState<number | null>(null);
+    const [docked, setDocked] = useState<string | number | null>(null);
     const dockTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     useEffect(() => () => clearTimeout(dockTimer.current), []);
-    const hovered = useRef<number | null>(null);
+    const hovered = useRef<string | number | null>(null);
     // 選び直したら（欄の盤で手を指したときも）、マウスを置いていた手より選んだ手を出す。
     // 欄の上にマウスがあると戻すタイマーが止まるので、ここで戻さないと、指した後の盤が見るだけの盤になる。
-    const [dockedFor, setDockedFor] = useState(selected);
-    if (dockedFor !== selected) {
-        setDockedFor(selected);
+    const [dockedFor, setDockedFor] = useState(nodeKey(selected));
+    if (dockedFor !== nodeKey(selected)) {
+        setDockedFor(nodeKey(selected));
+        clearTimeout(dockTimer.current);
         hovered.current = null;
         setDocked(null);
     }
@@ -948,11 +986,12 @@ export function BookTreeGraph({
         dockTimer.current = setTimeout(() => setDocked(null), DOCK_LEAVE_MS);
     }
     function hover(id: number | null) {
-        if (id === hovered.current) return;
-        hovered.current = id;
+        const key = id === null ? null : nodeKey(id);
+        if (key === hovered.current) return;
+        hovered.current = key;
         clearTimeout(dockTimer.current);
         dockTimer.current = setTimeout(
-            () => setDocked(id),
+            () => setDocked(key),
             id === null ? DOCK_LEAVE_MS : DOCK_ENTER_MS,
         );
     }
@@ -1127,13 +1166,31 @@ export function BookTreeGraph({
         )
         .sort((a, b) => (a.position.ply ?? 0) - (b.position.ply ?? 0));
     const trail = forks.length > TRAIL_LIMIT ? forks.slice(-TRAIL_LIMIT) : forks;
-    const dockedId = docked !== null && tree.nodes[docked] ? docked : selected;
-    const dockCell = dockCellSize(rootSize.width, rootSize.height, narrow);
+    const previewIndex = typeof docked === "string" ? nodeIds?.indexOf(docked) : docked;
+    const dockedId = previewIndex != null && tree.nodes[previewIndex] ? previewIndex : selected;
+    const dockCell = dockCellSize(
+        rootSize.width,
+        rootSize.height - (boardFooter ? STUDY_FOOTER_HEIGHT : 0),
+        narrow,
+    );
+    const collapseForJump = !!studyJump && narrow && jumpOpen;
+    const jumpPanel = jumpOpen && (book || studyJump) && (
+        <BookTreeJump
+            tree={tree}
+            book={book}
+            study={studyJump}
+            counts={counts}
+            bookmarks={bookmarks}
+            onSelect={onSelect}
+            onClose={closeJump}
+        />
+    );
     const board = (
         <DockedPosition
             tree={tree}
             valueFor={valueFor}
             id={dockedId}
+            boardFooter={boardFooter}
             hovering={dockedId !== selected}
             flipBoard={flipBoard}
             cellSize={dockCell}
@@ -1142,8 +1199,8 @@ export function BookTreeGraph({
             ref={narrow ? undefined : setDockBox}
             onPointerEnter={keepDocked}
             onPointerLeave={releaseDocked}
-            collapsed={narrow && boardCollapsed}
-            onCollapse={narrow ? setBoardCollapsed : undefined}
+            collapsed={collapseForJump || (narrow && boardCollapsed)}
+            onCollapse={narrow && !collapseForJump ? setBoardCollapsed : undefined}
             renderBoard={renderBoard}
         />
     );
@@ -1170,7 +1227,7 @@ export function BookTreeGraph({
                         </span>
                     )}
                     {trail.map((node, index) => (
-                        <span key={node.id} className="flex items-center gap-1">
+                        <span key={nodeKey(node.id)} className="flex items-center gap-1">
                             {index > 0 && (
                                 <span aria-hidden="true" className="text-muted-foreground">
                                     ›
@@ -1193,44 +1250,35 @@ export function BookTreeGraph({
                     ))}
                 </nav>
                 {book && (
-                    <>
-                        <button
-                            type="button"
-                            aria-pressed={bookmarked}
-                            onClick={toggleBookmark}
-                            className={cn(
-                                "shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                bookmarked && "border-wafuu-kincha bg-wafuu-kin/40 font-semibold",
-                            )}
-                        >
-                            しおり
-                        </button>
-                        <button
-                            ref={jumpButton}
-                            type="button"
-                            aria-expanded={jumpOpen}
-                            onClick={() => setJumpOpen((open) => !open)}
-                            className={cn(
-                                "shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                jumpOpen && "bg-wafuu-washi-warm",
-                            )}
-                        >
-                            移動
-                        </button>
-                    </>
+                    <button
+                        type="button"
+                        aria-pressed={bookmarked}
+                        onClick={toggleBookmark}
+                        className={cn(
+                            "shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            bookmarked && "border-wafuu-kincha bg-wafuu-kin/40 font-semibold",
+                        )}
+                    >
+                        しおり
+                    </button>
+                )}
+                {(book || studyJump) && (
+                    <button
+                        ref={jumpButton}
+                        type="button"
+                        aria-expanded={jumpOpen}
+                        onClick={() => setJumpOpen((open) => !open)}
+                        className={cn(
+                            "shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            jumpOpen && "bg-wafuu-washi-warm",
+                        )}
+                    >
+                        移動
+                    </button>
                 )}
             </div>
             <div className="relative flex min-h-0 min-w-0 flex-1">
-                {jumpOpen && book && (
-                    <BookTreeJump
-                        tree={tree}
-                        book={book}
-                        counts={counts}
-                        bookmarks={bookmarks}
-                        onSelect={onSelect}
-                        onClose={closeJump}
-                    />
-                )}
+                {jumpPanel}
                 <section
                     ref={frame}
                     aria-label={label}
@@ -1273,6 +1321,7 @@ export function BookTreeGraph({
                                     )}
                             </div>
                             <GraphNodes
+                                nodeIds={nodeIds}
                                 tree={tree}
                                 valueFor={valueFor}
                                 layout={layout}

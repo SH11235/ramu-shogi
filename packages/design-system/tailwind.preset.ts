@@ -1,7 +1,10 @@
 import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
 
-const preset: Omit<Config, "content"> = {
+// 幕と本体を同じ高さに置くと、後から開いた portal の幕が先に開いた本体を覆う。
+const modalLevel = "51";
+
+const preset = {
     content: [],
     theme: {
         container: {
@@ -138,10 +141,10 @@ const preset: Omit<Config, "content"> = {
             // 画面全体に重なる層の順番。ページ内の重なり（z-10〜40）より上に置く。
             // ポップオーバー類はダイアログや小窓の中からも開くので、それらより上にする。
             zIndex: {
-                // 画面の上に出す通知（接続の状態など）。モーダルの幕と同じ高さで、ダイアログの下に回る
+                // 画面の上に出す通知（接続の状態など）。モーダルの幕と本体の下に置く
                 notice: "50",
-                overlay: "50",
-                modal: "51",
+                overlay: modalLevel,
+                modal: modalLevel,
                 window: "60",
                 popover: "70",
                 blocking: "90",
@@ -150,6 +153,6 @@ const preset: Omit<Config, "content"> = {
         },
     },
     plugins: [animate],
-};
+} satisfies Config;
 
 export default preset;

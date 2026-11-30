@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../button";
 import { CloseIconButton } from "../close-icon-button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../dialog";
@@ -41,6 +41,7 @@ export function NnueLibraryDialog({
 }: NnueLibraryDialogProps): ReactElement {
     // 閉じると中身ごと作り直され、続いている処理を見失って同じ操作をやり直せてしまう（二重のダウンロード
     // など）。処理が終わるまで閉じさせない。
+    const opener = useRef<HTMLElement | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const handleOpenChange = (next: boolean) => {
         if (!next && isBusy) return;
@@ -48,7 +49,21 @@ export function NnueLibraryDialog({
     };
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="flex max-h-[90dvh] w-[min(760px,calc(100%-24px))] flex-col">
+            <DialogContent
+                onOpenAutoFocus={() => {
+                    opener.current =
+                        document.activeElement instanceof HTMLElement
+                            ? document.activeElement
+                            : null;
+                }}
+                onCloseAutoFocus={(event) => {
+                    if (opener.current?.isConnected) {
+                        event.preventDefault();
+                        opener.current.focus();
+                    }
+                }}
+                className="flex max-h-[90dvh] w-[min(760px,calc(100%-24px))] flex-col"
+            >
                 <DialogHeader>
                     <DialogTitle>AI（評価関数）</DialogTitle>
                 </DialogHeader>

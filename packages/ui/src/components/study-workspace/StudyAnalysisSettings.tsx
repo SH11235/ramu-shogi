@@ -145,7 +145,10 @@ function SettingsBody({
                     {onOpenNnueLibrary && (
                         <button
                             type="button"
-                            onClick={onOpenNnueLibrary}
+                            onClick={(event) => {
+                                event.currentTarget.focus();
+                                onOpenNnueLibrary();
+                            }}
                             className="self-start text-xs text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                         >
                             自分の評価関数（NNUE）を追加する

@@ -12,8 +12,9 @@ import {
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
-import { StudyWorkspaceView } from "./study-workspace";
+import { StudyWorkspace, StudyWorkspaceView } from "./study-workspace";
 import type { StudyCommentDraftChange } from "./study-workspace/StudyCommentBox";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
 import {
@@ -25,7 +26,10 @@ import {
     TEST_LAYER_SPEC,
 } from "./study-workspace/study-test-support";
 import type { StudyDeepReadRef } from "./study-workspace/studyPositionInsights";
+import * as studyGraph from "./study-workspace/studyTreeGraph";
+import * as studyView from "./study-workspace/studyView";
 import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
+import * as analysisHooks from "./study-workspace/useStudyAnalysis";
 import {
     isStudyAutoReadLayer,
     type StudyAnalysisController,
@@ -108,6 +112,7 @@ interface HarnessProps {
     analysis?: StudyAnalysisController;
     saveStatus?: StudyWorkspaceSaveStatus;
     onOps?: (ops: StudyOp[]) => void;
+    onOpenNnueLibrary?: () => void;
     onLogin?: () => void;
     localOnly?: boolean;
     onRetrySave?: () => void;
@@ -144,6 +149,7 @@ function Harness({
     analysis = createAnalysis(),
     saveStatus = LOCAL_STATUS,
     onOps,
+    onOpenNnueLibrary,
     onLogin,
     localOnly,
     onRetrySave,
@@ -194,6 +200,7 @@ function Harness({
                 return undefined;
             }}
             saveStatus={saveStatus}
+            onOpenNnueLibrary={onOpenNnueLibrary}
             onLogin={onLogin}
             onRetrySave={onRetrySave}
             onDiscard={onDiscard}
@@ -216,6 +223,29 @@ function Harness({
             onMessageChange={setMessage}
         />
     );
+}
+
+function WorkspaceWithLibrary({ doc }: { doc: StudyDocument }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Harness initialDoc={doc} onOpenNnueLibrary={() => setOpen(true)} />
+            <NnueLibraryDialog open={open} onOpenChange={setOpen} />
+        </>
+    );
+}
+
+function expectModalAbove(upper: Element, lower: Element) {
+    const overlay = upper.previousElementSibling;
+    if (!overlay) throw new Error("ダイアログの幕がありません");
+    expect(overlay.classList.contains("bg-overlay")).toBe(true);
+    for (const layer of [lower.previousElementSibling, lower, overlay, upper]) {
+        expect(
+            layer?.classList.contains(layer === lower || layer === upper ? "z-modal" : "z-overlay"),
+        ).toBe(true);
+        expect(layer?.parentElement).toBe(document.body);
+    }
+    expect(lower.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 }
 
 const graphRegion = () => screen.getByRole("region", { name: "評価値グラフ" });
@@ -1600,6 +1630,160 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(document.activeElement?.textContent).toBe("木で見る"));
     });
 
+    it("読みの途中経過で研究ノートと図の木を写し直さない", () => {
+        const { doc, ids } = createTestStudy([cp(10)]);
+        const controller = createAnalysis();
+        const analysis = vi.spyOn(analysisHooks, "useStudyAnalysis").mockReturnValue({
+            controller,
+            switchToSimpleAi: vi.fn(),
+            download: {
+                presets: [],
+                busy: false,
+                progress: null,
+                completedBytes: 0,
+                error: null,
+                cancel: vi.fn(),
+                download: vi.fn(),
+                ensureMatchNnue: vi.fn(),
+            },
+        });
+        const layer = vi.spyOn(studyView, "applyStudyLayerToTree");
+        const graph = vi.spyOn(studyGraph, "studyGraphFromKifuTree");
+        try {
+            const props = {
+                doc,
+                onApplyOps: vi.fn(),
+                saveStatus: LOCAL_STATUS,
+                engineOptions: [],
+                manifestUrl: "",
+                engine: { kind: "wasm" as const, name: "rshogi", version: null, appVersion: "1" },
+            };
+            const view = render(<StudyWorkspace {...props} />);
+            fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+            expect(layer).toHaveBeenCalled();
+            expect(graph).toHaveBeenCalled();
+            layer.mockClear();
+            graph.mockClear();
+            controller.live = {
+                nodeId: ids[0],
+                startedAt: null,
+                depth: 5,
+                preview: doc.layers[0].results[ids[0]],
+            };
+            view.rerender(<StudyWorkspace {...props} />);
+            expect(
+                within(screen.getByRole("dialog", { name: "変化の木" })).getByRole("button", {
+                    name: /評価値 \+10、読み中/,
+                }),
+            ).toBeTruthy();
+            expect(layer).not.toHaveBeenCalled();
+            expect(graph).not.toHaveBeenCalled();
+        } finally {
+            analysis.mockRestore();
+            layer.mockRestore();
+            graph.mockRestore();
+        }
+    });
+
+    it("木の帯から開く読み筋の幕と盤が木に重なり、閉じると帯に戻る", async () => {
+        const { doc, ids } = createTestStudy([cp(120)]);
+        const withPv = applyStudyOps(doc, [
+            putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+        ]);
+        render(<Harness initialDoc={withPv} />);
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const tree = screen.getByRole("dialog", { name: "変化の木" });
+        const button = within(tree).getByRole("button", { name: /記録.*読み筋を盤で見る/ });
+        button.focus();
+        fireEvent.click(button);
+        const preview = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
+        expectModalAbove(preview, tree);
+        fireEvent.click(within(preview).getByRole("button", { name: "閉じる" }));
+        await waitFor(() => expect(document.activeElement).toBe(button));
+    });
+
+    it("読んでいる出口のカードと表に途中の値を出し、停止すると保存値に戻す", () => {
+        const { doc: base, ids } = createTestStudy([null, cp(30)]);
+        const doc = applyStudyOps(base, [{ type: "deleteSubtree", nodeId: ids[2] }]);
+        const nodeId = ids[1];
+        const preview = doc.layers[0].results[nodeId];
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId,
+                startedAt: null,
+                depth: 15,
+                preview: { ...preview, candidates: [{ ...preview.candidates[0], score: cp(90) }] },
+            },
+        });
+        const view = render(<Harness initialDoc={doc} analysis={analysis} />);
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const dialog = within(screen.getByRole("dialog", { name: "変化の木" }));
+        const graph = within(dialog.getByRole("region", { name: "変化の木" }));
+        expect(
+            graph
+                .getByRole("button", { name: /評価値 \+90、読み中/ })
+                .classList.contains("border-dotted"),
+        ).toBe(true);
+        fireEvent.click(dialog.getByRole("button", { name: "移動" }));
+        fireEvent.click(dialog.getByRole("button", { name: "出口" }));
+        const table = within(dialog.getByRole("table"));
+        expect(table.getByRole("cell", { name: /読み中 \+90/ })).toBeTruthy();
+        view.rerender(<Harness initialDoc={doc} analysis={createAnalysis()} />);
+        expect(
+            graph.getByRole("button", { name: /評価値 \+30/ }).classList.contains("border-dotted"),
+        ).toBe(false);
+        expect(table.getByRole("cell", { name: "+30" })).toBeTruthy();
+        expect(dialog.getByText(/並びはそのまま/)).toBeTruthy();
+    });
+
+    it("木の出口を並べ替えて選び、最後の手と途中のパスで絞り込める", async () => {
+        const { doc, ids } = createTestStudy([null, null, null, null, cp(-40)]);
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
+            { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d", "2g2f"] },
+        ]);
+        render(<WorkspaceWithLibrary doc={branched} />);
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const tree = screen.getByRole("dialog", { name: "変化の木" });
+        const dialog = within(tree);
+        fireEvent.click(dialog.getByRole("button", { name: "移動" }));
+        const jump = within(dialog.getByRole("dialog", { name: "局面へ移動" }));
+        fireEvent.click(jump.getByRole("button", { name: "出口" }));
+        expect(jump.getByRole("button", { name: "解析 ▼" })).toBeTruthy();
+        fireEvent.click(jump.getByRole("button", { name: "手数・指し手" }));
+        const first = () => within(jump.getByRole("table")).getAllByRole("row")[1];
+        expect(first().textContent).toContain("4 ☖8四歩");
+        fireEvent.click(jump.getByRole("button", { name: "手数・指し手 ▼" }));
+        fireEvent.click(within(first()).getByRole("button", { name: /2 ☖3四歩/ }));
+        expect(dialog.getByRole("dialog", { name: "局面へ移動" })).toBeTruthy();
+        expect(dialog.getByText("2手目 ☖3四歩(33)", { selector: "output" })).toBeTruthy();
+        fireEvent.change(jump.getByRole("combobox", { name: "最後の手" }), {
+            target: { value: "sente" },
+        });
+        expect(jump.getByText("パスを含む線を除いたので、出口はありません")).toBeTruthy();
+        fireEvent.click(jump.getByRole("switch"));
+        expect(first().textContent).toContain("3 ☗2六歩");
+        const jumpPanel = dialog.getByRole("dialog", { name: "局面へ移動" });
+        jumpPanel.setAttribute("aria-label", "移動先");
+        jump.getByRole("switch").focus();
+        fireEvent.keyDown(jump.getByRole("switch"), { key: "Escape" });
+        expect(jumpPanel.isConnected).toBe(false);
+        expect(dialog.queryByRole("dialog", { name: "局面へ移動" })).toBeNull();
+        const settings = dialog.getByRole("button", { name: /解析の設定/ });
+        fireEvent.click(settings);
+        const panel = screen.getByRole("dialog", { name: "解析の設定" });
+        expectModalAbove(panel, tree);
+        const add = within(panel).getByRole("button", { name: /自分の評価関数/ });
+        fireEvent.click(add);
+        const library = screen.getByRole("dialog", { name: "AI（評価関数）" });
+        expectModalAbove(library, panel);
+        fireEvent.click(within(library).getByRole("button", { name: "閉じる" }));
+        await waitFor(() => expect(document.activeElement).toBe(add));
+        fireEvent.keyDown(panel, { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(settings));
+    });
+
     it("木を開いている間に別の画面で手が足されても、選んでいる手のまま新しい手を描く", () => {
         const { doc, ids } = createTestStudy();
         const branched = applyStudyOps(doc, [
@@ -1622,11 +1806,7 @@ describe("StudyWorkspaceView", () => {
         // 本譜の枝（木の番号で前にある枝）に手が増え、☗5六歩の番号がずれる。
         act(() => external([{ type: "addMoves", parentId: ids[1], moves: ["8c8d"] }]));
         expect(within(dialog).getByText("1手目 ☗5六歩(57)", { selector: "output" })).toBeTruthy();
-        // 木の形が変わると図を作り直すので、枠を取り直す。
-        const rebuilt = within(dialog).getByRole("region", { name: "変化の木" });
-        expect(within(rebuilt).getAllByRole("button", { name: /^☖8四歩/ })).toHaveLength(
-            before + 1,
-        );
+        expect(within(graph).getAllByRole("button", { name: /^☖8四歩/ })).toHaveLength(before + 1);
         expect(within(dialog).getByRole("complementary", { name: "局面" }).textContent).toContain(
             "☗5六歩(57)",
         );

@@ -1,26 +1,27 @@
-import type { KifuTree } from "@shogi/app-core";
-import type { KeyboardEvent, ReactElement, RefObject } from "react";
+import {
+    type KifuTree,
+    kifuEvalToStudyScore,
+    type StudyScore,
+    type StudyTree,
+} from "@shogi/app-core";
+import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
+import { useState } from "react";
 import { type BookTreeBoardRenderer, BookTreeGraph } from "../book-tree-viewer/BookTreeGraph";
+import type { JumpKind } from "../book-tree-viewer/BookTreeJump";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
 import { Button } from "../button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../dialog";
+import { StudyExitTable, useExitTableState } from "./StudyExitTable";
+import { studyExits } from "./studyExits";
 import { studyGraphFromKifuTree } from "./studyTreeGraph";
+import { formatStudyScore, studyScoreSide } from "./studyView";
 
 /**
  * 研究ノートの本譜と変化を、定跡の木と同じ図で画面いっぱいに描く。木で選んだ手は、そのまま研究ノートの
  * いまの局面になる（閉じると、盤はその局面のまま）。`renderBoard` を渡すと、局面の欄の盤で手を指して
  * 変化を足せる。
  */
-export function StudyTreeDialog({
-    open,
-    onOpenChange,
-    tree,
-    currentNodeId,
-    onSelect,
-    flipBoard,
-    returnFocus,
-    renderBoard,
-}: {
+type StudyTreeProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     tree: KifuTree;
@@ -34,9 +35,14 @@ export function StudyTreeDialog({
     returnFocus: RefObject<HTMLElement | null>;
     /** 局面の欄に置く、駒を動かせる盤（いまの局面）。省くと見るだけの盤。 */
     renderBoard?: BookTreeBoardRenderer;
-}): ReactElement {
-    // 閉じている間は木を写さない（研究ノートを編集するたびに写し直さないように）。
-    const graph = open ? studyGraphFromKifuTree(tree) : null;
+    storedTree: StudyTree;
+    live?: { nodeId: string; score: StudyScore | null };
+    boardFooter?: ReactNode;
+};
+
+export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
+    const { open, onOpenChange, tree, storedTree, currentNodeId, onSelect, returnFocus } = props;
+    const { graph, getRows } = useStudyGraph(open, tree, storedTree);
     const selected = graph?.indexOf.get(currentNodeId) ?? 0;
     const node = graph?.tree.nodes[selected];
     const select = (index: number) => {
@@ -64,6 +70,9 @@ export function StudyTreeDialog({
             {/* 木の中のどこにフォーカスがあっても矢印キーで手を移れるように、画面全体で受ける。 */}
             <DialogContent
                 onKeyDown={onKeyDown}
+                onEscapeKeyDown={(event) => {
+                    if (document.activeElement?.closest("[data-tree-jump]")) event.preventDefault();
+                }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     if (returnFocus.current?.isConnected) returnFocus.current.focus();
@@ -89,26 +98,109 @@ export function StudyTreeDialog({
                     </DialogClose>
                 </div>
                 {graph && (
-                    <BookTreeGraph
-                        // 図は開閉・盤に出す手を番号で覚えている。別の画面の変更で枝が増減すると番号が
-                        // ずれるので、木の形が変わったら作り直す。
-                        key={graph.ids.join(",")}
-                        tree={graph.tree}
-                        valueFor={graph.valueFor}
-                        label="変化の木"
+                    <StudyGraph
+                        graph={graph}
+                        getRows={getRows}
                         selected={selected}
-                        onSelect={select}
-                        flipBoard={flipBoard}
-                        explore
-                        renderBoard={renderBoard}
-                        onActivate={(index) => {
-                            select(index);
-                            onOpenChange(false);
-                        }}
-                        className="flex-1 rounded-lg border border-border bg-wafuu-washi"
+                        select={select}
+                        options={props}
                     />
                 )}
             </DialogContent>
         </Dialog>
+    );
+}
+
+function useStudyGraph(open: boolean, tree: KifuTree, storedTree: StudyTree) {
+    "use memo";
+    // 閉じている間は木を写さない（研究ノートを編集するたびに写し直さないように）。
+    const graph = open ? studyGraphFromKifuTree(tree) : null;
+    const getRows = () =>
+        graph
+            ? studyExits(graph.tree, (index) => {
+                  const id = graph.ids[index];
+                  const node = tree.nodes.get(id);
+                  return {
+                      id,
+                      source: storedTree.nodes[id]?.source?.score ?? null,
+                      analysis: node
+                          ? kifuEvalToStudyScore(node.eval, node.positionAfter.turn)
+                          : null,
+                  };
+              })
+            : [];
+    return { graph, getRows };
+}
+
+function StudyGraph({
+    graph,
+    getRows,
+    selected,
+    select,
+    options,
+}: {
+    options: StudyTreeProps;
+    graph: NonNullable<ReturnType<typeof useStudyGraph>["graph"]>;
+    getRows: ReturnType<typeof useStudyGraph>["getRows"];
+    selected: number;
+    select: (index: number) => void;
+}) {
+    const { boardFooter, storedTree, currentNodeId, live, flipBoard, renderBoard, onOpenChange } =
+        options;
+    const [kind, setKind] = useState<JumpKind>("forks");
+    const exitState = useExitTableState();
+    return (
+        <BookTreeGraph
+            nodeIds={graph.ids}
+            tree={graph.tree}
+            boardFooter={boardFooter}
+            studyJump={{
+                kind,
+                onKindChange: setKind,
+                nodeIds: graph.ids,
+                bookmarked: new Set(
+                    graph.ids.flatMap((id, index) =>
+                        storedTree.nodes[id]?.bookmarked ? [index] : [],
+                    ),
+                ),
+                exits: (jump) => (
+                    <StudyExitTable
+                        state={exitState}
+                        getRows={getRows}
+                        live={live}
+                        selected={currentNodeId}
+                        onSelect={(id) => {
+                            const index = graph.indexOf.get(id);
+                            if (index !== undefined) jump(index);
+                        }}
+                    />
+                ),
+            }}
+            valueFor={(node) => {
+                if (!live || graph.ids[node.id] !== live.nodeId) return graph.valueFor(node);
+                if (!live.score)
+                    return {
+                        ...(graph.valueFor(node) ?? { value: 0, text: "—" }),
+                        live: true,
+                    };
+                const side = studyScoreSide(live.score);
+                return {
+                    value: side === "sente" ? 1 : side === "gote" ? -1 : 0,
+                    text: formatStudyScore(live.score) || "—",
+                    live: true,
+                };
+            }}
+            label="変化の木"
+            selected={selected}
+            onSelect={select}
+            flipBoard={flipBoard}
+            explore
+            renderBoard={renderBoard}
+            onActivate={(index) => {
+                select(index);
+                onOpenChange(false);
+            }}
+            className="flex-1 rounded-lg border border-border bg-wafuu-washi"
+        />
     );
 }
