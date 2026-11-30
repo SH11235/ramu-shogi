@@ -48,10 +48,27 @@ function stagingRobotsResponse(): Response {
     });
 }
 
-function withStandardHeaders(response: Response, noindex: boolean): Response {
+/** 個人の棋譜・研究ノート・対局ルーム。URL を知る人だけが開く前提なので検索に載せない */
+const PRIVATE_PATH_PREFIXES = ["/games", "/studies", "/online", "/auth"];
+
+function isPrivatePath(pathname: string): boolean {
+    return PRIVATE_PATH_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+}
+
+// 個人のページは nofollow にしない: 旧形式の公開棋譜リンク /games/<公開ID> は
+// 読み込み後に /public/games/<公開ID> へ転送するので、その先はたどらせる
+function resolveRobotsTag(hostname: string, pathname: string): string | null {
+    if (isStagingHost(hostname)) return "noindex, nofollow";
+    if (isPrivatePath(pathname)) return "noindex";
+    return null;
+}
+
+function withStandardHeaders(response: Response, robotsTag: string | null): Response {
     const headers = new Headers(response.headers);
     applyHeaders(headers, SECURITY_HEADERS);
-    if (noindex) headers.set("X-Robots-Tag", "noindex, nofollow");
+    if (robotsTag) headers.set("X-Robots-Tag", robotsTag);
     return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -319,7 +336,6 @@ async function handleNnueRequest(request: Request, env: Env): Promise<Response |
 export default {
     async fetch(request: Request, env: Env): Promise<Response> {
         const { pathname, hostname } = new URL(request.url);
-        const staging = isStagingHost(hostname);
 
         // backend のルーターはパスを percent-decode してから照合するので、エンコードされたパスは
         // ここでの判定（ルーム API の振り分けとルーム作成のレート制限）に掛からないまま backend の
@@ -351,7 +367,7 @@ export default {
         const nnueResponse = await handleNnueRequest(request, env);
         if (nnueResponse) return nnueResponse;
 
-        if (staging && pathname === "/robots.txt") {
+        if (isStagingHost(hostname) && pathname === "/robots.txt") {
             return stagingRobotsResponse();
         }
 
@@ -371,6 +387,6 @@ export default {
         }
 
         // レスポンスヘッダーを追加（WASM SharedArrayBuffer対応）
-        return withStandardHeaders(response, staging);
+        return withStandardHeaders(response, resolveRobotsTag(hostname, pathname));
     },
 };

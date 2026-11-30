@@ -495,4 +495,17 @@ describe("検索エンジン向けの応答", () => {
         expect(await robots.text()).toBe("asset");
         expect(robots.headers.get("X-Robots-Tag")).toBeNull();
     });
+
+    it("本番の個人のページには noindex だけを付ける", async () => {
+        const { env } = createEnv();
+
+        for (const path of ["/games/abc", "/studies", "/online/room01", "/auth"]) {
+            const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
+            expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+        }
+        const publicGame = await worker.fetch(new Request(`${ORIGIN}/public/games/abc`), env);
+        expect(publicGame.headers.get("X-Robots-Tag")).toBeNull();
+        const similar = await worker.fetch(new Request(`${ORIGIN}/gamesx`), env);
+        expect(similar.headers.get("X-Robots-Tag")).toBeNull();
+    });
 });

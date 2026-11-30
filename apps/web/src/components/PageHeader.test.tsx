@@ -29,9 +29,9 @@ describe("PageHeader", () => {
         expect(document.title).toBe("ラム将棋");
     });
 
-    it("トップではサイト名だけにする", () => {
+    it("トップではサイトの説明つきの名前にする", () => {
         render(<PageHeader items={[{ label: "ラム将棋" }]} />);
-        expect(document.title).toBe("ラム将棋");
+        expect(document.title).toBe("ラム将棋 - ブラウザで AI と指せる無料の将棋アプリ");
     });
 
     it("現在地が変わったらタブの名前も変える", () => {
