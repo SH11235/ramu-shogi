@@ -2,6 +2,7 @@ import { cn } from "@shogi/design-system";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect } from "react";
+import { formatDocumentTitle } from "../seo/route-meta";
 import { NavDrawer } from "./NavDrawer";
 
 interface BreadcrumbItem {
@@ -16,10 +17,6 @@ interface PageHeaderProps {
     right?: ReactNode;
 }
 
-const SITE_NAME = "ラム将棋";
-/** index.html の <title> と同じ文言にする（検索結果に出るのはトップのこの名前） */
-const HOME_TITLE = "ラム将棋 - ブラウザで AI と指せる無料の将棋アプリ";
-
 /**
  * タブの名前を「現在地 | ラム将棋」にする（タブの一覧や履歴で、どの画面か見分けられるように）。
  * 外したら元に戻す（見出しを持たない画面へ移ったとき、前の画面の名前が残らないように）。
@@ -28,7 +25,7 @@ function useDocumentTitle(current: string | undefined): void {
     useEffect(() => {
         if (!current) return;
         const previous = document.title;
-        document.title = current === SITE_NAME ? HOME_TITLE : `${current} | ${SITE_NAME}`;
+        document.title = formatDocumentTitle(current);
         return () => {
             document.title = previous;
         };

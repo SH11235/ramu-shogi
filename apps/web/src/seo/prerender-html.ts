@@ -1,0 +1,80 @@
+import { canonicalUrl, formatDocumentTitle, type PublicRouteMeta } from "./route-meta";
+
+// 共通の index.html を、公開ページごとの head と本文に書き換える。
+// 本文は #root に入れ、createRoot の初回描画で画面に置き換わる。JavaScript を実行しない
+// クローラーにも、起動前の利用者にも同じものを見せる（隠すとクローキングとみなされ得る）。
+// クラス名は Tailwind が src を走査して CSS に含めるので、ここに文字列で書く。
+
+function escapeHtml(text: string): string {
+    return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+}
+
+function renderBody(meta: PublicRouteMeta): string {
+    const paragraphs = meta.paragraphs
+        .map((text) => `<p class="leading-relaxed text-wafuu-sumi-light">${escapeHtml(text)}</p>`)
+        .join("");
+    const links = meta.links
+        .map(
+            (link) =>
+                `<li><a class="text-wafuu-ai underline" href="${escapeHtml(link.path)}">${escapeHtml(link.label)}</a></li>`,
+        )
+        .join("");
+    return [
+        '<div class="min-h-dvh bg-background text-foreground">',
+        '<header class="border-b border-border bg-wafuu-washi-warm px-4">',
+        '<div class="flex h-10 items-center text-sm">',
+        '<a class="font-semibold text-wafuu-sumi" href="/">ラム将棋</a>',
+        "</div></header>",
+        '<main class="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">',
+        `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${escapeHtml(meta.heading)}</h1>`,
+        paragraphs,
+        `<nav aria-label="ページ"><ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">${links}</ul></nav>`,
+        "</main></div>",
+    ].join("");
+}
+
+const TITLE_RE = /<title>[^<]*<\/title>/;
+const ROOT_RE = /<div id="root"><\/div>/;
+const JSON_LD_RE = /\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+
+function metaTagRe(attribute: "name" | "property", key: string): RegExp {
+    return new RegExp(`<meta ${attribute}="${key}" content="[^"]*"\\s*/?>`);
+}
+
+/**
+ * 書き換えに使う目印（title・description・og:title・og:description・#root）が一つでも
+ * 見つからなければ null を返す。呼び出し側は元の HTML をそのまま返す。
+ */
+export function renderPublicPageHtml(shell: string, meta: PublicRouteMeta): string | null {
+    const title = formatDocumentTitle(meta.label);
+    const canonical = canonicalUrl(meta);
+    const replacements: [RegExp, string][] = [
+        [TITLE_RE, `<title>${escapeHtml(title)}</title>`],
+        [
+            metaTagRe("name", "description"),
+            `<meta name="description" content="${escapeHtml(meta.description)}" />`,
+        ],
+        [
+            metaTagRe("property", "og:title"),
+            `<meta property="og:title" content="${escapeHtml(title)}" />\n    <meta property="og:url" content="${escapeHtml(canonical)}" />\n    <link rel="canonical" href="${escapeHtml(canonical)}" />`,
+        ],
+        [
+            metaTagRe("property", "og:description"),
+            `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
+        ],
+        [ROOT_RE, `<div id="root">${renderBody(meta)}</div>`],
+    ];
+
+    let html = shell;
+    for (const [pattern, replacement] of replacements) {
+        if (!pattern.test(html)) return null;
+        html = html.replace(pattern, () => replacement);
+    }
+    // サイト全体を表す WebApplication の構造化データはトップにだけ置く
+    if (meta.path !== "/") html = html.replace(JSON_LD_RE, "");
+    return html;
+}

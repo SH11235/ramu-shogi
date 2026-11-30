@@ -1,3 +1,5 @@
+import { renderPublicPageHtml } from "../src/seo/prerender-html";
+import { resolvePublicRouteMeta } from "../src/seo/route-meta";
 import { handleUsageRequest, type UsageEnv } from "./usage";
 
 // Cloudflare Workers Rate Limiting API の型定義
@@ -358,6 +360,33 @@ async function handleNnueRequest(request: Request, env: Env): Promise<Response |
     });
 }
 
+/**
+ * 公開ページの GET / HEAD に、ページごとの head と本文を入れた HTML を返す。
+ * 共通の index.html は "/" を条件付きヘッダーなしで取り直す: 元のリクエストを渡すと、
+ * 共通 HTML の ETag に対する 304 が書き換え前に返り得る。書き換えた HTML は ETag を持たないので
+ * no-store にする。共通 HTML を取れない・目印が無いときは null を返し、通常の配信に任せる
+ */
+async function servePublicPage(request: Request, env: Env, url: URL): Promise<Response | null> {
+    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    const meta = resolvePublicRouteMeta(url.pathname);
+    if (!meta) return null;
+
+    const shellResponse = await env.ASSETS.fetch(new Request(new URL("/", url.origin)));
+    if (!shellResponse.ok || !shellResponse.headers.get("content-type")?.includes("text/html")) {
+        return null;
+    }
+    const html = renderPublicPageHtml(await shellResponse.text(), meta);
+    if (!html) return null;
+
+    return new Response(request.method === "HEAD" ? null : html, {
+        status: 200,
+        headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+        },
+    });
+}
+
 async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const { pathname, hostname } = url;
@@ -398,6 +427,11 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     const legacyRedirect = legacyPublicGameRedirect(url);
     if (legacyRedirect) return legacyRedirect;
+
+    const publicPage = await servePublicPage(request, env, url);
+    if (publicPage) {
+        return withStandardHeaders(publicPage, resolveRobotsTag(hostname, pathname));
+    }
 
     // 静的アセットを取得
     const response = await env.ASSETS.fetch(request);
