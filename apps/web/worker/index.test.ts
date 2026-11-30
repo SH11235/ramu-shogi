@@ -548,3 +548,70 @@ describe("検索エンジン向けの応答", () => {
         expect(owned.status).toBe(200);
     });
 });
+
+describe("公開ページの初期 HTML", () => {
+    const SHELL =
+        '<html><head><meta name="description" content="共通" /><meta property="og:title" content="ラム将棋" />' +
+        '<meta property="og:description" content="共通" /><title>ラム将棋</title></head>' +
+        '<body><div id="root"></div></body></html>';
+
+    function createShellEnv(shell: () => Response) {
+        const assetRequests: Request[] = [];
+        const env = {
+            ASSETS: {
+                fetch: async (request: Request) => {
+                    assetRequests.push(request);
+                    return shell();
+                },
+            },
+        } as unknown as WorkerEnv;
+        return { env, assetRequests };
+    }
+
+    const htmlShell = () =>
+        new Response(SHELL, { headers: { "content-type": "text/html", etag: '"shell"' } });
+
+    it("ページごとの head と本文を入れ、共通 HTML は条件付きヘッダーなしで取り直す", async () => {
+        const { env, assetRequests } = createShellEnv(htmlShell);
+        const response = await worker.fetch(
+            new Request(`${ORIGIN}/Book-Viewer/?utm_source=x`, {
+                headers: { "If-None-Match": '"shell"' },
+            }),
+            env,
+        );
+
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect(html).toContain("<title>定跡ビュアー | ラム将棋</title>");
+        expect(html).toContain('href="https://ramu-shogi.sh11235.com/book-viewer"');
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.headers.get("etag")).toBeNull();
+        expect(response.headers.get("Cross-Origin-Embedder-Policy")).toBe("require-corp");
+        expect(assetRequests).toHaveLength(1);
+        expect(assetRequests[0].url).toBe(`${ORIGIN}/`);
+        expect(assetRequests[0].headers.get("If-None-Match")).toBeNull();
+    });
+
+    it("HEAD は本文なしで返す", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(new Request(`${ORIGIN}/play`, { method: "HEAD" }), env);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toContain("text/html");
+        expect(await response.text()).toBe("");
+    });
+
+    it("公開ページ以外は書き換えない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(new Request(`${ORIGIN}/studies/abc`), env);
+        expect(await response.text()).toBe(SHELL);
+    });
+
+    it("共通 HTML を取れないときは通常の配信に任せる", async () => {
+        const { env, assetRequests } = createShellEnv(
+            () => new Response("missing", { status: 404 }),
+        );
+        const response = await worker.fetch(new Request(`${ORIGIN}/play`), env);
+        expect(response.status).toBe(404);
+        expect(assetRequests).toHaveLength(2);
+    });
+});
