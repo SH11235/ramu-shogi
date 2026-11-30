@@ -494,6 +494,66 @@ describe("parseKif の ShogiHome 形式の探索の情報", () => {
 });
 
 describe("KIF の変化", () => {
+    it.each(["変化：-1手", "変化：abc手", "変化:"])("壊れた変化見出し %j を断る", (header) => {
+        const result = parseKif(["1 ７六歩(77)", header, "2 ８四歩(83)"].join("\n"));
+        expect(result).toMatchObject({
+            success: false,
+            moves: [],
+            error: expect.stringContaining(header),
+        });
+    });
+
+    it.each([false, true])("変化つき KIF の本譜の欠番を断る (strictMoves=%s)", (strictMoves) => {
+        const result = parseKif("1 ７六歩(77)\n3 ３四歩(33)\n\n変化：3手\n3 ８四歩(83)", {
+            strictMoves,
+        });
+        expect(result).toMatchObject({
+            success: false,
+            moves: [],
+            error: expect.stringContaining("3 ３四歩(33)"),
+        });
+    });
+
+    it("変化のない KIF は欠番があっても指し手を読む", () => {
+        expect(parseKif("1 ７六歩(77)\n3 ３四歩(33)", { strictMoves: true })).toMatchObject({
+            success: true,
+            moves: ["7g7f", "3c3d"],
+        });
+    });
+
+    it("途中の手数から始まる本譜も、手数が連続していれば変化を読む", () => {
+        const result = parseKif("23 ７六歩(77)\n24 ３四歩(33)\n変化：24手\n24 ８四歩(83)");
+        expect(result).toMatchObject({
+            success: true,
+            moves: ["7g7f", "3c3d"],
+            variations: [{ parentMoveIndex: 0, moveData: [{ usiMove: "8c8d" }] }],
+        });
+    });
+
+    it("未対応の解析行を本譜にも変化にもコメントとして付けない", () => {
+        const result = parseKif(
+            [
+                "1 ７六歩(77)",
+                "*#評価値=123",
+                "**解析データ",
+                "2 ３四歩(33)",
+                "",
+                "変化：2手",
+                "2 ８四歩(83)",
+                "**評価値=不明",
+                "*#評価値=-123",
+                "*変化のコメント",
+                "**評価値=40",
+            ].join("\n"),
+        );
+        expect(result.success).toBe(true);
+        expect(result.moveData[0].comment).toBeUndefined();
+        expect(result.variations?.[0].moveData[0]).toMatchObject({
+            comment: "変化のコメント",
+            evalCp: 40,
+        });
+    });
+
     it.each(["", " +"])("変化の印 %j に関係なく評価値とコメントを各手に付ける", (marker) => {
         const result = parseKif(
             [

@@ -21,7 +21,6 @@ export function buildKifTree(
     const importedNodes: KifuNode[] = [];
 
     // 取り込み中の木は外に出さないため、着手ごとのノードマップの複製は不要。
-
     const appendLine = (start: KifuNode, moves: readonly KifMoveData[]): KifuNode => {
         let parent = start;
         for (const data of moves) {
@@ -48,6 +47,7 @@ export function buildKifTree(
                 parent.children.push(node.id);
             }
             node.elapsedMs ??= data.elapsedMs;
+            // 変化で同じ手を再掲しても本譜の注釈が上書きされないよう、先に出た値を優先する。
             node.comment ??= data.comment;
             if (
                 !node.eval &&
@@ -63,6 +63,13 @@ export function buildKifTree(
                     normalized: true,
                     pv: data.pv,
                 };
+            } else if (
+                node.eval &&
+                node.eval.scoreCp === undefined &&
+                node.eval.scoreMate === undefined
+            ) {
+                node.eval.scoreCp = data.evalCp;
+                node.eval.scoreMate = data.evalMate;
             }
             importedNodes.push(node);
             parent = node;

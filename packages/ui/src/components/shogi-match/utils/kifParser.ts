@@ -120,8 +120,6 @@ interface KifParseResult {
     startSfen?: string;
     /** エラーメッセージ（失敗時） */
     error?: string;
-    /** パースできなかった行（警告用） */
-    warnings?: string[];
 }
 
 // ============================================================
@@ -479,6 +477,7 @@ function detectsPromotion(moveStr: string): boolean {
 
 const KIF_MOVE_LINE =
     /^(?:[0-9０-９]+(?:\s+(?![0-9０-９](?:\s|$))|[.．]\s*)\S|[▲△☗☖]|[１２３４５６７８９1-9][一二三四五六七八九]|同)/;
+const KIF_VARIATION_PREFIX = /^変化[:：]/;
 const KIF_VARIATION_HEADER = /^変化[:：]\s*(\d+)\s*手$/;
 const KIF_MOVE_PREFIX = /^(?:\d+\s+)?(?:[▲△☗☖]\s*)?/;
 const KIF_MOVE_TIME = /\s*[(（]\s*\d+:\d+\s*\/\s*[\d:]+\s*[)）]$/;
@@ -642,11 +641,11 @@ export function parseKif(
     const variations: KifVariation[] = [];
     const parsedMoves: ParsedKifMove[] = [];
     const latestMoveByNumber = new Map<number, ParsedKifMove>();
-    const hasVariations = lines.some((line) => KIF_VARIATION_HEADER.test(line.trim()));
+    const hasVariations = lines.some((line) => KIF_VARIATION_PREFIX.test(line.trim()));
     const strict = strictMoves || hasVariations;
     let section = moveData;
     let parentMoveIndex = -1;
-    let nextMoveNumber = 1;
+    let nextMoveNumber: number | undefined;
     let lastInSection: ParsedKifMove | undefined;
     // 局面図があれば、それが開始局面（「手合割」より優先する。局面図のある KIF の手合割は飾り）。
     let bodSfen: string | null;
@@ -671,11 +670,19 @@ export function parseKif(
         }
 
         const trimmed = line.trim();
-        const variation = trimmed.match(KIF_VARIATION_HEADER);
-        if (variation) {
-            nextMoveNumber = Number(variation[1]);
+        if (KIF_VARIATION_PREFIX.test(trimmed)) {
+            const variation = trimmed.match(KIF_VARIATION_HEADER);
+            const variationNumber = Number(variation?.[1]);
+            if (!Number.isSafeInteger(variationNumber) || variationNumber < 1) {
+                return {
+                    success: false,
+                    moves: [],
+                    moveData: [],
+                    error: `変化の手数を読み取れませんでした: ${trimmed}`,
+                };
+            }
             // 同じ手数を持つ最後の系列から、対象の手と同じ親を引き継ぐ。
-            const sibling = latestMoveByNumber.get(nextMoveNumber);
+            const sibling = latestMoveByNumber.get(variationNumber);
             if (!sibling) {
                 return {
                     success: false,
@@ -684,6 +691,7 @@ export function parseKif(
                     error: `変化の分岐元が見つかりません: ${trimmed}`,
                 };
             }
+            nextMoveNumber = variationNumber;
             parentMoveIndex = sibling.parentMoveIndex;
             section = [];
             variations.push({ parentMoveIndex, moveData: section });
@@ -703,7 +711,7 @@ export function parseKif(
                 if (search?.pvText !== undefined) lastInSection.pvText = search.pvText;
                 // ShogiHome は詰みを見つけた後も前の評価値を併記する。
                 if (data.evalMate !== undefined) delete data.evalCp;
-            } else if (hasVariations) {
+            } else if (hasVariations && !trimmed.startsWith("**") && !trimmed.startsWith("*#")) {
                 const comment = line.trimStart().slice(1);
                 data.comment = data.comment === undefined ? comment : `${data.comment}\n${comment}`;
             }
@@ -714,9 +722,19 @@ export function parseKif(
         const result = parseKifLine(line, prevTo, strict);
         if (result) {
             const explicitNumber = trimmed.match(/^(\d+)\s+/);
-            const moveNumber = explicitNumber ? Number(explicitNumber[1]) : nextMoveNumber;
-            if (section !== moveData && moveNumber !== nextMoveNumber) {
-                unreadableMove ??= trimmed;
+            const moveNumber = explicitNumber ? Number(explicitNumber[1]) : (nextMoveNumber ?? 1);
+            if (
+                hasVariations &&
+                (!Number.isSafeInteger(moveNumber) ||
+                    moveNumber < 1 ||
+                    (nextMoveNumber !== undefined && moveNumber !== nextMoveNumber))
+            ) {
+                return {
+                    success: false,
+                    moves: [],
+                    moveData: [],
+                    error: `指し手の手数が連続していません: ${trimmed}`,
+                };
             }
             const data = { usiMove: result.usiMove, elapsedMs: result.elapsedMs };
             lastInSection = { data, parentMoveIndex, toSquare: result.toSquare };
@@ -761,7 +779,6 @@ export function parseKif(
         moves,
         moveData,
         startSfen,
-        warnings: undefined,
         ...(variations.length > 0 ? { variations } : {}),
     };
 }
