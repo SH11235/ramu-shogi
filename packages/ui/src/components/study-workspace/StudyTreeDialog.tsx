@@ -11,7 +11,10 @@ import type { JumpKind } from "../book-tree-viewer/BookTreeJump";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
 import { Button } from "../button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../dialog";
+import { RamRunningIcon } from "../ram-running-icon";
+import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
 import { StudyExitTable, useExitTableState } from "./StudyExitTable";
+import { type StudyBandLine, studyBandScoreColor } from "./StudyPositionBand";
 import { studyExits } from "./studyExits";
 import { studyGraphFromKifuTree } from "./studyTreeGraph";
 import { formatStudyScore, studyScoreSide } from "./studyView";
@@ -37,6 +40,8 @@ type StudyTreeProps = {
     renderBoard?: BookTreeBoardRenderer;
     storedTree: StudyTree;
     live?: { nodeId: string; score: StudyScore | null };
+    reading?: boolean;
+    readingLine?: StudyBandLine | null;
     boardFooter?: ReactNode;
 };
 
@@ -71,7 +76,8 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
             <DialogContent
                 onKeyDown={onKeyDown}
                 onEscapeKeyDown={(event) => {
-                    if (document.activeElement?.closest("[data-tree-jump]")) event.preventDefault();
+                    if (document.activeElement?.closest('[data-tree-jump="overlay"]'))
+                        event.preventDefault();
                 }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -149,12 +155,41 @@ function StudyGraph({
         options;
     const [kind, setKind] = useState<JumpKind>("forks");
     const exitState = useExitTableState();
+    const [positionVisible, setPositionVisible] = useLocalStorage("shogi:studyTreePosition", true);
+    const [listVisible, setListVisible] = useLocalStorage("shogi:studyTreeList", true);
     return (
         <BookTreeGraph
             nodeIds={graph.ids}
             tree={graph.tree}
             boardFooter={boardFooter}
+            readingSummary={
+                (options.reading ||
+                    options.readingLine?.score ||
+                    options.readingLine?.bestMove) && (
+                    <output
+                        aria-label="局面の読み"
+                        aria-live="off"
+                        className="flex items-center gap-1 rounded-md border border-border bg-wafuu-washi-warm px-1.5 py-1 tabular-nums"
+                    >
+                        {options.reading && <RamRunningIcon />}
+                        <span className="flex min-w-0 flex-col">
+                            <span>{options.reading ? "読んでいます" : "記録"}</span>
+                            <span className="truncate">
+                                <span className={studyBandScoreColor(options.readingLine)}>
+                                    {formatStudyScore(options.readingLine?.score ?? null)}
+                                </span>{" "}
+                                {options.readingLine?.depth != null &&
+                                    `深さ ${options.readingLine.depth}`}
+                            </span>
+                        </span>
+                    </output>
+                )
+            }
             studyJump={{
+                positionVisible,
+                setPositionVisible,
+                listVisible,
+                setListVisible,
                 kind,
                 onKindChange: setKind,
                 nodeIds: graph.ids,

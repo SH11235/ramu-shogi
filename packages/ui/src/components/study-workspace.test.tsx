@@ -1721,7 +1721,6 @@ describe("StudyWorkspaceView", () => {
                 .getByRole("button", { name: /評価値 \+90、読み中/ })
                 .classList.contains("border-dotted"),
         ).toBe(true);
-        fireEvent.click(dialog.getByRole("button", { name: "移動" }));
         fireEvent.click(dialog.getByRole("button", { name: "出口" }));
         const table = within(dialog.getByRole("table"));
         expect(table.getByRole("cell", { name: /読み中 \+90/ })).toBeTruthy();
@@ -1743,8 +1742,7 @@ describe("StudyWorkspaceView", () => {
         fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
         const tree = screen.getByRole("dialog", { name: "変化の木" });
         const dialog = within(tree);
-        fireEvent.click(dialog.getByRole("button", { name: "移動" }));
-        const jump = within(dialog.getByRole("dialog", { name: "局面へ移動" }));
+        const jump = within(dialog.getByRole("complementary", { name: "局面へ移動" }));
         fireEvent.click(jump.getByRole("button", { name: "出口" }));
         expect(jump.queryByRole("row", { name: /3 ☗2六歩/ })).toBeNull();
         expect(jump.getByRole("button", { name: "解析 ▼" })).toBeTruthy();
@@ -1753,18 +1751,12 @@ describe("StudyWorkspaceView", () => {
         expect(first().textContent).toContain("4 ☖8四歩");
         fireEvent.click(jump.getByRole("button", { name: "手数・指し手 ▼" }));
         fireEvent.click(within(first()).getByRole("button", { name: /2 ☖3四歩/ }));
-        expect(dialog.getByRole("dialog", { name: "局面へ移動" })).toBeTruthy();
+        expect(dialog.getByRole("complementary", { name: "局面へ移動" })).toBeTruthy();
         expect(dialog.getByText("2手目 ☖3四歩(33)", { selector: "output" })).toBeTruthy();
         fireEvent.change(jump.getByRole("combobox", { name: "最後の手" }), {
             target: { value: "sente" },
         });
         expect(jump.getByText("先手の手で終わる出口はありません")).toBeTruthy();
-        const jumpPanel = dialog.getByRole("dialog", { name: "局面へ移動" });
-        jumpPanel.setAttribute("aria-label", "移動先");
-        jump.getByRole("combobox").focus();
-        fireEvent.keyDown(jump.getByRole("combobox"), { key: "Escape" });
-        expect(jumpPanel.isConnected).toBe(false);
-        expect(dialog.queryByRole("dialog", { name: "局面へ移動" })).toBeNull();
         const settings = dialog.getByRole("button", { name: /解析の設定/ });
         fireEvent.click(settings);
         const panel = screen.getByRole("dialog", { name: "解析の設定" });
@@ -1779,8 +1771,12 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(document.activeElement).toBe(add));
         fireEvent.keyDown(panel, { key: "Escape" });
         await waitFor(() => expect(document.activeElement).toBe(settings));
-        fireEvent.click(dialog.getByRole("button", { name: "移動" }));
         expect(dialog.getByRole("row", { name: /3 ☗2六歩/ })).toBeTruthy();
+        const filter = jump.getByRole("combobox");
+        filter.focus();
+        fireEvent.keyDown(filter, { key: "Escape" });
+        await waitFor(() => expect(tree.isConnected).toBe(false));
+        expect(localStorage.getItem("shogi:studyTreeList")).toBe("true");
     });
 
     it("木を開いている間に別の画面で手が足されても、選んでいる手のまま新しい手を描く", () => {

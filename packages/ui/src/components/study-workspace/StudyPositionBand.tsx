@@ -23,6 +23,15 @@ export interface StudyBandLine {
     depth: number | null;
 }
 
+export function studyBandScoreColor(line?: StudyBandLine | null): string {
+    const side = studyScoreSide(line?.score ?? null);
+    return side === "sente"
+        ? "text-wafuu-shu"
+        : side === "gote"
+          ? "text-wafuu-ai"
+          : "text-foreground";
+}
+
 /**
  * 局面のこの読みと、読み方のグループ（PC は候補手の欄の上、スマートフォンは局面の移動の下）。
  * 読んでいる間は左でラムが走り、上の段に今の読み、前に深く読んだ記録がそれより深ければ下の段に記録を
@@ -213,7 +222,6 @@ function BandRow({
     onPlay?: () => void;
 }): ReactElement {
     const scoreText = formatStudyScore(line?.score ?? null);
-    const side = studyScoreSide(line?.score ?? null);
     const bestMove = line?.bestMove ?? null;
     const rowClass = cn(
         "flex min-w-0 items-baseline gap-1.5 max-[359px]:gap-1",
@@ -253,14 +261,7 @@ function BandRow({
                             "min-w-[5ch] whitespace-nowrap text-right font-mono tabular-nums max-[399px]:min-w-0",
                             !primary
                                 ? "text-xs"
-                                : cn(
-                                      "max-[399px]:text-xs",
-                                      side === "sente"
-                                          ? "text-wafuu-shu"
-                                          : side === "gote"
-                                            ? "text-wafuu-ai"
-                                            : "text-foreground",
-                                  ),
+                                : cn("max-[399px]:text-xs", studyBandScoreColor(line)),
                         )}
                     >
                         {scoreText}

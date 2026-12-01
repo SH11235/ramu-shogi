@@ -1,12 +1,16 @@
 import { applyStudyOps, studyChildNodeId } from "@shogi/app-core";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StudyTreeDialog } from "./StudyTreeDialog";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import * as exits from "./studyExits";
 import * as studyView from "./studyView";
 import { buildStudyViewTree } from "./studyView";
 
+beforeEach(() => {
+    localStorage.removeItem("shogi:studyTreePosition");
+    localStorage.removeItem("shogi:studyTreeList");
+});
 afterEach(() => vi.restoreAllMocks());
 
 function fixture() {
@@ -34,7 +38,8 @@ function fixture() {
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 function openExits() {
-    click("移動");
+    if (screen.getByRole("button", { name: "一覧" }).getAttribute("aria-pressed") === "false")
+        click("一覧");
     click("出口");
 }
 const candidates = () => screen.getByRole("switch", { name: "伸ばしていない候補を除く" });
@@ -47,7 +52,6 @@ it("出口を開いたときだけ列挙し、読みの途中値は選択と独�
     const arrange = vi.spyOn(exits, "exitView");
     const { props, a, b } = fixture();
     const view = render(<StudyTreeDialog {...props} />);
-    click("移動");
     expect(enumerate).not.toHaveBeenCalled();
     click("出口");
     expect(enumerate).toHaveBeenCalledTimes(1);
@@ -135,7 +139,7 @@ it("枝の増減で番号が変わっても解析順、絞り込み、フォー�
         />,
     );
     expect(screen.queryByRole("switch", { name: "伸ばしていない候補を除く" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "局面へ移動" }));
+    expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "局面へ移動" }));
 });
 
 it("取り込んだ値の降順で開き、後手の出口がない理由を表示する", () => {
@@ -167,6 +171,30 @@ it("カードにマウスを置くと盤だけがプレビューに切り替わ�
     await waitFor(() => expect(dock.getByText(/7六歩/)).toBeTruthy());
 });
 
+it("768px から列表示を経て戻ると一覧にフォーカスし、Esc で一覧だけを閉じる", () => {
+    const { happyDOM } = window as unknown as import("happy-dom").Window;
+    const original = { width: window.innerWidth, height: window.innerHeight };
+    happyDOM.setViewport({ width: 960, height: 1024 });
+    try {
+        const { props } = fixture();
+        render(<StudyTreeDialog {...props} />);
+        act(() => happyDOM.setViewport({ width: 768, height: 1024 }));
+        click("一覧");
+        const name = "局面へ移動";
+        expect(document.activeElement).toBe(screen.getByRole("dialog", { name }));
+        act(() => happyDOM.setViewport({ width: 960, height: 1024 }));
+        expect(document.activeElement).not.toBe(screen.getByRole("complementary", { name }));
+        act(() => happyDOM.setViewport({ width: 768, height: 1024 }));
+        const overlay = screen.getByRole("dialog", { name });
+        expect(document.activeElement).toBe(overlay);
+        fireEvent.keyDown(overlay, { key: "Escape" });
+        expect(overlay.isConnected).toBe(false);
+        expect(props.onOpenChange).not.toHaveBeenCalled();
+    } finally {
+        act(() => happyDOM.setViewport(original));
+    }
+});
+
 it.each([false, true])(
     "375px で欄を開く前の盤の開閉（折りたたみ %s）に戻り、選ぶと木にフォーカスする",
     (collapsed) => {
@@ -185,6 +213,14 @@ it.each([false, true])(
             };
             const view = render(<StudyTreeDialog {...config} />);
             if (collapsed) click("盤をたたむ");
+            const trail = screen.getByRole("navigation", { name: "選んだ手までの道筋" });
+            expect(trail.previousElementSibling?.textContent).toBe("局面");
+            click("一覧");
+            const overlay = screen.getByRole("dialog", { name: "局面へ移動" });
+            expect(document.activeElement).toBe(overlay);
+            fireEvent.keyDown(overlay, { key: "Escape" });
+            expect(overlay.isConnected).toBe(false);
+            expect(props.onOpenChange).not.toHaveBeenCalled();
             openExits();
             expect(screen.queryByRole("button", { name: "盤をたたむ" })).toBeNull();
             expect(screen.getByText("選んだ局面の読み方")).toBeTruthy();
@@ -205,7 +241,7 @@ it.each([false, true])(
                     live={{ nodeId: a, score: cp(1) }}
                 />,
             );
-            click("移動");
+            click("一覧");
             expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
             expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("sente");
             expect(candidates().getAttribute("aria-checked")).toBe("false");
@@ -218,16 +254,24 @@ it.each([false, true])(
 );
 
 it.each([
-    [1000, 1000, 38, 398],
-    [1000, 650, 20, 288],
+    [1280, 800, 740, 27, 294],
+    [1000, 1000, 610, 21, 288],
 ])(
     "盤の欄を %i × %i に収めて読み方の高さを空ける",
-    (width, height, expectedCell, expectedWidth) => {
+    (width, height, frameWidth, expectedCell, expectedWidth) => {
         function observeSize(callback: ResizeObserverCallback) {
             const observer = {
                 observe(target: Element) {
                     callback(
-                        [{ target, contentRect: { width, height } } as ResizeObserverEntry],
+                        [
+                            {
+                                target,
+                                contentRect: {
+                                    width: target.tagName === "SECTION" ? frameWidth : width,
+                                    height,
+                                },
+                            } as ResizeObserverEntry,
+                        ],
                         observer,
                     );
                 },
@@ -248,6 +292,10 @@ it.each([
             const dock = screen.getByRole("complementary", { name: "局面" });
             expect(within(dock).getByText(`${expectedCell}px のマス`)).toBeTruthy();
             expect(dock.style.width).toBe(`${expectedWidth}px`);
+            click("縮小");
+            expect(screen.getByText("80%")).toBeTruthy();
+            click("拡大");
+            expect(screen.getByText("100%", { selector: "output" })).toBeTruthy();
         } finally {
             vi.unstubAllGlobals();
         }
@@ -314,9 +362,8 @@ it.each(["しおり", "分かれ目"])("%s の行は枝の増減後も同じ局�
         />
     );
     const view = render(element(marked));
-    click("移動");
     click(kind);
-    const panel = screen.getByRole("dialog", { name: "局面へ移動" });
+    const panel = screen.getByRole("complementary", { name: "局面へ移動" });
     const button = within(panel).getByRole("button", { name: /5六歩/ });
     button.focus();
     const expanded = applyStudyOps(marked, [{ type: "addMoves", parentId: a, moves: ["3c3d"] }]);
@@ -367,4 +414,99 @@ it("解析順の固定後に増えた出口を通知し、同じ見出しで降�
         ["2六歩", "7六歩", "5六歩"].map((label) => expect.stringContaining(label)),
     );
     expect(screen.queryByText(/並びはそのまま/)).toBeNull();
+});
+
+it("局面と一覧の表示を記憶し、盤を隠しても読み方と途中の読みを保つ", () => {
+    const { props } = fixture();
+    const content = (
+        <StudyTreeDialog
+            {...props}
+            reading
+            readingLine={{ score: cp(42), depth: 17, bestMove: null }}
+            boardFooter={<input aria-label="読み方の設定" defaultValue="停止" />}
+        />
+    );
+    const view = render(content);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    expect(toggle("局面").getAttribute("aria-pressed")).toBe("true");
+    expect(toggle("一覧").getAttribute("aria-pressed")).toBe("true");
+    const frame = screen.getByRole("region", { name: "変化の木" });
+    const column = screen.getByRole("complementary", { name: "局面へ移動" });
+    expect(frame.parentElement?.nextElementSibling).toBe(column);
+    fireEvent.change(screen.getByRole("textbox", { name: "読み方の設定" }), {
+        target: { value: "読む" },
+    });
+    click("一覧");
+    expect(frame.parentElement?.nextElementSibling).toBeNull();
+    click("局面");
+    expect(screen.queryByRole("complementary", { name: "局面" })).toBeNull();
+    const status = screen.getByRole("status", { name: "局面の読み" });
+    expect(status.textContent).toContain("読んでいます");
+    expect(status.textContent).toContain("+42 深さ 17");
+    click("局面");
+    expect(screen.getByDisplayValue("読む")).toBeTruthy();
+    click("局面");
+    view.unmount();
+    render(content);
+    expect(toggle("局面").getAttribute("aria-pressed")).toBe("false");
+    expect(toggle("一覧").getAttribute("aria-pressed")).toBe("false");
+});
+
+it("一覧を明示的に開くとフォーカスし、同じ出口を押し直してもその手へ送る", () => {
+    const { props } = fixture();
+    render(<StudyTreeDialog {...props} />);
+    const panel = () => screen.getByRole("complementary", { name: "局面へ移動" });
+    expect(panel().contains(document.activeElement)).toBe(false);
+    click("一覧");
+    click("一覧");
+    expect(document.activeElement).toBe(panel());
+    openExits();
+    fireEvent.click(candidates());
+    const frame = screen.getByRole("region", { name: "変化の木" });
+    Object.defineProperty(frame, "clientWidth", { value: 500 });
+    frame.scrollLeft = 900;
+    const scroll = vi.spyOn(frame, "scrollTo");
+    fireEvent.click(table().getByRole("button", { name: /7六歩/ }));
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ left: 107 }));
+});
+
+it("局面と読みの状態を切り替えてもツールバーに固定高のクラスが付く", () => {
+    const { props } = fixture();
+    const view = render(<StudyTreeDialog {...props} />);
+    const toolbar = screen.getByRole("navigation").parentElement;
+    for (const reading of [true, false]) {
+        for (const score of [cp(30), null]) {
+            view.rerender(
+                <StudyTreeDialog
+                    {...props}
+                    reading={reading}
+                    readingLine={{ score, depth: 12, bestMove: null }}
+                />,
+            );
+            for (let toggle = 0; toggle < 2; toggle++) {
+                click("局面");
+                expect(toolbar?.classList.contains("h-14")).toBe(true);
+            }
+        }
+    }
+});
+
+it.each([
+    [32, "text-wafuu-shu"],
+    [-32, "text-wafuu-ai"],
+    [0, "text-foreground"],
+] as const)("読みの値 %i を先手・後手の色で表示する", (value, color) => {
+    const { props } = fixture();
+    render(
+        <StudyTreeDialog
+            {...props}
+            readingLine={{ score: cp(value), depth: 12, bestMove: null }}
+        />,
+    );
+    click("局面");
+    const summary = within(screen.getByRole("status", { name: "局面の読み" }));
+    expect(summary.getByText(studyView.formatStudyScore(cp(value))).classList.contains(color)).toBe(
+        true,
+    );
 });

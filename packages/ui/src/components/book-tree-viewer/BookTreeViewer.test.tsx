@@ -35,6 +35,8 @@ function WideResizeObserver(callback: ResizeObserverCallback) {
     return wideObserver(callback);
 }
 beforeEach(() => {
+    localStorage.removeItem("shogi:studyTreePosition");
+    localStorage.removeItem("shogi:studyTreeList");
     vi.stubGlobal("ResizeObserver", WideResizeObserver);
 });
 afterEach(() => {
@@ -268,24 +270,37 @@ sfen ${key("7g7f")}
         fireEvent.click(tree().getByRole("button", { name: /^☗7六歩/ }));
         expect(mark().getAttribute("aria-pressed")).toBe("true");
     });
-    it("全画面で開いた移動の一覧は Esc で閉じ、全画面は閉じない", async () => {
-        render(<BookTreeViewer fetchLegalMoves={async () => []} />);
-        await upload(`sfen ${key()}
+    it.each([768, 1280])("%i px で一覧の配置に応じて Esc で閉じる", async (width) => {
+        const { happyDOM } = window as unknown as import("happy-dom").Window;
+        const original = { width: window.innerWidth, height: window.innerHeight };
+        happyDOM.setViewport({ width, height: width === 768 ? 1024 : 800 });
+        try {
+            render(<BookTreeViewer fetchLegalMoves={async () => []} />);
+            await upload(`sfen ${key()}
 7g7f
 2g2f`);
-        await built();
-        fireEvent.click(screen.getByRole("button", { name: "全画面" }));
-        const dialog = await screen.findByRole("dialog", { name: /定跡の木/ });
-        fireEvent.click(within(dialog).getByRole("button", { name: "移動" }));
-        const panel = screen.getByRole("dialog", { name: "局面へ移動" });
-        expect(document.activeElement).toBe(panel);
-        const before = current();
-        fireEvent.keyDown(panel, { key: "ArrowRight" });
-        expect(current()).toBe(before);
-        fireEvent.keyDown(panel, { key: "Escape" });
-        expect(screen.queryByRole("dialog", { name: "局面へ移動" })).toBeNull();
-        expect(screen.getByRole("dialog", { name: /定跡の木/ })).toBeTruthy();
-        expect(document.activeElement?.textContent).toBe("移動");
+            await built();
+            fireEvent.click(screen.getByRole("button", { name: "全画面" }));
+            const dialog = await screen.findByRole("dialog", { name: /定跡の木/ });
+            expect(within(dialog).queryByRole("button", { name: "盤をたたむ" })).toBeNull();
+            fireEvent.click(within(dialog).getByRole("button", { name: "一覧" }));
+            expect(within(dialog).queryByRole("button", { name: "局面" })).toBeNull();
+            const panel = screen.getByRole(width === 768 ? "dialog" : "complementary", {
+                name: "局面へ移動",
+            });
+            expect(document.activeElement).toBe(panel);
+            const before = current();
+            fireEvent.keyDown(panel, { key: "ArrowRight" });
+            expect(current()).toBe(before);
+            fireEvent.keyDown(panel, { key: "Escape" });
+            expect(screen.queryByRole("complementary", { name: "局面へ移動" })).toBeNull();
+            expect(Boolean(screen.queryByRole("dialog", { name: /定跡の木/ }))).toBe(width === 768);
+            expect(screen.queryByRole("dialog", { name: "局面へ移動" })).toBeNull();
+            expect(localStorage.getItem("shogi:studyTreePosition")).toBeNull();
+            expect(localStorage.getItem("shogi:studyTreeList")).toBeNull();
+        } finally {
+            happyDOM.setViewport(original);
+        }
     });
     it("しおりを付けた局面を残し、移動の一覧から戻れる", async () => {
         const stored = new Map<string, string>();

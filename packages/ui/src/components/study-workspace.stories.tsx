@@ -689,7 +689,11 @@ const exitStory = (
 ): Story => ({
     beforeEach: () => {
         localStorage.setItem("shogi:studyPassEnabled", JSON.stringify(passEnabled));
-        return () => localStorage.removeItem("shogi:studyPassEnabled");
+        const restore = resetTreePanels();
+        return () => {
+            restore();
+            localStorage.removeItem("shogi:studyPassEnabled");
+        };
     },
     args: { doc },
     globals: { viewport: { value: viewport, isRotated: false } },
@@ -700,9 +704,12 @@ const exitStory = (
         if (viewport === "phone") await userEvent.click(canvas.getByRole("tab", { name: "棋譜" }));
         await userEvent.click(await canvas.findByRole("button", { name: "木で見る" }));
         const dialog = within(await inDialog().findByRole("dialog", { name: "変化の木" }));
-        await userEvent.click(dialog.getByRole("button", { name: "移動" }));
+        const list = dialog.getByRole("button", { name: "一覧" });
+        if (list.getAttribute("aria-pressed") === "false") await userEvent.click(list);
         await userEvent.click(dialog.getByRole("button", { name: "出口" }));
         if (viewport === "phone") {
+            const trail = dialog.getByRole("navigation", { name: "選んだ手までの道筋" });
+            await expect(trail.getBoundingClientRect().width).toBeGreaterThan(175);
             const panel = dialog.getByRole("dialog", { name: "局面へ移動" });
             const dock = dialog.getByRole("complementary", { name: "局面" });
             await expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(
@@ -736,3 +743,95 @@ export const パスを使う_スマホ = exitStory(passExits, "phone", true);
 export const パスを隠す_スマホ = exitStory(passExits, "phone");
 export const 取り込んだ値のない出口_PC = exitStory(analysisExits, "desktop");
 export const 取り込んだ値のない出口_スマホ = exitStory(analysisExits, "phone");
+
+function resetTreePanels() {
+    const keys = ["shogi:studyTreeList", "shogi:studyTreePosition"];
+    const saved = keys.map((key) => localStorage.getItem(key));
+    for (const key of keys) localStorage.removeItem(key);
+    return () => {
+        keys.forEach((key, index) => {
+            if (saved[index] === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, saved[index]);
+        });
+    };
+}
+
+async function openTreeForMeasurement(canvasElement: HTMLElement) {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "木で見る" }));
+    const dialog = await inDialog().findByRole("dialog", { name: "変化の木" });
+    await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
+    return within(dialog);
+}
+
+function treeColumns(position: boolean, list: boolean): Story {
+    return {
+        args: 読む_読んでいる.args,
+        globals: { viewport: { value: "desktop", isRotated: false } },
+        beforeEach: () => {
+            withAutoAnalyze(true)();
+            return resetTreePanels();
+        },
+        play: async ({ canvasElement }) => {
+            const dialog = await openTreeForMeasurement(canvasElement);
+            async function show(name: string, visible: boolean) {
+                const button = dialog.getByRole("button", { name });
+                if (button.getAttribute("aria-pressed") !== String(visible))
+                    await userEvent.click(button);
+            }
+            const trail = dialog.getByRole("navigation", { name: "選んだ手までの道筋" });
+            const toolbar = trail.parentElement;
+            if (!toolbar) throw new Error("木のツールバーが見つかりません");
+            const toolbarHeight = toolbar.getBoundingClientRect().height;
+            await show("局面", false);
+            await expect(toolbar.getBoundingClientRect().height).toBe(toolbarHeight);
+            await show("局面", position);
+            await show("一覧", true);
+            const tree = dialog.getByRole("region", { name: "変化の木" });
+            const bounds = tree.getBoundingClientRect();
+            const column = dialog.getByRole("complementary", { name: "局面へ移動" });
+            await expect(column.getBoundingClientRect().left).toBeCloseTo(bounds.right, 1);
+            if (position) {
+                const dock = dialog.getByRole("complementary", { name: "局面" });
+                const controls = dialog.getByRole("button", { name: "縮小" }).parentElement;
+                if (!controls) throw new Error("拡大・縮小の操作欄が見つかりません");
+                await expect(dock.getBoundingClientRect().right).toBeLessThan(
+                    controls.getBoundingClientRect().left,
+                );
+            }
+            if (!list) {
+                await show("一覧", false);
+                await expect(tree.getBoundingClientRect().width).toBeGreaterThan(bounds.width);
+            }
+            if (!position)
+                await expect(dialog.getByText("読んでいます", { exact: true })).toBeVisible();
+        },
+    };
+}
+export const 変化の木_両方表示 = treeColumns(true, true);
+export const 変化の木_局面のみ = treeColumns(true, false);
+export const 変化の木_一覧のみ = treeColumns(false, true);
+export const 変化の木_両方非表示 = treeColumns(false, false);
+
+export const 変化の木_読みの枠: Story = {
+    args: { ...読む_読んでいる.args, doc: createTestStudy([null, cp(30)]).doc },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+    beforeEach: resetTreePanels,
+    play: async ({ canvasElement }) => {
+        const dialog = await openTreeForMeasurement(canvasElement);
+        await userEvent.click(dialog.getByRole("button", { name: "局面" }));
+        const trail = dialog.getByRole("navigation", { name: "選んだ手までの道筋" });
+        const toolbar = trail.parentElement;
+        if (!toolbar) throw new Error("木のツールバーが見つかりません");
+        const summary = { name: "局面の読み" };
+        await expect(dialog.getByRole("status", summary)).toHaveTextContent("読んでいます");
+        const height = toolbar.getBoundingClientRect().height;
+        await expect(height).toBeGreaterThan(0);
+        const graph = within(dialog.getByRole("region", { name: "変化の木" }));
+        await userEvent.click(graph.getByRole("button", { name: /7六歩.*評価値/ }));
+        await expect(dialog.getByRole("status", summary)).toHaveTextContent("記録");
+        await expect(toolbar.getBoundingClientRect().height).toBe(height);
+        await userEvent.click(within(trail).getByRole("button", { name: "開始" }));
+        await expect(dialog.queryByRole("status", summary)).toBeNull();
+        await expect(toolbar.getBoundingClientRect().height).toBe(height);
+    },
+};
