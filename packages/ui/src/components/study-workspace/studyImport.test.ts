@@ -63,6 +63,7 @@ describe("parseKifuTextForStudy", () => {
             startSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
             moves: [],
             title: "a 対 b",
+            meta: { blackName: "a", whiteName: "b" },
         });
         // 局面の行は、字下げやカンマ区切りでも読む（CSA の解析と同じ）。
         for (const csa of [
