@@ -13,6 +13,7 @@ const createForm = (
     onNnueSelectionChange: vi.fn(),
     presets: [],
     nnueList: [],
+    builtinEngine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "0.0.0" },
     isNnueListLoading: false,
     engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
     engineId: "wasm",
@@ -93,5 +94,27 @@ describe("StudyAnalysisSettings", () => {
         expect(
             (screen.getByRole("combobox", { name: "使う AI" }) as HTMLSelectElement).disabled,
         ).toBe(true);
+    });
+    it("解析が必要な局面があるときだけ開始できる", () => {
+        const onStart = vi.fn();
+        const props = {
+            open: true,
+            onOpenChange: vi.fn(),
+            isMobile: false,
+            form: createForm(),
+            canStart: true,
+        };
+        const start = { count: 0, disabled: false, stopsReading: true, onStart };
+        const { rerender } = render(<StudyAnalysisSettings {...props} start={start} />);
+        const none = screen.getByRole("button", { name: "解析する局面はありません" });
+        expect((none as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(none);
+        expect(onStart).not.toHaveBeenCalled();
+        expect(screen.queryByRole("note")).toBeNull();
+
+        rerender(<StudyAnalysisSettings {...props} start={{ ...start, count: 3 }} />);
+        expect(screen.getByRole("note").textContent).toContain("「読む」は止まります");
+        fireEvent.click(screen.getByRole("button", { name: "3 局面を解析する" }));
+        expect(onStart).toHaveBeenCalledTimes(1);
     });
 });

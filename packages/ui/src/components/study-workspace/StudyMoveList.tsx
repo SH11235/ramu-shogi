@@ -10,7 +10,7 @@
  * 入れ替えられ、入れ替えられた元の本譜は変化として残る（ほかの変化と同じく消せる）。
  */
 
-import type { KifuTree, StudyDocument, StudyHighlightKind } from "@shogi/app-core";
+import type { KifuTree, StudyDocument, StudyHighlightKind, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
@@ -27,6 +27,7 @@ import {
 
 interface StudyMoveListProps {
     doc: StudyDocument;
+    live?: { nodeId: string; score: StudyScore | null };
     tree: KifuTree;
     mainLineIds: ReadonlySet<string>;
     /** 表示する手順（ルートから末端までのノード ID）。 */
@@ -81,6 +82,7 @@ const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; class
 
 export function StudyMoveList({
     doc,
+    live,
     tree,
     mainLineIds,
     line,
@@ -211,7 +213,10 @@ export function StudyMoveList({
                         ? parent.children.filter((childId) => childId !== nodeId)
                         : [];
                     const kind = highlightKinds.get(nodeId);
-                    const analysisText = formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
+                    const analysisText =
+                        live?.nodeId === nodeId
+                            ? formatStudyScore(live.score)
+                            : formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
                     // 評価値の色は符号ではなく、その手を指した側で決める (評価値グラフの線と同じ対応)。
                     const mover: "sente" | "gote" | null =
                         node.ply === 0

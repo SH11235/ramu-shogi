@@ -1,11 +1,27 @@
+import { applyStudyOps, studyLayerId } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { fn } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { type AnalysisSettings, DEFAULT_ANALYSIS_SETTINGS } from "../shogi-match/types";
 import { StudyAnalysisSettings, type StudyFullAnalysisStart } from "./StudyAnalysisSettings";
-import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
+import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
+import { buildStudyStructureTree } from "./studyView";
+import { countStudyAnalysisTargets, type StudyAnalysisSettingsForm } from "./useStudyAnalysis";
 
 // 解析の設定。値を押すと見本の中の値も変わる（保存はしない）。
+
+function analyzedStudy(timeMs: number) {
+    const { doc, ids } = createTestStudy();
+    const spec = {
+        ...TEST_LAYER_SPEC,
+        limits: { ...TEST_LAYER_SPEC.limits, timeMs },
+        evaluation: { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null },
+    };
+    return applyStudyOps(doc, [
+        { type: "ensureLayer", spec, display: { label: "簡易AI（駒得）" } },
+        ...ids.map((id) => putScoreOp(id, cp(30), { layerId: studyLayerId(spec) })),
+    ]);
+}
 
 function Demo({
     isMobile = false,
@@ -13,15 +29,20 @@ function Demo({
     hiddenCount = 0,
     engines = [{ id: "wasm", label: "内蔵エンジン", kind: "internal" as const }],
     start,
+    analyzedTimeMs,
 }: {
     isMobile?: boolean;
     maxThreads?: number;
     hiddenCount?: number;
     engines?: StudyAnalysisSettingsForm["engines"];
     start?: StudyFullAnalysisStart;
+    analyzedTimeMs?: number;
 }) {
     const [passEnabled, setPassEnabled] = useState(false);
-    const [settings, setSettings] = useState<AnalysisSettings>(DEFAULT_ANALYSIS_SETTINGS);
+    const [settings, setSettings] = useState<AnalysisSettings>({
+        ...DEFAULT_ANALYSIS_SETTINGS,
+        batchAnalysisTimeMs: analyzedTimeMs ?? DEFAULT_ANALYSIS_SETTINGS.batchAnalysisTimeMs,
+    });
     const form: StudyAnalysisSettingsForm = {
         settings,
         onSettingsChange: setSettings,
@@ -29,12 +50,14 @@ function Demo({
         onNnueSelectionChange: fn(),
         presets: [],
         nnueList: [],
+        builtinEngine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "0.0.0" },
         isNnueListLoading: false,
         engines,
         engineId: engines[0].id,
         maxThreads,
         onEngineIdChange: fn(),
     };
+    const doc = analyzedTimeMs ? analyzedStudy(analyzedTimeMs) : undefined;
     return (
         <StudyAnalysisSettings
             open
@@ -52,7 +75,20 @@ function Demo({
             }
             canStart
             onOpenNnueLibrary={fn()}
-            start={start}
+            start={
+                doc
+                    ? {
+                          count: countStudyAnalysisTargets(
+                              doc,
+                              form,
+                              buildStudyStructureTree(doc).tree,
+                          ),
+                          disabled: false,
+                          stopsReading: false,
+                          onStart: fn(),
+                      }
+                    : start
+            }
         />
     );
 }
@@ -87,20 +123,40 @@ export const 外部エンジンを選べるDesktop: Story = {
 
 export const 全体を解析する前: Story = {
     args: {
-        start: { kind: "full", count: 42, stopsReading: false, disabled: false, onStart: fn() },
+        start: { count: 42, stopsReading: false, disabled: false, onStart: fn() },
     },
 };
 
 export const 全体を解析する前_読んでいる途中: Story = {
     args: {
-        start: { kind: "full", count: 42, stopsReading: true, disabled: false, onStart: fn() },
+        start: { count: 42, stopsReading: true, disabled: false, onStart: fn() },
     },
 };
 
 export const 全体を解析する前_スマートフォン: Story = {
     args: {
         isMobile: true,
-        start: { kind: "full", count: 42, stopsReading: true, disabled: false, onStart: fn() },
+        start: { count: 42, stopsReading: true, disabled: false, onStart: fn() },
     },
     globals: { viewport: { value: "phone", isRotated: false } },
+};
+
+export const 一秒で解析済み_三秒を選ぶ: Story = {
+    args: { analyzedTimeMs: 1000 },
+    play: async () => {
+        const dialog = within(document.body);
+        await userEvent.click(dialog.getByRole("button", { name: "3秒" }));
+        await expect(dialog.getByRole("button", { name: "5 局面を解析する" })).toBeEnabled();
+    },
+};
+
+export const 三秒で解析済み_一秒を選ぶ: Story = {
+    args: { analyzedTimeMs: 3000 },
+    play: async () => {
+        const dialog = within(document.body);
+        await userEvent.click(dialog.getByRole("button", { name: "1秒" }));
+        await expect(
+            dialog.getByRole("button", { name: "解析する局面はありません" }),
+        ).toBeDisabled();
+    },
 };

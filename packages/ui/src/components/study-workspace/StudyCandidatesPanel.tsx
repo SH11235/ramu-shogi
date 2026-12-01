@@ -1,9 +1,9 @@
-import type {
-    KifuNode,
-    StudyAnalysisResult,
-    StudyCandidate,
-    StudyScore,
-    StudySource,
+import {
+    compareStudyAnalysisPriority,
+    type KifuNode,
+    type StudyCandidate,
+    type StudyScore,
+    type StudySource,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
@@ -37,13 +37,18 @@ import {
 } from "./studyReadingProgress";
 import {
     formatStudyScore,
+    isSameStudyAi,
     type StudyPositionResult,
-    studyBestCandidate,
     studyCandidateArrowPlan,
     studyFirstMoveLabel,
     studyScoreSide,
 } from "./studyView";
-import { hasStudyLiveStarted, type StudyLiveSearch, studyLayerAiName } from "./useStudyAnalysis";
+import {
+    hasStudyLiveStarted,
+    isStudyAutoReadLayer,
+    type StudyLiveSearch,
+    studyLayerAiName,
+} from "./useStudyAnalysis";
 
 /** 「読む」で、続きから読めずに読み終えたときの知らせ。 */
 export const STUDY_AUTO_ANALYZE_FINISHED = "この局面は読み終えました。局面を移ると読みます";
@@ -106,17 +111,13 @@ interface StudyCandidatesPanelProps {
     node: KifuNode;
     /** いま見ている局面の解析結果。無ければ null。 */
     positionResult: StudyPositionResult | null;
-    /**
-     * いま見ている局面を、表示中の設定より深く読んだ結果（同じ AI で、探索の上限が大きい設定）。
-     * 候補手は差し替えず、別の段として添える。
-     */
-    deeperResult?: StudyPositionResult | null;
     /** いま見ている手に棋譜から付いていた評価値・読み筋（対局時の評価値）。 */
     source: StudySource | null;
     analysisMode: "full" | "deep" | null;
     isPreparing: boolean;
     /** この局面を深く解析している途中経過。別の局面を解析中・解析していなければ undefined。 */
     live: StudyLiveSearch | undefined;
+    showLivePreview: boolean;
     /** 読み方の「読む」を選んでいる（局面を移るまで読み続けるので、止めるボタンも残りの時間も出さない）。 */
     autoAnalyze?: { enabled: boolean };
     /** 盤の矢印（上から `count` 個の候補）。渡さなければスイッチも見本の矢印も出さない。 */
@@ -176,21 +177,11 @@ const PREPARING_TEXT = "AI を準備しています…";
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
 
-/** どの結果かの注記（例: `RAMU・深さ 15・1 秒・48 万局面`）。 */
-function resultNote(result: StudyPositionResult): string {
+function resultNote({ layer, result }: StudyPositionResult): string {
+    const source = isStudyAutoReadLayer(layer) ? "読む" : "全体の解析";
     return [
-        // 設定の名前（「RAMU・30 秒」）の時間は、実際に読んだ時間と紛らわしいので、AI の名前だけを出す。
-        studyLayerAiName(result.layer),
-        // 上限の前に止めたかどうかは出さない（止めるのは利用者が満足したときで、どこまで読んだかは
-        // 深さ・時間で分かる）。
-        searchStats(result.result),
-    ].join("・");
-}
-
-/** 読みの深さ・読んだ時間・読んだ局面の数（続けて読んだ分も足した値）。取れないものは出さない。 */
-function searchStats(result: StudyAnalysisResult): string {
-    return [
-        `深さ ${result.depth}`,
+        studyLayerAiName(layer),
+        `${source}（深さ ${result.depth}）`,
         ...(result.timeMs != null ? [`${Math.round(result.timeMs / 1000)} 秒`] : []),
         ...(result.nodes != null ? [formatStudyNodes(result.nodes)] : []),
     ].join("・");
@@ -571,49 +562,15 @@ function CandidateRow({
     );
 }
 
-/**
- * より深く読んだ結果の段。ふだんは 1 行（最善手と評価値）に畳み、押すと候補手と読み筋を出す。
- * 利用者がいま深く解析して得た結果は、開いた状態で目立たせる。
- */
-/** 深く解析した局面に添える、全体の解析の最善手（1 行）。 */
-function ShallowResultLine({
-    visibleMainLine,
-    node,
-    result,
-}: {
-    node: KifuNode;
-    result: StudyPositionResult;
-    visibleMainLine: ReadonlySet<string> | null;
-}): ReactElement | null {
-    const best = studyBestCandidate(result.result);
-    if (!best) return null;
-    return (
-        <p className="flex flex-wrap items-baseline gap-x-1.5 border-t border-border px-1 pt-1.5 text-xs text-muted-foreground">
-            <span>全体の解析（深さ {result.result.depth}）</span>
-            <span className="text-sm text-wafuu-sumi">
-                {studyFirstMoveLabel(node, visibleStudyPv(node.id, best.pv, visibleMainLine))}
-            </span>
-            <span
-                className={cn(
-                    "font-mono text-sm tabular-nums",
-                    sideClass(studyScoreSide(best.score)),
-                )}
-            >
-                {formatStudyScore(best.score)}
-            </span>
-        </p>
-    );
-}
-
 export function StudyCandidatesPanel({
     node,
     visibleMainLine = null,
     positionResult,
-    deeperResult = null,
     source,
     analysisMode,
     isPreparing,
     live,
+    showLivePreview,
     autoAnalyze,
     arrows,
     readingSoon = false,
@@ -657,13 +614,23 @@ export function StudyCandidatesPanel({
     // 止めた読みの行は、保存した結果が同じ探索のものなら、そちらを出す（写す間隔の間に届いた本も入る）。
     const stoppedRunId = stoppedLive?.runId ?? stoppedLive?.preview?.runId;
     const savedStopped =
-        stoppedRunId == null
-            ? null
-            : ([deeperResult, positionResult].find((saved) => saved?.result.runId === stoppedRunId)
-                  ?.result ?? null);
+        positionResult?.result.runId === stoppedRunId ? positionResult?.result : null;
     const stoppedView =
-        stoppedLive && savedStopped ? { ...stoppedLive, preview: savedStopped } : stoppedLive;
-    const shownLive = live ?? stoppedView ?? undefined;
+        stoppedLive &&
+        savedStopped &&
+        (!stoppedLive.preview ||
+            compareStudyAnalysisPriority(savedStopped, stoppedLive.preview) >= 0)
+            ? { ...stoppedLive, preview: savedStopped }
+            : stoppedLive;
+    const active = live ?? stoppedView;
+    const showLiveCandidates =
+        !!active?.preview &&
+        (live
+            ? showLivePreview
+            : !positionResult ||
+              (active.layer && !isSameStudyAi(active.layer, positionResult.layer)) ||
+              compareStudyAnalysisPriority(active.preview, positionResult.result) >= 0);
+    const shownLive = active ?? undefined;
     // 止めたら、画面の時計をその値のまま残す（欄を付け直したときは、止めた時刻から求め直す）。
     const shownClockMs = useStudyReadingClock(live ?? stoppedLive, live !== undefined);
     const elapsedMs =
@@ -673,12 +640,13 @@ export function StudyCandidatesPanel({
     const startDisabled = isPreparing || analysisMode === "full";
     const sourcePv = visibleStudyPv(node.id, source?.pv ?? [], visibleMainLine);
     const sourceText = formatStudyScore(source?.score);
-    const mainResult = deeperResult ?? positionResult;
+    const mainResult = positionResult;
     const mainNote = mainResult ? resultNote(mainResult) : null;
 
-    const shownCandidates = shownLive
-        ? (shownLive.preview?.candidates ?? [])
-        : (mainResult?.result.candidates ?? []);
+    const shownCandidates =
+        shownLive && showLiveCandidates
+            ? (shownLive.preview?.candidates ?? [])
+            : (mainResult?.result.candidates ?? []);
     const arrowPlan =
         arrows?.enabled === true
             ? studyCandidateArrowPlan(node, shownCandidates, arrows.count)
@@ -703,11 +671,11 @@ export function StudyCandidatesPanel({
      * 結果の見出しの 1 行（深さ・秒・局面数など）。盤の矢印のスイッチを右端に置く（見出しの文が長ければ
      * 折り返し、スイッチは押しやすい大きさのまま）。
      */
-    const resultHeader = (meta: ReactNode, action?: ReactNode) => (
+    const resultHeader = (meta: ReactNode, showArrows: boolean, action?: ReactNode) => (
         <div className="flex min-h-7 items-center gap-2 px-1">
             <div className="min-w-0 flex-1 text-xs text-muted-foreground">{meta}</div>
             {action}
-            {shownCandidates.length > 0 && arrowToggle("矢印")}
+            {showArrows && shownCandidates.length > 0 && arrowToggle("矢印")}
         </div>
     );
 
@@ -755,6 +723,7 @@ export function StudyCandidatesPanel({
                             elapsedMs={shownLive ? elapsedMs : null}
                             rootMoveCount={rootMoveCount}
                         />,
+                        showLiveCandidates,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
                         live && !autoOn && (
                             <Button
@@ -774,7 +743,7 @@ export function StudyCandidatesPanel({
                             </Button>
                         ),
                     )}
-                    {shownLive?.preview && (
+                    {showLiveCandidates && shownLive?.preview && (
                         <ol className="flex flex-col">
                             {shownLive.preview.candidates.map((candidate) => (
                                 <CandidateRow
@@ -798,10 +767,7 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
-            {/* 深く解析した結果があれば、それを候補手の一覧にする（同じ局面をより深く読んだ結果なので）。
-                全体の解析の結果は、最善手だけを 1 行で添える。読んでいる間は今の読みだけを出す（前に深く
-                読んだ記録は帯に出す）。 */}
-            {!shownLive && !autoPreparing && (
+            {((!shownLive && !autoPreparing) || (mainResult && !showLiveCandidates)) && (
                 <div className="flex flex-col gap-1">
                     {mainResult &&
                         resultHeader(
@@ -809,6 +775,7 @@ export function StudyCandidatesPanel({
                             <p className="truncate" title={mainNote ?? undefined}>
                                 {mainNote}
                             </p>,
+                            true,
                         )}
                     {mainResult ? (
                         <ol className="flex flex-col">
@@ -831,13 +798,6 @@ export function StudyCandidatesPanel({
                         <p className="px-1 text-sm text-muted-foreground">
                             この局面はまだ解析していません。
                         </p>
-                    )}
-                    {deeperResult && positionResult && (
-                        <ShallowResultLine
-                            visibleMainLine={visibleMainLine}
-                            node={node}
-                            result={positionResult}
-                        />
                     )}
                 </div>
             )}

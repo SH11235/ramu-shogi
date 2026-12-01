@@ -2,6 +2,7 @@ import {
     applyStudyOps,
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
+    createStudyLayerRef,
     STUDY_LIMITS,
     type StudyDocument,
     type StudyOp,
@@ -25,13 +26,13 @@ import {
     TEST_LAYER_ID,
     TEST_LAYER_SPEC,
 } from "./study-workspace/study-test-support";
-import type { StudyDeepReadRef } from "./study-workspace/studyPositionInsights";
 import * as studyGraph from "./study-workspace/studyTreeGraph";
 import * as studyView from "./study-workspace/studyView";
 import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
 import * as analysisHooks from "./study-workspace/useStudyAnalysis";
 import {
-    isStudyAutoReadLayer,
+    countStudyAnalysisTargets,
+    isSelectedStudyAi,
     type StudyAnalysisController,
     type StudyFullStartOptions,
 } from "./study-workspace/useStudyAnalysis";
@@ -59,20 +60,10 @@ const createAnalysis = (
     progress: null,
     completedRuns: 0,
     live: null,
-    settingsLabel: "RAMU・1 秒",
-    settingsName: "RAMU・1 手 1 秒",
     settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
-    fullTargetLayerId: TEST_LAYER_ID,
-    currentSettingsLayerIds: [TEST_LAYER_ID],
-    resumableLayerIds: [TEST_LAYER_ID],
-    fullStartCount: 5,
-    fullStartLayerId: TEST_LAYER_ID,
     // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
     startFull: vi.fn(async (options?: StudyFullStartOptions) => {
-        options?.onCommit?.();
-    }),
-    resumeLayer: vi.fn(async (_layerId: string, options?: StudyFullStartOptions) => {
         options?.onCommit?.();
     }),
     startDeep: vi.fn(async () => {}),
@@ -85,7 +76,21 @@ const createAnalysis = (
         nnueSelection: { presetKey: "ramu", nnueId: null },
         onNnueSelectionChange: vi.fn(),
         presets: [],
-        nnueList: [],
+        nnueList: [
+            {
+                id: "nnue-a",
+                displayName: "RAMU",
+                originalFileName: "ramu.nnue",
+                size: 1,
+                contentHashSha256: "a".repeat(64),
+                source: "preset",
+                presetKey: "ramu",
+                fvScale: 24,
+                createdAt: 1,
+                verified: true,
+            },
+        ],
+        builtinEngine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "0.0.0" },
         isNnueListLoading: false,
         engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
         engineId: "wasm",
@@ -134,9 +139,6 @@ interface HarnessProps {
     onExternal?: (apply: (ops: StudyOp[]) => void) => void;
     /** 文書のコメントが最新だと確かめられているか（サーバーの最新の内容を取り込めたか）。 */
     commentBaseConfirmed?: boolean;
-    /** 最初に表示する解析の設定（省略時は、結果の最も多いもの）。 */
-    initialDisplayLayerId?: string;
-    deepRead?: StudyDeepReadRef | null;
     onPlayFromPosition?: (position: { sfen: string; moves: string[] }) => void;
     onSaveKifuFile?: (file: { fileName: string; text: string }) => void;
     shareDialog?: { open: boolean; onOpen: () => void };
@@ -165,8 +167,6 @@ function Harness({
     interceptOps,
     onExternal,
     commentBaseConfirmed,
-    initialDisplayLayerId,
-    deepRead,
     onPlayFromPosition,
     onSaveKifuFile,
     shareDialog,
@@ -175,13 +175,10 @@ function Harness({
 }: HarnessProps) {
     const [doc, setDoc] = useState(initialDoc);
     const [message, setMessage] = useState<Message | null>(null);
-    const [preferredLayerId, setPreferredLayerId] = useState<string | null>(
-        initialDisplayLayerId ?? null,
-    );
     const displayLayerId = chooseStudyDisplayLayer(
-        doc.layers,
-        preferredLayerId,
-        isStudyAutoReadLayer,
+        doc,
+        (layer) => isSelectedStudyAi(layer, analysis.form),
+        analysis.live,
     );
     onExternal?.((ops) => setDoc((previous) => applyStudyOps(previous, ops)));
     const { tree } = buildStudyViewTree(doc, displayLayerId);
@@ -214,13 +211,14 @@ function Harness({
             onCommentDraftChange={onCommentDraftChange}
             commentBaseConfirmed={commentBaseConfirmed}
             displayLayerId={displayLayerId}
-            onDisplayLayerChange={setPreferredLayerId}
-            deepRead={deepRead}
             onPlayFromPosition={onPlayFromPosition}
             onSaveKifuFile={onSaveKifuFile}
             shareDialog={shareDialog}
             newNote={newNote}
-            analysis={analysis}
+            analysis={{
+                ...analysis,
+                fullTargetCount: countStudyAnalysisTargets(doc, analysis.form, tree),
+            }}
             mate={mate}
             message={message}
             onMessageChange={setMessage}
@@ -256,7 +254,6 @@ const openFullAnalysisDialog = (): HTMLElement => {
     fireEvent.click(within(graphRegion()).getByRole("button", { name: "全体を解析" }));
     return screen.getByRole("dialog", { name: "全体を解析" });
 };
-// 主ボタンの文言は、選んでいる設定で何をするか（全局面・残り・表示の切り替え）で変わる。
 const fullAnalysisStartButton = (name: string | RegExp): HTMLButtonElement =>
     within(openFullAnalysisDialog()).getByRole("button", { name }) as HTMLButtonElement;
 const confirmFullAnalysis = (name: string | RegExp = /^\d+ 局面を解析する$/): void => {
@@ -352,24 +349,9 @@ describe("StudyWorkspaceView", () => {
         expect(screen.getByText("この局面はまだ解析していません。")).toBeTruthy();
     });
 
-    it("いまの設定の解析が済んでいるのに別の設定の結果を表示しているときは、「0 局面を解析します」と出さない", () => {
-        // 表示しているのは、1 局面だけ深く解析した結果（全体の半分に満たない）。
-        const { doc } = createTestStudy([cp(0), null, null, null, null]);
-        const analysis = createAnalysis({
-            settingsLabel: "簡易AI（駒得）・1 秒",
-            settingsName: "簡易AI（駒得）・1 手 1 秒",
-            fullTargetCount: 0,
-            fullTargetLayerId: "material-layer",
-            currentSettingsLayerIds: ["material-layer"],
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-
-        expect(document.body.textContent).not.toContain("0 局面を解析します");
-        // 済んでいる結果は、解析を始めずに表示を切り替える。
-        const dialog = openFullAnalysisDialog();
-        expect(within(dialog).queryByRole("button", { name: /局面を解析する/ })).toBeNull();
-        fireEvent.click(within(dialog).getByRole("button", { name: "解析済みの結果を表示" }));
-        expect(analysis.startFull).not.toHaveBeenCalled();
+    it("選んだ AI の局面がすべて解析済みなら開始ボタンを出さない", () => {
+        render(<Harness initialDoc={createTestStudy([cp(0), cp(1), cp(2), cp(3), cp(4)]).doc} />);
+        expect(within(graphRegion()).queryByRole("button", { name: "全体を解析" })).toBeNull();
     });
 
     it("解析中は進み具合と止めるを出し、全体を解析は出さない", () => {
@@ -478,11 +460,66 @@ describe("StudyWorkspaceView", () => {
         view.rerender(
             <Harness
                 initialDoc={doc}
-                analysis={createAnalysis({ mode: "deep", live: live(23) })}
+                analysis={createAnalysis({ mode: "deep", live: live(15) })}
             />,
         );
         expect(panel.textContent).not.toContain("記録");
         expect(panel.textContent).not.toContain("+120");
+        expect(panel.textContent).toContain("-300");
+    });
+
+    it("選択した AI の初回の読みは、別の AI の深い記録があっても帯・候補手・グラフ・棋譜に同じ値を出す", () => {
+        const { doc } = createTestStudy([cp(120), cp(321)]);
+        const analysis = createAnalysis();
+        analysis.form.nnueSelection = { presetKey: null, nnueId: null };
+        const layer = createStudyLayerRef(
+            buildStudyLayerSpec({
+                engine: TEST_LAYER_SPEC.engine,
+                appVersion: "",
+                nnue: null,
+                multiPv: 1,
+                limits: { timeMs: 30000, depth: 64 },
+            }),
+            { label: "簡易AI" },
+        );
+        const preview = {
+            ...doc.layers[0].results[doc.tree.rootId],
+            depth: 3,
+            candidates: [{ rank: 1, score: cp(777), depth: 3, seldepth: null, pv: ["7g7f"] }],
+        };
+        analysis.mode = "deep";
+        analysis.live = {
+            nodeId: doc.tree.rootId,
+            depth: 3,
+            startedAt: Date.now(),
+            preview,
+            layer,
+        };
+        const graphPoints = () =>
+            Array.from(graphRegion().querySelectorAll("polyline"), (point) =>
+                point.getAttribute("points"),
+            );
+        const reference = render(<Harness initialDoc={createTestStudy([cp(777)]).doc} />);
+        const expectedPoints = graphPoints();
+        expect(expectedPoints.length).toBeGreaterThan(0);
+        reference.unmount();
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const panel = within(screen.getByRole("region", { name: "候補手" }));
+        expect(panel.getByRole("status", { name: "この局面の最善手" }).textContent).toContain(
+            "+777",
+        );
+        expect(panel.getByRole("list").textContent).toContain("+777");
+        expect(graphPoints()).toEqual(expectedPoints);
+        expect(within(moveList()).getByRole("button", { name: /開始局面/ }).textContent).toContain(
+            "+777",
+        );
+        expect(moveList().textContent).not.toContain("+321");
+        fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
+        expect(graphPoints()).toEqual(expectedPoints);
+        expect(panel.queryByText("+321")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "1 手戻る（←）" }));
+        fireEvent.click(panel.getByRole("button", { name: "止める" }));
+        expect(analysis.cancel).toHaveBeenCalledOnce();
     });
 
     it("以前「自動で読む」を入れていた端末は、読み方を「読む」から始める", () => {
@@ -1140,7 +1177,7 @@ describe("StudyWorkspaceView", () => {
         expect(currentMove()).toContain("☗2六歩(27)");
         expect(screen.getByText("3手目 ☗2六歩(27)", { selector: "output span" })).toBeTruthy();
         // その局面の候補手（表示中の解析の結果）が出る。
-        expect(screen.getByText("RAMU・深さ 15")).toBeTruthy();
+        expect(screen.getByText("RAMU・全体の解析（深さ 15）")).toBeTruthy();
     });
 
     describe("評価値グラフ: 対局時の評価値と解析", () => {
@@ -1206,17 +1243,16 @@ describe("StudyWorkspaceView", () => {
                             depth: 12,
                             startedAt: null,
                             preview,
-                            // 表示中の設定がまだ無いので、どの AI の読みでも解析の線にする。
                             layer: {
                                 layerId: "first-read",
                                 spec: buildStudyLayerSpec({
                                     engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
                                     appVersion: "0.0.0",
-                                    nnue: null,
+                                    nnue: { sha256: "a".repeat(64), fvScale: 24 },
                                     limits: { timeMs: 30_000, depth: 64 },
                                     multiPv: 3,
                                 }),
-                                display: { label: "簡易AI（駒得）・30 秒" },
+                                display: { label: "RAMU・30 秒" },
                             },
                         },
                     })}
@@ -1250,7 +1286,7 @@ describe("StudyWorkspaceView", () => {
                 { type: "ensureLayer", spec: DEEP_SPEC, display: { label: "RAMU・30 秒" } },
                 putScoreOp(ids[3], cp(10), { depth: 25, layerId: DEEP_ID }),
             ]);
-            render(<Harness initialDoc={deep} initialDisplayLayerId={TEST_LAYER_ID} />);
+            render(<Harness initialDoc={deep} />);
 
             expect(within(moveList()).queryByRole("img", { name: /悪手/ })).toBeNull();
             expect(
@@ -1310,74 +1346,55 @@ describe("StudyWorkspaceView", () => {
                 .map((line) => line.getAttribute("points"))
                 .join("|");
         const plainLinePoints = () => {
-            const view = render(
-                <Harness
-                    initialDoc={createTestStudy(VALUES).doc}
-                    initialDisplayLayerId={TEST_LAYER_ID}
-                />,
-            );
+            const view = render(<Harness initialDoc={createTestStudy(VALUES).doc} />);
             const points = linePoints();
             view.unmount();
             return points;
         };
 
-        it("「読む」で読んだ結果にも、候補手の欄でどの読みかの名前は添えない（深さ・秒数で分かる）", () => {
-            render(
-                <Harness initialDoc={withDeepRead().doc} initialDisplayLayerId={TEST_LAYER_ID} />,
-            );
+        it("「読む」の結果を候補手に出すときは、読み方と深さを添える", () => {
+            render(<Harness initialDoc={withDeepRead().doc} />);
             const candidates = screen.getByRole("region", { name: "候補手" }).textContent;
-            expect(candidates).toContain("深さ 22");
-            expect(candidates).not.toContain("自動読み");
+            expect(candidates).toContain("読む（深さ 22）");
+        });
+
+        it("別の AI に替えると、その AI で読んだ局面だけを表示する", () => {
+            const { doc } = withOtherAi();
+            const base = createAnalysis();
+            const analysis = createAnalysis({
+                form: { ...base.form, nnueSelection: { presetKey: null, nnueId: null } },
+            });
+            render(<Harness initialDoc={doc} analysis={analysis} />);
+            const points = Array.from(
+                graphRegion().querySelectorAll("[data-isolated-point]"),
+                (dot) => dot.getAttribute("points"),
+            );
+            expect(new Set(points).size).toBe(1);
+            expect(within(graphRegion()).getByRole("button", { name: "全体を解析" })).toBeTruthy();
+            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+61");
+            fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
+            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain(
+                "この局面はまだ解析していません",
+            );
         });
 
         it("同じ AI で深く読んだ値は、印にせず線に入れる", () => {
             const before = plainLinePoints();
-            render(
-                <Harness initialDoc={withDeepRead().doc} initialDisplayLayerId={TEST_LAYER_ID} />,
-            );
+            render(<Harness initialDoc={withDeepRead().doc} />);
 
             expect(linePoints()).not.toBe(before);
             expect(within(graphRegion()).queryByRole("button", { name: /深さ22/ })).toBeNull();
             expect(graphRegion().textContent).not.toContain("30秒");
         });
 
-        it("別の AI の値は線に混ぜず丸で置き、凡例に AI の名前を書く", () => {
-            const { doc, ids } = withOtherAi();
+        it("別の AI の保存済み評価値はグラフにも帯にも出ない", () => {
             const before = plainLinePoints();
-            render(
-                <Harness
-                    initialDoc={doc}
-                    initialDisplayLayerId={TEST_LAYER_ID}
-                    deepRead={{ nodeId: ids[0], layerId: OTHER_ID }}
-                />,
-            );
-
+            render(<Harness initialDoc={withOtherAi().doc} />);
             expect(linePoints()).toBe(before);
-            const mark = within(graphRegion()).getByRole("button", {
-                name: "開始局面（別の AI・簡易AI（駒得） +61 深さ22）へ移動",
-            });
-            // 開始局面にいるので、帯の値の元になった印として囲む。
-            expect(mark.getAttribute("aria-current")).toBe("true");
-            expect(within(graphRegion()).getByText("別の AI（簡易AI（駒得））")).toBeTruthy();
-        });
-
-        it("別の AI で読んでいない局面へ移ると丸の囲みを外し、丸を押すとその局面へ戻る", () => {
-            const { doc, ids } = withOtherAi();
-            render(
-                <Harness
-                    initialDoc={doc}
-                    initialDisplayLayerId={TEST_LAYER_ID}
-                    deepRead={{ nodeId: ids[0], layerId: OTHER_ID }}
-                />,
-            );
-            selectMove("☗7六歩(77)");
-
-            const mark = within(graphRegion()).getByRole("button", {
-                name: /^開始局面（別の AI・/,
-            });
-            expect(mark.getAttribute("aria-current")).toBeNull();
-            fireEvent.click(mark);
-            expect(currentMove()).toContain("開始局面");
+            expect(graphRegion().textContent).not.toContain("別の AI");
+            expect(
+                screen.getByRole("status", { name: "この局面の最善手" }).textContent,
+            ).not.toContain("+61");
         });
 
         it("この局面を自動で読んでいる間は、記録より深い途中の値を線に入れる", () => {
@@ -1391,14 +1408,12 @@ describe("StudyWorkspaceView", () => {
                 execution: { threads: null, hashMb: null, parallelWorkers: null },
                 candidates: [{ rank: 1, score: cp(-400), depth: 30, seldepth: null, pv: [] }],
             };
-            const view = render(<Harness initialDoc={doc} initialDisplayLayerId={TEST_LAYER_ID} />);
+            const view = render(<Harness initialDoc={doc} />);
             const saved = linePoints();
             view.unmount();
             render(
                 <Harness
                     initialDoc={doc}
-                    initialDisplayLayerId={TEST_LAYER_ID}
-                    deepRead={{ nodeId: ids[0], layerId: DEEP_ID }}
                     analysis={createAnalysis({
                         mode: "deep",
                         live: {
@@ -1430,7 +1445,6 @@ describe("StudyWorkspaceView", () => {
             render(
                 <Harness
                     initialDoc={doc}
-                    initialDisplayLayerId={TEST_LAYER_ID}
                     analysis={createAnalysis({
                         mode: "full",
                         live: {
@@ -1447,36 +1461,7 @@ describe("StudyWorkspaceView", () => {
             expect(within(graphRegion()).queryByRole("button", { name: /深さ9/ })).toBeNull();
         });
 
-        it("直前に同じ AI で読んだ値は、深さが表示中の設定と同じでも帯と同じく線に入れる", () => {
-            // 探索の上限が表示中の設定より大きくない（深く読んだ設定として選ばれない）同じ AI の設定。
-            const SAME_AI_SPEC = buildStudyLayerSpec({
-                engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-                appVersion: "0.0.0",
-                nnue: { sha256: "a".repeat(64), fvScale: 24 },
-                limits: { timeMs: 500, depth: null },
-                multiPv: 3,
-            });
-            const sameAiId = studyLayerId(SAME_AI_SPEC);
-            const { doc, ids } = createTestStudy(VALUES);
-            const withRead = applyStudyOps(doc, [
-                { type: "ensureLayer", spec: SAME_AI_SPEC, display: { label: "RAMU・0.5 秒" } },
-                putScoreOp(ids[0], cp(61), { depth: 15, layerId: sameAiId }),
-            ]);
-            const before = plainLinePoints();
-            render(
-                <Harness
-                    initialDoc={withRead}
-                    initialDisplayLayerId={TEST_LAYER_ID}
-                    deepRead={{ nodeId: ids[0], layerId: sameAiId }}
-                />,
-            );
-
-            // 候補手の欄は帯と同じ結果を出す。
-            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+61");
-            expect(linePoints()).not.toBe(before);
-        });
-
-        it("別の AI で読み始めたばかりで保存がまだ無くても、途中の値は線に混ぜず丸で置く", () => {
+        it("別の AI で読み始めたばかりで保存がまだ無くても、途中の値を表示しない", () => {
             const { doc, ids } = createTestStudy(VALUES);
             const preview = {
                 runId: "preview",
@@ -1491,7 +1476,6 @@ describe("StudyWorkspaceView", () => {
             render(
                 <Harness
                     initialDoc={doc}
-                    initialDisplayLayerId={TEST_LAYER_ID}
                     analysis={createAnalysis({
                         mode: "deep",
                         live: {
@@ -1510,11 +1494,10 @@ describe("StudyWorkspaceView", () => {
             );
 
             expect(linePoints()).toBe(before);
-            expect(
-                within(graphRegion()).getByRole("button", {
-                    name: "開始局面（別の AI・簡易AI（駒得） -400 深さ30）へ移動",
-                }),
-            ).toBeTruthy();
+            expect(graphRegion().textContent).not.toContain("-400");
+            expect(screen.getByRole("region", { name: "候補手" }).textContent).not.toContain(
+                "-400",
+            );
         });
 
         it("表示中の設定の結果のほうが深ければ、線は表示中の設定の値のまま", () => {
@@ -1524,13 +1507,13 @@ describe("StudyWorkspaceView", () => {
                 putScoreOp(ids[0], cp(61), { depth: 10, layerId: DEEP_ID }),
             ]);
             const before = plainLinePoints();
-            render(<Harness initialDoc={shallowDeep} initialDisplayLayerId={TEST_LAYER_ID} />);
+            render(<Harness initialDoc={shallowDeep} />);
 
             expect(linePoints()).toBe(before);
         });
     });
 
-    it("閲覧専用でも棋譜と変化をたどれ、表示する解析は選ばせずに結果の最も多い全体の解析を出す", async () => {
+    it("閲覧専用でも棋譜と変化をたどれ、端末で選んだ AI の結果を表示する", async () => {
         const { doc, ids } = createTestStudy([cp(0), cp(20)]);
         const branched = applyStudyOps(doc, [
             { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
@@ -1543,6 +1526,10 @@ describe("StudyWorkspaceView", () => {
         const second = {
             ...layer,
             id: "another-layer",
+            spec: {
+                ...layer.spec,
+                evaluation: { ...layer.spec.evaluation, nnueSha256: "b".repeat(64) },
+            },
             display: { ...layer.display, label: "別の解析" },
         };
         localStorage.setItem("shogi:studyReadMode", '"read"');
@@ -1576,8 +1563,8 @@ describe("StudyWorkspaceView", () => {
         expect(within(moveList()).queryByRole("button", { name: /削除/ })).toBeNull();
 
         expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
-        expect(within(graphRegion()).getByText("解析（別の解析）")).toBeTruthy();
-        expect(within(graphRegion()).queryByText("解析（RAMU）")).toBeNull();
+        expect(within(graphRegion()).queryByText("解析（別の解析）")).toBeNull();
+        expect(within(graphRegion()).getByText("解析（RAMU）")).toBeTruthy();
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
@@ -1673,7 +1660,7 @@ describe("StudyWorkspaceView", () => {
                 nodeId: ids[0],
                 startedAt: null,
                 depth: 5,
-                preview: doc.layers[0].results[ids[0]],
+                preview: { ...doc.layers[0].results[ids[0]], depth: 20 },
             };
             view.rerender(<StudyWorkspace {...props} />);
             expect(
@@ -1717,8 +1704,12 @@ describe("StudyWorkspaceView", () => {
             live: {
                 nodeId,
                 startedAt: null,
-                depth: 15,
-                preview: { ...preview, candidates: [{ ...preview.candidates[0], score: cp(90) }] },
+                depth: 16,
+                preview: {
+                    ...preview,
+                    depth: 16,
+                    candidates: [{ ...preview.candidates[0], depth: 16, score: cp(90) }],
+                },
             },
         });
         const view = render(<Harness initialDoc={doc} analysis={analysis} />);
@@ -3389,7 +3380,11 @@ describe("StudyWorkspaceView", () => {
                 depth: 12,
                 startedAt: Date.now() - 10_000,
                 preview: null,
-                layer: { layerId: "layer", spec: { multiPv: 3 } } as never,
+                layer: {
+                    layerId: "layer",
+                    spec: { ...TEST_LAYER_SPEC, multiPv: 3 },
+                    display: { label: "RAMU" },
+                },
                 status: {
                     elapsedBeforeMs: 0,
                     engineTime: null,
@@ -3408,7 +3403,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("別の局面を深く解析している間は、どの局面かと読んだ時間を伝え、その局面へ戻れる", () => {
-        const { doc, ids } = createTestStudy();
+        const { doc, ids } = createTestStudy([cp(20)]);
         const analysis = createAnalysis({
             mode: "deep",
             live: {
@@ -3416,6 +3411,13 @@ describe("StudyWorkspaceView", () => {
                 depth: 12,
                 startedAt: Date.now() - 10_000,
                 preview: null,
+                layer: createStudyLayerRef(
+                    {
+                        ...TEST_LAYER_SPEC,
+                        engine: { kind: "external", name: "外部", version: "other" },
+                    },
+                    { label: "外部" },
+                ),
             },
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
@@ -3692,15 +3694,15 @@ describe("StudyWorkspaceView", () => {
             return { doc: twoLayers, ids };
         };
 
-        it("より深く読んだ結果がある局面では、それを候補手の一覧にし、全体の解析の最善手を 1 行で添える", () => {
+        it("同じ AI の最も深い結果だけを候補手の一覧に出す", () => {
             const { doc } = createTwoLayerStudy();
-            render(<Harness initialDoc={doc} initialDisplayLayerId={FAST_ID} />);
+            render(<Harness initialDoc={doc} />);
             fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
             fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
 
             const candidates = screen.getByRole("region", { name: "候補手" });
             // 一覧は 1 秒の設定（より深い結果）の候補手。開閉や表示の切り替えは出さない。
-            expect(candidates.textContent).toContain("RAMU・深さ 20");
+            expect(candidates.textContent).toContain("RAMU・全体の解析（深さ 20）");
             expect(within(candidates).getByText("☗5六歩(57)")).toBeTruthy();
             expect(within(candidates).queryByText("☗4六歩(47)")).toBeNull();
             expect(
@@ -3708,58 +3710,11 @@ describe("StudyWorkspaceView", () => {
                     name: /閉じる|読み筋を見る|切り替える/,
                 }),
             ).toBeNull();
-            // 表示中の設定（0.5 秒）の結果は、最善手だけを 1 行で添える。
-            const shallow = within(candidates).getByText(/全体の解析（深さ/)
-                .parentElement as HTMLElement;
-            expect(shallow.textContent).toContain("☗6六歩(67)");
-        });
-
-        it("自動で読んで得た結果は、その局面の候補手の一覧になる", async () => {
-            const { doc } = createTwoLayerStudy();
-            const analysis = createAnalysis();
-            render(
-                <Harness initialDoc={doc} analysis={analysis} initialDisplayLayerId={FAST_ID} />,
-            );
-            fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-            fireEvent.click(readModeButton("読む"));
-
-            const candidates = screen.getByRole("region", { name: "候補手" });
-            await waitFor(() => expect(candidates.textContent).toContain("RAMU・深さ 20"));
-            expect(within(candidates).getByText(/全体の解析（深さ/)).toBeTruthy();
-        });
-
-        it("別の AI で読んで結果を書いた局面では、その結果を必ず出す", () => {
-            const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);
-            const OTHER_SPEC = buildStudyLayerSpec({
-                engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-                appVersion: "0.0.0",
-                nnue: null,
-                limits: { timeMs: 10_000, depth: 64 },
-                multiPv: 3,
-            });
-            const otherId = studyLayerId(OTHER_SPEC);
-            const withOther = applyStudyOps(doc, [
-                {
-                    type: "ensureLayer",
-                    spec: OTHER_SPEC,
-                    display: { label: "簡易AI（駒得）・10 秒" },
-                },
-                putScoreOp(ids[0], cp(5), { layerId: otherId, depth: 30, pv: ["2g2f"] }),
-            ]);
-            const { rerender } = render(<Harness initialDoc={withOther} />);
-
-            const candidates = screen.getByRole("region", { name: "候補手" });
-            // 読む前は、別の AI の結果は出さない。
-            expect(candidates.textContent).not.toContain("簡易AI（駒得）・深さ 30");
-            rerender(
-                <Harness initialDoc={withOther} deepRead={{ nodeId: ids[0], layerId: otherId }} />,
-            );
-            expect(candidates.textContent).toContain("簡易AI（駒得）・深さ 30");
-            expect(candidates.textContent).toContain("☗2六歩(27)");
+            expect(candidates.textContent).not.toContain("☗6六歩(67)");
         });
     });
 
-    it("同じ AI のより時間の長い結果でも、深さが表示中の結果を超えなければ候補手の一覧にしない", () => {
+    it("同じ AI のより長い時間の結果でも、浅い局面では候補手に採用しない", () => {
         const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), null, null]);
         const LONGER_SPEC = buildStudyLayerSpec({
             engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
@@ -3769,10 +3724,9 @@ describe("StudyWorkspaceView", () => {
             multiPv: 1,
         });
         const longerId = studyLayerId(LONGER_SPEC);
-        // 表示中の結果の深さは 15。開始局面は同じ深さ、1 手目はより深い結果がある。
         const withLonger = applyStudyOps(doc, [
             { type: "ensureLayer", spec: LONGER_SPEC, display: { label: "RAMU・10 秒" } },
-            putScoreOp(ids[0], cp(35), { layerId: longerId, depth: 15, pv: ["2g2f"] }),
+            putScoreOp(ids[0], cp(35), { layerId: longerId, depth: 14, pv: ["2g2f"] }),
             putScoreOp(ids[1], cp(45), { layerId: longerId, depth: 16, pv: ["8c8d"] }),
         ]);
         render(<Harness initialDoc={withLonger} />);
@@ -3782,7 +3736,7 @@ describe("StudyWorkspaceView", () => {
         expect(candidates.textContent).toContain("+30");
         expect(candidates.textContent).not.toContain("+35");
         fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-        expect(candidates.textContent).toContain("RAMU・深さ 16");
+        expect(candidates.textContent).toContain("RAMU・全体の解析（深さ 16）");
         expect(candidates.textContent).toContain("+45");
     });
 
@@ -3936,26 +3890,10 @@ describe("StudyWorkspaceView", () => {
         ).toBeNull();
     });
 
-    it("設定を変えて、その設定の全体の解析がまだ無ければ、全体を解析の確認でその設定の全局面を解析する", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
-        const analysis = createAnalysis({
-            settingsLabel: "RAMU・2 秒",
-            settingsName: "RAMU・1 手 2 秒",
-            fullTargetLayerId: null,
-            currentSettingsLayerIds: [],
-            fullTargetCount: 5,
-            fullStartCount: 5,
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        confirmFullAnalysis("5 局面を解析する");
-        expect(analysis.startFull).toHaveBeenCalled();
-    });
-
-    it("閲覧のみのノートでは表示する解析を選ぶ欄を出さず、全体の解析の結果があればそれを表示する", () => {
+    it("閲覧のみのノートでも、「読む」の結果を同じ AI の全体の解析と合わせて表示する", () => {
         const { doc: withRead, readLayerId } = createTwoLayerTestStudy();
         const view = render(<Harness initialDoc={withRead} readOnly />);
         expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
-        // 凡例の名前は全体の解析の結果にだけ付く（「読む」の結果には付けない）。
         expect(within(graphRegion()).getByText("解析（RAMU）")).toBeTruthy();
         view.unmount();
 
@@ -3973,196 +3911,45 @@ describe("StudyWorkspaceView", () => {
         expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+40");
     });
 
-    it("変えた設定の結果が済んでいれば、解析を始めずに、その結果の表示に切り替える", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), cp(30), cp(40)]);
-        const layer = doc.layers[0];
-        const twoSeconds = {
-            ...layer,
-            id: "two-seconds",
-            display: { ...layer.display, label: "RAMU・2 秒" },
-        };
-        const analysis = createAnalysis({
-            settingsLabel: "RAMU・2 秒",
-            settingsName: "RAMU・1 手 2 秒",
-            fullTargetLayerId: twoSeconds.id,
-            currentSettingsLayerIds: [twoSeconds.id],
-            fullTargetCount: 0,
-        });
-        render(
-            <Harness
-                initialDoc={{ ...doc, layers: [layer, twoSeconds] }}
-                initialDisplayLayerId={TEST_LAYER_ID}
-                analysis={analysis}
-            />,
-        );
-        confirmFullAnalysis("解析済みの結果を表示");
-        expect(analysis.startFull).not.toHaveBeenCalled();
-        expect(screen.queryByRole("dialog")).toBeNull();
-        // 切り替えた結果は全局面が済んでいるので、解析する操作は出ない。
-        expect(within(graphRegion()).queryByRole("button", { name: "全体を解析" })).toBeNull();
-    });
-
-    it("表示中の結果がいまの設定に当たるなら、版の違う同じ設定の結果があっても設定の操作を出さない", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
-        const analysis = createAnalysis({
-            fullTargetLayerId: "older-version",
-            fullTargetCount: 1,
-            fullStartCount: 1,
-            currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const dialog = openFullAnalysisDialog();
-        expect(within(dialog).queryByRole("button", { name: /^\d+ 局面を解析する$/ })).toBeNull();
-        expect(
-            within(dialog).getByRole("button", { name: "残りの 2 局面を解析する" }),
-        ).toBeTruthy();
-    });
-
-    it("表示中の結果がエンジンの版の違う結果で、いまの版の結果が済んでいれば、解析せずに表示を切り替える", () => {
-        const base = createTestStudy([cp(0), cp(10), cp(20), null, null]);
-        const newerSpec = buildStudyLayerSpec({
-            engine: { kind: "wasm", name: "rshogi", version: "0.9.0" },
-            appVersion: "0.0.0",
-            nnue: { sha256: "a".repeat(64), fvScale: 24 },
-            limits: { timeMs: 1000, depth: 15 },
-            multiPv: 1,
-        });
-        const newerId = studyLayerId(newerSpec);
-        const doc = applyStudyOps(base.doc, [
-            { type: "ensureLayer", spec: newerSpec, display: { label: "RAMU・1 秒" } },
-            ...base.ids.map((id) => putScoreOp(id, cp(5), { layerId: newerId })),
-        ]);
-        const analysis = createAnalysis({
-            currentSettingsLayerIds: [TEST_LAYER_ID, newerId],
-            resumableLayerIds: [newerId],
-            fullStartCount: 0,
-            fullStartLayerId: newerId,
-        });
-        render(
-            <Harness initialDoc={doc} analysis={analysis} initialDisplayLayerId={TEST_LAYER_ID} />,
-        );
-        confirmFullAnalysis("解析済みの結果を表示");
-        expect(analysis.startFull).not.toHaveBeenCalled();
-        // 切り替えた結果は全局面が済んでいるので、解析する操作は出ない。
-        expect(within(graphRegion()).queryByRole("button", { name: "全体を解析" })).toBeNull();
-    });
-
-    it("表示中の結果がエンジンの版の違う結果なら、「残りを解析」ではなく、いまの版で全体を解析する", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
-        const analysis = createAnalysis({
-            currentSettingsLayerIds: [TEST_LAYER_ID],
-            resumableLayerIds: [],
-            fullStartCount: 5,
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const dialog = openFullAnalysisDialog();
-        expect(within(dialog).queryByRole("button", { name: /^残りの/ })).toBeNull();
-        fireEvent.click(within(dialog).getByRole("button", { name: "5 局面を解析する" }));
-        expect(analysis.startFull).toHaveBeenCalledTimes(1);
-        expect(analysis.resumeLayer).not.toHaveBeenCalled();
-    });
-
-    it("表示中の結果が半分に満たなければ、版の違う同じ設定の結果が済んでいても全体を解析し、いまの設定で解析する", () => {
-        const { doc } = createTestStudy([cp(0), null, null, null, null]);
-        const analysis = createAnalysis({
-            fullTargetLayerId: "older-version",
-            fullTargetCount: 0,
-            currentSettingsLayerIds: ["older-version", TEST_LAYER_ID],
-            fullStartLayerId: TEST_LAYER_ID,
-            fullStartCount: 4,
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const dialog = openFullAnalysisDialog();
-        expect(within(dialog).queryByRole("button", { name: "解析済みの結果を表示" })).toBeNull();
-        fireEvent.click(within(dialog).getByRole("button", { name: "4 局面を解析する" }));
-        expect(analysis.startFull).toHaveBeenCalledTimes(1);
-        expect(analysis.resumeLayer).not.toHaveBeenCalled();
-    });
-
-    it("表示中の設定に残りがあっても、設定を変えたら「残りを解析」ではなく変えた設定で全体を解析する", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
-        const analysis = createAnalysis({
-            settingsLabel: "RAMU・2 秒",
-            settingsName: "RAMU・1 手 2 秒",
-            fullTargetLayerId: null,
-            currentSettingsLayerIds: [],
-            fullTargetCount: 5,
-            fullStartCount: 5,
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const dialog = openFullAnalysisDialog();
-        expect(within(dialog).queryByRole("button", { name: /^残りの/ })).toBeNull();
-        fireEvent.click(within(dialog).getByRole("button", { name: "5 局面を解析する" }));
-        expect(analysis.startFull).toHaveBeenCalledTimes(1);
-        expect(analysis.resumeLayer).not.toHaveBeenCalled();
-    });
-
-    it("表示中の設定が途中まででも、設定を変えたら変えた設定の局面の数で全体を解析する", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), null, null, null]);
-        const analysis = createAnalysis({
-            settingsLabel: "RAMU・2 秒",
-            settingsName: "RAMU・1 手 2 秒",
-            fullTargetLayerId: null,
-            currentSettingsLayerIds: [],
-            fullTargetCount: 5,
-            fullStartCount: 5,
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const dialog = openFullAnalysisDialog();
-        // 表示中の設定の未解析（3 局面）ではなく、変えた設定で解析する局面の数を出す。
-        expect(within(dialog).queryByRole("button", { name: "3 局面を解析する" })).toBeNull();
-        expect(within(dialog).queryByRole("button", { name: /^残りの/ })).toBeNull();
-        expect(within(dialog).getByRole("button", { name: "5 局面を解析する" })).toBeTruthy();
-    });
-
-    it("「残りを解析」は、表示中の設定の未解析分を、その設定で解析する", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
-        // 設定の画面には、表示中とは別の設定（簡易AI・0.5 秒）が残っている。
-        const analysis = createAnalysis({
-            settingsLabel: "簡易AI（駒得）・0.5 秒",
-            settingsName: "簡易AI（駒得）・1 手 0.5 秒",
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-
-        // グラフの欄に出す設定名は、表示中の設定のもの。
-        expect(graphRegion().textContent).toContain("解析（RAMU）");
-        expect(graphRegion().textContent).not.toContain("簡易AI");
-        confirmFullAnalysis("残りの 2 局面を解析する");
-
-        expect(analysis.resumeLayer).toHaveBeenCalledWith(
-            TEST_LAYER_ID,
-            expect.objectContaining({ isWanted: expect.any(Function) }),
-        );
-        expect(analysis.startFull).not.toHaveBeenCalled();
-    });
-
-    it("確認を開いたまま、済んだ結果のある設定に変えたら、解析せずにその結果へ表示を切り替える", () => {
-        const { doc } = createTestStudy([cp(0), cp(10), cp(20), null, null]);
+    it("確認で変えた時間は開始時だけ保存し、やめると元の時間で数え直す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10)]);
         const analysis = createAnalysis();
-        const { rerender } = render(<Harness initialDoc={doc} analysis={analysis} />);
-        const dialog = openFullAnalysisDialog();
-        expect(
-            within(dialog).getByRole("button", { name: "残りの 2 局面を解析する" }),
-        ).toBeTruthy();
-
-        const changed = {
-            ...analysis,
-            settingsLabel: "RAMU・2 秒",
-            settingsName: "RAMU・1 手 2 秒",
-            currentSettingsLayerIds: [],
-            fullTargetLayerId: "finished-layer",
-            fullTargetCount: 0,
-        };
-        rerender(<Harness initialDoc={doc} analysis={changed} />);
-        fireEvent.click(
-            within(screen.getByRole("dialog", { name: "全体を解析" })).getByRole("button", {
-                name: "解析済みの結果を表示",
+        analysis.form.settings = { ...analysis.form.settings, batchAnalysisTimeMs: 1000 };
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        let dialog = within(openFullAnalysisDialog());
+        expect(dialog.getByRole("button", { name: "3 局面を解析する" })).toBeTruthy();
+        fireEvent.click(dialog.getByRole("button", { name: "3秒" }));
+        expect(dialog.getByRole("button", { name: "5 局面を解析する" })).toBeTruthy();
+        fireEvent.click(dialog.getByRole("button", { name: "やめる" }));
+        expect(analysis.form.onSettingsChange).not.toHaveBeenCalled();
+        dialog = within(openFullAnalysisDialog());
+        expect(dialog.getByRole("button", { name: "3 局面を解析する" })).toBeTruthy();
+        fireEvent.click(dialog.getByRole("button", { name: "3秒" }));
+        fireEvent.click(dialog.getByRole("button", { name: "5 局面を解析する" }));
+        expect(analysis.startFull).toHaveBeenCalledWith(
+            expect.objectContaining({
+                draft: expect.objectContaining({
+                    settings: expect.objectContaining({ batchAnalysisTimeMs: 3000 }),
+                }),
             }),
         );
+        expect(analysis.startFull).toHaveBeenCalledOnce();
+    });
 
-        expect(analysis.startFull).not.toHaveBeenCalled();
-        expect(analysis.resumeLayer).not.toHaveBeenCalled();
-        expect(screen.queryByRole("dialog")).toBeNull();
+    it("確認で使う AI を変えても Esc で閉じれば元の AI で数え直す", () => {
+        const { doc } = createTestStudy([cp(0), cp(10)]);
+        const analysis = createAnalysis();
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const dialog = openFullAnalysisDialog();
+        fireEvent.change(within(dialog).getByRole("combobox", { name: "使う AI" }), {
+            target: { value: "material" },
+        });
+        expect(within(dialog).getByRole("button", { name: "5 局面を解析する" })).toBeTruthy();
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        expect(analysis.form.onNnueSelectionChange).not.toHaveBeenCalled();
+        expect(
+            within(openFullAnalysisDialog()).getByRole("button", { name: "3 局面を解析する" }),
+        ).toBeTruthy();
     });
 
     it("確認を開いたまま閲覧のみに変わったら確認を閉じ、編集できるように戻っても開き直さない", () => {
@@ -4174,6 +3961,99 @@ describe("StudyWorkspaceView", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         rerender(<Harness initialDoc={doc} analysis={analysis} />);
         expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("未取得の AI はカタログのハッシュが判明したときだけ件数を示す", () => {
+        const { doc } = createTestStudy([cp(20), cp(30)]);
+        const analysis = createAnalysis();
+        analysis.form.nnueList = [];
+        const view = render(<Harness initialDoc={doc} analysis={analysis} />);
+        const dialog = within(openFullAnalysisDialog());
+        expect(dialog.getByRole("note").textContent).toContain("AI の準備");
+        expect(
+            (dialog.getByRole("button", { name: "局面を数えています" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
+        const form = {
+            ...analysis.form,
+            presets: [
+                {
+                    presetKey: "ramu",
+                    displayName: "RAMU",
+                    description: "",
+                    url: "ramu.nnue",
+                    size: 1,
+                    sha256: "a".repeat(64),
+                    license: "",
+                    releasedAt: "",
+                    recommendedFvScale: 24,
+                },
+            ],
+        };
+        view.rerender(<Harness initialDoc={doc} analysis={{ ...analysis, form }} />);
+        expect(
+            (dialog.getByRole("button", { name: "3 局面を解析する" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(false);
+    });
+
+    it("8 層あるノートでは既存の設定だけ開始でき、新しい設定は保存しない", () => {
+        const base = createTestStudy([cp(20)]).doc;
+        const doc = applyStudyOps(
+            base,
+            Array.from({ length: 7 }, (_, index) => ({
+                type: "ensureLayer" as const,
+                spec: {
+                    ...TEST_LAYER_SPEC,
+                    limits: { ...TEST_LAYER_SPEC.limits, timeMs: 100 + index },
+                },
+                display: { label: "RAMU" },
+            })),
+        );
+        const analysis = createAnalysis();
+        analysis.form.settings = {
+            ...analysis.form.settings,
+            batchAnalysisTimeMs: 1000,
+            batchAnalysisDepth: 15,
+        };
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const dialog = within(openFullAnalysisDialog());
+        expect(
+            (dialog.getByRole("button", { name: "4 局面を解析する" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(false);
+        fireEvent.click(dialog.getByRole("button", { name: "3秒" }));
+        expect(dialog.getByRole("note").textContent).toBe(
+            "解析の設定は 1 つのノートに 8 種類までです。",
+        );
+        const start = dialog.getByRole("button", { name: "5 局面を解析する" }) as HTMLButtonElement;
+        expect(start.disabled).toBe(true);
+        fireEvent.click(start);
+        expect(analysis.form.onSettingsChange).not.toHaveBeenCalled();
+        expect(analysis.startFull).not.toHaveBeenCalled();
+    });
+
+    it("確認中に詰み探索が始まれば下書きを保ち、終了後に開始できる", () => {
+        const { doc } = createTestStudy([cp(20)]);
+        const analysis = createAnalysis();
+        const view = render(<Harness initialDoc={doc} analysis={analysis} />);
+        const dialog = within(openFullAnalysisDialog());
+        fireEvent.click(dialog.getByRole("button", { name: "3秒" }));
+        view.rerender(
+            <Harness
+                initialDoc={doc}
+                analysis={analysis}
+                mate={createMate({ runningNodeId: doc.tree.rootId })}
+            />,
+        );
+        const start = dialog.getByRole("button", { name: "5 局面を解析する" }) as HTMLButtonElement;
+        expect(start.disabled).toBe(true);
+        fireEvent.click(start);
+        expect(analysis.form.onSettingsChange).not.toHaveBeenCalled();
+        expect(analysis.startFull).not.toHaveBeenCalled();
+        view.rerender(<Harness initialDoc={doc} analysis={analysis} />);
+        fireEvent.click(dialog.getByRole("button", { name: "5 局面を解析する" }));
+        expect(analysis.startFull).toHaveBeenCalledOnce();
     });
 
     it("長すぎて保存できないコメントを残して手を移ると、知らせて、その手に下書きと印を残す", () => {
@@ -4401,8 +4281,7 @@ describe("StudyWorkspaceView", () => {
             fireEvent.blur(title);
             // 再送の操作も出さない。
             expect(screen.queryByRole("button", { name: "もう一度保存する" })).toBeNull();
-            // 「残りを解析」は出さない。コメントは、操作できない領域（inert）の中にある。
-            expect(screen.queryByRole("button", { name: /局面を解析/ })).toBeNull();
+            expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
             // 読み方のグループは出さない。
             expect(screen.queryByRole("group", { name: "読み方" })).toBeNull();
             expect(screen.queryByRole("button", { name: "パス" })).toBeNull();
@@ -4414,7 +4293,6 @@ describe("StudyWorkspaceView", () => {
 
             expect(onOps).not.toHaveBeenCalled();
             expect(analysis.startFull).not.toHaveBeenCalled();
-            expect(analysis.resumeLayer).not.toHaveBeenCalled();
             expect(analysis.startDeep).not.toHaveBeenCalled();
             // 残すのは「ログインし直す」の案内。
             expect(screen.getByRole("button", { name: "ログインし直す" })).toBeTruthy();
@@ -5141,11 +5019,11 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             { type: "ensureLayer", spec: autoSpec, display: { label: "RAMU・30 秒" } },
             putScoreOp(ids[1], cp(61), { depth: 22, layerId: autoId }),
         ]);
-        render(<Harness initialDoc={withAuto} initialDisplayLayerId={autoId} />);
+        render(<Harness initialDoc={withAuto} />);
         fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
 
         const header = graphRegion().firstElementChild?.textContent ?? "";
-        expect(header).toContain("解析");
+        expect(header).toContain("RAMU");
         expect(header).not.toContain("自動読み");
         expect(header).not.toContain("30秒");
     });
@@ -5163,7 +5041,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             { type: "ensureLayer", spec: deepSpec, display: { label: "RAMU・30 秒" } },
             putScoreOp(ids[0], cp(61), { depth: 22, layerId: studyLayerId(deepSpec) }),
         ]);
-        render(<Harness initialDoc={withDeep} initialDisplayLayerId={TEST_LAYER_ID} />);
+        render(<Harness initialDoc={withDeep} />);
         fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
 
         // 線の値と帯の値を別々に並べず、帯と同じ値を 1 つだけ、どの読みか・深さを添えて出す。
@@ -5177,7 +5055,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         );
     });
 
-    it("読み方のグループは局面の帯の下にあり、帯は今の読みと、それより深い記録を 2 段で出す", () => {
+    it("局面の帯には今の読みが記録より深くなった時点で途中の値を出す", () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy([cp(120), cp(0), cp(0), cp(0), cp(0)]);
         const live = (depth: number, pv: string[]) => ({
@@ -5206,16 +5084,15 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(band().textContent).toContain("+120");
         expect(band().textContent).toContain("深さ 15");
 
-        // 記録より浅くても、読み始めから読んでいる値を上の段に出し、記録は下の段に残す。
         view.rerender(
             <Harness
                 initialDoc={doc}
                 analysis={createAnalysis({ mode: "deep", live: live(5, ["7g7f", "3c3d"]) })}
             />,
         );
-        expect(band().textContent).toContain("7六歩");
-        expect(band().textContent).toContain("-300");
-        expect(band().textContent).toContain("深さ 5");
+        expect(band().textContent).not.toContain("7六歩");
+        expect(band().textContent).not.toContain("-300");
+        expect(band().textContent).toContain("深さ 15");
         expect(band().textContent).toContain("+120");
 
         view.rerender(

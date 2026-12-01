@@ -63,7 +63,6 @@ type LoadState =
           status: "ready";
           studyId: string;
           doc: StudyDocument;
-          /** 前回の表示の状態（表示していた解析の設定と、見ていた局面）。 */
           view: StudyWorkspaceViewState | null;
           /** ノートの持ち主（匿名のノートは null）。 */
           ownerId: string | null;
@@ -286,8 +285,6 @@ export default function StudyPage(): ReactElement {
             try {
                 const stored = await sync.getViewState(targetId);
                 view = {
-                    selectedLayerId:
-                        typeof stored.selectedLayerId === "string" ? stored.selectedLayerId : null,
                     currentNodeId:
                         typeof stored.currentNodeId === "string" ? stored.currentNodeId : null,
                 };
@@ -351,7 +348,6 @@ export default function StudyPage(): ReactElement {
                     doc,
                     view: resumable
                         ? {
-                              selectedLayerId: view?.selectedLayerId ?? null,
                               currentNodeId: resumable.nodeId,
                           }
                         : view,
@@ -788,6 +784,7 @@ export default function StudyPage(): ReactElement {
                         saveStatus={saveStatus}
                         originLink={renderOriginLink(state.doc.origin)}
                         engineOptions={[]}
+                        defaultNnuePresetKey={import.meta.env.VITE_DEFAULT_NNUE_PRESET}
                         manifestUrl={import.meta.env.VITE_NNUE_MANIFEST_URL as string}
                         engine={builtinEngine}
                     />

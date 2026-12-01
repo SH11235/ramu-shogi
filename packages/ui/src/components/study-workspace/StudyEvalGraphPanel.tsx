@@ -19,7 +19,6 @@ import {
     studyHighlightTitle,
     studyLineEvalHistory,
     studyLineSourceEvalHistory,
-    studyMoveLabel,
     studyScoreSide,
 } from "./studyView";
 
@@ -27,22 +26,12 @@ import {
 const GRAPH_AXIS_CAP = 3000;
 const GRAPH_MIN_SCALE = 1000;
 
-/** グラフに置く、ある局面の読み（局面の帯に出す値と同じもの）。 */
-export interface StudyGraphRead {
-    /** どの読みか（例: `1秒`。読み方の「読む」の結果は空。別の AI なら、その設定の名前）。 */
-    label: string;
-    result: StudyAnalysisResult;
-}
-
 export type StudyGraphSeries = "source" | "analysis";
 
 /** 見出しに出す、いまの局面の値（局面の帯と同じ値）。 */
 interface StudyGraphCurrentRead {
-    label: string;
     score: StudyScore | null;
     depth: number;
-    /** 表示中の AI とは別の AI の値（線には載せず、灰色の丸で置く）。 */
-    otherAi: boolean;
 }
 
 interface StudyEvalGraphData {
@@ -55,14 +44,12 @@ interface StudyEvalGraphData {
     /** 解析の線に描ける値がある（保存済みの結果か、読んでいる途中の値）。 */
     hasAnalysis: boolean;
     markers: EvalGraphMarker[];
-    /** 別の AI の値の凡例（設定の名前。局面ごとに違えば null）。手順に無ければ undefined。 */
-    otherAiLabel: string | null | undefined;
     current: StudyGraphCurrentRead | null;
 }
 
 /**
  * 表示中の手順の評価値グラフの線と印。解析の線は、局面ごとに帯と同じ値（表示中の AI のうち、
- * いちばん深く読めた値）をつなぐ。別の AI の値は深さを比べられないので線に混ぜず、灰色の丸で置く。
+ * いちばん深く読めた値）をつなぐ。
  * 棋譜に付いていた評価値（対局時）は、解析したあとも消さずに解析の線と重ねる。対局時のほうが長く
  * 読んでいることがある（AI 同士の棋譜など）ので、解析の値で置き換えたことにしない。
  */
@@ -73,9 +60,8 @@ export function buildStudyEvalGraph({
     highlights,
     hasResults,
     primaryChoice,
-    lineReads,
-    otherAiReads,
-    currentNodeId,
+    liveRead,
+    currentResult,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -83,26 +69,23 @@ export function buildStudyEvalGraph({
     highlights: readonly StudyHighlight[];
     hasResults: boolean;
     primaryChoice: StudyGraphSeries;
-    /** 局面ごとの、表示中の AI でいちばん深く読めた値。 */
-    lineReads: ReadonlyMap<string, StudyGraphRead>;
-    /** 局面の帯が別の AI の値を出す局面と、その値。 */
-    otherAiReads: ReadonlyMap<string, StudyGraphRead>;
-    currentNodeId: string;
+    liveRead: { nodeId: string; result: StudyAnalysisResult } | null;
+    currentResult: StudyAnalysisResult | null;
 }): StudyEvalGraphData {
     const sourceHistory = studyLineSourceEvalHistory(doc, tree, line);
     const hasSourceGraph = sourceHistory.some(
         (entry) => entry.evalCp !== null || entry.evalMate !== null,
     );
-    const analysisHistory = studyLineEvalHistory(tree, line).map((entry, index) => {
-        const read = lineReads.get(line[index]);
-        if (!read) return entry;
-        const evalData = studyScoreToKifuEval(studyBestCandidate(read.result)?.score ?? null);
-        return {
-            ...entry,
-            evalCp: evalData?.scoreCp ?? null,
-            evalMate: evalData?.scoreMate ?? null,
+    const analysisHistory = studyLineEvalHistory(tree, line);
+    const liveIndex = liveRead ? line.indexOf(liveRead.nodeId) : -1;
+    if (liveRead && liveIndex >= 0) {
+        const score = studyScoreToKifuEval(studyBestCandidate(liveRead.result)?.score ?? null);
+        analysisHistory[liveIndex] = {
+            ...analysisHistory[liveIndex],
+            evalCp: score?.scoreCp ?? null,
+            evalMate: score?.scoreMate ?? null,
         };
-    });
+    }
     // 保存済みの結果がまだ無くても、自動で読んでいる途中の値があれば解析の線を出す。
     const hasAnalysis =
         hasResults ||
@@ -132,33 +115,6 @@ export function buildStudyEvalGraph({
             series: primary === "analysis" ? "primary" : "secondary",
         });
     }
-    // 悪手の印と同じ高さに重なっても両方見えるよう、別の AI の丸は小さくして後から描く。評価値の無い
-    // 読みは、高さを決められないので点にしない。
-    const otherAiLabels = new Set<string>();
-    line.forEach((nodeId, index) => {
-        const read = otherAiReads.get(nodeId);
-        if (!read) return;
-        otherAiLabels.add(read.label);
-        const score = studyBestCandidate(read.result)?.score ?? null;
-        const evalData = studyScoreToKifuEval(score);
-        if (!evalData) return;
-        const position = index === 0 ? "開始局面" : `${index}手目 ${studyMoveLabel(tree, nodeId)}`;
-        markers.push({
-            ply: index,
-            tone: "otherAi",
-            label: `${position}（別の AI・${read.label} ${formatStudyScore(score)} 深さ${read.result.depth}）`,
-            value: { evalCp: evalData.scoreCp ?? null, evalMate: evalData.scoreMate ?? null },
-            current: nodeId === currentNodeId,
-        });
-    });
-    const otherAiLabel =
-        otherAiLabels.size === 0
-            ? undefined
-            : otherAiLabels.size === 1
-              ? [...otherAiLabels][0]
-              : null;
-    const otherHere = otherAiReads.get(currentNodeId);
-    const currentRead = otherHere ?? lineReads.get(currentNodeId);
     return {
         primary,
         history,
@@ -166,13 +122,10 @@ export function buildStudyEvalGraph({
         hasSourceGraph,
         hasAnalysis,
         markers,
-        otherAiLabel,
-        current: currentRead
+        current: currentResult
             ? {
-                  label: currentRead.label,
-                  score: studyBestCandidate(currentRead.result)?.score ?? null,
-                  depth: currentRead.result.depth,
-                  otherAi: otherHere !== undefined,
+                  score: studyBestCandidate(currentResult)?.score ?? null,
+                  depth: currentResult.depth,
               }
             : null,
     };
@@ -191,25 +144,6 @@ function PrimaryLineSwatch(): ReactElement {
     );
 }
 
-/** 別の AI の値の印（グラフの印と同じ形）の見本。 */
-function OtherAiMarkSwatch(): ReactElement {
-    return (
-        <span
-            aria-hidden="true"
-            className="inline-block h-2 w-2 shrink-0 self-center rounded-full border-2 border-muted-foreground bg-background"
-        />
-    );
-}
-
-/** 別の AI の値に添える印（深さを表示中の AI の値と比べられないことを示す）。 */
-function OtherAiChip(): ReactElement {
-    return (
-        <span className="shrink-0 self-center whitespace-nowrap rounded border border-muted-foreground/60 px-1 text-[10px] leading-4 text-muted-foreground">
-            別の AI
-        </span>
-    );
-}
-
 /**
  * スマートフォンの見出しの代わりに出す、いまの手の評価値と解析の操作（盤の下に別の行を取らない
  * ため）。値の欄は幅を固定する（桁数で右の表示が動かないように）。
@@ -218,14 +152,13 @@ function MobileGraphHeader({
     doc,
     currentNode,
     graph,
-    analysisCondition,
+    analysisLabel,
     run,
 }: {
     doc: StudyDocument;
     currentNode: KifuNode;
     graph: StudyEvalGraphData;
-    /** 線の評価値の探索条件（例: `1秒`）。 */
-    analysisCondition: string;
+    analysisLabel: string;
     run: StudyAnalysisRunState;
 }): ReactElement {
     const mover: "sente" | "gote" | null =
@@ -246,14 +179,11 @@ function MobileGraphHeader({
             <h2 className="sr-only">評価値グラフ</h2>
             <div className="flex min-w-0 items-baseline gap-3">
                 <span className="flex min-w-0 items-baseline gap-1">
-                    {current?.otherAi && <OtherAiChip />}
-                    <span className="min-w-0 truncate">{current?.label ?? analysisCondition}</span>
+                    <span className="min-w-0 truncate">{analysisLabel}</span>
                     <span
                         className={cn(
                             "inline-block min-w-[6ch] whitespace-nowrap text-right font-mono text-sm tabular-nums",
-                            current?.otherAi
-                                ? "text-muted-foreground"
-                                : sideTextClass(studyScoreSide(current?.score ?? null)),
+                            sideTextClass(studyScoreSide(current?.score ?? null)),
                         )}
                     >
                         {formatStudyScore(current?.score ?? null) || "—"}
@@ -349,16 +279,6 @@ function DesktopGraphHeader({
                         </span>
                     </span>
                 )}
-                {graph.otherAiLabel !== undefined && (
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        <OtherAiMarkSwatch />
-                        <span className="truncate">
-                            {graph.otherAiLabel === null
-                                ? "別の AI"
-                                : `別の AI（${graph.otherAiLabel}）`}
-                        </span>
-                    </span>
-                )}
             </div>
             <StudyCompactAnalysisAction run={run} wide />
         </div>
@@ -372,7 +292,6 @@ export function StudyEvalGraphPanel({
     currentPly,
     graph,
     displayLayerLabel,
-    displayLayerCondition,
     onPrimaryChange,
     run,
     isMobile,
@@ -385,10 +304,7 @@ export function StudyEvalGraphPanel({
     /** 表示中の手順での、いまの局面の位置。 */
     currentPly: number;
     graph: StudyEvalGraphData;
-    /** 表示中の解析の設定の名前。 */
     displayLayerLabel: string | null;
-    /** 表示中の解析の設定の探索条件（例: `1秒`）。 */
-    displayLayerCondition: string | null;
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
     isMobile: boolean;
@@ -411,7 +327,7 @@ export function StudyEvalGraphPanel({
                     doc={doc}
                     currentNode={currentNode}
                     graph={graph}
-                    analysisCondition={displayLayerCondition ?? "解析"}
+                    analysisLabel={displayLayerLabel ?? "解析"}
                     run={run}
                 />
             ) : (

@@ -1,6 +1,6 @@
 import { applyStudyOps, createStudyDocumentFromMoves, parseCsaGameRecord } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
-import { cp, createTestStudy, TEST_LAYER_ID } from "./study-test-support";
+import { cp, createTestStudy, createTwoLayerTestStudy, TEST_LAYER_ID } from "./study-test-support";
 import {
     exportStudyLineToCsa,
     exportStudyLineToKif,
@@ -11,6 +11,30 @@ import { parseKifuTextForStudy } from "./studyImport";
 import { buildStudyViewTree, resolveStudyLine } from "./studyView";
 
 describe("exportStudyLineToKif", () => {
+    it("同じ AI で最も深く読んだ値だけを KIF と CSA に書き出す", () => {
+        const { doc } = createTwoLayerTestStudy();
+        const first = doc.layers[0];
+        const other = {
+            ...first,
+            id: "other",
+            spec: { ...first.spec, evaluation: { ...first.spec.evaluation, fvScale: 32 } },
+        };
+        const note = { ...doc, layers: [...doc.layers, other] };
+        const { tree } = buildStudyViewTree(note, other.id);
+        const line = resolveStudyLine(tree, tree.rootId);
+        const kifScores = (layerId: string) => {
+            const viewed = buildStudyViewTree(note, layerId).tree;
+            const record = parseKifuTextForStudy(exportStudyLineToKif(note, viewed, line));
+            return record.kind === "moves" && record.annotations?.map((item) => item?.score);
+        };
+        expect(kifScores(TEST_LAYER_ID)).toEqual([cp(40), cp(40), cp(40), cp(40)]);
+        expect(
+            parseCsaGameRecord(exportStudyLineToCsa(note, tree, line)).annotations.map(
+                (item) => item?.evalCp,
+            ),
+        ).toEqual([-20, 45, undefined, undefined]);
+    });
+
     it("表示中の手順を、対局者名・評価値・コメントつきの KIF にする（取り込み直すと同じ手順になる）", () => {
         const base = createTestStudy([cp(0), cp(30), cp(-20), null, null]);
         const doc = applyStudyOps(base.doc, [

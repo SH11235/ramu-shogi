@@ -8,6 +8,7 @@
 
 import {
     canonicalJSON,
+    compareStudyAnalysisPriority,
     type KifuNode,
     type KifuTree,
     type PieceType,
@@ -18,6 +19,7 @@ import {
     type StudyDocument,
     type StudyHighlight,
     type StudyLayer,
+    type StudyLayerRef,
     type StudyScore,
     studyDocumentToKifuTree,
     studyResultToKifuEvals,
@@ -72,30 +74,15 @@ export function buildStudyStructureTree(doc: StudyDocument): StudyStructureTree 
     return { tree: restored.tree, unrestoredCount: restored.errors.length };
 }
 
-/**
- * 復元済みのツリーに評価値を重ねる（盤面の復元はやり直さない）。局面ごとに、表示中の設定と、同じ AI で
- * 探索の上限だけ大きい設定（「読む」の結果など）の中から、いちばん深く読めた値を載せる（局面の帯・
- * 評価値グラフの線と同じ選び方）。対局時の評価値は載せない（別の列で見せる）。
- */
 export function applyStudyLayerToTree(
     structure: KifuTree,
     doc: StudyDocument,
     displayLayerId: string | null,
 ): KifuTree {
-    const layer = doc.layers.find((item) => item.id === displayLayerId);
-    if (!layer) return structure;
-    const deeperIds = new Set(studyDeeperLayerIds(doc, displayLayerId));
-    const sources = [layer, ...doc.layers.filter((item) => deeperIds.has(item.id))];
-    const picked = new Map<string, StudyAnalysisResult>();
-    for (const source of sources) {
-        for (const [nodeId, result] of Object.entries(source.results)) {
-            const current = picked.get(nodeId);
-            // 深さが同じなら表示中の設定を採る（帯と同じ）。
-            if (current === undefined || result.depth > current.depth) picked.set(nodeId, result);
-        }
-    }
+    const picked = studyDisplayResults(doc, displayLayerId);
+    if (picked.size === 0) return structure;
     const nodes = new Map(structure.nodes);
-    for (const [nodeId, result] of picked) {
+    for (const [nodeId, { result }] of picked) {
         const node = nodes.get(nodeId);
         if (!node) continue;
         const evals = studyResultToKifuEvals(result);
@@ -314,16 +301,6 @@ export function studyCandidateArrowPlan(
     return plan;
 }
 
-/** 候補手の欄に出す候補（読んでいる途中ならその候補、そうでなければ深く読んだ結果を優先）。 */
-export function studyShownCandidates(
-    positionResult: StudyPositionResult | null,
-    deeperResult: StudyPositionResult | null,
-    live: { preview: StudyAnalysisResult | null } | undefined,
-): readonly StudyCandidate[] {
-    if (live) return live.preview?.candidates ?? [];
-    return (deeperResult ?? positionResult)?.result.candidates ?? [];
-}
-
 /** 手順の評価値の列（評価値グラフ用）。添字 0 が開始局面。 */
 export function studyLineEvalHistory(tree: KifuTree, line: readonly string[]): EvalHistory[] {
     return line.map((nodeId, index) => {
@@ -352,54 +329,54 @@ export function studyVariationLength(tree: KifuTree, nodeId: string): number {
     return length;
 }
 
-/**
- * 表示に選べるレイヤー。「読む」の結果は、同じ AI の全体の解析の結果があれば、その値に深く読んだ値として
- * 重なって出るので並べない。重ねて出せない「読む」の結果（別の AI・別のエンジンの版）は、選べないと
- * 見る手段が無くなるので残す。
- */
-export function studySelectableLayers<T extends StudyLayer>(
-    layers: readonly T[],
-    isReadLayer: (layer: StudyLayer) => boolean,
-): T[] {
-    return layers.filter(
-        (layer) =>
-            !isReadLayer(layer) ||
-            !layers.some(
-                (full) =>
-                    !isReadLayer(full) &&
-                    isSameStudyAi(layer, full) &&
-                    hasLargerStudyLimits(layer, full),
-            ),
-    );
+// 外部エンジンは同名でも登録ごとに設定が異なるため、engine.version に保存した登録 ID で区別する。
+function studyAiKey({ spec }: Pick<StudyLayer, "spec">): string {
+    return spec.engine.kind === "external"
+        ? canonicalJSON(["external", spec.engine.version, spec.rules])
+        : canonicalJSON(["builtin", spec.evaluation, spec.rules]);
 }
 
-/**
- * 表示するレイヤーを決める。保存してあった選択が残っていればそれ、無ければ結果の最も多いレイヤー。
- * `isReadLayer` を渡すと、全体の解析の結果に重なって出る「読む」の結果は表示に選ばない。
- */
-export function chooseStudyDisplayLayer(
-    layers: readonly StudyLayer[],
-    preferredLayerId: string | null,
-    isReadLayer?: (layer: StudyLayer) => boolean,
-): string | null {
-    const candidates = isReadLayer ? studySelectableLayers(layers, isReadLayer) : layers;
-    if (preferredLayerId !== null && candidates.some((layer) => layer.id === preferredLayerId)) {
-        return preferredLayerId;
-    }
-    // 選んでいなければ、全体の解析の結果を出す（「読む」の結果は局面が限られるので、件数が多くても
-    // 全体の解析の値を押し出さない）。「読む」の結果しか無いときだけ、それを出す。
-    const fullLayers = isReadLayer ? candidates.filter((layer) => !isReadLayer(layer)) : [];
-    const defaults = fullLayers.length > 0 ? fullLayers : candidates;
-    let best: StudyLayer | null = null;
-    let bestCount = -1;
-    for (const layer of defaults) {
-        const count = Object.keys(layer.results).length;
-        if (count > bestCount) {
-            best = layer;
-            bestCount = count;
+export function isSameStudyAi(a: Pick<StudyLayer, "spec">, b: Pick<StudyLayer, "spec">): boolean {
+    return studyAiKey(a) === studyAiKey(b);
+}
+
+interface StudyAiGroup {
+    layers: StudyLayer[];
+    nodeIds: Set<string>;
+}
+
+const aiGroupsCache = new WeakMap<StudyDocument, StudyAiGroup[]>();
+
+function studyAiGroups(doc: StudyDocument): StudyAiGroup[] {
+    const cached = aiGroupsCache.get(doc);
+    if (cached) return cached;
+    const groups = new Map<string, StudyAiGroup>();
+    for (const layer of doc.layers) {
+        const key = studyAiKey(layer);
+        const group = groups.get(key) ?? { layers: [], nodeIds: new Set<string>() };
+        group.layers.push(layer);
+        for (const id of Object.keys(layer.results)) {
+            if (Object.hasOwn(doc.tree.nodes, id)) group.nodeIds.add(id);
         }
+        groups.set(key, group);
     }
-    return best?.id ?? null;
+    const ranked = [...groups.values()]
+        .filter((group) => group.nodeIds.size > 0)
+        .sort((a, b) => b.nodeIds.size - a.nodeIds.size);
+    aiGroupsCache.set(doc, ranked);
+    return ranked;
+}
+
+export function chooseStudyDisplayLayer(
+    doc: StudyDocument,
+    isSelected: (layer: Pick<StudyLayer, "spec" | "display">) => boolean,
+    live?: { layer?: StudyLayerRef | null } | null,
+): string | null {
+    const ranked = studyAiGroups(doc);
+    const selected = ranked.find((group) => group.layers.some(isSelected));
+    if (selected) return selected.layers[0].id;
+    if (live && (!live.layer || isSelected(live.layer))) return live.layer?.layerId ?? null;
+    return ranked[0]?.layers[0].id ?? null;
 }
 
 export interface StudyPositionResult {
@@ -407,102 +384,33 @@ export interface StudyPositionResult {
     result: StudyAnalysisResult;
 }
 
-/** 2 つの設定が同じ AI・同じ評価関数か（探索の上限と候補手の数は見ない）。 */
-export function isSameStudyAi(a: Pick<StudyLayer, "spec">, b: Pick<StudyLayer, "spec">): boolean {
-    return (
-        canonicalJSON(a.spec.engine) === canonicalJSON(b.spec.engine) &&
-        canonicalJSON(a.spec.evaluation) === canonicalJSON(b.spec.evaluation) &&
-        canonicalJSON(a.spec.rules) === canonicalJSON(b.spec.rules)
-    );
-}
+const mergedByDocument = new WeakMap<
+    StudyDocument,
+    Map<string, Map<string, StudyPositionResult>>
+>();
 
-/** `other` の探索の上限が `base` より大きいか（時間・深さ・ノード数のどれも下回らず、どれかが上回る）。 */
-function hasLargerStudyLimits(other: StudyLayer, base: StudyLayer): boolean {
-    const keys = ["timeMs", "depth", "nodes"] as const;
-    let larger = false;
-    for (const key of keys) {
-        const a = other.spec.limits[key];
-        const b = base.spec.limits[key];
-        // 上限なし（null）は「いくらでも読める」なので最大として比べる。
-        const left = a ?? Number.POSITIVE_INFINITY;
-        const right = b ?? Number.POSITIVE_INFINITY;
-        if (left < right) return false;
-        if (left > right) larger = true;
-    }
-    return larger;
-}
-
-/** ある局面の、表示中の設定の解析結果。 */
-export function pickStudyPositionResult(
+export function studyDisplayResults(
     doc: StudyDocument,
-    nodeId: string,
     displayLayerId: string | null,
-): StudyPositionResult | null {
+): ReadonlyMap<string, StudyPositionResult> {
     const display = doc.layers.find((layer) => layer.id === displayLayerId);
-    if (!display || !Object.hasOwn(display.results, nodeId)) return null;
-    return { layer: display, result: display.results[nodeId] };
-}
-
-/**
- * ある局面の、表示中の設定より深く読んだ解析結果（候補手の欄に、別の段として添える）。
- *
- * 「この局面を深く解析」の結果は、時間の長い別の設定として保存される。**表示中の設定と AI・
- * 評価関数が同じで、探索の上限だけが大きい設定**の結果を対象にし、その中で最も深く読めたものを
- * 返す。別の AI の結果は、その設定を表示に選んだときだけ出る。
- */
-export function pickStudyDeeperResult(
-    doc: StudyDocument,
-    nodeId: string,
-    displayLayerId: string | null,
-): StudyPositionResult | null {
-    const deeper = new Set(studyDeeperLayerIds(doc, displayLayerId));
-    let picked: StudyPositionResult | null = null;
+    const key = display ? studyAiKey(display) : "";
+    const groups = mergedByDocument.get(doc) ?? new Map<string, Map<string, StudyPositionResult>>();
+    const cached = groups.get(key);
+    if (cached) return cached;
+    const results = new Map<string, StudyPositionResult>();
     for (const layer of doc.layers) {
-        if (!deeper.has(layer.id) || !Object.hasOwn(layer.results, nodeId)) continue;
-        const result = layer.results[nodeId];
-        if (picked === null || result.depth > picked.result.depth) picked = { layer, result };
+        if (studyAiKey(layer) !== key) continue;
+        for (const [nodeId, result] of Object.entries(layer.results)) {
+            const current = results.get(nodeId);
+            if (!current || compareStudyAnalysisPriority(result, current.result) > 0) {
+                results.set(nodeId, { layer, result });
+            }
+        }
     }
-    return picked;
-}
-
-/**
- * 表示中の設定と AI・評価関数が同じで、探索の上限だけが大きい設定（「この局面を深く解析」の結果）。
- * 悪手・疑問手の判定し直しと、候補手の欄の「より深い解析」に使う。
- */
-export function studyDeeperLayerIds(doc: StudyDocument, displayLayerId: string | null): string[] {
-    const display = doc.layers.find((layer) => layer.id === displayLayerId);
-    if (!display) return [];
-    return doc.layers
-        .filter(
-            (layer) =>
-                layer.id !== display.id &&
-                isSameStudyAi(layer, display) &&
-                hasLargerStudyLimits(layer, display),
-        )
-        .map((layer) => layer.id);
-}
-
-/** 並べた結果のうち最も深く読めたもの。深さが同じなら先に並べたほうを採る。 */
-export function pickStudyDeepestResult(
-    results: readonly (StudyPositionResult | null | undefined)[],
-): StudyPositionResult | null {
-    let picked: StudyPositionResult | null = null;
-    for (const item of results) {
-        if (item && (picked === null || item.result.depth > picked.result.depth)) picked = item;
-    }
-    return picked;
-}
-
-/**
- * 全体の解析の 1 手あたりの上限（例: `1 手 1 秒`）。解析の設定の「全体の解析の時間（1 手）」と同じ言い方。グラフの見出しで、どの条件で読んだ値かを示すのに
- * 使う（狭い画面に収まるよう、AI の名前は入れない）。
- */
-export function studyLimitsLabel(limits: StudyLayer["spec"]["limits"]): string {
-    const { timeMs, depth, nodes } = limits;
-    if (timeMs !== null) return `1 手 ${Number((timeMs / 1000).toFixed(2))} 秒`;
-    if (depth !== null) return `1 手 深さ ${depth} まで`;
-    if (nodes !== null) return `1 手 ${nodes.toLocaleString("ja-JP")} 局面まで`;
-    return "全体の解析";
+    groups.set(key, results);
+    mergedByDocument.set(doc, groups);
+    return results;
 }
 
 /** 解析結果の 1 位の候補。無ければ null。 */
@@ -510,31 +418,6 @@ export function studyBestCandidate(result: StudyAnalysisResult): StudyCandidate 
     return (
         result.candidates.find((candidate) => candidate.rank === 1) ?? result.candidates[0] ?? null
     );
-}
-
-/** レイヤーに結果のあるノードの数（文書に残っているノードだけ数える）。 */
-export function countStudyLayerResults(doc: StudyDocument, layer: StudyLayer): number {
-    let count = 0;
-    for (const nodeId of Object.keys(layer.results)) {
-        if (Object.hasOwn(doc.tree.nodes, nodeId)) count++;
-    }
-    return count;
-}
-
-/** レイヤーでまだ解析が済んでいない（結果が無い・中断した）ノードの数。レイヤーが無ければ全ノード。 */
-export function countStudyUnanalyzed(
-    doc: StudyDocument,
-    layerId: string | null,
-    nodeIds: Iterable<string> = Object.keys(doc.tree.nodes),
-): number {
-    const layer = layerId === null ? undefined : doc.layers.find((item) => item.id === layerId);
-    let count = 0;
-    for (const nodeId of nodeIds) {
-        const result =
-            layer && Object.hasOwn(layer.results, nodeId) ? layer.results[nodeId] : undefined;
-        if (result?.completion !== "completed") count++;
-    }
-    return count;
 }
 
 /** 注目局面の見出し（例: `42手目 ☖8六歩(87)`）。グラフの印の説明に使う。 */

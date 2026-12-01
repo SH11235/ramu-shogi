@@ -8,25 +8,8 @@ import type { StudyAnalysisController } from "./useStudyAnalysis";
 export interface StudyAnalysisRunState {
     mode: StudyAnalysisController["mode"];
     progress: StudyAnalysisController["progress"];
-    fullTargetCount: number;
+    fullTargetCount: number | null;
     locked: boolean;
-    /** 表示中の設定の結果が全体の半分に満たない（「全体を解析」を出す）。 */
-    needsFullAnalysis: boolean;
-    unanalyzedCount: number;
-    /**
-     * 解析の設定を変えて、表示中とは別の設定になったとき、その設定の名前（例: `RAMU・2 秒`）と、
-     * その設定でまだ解析していない局面の数。
-     */
-    pendingSettings: {
-        label: string;
-        unanalyzedCount: number;
-        /** その設定の結果がすべて済んでいれば、表示をその結果に切り替える。 */
-        onShow: (() => void) | null;
-    } | null;
-    /** 解析を始められない（準備中・詰み探索の途中・解析の途中）。 */
-    startDisabled: boolean;
-    onStartFull: () => void;
-    onResume: () => void;
     /** 全体を解析する前の確認を開く。 */
     onOpenStart: () => void;
     /** 確認を閉じたときにフォーカスを戻す先（確認を開いたボタン）の id。 */
@@ -36,7 +19,7 @@ export interface StudyAnalysisRunState {
 
 /**
  * 評価値グラフの見出しの行に置く解析の操作（PC・スマートフォン共通）。結果の出るグラフのすぐ上に
- * 置き、どの状態（始める・進み具合と止める・残りを解析）でも同じ場所・同じ高さで中身だけを替える。
+ * 置き、どの状態（始める・進み具合と止める）でも同じ場所・同じ高さで中身だけを替える。
  */
 export function StudyCompactAnalysisAction({
     run,
@@ -68,7 +51,7 @@ export function StudyCompactAnalysisAction({
     }
     if (run.locked) return null;
     // 何を・どの設定で解析するかは、押したあとの確認で選ぶ。ここは解析する局面があるかだけを示す。
-    if (run.pendingSettings !== null || run.needsFullAnalysis || run.unanalyzedCount > 0) {
+    if (run.fullTargetCount !== 0) {
         return (
             <Button
                 type="button"

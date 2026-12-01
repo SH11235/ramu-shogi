@@ -10,6 +10,7 @@
  */
 
 import {
+    compareStudyAnalysisPriority,
     isStudyPassMove,
     type KifuTree,
     type LastMove,
@@ -19,7 +20,6 @@ import {
     type Square,
     type StudyAnalysisResult,
     type StudyDocument,
-    type StudyLayer,
     type StudyOp,
     studyScoreToKifuEval,
 } from "@shogi/app-core";
@@ -71,7 +71,6 @@ import { StudyDesktopLayout } from "./study-workspace/StudyDesktopLayout";
 import {
     buildStudyEvalGraph,
     StudyEvalGraphPanel,
-    type StudyGraphRead,
     type StudyGraphSeries,
 } from "./study-workspace/StudyEvalGraphPanel";
 import { StudyGameInfo } from "./study-workspace/StudyGameInfo";
@@ -126,21 +125,13 @@ import {
     visibleStudyPv,
     visibleStudyTree,
 } from "./study-workspace/studyPassVisibility";
-import {
-    deriveStudyPositionInsights,
-    pickStudyBandResult,
-    type StudyDeepReadRef,
-} from "./study-workspace/studyPositionInsights";
+import { deriveStudyPositionInsights } from "./study-workspace/studyPositionInsights";
 import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
     chooseStudyDisplayLayer,
-    countStudyLayerResults,
     isSameStudyAi,
-    pickStudyDeeperResult,
-    pickStudyDeepestResult,
-    pickStudyPositionResult,
     resolveStudyLine,
     type StudyStructureTree,
     studyBestCandidate,
@@ -150,19 +141,19 @@ import {
     studyOriginLabel,
     studyPathTo,
     studyPlayersLabel,
-    studyShownCandidates,
     studyStructureKey,
 } from "./study-workspace/studyView";
 import {
     hasStudyLiveStarted,
-    isStudyAutoReadLayer,
+    isSelectedStudyAi,
     type StudyAnalysisController,
+    type StudyAnalysisSettingsForm,
     type StudyApplyOpsOptions,
     type StudyApplyOpsResult,
     type StudyEngineIdentity,
     type StudyFullStartOptions,
+    studyFullAnalysisPlan,
     studyLayerAiName,
-    studyLayerName,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
 import {
@@ -287,7 +278,6 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     unrestoredCount?: number;
     /** 表示中の解析レイヤー。 */
     displayLayerId: string | null;
-    onDisplayLayerChange: (layerId: string) => void;
     analysis: StudyAnalysisController;
     /** 画面の上に重ねて出す通知（操作の結果・エラー）。 */
     message: Message | null;
@@ -296,8 +286,6 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     initialNodeId?: string | null;
     /** 見ている局面が変わった。 */
     onCurrentNodeChange?: (nodeId: string) => void;
-    /** 1 局面の読み（「読む」）で、直近に結果を書いた局面と設定（レイヤー）。 */
-    deepRead?: StudyDeepReadRef | null;
     /** 詰み探索。渡さなければ出さない。 */
     mate?: StudyMateController;
 }
@@ -351,13 +339,11 @@ function StudyWorkspaceContent({
     onCommentDraftChange,
     commentBaseConfirmed = true,
     displayLayerId,
-    onDisplayLayerChange,
     analysis,
     message,
     onMessageChange,
     initialNodeId,
     onCurrentNodeChange,
-    deepRead = null,
     mate,
 }: StudyWorkspaceViewProps & { visibility: ReturnType<typeof useVisibleStudyTree> }): ReactElement {
     const { tree, hidden, passEnabled, setPassEnabled, visibleMainLine } = visibility;
@@ -411,7 +397,9 @@ function StudyWorkspaceContent({
     const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries>("source");
     const sideColumnRef = useRef<HTMLDivElement | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [isStartOpen, setIsStartOpen] = useState(false);
+    type Draft = Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId">;
+    const [draft, setDraft] = useState<Draft | null>(null);
+    const isStartOpen = draft !== null;
     const [ownTitleDialogOpen, setOwnTitleDialogOpen] = useState(false);
     const isTitleDialogOpen = titleDialog?.open ?? ownTitleDialogOpen;
     const setIsTitleDialogOpen = titleDialog?.onOpenChange ?? setOwnTitleDialogOpen;
@@ -549,30 +537,38 @@ function StudyWorkspaceContent({
         visibleNodes: tree.nodes,
         currentNodeId,
         displayLayerId,
-        deepRead,
-        isReadLayer: isStudyAutoReadLayer,
     });
-    const { highlightKinds, displayLayer, unanalyzedCount } = insights;
-    const hasResults = insights.analyzedCount > 0;
-    const needsFullAnalysis =
-        analysis.mode !== "full" && insights.analyzedCount * 2 < insights.totalCount;
+    const {
+        highlightKinds,
+        displayLayer,
+        positionResult: savedPicked,
+        results,
+        hasResults,
+    } = insights;
     const reviewItems = buildStudyReviewItems({
         doc,
         tree,
         line,
         highlights: insights.highlights,
         visibleMainLine,
-        displayLayerId,
+        results,
     });
-    const savedPicked = pickStudyBandResult({
-        doc,
-        nodeId: currentNodeId,
-        displayLayerId,
-        deepRead,
-        isReadLayer: isStudyAutoReadLayer,
-    });
-    const liveHere = analysis.live?.nodeId === currentNodeId ? analysis.live : undefined;
-    // 読んでいる間は、この局面の合法手の数を確かめる（段の本が揃ったかと「12 / 87 手」の全体に使う）。
+    const live = analysis.live ?? undefined;
+    const belongsToDisplay = (search: NonNullable<typeof live>) =>
+        displayLayer
+            ? search.layer
+                ? isSameStudyAi(search.layer, displayLayer)
+                : isSelectedStudyAi(displayLayer, analysis.form)
+            : !search.layer || isSelectedStudyAi(search.layer, analysis.form);
+    const liveHere = live?.nodeId === currentNodeId ? live : undefined;
+    const displayLive = live && belongsToDisplay(live) ? live : undefined;
+    const storedLiveResult = displayLive && results.get(displayLive.nodeId)?.result;
+    const livePreview =
+        displayLive?.preview &&
+        (!storedLiveResult ||
+            compareStudyAnalysisPriority(displayLive.preview, storedLiveResult) >= 0)
+            ? displayLive.preview
+            : null;
     const rootMoveCount = useStudyRootMoveCount({
         enabled: liveHere !== undefined,
         startSfen: tree.startSfen,
@@ -582,65 +578,13 @@ function StudyWorkspaceContent({
     // この局面の最後の読み。止めたあとも、止めた時点の見出しと行を候補手の欄に残すのに使う（スマートフォン
     // で候補手の欄を開いていない間に止めても残るよう、欄の外で覚える）。
     const lastLive = useStudyLastLive(liveHere, currentNodeId);
-    // グラフは局面ごとに帯と同じ値を置く。表示中の AI の値は線につなぎ、別の AI の値は線に混ぜずに
-    // 丸で置く（AI が違うと深さを比べられないので）。
-    const lineReads = new Map<string, StudyGraphRead>();
-    const otherAiReads = new Map<string, StudyGraphRead>();
-    // 表示中の設定がまだ無い（未解析のノートを読み始めた）ときは、比べる相手が無いので今の読みを基準にする。
-    const isOtherAi = (layer: Pick<StudyLayer, "spec">): boolean =>
-        displayLayer !== undefined && !isSameStudyAi(layer, displayLayer);
-    const isAutoReadLayer = isStudyAutoReadLayer;
-    // 読み方の「読む」で読んだ結果は、設定の時間が保存の区切りで読んだ長さではないので、AI の名前だけにする。
-    const otherAiLabel = (layer: Pick<StudyLayer, "spec" | "display">): string =>
-        isAutoReadLayer(layer) ? studyLayerAiName(layer) : studyLayerName(layer, doc.layers);
-    // 読み方の「読む」で読んだ結果には、どの読みかの名前を付けない（深さ・秒数で、どれだけ読んだかは分かる）。
-    const graphReadLabel = (layer: Pick<StudyLayer, "spec" | "display">): string =>
-        isOtherAi(layer)
-            ? otherAiLabel(layer)
-            : isAutoReadLayer(layer)
-              ? ""
-              : studyLayerName(layer, doc.layers);
-    /** いまの局面を自動で読んでいる設定。 */
-    const liveLayer = analysis.mode === "deep" ? (liveHere?.layer ?? undefined) : undefined;
-    for (const nodeId of line) {
-        const picked =
-            nodeId === currentNodeId
-                ? savedPicked
-                : pickStudyBandResult({
-                      doc,
-                      nodeId,
-                      displayLayerId,
-                      deepRead,
-                      isReadLayer: isStudyAutoReadLayer,
-                  });
-        // 帯が別の AI の値を出す局面でも、線は表示中の AI でいちばん深く読めた値でつなぐ。
-        const sameAi =
-            picked && !isOtherAi(picked.layer)
-                ? picked
-                : pickStudyDeepestResult([
-                      pickStudyPositionResult(doc, nodeId, displayLayerId),
-                      pickStudyDeeperResult(doc, nodeId, displayLayerId),
-                  ]);
-        if (sameAi) {
-            lineReads.set(nodeId, { label: graphReadLabel(sameAi.layer), result: sameAi.result });
-        }
-        // 全体の解析の途中の値は表示中の設定の値で、保存されたら線に入るので、ここでは足さない。
-        if (nodeId === currentNodeId && analysis.mode === "deep" && liveHere?.preview) {
-            const read = {
-                label: liveLayer ? graphReadLabel(liveLayer) : "",
-                result: liveHere.preview,
-            };
-            if (liveLayer && isOtherAi(liveLayer)) {
-                otherAiReads.set(nodeId, read);
-            } else if (!sameAi || liveHere.preview.depth >= sameAi.result.depth) {
-                lineReads.set(nodeId, read);
-            }
-            continue;
-        }
-        if (picked && isOtherAi(picked.layer)) {
-            otherAiReads.set(nodeId, { label: otherAiLabel(picked.layer), result: picked.result });
-        }
-    }
+    const currentPreview = liveHere ? livePreview : null;
+    const currentResult = currentPreview ?? savedPicked?.result ?? null;
+    const displayedAi = displayLayer ?? displayLive?.layer;
+    const liveRead = live && livePreview ? { nodeId: live.nodeId, result: livePreview } : null;
+    const liveScore = liveRead
+        ? { nodeId: liveRead.nodeId, score: studyBestCandidate(liveRead.result)?.score ?? null }
+        : undefined;
     const graph = buildStudyEvalGraph({
         doc,
         tree,
@@ -648,9 +592,8 @@ function StudyWorkspaceContent({
         highlights: insights.highlights,
         hasResults,
         primaryChoice: graphPrimaryChoice,
-        lineReads,
-        otherAiReads,
-        currentNodeId,
+        liveRead,
+        currentResult,
     });
 
     // --- 編集 ---
@@ -761,7 +704,6 @@ function StudyWorkspaceContent({
     useEffect(() => {
         if (!locked) return;
         setIsSettingsOpen(false);
-        setIsStartOpen(false);
         setIsTitleDialogOpen(false);
         setIsNewNoteOpen(false);
         setDeleteTargetId(null);
@@ -769,7 +711,7 @@ function StudyWorkspaceContent({
     // 閲覧のみに変わったときも閉じる（開いたままだと棋譜のキー操作が止まったままになり、編集できる
     // ようになったときに勝手に開き直す）。
     useEffect(() => {
-        if (editingDisabled) setIsStartOpen(false);
+        if (editingDisabled) setDraft(null);
     }, [editingDisabled]);
     const settingsOpen = isSettingsOpen && !editingDisabled;
     const deleteDialogTargetId = editingDisabled ? null : deleteTargetId;
@@ -778,22 +720,6 @@ function StudyWorkspaceContent({
     const mateRunning = (mate?.runningNodeId ?? null) !== null;
     /** 解析を始められない（準備中か、詰み探索の途中）。 */
     const analysisBlocked = analysis.isPreparing || mateRunning;
-    const startFull = (): void => {
-        if (locked || mateRunning) return;
-        // 確かめている途中の「パス」は取りやめる（全体の解析のほうを優先する）。
-        cancelPendingPass();
-        void analysis.startFull(fullStartOptions());
-    };
-    /** 表示中の設定の未解析分を、その設定で解析する。表示中の結果が無ければ全体の解析。 */
-    const resumeDisplayLayer = (): void => {
-        if (locked || mateRunning) return;
-        cancelPendingPass();
-        if (displayLayerId === null) {
-            startFull();
-            return;
-        }
-        void analysis.resumeLayer(displayLayerId, fullStartOptions());
-    };
     /** 解析・詰み探索は 1 つずつ動かす。押した操作を優先し、動いている詰み探索は止める。 */
     const stopMate = (): void => {
         if (mateRunning) mate?.stop();
@@ -851,7 +777,7 @@ function StudyWorkspaceContent({
         });
     };
     /**
-     * 全体の解析（残りを解析も）を始めるときの指定。「読む」は、始められる設定と分かってから切り、
+     * 全体の解析を始めるときの指定。「読む」は、始められる設定と分かってから切り、
      * そのあと始められずに終わったら（AI のダウンロードを断った、など）入れ直す。読みを止め終わるのを
      * 待つ間に別の操作（スイッチを入れ直すなど）をしたら始めない。切った知らせは、始めるときに出す。
      */
@@ -1373,9 +1299,8 @@ function StudyWorkspaceContent({
         if (!autoReadingNow) return null;
         // 前の局面の読みを止め終わるまで live は前の局面を指す。「読む」は見ている局面を読むので、
         // 前の局面の深さは出さない。
-        const live = analysis.live?.nodeId === currentNodeId ? analysis.live : null;
         // 候補手の欄の見出しと同じく、いま読んでいる段を伝える。
-        const depth = live ? studyReadingDepth(live, rootMoveCount) : null;
+        const depth = liveHere ? studyReadingDepth(liveHere, rootMoveCount) : null;
         return `${positionOf(currentNodeId).positionLabel}を読んでいます${depth === null ? "" : `・深さ ${depth}`}`;
     })();
     /** いま読んでいる（CPU を使っている）か。スマートフォンで、候補手の欄を開いていない間に知らせる。 */
@@ -1384,7 +1309,7 @@ function StudyWorkspaceContent({
         if (analysis.mode === "full") {
             return { kind: "full", progress: analysis.progress, onStop: cancelAnalysis };
         }
-        const deepLive = analysis.live;
+        const deepLive = live;
         // 「読む」間に別の局面の live が残るのは、前の局面の読みを止め終わるまで。見ている局面を読む
         // 準備の間なので、別の局面の行は出さない。
         if (
@@ -1500,112 +1425,53 @@ function StudyWorkspaceContent({
                   onDismiss: () => setFinishedElsewhere(null),
               }
             : undefined);
-    // 表示中の結果がいまの設定に当たるなら、「全体を解析」の文言は表示中の結果の未解析の数で決める
-    // （エンジンの版だけが違う同じ設定の結果が済んでいても「解析済みの結果を表示」としない）。押したときは
-    // いまの設定（いまのエンジンの版）で解析する。版の違う結果の続きは読めないため。
-    const displayIsCurrentSettings =
-        displayLayerId !== null && analysis.currentSettingsLayerIds.includes(displayLayerId);
-    // 表示中の結果がエンジンの版の違う結果なら、続き（「残りを解析」）は読めない。いまの版で全体を
-    // 解析する操作にし、数もいまの版で解析する局面の数にする。
-    const displayIsStale =
-        displayIsCurrentSettings &&
-        displayLayerId !== null &&
-        !analysis.resumableLayerIds.includes(displayLayerId) &&
-        unanalyzedCount > 0;
-    const showsFinishedStart =
-        displayIsStale && analysis.fullStartLayerId !== null && analysis.fullStartCount === 0;
+    const form = analysis.form;
+    const draftForm: StudyAnalysisSettingsForm = {
+        ...form,
+        ...draft,
+        maxThreads:
+            draft && draft.engineId !== form.engineId
+                ? (form.engines.find((item) => item.id === draft.engineId)?.maxThreads ?? null)
+                : form.maxThreads,
+        onSettingsChange: (settings) => setDraft((current) => current && { ...current, settings }),
+        onNnueSelectionChange: (nnueSelection) =>
+            setDraft((current) => current && { ...current, nnueSelection }),
+        onEngineIdChange: (engineId) => setDraft((current) => current && { ...current, engineId }),
+    };
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         progress: analysis.progress,
-        fullTargetCount: displayIsStale
-            ? analysis.fullStartCount
-            : displayIsCurrentSettings
-              ? unanalyzedCount
-              : analysis.fullTargetCount,
+        fullTargetCount: analysis.fullTargetCount,
         locked: editingDisabled,
-        needsFullAnalysis: needsFullAnalysis || displayIsStale,
-        unanalyzedCount: displayIsStale ? 0 : unanalyzedCount,
-        // 設定（AI・時間）を変えて、表示中の結果がいまの設定に当たらなくなったら、その設定で解析する（済んでいれば表示する）
-        // 操作を出す。
-        pendingSettings:
-            displayLayerId !== null && !displayIsCurrentSettings
-                ? {
-                      label: analysis.settingsName,
-                      unanalyzedCount: analysis.fullTargetCount,
-                      // 済んでいる結果は、解析を始めずに表示を切り替えるだけにする（解析を始めると、
-                      // エンジンの版が変わった後では版の違う結果として全局面を読み直してしまう）。
-                      onShow:
-                          analysis.fullTargetLayerId !== null && analysis.fullTargetCount === 0
-                              ? () => {
-                                    if (analysis.fullTargetLayerId !== null) {
-                                        onDisplayLayerChange(analysis.fullTargetLayerId);
-                                    }
-                                }
-                              : null,
-                  }
-                : null,
-        // 自動で読んでいる間も押せる（押すと「読む」を切ってから始める）。表示を切り替えるだけのときは、
-        // 詰み探索の途中でも押せる。
-        startDisabled:
-            !showsFinishedStart && (analysisBlocked || (analysis.mode !== null && !autoReadingNow)),
-        // いまの版の結果が済んでいれば、解析も AI の準備もせずに表示を切り替える（「読む」も止めない）。
-        onStartFull: showsFinishedStart
-            ? () => {
-                  if (analysis.fullStartLayerId !== null) {
-                      onDisplayLayerChange(analysis.fullStartLayerId);
-                  }
-              }
-            : startFull,
-        onResume: resumeDisplayLayer,
-        onOpenStart: () => setIsStartOpen(true),
+        onOpenStart: () => {
+            setDraft({
+                settings: form.settings,
+                nnueSelection: form.nnueSelection,
+                engineId: form.engineId,
+            });
+        },
         startButtonId,
         onCancel: cancelAnalysis,
     };
-    // 解析を始めるときの数は、始めたときに読む結果（いまのエンジンの版で続きになるもの）で数える。
-    // 版の違う結果の済んだ局面は読み直すので、済んだ数に入れない。
-    // 確認で選んでいる設定で何をするか。設定を変えると、表示中の結果との関係（別の設定・続き・済み）が
-    // 変わるので、見出しのボタンと同じ材料から毎回決め直す。
-    const startAction = ((): Omit<StudyFullAnalysisStart, "stopsReading"> => {
-        const close = (action: () => void) => () => {
-            setIsStartOpen(false);
-            action();
-        };
-        const pending = analysisRun.pendingSettings;
-        if (pending !== null) {
-            return pending.onShow !== null
-                ? { kind: "show", count: 0, disabled: false, onStart: close(pending.onShow) }
-                : {
-                      kind: "full",
-                      count: analysis.fullStartCount,
-                      disabled: analysisRun.startDisabled,
-                      onStart: close(analysisRun.onStartFull),
-                  };
-        }
-        if (analysisRun.needsFullAnalysis) {
-            return analysisRun.fullTargetCount === 0
-                ? {
-                      kind: "show",
-                      count: 0,
-                      disabled: analysisRun.startDisabled,
-                      onStart: close(analysisRun.onStartFull),
-                  }
-                : {
-                      kind: "full",
-                      count: analysis.fullStartCount,
-                      disabled: analysisRun.startDisabled,
-                      onStart: close(analysisRun.onStartFull),
-                  };
-        }
-        if (analysisRun.unanalyzedCount > 0) {
-            return {
-                kind: "rest",
-                count: analysisRun.unanalyzedCount,
-                disabled: analysisRun.startDisabled,
-                onStart: close(analysisRun.onResume),
-            };
-        }
-        return { kind: "none", count: 0, disabled: true, onStart: () => {} };
-    })();
+    const plan = draft ? studyFullAnalysisPlan(doc, draftForm, tree) : null;
+    const startDisabled =
+        editingDisabled ||
+        analysisBlocked ||
+        (analysis.mode !== null && !autoReadingNow) ||
+        !plan?.count ||
+        !!plan.reason;
+    const startAction: StudyFullAnalysisStart = {
+        count: plan?.count ?? null,
+        reason: plan?.reason,
+        disabled: startDisabled,
+        stopsReading: autoReadingNow,
+        onStart: () => {
+            if (!draft || startDisabled) return;
+            cancelPendingPass();
+            setDraft(null);
+            void analysis.startFull({ ...fullStartOptions(), draft });
+        },
+    };
 
     // --- 表示 ---
     const grid = (() => {
@@ -1732,7 +1598,7 @@ function StudyWorkspaceContent({
     const candidateArrows = displaySettings.showCandidateArrows
         ? studyCandidateArrowPlan(
               currentNode,
-              studyShownCandidates(insights.positionResult, insights.deeperResult, liveHere),
+              currentResult?.candidates ?? [],
               displaySettings.candidateArrowCount,
           ).map(({ arrow }) => arrow)
         : [];
@@ -1775,14 +1641,7 @@ function StudyWorkspaceContent({
             currentNode={currentNode}
             currentPly={currentIndex}
             graph={graph}
-            displayLayerLabel={
-                displayLayer && !isAutoReadLayer(displayLayer)
-                    ? studyLayerName(displayLayer, doc.layers)
-                    : null
-            }
-            displayLayerCondition={
-                displayLayer && !isAutoReadLayer(displayLayer) ? graphReadLabel(displayLayer) : null
-            }
+            displayLayerLabel={displayedAi ? studyLayerAiName(displayedAi) : null}
             onPrimaryChange={setGraphPrimaryChoice}
             run={analysisRun}
             isMobile={isMobile}
@@ -1793,6 +1652,7 @@ function StudyWorkspaceContent({
     );
     const moveList = (
         <StudyMoveList
+            live={liveScore}
             mainLineIds={mainLine}
             doc={doc}
             tree={tree}
@@ -1825,10 +1685,7 @@ function StudyWorkspaceContent({
                   })
             : undefined;
     /** 帯の 1 段に出す値。 */
-    const bandLineOf = (
-        result: StudyAnalysisResult | null,
-        otherAi: boolean,
-    ): StudyBandLine | null => {
+    const bandLineOf = (result: StudyAnalysisResult | null): StudyBandLine | null => {
         if (!result) return null;
         const best = studyBestCandidate(result);
         return best
@@ -1839,9 +1696,8 @@ function StudyWorkspaceContent({
                   ),
                   score: best.score,
                   depth: result.depth,
-                  otherAi,
               }
-            : { bestMove: null, score: null, depth: null, otherAi };
+            : { bestMove: null, score: null, depth: null };
     };
     // 「読む」でこの局面を読んでいる（読み始めるところも含む）。局面を移った直後は、前の局面の読みを止めて
     // この局面を読み始めるまで間があるので、その間も読んでいることにする（「未解析」が一瞬出ないように）。
@@ -1873,14 +1729,8 @@ function StudyWorkspaceContent({
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
     const positionBand = (
         <StudyPositionBand
-            live={bandLineOf(
-                liveHere?.preview ?? null,
-                liveLayer !== undefined && isOtherAi(liveLayer),
-            )}
-            record={bandLineOf(
-                savedPicked?.result ?? null,
-                savedPicked !== null && isOtherAi(savedPicked.layer),
-            )}
+            live={bandLineOf(currentPreview)}
+            record={bandLineOf(savedPicked?.result ?? null)}
             onPlayRecord={playRecordPv}
             reading={bandReading}
             // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
@@ -1910,11 +1760,11 @@ function StudyWorkspaceContent({
             visibleMainLine={visibleMainLine}
             node={currentNode}
             positionResult={insights.positionResult}
-            deeperResult={insights.deeperResult}
             source={storedNode?.source ?? null}
             analysisMode={analysis.mode}
             isPreparing={analysis.isPreparing}
             live={liveHere}
+            showLivePreview={currentPreview !== null}
             autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
             arrows={{
                 enabled: displaySettings.showCandidateArrows,
@@ -1928,7 +1778,7 @@ function StudyWorkspaceContent({
             }}
             readingSoon={bandShowsReading && liveHere === undefined}
             readingStopped={readMode === "stop"}
-            lastLive={lastLive}
+            lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
             rootMoveCount={rootMoveCount}
             controlsLast={isMobile}
             band={isMobile ? undefined : positionBand}
@@ -2238,7 +2088,7 @@ function StudyWorkspaceContent({
                                     items={reviewItems}
                                     currentNodeId={currentNodeId}
                                     hasResults={hasResults}
-                                    unanalyzedCount={unanalyzedCount}
+                                    unanalyzedCount={analysis.fullTargetCount}
                                     onSelect={(nodeId) => navigateTo(nodeId)}
                                 />
                             }
@@ -2322,9 +2172,11 @@ function StudyWorkspaceContent({
 
             <StudyAnalysisSettings
                 open={isStartOpen && !editingDisabled}
-                onOpenChange={setIsStartOpen}
+                onOpenChange={(open) => {
+                    if (!open) setDraft(null);
+                }}
                 isMobile={isMobile}
-                form={analysis.form}
+                form={draftForm}
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&
@@ -2332,7 +2184,7 @@ function StudyWorkspaceContent({
                 }
                 onOpenNnueLibrary={onOpenNnueLibrary}
                 returnFocusId={startButtonId}
-                start={{ ...startAction, stopsReading: autoReadingNow }}
+                start={startAction}
             />
 
             <StudyTreeDialog
@@ -2344,16 +2196,7 @@ function StudyWorkspaceContent({
                 flipBoard={flipBoard}
                 returnFocus={treeOpener}
                 storedTree={doc.tree}
-                live={
-                    analysis.live
-                        ? {
-                              nodeId: analysis.live.nodeId,
-                              score:
-                                  analysis.live.preview?.candidates.find((item) => item.rank === 1)
-                                      ?.score ?? null,
-                          }
-                        : undefined
-                }
+                live={liveScore}
                 boardFooter={
                     <div className="flex w-full min-w-0 flex-col gap-1">
                         {positionBand}
@@ -2436,8 +2279,6 @@ function StudyWorkspaceContent({
 
 /** ノートごとに覚えておく表示の状態。 */
 export interface StudyWorkspaceViewState {
-    /** 表示中の解析レイヤー。 */
-    selectedLayerId: string | null;
     /** 見ていた局面（保存用の `nodeId`）。 */
     currentNodeId: string | null;
 }
@@ -2453,7 +2294,7 @@ export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
     /** 解析の区切り（完了・中止）。送信待ちをすぐ流すのに使う。 */
     onFlush?: () => void;
     /**
-     * 前回の表示の状態（表示していた解析の設定と、見ていた局面）。最初の表示にだけ使う。
+     * 前回見ていた局面。最初の表示にだけ使う。
      * 保存先は呼び出し側が持つ（Web は保存層の `getViewState` / `setViewState`）。
      */
     initialView?: StudyWorkspaceViewState | null;
@@ -2508,23 +2349,7 @@ export function StudyWorkspace({
     readOnly = false,
     ...viewProps
 }: StudyWorkspaceProps): ReactElement {
-    const [preferredLayerId, setPreferredLayerId] = useState<string | null>(
-        initialView?.selectedLayerId ?? null,
-    );
-    const viewNodeIdRef = useRef<string | null>(initialView?.currentNodeId ?? null);
     const [message, setMessage] = useState<Message | null>(null);
-    // 設定を変えた解析を中止したときに、表示を戻す先（解析を始める前に表示していた設定）。
-    const [revertLayerId, setRevertLayerId] = useState<string | null>(null);
-    const previousLayerIdRef = useRef<string | null>(null);
-    // 1 局面の読みで直近に結果を書いた局面と設定（別の AI で読んだ結果を、帯と候補手に出すのに使う）。
-    const [deepRead, setDeepRead] = useState<StudyDeepReadRef | null>(null);
-
-    const displayLayerId = chooseStudyDisplayLayer(
-        doc.layers,
-        preferredLayerId,
-        isStudyAutoReadLayer,
-    );
-
     // 盤面の復元（全ノードの指し手の再生）は重いので、ツリーの形が変わったときだけやり直す。
     // コメント・しおり・解析結果の更新では、復元済みのツリーに評価値を重ねるだけにする。
     const structureRef = useRef<{ key: string; value: StudyStructureTree } | null>(null);
@@ -2533,14 +2358,7 @@ export function StudyWorkspace({
         structureRef.current = { key: structureKey, value: buildStudyStructureTree(doc) };
     }
     const structure = structureRef.current.value;
-    const tree = useLayerTree(structure.tree, doc, displayLayerId);
-
-    const visibility = useVisibleStudyTree(tree, doc.tree, locked || readOnly);
-    const changeDisplayLayer = (layerId: string): void => {
-        setPreferredLayerId(layerId);
-        onViewChange?.({ selectedLayerId: layerId, currentNodeId: viewNodeIdRef.current });
-    };
-
+    const visibility = useVisibleStudyTree(structure.tree, doc.tree, locked || readOnly);
     const { controller, download, switchToSimpleAi } = useStudyAnalysis({
         doc,
         tree: visibility.tree,
@@ -2551,21 +2369,15 @@ export function StudyWorkspace({
         onApplyOps,
         onFlush,
         locked: locked || readOnly,
-        onDeepResult: (layerId, nodeId) =>
-            setDeepRead((previous) =>
-                previous?.layerId === layerId && previous.nodeId === nodeId
-                    ? previous
-                    : { layerId, nodeId },
-            ),
-        // 全体の解析を始めたら、その設定の結果を表示に切り替える。1 局面の読みでは切り替えない
-        // （評価値グラフと悪手・疑問手の印は全体の解析の結果のまま見せる）。
-        onLayerStarted: (layerId) => {
-            previousLayerIdRef.current = displayLayerId !== layerId ? displayLayerId : null;
-            setRevertLayerId(null);
-            changeDisplayLayer(layerId);
-        },
         setMessage,
     });
+
+    const displayLayerId = chooseStudyDisplayLayer(
+        doc,
+        (layer) => isSelectedStudyAi(layer, controller.form),
+        controller.live,
+    );
+    const tree = useLayerTree(structure.tree, doc, displayLayerId);
 
     // 通知は時間で消す（次の操作ですぐ消えないように）。
     useEffect(() => {
@@ -2588,20 +2400,6 @@ export function StudyWorkspace({
         if (notice) setMessage({ text: notice.text, type: notice.type });
     }, [noticeId]);
 
-    // 設定を変えた解析を中止し、その設定の結果が元の設定より少なければ、表示を元に戻す
-    // （中止しただけで、それまで見ていた結果が消えたように見えないように）。
-    useEffect(() => {
-        if (revertLayerId === null || controller.mode !== null) return;
-        setRevertLayerId(null);
-        const current = doc.layers.find((layer) => layer.id === displayLayerId);
-        const previous = doc.layers.find((layer) => layer.id === revertLayerId);
-        if (!previous || !current || current.id === previous.id) return;
-        if (countStudyLayerResults(doc, current) < countStudyLayerResults(doc, previous)) {
-            setPreferredLayerId(previous.id);
-            onViewChange?.({ selectedLayerId: previous.id, currentNodeId: viewNodeIdRef.current });
-        }
-    }, [revertLayerId, controller.mode, doc, displayLayerId, onViewChange]);
-
     const isMobile = useIsMobile();
     const mateEngine = engineOptions.find((option) => option.supportsMate);
     const mate = useStudyMate({
@@ -2611,23 +2409,6 @@ export function StudyWorkspace({
         threads: resolveStudyThreads(controller.form.settings.studyThreads, mateEngine?.maxThreads),
     });
 
-    const analysis: StudyAnalysisController = {
-        ...controller,
-        // 新しい読みを頼んだら、前の読みは忘れる（新しい読みが結果を出せなかったときに、別の AI で
-        // 前に読んだ結果を、いま読んだ結果として出さないように）。
-        startDeep: (nodeId) => {
-            setDeepRead(null);
-            return controller.startDeep(nodeId);
-        },
-        cancel: async () => {
-            const wasFull = controller.mode === "full";
-            await controller.cancel();
-            if (wasFull && previousLayerIdRef.current !== null) {
-                setRevertLayerId(previousLayerIdRef.current);
-            }
-        },
-    };
-
     return (
         <>
             <StudyWorkspaceContent
@@ -2636,21 +2417,19 @@ export function StudyWorkspace({
                 readOnly={readOnly}
                 doc={doc}
                 tree={tree}
-                visibility={visibility}
+                visibility={{
+                    ...visibility,
+                    tree: visibleStudyTree(tree, visibility.hidden.ancestors),
+                }}
                 unrestoredCount={structure.unrestoredCount}
                 onApplyOps={onApplyOps}
                 displayLayerId={displayLayerId}
-                onDisplayLayerChange={changeDisplayLayer}
-                analysis={analysis}
+                analysis={controller}
                 mate={readOnly ? undefined : mate}
                 message={message}
                 onMessageChange={setMessage}
-                deepRead={deepRead}
                 initialNodeId={initialView?.currentNodeId ?? null}
-                onCurrentNodeChange={(nodeId) => {
-                    viewNodeIdRef.current = nodeId;
-                    onViewChange?.({ selectedLayerId: displayLayerId, currentNodeId: nodeId });
-                }}
+                onCurrentNodeChange={(nodeId) => onViewChange?.({ currentNodeId: nodeId })}
             />
             <MatchNnueDownloadDialog
                 state={download}

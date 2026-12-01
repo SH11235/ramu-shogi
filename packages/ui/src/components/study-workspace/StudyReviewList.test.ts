@@ -1,13 +1,9 @@
-import {
-    applyStudyOps,
-    buildStudyLayerSpec,
-    computeStudyHighlights,
-    studyLayerId,
-} from "@shogi/app-core";
+import { applyStudyOps, buildStudyLayerSpec, studyLayerId } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { buildStudyReviewItems } from "./StudyReviewList";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
-import { buildStudyStructureTree, studyDeeperLayerIds } from "./studyView";
+import { deriveStudyPositionInsights } from "./studyPositionInsights";
+import { buildStudyStructureTree } from "./studyView";
 
 const DEEP_SPEC = buildStudyLayerSpec({
     engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
@@ -31,9 +27,12 @@ describe("buildStudyReviewItems", () => {
             doc,
             tree,
             line: base.ids,
-            highlights: computeStudyHighlights(doc, TEST_LAYER_ID),
             visibleMainLine: null,
-            displayLayerId: TEST_LAYER_ID,
+            ...deriveStudyPositionInsights({
+                doc,
+                currentNodeId: base.ids[2],
+                displayLayerId: TEST_LAYER_ID,
+            }),
         });
 
         expect(
@@ -53,8 +52,11 @@ describe("buildStudyReviewItems", () => {
             doc,
             tree: buildStudyStructureTree(doc).tree,
             line: base.ids,
-            highlights: computeStudyHighlights(doc, TEST_LAYER_ID),
-            displayLayerId: TEST_LAYER_ID,
+            ...deriveStudyPositionInsights({
+                doc,
+                currentNodeId: base.ids[2],
+                displayLayerId: TEST_LAYER_ID,
+            }),
         };
         expect(
             buildStudyReviewItems({ ...options, visibleMainLine: new Set(base.ids) })[0].bestLabel,
@@ -73,15 +75,18 @@ describe("buildStudyReviewItems", () => {
             doc,
             tree: buildStudyStructureTree(doc).tree,
             line: base.ids,
-            highlights: computeStudyHighlights(doc, TEST_LAYER_ID),
             visibleMainLine: null,
-            displayLayerId: TEST_LAYER_ID,
+            ...deriveStudyPositionInsights({
+                doc,
+                currentNodeId: base.ids[2],
+                displayLayerId: TEST_LAYER_ID,
+            }),
         });
 
         expect(items.find((item) => item.ply === 2)?.bestLabel).toBeNull();
     });
 
-    it("深く読んだ結果で判定した悪手にも、表示中の解析の最善手を添える", () => {
+    it("悪手の最善手には、前の局面で最も深く読んだ結果の候補を使う", () => {
         const base = createTestStudy([cp(0), cp(50), cp(1500), cp(1500), cp(1500)]);
         const doc = applyStudyOps(base.doc, [
             putScoreOp(base.ids[1], cp(50), { pv: ["8c8d"], depth: 20 }),
@@ -93,13 +98,14 @@ describe("buildStudyReviewItems", () => {
             doc,
             tree: buildStudyStructureTree(doc).tree,
             line: base.ids,
-            highlights: computeStudyHighlights(doc, TEST_LAYER_ID, {
-                deeperLayerIds: studyDeeperLayerIds(doc, TEST_LAYER_ID),
+            ...deriveStudyPositionInsights({
+                doc,
+                currentNodeId: base.ids[2],
+                displayLayerId: TEST_LAYER_ID,
             }),
             visibleMainLine: null,
-            displayLayerId: TEST_LAYER_ID,
         });
 
-        expect(items.find((item) => item.ply === 2)?.bestLabel).toContain("8四歩");
+        expect(items.find((item) => item.ply === 2)?.bestLabel).toContain("4四歩");
     });
 });

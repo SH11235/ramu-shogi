@@ -12,6 +12,7 @@ import {
     createDefaultNnueSelection,
     createStudyAnalysisCollector,
     DEFAULT_PRESET_KEY,
+    isStudyPassMove,
     type KifuTree,
     type NnueMeta,
     type NnueSelection,
@@ -26,11 +27,13 @@ import {
     type StudyLayerRef,
     type StudyLayerSpecInput,
     type StudyOp,
+    studyLayerId,
     studyLineFitsPassLimit,
     studyPassRightsForLine,
 } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useNnueContextOptional } from "../../providers/NnueContext";
 import { useUsageTracker } from "../../providers/UsageContext";
 import { type AnalysisJob, useEnginePool } from "../shogi-match/hooks/useEnginePool";
@@ -52,7 +55,7 @@ import {
     createStudyReadingTracker,
     type StudyReadingStatus,
 } from "./studyReadingProgress";
-import { countStudyUnanalyzed, studyLimitsLabel, studyPathTo } from "./studyView";
+import { isSameStudyAi, studyPathTo } from "./studyView";
 import {
     PREVIEW_INTERVAL_MS,
     PROGRESS_INTERVAL_MS,
@@ -80,63 +83,11 @@ export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
     );
 }
 
-/** 解析結果の評価関数が、評価関数の情報（`meta`）と同じ中身・同じ設定か。 */
-function isSameStudyEvaluation(
-    evaluation: StudyLayer["spec"]["evaluation"],
-    meta: NnueMeta,
-): boolean {
-    if (meta.fvScale === undefined) return false;
-    return (
-        evaluation.nnueSha256 === meta.contentHashSha256.toLowerCase() &&
-        evaluation.fvScale === meta.fvScale &&
-        evaluation.progressSha256 === (meta.progressCoefficientsSha256?.toLowerCase() ?? null) &&
-        (evaluation.layerStacks?.bucketMode ?? null) === (meta.layerStacks?.bucketMode ?? null) &&
-        (evaluation.layerStacks?.progressBuckets ?? null) ===
-            (meta.layerStacks?.progressBuckets ?? null)
-    );
-}
-
-function isEmptyStudyEvaluation(evaluation: StudyLayer["spec"]["evaluation"]): boolean {
-    return (
-        evaluation.nnueSha256 === null &&
-        evaluation.fvScale === null &&
-        evaluation.progressSha256 === null &&
-        evaluation.layerStacks === null
-    );
-}
-
 /** プリセットの評価関数のうち、解析を始めるときに選ぶもの（同じプリセットのいちばん新しいもの）。 */
 function latestStudyPreset(nnueList: readonly NnueMeta[], presetKey: string): NnueMeta | undefined {
     return nnueList
         .filter((item) => item.presetKey === presetKey)
         .sort((a, b) => b.createdAt - a.createdAt)[0];
-}
-
-/**
- * 結果の続きを解析するときに、保存時と同じ評価関数を用意できるか。続きの解析と同じ規則で評価関数を選ぶ
- * （プリセットで作った結果はプリセットの最新の版、それ以外は同じ中身の評価関数）。プリセットが未導入・
- * 別の版なら、同じ中身を手で登録していても続きにならない。続きの解析はノード数の上限を付けないので、
- * 付けた結果も続きにならない。
- */
-export function isStudyLayerEvaluationAvailable(
-    layer: Pick<StudyLayer, "spec" | "display">,
-    nnueList: readonly NnueMeta[],
-    isExternalEngine: boolean,
-): boolean {
-    if (layer.spec.limits.nodes !== null) return false;
-    const evaluation = layer.spec.evaluation;
-    // 外部エンジンと駒得の評価は、評価関数の情報を空にして結果を作るので、空の結果だけが続きになる。
-    if (isExternalEngine || evaluation.nnueSha256 === null) {
-        return isEmptyStudyEvaluation(evaluation);
-    }
-    const presetKey = layer.display.presetKey;
-    if (presetKey) {
-        const latest = latestStudyPreset(nnueList, presetKey);
-        return latest !== undefined && isSameStudyEvaluation(evaluation, latest);
-    }
-    const sha256 = evaluation.nnueSha256;
-    const stored = nnueList.find((nnue) => nnue.contentHashSha256.toLowerCase() === sha256);
-    return stored !== undefined && isSameStudyEvaluation(evaluation, stored);
 }
 
 /**
@@ -151,20 +102,50 @@ export function isStudyLayerOfSelectedAi(
     nnueList: readonly NnueMeta[],
     /** 評価関数の一覧を読み込んでいる途中か（途中なら、プリセットが端末に無いとはまだ言えない）。 */
     isNnueListLoading = false,
+    presets: readonly PresetConfig[] = [],
 ): boolean {
-    const evaluation = layer.spec.evaluation;
+    const nnue = selectedNnue(selection, nnueList, isNnueListLoading, presets);
+    if (nnue === undefined || layer.spec.engine.kind === "external") return false;
+    const spec = buildStudyLayerSpec({
+        engine: layer.spec.engine,
+        appVersion: "",
+        nnue,
+        limits: {},
+        multiPv: 1,
+    });
+    return isSameStudyAi(layer, { spec });
+}
+
+function selectedNnue(
+    selection: NnueSelection,
+    list: readonly NnueMeta[],
+    loading: boolean,
+    presets: readonly PresetConfig[],
+): StudyLayerSpecInput["nnue"] | undefined {
     const { presetKey, nnueId } = selection;
-    if (!presetKey && !nnueId) return evaluation.nnueSha256 === null;
+    if (!presetKey && !nnueId) return null;
+    if (loading) return undefined;
     const meta = presetKey
-        ? latestStudyPreset(nnueList, presetKey)
-        : nnueList.find((item) => item.id === nnueId);
-    // プリセットをこの端末にまだ用意していなければ、どの版かは分からないので、プリセットで見分ける
-    // （別の端末で解析したノートを開いたときに、同じ設定の結果を別のものとみなさないように）。
-    if (meta === undefined && presetKey) {
-        if (isNnueListLoading) return false;
-        return layer.display.presetKey === presetKey;
-    }
-    return meta !== undefined && isSameStudyEvaluation(evaluation, meta);
+        ? latestStudyPreset(list, presetKey)
+        : list.find((item) => item.id === nnueId);
+    if (meta)
+        return meta.fvScale === undefined
+            ? undefined
+            : {
+                  sha256: meta.contentHashSha256,
+                  fvScale: meta.fvScale,
+                  progressSha256: meta.progressCoefficientsSha256,
+                  layerStacks: meta.layerStacks,
+              };
+    const preset = presets.find((item) => item.presetKey === presetKey);
+    return preset?.sha256
+        ? {
+              sha256: preset.sha256,
+              fvScale: preset.recommendedFvScale,
+              progressSha256: preset.progressCoefficients?.sha256,
+              layerStacks: preset.layerStacks,
+          }
+        : undefined;
 }
 
 /** 解析結果の AI の名前（評価関数の名前。外部エンジンはエンジンの名前）。 */
@@ -172,36 +153,6 @@ export function studyLayerAiName(layer: Pick<StudyLayer, "display">): string {
     const name =
         layer.display.nnueName?.trim() || layer.display.label.replace(/・[^・]*$/, "").trim();
     return name === "" ? "AI" : name;
-}
-
-/**
- * 解析結果の名前。評価関数の名前だけにし、同じ評価関数の結果どうしを見分ける必要があるときだけ条件を添える
- * （時間を変えた結果が並べば `RAMU・1 手 1 秒`、候補手の数だけが違えば `RAMU・候補 3`）。条件を常に付けると、長い評価関数名では末尾の条件から切れて、
- * どの名前も同じに見える。
- */
-export function studyLayerName(
-    layer: Pick<StudyLayer, "spec" | "display">,
-    layers: ReadonlyArray<Pick<StudyLayer, "spec" | "display">> = [],
-): string {
-    const aiName = studyLayerAiName(layer);
-    const peers = layers.filter((other) => other !== layer && studyLayerAiName(other) === aiName);
-    if (isStudyAutoReadLayer(layer)) return aiName;
-    const limitsText = studyLimitsLabel(layer.spec.limits);
-    const fullPeers = peers.filter((other) => !isStudyAutoReadLayer(other));
-    const parts = [aiName];
-    if (fullPeers.some((other) => studyLimitsLabel(other.spec.limits) !== limitsText)) {
-        parts.push(limitsText);
-    }
-    if (
-        fullPeers.some(
-            (other) =>
-                studyLimitsLabel(other.spec.limits) === limitsText &&
-                other.spec.multiPv !== layer.spec.multiPv,
-        )
-    ) {
-        parts.push(`候補 ${layer.spec.multiPv}`);
-    }
-    return parts.join("・");
 }
 
 /** NNUE を使わない（駒得だけで評価する）ときの AI の表示名。 */
@@ -227,6 +178,7 @@ export interface StudyApplyOpsOptions {
 
 /** 全体の解析を始めるときの指定（「読む」を切って始めるときに使う）。 */
 export interface StudyFullStartOptions {
+    draft?: Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId">;
     /** 始められると分かった（設定を確かめ終えた）ときに、深く解析の読みを止める前に呼ぶ。 */
     onCommit?: () => void;
     /**
@@ -282,6 +234,7 @@ export function hasStudyLiveStarted(live: StudyLiveSearch): boolean {
 
 /** 解析の設定を変える画面に渡すもの。 */
 export interface StudyAnalysisSettingsForm {
+    builtinEngine: StudyEngineIdentity;
     settings: AnalysisSettings;
     onSettingsChange: (settings: AnalysisSettings) => void;
     nnueSelection: NnueSelection;
@@ -290,12 +243,17 @@ export interface StudyAnalysisSettingsForm {
     nnueList: NnueMeta[];
     isNnueListLoading: boolean;
     /** 解析に使えるエンジン（Web は内蔵の 1 つだけ。Desktop は、登録した外部エンジンも並ぶ）。 */
-    engines: Array<{ id: string; label: string; kind: "internal" | "external" }>;
+    engines: Array<{
+        id: string;
+        label: string;
+        kind: "internal" | "external";
+        maxThreads?: number;
+    }>;
     /** いま選んでいる解析エンジン。 */
     engineId: string;
     /** いま選んでいるエンジンが、1 局面の探索に使えるスレッド数の上限（分からなければ null）。 */
     maxThreads: number | null;
-    onEngineIdChange: (engineId: string) => void;
+    onEngineIdChange: (engineId: string, forFullStart?: boolean) => void;
 }
 
 export interface StudyAnalysisSettingsSummary {
@@ -320,37 +278,15 @@ export interface StudyAnalysisController {
     completedRuns: number;
     /** 深く解析している途中経過。 */
     live: StudyLiveSearch | null;
-    /** いまの設定で解析したときの表示名（例: 「RAMU・1 秒」）。解析結果の名前にも使う。 */
-    settingsLabel: string;
-    /** いまの設定で全体を解析したときの結果の名前（例: 「RAMU・1 手 1 秒」）。画面に出すのはこちら。 */
-    settingsName: string;
     /** 「解析の設定」のボタンに添える、いまの設定の要点。 */
     settingsSummary: StudyAnalysisSettingsSummary;
     /** いまの設定で全体を解析したときに、実際に解析する局面の数。 */
-    fullTargetCount: number;
-    /** いまの設定に当たる全体の解析の結果のうち、未解析のいちばん少ないもの（まだ無ければ null）。 */
-    fullTargetLayerId: string | null;
-    /** いまの設定に当たる全体の解析の結果すべて（エンジンの版だけが違う結果は、どれも当たる）。 */
-    currentSettingsLayerIds: string[];
-    /**
-     * 続きから解析できる結果（いまのエンジンの版で作り、評価関数がこの端末にあるもの）。版や評価関数の
-     * 中身が違うと、同じ設定でも別の結果になる。
-     */
-    resumableLayerIds: string[];
-    /** いまの設定・いまのエンジンの版で全体を解析したときに、実際に解析する局面の数。 */
-    fullStartCount: number;
-    /** いまの設定・いまのエンジンの版で作った結果（全体を解析すると、その続きになる）。無ければ null。 */
-    fullStartLayerId: string | null;
+    fullTargetCount: number | null;
     /**
      * いまの設定で、まだ解析していない局面をすべて解析する。深く解析している途中なら、それを
      * 止めて（そこまでの結果は残る）から始める。
      */
     startFull: (options?: StudyFullStartOptions) => Promise<void>;
-    /**
-     * 既にある解析結果（レイヤー）の続きを、**その結果と同じ設定**で解析する（「残りを解析」）。
-     * 設定の画面に残っている値は使わない。
-     */
-    resumeLayer: (layerId: string, options?: StudyFullStartOptions) => Promise<void>;
     /**
      * 指定した局面を長い時間で解析する。別の局面を深く解析している途中なら、それを止めて
      * （そこまでの結果は残る）切り替える。
@@ -375,14 +311,6 @@ interface UseStudyAnalysisOptions {
     onApplyOps: (ops: StudyOp[], options?: StudyApplyOpsOptions) => StudyApplyOpsResult;
     /** 解析の区切り（完了・中止）。送信待ちをすぐ流すのに使う。 */
     onFlush?: () => void;
-    /** 全体の解析を始めたレイヤー（画面はこのレイヤーを表示に切り替える）。 */
-    onLayerStarted: (layerId: string) => void;
-    /**
-     * 1 局面の読み（「読む」）の結果を、そのレイヤーの局面に書いた。読み始めではなく結果で知らせる
-     * のは、準備に失敗した・始まる前に別の局面へ移った読みで、前に保存した結果を、いま読んだ結果として
-     * 画面に出さないため。
-     */
-    onDeepResult: (layerId: string, nodeId: string) => void;
     setMessage: (message: Message | null) => void;
     /**
      * 編集できない状態（ログインが切れて、結果を保存できない）。この間は、どの入口からも解析を
@@ -395,13 +323,125 @@ interface UseStudyAnalysisOptions {
 const RELOAD_HINT = "ページを読み込み直してから、もう一度お試しください。";
 
 type StudyStartRequest =
-    | { kind: "full"; options?: StudyFullStartOptions; target?: StudyLayer }
+    | { kind: "full"; options?: StudyFullStartOptions }
     | { kind: "deep"; nodeId: string };
 
-const formatSeconds = (timeMs: number): string => {
-    const seconds = timeMs / 1000;
-    return Number.isInteger(seconds) ? `${seconds} 秒` : `${Number(seconds.toFixed(2))} 秒`;
-};
+type StudyAiSettings = Pick<
+    StudyAnalysisSettingsForm,
+    "engineId" | "engines" | "nnueSelection" | "nnueList" | "isNnueListLoading" | "presets"
+>;
+
+export function isSelectedStudyAi(
+    layer: Pick<StudyLayer, "spec" | "display">,
+    form: StudyAiSettings,
+): boolean {
+    if (form.engines.find((item) => item.id === form.engineId)?.kind === "external") {
+        return layer.spec.engine.kind === "external" && layer.spec.engine.version === form.engineId;
+    }
+    return (
+        layer.spec.engine.kind !== "external" &&
+        isStudyLayerOfSelectedAi(
+            layer,
+            form.nnueSelection,
+            form.nnueList,
+            form.isNnueListLoading,
+            form.presets,
+        )
+    );
+}
+
+const layerLimitMessage = `解析の設定は 1 つのノートに ${STUDY_LIMITS.layersPerStudy} 種類までです。`;
+
+function fullAnalysisSpec(form: StudyAnalysisSettingsForm) {
+    const option = form.engines.find((item) => item.id === form.engineId);
+    const external = option?.kind === "external";
+    const nnue = external
+        ? null
+        : selectedNnue(form.nnueSelection, form.nnueList, form.isNnueListLoading, form.presets);
+    if (nnue === undefined) return null;
+    return buildStudyLayerSpec({
+        engine: external
+            ? { kind: "external", name: option.label, version: option.id }
+            : form.builtinEngine,
+        appVersion: form.builtinEngine.appVersion,
+        nnue,
+        limits: {
+            timeMs: form.settings.batchAnalysisTimeMs,
+            depth: form.settings.batchAnalysisDepth,
+        },
+        multiPv: 1,
+    });
+}
+
+const targetCache = new WeakMap<
+    KifuTree,
+    { doc: StudyDocument; layerId: string; targets: ReadonlySet<string> }
+>();
+
+function studyAnalysisTargets(
+    doc: StudyDocument,
+    tree: KifuTree,
+    spec: StudyLayer["spec"],
+    layerId: string,
+) {
+    const cached = targetCache.get(tree);
+    if (cached?.doc === doc && cached.layerId === layerId) return cached.targets;
+    const timeMs = spec.limits.timeMs ?? 0;
+    // 「読む」で完了した局面も解析済みなので、表示用に選んだ最深の結果だけでは判定できない。
+    const layers = doc.layers.filter(
+        (layer) =>
+            isSameStudyAi(layer, { spec }) &&
+            (isStudyAutoReadLayer(layer) || (layer.spec.limits.timeMs ?? 0) >= timeMs),
+    );
+    const targets = new Set<string>();
+    const pending = [tree.rootId];
+    while (pending.length) {
+        const id = pending.pop() as string;
+        const node = tree.nodes.get(id);
+        if (!node) continue;
+        if (isStudyPassMove(node.usiMove)) {
+            if (spec.engine.kind === "external") continue;
+            const moves = studyPathTo(tree, id).flatMap(
+                (key) => tree.nodes.get(key)?.usiMove ?? [],
+            );
+            if (!studyLineFitsPassLimit(tree.startSfen, moves)) continue;
+        }
+        if (!layers.some((layer) => layer.results[id]?.completion === "completed")) targets.add(id);
+        pending.push(...node.children);
+    }
+    targetCache.set(tree, { doc, layerId, targets });
+    return targets;
+}
+
+export function studyFullAnalysisPlan(
+    doc: StudyDocument,
+    form: StudyAnalysisSettingsForm,
+    tree: KifuTree,
+) {
+    const spec = fullAnalysisSpec(form);
+    if (!spec) return { count: null, reason: "AI の準備ができてから数えます" };
+    const layerId = studyLayerId(spec);
+    const capped =
+        doc.layers.length >= STUDY_LIMITS.layersPerStudy &&
+        !doc.layers.some((layer) => layer.id === layerId);
+    const root = tree.nodes.get(tree.rootId);
+    return {
+        count: studyAnalysisTargets(doc, tree, spec, layerId).size,
+        reason: capped
+            ? layerLimitMessage
+            : root && sidesWithoutKing(root.positionAfter).length
+              ? "玉の無い局面は解析できません。"
+              : null,
+    };
+}
+
+export function countStudyAnalysisTargets(
+    doc: StudyDocument,
+    form: StudyAnalysisSettingsForm,
+    tree: KifuTree,
+) {
+    return studyFullAnalysisPlan(doc, form, tree).count;
+}
 
 export function useStudyAnalysis({
     doc,
@@ -412,8 +452,6 @@ export function useStudyAnalysis({
     defaultNnuePresetKey,
     onApplyOps,
     onFlush,
-    onLayerStarted,
-    onDeepResult,
     setMessage,
     locked = false,
 }: UseStudyAnalysisOptions): {
@@ -438,18 +476,6 @@ export function useStudyAnalysis({
         engineOptions.find((option) => option.id === analysisEngineId) ?? engineOptions[0];
     // 外部の USI エンジンは、評価関数（NNUE）をこちらから渡さない（エンジン自身の設定で決まる）。
     const isExternalEngine = engineOption?.kind === "external";
-    /**
-     * 解析結果（レイヤー）に残す、エンジンの識別情報。外部エンジンは、表示名が同じ別のエンジンと
-     * 結果が混ざらないよう、登録の ID を版の欄に入れる（外部エンジンの版は分からない）。
-     */
-    const layerEngine = isExternalEngine
-        ? {
-              kind: "external" as const,
-              name: engineOption?.label ?? "external",
-              version: engineOption?.id ?? null,
-          }
-        : { kind: engine.kind, name: engine.name, version: engine.version };
-
     const nnueContext = useNnueContextOptional();
     const {
         analysisNnueSelection,
@@ -484,8 +510,6 @@ export function useStudyAnalysis({
     const runFailedRef = useRef(false);
     /** 続きから読める読みを始めたときのスレッド数（スレッド数を変えたら、続きではなく読み直す）。 */
     const [deepThreads, setDeepThreads] = useState<number | null>(null);
-    /** 解析の部品（`useEnginePool`）でいま回している解析の種類。1 局面の読みの結果だけを知らせるのに使う。 */
-    const runModeRef = useRef<"full" | "deep" | null>(null);
     /**
      * 続きから読めないエンジンで、止めるまで読んでいる 1 局面。解析の部品は読み終えたときにしか結果を
      * 渡さないので、途中の候補を画面に出し、数秒ごとに保存するために、届いた info をここでも集める。
@@ -511,10 +535,10 @@ export function useStudyAnalysis({
     };
 
     // 解析は非同期に進むので、結果が届いた時点の最新の文書・コールバックを参照する。
-    const latestRef = useRef({ doc, tree, onApplyOps, onFlush, onDeepResult });
+    const latestRef = useRef({ doc, tree, onApplyOps, onFlush });
     useEffect(() => {
-        latestRef.current = { doc, tree, onApplyOps, onFlush, onDeepResult };
-    }, [doc, tree, onApplyOps, onFlush, onDeepResult]);
+        latestRef.current = { doc, tree, onApplyOps, onFlush };
+    }, [doc, tree, onApplyOps, onFlush]);
 
     // 解析の「世代」。準備（AI の確認・ダウンロード）を待っている間に、中止された・画面を離れた・
     // 別の解析が始まったときは、世代が変わっているので続きを実行しない。
@@ -574,7 +598,6 @@ export function useStudyAnalysis({
             ],
             { syncDelayMs: READING_SYNC_DELAY_MS },
         );
-        latestRef.current.onDeepResult(layer.layerId, nodeId);
         if (outcome instanceof Promise) {
             void outcome.then((saved) => {
                 if (
@@ -643,7 +666,7 @@ export function useStudyAnalysis({
         onPositionAnalyzed: (analyzed) => {
             let completion = analyzed;
             const read = unboundedReadRef.current;
-            if (read && runModeRef.current === "deep" && analyzed.runtimeNodeId === read.nodeId) {
+            if (read && analyzed.runtimeNodeId === read.nodeId) {
                 dropUnboundedRead();
                 // 続きから読める探索と同じく、区切りの時間より長く読んでから止めた結果は「済んだ」とする。
                 // 最後の info の時間は止めた時刻より前なので、届き始めてからの時間とも比べる。
@@ -663,10 +686,6 @@ export function useStudyAnalysis({
                 };
             }
             handlePositionAnalyzed(completion);
-            const { layer, runtimeNodeId } = completion;
-            if (runModeRef.current === "deep" && layer && runtimeNodeId !== null) {
-                latestRef.current.onDeepResult(layer.layerId, runtimeNodeId);
-            }
         },
         onInfo: (_ply: number, event: EngineInfoEvent, nodeId?: string) => {
             if (!nodeId) return;
@@ -759,7 +778,6 @@ export function useStudyAnalysis({
                 ply: latestRef.current.tree.nodes.get(request.nodeId)?.ply ?? 0,
                 result,
             });
-            latestRef.current.onDeepResult(request.layer.layerId, request.nodeId);
             // 止めるたびの結果なので、まとめずにすぐ反映する。保存できなかったときに止めるのは、まだ
             // この読みを続けているときだけ（止めて別の局面へ移る途中なら、移った先の読みを止めない）。
             const generation = generationRef.current;
@@ -815,101 +833,21 @@ export function useStudyAnalysis({
     const aiName = isExternalEngine
         ? (engineOption?.label ?? "外部エンジン")
         : nameOf(analysisNnueSelection);
-    const settingsLabel = `${aiName}・${formatSeconds(settings.batchAnalysisTimeMs)}`;
-    const settingsName = `${aiName}・1 手 ${formatSeconds(settings.batchAnalysisTimeMs)}`;
     const settingsSummary: StudyAnalysisSettingsSummary = { aiName, threads: cpuThreads };
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
     const fullMultiPv = 1;
-    // いまの設定に当たる解析結果が既にあれば、その続きから解析する。レイヤーの ID は AI の
-    // ファイルを確かめないと決まらないので、ここでは AI（内蔵エンジンは評価関数、外部エンジンは表示名と
-    // 登録の ID）と探索の条件で見分ける。
-    const isSelectedAi = (layer: StudyLayer): boolean =>
-        isExternalEngine ||
-        isStudyLayerOfSelectedAi(layer, analysisNnueSelection, nnueList, isNnueListLoading);
-    const fullTargetCandidates = doc.layers.filter(
-        (layer) =>
-            isSelectedAi(layer) &&
-            // 表示名が同じでも、エンジンの種類が違えば別の結果（外部エンジンの名前が、
-            // 評価関数の名前と同じことがある）。外部エンジンどうしは、登録の ID でも見分ける。
-            layer.spec.engine.kind === layerEngine.kind &&
-            (!isExternalEngine || layer.spec.engine.version === layerEngine.version) &&
-            // 内蔵エンジンは評価関数の中身で見分けるので、表示名（あとから変えられる）は比べない。
-            (!isExternalEngine || layer.display.label === settingsLabel) &&
-            layer.spec.limits.timeMs === settings.batchAnalysisTimeMs &&
-            layer.spec.limits.depth === settings.batchAnalysisDepth &&
-            layer.spec.multiPv === fullMultiPv,
-    );
-    // エンジンの版は比べないので、版の違う同じ設定の結果が複数当てはまることがある。未解析のいちばん
-    // 少ない結果を採り、同じなら新しく足した（あとに並ぶ）結果を採る。
-    let fullTargetLayer: StudyLayer | undefined;
-    let fullTargetCount = countStudyUnanalyzed(doc, null, tree.nodes.keys());
-    for (const layer of fullTargetCandidates) {
-        const unanalyzed = countStudyUnanalyzed(doc, layer.id, tree.nodes.keys());
-        if (fullTargetLayer === undefined || unanalyzed <= fullTargetCount) {
-            fullTargetLayer = layer;
-            fullTargetCount = unanalyzed;
-        }
-    }
-
-    // 続きから解析できるのは、いまのエンジン（同じ版）で作った結果だけ。版の取れないエンジンの版の
-    // 決め方は、解析を始めるときの規則（`buildStudyLayerSpec`）にそろえる。
-    const currentSpecEngine = buildStudyLayerSpec({
-        engine: layerEngine,
-        appVersion: engine.appVersion,
-        nnue: null,
-        limits: { timeMs: null, depth: null, nodes: null },
-        multiPv: 1,
-    }).engine;
-    const isCurrentEngineLayer = (layer: StudyLayer): boolean =>
-        layer.spec.engine.kind === currentSpecEngine.kind &&
-        layer.spec.engine.name === currentSpecEngine.name &&
-        layer.spec.engine.version === currentSpecEngine.version;
-    // プリセットがこの端末に無いと、どの評価関数で解析するかは用意するまで分からない（プリセットの
-    // 中身が変わっていれば別の結果になる）。そのときは、続きになる結果を決めない。
-    const selectedAiIsKnown =
-        isExternalEngine ||
-        (analysisNnueSelection.presetKey
-            ? nnueList.some((nnue) => nnue.presetKey === analysisNnueSelection.presetKey)
-            : analysisNnueSelection.nnueId
-              ? nnueList.some((nnue) => nnue.id === analysisNnueSelection.nnueId)
-              : true);
-    // 続きから解析できるのは、いまのエンジンの版で作り、評価関数がこの端末にある結果だけ（無ければ、
-    // 用意した評価関数の中身が保存時と違うかもしれず、同じ結果の続きと言えない）。
-    const isResumableLayer = (layer: StudyLayer): boolean =>
-        isCurrentEngineLayer(layer) &&
-        isStudyLayerEvaluationAvailable(layer, nnueList, isExternalEngine);
-    // 全体を解析すると、選んでいる AI で作る結果の続きになる（候補は選んでいる AI の中身で絞ってある）。
-    const fullStartLayer = fullTargetCandidates
-        .filter(
-            (layer) =>
-                selectedAiIsKnown &&
-                isCurrentEngineLayer(layer) &&
-                layer.spec.limits.nodes === null &&
-                (!(isExternalEngine || layer.spec.evaluation.nnueSha256 === null) ||
-                    isEmptyStudyEvaluation(layer.spec.evaluation)),
-        )
-        .reduce<StudyLayer | undefined>(
-            (best, layer) =>
-                best === undefined ||
-                countStudyUnanalyzed(doc, layer.id, tree.nodes.keys()) <=
-                    countStudyUnanalyzed(doc, best.id, tree.nodes.keys())
-                    ? layer
-                    : best,
-            undefined,
-        );
-    const fullStartCount = countStudyUnanalyzed(doc, fullStartLayer?.id ?? null, tree.nodes.keys());
-
     /** AI を準備し、解析レイヤーを決める。準備できなければ null（理由は画面に出す）。 */
     const prepareLayer = async (
         selection: NnueSelection,
         limits: { timeMs: number; depth: number },
         multiPv: number,
+        option = engineOption,
     ): Promise<{ layer: StudyLayerRef; resolved: ResolvedNnue | null } | null> => {
         let resolved: ResolvedNnue | null = null;
         let meta: NnueMeta | null = null;
         try {
             // 外部エンジンには評価関数を渡さないので、用意もしない。
-            if (!isExternalEngine) {
+            if (option?.kind !== "external") {
                 if (!(await download.ensureMatchNnue([selection]))) return null;
                 resolved = await resolveNnue(selection);
                 if (resolved) {
@@ -924,14 +862,16 @@ export function useStudyAnalysis({
             });
             return null;
         }
-        const isInternal = !isExternalEngine;
         try {
             const layer = buildStudyLayerRefFromNnue({
-                engine: layerEngine,
+                engine:
+                    option?.kind === "external"
+                        ? { kind: "external", name: option.label, version: option.id }
+                        : engine,
                 appVersion: engine.appVersion,
                 resolved,
                 meta,
-                fallbackName: isInternal ? MATERIAL_AI_NAME : engineOption?.label,
+                fallbackName: option?.kind === "external" ? option.label : MATERIAL_AI_NAME,
                 limits,
                 multiPv,
             });
@@ -949,7 +889,7 @@ export function useStudyAnalysis({
         if (current.layers.some((item) => item.id === layerId)) return true;
         if (current.layers.length < STUDY_LIMITS.layersPerStudy) return true;
         setMessage({
-            text: `解析の設定は 1 つのノートに ${STUDY_LIMITS.layersPerStudy} 種類までです。`,
+            text: layerLimitMessage,
             type: "error",
         });
         return false;
@@ -968,10 +908,8 @@ export function useStudyAnalysis({
         // （`handlePositionAnalyzed`）。始めてすぐ中止したときに、結果が 1 件も無い設定が
         // 一覧に残らないようにするため。結果を保存できなかったら `flushResults` が解析を止める。
         if (nextMode === "full") {
-            onLayerStarted(layer.layerId);
             dropUnboundedRead();
         }
-        runModeRef.current = nextMode;
         setMode(nextMode);
         // 全体解析は一括、深い解析（続きから読めないときの、止めるまで読み続ける読み）は 1 局面として数える
         track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
@@ -1036,42 +974,41 @@ export function useStudyAnalysis({
         }
     };
 
-    /**
-     * 全体を解析する。`target` を渡すと、設定の画面の値ではなく、その解析結果（レイヤー）と
-     * 同じ探索の条件で、その続きを解析する。
-     */
+    const runRef = useRef(run);
+    useLayoutEffect(() => {
+        runRef.current = run;
+    });
+
     const startFullWith = (
         selection: NnueSelection,
-        target?: StudyLayer,
         afterCancel = false,
         options?: StudyFullStartOptions,
     ): Promise<void> =>
         withPreparation(
-            { kind: "full", options, target },
+            { kind: "full", options },
             async (isCurrent) => {
                 // 別の操作に取って代わられたのではなく、始められずに終わったことを知らせる。
                 const notStarted = (): void => {
                     if (isCurrent()) options?.onNotStarted?.();
                 };
+                const draft = options?.draft;
+                const batchSettings = draft?.settings ?? settings;
+                const option = draft
+                    ? engineOptions.find((item) => item.id === draft.engineId)
+                    : engineOption;
+                if (!option) {
+                    notStarted();
+                    return;
+                }
                 const limits = {
-                    timeMs: target?.spec.limits.timeMs ?? settings.batchAnalysisTimeMs,
-                    depth: target?.spec.limits.depth ?? settings.batchAnalysisDepth,
+                    timeMs: batchSettings.batchAnalysisTimeMs,
+                    depth: batchSettings.batchAnalysisDepth,
                 };
-                const multiPv = target?.spec.multiPv ?? fullMultiPv;
-                const prepared = await prepareLayer(selection, limits, multiPv);
+                const prepared = await prepareLayer(selection, limits, fullMultiPv, option);
                 if (!isCurrent() || lockedRef.current) return;
                 // 準備（AI の読み込み）を待つ間に、「読む」を入れ直すなどの操作があれば始めない。
                 if (options?.isWanted && !options.isWanted()) return;
                 if (!prepared) {
-                    notStarted();
-                    return;
-                }
-                if (target && prepared.layer.layerId !== target.id) {
-                    // AI のファイルや版が違うと、同じ設定の続きにならない。別の結果を黙って作らない。
-                    setMessage({
-                        text: `「${studyLayerName(target, doc.layers)}」と同じ条件の AI を用意できないため、続きを解析できません。「設定を変える」から、解析する設定を選び直してください。`,
-                        type: "error",
-                    });
                     notStarted();
                     return;
                 }
@@ -1080,15 +1017,15 @@ export function useStudyAnalysis({
                     return;
                 }
                 const current = latestRef.current;
-                const results =
-                    current.doc.layers.find((item) => item.id === prepared.layer.layerId)
-                        ?.results ?? {};
+                const targets = studyAnalysisTargets(
+                    current.doc,
+                    current.tree,
+                    prepared.layer.spec,
+                    prepared.layer.layerId,
+                );
                 const jobs: AnalysisJob[] = collectTreeAnalysisJobs(current.tree, {
                     includeRoot: true,
-                    // 中断した結果しか無い局面は、もう一度解析する。
-                    isAnalyzed: (node) =>
-                        Object.hasOwn(results, node.id) &&
-                        results[node.id].completion === "completed",
+                    isAnalyzed: (node) => !targets.has(node.id),
                 }).map((job) => ({
                     ply: job.ply,
                     sfen: current.tree.startSfen,
@@ -1099,9 +1036,6 @@ export function useStudyAnalysis({
                     sideToMove: job.sideToMove,
                 }));
                 if (jobs.length === 0) {
-                    // 解析済みの設定を選び直しただけ。表示をそのレイヤーに切り替える（始めないので、
-                    // 始めるときの通知は消す）。
-                    onLayerStarted(prepared.layer.layerId);
                     if (options?.notice) setMessage(null);
                     notStarted();
                     return;
@@ -1110,53 +1044,19 @@ export function useStudyAnalysis({
                 await deep.release();
                 if (!isCurrent() || lockedRef.current) return;
                 if (options?.isWanted && !options.isWanted()) return;
-                run(jobs, prepared, multiPv, "full");
+                if (draft) {
+                    // プールは描画時のエンジンとスレッド数を使うため、開始前に確定した設定を反映する。
+                    flushSync(() => {
+                        if (draft.settings !== form.settings) form.onSettingsChange(draft.settings);
+                        if (selection !== form.nnueSelection) form.onNnueSelectionChange(selection);
+                        if (option.id !== form.engineId) form.onEngineIdChange(option.id, true);
+                    });
+                }
+                runRef.current(jobs, prepared, fullMultiPv, "full");
             },
             afterCancel,
             options?.notice ?? null,
         );
-
-    /** 解析結果（レイヤー）を作ったときの AI の選択。このブラウザで分からなければ null。 */
-    const selectionOfLayer = (layer: StudyLayer): NnueSelection | null => {
-        const sha256 = layer.spec.evaluation.nnueSha256;
-        if (sha256 === null) return MATERIAL_SELECTION;
-        if (layer.display.presetKey) return { presetKey: layer.display.presetKey, nnueId: null };
-        const stored = nnueList.find((nnue) => nnue.contentHashSha256.toLowerCase() === sha256);
-        return stored ? { presetKey: null, nnueId: stored.id } : null;
-    };
-
-    const resumeLayer = async (layerId: string, options?: StudyFullStartOptions): Promise<void> => {
-        if (lockedRef.current) return;
-        const target = latestRef.current.doc.layers.find((layer) => layer.id === layerId);
-        if (!target) return;
-        // 続きは、その結果を作ったエンジンで解析する。いま選んでいるエンジンが違うときは、
-        // 黙って別のエンジンで試さず、選び直してもらう。
-        const targetIsExternal = target.spec.engine.kind === "external";
-        const sameEngine = targetIsExternal
-            ? isExternalEngine && target.spec.engine.version === layerEngine.version
-            : !isExternalEngine;
-        if (!sameEngine) {
-            setMessage({
-                text: targetIsExternal
-                    ? `「${studyLayerName(target, doc.layers)}」は外部エンジン「${target.spec.engine.name}」の結果です。解析の設定でそのエンジンを選んでから、もう一度お試しください。`
-                    : `「${studyLayerName(target, doc.layers)}」は内蔵エンジンの結果です。解析の設定で内蔵エンジンを選んでから、もう一度お試しください。`,
-                type: "error",
-            });
-            return;
-        }
-        const selection = selectionOfLayer(target);
-        if (selection === null) {
-            setMessage({
-                text: `「${studyLayerName(target, doc.layers)}」で使った AI がこの端末に無いため、続きを解析できません。「設定を変える」から、解析する設定を選び直してください。`,
-                type: "error",
-            });
-            return;
-        }
-        await afterStoppingDeep(
-            (afterCancel) => startFullWith(selection, target, afterCancel, options),
-            options,
-        );
-    };
 
     /**
      * 深く解析している途中なら、止め終わってから `start` を呼ぶ。止め終わるまでに別の中止・開始
@@ -1171,8 +1071,8 @@ export function useStudyAnalysis({
         options?.onCommit?.();
         const deepActive =
             activeMode === "deep" || (preparingRef.current && requestRef.current?.kind === "deep");
-        if (!deepActive) return start(false);
-        const stopped = cancel();
+        const stopped = stoppingRef.current ?? (deepActive ? cancel() : null);
+        if (!stopped) return start(false);
         const generation = generationRef.current;
         await stopped;
         if (!mountedRef.current) return;
@@ -1347,15 +1247,15 @@ export function useStudyAnalysis({
     // 解析エンジンを切り替えたら（別のタブ・画面での切り替えも含む）、準備中・実行中の解析は止める。
     // 続けると、古いエンジンで探索しているのに、新しいエンジンの条件（パスを解釈できるか、など）で
     // 扱うことになる。
-    const isAnalysisRunningRef = useRef(pool.isRunning);
-    useEffect(() => {
-        isAnalysisRunningRef.current = pool.isRunning;
-    }, [pool.isRunning]);
     const engineOptionId = engineOption?.id;
+    const fullStartEngineRef = useRef<string | null>(null);
     const startedEngineIdRef = useRef(engineOptionId);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (startedEngineIdRef.current === engineOptionId) return;
         startedEngineIdRef.current = engineOptionId;
+        const forFullStart = fullStartEngineRef.current === engineOptionId;
+        fullStartEngineRef.current = null;
+        if (forFullStart) return;
         // 読みを止め終わるのを待って始めようとしている解析は、切り替える前のエンジンの条件で
         // 始めることになるので取りやめる。
         if (stoppingRef.current) generationRef.current += 1;
@@ -1363,11 +1263,14 @@ export function useStudyAnalysis({
         // 入れ直せるよう知らせる（画面の操作で取って代わられたかは、受け取る側が見分ける）。
         const request = requestRef.current;
         if (preparingRef.current && request?.kind === "full") request.options?.onNotStarted?.();
-        if (preparingRef.current || isAnalysisRunningRef.current) {
+        if (preparingRef.current || pool.isRunning || isDeepSearching) {
             void cancelRef.current();
-            setMessage({ text: "解析エンジンが変わったため、解析を止めました。", type: "error" });
+            setMessage({
+                text: "解析エンジンが変わったため、解析を止めました。",
+                type: "error",
+            });
         }
-    }, [engineOptionId, setMessage]);
+    }, [engineOptionId, pool.isRunning, isDeepSearching, setMessage]);
 
     const switchToSimpleAi = (): void => {
         const request = requestRef.current;
@@ -1376,24 +1279,16 @@ export function useStudyAnalysis({
         preparingRef.current = false;
         requestRef.current = null;
         download.cancel();
-        setAnalysisNnueSelection(MATERIAL_SELECTION);
+        if (request?.kind !== "full" || !request.options?.draft)
+            setAnalysisNnueSelection(MATERIAL_SELECTION);
         setIsPreparing(false);
         if (!request || lockedRef.current) return;
-        if (request.kind === "full" && request.target) {
-            // 残りを解析は、その結果と同じ AI でないと続きにならない。簡易 AI で別の結果を作らない。
-            setMessage({
-                text: `簡易 AI に切り替えました。「${studyLayerName(request.target, doc.layers)}」の続きは同じ AI でないと解析できないため、解析は始めていません。`,
-                type: "warning",
-            });
-            request.options?.onNotStarted?.();
-            return;
-        }
         // 選択の保存を待たず、簡易 AI を指定して同じ依頼をやり直す。閉じたダイアログの後始末
         // （AI の確認の終了）が済んでから始めるよう、次のタスクに回す。
         setTimeout(() => {
             if (!mountedRef.current) return;
             void (request.kind === "full"
-                ? startFullWith(MATERIAL_SELECTION, undefined, false, request.options)
+                ? startFullWith(MATERIAL_SELECTION, false, request.options)
                 : startDeepWith(request.nodeId, MATERIAL_SELECTION));
         }, 0);
     };
@@ -1419,9 +1314,35 @@ export function useStudyAnalysis({
         if (downloadPromptOpen) onDownloadPrompt();
     }, [downloadPromptOpen]);
 
+    const form: StudyAnalysisSettingsForm = {
+        builtinEngine: engine,
+        settings,
+        onSettingsChange: setSettings,
+        nnueSelection: analysisNnueSelection,
+        onNnueSelectionChange: setAnalysisNnueSelection,
+        presets: presetConfigs,
+        nnueList,
+        isNnueListLoading,
+        engines: engineOptions.map((option) => ({
+            id: option.id,
+            label: option.label,
+            maxThreads: option.maxThreads,
+            kind: option.kind === "external" ? ("external" as const) : ("internal" as const),
+        })),
+        engineId: engineOption?.id ?? "",
+        maxThreads: engineOption?.maxThreads ?? null,
+        onEngineIdChange: (id, forFullStart) => {
+            fullStartEngineRef.current = forFullStart ? id : null;
+            setAnalysisEngineId(id);
+        },
+    };
     // 止めた読みのエンジンは、読み始めたときのスレッド数のまま。スレッド数を変えたら続きを読まない。
     const canContinueDeep =
-        deep.state.phase === "paused" && deep.state.canContinue && deepThreads === cpuThreads;
+        deep.state.phase === "paused" &&
+        deep.state.canContinue &&
+        deepThreads === cpuThreads &&
+        deepLayer !== null &&
+        isSelectedStudyAi(deepLayer, form);
     const continueDeep = async (): Promise<void> => {
         if (lockedRef.current || pool.isRunning || isDeepSearching || preparingRef.current) return;
         if (!canContinueDeep) return;
@@ -1441,6 +1362,7 @@ export function useStudyAnalysis({
                   layer: deepLayer,
               }
             : null;
+    const fullTargetCount = countStudyAnalysisTargets(doc, form, tree);
     return {
         controller: {
             mode: activeMode,
@@ -1451,44 +1373,23 @@ export function useStudyAnalysis({
                     : null,
             completedRuns,
             live: activeMode === "deep" ? (deepLive ?? live) : null,
-            settingsLabel,
-            settingsName,
             settingsSummary,
             fullTargetCount,
-            fullTargetLayerId: fullTargetLayer?.id ?? null,
-            currentSettingsLayerIds: fullTargetCandidates.map((layer) => layer.id),
-            resumableLayerIds: doc.layers.filter(isResumableLayer).map((layer) => layer.id),
-            fullStartCount,
-            fullStartLayerId: fullStartLayer?.id ?? null,
             startFull: (options) =>
                 afterStoppingDeep(
                     (afterCancel) =>
-                        startFullWith(analysisNnueSelection, undefined, afterCancel, options),
+                        startFullWith(
+                            options?.draft?.nnueSelection ?? analysisNnueSelection,
+                            afterCancel,
+                            options,
+                        ),
                     options,
                 ),
-            resumeLayer,
             startDeep,
             continuableDeepNodeId: canContinueDeep ? deep.state.nodeId : null,
             continueDeep,
             cancel,
-            form: {
-                settings,
-                onSettingsChange: setSettings,
-                nnueSelection: analysisNnueSelection,
-                onNnueSelectionChange: setAnalysisNnueSelection,
-                presets: presetConfigs,
-                nnueList,
-                isNnueListLoading,
-                engines: engineOptions.map((option) => ({
-                    id: option.id,
-                    label: option.label,
-                    kind:
-                        option.kind === "external" ? ("external" as const) : ("internal" as const),
-                })),
-                engineId: engineOption?.id ?? "",
-                maxThreads: engineOption?.maxThreads ?? null,
-                onEngineIdChange: setAnalysisEngineId,
-            },
+            form,
         },
         download,
         switchToSimpleAi,
