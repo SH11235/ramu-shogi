@@ -27,6 +27,7 @@ import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/b
 import {
     type KifMoveData,
     type KifVariation,
+    namedKifHandicapSfen,
     parseKif,
     parseSfen,
 } from "../shogi-match/utils/kifParser";
@@ -164,8 +165,7 @@ const isCsaPositionOnly = (text: string): boolean => {
 const KIF_START_POSITION_LINE =
     /^開始局面[：:]\s*(?:startpos|(?:sfen\s+)?[^\s]+\s+[bw]\s+[^\s]+(?:\s+\d+)?)$/;
 /**
- * KIF の見出しのうち、局面だけの入力に書かれていてよいもの。手合割は「その他」だけを認める
- * （平手や駒落ちの手合割があると、KIF の解析は開始局面の行よりそちらを優先するため）。
+ * 局面だけの入力に併記できる見出し。平手・駒落ちの指定は開始局面として別に確かめる。
  */
 const KIF_HEADER_LINE =
     /^(?:手合割[：:]\s*その他\s*$|(?:先手|後手|下手|上手|開始日時|終了日時|棋戦|場所|持ち時間|加算時間|消費時間|戦型|表題)[：:])/;
@@ -199,7 +199,7 @@ const KIF_HIRATE_LINE = /^手合割[：:][\s　]*平手[\s　]*$/;
 
 /**
  * KIF が「開始局面だけ」の入力か。開始局面が局面だけの形で明示されている（「開始局面：〜」、
- * または「手合割：平手」。両方あるものは、どちらの局面か決められないので認めない）うえで、
+ * または既知の手合割。平手と異なる開始局面を併記したものは認めない）うえで、
  * 指し手ではない行しか無いとき。それ以外の行がある（指し手らしい行があるのに 1 つも読めなかった）棋譜は、
  * 局面だけの入力としては扱わない（指し手を黙って捨てない）。
  */
@@ -209,12 +209,14 @@ const isKifPositionOnly = (text: string): boolean => {
     const hasStartPosition =
         hasBod || lines.some((line) => KIF_START_POSITION_LINE.test(line.trim()));
     const hasHirate = !hasBod && lines.some((line) => KIF_HIRATE_LINE.test(line.trim()));
+    const hasHandicap = lines.some((line) => namedKifHandicapSfen(line) !== undefined);
     return (
-        hasStartPosition !== hasHirate &&
+        (hasStartPosition || hasHandicap) !== hasHirate &&
         lines.every(
             (line) =>
                 isKifNonMoveLine(line) ||
                 KIF_HIRATE_LINE.test(line.trim()) ||
+                namedKifHandicapSfen(line) !== undefined ||
                 // 局面図のある KIF の手合割（駒落ちも）は飾りなので、どれでもよい。
                 (hasBod && KIF_HANDICAP_LINE.test(line.trim())),
         )
