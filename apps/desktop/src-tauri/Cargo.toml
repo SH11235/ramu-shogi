@@ -18,6 +18,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+default = ["edition-universal"]
+edition-universal = [
+    "rshogi-core/edition-universal",
+    "rshogi-core/layerstack-arch",
+    "rshogi-core/layerstacks-1536x15x64",
+    "rshogi-core/ft-halfka_hm_merged",
+]
+edition-layerstacks-halfka_hm_merged-1536x15x64-none = [
+    "rshogi-core/edition-layerstacks-halfka_hm_merged-1536x15x64-none",
+]
+
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
@@ -28,7 +40,7 @@ serde_json = "1"
 # rshogi-csa-client (git only, crates.io 未公開) と同一ソースに統一して
 # Cargo.lock 上の rshogi-core 重複 (registry 版 vs git 版) を解消する。
 # rev を更新する場合は必ず rshogi-csa-client の rev と同じ値に揃えること。
-rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "10e2292cb3d121086a20612bacf8ae5a29dd006c", default-features = false, features = ["edition-universal", "layerstack-arch", "layerstacks-1536x15x64", "ft-halfka_hm_merged", "search-pass-rules", "search-updates"] }
+rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "10e2292cb3d121086a20612bacf8ae5a29dd006c", default-features = false, features = ["search-pass-rules", "search-updates"] }
 rshogi-csa-client = { git = "https://github.com/SH11235/rshogi.git", rev = "10e2292cb3d121086a20612bacf8ae5a29dd006c", default-features = false, features = ["tcp", "websocket"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 toml = "0.8"
