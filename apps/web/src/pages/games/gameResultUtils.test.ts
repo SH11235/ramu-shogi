@@ -1,6 +1,11 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
 import { describe, expect, it } from "vitest";
-import { formatGameResult, isCsaNoContest, publicGameKifEnding } from "./gameResultUtils";
+import {
+    formatGameDate,
+    formatGameResult,
+    isCsaNoContest,
+    publicGameKifEnding,
+} from "./gameResultUtils";
 
 function finishedGame(result: GameRecordSummary["result"]): GameRecordSummary {
     return {
@@ -118,5 +123,21 @@ describe("公開棋譜をKIFでコピーしたときの終局", () => {
                 1,
             ),
         ).toEqual({ summary: "無勝負" });
+    });
+});
+
+describe("formatGameDate", () => {
+    it("過去の棋譜のミリ秒とISO時刻を同じ現地日時にする", () => {
+        const millis = 1742033100000;
+        const date = new Date(millis);
+        for (const value of [String(millis), millis.toFixed(1), date.toISOString()]) {
+            expect(formatGameDate(value)).toBe(date.toLocaleString("ja-JP"));
+        }
+    });
+    it("記録のない日時と読み取れない日時を区別する", () => {
+        expect(formatGameDate(null, "未完了")).toBe("未完了");
+        for (const value of ["時刻不詳", "99999999999999999.0", "1.5", "2026-02-30T03:04:00Z"]) {
+            expect(formatGameDate(value, "未完了")).toBe("不明");
+        }
     });
 });

@@ -4,6 +4,7 @@ import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import { matchingMoveElapsedMs } from "@shogi/ui/components/online-game-state";
+import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import {
     canOpenGameRecordAsStudy,
@@ -18,6 +19,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
 import {
+    formatGameDate,
     formatGameResult,
     isCsaNoContest,
     publicGameKifEnding,
@@ -70,14 +72,8 @@ function GameInfoPanel({
             <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
             <div className="text-sm text-muted-foreground">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                <span>
-                    開始:{" "}
-                    {game.startedAt ? new Date(game.startedAt).toLocaleString("ja-JP") : "不明"}
-                </span>
-                <span>
-                    終了:{" "}
-                    {game.finishedAt ? new Date(game.finishedAt).toLocaleString("ja-JP") : "不明"}
-                </span>
+                <span>開始: {formatGameDate(game.startedAt)}</span>
+                <span>終了: {formatGameDate(game.finishedAt)}</span>
             </div>
             {children}
         </div>
@@ -163,8 +159,8 @@ export default function PublicGamePage(): ReactElement {
                                 ?.displayNameSnapshot,
                             goteName: game.participants.find((player) => player.seat === "w")
                                 ?.displayNameSnapshot,
-                            startedAtMs: game.startedAt ? Date.parse(game.startedAt) : undefined,
-                            endedAtMs: game.finishedAt ? Date.parse(game.finishedAt) : undefined,
+                            startedAtMs: parseGameRecordDate(game.startedAt)?.getTime(),
+                            endedAtMs: parseGameRecordDate(game.finishedAt)?.getTime(),
                             ending: publicGameKifEnding(game, review.sfen, moves.length),
                         },
                     }}

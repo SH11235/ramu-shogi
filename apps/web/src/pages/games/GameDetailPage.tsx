@@ -16,6 +16,7 @@ import { StatusBanner } from "../../components/StatusBanner";
 import { parseApiError } from "../../hooks/useAuthSession";
 import { canOpenGameRecordAsStudy, openStudyFromGameRecord } from "../../lib/studyEntry";
 import {
+    formatGameDate,
     formatGameResult,
     SOURCE_LABELS,
     savedMoveElapsedMs,
@@ -150,18 +151,8 @@ export default function GameDetailPage(): ReactElement {
                         </div>
 
                         <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                            <span>
-                                開始:{" "}
-                                {game.startedAt
-                                    ? new Date(game.startedAt).toLocaleString("ja-JP")
-                                    : "不明"}
-                            </span>
-                            <span>
-                                終了:{" "}
-                                {game.finishedAt
-                                    ? new Date(game.finishedAt).toLocaleString("ja-JP")
-                                    : "不明"}
-                            </span>
+                            <span>開始: {formatGameDate(game.startedAt)}</span>
+                            <span>終了: {formatGameDate(game.finishedAt)}</span>
                         </div>
                     </div>
                 </Section>
