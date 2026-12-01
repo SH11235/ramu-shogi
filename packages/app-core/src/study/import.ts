@@ -201,6 +201,8 @@ export function createStudyDocumentFromCsa(input: StudyCsaImportInput): StudyDoc
         origin: input.origin,
         startSfen: record.startSfen,
         moves: record.moves,
+        rootComment: record.positionComments?.[0],
+        comments: record.moves.map((_move, index) => record.positionComments?.[index + 1]),
         annotations,
         sourceKind: "csa",
         meta: {

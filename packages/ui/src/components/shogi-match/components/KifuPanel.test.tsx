@@ -1,5 +1,5 @@
 import { createInitialPositionState } from "@shogi/app-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KifMove } from "../utils/kifFormat";
 import { KifuPanel } from "./KifuPanel";
@@ -28,6 +28,30 @@ function renderPanel() {
 }
 
 describe("KifuPanel: 指し手の行と読み筋", () => {
+    it("コピーが拒否されたら設定を案内し、成功した再試行で案内を消す", async () => {
+        const writeText = vi
+            .spyOn(navigator.clipboard, "writeText")
+            .mockRejectedValueOnce(new Error("denied"))
+            .mockResolvedValue(undefined);
+        try {
+            render(<KifuPanel kifMoves={MOVES} currentPly={0} onCopyKif={() => "棋譜本文"} />);
+            const button = screen.getByRole("button", { name: "KIF形式でコピー" });
+            const feedback = screen.getByText(/棋譜をコピーできませんでした/);
+            expect(feedback.classList.contains("invisible")).toBe(true);
+            expect(screen.queryByRole("alert")).toBeNull();
+            fireEvent.click(button);
+            expect(await screen.findByRole("alert")).toBe(feedback);
+            expect(feedback.classList.contains("invisible")).toBe(false);
+            fireEvent.click(button);
+            await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+            expect(feedback.classList.contains("invisible")).toBe(true);
+            expect(writeText).toHaveBeenLastCalledWith("棋譜本文");
+            expect(button.textContent).toBe("✓");
+        } finally {
+            writeText.mockRestore();
+        }
+    });
+
     it("行を押すと、その局面へ移るだけで、読み筋は開かない", () => {
         const { onPlySelect, onMoveDetailSelect } = renderPanel();
 

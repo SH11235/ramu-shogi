@@ -249,8 +249,7 @@ export function EngineManagerPanel({
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-wafuu-sumi">外部エンジン管理</span>
+            <div className="flex justify-end">
                 <Button
                     variant="outline"
                     size="sm"

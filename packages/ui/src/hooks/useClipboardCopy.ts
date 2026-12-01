@@ -9,15 +9,18 @@ export function useClipboardCopy() {
         return () => clearTimeout(timer);
     }, [result]);
 
-    const copy = async (text: string, onFailure?: () => void): Promise<void> => {
+    const copy = async (text: string, onFailure?: () => void): Promise<boolean> => {
         const current = ++attempt.current;
         try {
             await navigator.clipboard.writeText(text);
-            if (current === attempt.current) setResult("copied");
+            if (current !== attempt.current) return false;
+            setResult("copied");
+            return true;
         } catch {
-            if (current !== attempt.current) return;
+            if (current !== attempt.current) return false;
             setResult("failed");
             onFailure?.();
+            return false;
         }
     };
     return { result, copy };

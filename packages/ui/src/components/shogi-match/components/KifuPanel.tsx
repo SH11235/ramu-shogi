@@ -279,7 +279,7 @@ export function KifuPanel({
     return (
         <TooltipProvider delayDuration={300}>
             <Card elevation="floating" className="w-[var(--panel-width)] p-3">
-                <div className="font-bold mb-1.5 flex justify-between items-center gap-2">
+                <div className="font-bold mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-center gap-2">
                         <span>棋譜</span>
                         <span className="text-[13px] text-muted-foreground">
@@ -318,8 +318,8 @@ export function KifuPanel({
                                 presets={presets}
                             />
                         )}
-                        {onCopyKif && kifMoves.length > 0 && <KifCopyButton getKif={onCopyKif} />}
                     </div>
+                    {onCopyKif && kifMoves.length > 0 && <KifCopyButton getKif={onCopyKif} />}
                 </div>
 
                 {navigation && (

@@ -1282,7 +1282,7 @@ export function RshogiCsaLiveViewer({
                         gote: { role: "human" },
                     }}
                     // 保存済み棋譜に切り替えても評価値・消費時間を落とさない。
-                    initialReview={{ sfen: startSfen, moves, moveData }}
+                    initialReview={{ sfen: startSfen, moves, moveData, record: game.meta }}
                     reviewMode={true}
                     spectateMode={true}
                     // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
@@ -1390,6 +1390,7 @@ export function RshogiCsaLiveViewer({
                 initialReview={{
                     // 後手番開始・駒落ち・途中局面からの対局では、平手ではない。
                     sfen: liveStartSfen,
+                    record: meta,
                     moves: state.moves,
                     // 各手の評価値・消費秒。棋譜評価値カラム・評価値グラフを点灯させる。
                     moveData: state.moveEvals,
