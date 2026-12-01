@@ -1727,10 +1727,12 @@ function StudyWorkspaceContent({
         },
     };
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
+    const bandLive = bandLineOf(currentPreview);
+    const bandRecord = bandLineOf(savedPicked?.result ?? null);
     const positionBand = (
         <StudyPositionBand
-            live={bandLineOf(currentPreview)}
-            record={bandLineOf(savedPicked?.result ?? null)}
+            live={bandLive}
+            record={bandRecord}
             onPlayRecord={playRecordPv}
             reading={bandReading}
             // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
@@ -2195,6 +2197,8 @@ function StudyWorkspaceContent({
                 onSelect={(nodeId) => navigateTo(nodeId)}
                 flipBoard={flipBoard}
                 returnFocus={treeOpener}
+                reading={bandReading}
+                readingLine={bandReading ? bandLive : bandRecord}
                 storedTree={doc.tree}
                 live={liveScore}
                 boardFooter={

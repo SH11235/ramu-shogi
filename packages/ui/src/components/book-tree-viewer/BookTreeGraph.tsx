@@ -12,6 +12,7 @@ import {
     useState,
 } from "react";
 import { Button } from "../button";
+import { choiceButtonVariants } from "../choice-group";
 import { useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
 import { StaticBoardView } from "../static-board-view";
 import { BookTreeJump, type StudyJumpContent } from "./BookTreeJump";
@@ -541,6 +542,7 @@ function DockedPosition({
     flipBoard,
     cellSize,
     overlay,
+    visible,
     onOpen,
     ref,
     onPointerEnter,
@@ -564,6 +566,7 @@ function DockedPosition({
     flipBoard: boolean;
     cellSize: number;
     overlay: boolean;
+    visible: boolean;
     onOpen?: (id: number) => void;
     ref?: Ref<HTMLElement>;
     onPointerEnter?: () => void;
@@ -574,6 +577,7 @@ function DockedPosition({
             ref={ref}
             onPointerEnter={onPointerEnter}
             onPointerLeave={onPointerLeave}
+            hidden={!visible}
             aria-label="局面"
             style={
                 boardFooter && overlay
@@ -587,6 +591,7 @@ function DockedPosition({
             }
             className={cn(
                 "flex shrink-0 flex-col gap-1 bg-background p-2",
+                !visible && "hidden",
                 boardFooter && overlay && "max-w-full",
                 overlay
                     ? "absolute bottom-2 left-2 z-20 rounded-lg border border-border shadow-popover"
@@ -652,6 +657,43 @@ export type BookTreeBoardRenderer = (options: {
 /** 全画面で局面の盤を出すか。 */
 export type BookTreePreviewMode = "dock" | "off";
 
+function PanelToggle({
+    side,
+    pressed,
+    onClick,
+    ref,
+}: {
+    side: "left" | "right";
+    pressed: boolean;
+    onClick: () => void;
+    ref?: Ref<HTMLButtonElement>;
+}) {
+    return (
+        <button
+            type="button"
+            ref={ref}
+            aria-pressed={pressed}
+            onClick={onClick}
+            className={cn(
+                choiceButtonVariants({ selected: pressed, size: "sm" }),
+                "inline-flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs min-[960px]:min-h-8",
+            )}
+        >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+                <rect x="1" y="2" width="14" height="12" rx="2" fill="none" stroke="currentColor" />
+                <rect
+                    x={side === "left" ? 2 : 10}
+                    y="3"
+                    width="4"
+                    height="10"
+                    fill="currentColor"
+                />
+            </svg>
+            {side === "left" ? "局面" : "一覧"}
+        </button>
+    );
+}
+
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 /** ホイールの 1 目盛り（行・ページ単位で届く端末もある）を px にそろえる。 */
 function wheelPixels(event: WheelEvent, delta: number, page: number) {
@@ -673,6 +715,7 @@ export function BookTreeGraph({
     studyJump,
     nodeIds,
     boardFooter,
+    readingSummary,
     valueFor: givenValueOf,
     label = "定跡の木",
     selected,
@@ -687,7 +730,13 @@ export function BookTreeGraph({
     tree: BookTree;
     book?: BookData;
     nodeIds?: readonly string[];
-    studyJump?: StudyJumpContent;
+    studyJump?: StudyJumpContent & {
+        positionVisible: boolean;
+        setPositionVisible: (visible: boolean) => void;
+        listVisible: boolean;
+        setListVisible: (visible: boolean) => void;
+    };
+    readingSummary?: ReactNode;
     boardFooter?: ReactNode;
     /** 箱に出す評価値。省くと `book` に書かれた値。 */
     valueFor?: BookTreeValueOf;
@@ -710,19 +759,25 @@ export function BookTreeGraph({
         givenValueOf ?? (book ? bookValueOf(tree, book) : () => undefined);
     const frame = useRef<HTMLElement>(null);
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
-    const [rootSize, setRootSize] = useState({ width: 0, height: 0 });
-    // 研究ノートでは幅 32rem の移動欄と、木の幅の最大 4 割を使う盤を左右に並べる。
-    const narrow = useMediaQuery(studyJump ? "(max-width: 959px)" : "(max-width: 767px)");
+    const [rootHeight, setRootHeight] = useState(0);
+    const [frameWidth, setFrameWidth] = useState(0);
+    const narrow = useMediaQuery(`(max-width: ${studyJump ? 959 : 767}px)`);
+    const overlayList = useMediaQuery("(max-width: 959px)");
     useEffect(() => {
         if (!root) return;
-        const observer = new ResizeObserver(([entry]) =>
-            setRootSize({ width: entry.contentRect.width, height: entry.contentRect.height }),
-        );
+        const observer = new ResizeObserver(([entry]) => setRootHeight(entry.contentRect.height));
         observer.observe(root);
         return () => observer.disconnect();
     }, [root]);
     const [boardCollapsed, setBoardCollapsed] = useState(false);
-    const [jumpOpen, setJumpOpen] = useState(false);
+    const [overlayOpen, setOverlayOpen] = useState(false);
+    const [bookColumnOpen, setBookColumnOpen] = useState(false);
+    const column = explore && !overlayList;
+    const jumpOpen = column ? (studyJump?.listVisible ?? bookColumnOpen) : overlayOpen;
+    const setJumpOpen = column ? (studyJump?.setListVisible ?? setBookColumnOpen) : setOverlayOpen;
+    // 定跡ビュアーは研究ノートに統合する予定のため、一覧だけを共用し、局面の切り替えと表示設定の保存は研究ノートに限る。
+    const positionVisible = studyJump?.positionVisible ?? true;
+    const columnOpen = column && jumpOpen;
     const [bookmarks, setBookmarks] = useState(() => loadBookmarks() ?? []);
     /** しおりを保存できているか。保存できなくなったら、開いている間のしおりだけで付け外しする。 */
     const bookmarksSaved = useRef(true);
@@ -736,10 +791,15 @@ export function BookTreeGraph({
         bookmarksSaved.current = saveBookmarks(next);
         setBookmarks(next);
     }
+    const focusJump = useRef(false);
+    function toggleJump() {
+        focusJump.current = column && !jumpOpen;
+        setJumpOpen(!jumpOpen);
+    }
     const jumpButton = useRef<HTMLButtonElement>(null);
     /** 一覧を閉じる。局面を選んで閉じたら木へ、それ以外は「移動」へフォーカスを戻す。 */
     function closeJump(selectedFromList: boolean) {
-        if (studyJump && selectedFromList && !narrow) return;
+        if (column && selectedFromList) return;
         setJumpOpen(false);
         if (selectedFromList) frame.current?.focus({ preventScroll: true });
         else jumpButton.current?.focus();
@@ -821,6 +881,7 @@ export function BookTreeGraph({
 
     // 選んだ手を見える位置へ送る。キーや一覧で選んだ手が端に寄ったら、左から 3 分の 1 の所まで送り、
     // この先の手を広く見せる（1 手ずつ進めるたびに少しずつ送られて、先が見えないままにならないように）。
+    const [listSelection, setListSelection] = useState(0);
     const scrolledTo = useRef<string | null>(null);
     /** 木に重ねた盤（広い画面で盤を出すとき）と、その大きさ。 */
     const [dockBox, setDockBox] = useState<HTMLElement | null>(null);
@@ -950,8 +1011,11 @@ export function BookTreeGraph({
     });
     // 描く前に送る（組み立て中に選んだ手がずれて見えるフレームを出さない）。
     useLayoutEffect(() => {
-        followSelection(layout, `${selected}:${explore}:${dockSize.width}x${dockSize.height}`);
-    }, [selected, layout, explore, dockSize]);
+        followSelection(
+            layout,
+            `${selected}:${listSelection}:${explore}:${columnOpen}:${dockSize.width}x${dockSize.height}`,
+        );
+    }, [selected, listSelection, layout, explore, columnOpen, dockSize]);
 
     // 描く範囲。AREA_STEP 刻みにそろえ、刻みをまたいだときだけ描き直す（少し送るたびに描き直さないように）。
     const [view, setView] = useState<GraphView>({ left: 0, top: 0, width: 0, height: 0 });
@@ -969,7 +1033,7 @@ export function BookTreeGraph({
         hovered.current = null;
         setDocked(null);
     }
-    const hoverable = explore && previewMode === "dock";
+    const hoverable = explore && previewMode === "dock" && positionVisible;
     useEffect(() => {
         if (hoverable) return;
         clearTimeout(dockTimer.current);
@@ -1026,7 +1090,10 @@ export function BookTreeGraph({
     useEffect(() => {
         const element = frame.current;
         if (!element) return;
-        const observer = new ResizeObserver(() => onResize());
+        const observer = new ResizeObserver(([entry]) => {
+            setFrameWidth(entry.contentRect.width);
+            onResize();
+        });
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
@@ -1169,8 +1236,8 @@ export function BookTreeGraph({
     const previewIndex = typeof docked === "string" ? nodeIds?.indexOf(docked) : docked;
     const dockedId = previewIndex != null && tree.nodes[previewIndex] ? previewIndex : selected;
     const dockCell = dockCellSize(
-        rootSize.width,
-        rootSize.height - (boardFooter ? STUDY_FOOTER_HEIGHT : 0),
+        frameWidth,
+        rootHeight - (boardFooter ? STUDY_FOOTER_HEIGHT : 0),
         narrow,
     );
     const collapseForJump = !!studyJump && narrow && jumpOpen;
@@ -1179,9 +1246,21 @@ export function BookTreeGraph({
             tree={tree}
             book={book}
             study={studyJump}
+            column={column}
+            panelRef={(element) => {
+                if (element && focusJump.current) {
+                    element.focus();
+                    focusJump.current = false;
+                }
+            }}
             counts={counts}
             bookmarks={bookmarks}
-            onSelect={onSelect}
+            onSelect={(id) => {
+                anchor.current = null;
+                gliding.current = null;
+                setListSelection((revision) => revision + 1);
+                onSelect(id);
+            }}
             onClose={closeJump}
         />
     );
@@ -1195,8 +1274,9 @@ export function BookTreeGraph({
             flipBoard={flipBoard}
             cellSize={dockCell}
             overlay={!narrow}
+            visible={positionVisible}
             onOpen={onActivate}
-            ref={narrow ? undefined : setDockBox}
+            ref={narrow || !positionVisible ? undefined : setDockBox}
             onPointerEnter={keepDocked}
             onPointerLeave={releaseDocked}
             collapsed={collapseForJump || (narrow && boardCollapsed)}
@@ -1213,10 +1293,32 @@ export function BookTreeGraph({
             <div
                 className={cn(
                     "flex shrink-0 items-center gap-1 border-b border-border px-2 py-1 text-xs",
+                    studyJump && "h-14",
                     // 盤の画面では、右上の「全画面」ボタンの下に入らないようにする。
                     !explore && "pr-20",
                 )}
             >
+                {studyJump && (
+                    <>
+                        <PanelToggle
+                            side="left"
+                            pressed={positionVisible}
+                            onClick={() => studyJump.setPositionVisible(!positionVisible)}
+                        />
+                        {(!narrow || (!positionVisible && readingSummary)) && (
+                            <div
+                                aria-hidden={positionVisible}
+                                className={cn(
+                                    "min-w-0 max-w-[42%] shrink-0",
+                                    !narrow && "w-40",
+                                    positionVisible && "invisible",
+                                )}
+                            >
+                                {readingSummary}
+                            </div>
+                        )}
+                    </>
+                )}
                 <nav
                     aria-label="選んだ手までの道筋"
                     className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap"
@@ -1262,156 +1364,170 @@ export function BookTreeGraph({
                         しおり
                     </button>
                 )}
-                {(book || studyJump) && (
-                    <button
+                {explore && (book || studyJump) ? (
+                    <PanelToggle
+                        side="right"
                         ref={jumpButton}
-                        type="button"
-                        aria-expanded={jumpOpen}
-                        onClick={() => setJumpOpen((open) => !open)}
-                        className={cn(
-                            "shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            jumpOpen && "bg-wafuu-washi-warm",
-                        )}
-                    >
-                        移動
-                    </button>
+                        pressed={jumpOpen}
+                        onClick={toggleJump}
+                    />
+                ) : (
+                    book && (
+                        <button
+                            ref={jumpButton}
+                            type="button"
+                            aria-expanded={jumpOpen}
+                            onClick={toggleJump}
+                            className={cn(
+                                "shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                jumpOpen && "bg-wafuu-washi-warm",
+                            )}
+                        >
+                            移動
+                        </button>
+                    )
                 )}
             </div>
             <div className="relative flex min-h-0 min-w-0 flex-1">
-                {jumpPanel}
-                <section
-                    ref={frame}
-                    aria-label={label}
-                    // 一覧から選んだあとにフォーカスを戻せるように（木が枠に収まってスクロールしないときも）。
-                    tabIndex={-1}
-                    onScroll={() => {
-                        measureView(zoom);
-                    }}
-                    onPointerDown={startPan}
-                    onPointerMove={movePan}
-                    onPointerUp={endPan}
-                    onPointerCancel={endPan}
-                    className={cn(
-                        "relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain",
-                        panning ? "cursor-grabbing select-none" : "cursor-grab",
-                    )}
-                >
-                    <div
-                        className="relative"
-                        // 盤を重ねている間は、下の端の手も盤の上まで送れるだけの余白を足す。
-                        style={{ width: width * zoom, height: height * zoom + dockHeight }}
+                <div className="relative flex min-h-0 min-w-0 flex-1">
+                    {!column && jumpPanel}
+                    <section
+                        ref={frame}
+                        aria-label={label}
+                        // 一覧から選んだあとにフォーカスを戻せるように（木が枠に収まってスクロールしないときも）。
+                        tabIndex={-1}
+                        onScroll={() => {
+                            measureView(zoom);
+                        }}
+                        onPointerDown={startPan}
+                        onPointerMove={movePan}
+                        onPointerUp={endPan}
+                        onPointerCancel={endPan}
+                        className={cn(
+                            "relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain",
+                            panning ? "cursor-grabbing select-none" : "cursor-grab",
+                        )}
                     >
-                        <div className="absolute top-0 left-0" style={{ width, height, zoom }}>
-                            <div
-                                aria-hidden="true"
-                                className="sticky top-0 z-10 border-b border-border bg-wafuu-washi/95"
-                                style={{ width, height: HEADER_HEIGHT }}
-                            >
-                                {!compact &&
-                                    Array.from({ length: layout.cols }, (_, col) => col).map(
-                                        (col) => (
-                                            <span
-                                                key={col}
-                                                className="absolute top-0 text-[11px] leading-[22px] tabular-nums text-wafuu-sumi-light"
-                                                style={{ left: boxLeft(col) + 4 }}
-                                            >
-                                                {col === 0 ? "開始" : `${col + rootPly - 1}手目`}
-                                            </span>
-                                        ),
-                                    )}
-                            </div>
-                            <GraphNodes
-                                nodeIds={nodeIds}
-                                tree={tree}
-                                valueFor={valueFor}
-                                layout={layout}
-                                isOpen={isOpen}
-                                counts={counts}
-                                compact={compact}
-                                onSelect={selectFromGraph}
-                                onToggle={toggle}
-                                onHover={hoverable ? hover : undefined}
-                                area={area}
-                                keep={selected}
-                            />
-                            <AreaSvg area={area}>
-                                <path
-                                    d={pathEdges.join("")}
-                                    className="fill-none stroke-wafuu-sumi"
-                                    strokeWidth={compact ? 2.5 / zoom : 2.5}
-                                />
-                            </AreaSvg>
-                            {[...path].map((id) => {
-                                const placed = layout.byId.get(id);
-                                if (!placed) return null;
-                                return (
-                                    <div
-                                        key={id}
-                                        aria-hidden="true"
-                                        className={cn(
-                                            "pointer-events-none absolute rounded",
-                                            compact
-                                                ? id === selected
-                                                    ? "bg-wafuu-shu"
-                                                    : "bg-wafuu-sumi"
-                                                : id === selected
-                                                  ? "ring-2 ring-wafuu-sumi"
-                                                  : "ring-1 ring-wafuu-sumi/70",
+                        <div
+                            className="relative"
+                            // 盤を重ねている間は、下の端の手も盤の上まで送れるだけの余白を足す。
+                            style={{ width: width * zoom, height: height * zoom + dockHeight }}
+                        >
+                            <div className="absolute top-0 left-0" style={{ width, height, zoom }}>
+                                <div
+                                    aria-hidden="true"
+                                    className="sticky top-0 z-10 border-b border-border bg-wafuu-washi/95"
+                                    style={{ width, height: HEADER_HEIGHT }}
+                                >
+                                    {!compact &&
+                                        Array.from({ length: layout.cols }, (_, col) => col).map(
+                                            (col) => (
+                                                <span
+                                                    key={col}
+                                                    className="absolute top-0 text-[11px] leading-[22px] tabular-nums text-wafuu-sumi-light"
+                                                    style={{ left: boxLeft(col) + 4 }}
+                                                >
+                                                    {col === 0
+                                                        ? "開始"
+                                                        : `${col + rootPly - 1}手目`}
+                                                </span>
+                                            ),
                                         )}
-                                        style={{
-                                            left: boxLeft(placed.col),
-                                            top: boxTop(placed.row),
-                                            width: BOX_WIDTH,
-                                            height: BOX_HEIGHT,
-                                        }}
+                                </div>
+                                <GraphNodes
+                                    nodeIds={nodeIds}
+                                    tree={tree}
+                                    valueFor={valueFor}
+                                    layout={layout}
+                                    isOpen={isOpen}
+                                    counts={counts}
+                                    compact={compact}
+                                    onSelect={selectFromGraph}
+                                    onToggle={toggle}
+                                    onHover={hoverable ? hover : undefined}
+                                    area={area}
+                                    keep={selected}
+                                />
+                                <AreaSvg area={area}>
+                                    <path
+                                        d={pathEdges.join("")}
+                                        className="fill-none stroke-wafuu-sumi"
+                                        strokeWidth={compact ? 2.5 / zoom : 2.5}
                                     />
-                                );
-                            })}
+                                </AreaSvg>
+                                {[...path].map((id) => {
+                                    const placed = layout.byId.get(id);
+                                    if (!placed) return null;
+                                    return (
+                                        <div
+                                            key={id}
+                                            aria-hidden="true"
+                                            className={cn(
+                                                "pointer-events-none absolute rounded",
+                                                compact
+                                                    ? id === selected
+                                                        ? "bg-wafuu-shu"
+                                                        : "bg-wafuu-sumi"
+                                                    : id === selected
+                                                      ? "ring-2 ring-wafuu-sumi"
+                                                      : "ring-1 ring-wafuu-sumi/70",
+                                            )}
+                                            style={{
+                                                left: boxLeft(placed.col),
+                                                top: boxTop(placed.row),
+                                                width: BOX_WIDTH,
+                                                height: BOX_HEIGHT,
+                                            }}
+                                        />
+                                    );
+                                })}
+                            </div>
                         </div>
-                    </div>
-                </section>
-                {explore && (
-                    <div className="absolute right-2 bottom-2 z-20 flex items-center gap-1 rounded-md border border-border bg-background/90 p-1 text-xs shadow-popover">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0"
-                            aria-label="縮小"
-                            title="縮小（Ctrl＋ホイール）"
-                            disabled={zoom <= MIN_ZOOM}
-                            onClick={() => zoomTo(zoom / ZOOM_STEP)}
-                        >
-                            −
-                        </Button>
-                        <output className="w-10 text-center tabular-nums">
-                            {Math.round(zoom * 100)}%
-                        </output>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0"
-                            aria-label="拡大"
-                            title="拡大（Ctrl＋ホイール）"
-                            disabled={zoom >= MAX_ZOOM}
-                            onClick={() => zoomTo(zoom * ZOOM_STEP)}
-                        >
-                            ＋
-                        </Button>
-                        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={fitAll}>
-                            全体
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2"
-                            disabled={zoom === 1}
-                            onClick={() => zoomTo(1)}
-                        >
-                            100%
-                        </Button>
-                    </div>
-                )}
-                {dock && !narrow && board}
+                    </section>
+                    {explore && (
+                        <div className="absolute right-2 bottom-2 z-20 flex items-center gap-1 rounded-md border border-border bg-background/90 p-1 text-xs shadow-popover">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                                aria-label="縮小"
+                                title="縮小（Ctrl＋ホイール）"
+                                disabled={zoom <= MIN_ZOOM}
+                                onClick={() => zoomTo(zoom / ZOOM_STEP)}
+                            >
+                                −
+                            </Button>
+                            <output className="w-10 text-center tabular-nums">
+                                {Math.round(zoom * 100)}%
+                            </output>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                                aria-label="拡大"
+                                title="拡大（Ctrl＋ホイール）"
+                                disabled={zoom >= MAX_ZOOM}
+                                onClick={() => zoomTo(zoom * ZOOM_STEP)}
+                            >
+                                ＋
+                            </Button>
+                            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={fitAll}>
+                                全体
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2"
+                                disabled={zoom === 1}
+                                onClick={() => zoomTo(1)}
+                            >
+                                100%
+                            </Button>
+                        </div>
+                    )}
+                    {dock && !narrow && board}
+                </div>
+                {column && jumpPanel}
             </div>
             {dock && narrow && board}
         </div>

@@ -7,7 +7,7 @@ import { cn } from "@shogi/design-system";
 import { cva } from "class-variance-authority";
 import type { ReactElement, ReactNode } from "react";
 
-const choiceButtonVariants = cva(
+export const choiceButtonVariants = cva(
     "rounded-md border text-wafuu-sumi transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
     {
         // size より後に selected を置く（選んだ項目の太字を、size の font-medium で打ち消さないため）。

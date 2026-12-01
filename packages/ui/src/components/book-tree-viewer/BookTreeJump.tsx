@@ -5,7 +5,7 @@ import {
     bookKeyFromPositionText,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type RefCallback, useState } from "react";
 import { ChoiceGroup } from "../choice-group";
 import { bookValue, formatBookValue, moveLabel, valueClass } from "./bookLabels";
 
@@ -31,6 +31,10 @@ export function JumpMore({
             続きを出す（ほか {(count - limit).toLocaleString("ja-JP")} 件）
         </button>
     );
+}
+
+function focusOverlay(element: HTMLElement | null) {
+    element?.focus();
 }
 
 export function focusPanelOnRowRemoval(button: HTMLButtonElement | null) {
@@ -98,6 +102,8 @@ export function BookTreeJump({
     tree,
     book,
     study,
+    column,
+    panelRef,
     counts,
     bookmarks,
     onSelect,
@@ -106,6 +112,8 @@ export function BookTreeJump({
     tree: BookTree;
     book?: BookData;
     study?: StudyJumpContent;
+    column?: boolean;
+    panelRef?: RefCallback<HTMLElement>;
     /** 手ごとの、その先の手の数。 */
     counts: Int32Array;
     bookmarks: readonly string[];
@@ -113,11 +121,6 @@ export function BookTreeJump({
     /** 局面を選んで閉じたときは true。 */
     onClose: (selected: boolean) => void;
 }): ReactElement {
-    // 開いたら欄へフォーカスを移す（Esc がこの欄を閉じ、全画面を閉じないように）。
-    const panel = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        panel.current?.focus();
-    }, []);
     const [limit, setLimit] = useState(LIST_PAGE);
     const warnings = warningNodes(tree);
     const [bookKind, setBookKind] = useState<JumpKind>("forks");
@@ -225,16 +228,17 @@ export function BookTreeJump({
               : "しおりはありません（局面を選んで「しおり」を押すと付きます）";
     }
     const shown = nodes.slice(0, limit);
+    const Panel = column ? "aside" : "div";
 
     return (
-        <div
-            ref={panel}
-            role="dialog"
-            data-tree-jump=""
+        <Panel
+            ref={column ? panelRef : focusOverlay}
+            role={column ? undefined : "dialog"}
+            data-tree-jump={column ? "column" : "overlay"}
             aria-label="局面へ移動"
             tabIndex={-1}
             onKeyDown={(event) => {
-                if (event.key === "Escape") {
+                if (!column && event.key === "Escape") {
                     event.stopPropagation();
                     onClose(false);
                 }
@@ -242,8 +246,11 @@ export function BookTreeJump({
                 if (event.key.startsWith("Arrow")) event.stopPropagation();
             }}
             className={cn(
-                "absolute top-1 right-2 z-30 flex max-h-[70%] w-80 max-w-[calc(100%-1rem)] flex-col gap-2 rounded-md border border-border bg-background p-2 text-xs text-wafuu-sumi shadow-popover",
-                study && "w-[32rem] max-h-[calc(100%-0.5rem)]",
+                "flex min-h-0 flex-col gap-2 border-border bg-background p-2 text-xs text-wafuu-sumi",
+                column
+                    ? "w-[360px] shrink-0 border-l"
+                    : "absolute top-1 right-2 z-30 max-h-[70%] w-80 max-w-[calc(100%-1rem)] rounded-md border shadow-popover",
+                !column && study && "w-[32rem] max-h-[calc(100%-0.5rem)]",
             )}
         >
             <form
@@ -324,6 +331,6 @@ export function BookTreeJump({
                     />
                 </>
             )}
-        </div>
+        </Panel>
     );
 }
