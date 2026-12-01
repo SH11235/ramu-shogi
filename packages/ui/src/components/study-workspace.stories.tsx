@@ -11,7 +11,8 @@ import {
 } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspaceView } from "./study-workspace";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
@@ -21,12 +22,12 @@ import {
     putScoreOp,
     TEST_LAYER_SPEC,
 } from "./study-workspace/study-test-support";
-import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
+import { buildStudyViewTree } from "./study-workspace/studyView";
 import {
     countStudyAnalysisTargets,
-    isSelectedStudyAi,
     type StudyAnalysisController,
     type StudyLiveSearch,
+    studyWorkspaceDisplayLayer,
 } from "./study-workspace/useStudyAnalysis";
 import type { StudyMateController, StudyMateState } from "./study-workspace/useStudyMate";
 
@@ -120,7 +121,13 @@ const unanalyzed = createTestStudy();
 function analyzedStudy(spec: StudyLayerSpec = TEST_LAYER_SPEC) {
     const base = createTestStudy();
     const scores = [cp(30), cp(45), cp(20), cp(80), cp(-150)];
-    const pvs = [["2g2f"], ["3c3d"], ["2g2f"], ["8c8d"], ["2f2e"]];
+    const pvs = [
+        ["2g2f", "8c8d"],
+        ["3c3d", "2g2f"],
+        ["2g2f", "8c8d"],
+        ["8c8d", "2f2e"],
+        ["2f2e", "8d8e"],
+    ];
     const ops: StudyOp[] = [
         { type: "ensureLayer", spec, display: { label: "RAMU・1 秒", nnueName: "RAMU" } },
         ...base.ids.map((id, index) =>
@@ -163,7 +170,45 @@ const anotherAi = applyStudyOps(analyzed.doc, [
     putScoreOp(analyzed.ids[2], cp(160), {
         layerId: studyLayerId(materialRead),
         depth: 24,
-        pv: ["2g2f"],
+        pv: ["2g2f", "3a4b"],
+    }),
+]);
+
+const comparisonName = "my_halfka_hm_1536x16x32_epoch400_lr5e-4_finetune_v3.bin";
+const comparisonSpec = buildStudyLayerSpec({
+    ...TEST_LAYER_SPEC,
+    appVersion: "0.0.0",
+    nnue: { sha256: "b".repeat(64), fvScale: 24 },
+});
+const comparisonDoc = applyStudyOps(anotherAi, [
+    { type: "addMoves", parentId: analyzed.ids[4], moves: ["8h2b", "8d8e", "2b1a+"] },
+    ...analyzed.ids.map(
+        (id, i): StudyOp => ({
+            type: "setSource",
+            nodeId: id,
+            value: { kind: "kif", score: cp(25 * i), pv: null, elapsedMs: null },
+        }),
+    ),
+    {
+        type: "ensureLayer",
+        spec: comparisonSpec,
+        display: { label: comparisonName, nnueName: comparisonName },
+    },
+    ...analyzed.ids.map((id, i) =>
+        putScoreOp(id, cp(-30 - i * 10), {
+            layerId: studyLayerId(comparisonSpec),
+            pv: [
+                ["7g7f", "3c3d"],
+                ["8c8d", "2g2f"],
+                ["5g5f", "8c8d"],
+                ["3a4b", "2f2e"],
+                ["2f2e", "8d8e"],
+            ][i],
+        }),
+    ),
+    putScoreOp(analyzed.ids[1], cp(65), {
+        layerId: studyLayerId(materialRead),
+        pv: ["3c3d", "2g2f"],
     }),
 ]);
 
@@ -205,11 +250,8 @@ function StoryHarness({
         }, 300);
         return () => clearTimeout(timer);
     }, [nextAnalysis, nextMate]);
-    const displayLayerId = chooseStudyDisplayLayer(
-        doc,
-        (layer) => isSelectedStudyAi(layer, currentAnalysis.form),
-        currentAnalysis.live,
-    );
+    const isMobile = useIsMobile();
+    const displayLayerId = studyWorkspaceDisplayLayer(doc, currentAnalysis, !isMobile);
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     const initialNodeId = ((): string | undefined => {
         let id = tree.rootId;
@@ -836,3 +878,81 @@ export const 変化の木_読みの枠: Story = {
         await expect(toolbar.getBoundingClientRect().height).toBe(height);
     },
 };
+
+function comparisonStory(width: number): Story {
+    return {
+        args: { doc: comparisonDoc, initialPly: 2 },
+        parameters: {
+            viewport: {
+                options: {
+                    comparison: {
+                        name: `PC（${width}×800）`,
+                        styles: { width: `${width}px`, height: "800px" },
+                    },
+                },
+            },
+        },
+        globals: { viewport: { value: "comparison", isRotated: false } },
+        play: async ({ canvasElement }) => {
+            const canvas = within(canvasElement);
+            const list = canvas.getByRole("region", { name: "棋譜と変化" });
+            const checks = within(list).getAllByRole<HTMLInputElement>("checkbox");
+            await expect(checks).toHaveLength(3);
+            await expect(checks.filter((box) => box.checked)).toHaveLength(width === 800 ? 2 : 3);
+            await expect(within(list).getByText(/角不成\(88\)/)).toBeVisible();
+            if (width === 800) {
+                const other = checks.find((box) => !box.checked);
+                if (!other) throw new Error("比較に追加できる AI がありません");
+                await userEvent.click(other);
+                await expect(other).toBeChecked();
+                await expect(checks.filter((box) => box.checked)).toHaveLength(2);
+            }
+            if (width === 1024) {
+                await userEvent.click(checks[1]);
+                await userEvent.click(checks[1]);
+                const originalWidth = list.style.width;
+                try {
+                    list.style.width = "24rem";
+                    await waitFor(() =>
+                        expect(checks.map((box) => box.checked)).toEqual([true, false, true]),
+                    );
+                } finally {
+                    list.style.width = originalWidth;
+                }
+                await waitFor(() =>
+                    expect(list.getBoundingClientRect().width).toBeGreaterThan(384),
+                );
+                await waitFor(() => expect(checks[1]).toBeChecked());
+                await expect(checks.filter((box) => box.checked)).toHaveLength(3);
+                try {
+                    list.style.width = "24rem";
+                    await waitFor(() => expect(checks[1]).not.toBeChecked());
+                    await userEvent.click(checks[2]);
+                } finally {
+                    list.style.width = originalWidth;
+                }
+                await waitFor(() =>
+                    expect(checks.map((box) => box.checked)).toEqual([true, true, false]),
+                );
+            }
+            const table = canvas.getByRole("table", { name: /の最善手$/ });
+            for (const section of [
+                list,
+                table,
+                canvas.getByRole("region", { name: "評価値グラフ" }),
+            ]) {
+                await expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth + 1);
+            }
+            for (const row of list.querySelectorAll("ol > li > button")) {
+                const label = row.querySelector(".shrink-0.whitespace-nowrap");
+                if (label?.parentElement)
+                    await expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
+                        label.parentElement.getBoundingClientRect().right + 1,
+                    );
+            }
+        },
+    };
+}
+export const AI比較_PC1280 = comparisonStory(1280);
+export const AI比較_PC1024 = comparisonStory(1024);
+export const AI比較_PC800 = comparisonStory(800);

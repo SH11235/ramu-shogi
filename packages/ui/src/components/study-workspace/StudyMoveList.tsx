@@ -13,19 +13,23 @@
 import type { KifuTree, StudyDocument, StudyHighlightKind, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { cardVariants } from "../card";
 import { formatEval } from "../shogi-match/utils/kifFormat";
+import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { StudyIconButton } from "./StudyIconButton";
 import { BranchIcon, CommentIcon, TrashIcon } from "./StudyIcons";
 import {
     formatStudyScore,
+    studyBestCandidate,
     studyDeletableBranchHead,
     studyMoveLabel,
+    studyScoreSide,
     studyVariationLength,
 } from "./studyView";
 
 interface StudyMoveListProps {
+    comparison: StudyAiComparison;
     doc: StudyDocument;
     live?: { nodeId: string; score: StudyScore | null };
     tree: KifuTree;
@@ -81,6 +85,7 @@ const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; class
 };
 
 export function StudyMoveList({
+    comparison,
     doc,
     live,
     tree,
@@ -102,6 +107,27 @@ export function StudyMoveList({
         ROW_GRIDS[
             hasMarks ? (hasSource ? "marksSource" : "marks") : hasSource ? "source" : "plain"
         ];
+    const comparing = comparison.ais.length > 1;
+    const panelRef = useRef<HTMLElement>(null);
+    const { setLimit } = comparison;
+    useLayoutEffect(() => {
+        const panel = panelRef.current;
+        if (!comparing || !panel) return;
+        const measure = () => {
+            const width = panel.getBoundingClientRect().width;
+            const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+            if (width > 0) setLimit(width < 25 * rem ? 2 : 3);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(panel);
+        return () => observer.disconnect();
+    }, [comparing, setLimit]);
+    const style = comparing
+        ? {
+              gridTemplateColumns: `1.25rem ${hasMarks ? "1rem" : ""} minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3rem" : ""}`,
+          }
+        : undefined;
     const onMainLine = line.every((nodeId) => mainLineIds.has(nodeId));
     // いま見ている枝の、直近の分岐点から先（本譜は消せないので、本譜の上なら null）。
     const deletableHeadId = studyDeletableBranchHead(doc.tree, currentNodeId, mainLineIds);
@@ -125,6 +151,7 @@ export function StudyMoveList({
 
     return (
         <section
+            ref={panelRef}
             aria-label="棋譜と変化"
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
@@ -183,17 +210,45 @@ export function StudyMoveList({
                 )}
             </div>
 
+            {comparing && (
+                <div className="flex max-h-32 min-h-0 shrink-0 flex-col overflow-y-auto">
+                    {comparison.ais.map((ai) => (
+                        <label key={ai.key} className="flex min-w-0 items-center gap-1.5 text-xs">
+                            <input
+                                type="checkbox"
+                                aria-label={`${ai.name} を並べる`}
+                                checked={ai.selected}
+                                disabled={ai.number === 1}
+                                onChange={() => comparison.toggle(ai.key)}
+                            />
+                            <StudyAiBadge ai={ai} />
+                            <span className="truncate" title={ai.name}>
+                                {ai.name}
+                            </span>
+                        </label>
+                    ))}
+                </div>
+            )}
             <div
+                style={style}
                 className={cn(
                     rowGrid,
                     "border-b border-border px-2 pb-1 text-[11px] text-muted-foreground",
                 )}
-                aria-hidden="true"
+                aria-hidden={comparing ? undefined : true}
             >
                 <span className="text-right">手</span>
                 {hasMarks && <span />}
                 <span>指し手</span>
-                <span className="text-right">解析</span>
+                {comparing ? (
+                    comparison.selected.map((ai) => (
+                        <span key={ai.key} className="text-right">
+                            <StudyAiBadge ai={ai} includeName />
+                        </span>
+                    ))
+                ) : (
+                    <span className="text-right">解析</span>
+                )}
                 {hasSource && <span className="text-right">対局時</span>}
             </div>
 
@@ -224,12 +279,19 @@ export function StudyMoveList({
                             : node.positionAfter.turn === "sente"
                               ? "gote"
                               : "sente";
+                    const scores = comparison.selected.map((ai) => {
+                        if (ai.number === 1 && live?.nodeId === nodeId) return live.score;
+                        const result = ai.results.get(nodeId)?.result;
+                        return result ? studyBestCandidate(result)?.score : null;
+                    });
+                    const primarySide = studyScoreSide(scores[0]);
                     const sourceScore = stored?.source?.score ?? null;
                     const label = index === 0 ? "開始局面" : studyMoveLabel(tree, nodeId);
                     return (
                         <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
                             <button
                                 type="button"
+                                style={style}
                                 onClick={() => onSelect(nodeId)}
                                 aria-current={isCurrent ? "true" : undefined}
                                 className={cn(
@@ -286,16 +348,37 @@ export function StudyMoveList({
                                         </span>
                                     )}
                                 </span>
-                                <span
-                                    className={cn(
-                                        "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                        sideClass(mover),
-                                    )}
-                                >
-                                    {analysisText || (
-                                        <span className="text-muted-foreground/60">—</span>
-                                    )}
-                                </span>
+                                {comparing ? (
+                                    comparison.selected.map((ai, i) => {
+                                        const side = studyScoreSide(scores[i]);
+                                        return (
+                                            <span
+                                                key={ai.key}
+                                                className={cn(
+                                                    "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                                    primarySide &&
+                                                        side &&
+                                                        primarySide !== side &&
+                                                        "font-bold",
+                                                )}
+                                            >
+                                                <span className="sr-only">{ai.name}の評価値 </span>
+                                                {formatStudyScore(scores[i])}
+                                            </span>
+                                        );
+                                    })
+                                ) : (
+                                    <span
+                                        className={cn(
+                                            "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                            sideClass(mover),
+                                        )}
+                                    >
+                                        {analysisText || (
+                                            <span className="text-muted-foreground/60">—</span>
+                                        )}
+                                    </span>
+                                )}
                                 {hasSource && (
                                     <span
                                         className={cn(

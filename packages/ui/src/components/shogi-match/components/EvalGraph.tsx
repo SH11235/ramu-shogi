@@ -39,6 +39,14 @@ interface EvalGraphProps {
     axisCap?: number;
     /** グラフに重ねる印（研究ノートの悪手など）。コンパクト表示でだけ描く。 */
     markers?: readonly EvalGraphMarker[];
+    /** 主の線と同じ目盛りで重ねる色付きの実線。 */
+    additionalHistories?: readonly {
+        key: string;
+        color: string;
+        history: readonly EvalHistory[];
+    }[];
+    /** 比較中の AI に合わせる主の実線の色。 */
+    primaryColor?: string;
     /**
      * 主の線の下に、細い破線で重ねる別の評価値の列（`evalHistory` と同じ手順・同じ長さ）。
      * 縦軸は両方の値から決める。コンパクト表示でだけ描く。
@@ -165,6 +173,8 @@ export function EvalGraph({
     markers,
     onMarkerSelect,
     secondaryHistory,
+    additionalHistories = [],
+    primaryColor,
 }: EvalGraphProps): ReactElement {
     const height = customHeight ?? (compact ? 60 : 80);
     const padding = { top: 4, bottom: 4, left: 0, right: 0 };
@@ -221,18 +231,21 @@ export function EvalGraph({
         : undefined;
 
     const scaleMax = computeEvalGraphScale(
-        [...evalHistory, ...(secondaryHistory ?? [])],
+        [
+            ...evalHistory,
+            ...(secondaryHistory ?? []),
+            ...additionalHistories.flatMap((series) => series.history),
+        ],
         minScale,
         axisCap,
     );
 
     // 重ねる線は手番で色を分けず、値の無い手で切る（途中まで解析した列でも、解析した区間だけ描く）。
-    const secondarySegments = (() => {
-        if (!secondaryHistory || secondaryHistory.length === 0) return [];
+    const segmentsFor = (history: readonly EvalHistory[]) => {
         const maxPly = Math.max(evalHistory.length - 1, 1);
         const segments: string[][] = [];
         let current: string[] = [];
-        secondaryHistory.forEach((entry, index) => {
+        history.forEach((entry, index) => {
             if (entry.evalCp === null && entry.evalMate === null) {
                 if (current.length > 0) segments.push(current);
                 current = [];
@@ -245,7 +258,32 @@ export function EvalGraph({
         });
         if (current.length > 0) segments.push(current);
         return segments;
-    })();
+    };
+    const secondarySegments = segmentsFor(secondaryHistory ?? []);
+    const additionalSegments = additionalHistories.map((series) => ({
+        ...series,
+        segments: segmentsFor(series.history),
+    }));
+    const additionalLines = additionalSegments.map((series) => (
+        <g
+            key={series.key}
+            data-series={series.key}
+            fill="none"
+            stroke={series.color}
+            strokeWidth="2"
+            strokeLinecap="round"
+        >
+            {series.segments
+                .filter((segment) => segment.length > 1)
+                .map((segment) => (
+                    <polyline
+                        key={segment[0]}
+                        points={segment.join(" ")}
+                        vectorEffect="non-scaling-stroke"
+                    />
+                ))}
+        </g>
+    ));
 
     // ポイントの計算（先手・後手を分離して別々のセグメントを生成）
     // viewBox="0 0 100 height" なので x は 0-100 の数値、y はピクセル値
@@ -310,26 +348,39 @@ export function EvalGraph({
 
     // 1 点だけの区間は、現在位置の縦線（同じ x に重なることが多い）に隠れないよう、線より後に点を描く。
     const isolatedDots = [
+        ...additionalSegments.flatMap(({ key, color, segments }) =>
+            segments
+                .filter((segment) => segment.length === 1)
+                .map((segment) => ({ point: segment[0], color, key })),
+        ),
         ...secondarySegments
             .filter((segment) => segment.length === 1)
             .map((segment) => ({
                 point: segment[0],
-                color: "--muted-foreground",
+                color: "hsl(var(--muted-foreground))",
                 key: "secondary",
             })),
         ...senteSegments
             .filter((segment) => segment.length === 1)
-            .map((segment) => ({ point: segment[0], color: "--wafuu-shu", key: "sente" })),
+            .map((segment) => ({
+                point: segment[0],
+                color: primaryColor ?? "hsl(var(--wafuu-shu))",
+                key: "sente",
+            })),
         ...goteSegments
             .filter((segment) => segment.length === 1)
-            .map((segment) => ({ point: segment[0], color: "--wafuu-ai", key: "gote" })),
+            .map((segment) => ({
+                point: segment[0],
+                color: primaryColor ?? "hsl(var(--wafuu-ai))",
+                key: "gote",
+            })),
     ].map(({ point, color, key }) => (
         <polyline
             key={`dot-${key}-${point}`}
             data-isolated-point={key}
             points={`${point} ${point}`}
             fill="none"
-            stroke={`hsl(var(${color}))`}
+            stroke={color}
             strokeWidth="5"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -423,6 +474,7 @@ export function EvalGraph({
                         />
                     ))}
 
+                {additionalLines}
                 {/* 評価値ライン（先手：朱色） */}
                 {senteSegments
                     .filter((segment) => segment.length > 1)
@@ -432,7 +484,7 @@ export function EvalGraph({
                             points={segment.join(" ")}
                             strokeLinecap="round"
                             fill="none"
-                            stroke="hsl(var(--wafuu-shu))"
+                            stroke={primaryColor ?? "hsl(var(--wafuu-shu))"}
                             strokeWidth="2"
                             vectorEffect="non-scaling-stroke"
                         />
@@ -447,7 +499,7 @@ export function EvalGraph({
                             points={segment.join(" ")}
                             strokeLinecap="round"
                             fill="none"
-                            stroke="hsl(var(--wafuu-ai))"
+                            stroke={primaryColor ?? "hsl(var(--wafuu-ai))"}
                             strokeWidth="2"
                             vectorEffect="non-scaling-stroke"
                         />
@@ -456,7 +508,7 @@ export function EvalGraph({
                 {/* 現在位置マーカー（縦線）。金は明地でコントラストが弱いため、
                     下層に墨のアウトラインを敷いて両テーマで視認性を確保する */}
                 {currentMarker && (
-                    <g>
+                    <g data-current-position>
                         <line
                             x1={currentMarker.x}
                             y1={padding.top}
@@ -676,6 +728,7 @@ export function EvalGraph({
                 vectorEffect="non-scaling-stroke"
             />
 
+            {additionalLines}
             {/* 評価値ライン（先手：朱色） */}
             {senteSegments
                 .filter((segment) => segment.length > 1)
@@ -685,7 +738,7 @@ export function EvalGraph({
                         points={segment.join(" ")}
                         strokeLinecap="round"
                         fill="none"
-                        stroke="hsl(var(--wafuu-shu))"
+                        stroke={primaryColor ?? "hsl(var(--wafuu-shu))"}
                         strokeWidth="2"
                         vectorEffect="non-scaling-stroke"
                     />
@@ -700,7 +753,7 @@ export function EvalGraph({
                         points={segment.join(" ")}
                         strokeLinecap="round"
                         fill="none"
-                        stroke="hsl(var(--wafuu-ai))"
+                        stroke={primaryColor ?? "hsl(var(--wafuu-ai))"}
                         strokeWidth="2"
                         vectorEffect="non-scaling-stroke"
                     />
@@ -709,7 +762,7 @@ export function EvalGraph({
             {/* 現在位置マーカー（縦線）。金は明地でコントラストが弱いため、
                 下層に墨のアウトラインを敷いて両テーマで視認性を確保する */}
             {currentMarker && (
-                <g>
+                <g data-current-position>
                     <line
                         x1={currentMarker.x}
                         y1={padding.top}

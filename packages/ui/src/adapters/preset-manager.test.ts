@@ -1,6 +1,13 @@
+import {
+    type NnueDownloadProgress,
+    NnueError,
+    type NnueMeta,
+    type NnueStorage,
+    PROGRESS_COEFFICIENTS_SIZE,
+    type PresetConfig,
+    type PresetManifest,
+} from "@shogi/app-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NnueError } from "./errors";
-import { PROGRESS_COEFFICIENTS_SIZE } from "./layer-stacks";
 import {
     createPresetManager,
     downloadPreset,
@@ -8,8 +15,6 @@ import {
     getAllPresetStatuses,
     getPresetStatus,
 } from "./preset-manager";
-import type { NnueStorage } from "./storage";
-import type { NnueDownloadProgress, NnueMeta, PresetConfig, PresetManifest } from "./types";
 
 // モック fetch（各テスト後に復元）
 const mockFetch = vi.fn();
