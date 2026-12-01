@@ -20,8 +20,8 @@ import {
     parseStudySfen,
     type SelfplayJsonlLog,
     type StudyImportAnnotation,
-    type StudyMeta,
     StudyLimitError,
+    type StudyMeta,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import {
