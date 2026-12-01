@@ -2,7 +2,7 @@ import type { GameRecordDetail } from "@shogi/api-contract";
 import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
-import { MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
+import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import {
