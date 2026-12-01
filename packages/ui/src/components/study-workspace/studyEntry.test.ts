@@ -141,7 +141,7 @@ it("定跡 JSON を研究ノートとして保存し、指せない手の件数�
         format: "rshogi-book-slice",
         version: 1,
         header: {
-            master: { name: "wide189" },
+            master: { name: "book-v1" },
             start_sfen: STUDY_HIRATE_SFEN,
             root_moves: [],
             root_key: key,
@@ -153,7 +153,7 @@ it("定跡 JSON を研究ノートとして保存し、指せない手の件数�
     });
     const digest = sha256Hex(utf8Encode(text));
     const signed = text.replace(zero, digest);
-    expect(parseKifuTextForStudy(signed)).toMatchObject({ kind: "book", title: "定跡 wide189" });
+    expect(parseKifuTextForStudy(signed)).toMatchObject({ kind: "book", title: "定跡 book-v1" });
     const { deps, createStudy } = setupImport();
     const result = await createStudyFromKifuSource(
         parseKifuTextForStudy(utf8Encode(signed).buffer, "序盤.txt"),
@@ -163,7 +163,7 @@ it("定跡 JSON を研究ノートとして保存し、指せない手の件数�
     expect(doc).toMatchObject({
         title: "序盤",
         origin: { kind: "paste", ref: null },
-        meta: { bookSlice: digest, bookSliceMaster: "wide189" },
+        meta: { bookSlice: digest, bookSliceMaster: "book-v1" },
     });
     expect(Object.values(doc.tree.nodes).find((n) => n.usiMove === "2g2f")?.source?.kind).toBe(
         "book",
