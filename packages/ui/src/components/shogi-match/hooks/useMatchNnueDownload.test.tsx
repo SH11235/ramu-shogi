@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { presetDownloadSize, useMatchNnueDownload } from "./useMatchNnueDownload";
 
 const mocks = vi.hoisted(() => ({ getManifest: vi.fn(), download: vi.fn(), refreshList: vi.fn() }));
-vi.mock("@shogi/app-core", async () => ({
-    ...(await vi.importActual<typeof import("@shogi/app-core")>("@shogi/app-core")),
+vi.mock("../../../adapters/preset-manager", () => ({
     downloadPreset: (config: PresetConfig) => mocks.download(config.presetKey),
     createPresetManager: () => ({ getManifest: mocks.getManifest, download: mocks.download }),
 }));

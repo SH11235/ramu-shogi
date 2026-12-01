@@ -1,25 +1,18 @@
 import {
     encodeProgressCoefficients,
+    generateNnueId,
+    NNUE_MAX_SIZE_BYTES,
+    NNUE_PROGRESS_THROTTLE_MS,
+    type NnueDownloadProgress,
+    NnueError,
+    type NnueMeta,
+    type NnueStorage,
     PROGRESS_COEFFICIENTS_SIZE,
+    type PresetConfig,
+    type PresetManifest,
+    type PresetWithStatus,
     validateLayerStacks,
-} from "./layer-stacks";
-/**
- * プリセット NNUE 管理
- *
- * manifest.json からのプリセット一覧取得、ダウンロード、検証を行う
- */
-
-import { NNUE_MAX_SIZE_BYTES, NNUE_PROGRESS_THROTTLE_MS } from "./constants";
-import { NnueError } from "./errors";
-import type { NnueStorage } from "./storage";
-import type {
-    NnueDownloadProgress,
-    NnueMeta,
-    PresetConfig,
-    PresetManifest,
-    PresetStatus,
-} from "./types";
-import { generateNnueId } from "./utils";
+} from "@shogi/app-core";
 
 /**
  * プリセットダウンロード進捗ハンドラー
@@ -36,16 +29,6 @@ interface PresetManagerOptions {
     storage: NnueStorage;
     /** 進捗ハンドラー */
     onProgress?: PresetProgressHandler;
-}
-
-/**
- * プリセットとその状態
- */
-export interface PresetWithStatus {
-    config: PresetConfig;
-    status: PresetStatus;
-    /** ローカルに存在する場合の NnueMeta（複数バージョンがあり得る） */
-    localMetas: NnueMeta[];
 }
 
 /**
