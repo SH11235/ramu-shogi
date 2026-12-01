@@ -98,6 +98,15 @@ describe("観戦のKIF出力", () => {
         expect(text).toContain("終了日時：2025/01/03 10:18:00");
     });
 
+    it("記録された終局語と勝者を棋譜の末尾に出す", () => {
+        const text = makeHarness({
+            ending: { specialMove: "投了", summary: "後手の勝ち" },
+        }).handleCopyKif();
+        expect(text).toContain("投了");
+        expect(text).toContain("まで0手で後手の勝ち");
+        expect(makeHarness({}).handleCopyKif()).not.toContain("まで0手");
+    });
+
     it("開始時刻や対局者が不明な観戦棋譜に、操作時刻やローカル対局者を補わない", () => {
         const text = makeHarness({ endedAtMs: Number.NaN }).handleCopyKif();
         expect(text).not.toContain("開始日時");
