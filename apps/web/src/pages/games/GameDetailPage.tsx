@@ -1,7 +1,6 @@
 import type {
     GameRecordDetail,
     GameRecordVisibility,
-    JsonValue,
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
 import { exportGameRecordKif } from "@shogi/ui/components/online-game-state";
@@ -16,21 +15,18 @@ import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import { parseApiError } from "../../hooks/useAuthSession";
 import { canOpenGameRecordAsStudy, openStudyFromGameRecord } from "../../lib/studyEntry";
-import { formatGameResult, SOURCE_LABELS, VISIBILITY_LABELS } from "./gameResultUtils";
+import {
+    formatGameResult,
+    SOURCE_LABELS,
+    savedMoveElapsedMs,
+    VISIBILITY_LABELS,
+} from "./gameResultUtils";
 
 function buildPublicUrl(publicId: string): string {
     return `${window.location.origin}/public/games/${publicId}`;
 }
 
 const routeApi = getRouteApi("/games/$gameId");
-
-/** 消費時間を記録しないサーバーが保存した棋譜の metadata には無い。中身の検証は KIF を作る側で行う */
-function savedMoveElapsedMs(metadata: JsonValue): JsonValue | undefined {
-    if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
-        return undefined;
-    }
-    return metadata.moveElapsedMs;
-}
 
 /**
  * サーバーは盤を持たず kifuText に USI を並べるだけなので、対局ルームの棋譜は開始局面と指し手から
