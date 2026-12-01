@@ -1,0 +1,67 @@
+"""Resolve the last successful production deployment and check a reviewed commit."""
+import json
+import os
+import re
+import subprocess
+from urllib.request import Request, urlopen
+
+REPO = 'SH11235/ramu-shogi'
+API = f'https://api.github.com/repos/{REPO}'
+SHA = re.compile(r'[0-9a-f]{40}')
+REQUEST = re.compile(r'[0-9a-f]{32}')
+
+
+def get(path):
+    req = Request(API + path, headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                                       'Accept': 'application/vnd.github+json'})
+    with urlopen(req, timeout=20) as response:
+        return json.load(response)
+
+
+def last_production(fetch=get):
+    for page in range(1, 11):
+        rows = fetch(f'/deployments?environment=production&per_page=20&page={page}')
+        for dep in rows:
+            states = fetch(f'/deployments/{dep["id"]}/statuses?per_page=100')
+            success = next((s for s in states if s['state'] == 'success'), None)
+            if not success:
+                continue
+            match = re.fullmatch(r'https://github\.com/SH11235/ramu-shogi/actions/runs/(\d+)(?:/job/\d+)?', success['log_url'], re.I)
+            if not match:
+                raise ValueError('Unknown production deployment source')
+            run = fetch('/actions/runs/' + match[1])
+            if run['event'] != 'workflow_dispatch' or run['path'] != '.github/workflows/deploy-web.yml':
+                raise ValueError('Unexpected production workflow')
+            title = run['display_title']
+            if title == 'Deploy Web':
+                sha = dep['sha']
+            else:
+                label = re.fullmatch(r'Production ([0-9a-f]{40}) / ([0-9a-f]{32})', title)
+                if not label:
+                    raise ValueError('Unrecognized production workflow title')
+                sha = label[1]
+            if not SHA.fullmatch(sha):
+                raise ValueError('Invalid production deployment SHA')
+            return sha
+        if len(rows) < 20:
+            break
+    raise ValueError('No verified production deployment in history')
+
+
+def verify(candidate, base, request_id, head, live, git):
+    if not all(isinstance(s, str) and SHA.fullmatch(s) for s in (candidate, base, head, live)) or not REQUEST.fullmatch(request_id):
+        raise ValueError('Production requires a reviewed commit, production base and request ID')
+    if base != live:
+        raise ValueError('Production has changed since review')
+    if candidate not in git('rev-list', '--first-parent', base + '..' + head).splitlines():
+        raise ValueError('Candidate must be merged on the main first-parent history')
+    if git('rev-parse', candidate + '^1') != base:
+        raise ValueError('Release the preceding commits separately')
+
+
+if __name__ == '__main__':
+    def git(*args):
+        return subprocess.check_output(['git', *args], text=True).strip()
+
+    verify(os.environ['CANDIDATE'], os.environ['BASE'], os.environ['RELEASE_REQUEST'],
+           os.environ['GITHUB_SHA'], last_production(), git)

@@ -9,6 +9,7 @@
 #
 # production に承認を挟む場合は、GitHub の Environment `production` に Required reviewers を設定する。
 name: Deploy Web
+run-name: ${{ inputs.target == 'production' && format('Production {0} / {1}', inputs.reviewed_sha, inputs.release_request) || 'Deploy Web' }}
 
 on:
   push:
@@ -35,9 +36,20 @@ on:
           - staging
           - production
         default: staging
+      reviewed_sha:
+        description: Reviewed main commit (production only)
+        type: string
+      production_base:
+        description: Current production commit (production only)
+        type: string
+      release_request:
+        description: Release request ID (32 lowercase hexadecimal digits, production only)
+        type: string
 
 permissions:
   contents: read
+  deployments: read
+  actions: read
 
 env:
   RUST_NIGHTLY_TOOLCHAIN: nightly-2026-04-03
@@ -55,6 +67,18 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: ${{ inputs.target == 'production' && 0 || 1 }}
+      - name: Verify and select reviewed production commit
+        if: inputs.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.reviewed_sha }}
+          BASE: ${{ inputs.production_base }}
+          RELEASE_REQUEST: ${{ inputs.release_request }}
+        run: |
+          python3 scripts/verify-web-release.py
+          git checkout --detach "$CANDIDATE"
       - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
       - id: versions
         run: |
