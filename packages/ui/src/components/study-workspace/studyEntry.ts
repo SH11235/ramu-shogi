@@ -386,7 +386,7 @@ export async function createStudyFromKifuSource(
         if (errorCount)
             pendingImportNotice = {
                 studyId: result.studyId,
-                text: `定跡を取り込みました。指せない手が ${errorCount} 件ありました。`,
+                text: `定跡の切り出しを作るときに除いた指せない手が ${errorCount} 件あります`,
             };
         return result;
     }

@@ -9,12 +9,7 @@ export interface BookTreeNode {
     position: PositionState;
     parent: number | null;
     move?: string;
-    /** 親の局面の定跡に登録された手か（false は、登録は無いが定跡の局面へつながる合法手） */
-    inBook?: boolean;
     children: number[];
-    status: "pending" | "ready" | "error" | "merge";
-    mergeTo?: number;
-    error?: string;
 }
 export interface BookTree {
     nodes: BookTreeNode[];

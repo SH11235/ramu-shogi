@@ -10,11 +10,7 @@ import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement } from "react";
 import { useRef, useState } from "react";
 import { Button } from "../button";
-import {
-    decodeKifuFileBytes,
-    KIFU_FILE_ACCEPT,
-    MAX_KIFU_FILE_BYTES,
-} from "../shogi-match/utils/kifuImport";
+import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
 
 /** 研究ノートの取り込みで受け付ける拡張子（棋譜、定跡の JSON、連続対局の JSONL）。 */
@@ -114,18 +110,13 @@ export function StudyImportForm({
             if (file.size > maxBytes) {
                 throw new Error(`ファイルが大きすぎます（上限 ${maxBytes / (1024 * 1024)}MB）`);
             }
-            let content: string;
+            let bytes: ArrayBuffer;
             try {
-                const bytes = await file.arrayBuffer();
-                content = /\.json$/i.test(file.name)
-                    ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
-                    : decodeKifuFileBytes(bytes);
-            } catch (failure) {
-                throw new Error(
-                    `ファイルを読み込めませんでした: ${failure instanceof Error ? failure.message : String(failure)}`,
-                );
+                bytes = await file.arrayBuffer();
+            } catch {
+                throw new Error("ファイルを読み込めませんでした");
             }
-            await onImport(parseKifuTextForStudy(content, file.name));
+            await onImport(parseKifuTextForStudy(bytes, file.name));
         });
 
     const dropFile = (event: DragEvent<HTMLFieldSetElement>): void => {

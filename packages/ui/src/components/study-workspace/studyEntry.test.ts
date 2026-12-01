@@ -156,7 +156,7 @@ it("定跡 JSON を研究ノートとして保存し、指せない手の件数�
     expect(parseKifuTextForStudy(signed)).toMatchObject({ kind: "book", title: "定跡 wide189" });
     const { deps, createStudy } = setupImport();
     const result = await createStudyFromKifuSource(
-        parseKifuTextForStudy(signed, "序盤.json"),
+        parseKifuTextForStudy(utf8Encode(signed).buffer, "序盤.txt"),
         deps,
     );
     const doc = createStudy.mock.calls[0][0];
@@ -168,6 +168,8 @@ it("定跡 JSON を研究ノートとして保存し、指せない手の件数�
     expect(Object.values(doc.tree.nodes).find((n) => n.usiMove === "2g2f")?.source?.kind).toBe(
         "book",
     );
-    expect(takeStudyImportNotice(result.studyId)).toContain("1 件");
+    expect(takeStudyImportNotice(result.studyId)).toBe(
+        "定跡の切り出しを作るときに除いた指せない手が 1 件あります",
+    );
     expect(takeStudyImportNotice(result.studyId)).toBeNull();
 });

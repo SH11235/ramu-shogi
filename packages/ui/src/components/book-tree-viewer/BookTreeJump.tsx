@@ -4,7 +4,7 @@ import { type ReactElement, type ReactNode, type RefCallback, useState } from "r
 import { ChoiceGroup } from "../choice-group";
 import { moveLabel } from "./bookLabels";
 
-/** 一覧に一度に出す数（大きな定跡で分かれ目や合流が数千になっても、描く量を抑える）。続きはボタンで足す。 */
+/** 一覧に一度に出す数（分かれ目やしおりが多くても、描く量を抑える）。続きはボタンで足す。 */
 export const LIST_PAGE = 200;
 
 export function JumpMore({
@@ -53,11 +53,9 @@ export type JumpKind = "forks" | "exits" | "bookmarks";
 const byPly = (a: BookTreeNode, b: BookTreeNode) =>
     (a.position.ply ?? 0) - (b.position.ply ?? 0) || a.id - b.id;
 
-/** 子が 2 つ以上ある局面（合流は除く）。 */
+/** 子が 2 つ以上ある局面。 */
 function forkNodes(tree: BookTree): BookTreeNode[] {
-    return tree.nodes
-        .filter((node) => node.status !== "merge" && node.children.length > 1)
-        .sort(byPly);
+    return tree.nodes.filter((node) => node.children.length > 1).sort(byPly);
 }
 
 function nodeTitle(tree: BookTree, node: BookTreeNode) {
@@ -133,9 +131,7 @@ export function BookTreeJump({
         detail = () => null;
         empty = "";
     } else {
-        nodes = tree.nodes
-            .filter((node) => node.status !== "merge" && study.bookmarked.has(node.id))
-            .sort(byPly);
+        nodes = tree.nodes.filter((node) => study.bookmarked.has(node.id)).sort(byPly);
         detail = () => null;
         empty = "しおりはありません";
     }

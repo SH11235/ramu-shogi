@@ -260,8 +260,7 @@ function GraphNodes({
         x1 <= area.left + area.width &&
         y2 >= area.top &&
         y1 <= area.top + area.height;
-    const solid: string[] = [];
-    const dashed: string[] = [];
+    const edges: string[] = [];
     const shown: Placed[] = [];
     /** 親ごとの、描いた子の列と行の範囲（同じ局面から出る手を帯で囲む）。 */
     const groups = new Map<number, { col: number; first: number; last: number; size: number }>();
@@ -281,7 +280,7 @@ function GraphNodes({
         if (!parent) continue;
         // 親から子へ下りる線は、両端が範囲の外でも途中が見えることがあるので、線の囲む範囲で決める。
         if (!near(boxLeft(parent.col) + BOX_WIDTH, boxTop(parent.row), x, y + BOX_HEIGHT)) continue;
-        (node.inBook === false ? dashed : solid).push(edgePath(parent, item, area));
+        edges.push(edgePath(parent, item, area));
     }
     // 子の列には他の親の手が入らない（枝ごとにまとめて並べる）ので、帯どうしは重ならない。
     const bands = [...groups.values()]
@@ -306,15 +305,9 @@ function GraphNodes({
                     />
                 ))}
                 <path
-                    d={solid.join("")}
+                    d={edges.join("")}
                     className="fill-none stroke-wafuu-kincha"
                     strokeWidth={1.5}
-                />
-                <path
-                    d={dashed.join("")}
-                    className="fill-none stroke-wafuu-kincha"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 3"
                 />
             </AreaSvg>
             {shown.map(({ id, col, row }) => {
@@ -325,13 +318,7 @@ function GraphNodes({
                 const branch =
                     node.children.length > 1 || (node.children.length > 0 && !isOpen(node));
                 const open = isOpen(node);
-                const notes = [
-                    value?.live && "読み中",
-                    node.inBook === false && "定跡に登録の無い手（定跡の局面へつながる）",
-                    node.status === "merge" && "前に出た局面に合流",
-                    node.status === "pending" && "この先は未展開（選ぶと読み込む）",
-                    node.error,
-                ].filter(Boolean);
+                const notes = value?.live ? ["読み中"] : [];
                 return (
                     <div key={nodeIds?.[id] ?? id}>
                         <button
@@ -355,9 +342,7 @@ function GraphNodes({
                             onPointerLeave={onHover && (() => onHover(null))}
                             className={cn(
                                 "absolute flex items-center gap-1 rounded border px-1.5 text-left text-xs text-wafuu-sumi transition-colors hover:border-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                node.inBook === false
-                                    ? "border-dashed border-wafuu-kincha bg-background"
-                                    : "border-border bg-wafuu-washi-warm",
+                                "border-border bg-wafuu-washi-warm",
                                 // 選んでいる手は盤の最後の一手と同じ金色で塗る（枠の太さだけでは見分けにくいので）。
                                 id === keep &&
                                     "border-solid border-wafuu-sumi bg-wafuu-kin font-semibold",
@@ -387,21 +372,6 @@ function GraphNodes({
                                     <span className="min-w-0 flex-1 truncate">
                                         {node.parent === null ? label : label.slice(1)}
                                     </span>
-                                    {node.status === "merge" && (
-                                        <span aria-hidden="true" className="text-muted-foreground">
-                                            ↩
-                                        </span>
-                                    )}
-                                    {node.status === "pending" && (
-                                        <span aria-hidden="true" className="text-muted-foreground">
-                                            …
-                                        </span>
-                                    )}
-                                    {node.error && (
-                                        <span aria-hidden="true" className="text-destructive">
-                                            ⚠
-                                        </span>
-                                    )}
                                     {value !== undefined && (
                                         <span
                                             className={cn(

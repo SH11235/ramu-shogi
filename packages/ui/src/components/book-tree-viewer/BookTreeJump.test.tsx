@@ -6,9 +6,7 @@ import { BookTreeJump } from "./BookTreeJump";
 const position = createInitialPositionState();
 /** 開始局面の下に、それぞれ 2 手に分かれる手を forks 個並べた木。 */
 function forkedTree(forks: number): BookTree {
-    const nodes: BookTreeNode[] = [
-        { id: 0, key: "0", position, parent: null, children: [], status: "ready" },
-    ];
+    const nodes: BookTreeNode[] = [{ id: 0, key: "0", position, parent: null, children: [] }];
     for (let index = 0; index < forks; index++) {
         const id = nodes.length;
         nodes[0].children.push(id);
@@ -19,7 +17,6 @@ function forkedTree(forks: number): BookTree {
             parent: 0,
             move: "7g7f",
             children: [id + 1, id + 2],
-            status: "ready",
         });
         for (const leaf of [id + 1, id + 2])
             nodes.push({
@@ -29,7 +26,6 @@ function forkedTree(forks: number): BookTree {
                 parent: id,
                 move: "7g7f",
                 children: [],
-                status: "ready",
             });
     }
     return {

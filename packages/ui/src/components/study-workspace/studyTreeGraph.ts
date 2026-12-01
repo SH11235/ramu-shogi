@@ -39,7 +39,6 @@ export function studyGraphFromKifuTree(kifu: KifuTree): StudyGraph {
             parent: item.parent,
             ...(source.usiMove ? { move: source.usiMove } : {}),
             children: [],
-            status: "ready",
         });
         ids.push(item.id);
         indexOf.set(item.id, index);

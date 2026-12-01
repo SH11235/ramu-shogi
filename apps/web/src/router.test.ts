@@ -15,7 +15,7 @@ const load = async (url: string) => {
     return router.state.location;
 };
 
-describe("router: 定跡ビュアー", () => {
+describe("router: 旧 URL の転送", () => {
     it("旧 URL から研究ノートへ移る", async () => {
         expect((await load("/book-viewer")).pathname).toBe("/studies");
     }, 15_000);

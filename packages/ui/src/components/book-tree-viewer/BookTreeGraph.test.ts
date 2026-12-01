@@ -13,7 +13,6 @@ function treeOf(parents: (number | null)[]): BookTree {
         position,
         parent,
         children: [],
-        status: "ready",
     }));
     for (const node of nodes) if (node.parent !== null) nodes[node.parent].children.push(node.id);
     return {

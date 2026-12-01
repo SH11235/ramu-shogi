@@ -7,6 +7,7 @@ import { isStudyUsiMove } from "./ops";
 import { parseStudySfen } from "./sfen";
 import { sha256Hex, utf8Encode } from "./sha256";
 import { STANDARD_STUDY_RULES, STUDY_LIMITS, type StudyTree } from "./types";
+import { utf8ByteLength } from "./utf8";
 import { assertTreeBytes, isStudyStartSfen, StudyLimitError } from "./validation";
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -23,30 +24,50 @@ function rankedMoves(moves: Record<string, unknown>) {
         edges.push({ move, rank, row });
     }
     edges.sort((a, b) => a.rank - b.rank);
-    if (edges.some((edge, i) => i > 0 && edge.rank === edges[i - 1].rank))
-        throw new Error("定跡の手の順序が重複しています");
+    if (edges.some((edge, i) => edge.rank !== i))
+        throw new Error("定跡の手の順序が 0 から連続していません");
     return edges;
 }
 
-export function parseBookSlice(text: string) {
-    if (!/^\s*\{/.test(text) || !/"format"\s*:\s*"rshogi-book-slice"/.test(text)) return null;
+export function parseBookSlice(input: string | ArrayBuffer) {
+    const text =
+        typeof input === "string"
+            ? input
+            : new TextDecoder("utf-8", { ignoreBOM: true }).decode(input);
+    if (!/^\s*\{/.test(text)) return null;
     let slice: unknown;
     try {
         slice = JSON.parse(text.replace(/^\uFEFF/, ""));
     } catch {
-        throw new Error("定跡の JSON を読み取れませんでした");
+        return null;
     }
     if (!record(slice) || slice.format !== "rshogi-book-slice") return null;
-    const pattern = /^(\s*\{\s*"content_sha256"\s*:\s*")([\da-fA-F]{64})"/;
-    const match = pattern.exec(text);
+    if (typeof input !== "string" && text.includes("\uFFFD")) {
+        try {
+            new TextDecoder("utf-8", { fatal: true }).decode(input);
+        } catch {
+            throw new Error("ファイルを UTF-8 として読み取れませんでした");
+        }
+    }
+    const match = /("content_sha256"\s*:\s*")([\da-fA-F]{64})"/.exec(text);
+    const bytes = typeof input === "string" ? utf8Encode(text) : new Uint8Array(input.slice(0));
+    if (match) {
+        const offset = utf8ByteLength(text.slice(0, match.index + match[1].length));
+        bytes.fill(0x30, offset, offset + 64);
+    }
     if (
         !match ||
         match[2] !== slice.content_sha256 ||
-        sha256Hex(
-            utf8Encode(text.replace(pattern, (_, prefix) => `${prefix}${"0".repeat(64)}"`)),
-        ) !== match[2].toLowerCase()
-    )
+        sha256Hex(bytes) !== match[2].toLowerCase()
+    ) {
+        if (typeof input === "string")
+            throw new Error("貼り付けると改行が変わることがあります。ファイルを選んでください");
+        if (text.startsWith("\uFEFF") || text.includes("\r\n"))
+            throw new Error(
+                "改行や BOM が書き出したときから変わっています。書き出したファイルをそのまま選んでください",
+            );
         throw new Error("ファイルが途中で変わっています");
+    }
 
     if (slice.version !== 1) throw new Error("この定跡の版には対応していません");
     const { header, positions, errors } = slice;
@@ -92,20 +113,12 @@ export function parseBookSlice(text: string) {
         if (entry !== undefined && (!record(entry) || !record(entry.moves)))
             throw new Error("定跡の局面の形式が正しくありません");
         const moves = (entry as { moves: Record<string, unknown> } | undefined)?.moves ?? {};
-        let edges: { move: string; row: Record<string, unknown> }[];
+        let edges = rankedMoves(moves);
         if (depth < rootMoves.length) {
-            const move = rootMoves[depth];
-            const row = typeof move === "string" ? moves[move] : null;
-            if (
-                typeof move !== "string" ||
-                !record(row) ||
-                row.origin !== "root_path" ||
-                row.line_rank !== 0
-            )
+            const first = edges[0];
+            if (!first || first.move !== rootMoves[depth] || first.row.origin !== "root_path")
                 throw new Error("根までの手順が正しくありません");
-            edges = [{ move, row }];
-        } else {
-            edges = rankedMoves(moves);
+            edges = [first];
         }
         // 出口の局面は別の手順から何度着いてもよい。合流で外すのは、先に辿る手のある局面だけ。
         if (edges.length > 0) {

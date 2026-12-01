@@ -2410,7 +2410,7 @@ export function StudyWorkspace({
     const [message, setMessage] = useState<Message | null>(null);
     useEffect(() => {
         const text = takeStudyImportNotice(doc.id);
-        if (text) setMessage({ text, type: "success" });
+        if (text) setMessage({ text, type: "warning" });
     }, [doc.id]);
     // 盤面の復元（全ノードの指し手の再生）は重いので、ツリーの形が変わったときだけやり直す。
     // コメント・しおり・解析結果の更新では、復元済みのツリーに評価値を重ねるだけにする。

@@ -29,7 +29,7 @@ import {
     parseKif,
     parseSfen,
 } from "../shogi-match/utils/kifParser";
-import { detectKifuTextFormat } from "../shogi-match/utils/kifuImport";
+import { decodeKifuFileBytes, detectKifuTextFormat } from "../shogi-match/utils/kifuImport";
 
 /** 研究ノートを作る材料。`title` は棋譜の見出し・ファイル名から決めた表題（無ければ取り込む側が決める）。 */
 export type StudyKifuSource =
@@ -267,9 +267,32 @@ function fileTitle(sourceName: string | undefined): string | undefined {
  * `sourceName`（ファイル名など）は、表題の手がかりにし、連続対局の JSONL のノートには出どころとして添える。
  * 表題は、棋譜の見出し（KIF の表題・対局者・棋戦、CSA の対局者）、ファイル名の順に決める。
  */
-export function parseKifuTextForStudy(text: string, sourceName?: string): StudyKifuSource {
+export function parseKifuTextForStudy(
+    input: string | ArrayBuffer,
+    sourceName?: string,
+): StudyKifuSource {
+    try {
+        const slice = parseBookSlice(input);
+        if (slice)
+            return {
+                kind: "book",
+                slice,
+                title: fileTitle(sourceName) ?? `定跡 ${slice.meta.bookSliceMaster}`,
+            };
+    } catch (error) {
+        throw explainImportError(error);
+    }
+    let text: string;
+    if (typeof input === "string") text = input;
+    else if (sourceName?.toLowerCase().endsWith(".json")) {
+        try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(input);
+        } catch {
+            throw new Error("ファイルを UTF-8 として読み取れませんでした");
+        }
+    } else text = decodeKifuFileBytes(input);
     const source = parseKifuSource(text, sourceName);
-    if (source.kind === "selfplay_jsonl" || source.kind === "book") return source;
+    if (source.kind === "selfplay_jsonl") return source;
     const format = detectKifuTextFormat(text);
     const title =
         (format === "kif" ? kifTitle(text) : format === "csa" ? csaTitle(text) : undefined) ??
@@ -296,17 +319,6 @@ export function explainImportError(error: unknown) {
 function parseKifuSource(text: string, sourceName: string | undefined): StudyKifuSource {
     if (!text.trim()) {
         throw new Error("入力が空です");
-    }
-    try {
-        const slice = parseBookSlice(text);
-        if (slice)
-            return {
-                kind: "book",
-                slice,
-                title: fileTitle(sourceName) ?? `定跡 ${slice.meta.bookSliceMaster}`,
-            };
-    } catch (error) {
-        throw explainImportError(error);
     }
     if (looksLikeSelfplayJsonl(text)) return selfplaySource(text, sourceName);
     const format = detectKifuTextFormat(text);

@@ -20,7 +20,6 @@ function fixture() {
         [key("7g7f", "3c3d")]: { moves: { "2g2f": row(0, 0) } },
     };
     return {
-        content_sha256: "0".repeat(64),
         format: "rshogi-book-slice",
         version: 1,
         header: {
@@ -29,6 +28,7 @@ function fixture() {
             root_moves: ["7g7f"],
             root_key: key("7g7f"),
         },
+        content_sha256: "0".repeat(64),
         positions,
         errors: [{ message: "指せない手" }],
     };
@@ -61,9 +61,27 @@ describe("定跡の切り出し", () => {
         expect(Object.keys(nodes)).toHaveLength(5);
     });
     it("末尾の改行が変わってもハッシュ不一致で断る", () => {
-        expect(() => parseBookSlice(signed(fixture()).trimEnd())).toThrow(
+        expect(() => parseBookSlice(utf8Encode(signed(fixture()).trimEnd()).buffer)).toThrow(
             "ファイルが途中で変わっています",
         );
+    });
+    it("BOM と CRLF を含むファイルの元のバイト列を照合する", () => {
+        const zero = "0".repeat(64);
+        const text = `\uFEFF${JSON.stringify(fixture(), null, 2).replaceAll("\n", "\r\n")}`;
+        const signed = text.replace(zero, sha256Hex(utf8Encode(text)));
+        expect(parseBookSlice(utf8Encode(signed).buffer)?.errorCount).toBe(1);
+        expect(() => parseBookSlice(utf8Encode(`${signed} `).buffer)).toThrow("改行や BOM");
+        expect(() => parseBookSlice(signed.replaceAll("\r\n", "\n"))).toThrow("貼り付けると改行");
+    });
+    it.each([0, 2])("重複または欠番の順位 %i を断る", (rank) => {
+        const slice = fixture();
+        slice.positions[key("7g7f")].moves["8c8d"] = row(rank, null);
+        expect(() => parseBookSlice(signed(slice))).toThrow("0 から連続");
+    });
+    it("根までの手順でも順位の欠番を断る", () => {
+        const slice = fixture();
+        slice.positions[key()].moves["2g2f"] = row(2, null);
+        expect(() => parseBookSlice(signed(slice))).toThrow("0 から連続");
     });
     it.each(["missing", "illegal", "origin", "key"])("根への不正な手順 %s を断る", (invalid) => {
         const slice = fixture();

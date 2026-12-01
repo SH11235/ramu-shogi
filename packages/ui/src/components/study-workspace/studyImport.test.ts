@@ -4,6 +4,14 @@ import { parseKifuTextForStudy } from "./studyImport";
 const CSA_TEXT = ["V2.2", "N+先手", "N-後手", "PI", "+", "+7776FU,T4", "-3334FU,T7"].join("\n");
 
 describe("parseKifuTextForStudy", () => {
+    it.each(["定跡.json", "定跡.txt"])("%s の不正な UTF-8 を日本語で知らせる", (name) => {
+        const bytes = new TextEncoder().encode('{"format":"rshogi-book-slice","name":"x"}');
+        bytes[bytes.indexOf(0x78)] = 0xff;
+        expect(() => parseKifuTextForStudy(bytes.buffer, name)).toThrow(
+            "ファイルを UTF-8 として読み取れませんでした",
+        );
+    });
+
     it("CSA は全文をそのまま材料にする（対局者名・評価値ごと取り込めるように）", () => {
         expect(parseKifuTextForStudy(CSA_TEXT)).toEqual({
             kind: "csa",
@@ -312,6 +320,14 @@ describe("parseKifuTextForStudy の連続対局の JSONL", () => {
         expect(source.sourceName).toBe("pair.jsonl");
     });
 
+    it("入れ子に定跡の format がある JSONL から全局を読む", () => {
+        const first = { ...JSON.parse(move(1)), meta: { format: "rshogi-book-slice" } };
+        const source = parseKifuTextForStudy([JSON.stringify(first), move(2)].join("\n"));
+        expect(source).toMatchObject({
+            kind: "selfplay_jsonl",
+            log: { games: [{ gameId: 1 }, { gameId: 2 }] },
+        });
+    });
     it("一度に取り込める局数を超えたら断る", () => {
         const text = Array.from({ length: 51 }, (_, i) => move(i + 1)).join("\n");
         expect(() => parseKifuTextForStudy(text)).toThrow("51 局あります");
