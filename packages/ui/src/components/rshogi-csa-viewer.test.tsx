@@ -824,6 +824,9 @@ describe("RshogiCsaViewer: モバイル幅", () => {
                 .getAttribute("href"),
         ).toBe(WDOOR_GAME.meta.originUrl);
         expect(within(sheet).getByRole("button", { name: "CSA ダウンロード" })).toBeTruthy();
+        expect(sheet.contains(document.activeElement)).toBe(true);
+        fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
+        await waitFor(() => expect(document.activeElement).toBe(infoButton));
     });
 
     it("PC 幅では要約の行を出さない (左カラムに出るため)", async () => {
