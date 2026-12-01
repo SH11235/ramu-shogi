@@ -10,6 +10,7 @@ import {
     PROGRESS_COEFFICIENTS_SIZE,
     type PresetConfig,
     type PresetManifest,
+    type PresetStatus,
     type PresetWithStatus,
     validateLayerStacks,
 } from "@shogi/app-core";
