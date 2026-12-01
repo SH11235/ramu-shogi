@@ -103,6 +103,36 @@ describe("parseKifuTextForStudy", () => {
         }
     });
 
+    it.each([
+        ["角落ち", "1r7"],
+        ["飛車落ち", "7b1"],
+        ["飛車角落ち", "9"],
+        ["二枚落ち", "9"],
+    ])("手合割の%sから上手番の盤を復元し、局面だけでも取り込む", (name, secondRank) => {
+        const header = `手合割：${name}`;
+        const startSfen = `lnsgkgsnl/${secondRank}/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1`;
+        expect(parseKifuTextForStudy(header)).toMatchObject({
+            kind: "moves",
+            startSfen,
+            moves: [],
+        });
+        expect(parseKifuTextForStudy(`${header}\n1 ３四歩(33)\n2 ７六歩(77)`)).toMatchObject({
+            kind: "moves",
+            startSfen,
+            moves: ["3c3d", "7g7f"],
+        });
+    });
+
+    it("駒落ちの手合割を添えても明示の開始局面を優先する", () => {
+        const sfen = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
+        const text = `手合割：角落ち\n開始局面：${sfen}`;
+        expect(parseKifuTextForStudy(text)).toMatchObject({ startSfen: sfen, moves: [] });
+        expect(parseKifuTextForStudy(`${text}\n1 ６九玉(59)`)).toMatchObject({
+            startSfen: sfen,
+            moves: ["5i6i"],
+        });
+    });
+
     it("「手合割：平手」だけの KIF（このアプリが書き出す、指し手の無い平手の棋譜）は、平手の局面にする", () => {
         expect(
             parseKifuTextForStudy(

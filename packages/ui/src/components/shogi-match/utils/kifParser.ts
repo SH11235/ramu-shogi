@@ -12,6 +12,7 @@ import {
     parseStudySfen,
     type Square,
 } from "@shogi/app-core";
+import { START_POSITIONS } from "../play/startPositions";
 
 // ============================================================
 // 漢数字逆引きテーブル
@@ -313,7 +314,6 @@ function parseStartSfenLine(line: string): string | null {
         if (handicap.startsWith("平手")) {
             return "startpos";
         }
-        // その他の手合割（駒落ちなど）は未対応
         return null;
     }
 
@@ -330,6 +330,16 @@ function parseStartSfenLine(line: string): string | null {
 
     const parsed = parseSfen(raw);
     return parsed.sfen || null;
+}
+
+/** 明示の開始局面がないときに使う、駒落ちの手合割。 */
+export function namedKifHandicapSfen(line: string): string | undefined {
+    const match = /^手合割[:：]\s*(.+)$/.exec(line.trim());
+    if (!match) return undefined;
+    const name = match[1].trim();
+    return START_POSITIONS.find(
+        (position) => position.label === name || position.kifAliases?.includes(name),
+    )?.sfen;
 }
 
 /** 局面図（BOD）の 1 マスの駒 → SFEN の駒（先手の文字。後手は小文字にする）。 */
@@ -672,6 +682,7 @@ export function parseKif(
         };
     }
     let startSfen: string | undefined = bodSfen ?? undefined;
+    let handicapSfen: string | undefined;
 
     let unreadableMove: string | undefined;
     for (const line of lines) {
@@ -679,6 +690,9 @@ export function parseKif(
         if (startSfenFromLine && !startSfen) {
             startSfen = startSfenFromLine;
             continue;
+        }
+        if (!startSfen && !handicapSfen && moveData.length === 0) {
+            handicapSfen = namedKifHandicapSfen(line);
         }
 
         const trimmed = line.trim();
@@ -780,6 +794,7 @@ export function parseKif(
         };
     }
 
+    startSfen ??= handicapSfen;
     resolvePvTexts(startSfen, parsedMoves);
     const moves = moveData.map((data) => data.usiMove);
 

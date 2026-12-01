@@ -8,7 +8,7 @@ import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
 import { formatEval, MATE_WITHOUT_PLY } from "../utils/kifFormat";
 import { importKifuText } from "../utils/kifuImport";
 import { useImportedKifuPlayers } from "./useImportedKifuPlayers";
-import { useKifuImportExport } from "./useKifuImportExport";
+import { type ReviewRecordInfo, useKifuImportExport } from "./useKifuImportExport";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import { useKifuTextImport } from "./useKifuTextImport";
 
@@ -44,7 +44,7 @@ interface AddMoveCall {
     options?: { elapsedMs?: number; eval?: KifuEval };
 }
 
-const makeHarness = () => {
+const makeHarness = (record?: ReviewRecordInfo) => {
     const addMoveCalls: AddMoveCall[] = [];
     const mutate = vi.fn();
     const loadTree = vi.fn((_tree: KifuTree) => {});
@@ -58,7 +58,8 @@ const makeHarness = () => {
         state: { currentPly: 0, totalPly: 0 },
     } as unknown as UseKifuNavigationResult;
 
-    const { importSfen, importKif } = useKifuImportExport({
+    const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+        record,
         navigation,
         passRightsSettings: DEFAULT_PASS_RIGHTS_SETTINGS,
         clearLegalCache: mutate,
@@ -79,8 +80,32 @@ const makeHarness = () => {
         setIsMatchRunning: mutate,
     });
 
-    return { importSfen, importKif, addMoveCalls, mutate, loadTree };
+    return { handleCopyKif, importSfen, importKif, addMoveCalls, mutate, loadTree };
 };
+
+describe("観戦のKIF出力", () => {
+    it("元対局の先後と開始・終了日時を保存する", () => {
+        const { handleCopyKif } = makeHarness({
+            senteName: "先手の棋士",
+            goteName: "後手の棋士",
+            startedAtMs: new Date(2025, 0, 3, 10, 2, 3).getTime(),
+            endedAtMs: new Date(2025, 0, 3, 10, 18, 0).getTime(),
+        });
+        const text = handleCopyKif();
+        expect(text).toContain("先手：先手の棋士");
+        expect(text).toContain("後手：後手の棋士");
+        expect(text).toContain("開始日時：2025/01/03 10:02:03");
+        expect(text).toContain("終了日時：2025/01/03 10:18:00");
+    });
+
+    it("開始時刻や対局者が不明な観戦棋譜に、操作時刻やローカル対局者を補わない", () => {
+        const text = makeHarness({ endedAtMs: Number.NaN }).handleCopyKif();
+        expect(text).not.toContain("開始日時");
+        expect(text).not.toContain("終了日時");
+        expect(text).not.toContain("人間");
+        expect(makeHarness().handleCopyKif()).toContain("先手：人間");
+    });
+});
 
 describe("importSfen: initialReview.moveData スレッディング", () => {
     beforeEach(() => {
