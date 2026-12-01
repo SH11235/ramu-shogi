@@ -520,7 +520,13 @@ export function RshogiCsaViewer({
                     gote: { role: "human" },
                 }}
                 // 棋譜は最初から並べて見るので、開始局面から開く（最終手ではなく）。
-                initialReview={{ sfen: startSfen, moves, moveData, openAt: "start" }}
+                initialReview={{
+                    sfen: startSfen,
+                    moves,
+                    moveData,
+                    openAt: "start",
+                    record: game.meta,
+                }}
                 reviewMode={true}
                 // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
