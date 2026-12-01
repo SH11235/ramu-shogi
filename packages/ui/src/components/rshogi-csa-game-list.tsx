@@ -12,7 +12,13 @@ import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
+export interface RshogiGameRowFocus {
+    gameId: string;
+    ref: (button: HTMLButtonElement | null) => void;
+}
+
 interface RshogiCsaGameListProps {
+    returnFocus?: RshogiGameRowFocus;
     games: RshogiGameSummary[];
     /** 行クリック時に gameId を返す。 */
     onSelect: (gameId: string) => void;
@@ -120,6 +126,7 @@ function RshogiEventTag({
 }
 
 export function RshogiCsaGameList({
+    returnFocus,
     games,
     onSelect,
     onSelectEvent,
@@ -156,6 +163,11 @@ export function RshogiCsaGameList({
                             <button
                                 type="button"
                                 onClick={() => onSelect(game.gameId)}
+                                ref={
+                                    returnFocus?.gameId === game.gameId
+                                        ? returnFocus.ref
+                                        : undefined
+                                }
                                 className="flex w-full flex-col gap-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-wafuu-shu"
                             >
                                 <span className="flex flex-wrap items-baseline justify-between gap-2">
