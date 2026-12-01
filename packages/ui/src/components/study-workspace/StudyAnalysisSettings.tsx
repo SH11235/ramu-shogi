@@ -56,6 +56,7 @@ type ReadingSettings = {
 );
 
 interface StudyAnalysisSettingsProps {
+    bookSetting?: { enabled: boolean; count: number; onChange: (enabled: boolean) => void };
     open: boolean;
     onOpenChange: (open: boolean) => void;
     isMobile: boolean;
@@ -126,6 +127,7 @@ function matchesReading(
 
 function SettingsBody({
     form,
+    bookSetting,
     passSetting,
     reading,
     fullAnalysisActive = false,
@@ -285,6 +287,27 @@ function SettingsBody({
                         aria-describedby={descriptionId}
                         checked={passSetting.enabled}
                         onCheckedChange={passSetting.onChange}
+                    />
+                </div>
+            )}
+            {bookSetting && (
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                        <label className="text-sm font-medium" htmlFor={`${passId}-book`}>
+                            定跡に渡す記録をとる
+                        </label>
+                        <p className="text-xs text-muted-foreground">
+                            読むたびに、読みの条件 (エンジン・評価関数・スレッド数など)
+                            と結果を、この端末に別に残します。研究ノートの解析の結果は今までどおりです。記録はサーバーに送りません。
+                        </p>
+                        {bookSetting.enabled && (
+                            <p className="text-xs">この研究ノートの記録: {bookSetting.count} 回</p>
+                        )}
+                    </div>
+                    <Switch
+                        id={`${passId}-book`}
+                        checked={bookSetting.enabled}
+                        onCheckedChange={bookSetting.onChange}
                     />
                 </div>
             )}

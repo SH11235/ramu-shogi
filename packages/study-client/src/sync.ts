@@ -172,6 +172,10 @@ export interface StudySyncOptions {
 }
 
 export interface StudySync {
+    bookStore?: Pick<
+        StudyStore,
+        "readBookSummary" | "readBookRecords" | "appendBookReading" | "setBookMark"
+    >;
     /** ログイン状態を伝える。ログインしたら、そのアカウントのノートの送信を再開する。 */
     setSession(session: StudySession | null): void;
     getSession(): StudySession | null;
@@ -2073,6 +2077,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             return null;
         },
 
+        bookStore: store,
         async getViewState(studyId) {
             if (!(await isUsable(studyId))) return {};
             if (!store.readViewState) return { ...fallbackViewStates.get(studyId) };

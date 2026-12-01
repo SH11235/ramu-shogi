@@ -810,6 +810,7 @@ export default function StudyPage(): ReactElement {
                         newNote={newNote}
                         originLink={renderOriginLink(state.doc.origin)}
                         onPlayFromPosition={playFromPosition}
+                        bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
                         titleDialog={{
                             open: isTitleDialogOpen,

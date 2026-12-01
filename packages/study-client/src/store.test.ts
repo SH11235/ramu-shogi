@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import type { StudyOp } from "@shogi/app-core";
+import type { StudyBookReading, StudyOp } from "@shogi/app-core";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { createIndexedDbStudyStore, STUDY_DB_NAME, STUDY_DB_VERSION } from "./indexeddb-store";
@@ -44,6 +44,67 @@ const implementations: Array<{ name: string; create: () => StudyStore }> = [
 ];
 
 describe.each(implementations)("保存層（$name）", ({ create }) => {
+    it("並行して付けた印を保ち、研究ノートを消したら記録用の印も消す", async () => {
+        const store = create();
+        await store.transact(TEST_STUDY_ID, () => ({ study: stored(), result: undefined }));
+        const reading: StudyBookReading = {
+            node: "a",
+            read_at: "2026-12-02T00:00:00.000Z",
+            condition: {
+                engine: { kind: "wasm", name: "試験", version: "1", sha256: "a".repeat(64) },
+                eval_sha256: null,
+                usi_options: {},
+                stop: "time",
+                nodes_limit: null,
+                time_limit_ms: null,
+                multipv: 1,
+                threads: 1,
+                hash_mb: 64,
+                draw_value_black: -2,
+                draw_value_white: -2,
+            },
+            result: {
+                completion: "aborted",
+                nodes: 4,
+                time_ms: 2,
+                depth: 1,
+                seldepth: 2,
+                bestmove: null,
+                multipv: [],
+            },
+        };
+        await Promise.all([
+            store.appendBookReading?.(TEST_STUDY_ID, reading),
+            store.appendBookReading?.(TEST_STUDY_ID, reading),
+            store.setBookMark?.(TEST_STUDY_ID, "a", "human_ok", true),
+            store.setBookMark?.(TEST_STUDY_ID, "a", "tree_requests", true),
+        ]);
+        expect(await store.readBookRecords?.(TEST_STUDY_ID)).toEqual({
+            readings: [reading, reading],
+            human_ok: ["a"],
+            tree_requests: ["a"],
+        });
+        expect((await store.read(TEST_STUDY_ID)).pending).toEqual([]);
+        await store.appendBookReading?.(TEST_STUDY_ID, reading, "continued");
+        const resumed = { ...reading, result: { ...reading.result, nodes: 15, time_ms: 10 } };
+        await store.appendBookReading?.(TEST_STUDY_ID, resumed, "continued");
+        expect((await store.readBookRecords?.(TEST_STUDY_ID))?.readings).toEqual([
+            reading,
+            reading,
+            resumed,
+        ]);
+        await store.transact(TEST_STUDY_ID, () => ({ study: null, result: undefined }));
+        expect(await store.readBookRecords?.(TEST_STUDY_ID)).toEqual({
+            readings: [],
+            human_ok: [],
+            tree_requests: [],
+        });
+        await expect(
+            store.setBookMark?.(TEST_STUDY_ID, "a", "tree_requests", true),
+        ).rejects.toThrow();
+        store.close();
+    });
+
     it("無いノートは null と空の送信待ちを返す", async () => {
         const store = create();
         expect(await store.read("missing")).toEqual({ study: null, pending: [] });
@@ -330,6 +391,8 @@ describe("IndexedDB の保存層", () => {
         });
         expect(db.version).toBe(STUDY_DB_VERSION);
         expect([...db.objectStoreNames].sort()).toEqual([
+            "bookMarks",
+            "bookReadings",
             "docs",
             "pendingOps",
             "studies",
@@ -338,13 +401,14 @@ describe("IndexedDB の保存層", () => {
         db.close();
     });
 
-    it("版 1（表示の状態のストアが無い）のデータベースを、中身を保ったまま版 2 に上げる", async () => {
+    it.each([1, 2])("版 %i のデータベースを、中身を保ったまま現在の版に上げる", async (version) => {
         const indexedDB = new IDBFactory();
-        // 版 1 のスキーマを作り、ノートを 1 件入れておく。
+
         await new Promise<void>((resolve, reject) => {
-            const request = indexedDB.open(STUDY_DB_NAME, 1);
+            const request = indexedDB.open(STUDY_DB_NAME, version);
             request.onupgradeneeded = () => {
                 const db = request.result;
+                if (version === 2) db.createObjectStore("viewStates", { keyPath: "id" });
                 db.createObjectStore("studies", { keyPath: "id" }).createIndex(
                     "originKey",
                     "originKey",
@@ -359,7 +423,11 @@ describe("IndexedDB の保存層", () => {
             request.onsuccess = () => {
                 const db = request.result;
                 const { doc, ...rest } = stored({ owner: "user-1" });
-                const transaction = db.transaction(["studies", "docs", "pendingOps"], "readwrite");
+                const transaction = db.transaction([...db.objectStoreNames], "readwrite");
+                if (version === 2)
+                    transaction
+                        .objectStore("viewStates")
+                        .put({ id: doc.id, state: { selectedLayerId: "old-layer" } });
                 transaction.objectStore("studies").put({
                     ...rest,
                     summary: {
@@ -386,6 +454,15 @@ describe("IndexedDB の保存層", () => {
         const snapshot = await store.read(TEST_STUDY_ID);
         expect(snapshot.study).toEqual(stored({ owner: "user-1" }));
         expect(snapshot.pending.map((item) => item.op)).toEqual([comment("a")]);
+        if (version === 2)
+            expect(await store.readViewState?.(TEST_STUDY_ID)).toEqual({
+                selectedLayerId: "old-layer",
+            });
+        expect(await store.readBookRecords?.(TEST_STUDY_ID)).toEqual({
+            readings: [],
+            human_ok: [],
+            tree_requests: [],
+        });
         await store.writeViewState?.(TEST_STUDY_ID, { selectedLayerId: "layer-1" });
         expect(await store.readViewState?.(TEST_STUDY_ID)).toEqual({ selectedLayerId: "layer-1" });
     });

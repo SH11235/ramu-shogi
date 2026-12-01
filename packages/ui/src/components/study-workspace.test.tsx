@@ -3,6 +3,7 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
+    type StudyBookReading,
     type StudyDocument,
     type StudyOp,
     studyChildNodeId,
@@ -143,6 +144,7 @@ const createMate = (overrides: Partial<StudyMateController> = {}): StudyMateCont
 });
 
 interface HarnessProps {
+    bookStore?: ComponentProps<typeof StudyWorkspaceView>["bookStore"];
     initialDoc: StudyDocument;
     initialNodeId?: string;
     analysis?: StudyAnalysisController;
@@ -196,6 +198,7 @@ function Harness({
     interceptOps,
     onExternal,
     onPlayFromPosition,
+    bookStore,
     onSaveKifuFile,
     shareDialog,
     newNote,
@@ -236,6 +239,7 @@ function Harness({
             onCommentDraftChange={onCommentDraftChange}
             displayLayerId={displayLayerId}
             onPlayFromPosition={onPlayFromPosition}
+            bookStore={bookStore}
             onSaveKifuFile={onSaveKifuFile}
             shareDialog={shareDialog}
             newNote={newNote}
@@ -2004,6 +2008,150 @@ describe("StudyWorkspaceView", () => {
         expect(
             within(moveList()).getByRole("button", { name: /変化\s*☗7六歩\(77\)\s*\d+ 手/ }),
         ).toBeTruthy();
+    });
+
+    const bookReading = (node: string): StudyBookReading => ({
+        node,
+        read_at: "2026-12-02T00:00:00Z",
+        condition: {
+            engine: { kind: "wasm", name: "rshogi", version: "1", sha256: "a".repeat(64) },
+            eval_sha256: "a".repeat(64),
+            usi_options: {},
+            stop: "nodes",
+            nodes_limit: 100,
+            time_limit_ms: null,
+            multipv: 1,
+            threads: 1,
+            hash_mb: 64,
+            draw_value_black: 0,
+            draw_value_white: 0,
+        },
+        result: {
+            completion: "completed",
+            nodes: 1234,
+            time_ms: 1,
+            depth: 1,
+            seldepth: 1,
+            bestmove: "7g7f",
+            multipv: [],
+        },
+    });
+
+    it("取り込める読みだけで下限を判定し、読み方を保って同じ局面を読み足す", async () => {
+        localStorage.setItem("shogi:studyBookRecording", "true");
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis();
+        const sample = bookReading(ids[0]);
+        const aborted: StudyBookReading = {
+            ...sample,
+            result: { ...sample.result, nodes: 200_000_000, completion: "aborted" },
+        };
+        const records = {
+            readings: [
+                sample,
+                aborted,
+                { ...aborted, node: ids[1] },
+                { ...sample, node: ids[2], result: { ...sample.result, bestmove: null } },
+            ],
+            human_ok: [],
+            tree_requests: [],
+        };
+        const readBookRecords = vi.fn(async () => ({
+            ...records,
+            runIds: ["first", "second", "third", "fourth"],
+        }));
+        render(
+            <Harness
+                initialDoc={doc}
+                initialNodeId={ids[0]}
+                bookStore={{ readBookRecords }}
+                analysis={analysis}
+            />,
+        );
+        const open = screen.getByRole("button", { name: "定跡用に書き出す" });
+        expect(readBookRecords).not.toHaveBeenCalled();
+        fireEvent.click(open);
+        const dialog = within(await screen.findByRole("dialog"));
+        expect(dialog.getByText("4 回・3 局面")).toBeDefined();
+        expect(dialog.getByText("下限に届かない局面 1 (通す 0)")).toBeDefined();
+        expect(dialog.getByText("1,234")).toBeDefined();
+        expect(dialog.getByText(/通していない 1 局面/)).toBeDefined();
+        const added = { ...aborted, node: ids[1] };
+        for (const runId of ["third", "fifth", "fifth"]) {
+            fireEvent(
+                window,
+                new CustomEvent("study-book-reading", {
+                    detail: { studyId: doc.id, change: { runId, reading: added } },
+                }),
+            );
+        }
+        expect(dialog.getByText("5 回・3 局面")).toBeDefined();
+        expect(readBookRecords).toHaveBeenCalledTimes(1);
+        fireEvent.click(dialog.getByRole("button", { name: "読み足す" }));
+        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(ids[0]));
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem("shogi:studyReadMode")).not.toBe('"read"');
+    });
+    it("端末の印を切り替え、定跡用のファイルにだけ書き出す", async () => {
+        localStorage.setItem("shogi:studyBookRecording", "true");
+        const { doc, ids } = createTestStudy();
+        const root = doc.tree.rootId;
+        const readings = [bookReading(root)];
+        const humanOk = new Set<string>();
+        const treeRequests = new Set<string>();
+        const pending: Array<() => void> = [];
+        const save = vi.fn();
+        const bookStore = {
+            readBookRecords: vi.fn(async () => ({
+                readings: [...readings],
+                human_ok: [...humanOk],
+                tree_requests: [...treeRequests],
+            })),
+            setBookMark: async (_id: string, node: string, kind: string, enabled: boolean) => {
+                if (kind === "human_ok" || !enabled) {
+                    await new Promise<void>((resolve) => pending.push(resolve));
+                }
+                const marks = kind === "human_ok" ? humanOk : treeRequests;
+                if (enabled) marks.add(node);
+                else marks.delete(node);
+            },
+        };
+        render(<Harness initialDoc={doc} bookStore={bookStore} onSaveKifuFile={save} />);
+        fireEvent.click(screen.getByRole("button", { name: "この先を木で読む" }));
+        await waitFor(() =>
+            expect(
+                screen
+                    .getByRole("button", { name: /この先を木で読む/ })
+                    .getAttribute("aria-pressed"),
+            ).toBe("true"),
+        );
+        expect(bookStore.readBookRecords).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "定跡用に書き出す" }));
+        const dialog = await screen.findByRole("dialog", { name: "定跡用に書き出す" });
+        expect(within(dialog).getByText("木で読む印 1")).toBeDefined();
+        fireEvent.click(within(dialog).getByRole("button", { name: "通す" }));
+        expect(within(dialog).getByRole("button", { name: /通す/, pressed: true })).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "印を外す" }));
+        expect(within(dialog).getByRole("button", { name: "印を戻す" })).toBeTruthy();
+        readings.push(bookReading(ids[1]));
+        treeRequests.add(ids[1]);
+        fireEvent.click(within(dialog).getByRole("button", { name: "書き出す" }));
+        expect(pending).toHaveLength(2);
+        await act(async () => pending[0]());
+        expect(bookStore.readBookRecords).toHaveBeenCalledTimes(1);
+        expect(save).not.toHaveBeenCalled();
+        await act(async () => pending[1]());
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+        expect(bookStore.readBookRecords).toHaveBeenCalledTimes(2);
+        const [{ fileName, text }] = save.mock.calls[0];
+        expect(fileName).toBe(`${doc.title}.book-export.json`);
+        expect(JSON.parse(text)).toMatchObject({
+            format: "ramu-study-book-export",
+            version: 1,
+            tree_requests: [ids[1]],
+            human_ok: [root],
+            readings,
+        });
     });
 
     describe("盤の下の操作（棋譜の書き出しと、いまの局面）", () => {

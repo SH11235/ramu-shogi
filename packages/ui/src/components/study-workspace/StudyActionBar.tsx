@@ -95,6 +95,7 @@ export function StudyActionBar({
     positionKey,
     lineKey,
     onCopyKifu,
+    onBookExport,
     onSaveKifu,
     csaUnavailableReason,
     onCopySfen,
@@ -107,6 +108,7 @@ export function StudyActionBar({
     /** 書き出した棋譜を写す。写せたら true。 */
     onCopyKifu: (format: StudyKifuFormat) => Promise<boolean>;
     /** 渡さなければ「ファイルに保存」を出さない（保存できない環境）。 */
+    onBookExport?: () => void;
     onSaveKifu?: (format: StudyKifuFormat) => void;
     /** CSA で書き出せない理由。あれば CSA を選べなくし、行の下に添える。 */
     csaUnavailableReason?: string;
@@ -173,6 +175,17 @@ export function StudyActionBar({
                     >
                         <DownloadIcon />
                         ファイルに保存
+                    </Button>
+                )}
+                {onBookExport && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className={BUTTON_CLASS}
+                        onClick={onBookExport}
+                    >
+                        <DownloadIcon />
+                        定跡用に書き出す
                     </Button>
                 )}
                 <CopyButton

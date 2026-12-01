@@ -34,6 +34,7 @@ export interface StudyAnalysisInfo {
 }
 
 interface StudyAnalysisCollectorOptions {
+    fullPv?: boolean;
     /** この探索の ID（UUID v4）。 */
     runId: string;
     /** 解析する局面の実際の手番。評価値を先手視点に直すのに使う。 */
@@ -92,7 +93,11 @@ export function createStudyAnalysisCollector(
     let timeMs: number | null = null;
 
     const pvLimitOf = (rank: number): number =>
-        rank === 1 ? STUDY_LIMITS.pvLength : STUDY_ALTERNATIVE_PV_LENGTH;
+        options.fullPv
+            ? Number.POSITIVE_INFINITY
+            : rank === 1
+              ? STUDY_LIMITS.pvLength
+              : STUDY_ALTERNATIVE_PV_LENGTH;
 
     /** 前の深さの行から同じ手で始まる行を外し、上から順位を振り直す。 */
     const finalize = (fresh: StudyCandidate[]): StudyCandidate[] => {

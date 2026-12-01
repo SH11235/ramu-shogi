@@ -10,7 +10,7 @@
  * 複数タブからの書き込みは、IndexedDB の読み書きトランザクションが直列化する。
  */
 
-import type { StudyDocument, StudyOp } from "@shogi/app-core";
+import type { StudyBookReading, StudyDocument, StudyOp } from "@shogi/app-core";
 import {
     type PendingStudyOp,
     type StoredStudy,
@@ -25,12 +25,14 @@ import {
 
 export const STUDY_DB_NAME = "ramu-studies";
 /** データベースのスキーマの版。ストアや索引を変えたら上げ、`upgrade` に移行を足す。 */
-export const STUDY_DB_VERSION = 2;
+export const STUDY_DB_VERSION = 3;
 
 const STUDIES = "studies";
 const DOCS = "docs";
 const PENDING = "pendingOps";
 const VIEW_STATES = "viewStates";
+const READINGS = "bookReadings";
+const MARKS = "bookMarks";
 
 /** `studies` ストアの行。文書の本体は `docs` に分ける。 */
 type StudyRow = Omit<StoredStudy, "doc"> & {
@@ -78,6 +80,13 @@ function upgrade(db: IDBDatabase, oldVersion: number): void {
     if (oldVersion < 2) {
         db.createObjectStore(VIEW_STATES, { keyPath: "id" });
     }
+    if (oldVersion < 3) {
+        db.createObjectStore(READINGS, { autoIncrement: true }).createIndex("studyId", "studyId");
+        db.createObjectStore(MARKS, { keyPath: ["studyId", "mark", "node"] }).createIndex(
+            "studyId",
+            "studyId",
+        );
+    }
 }
 
 const toStorageError = (error: unknown, fallback: string): StudyStorageError => {
@@ -107,6 +116,16 @@ const toStorageError = (error: unknown, fallback: string): StudyStorageError => 
         cause: error,
     });
 };
+
+async function readBookMarks(tx: IDBTransaction, studyId: string) {
+    const marks = await requestToPromise<{ node: string; mark: string }[]>(
+        tx.objectStore(MARKS).index("studyId").getAll(studyId),
+    );
+    return {
+        human_ok: marks.filter((row) => row.mark === "human_ok").map((row) => row.node),
+        tree_requests: marks.filter((row) => row.mark === "tree_requests").map((row) => row.node),
+    };
+}
 
 const requestToPromise = <T>(request: IDBRequest<T>): Promise<T> =>
     new Promise((resolve, reject) => {
@@ -266,7 +285,10 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             }
             let transaction: IDBTransaction;
             try {
-                transaction = db.transaction([STUDIES, DOCS, PENDING, VIEW_STATES], "readwrite");
+                transaction = db.transaction(
+                    [STUDIES, DOCS, PENDING, VIEW_STATES, READINGS, MARKS],
+                    "readwrite",
+                );
             } catch (error) {
                 throw toStorageError(error, "書き込みを始められません");
             }
@@ -293,6 +315,14 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                     studies.delete(studyId);
                     docs.delete(studyId);
                     transaction.objectStore(VIEW_STATES).delete(studyId);
+                    for (const name of [READINGS, MARKS]) {
+                        const store = transaction.objectStore(name);
+                        for (const key of await requestToPromise(
+                            store.index("studyId").getAllKeys(studyId),
+                        )) {
+                            store.delete(key);
+                        }
+                    }
                     for (const item of snapshot.pending) pending.delete(item.seq);
                     await done;
                     return { result, study: null, pendingCount: 0, changed: true };
@@ -393,6 +423,53 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             }
         },
 
+        async readBookSummary(studyId) {
+            const db = await open();
+            const tx = db.transaction([READINGS, MARKS], "readonly");
+            const [count, marks] = await Promise.all([
+                requestToPromise<number>(tx.objectStore(READINGS).index("studyId").count(studyId)),
+                readBookMarks(tx, studyId),
+            ]);
+            return { count, ...marks };
+        },
+        async readBookRecords(studyId, includeRunIds) {
+            const db = await open();
+            const tx = db.transaction([READINGS, MARKS], "readonly");
+            const [rows, marks] = await Promise.all([
+                requestToPromise<{ reading: StudyBookReading; runId?: string }[]>(
+                    tx.objectStore(READINGS).index("studyId").getAll(studyId),
+                ),
+                readBookMarks(tx, studyId),
+            ]);
+            return {
+                readings: rows.map((row) => row.reading),
+                ...(includeRunIds && { runIds: rows.map((row) => row.runId) }),
+                ...marks,
+            };
+        },
+        async appendBookReading(studyId, reading, runId) {
+            const db = await open();
+            const tx = db.transaction([STUDIES, READINGS], "readwrite");
+            if (!(await requestToPromise(tx.objectStore(STUDIES).getKey(studyId)))) {
+                throw new Error("研究ノートがありません");
+            }
+            tx.objectStore(READINGS).put(
+                { studyId, reading, runId },
+                runId === undefined ? undefined : [studyId, runId],
+            );
+            await transactionDone(tx);
+        },
+        async setBookMark(studyId, node, mark, enabled) {
+            const db = await open();
+            const tx = db.transaction([STUDIES, MARKS], "readwrite");
+            if (!(await requestToPromise(tx.objectStore(STUDIES).getKey(studyId)))) {
+                throw new Error("研究ノートがありません");
+            }
+            const store = tx.objectStore(MARKS);
+            if (enabled) store.put({ studyId, mark, node });
+            else store.delete([studyId, mark, node]);
+            await transactionDone(tx);
+        },
         async readViewState(studyId) {
             try {
                 const db = await open();

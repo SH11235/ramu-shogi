@@ -4,6 +4,7 @@ import {
     createStudyDocumentFromMoves,
     type NnueMeta,
     STUDY_MAX_PASSES_PER_SIDE,
+    type StudyBookReading,
     type StudyDocument,
     type StudyOp,
     studyLayerId,
@@ -21,6 +22,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineOption } from "../shogi-match/types";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
+import { STUDY_BOOK_ENABLED } from "./studyBookRecording";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { buildStudyViewTree } from "./studyView";
 import {
@@ -104,6 +106,16 @@ function createManualEngineOption(): {
     const limits: Array<SearchLimits | undefined> = [];
     const createClient = (): EngineClient => ({
         init: vi.fn().mockResolvedValue(undefined),
+        getBookEngineInfo: async () => ({
+            sha256: "a".repeat(64),
+            defaults: {
+                Threads: "1",
+                MultiPV: "1",
+                USI_Hash: "64",
+                DrawValueBlack: "0",
+                DrawValueWhite: "0",
+            },
+        }),
         loadPosition: vi.fn().mockResolvedValue(undefined),
         setOption: vi.fn().mockResolvedValue(undefined),
         stop: vi.fn().mockResolvedValue(undefined),
@@ -212,6 +224,15 @@ function createResumableEngineOption(
         clients++;
         let threads: number | undefined;
         return {
+            getBookEngineInfo: async () => ({
+                sha256: "1".repeat(64),
+                defaults: {
+                    Threads: "1",
+                    USI_Hash: "64",
+                    DrawValueBlack: "-2",
+                    DrawValueWhite: "-2",
+                },
+            }),
             init: vi.fn(async (options?: { threads?: number }) => {
                 threads = options?.threads;
                 initThreads.push(options?.threads);
@@ -270,6 +291,7 @@ function useHarness(
     engineOptions: EngineOption[],
     options: {
         passEnabled?: boolean;
+        saveBookReading?: (reading: StudyBookReading, runId: string) => Promise<void>;
         manifestUrl?: string;
         rejectAnalysis?: boolean;
         /** この局面の解析結果だけ保存できなかったことにする。 */
@@ -314,6 +336,7 @@ function useHarness(
         onFlush: () => setFlushCount((count) => count + 1),
         setMessage: (message) => options.onMessage?.(message),
         locked: options.locked,
+        saveBookReading: options.saveBookReading,
     });
     return { controller, doc, ops, flushCount };
 }
@@ -882,7 +905,26 @@ describe("useStudyAnalysis", () => {
     it("続きから読めるエンジンでは、深く解析を止めても同じ局面の続きから読め、止めるたびに結果を残す", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createResumableEngineOption();
-        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        localStorage.setItem(STUDY_BOOK_ENABLED, "true");
+        const records = new Map<string, StudyBookReading>();
+        const createClient = engine.option.createClient;
+        const startsAtFingerprint: number[] = [];
+        engine.option.createClient = () => {
+            const client = createClient();
+            const getBookEngineInfo = client.getBookEngineInfo;
+            if (!getBookEngineInfo) throw new Error("試験用の識別情報がありません");
+            return {
+                ...client,
+                getBookEngineInfo() {
+                    startsAtFingerprint.push(engine.starts());
+                    return getBookEngineInfo();
+                },
+            };
+        };
+        const saveBookReading = async (reading: StudyBookReading, runId: string) => {
+            records.set(runId, reading);
+        };
+        const { result } = renderHook(() => useHarness(doc, [engine.option], { saveBookReading }));
 
         await act(async () => {
             await result.current.controller.startDeep(ids[2]);
@@ -920,6 +962,16 @@ describe("useStudyAnalysis", () => {
         const reached = result.current.doc.layers[0].results[ids[2]];
         expect(reached.depth).toBe(10);
         expect(reached.timeMs).toBe(40_000);
+        expect(startsAtFingerprint).toEqual([0]);
+        await waitFor(() =>
+            expect([...records.values()]).toMatchObject([
+                {
+                    node: ids[2],
+                    condition: { time_limit_ms: null },
+                    result: { nodes: 10000, time_ms: 40000, completion: "aborted" },
+                },
+            ]),
+        );
         expect(reached.candidates[0].score).toEqual({ kind: "cp", value: 110 });
         expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]);
         expect(engine.starts()).toBe(1);

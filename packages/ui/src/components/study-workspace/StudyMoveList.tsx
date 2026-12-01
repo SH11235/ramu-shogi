@@ -29,6 +29,7 @@ import {
 } from "./studyView";
 
 interface StudyMoveListProps {
+    treeRequests?: readonly string[];
     comparison: StudyAiComparison;
     doc: StudyDocument;
     live?: { nodeId: string; score: StudyScore | null };
@@ -86,6 +87,7 @@ const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; class
 };
 
 export function StudyMoveList({
+    treeRequests,
     comparison,
     doc,
     live,
@@ -328,6 +330,18 @@ export function StudyMoveList({
                                 {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
                                 <span className="flex min-w-0 items-center gap-1 overflow-hidden">
                                     <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
+                                        {treeRequests && (
+                                            <span
+                                                title={
+                                                    treeRequests.includes(nodeId)
+                                                        ? "木で読む印"
+                                                        : undefined
+                                                }
+                                                className="inline-block w-5 text-center text-xs text-muted-foreground"
+                                            >
+                                                {treeRequests.includes(nodeId) ? "木" : ""}
+                                            </span>
+                                        )}
                                         {label}
                                     </span>
                                     {unsavedComments?.has(nodeId) && (
@@ -417,6 +431,20 @@ export function StudyMoveList({
                                                         {isMain ? "本譜" : "変化"}
                                                     </span>
                                                     <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
+                                                        {treeRequests && (
+                                                            <span
+                                                                title={
+                                                                    treeRequests.includes(siblingId)
+                                                                        ? "木で読む印"
+                                                                        : undefined
+                                                                }
+                                                                className="inline-block w-5 text-center text-xs text-muted-foreground"
+                                                            >
+                                                                {treeRequests.includes(siblingId)
+                                                                    ? "木"
+                                                                    : ""}
+                                                            </span>
+                                                        )}
                                                         {siblingLabel}
                                                     </span>
                                                     <span className="shrink-0">{length} 手</span>

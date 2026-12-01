@@ -165,6 +165,7 @@ interface StudyMobileCopyMenuProps {
     /** 表示している手順を、表示中の解析の評価値とコメントつきでコピーする。 */
     onCopyKifu: (format: StudyKifuFormat) => void;
     /** 表示している手順をファイルに保存する。渡さなければ項目を出さない（保存できない環境）。 */
+    onBookExport?: () => void;
     onSaveKifu?: (format: StudyKifuFormat) => void;
     /** CSA で書き出せない理由（パスを含む手順など）。あれば CSA のボタンを押せなくして添える。 */
     csaUnavailableReason?: string;
@@ -180,6 +181,7 @@ interface StudyMobileCopyMenuProps {
  */
 export function StudyMobileCopyMenu({
     onCopyKifu,
+    onBookExport,
     onSaveKifu,
     csaUnavailableReason,
     onCopySfen,
@@ -237,6 +239,16 @@ export function StudyMobileCopyMenu({
                                     kifuFormats(onSaveKifu),
                                 )}
                             </div>
+                        )}
+                        {onBookExport && (
+                            <button
+                                type="button"
+                                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-sm"
+                                onClick={close(onBookExport)}
+                            >
+                                <DownloadIcon />
+                                定跡用に書き出す
+                            </button>
                         )}
                         {csaUnavailableReason && (
                             <p className="px-3 pt-1 pb-1 pl-[2.375rem] text-xs text-muted-foreground">

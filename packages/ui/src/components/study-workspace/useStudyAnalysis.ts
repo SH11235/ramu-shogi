@@ -6,6 +6,7 @@
  * 解析を始めた時点の設定から解析レイヤーを決め、その探索の結果に最後まで付けて運ぶ。
  */
 
+import type { StudyBookReading } from "@shogi/app-core";
 import {
     buildStudyLayerRefFromNnue,
     buildStudyLayerSpec,
@@ -50,6 +51,7 @@ import {
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
 import { resolveStudyThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
+import { studyBookRecorder, trackStudyEngine } from "./studyBookRecording";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -307,6 +309,8 @@ export interface StudyAnalysisController {
 }
 
 interface UseStudyAnalysisOptions {
+    onBookWrite?: (write: Promise<void>) => void;
+    saveBookReading?: (reading: StudyBookReading, runId: string) => Promise<void>;
     doc: StudyDocument;
     /** 文書から作った棋譜ツリー（ノード ID は保存用の `nodeId`）。 */
     tree: KifuTree;
@@ -463,6 +467,8 @@ export function countStudyAnalysisTargets(
 }
 
 export function useStudyAnalysis({
+    saveBookReading,
+    onBookWrite,
     doc,
     tree,
     engineOptions,
@@ -668,13 +674,20 @@ export function useStudyAnalysis({
         maxParallel: engineOption?.maxParallel,
         maxThreads: engineOption?.maxThreads,
     });
+    const reportedBookErrors = useRef(new Set<string>());
+    const record = studyBookRecorder(
+        saveBookReading,
+        (text) => setMessage({ type: "error", text }),
+        onBookWrite,
+        reportedBookErrors.current,
+    );
     const pool = useEnginePool({
-        createClient:
-            engineOption?.batch?.createClient ??
-            engineOption?.createClient ??
-            (() => {
-                throw new Error("解析に使えるエンジンがありません");
-            }),
+        startBookRun: record,
+        createClient: () => {
+            const create = engineOption?.batch?.createClient ?? engineOption?.createClient;
+            if (!create) throw new Error("解析に使えるエンジンがありません");
+            return trackStudyEngine(create());
+        },
         clientKey: engineOption?.id,
         // 外部の USI エンジンは、変則ルールのパスを解釈できない。
         supportsPassRights: engineOption?.kind !== "external",
@@ -788,7 +801,8 @@ export function useStudyAnalysis({
         engineOption.kind !== "external" &&
         engineOption.maxParallel !== 1;
     const deep = useStudyDeepSearch({
-        createClient: canResumeDeep ? engineOption.createClient : null,
+        startBookRun: record,
+        createClient: canResumeDeep ? () => trackStudyEngine(engineOption.createClient()) : null,
         clientKey: engineOption?.id,
         completedAfterMs: STUDY_DEEP_TIME_MS,
         onResult: (request, result) => {

@@ -1,5 +1,7 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
@@ -286,7 +288,109 @@ pub enum EngineStatus {
     Searching,
 }
 
+#[derive(Clone, Serialize)]
+pub struct EngineRecordInfo {
+    sha256: String,
+    #[serde(rename = "evalSha256")]
+    eval_sha256: String,
+    name: String,
+    version: String,
+    defaults: HashMap<String, String>,
+    options: HashMap<String, String>,
+}
+
+#[derive(Clone)]
+struct EngineRecordSource {
+    path: PathBuf,
+    name: String,
+    ranges: HashMap<String, (i64, i64)>,
+    defaults: HashMap<String, String>,
+    options: HashMap<String, String>,
+}
+
+impl EngineRecordSource {
+    fn eval_path(&self) -> Result<PathBuf, String> {
+        if !self.defaults.contains_key("EvalFile") {
+            return Err("評価関数のファイルを特定できません".into());
+        }
+        let setting = |key: &str| self.options.get(key).or_else(|| self.defaults.get(key));
+        let file = setting("EvalFile")
+            .filter(|value| !value.is_empty() && value.as_str() != "<empty>")
+            .ok_or("評価関数のファイルを特定できません")?;
+        let file = Path::new(file);
+        if file.is_absolute() {
+            return Ok(file.to_owned());
+        }
+        if self.options.contains_key("EvalDir") && !self.defaults.contains_key("EvalDir") {
+            return Err("評価関数のディレクトリを特定できません".into());
+        }
+        let cwd = std::env::current_dir().map_err(|err| err.to_string())?;
+        let engine = self
+            .path
+            .parent()
+            .ok_or("エンジンのディレクトリを特定できません")?;
+        let eval_dir = setting("EvalDir").filter(|value| value.as_str() != "<empty>");
+        let mut matches = std::collections::HashSet::new();
+        for base in [cwd.join(engine), cwd] {
+            let mut candidates = vec![base.join(file)];
+            if let Some(dir) = eval_dir {
+                candidates.push(base.join(dir).join(file));
+            }
+            for candidate in candidates {
+                match candidate.metadata() {
+                    Ok(meta) if meta.is_file() => {
+                        matches.insert(candidate.canonicalize().map_err(|err| err.to_string())?);
+                    }
+                    Ok(_) => {}
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(err) => return Err(err.to_string()),
+                }
+            }
+        }
+        if matches.len() == 1 {
+            return Ok(matches.into_iter().next().unwrap());
+        }
+        Err("評価関数のファイルを一意に特定できません".into())
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct FileStamp {
+    path: PathBuf,
+    modified: SystemTime,
+    size: u64,
+}
+
+impl FileStamp {
+    async fn read(path: &Path) -> Result<Self, String> {
+        if !path.is_absolute() {
+            return Err("読み込んだファイルの絶対パスを確認できません".into());
+        }
+        let path = tokio::fs::canonicalize(path)
+            .await
+            .map_err(|err| err.to_string())?;
+        let metadata = tokio::fs::metadata(&path)
+            .await
+            .map_err(|err| err.to_string())?;
+        Ok(Self {
+            path,
+            modified: metadata.modified().map_err(|err| err.to_string())?,
+            size: metadata.len(),
+        })
+    }
+
+    async fn verify(&self, path: &Path) -> Result<(), String> {
+        if self != &Self::read(path).await? {
+            return Err("エンジン起動後にファイルが変更されました".into());
+        }
+        Ok(())
+    }
+}
+
 struct UsiEngineSession {
+    record_source: EngineRecordSource,
+    executable_stamp: Result<FileStamp, String>,
+    eval_stamp: Result<FileStamp, String>,
     registration_id: String,
     stdin: Arc<Mutex<tokio::process::ChildStdin>>,
     stdout_task: tauri::async_runtime::JoinHandle<()>,
@@ -295,6 +399,7 @@ struct UsiEngineSession {
 }
 
 pub struct UsiEngineManager {
+    hashes: Mutex<HashMap<PathBuf, (SystemTime, u64, String)>>,
     sessions: Arc<Mutex<HashMap<String, UsiEngineSession>>>,
 }
 
@@ -302,6 +407,7 @@ impl Default for UsiEngineManager {
     fn default() -> Self {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            hashes: Mutex::default(),
         }
     }
 }
@@ -487,6 +593,11 @@ impl UsiEngineManager {
     ) -> Result<String, String> {
         let session_id = Uuid::new_v4().to_string();
 
+        let mut record_name = String::new();
+        let mut defaults = HashMap::new();
+        let mut applied = HashMap::new();
+        let mut ranges = HashMap::new();
+        let executable_stamp = FileStamp::read(Path::new(path)).await;
         let mut child = create_engine_command(path)
             .spawn()
             .map_err(|e| format!("プロセスの起動に失敗しました: {e}"))?;
@@ -507,6 +618,27 @@ impl UsiEngineManager {
                     .await
                     .map_err(|e| format!("stdout read error: {e}"))?
                 {
+                    if let Some(name) = parse_id_name(line.trim()) {
+                        record_name = name;
+                    }
+                    match parse_option(line.trim()) {
+                        Some(UsiOptionDef::Spin {
+                            name,
+                            default,
+                            min,
+                            max,
+                        }) => {
+                            ranges.insert(name.clone(), (min, max));
+                            defaults.insert(name, default.to_string());
+                        }
+                        Some(
+                            UsiOptionDef::Filename { name, default }
+                            | UsiOptionDef::String { name, default },
+                        ) => {
+                            defaults.insert(name, default);
+                        }
+                        _ => {}
+                    }
                     if line.trim() == "usiok" {
                         return Ok(());
                     }
@@ -543,12 +675,25 @@ impl UsiEngineManager {
             {
                 continue;
             }
+            applied.insert(opt.name.clone(), value_str.clone());
             send_line(
                 &stdin,
                 &format!("setoption name {} value {}", opt.name, value_str),
             )
             .await?;
         }
+
+        let record_source = EngineRecordSource {
+            path: PathBuf::from(path),
+            name: record_name,
+            ranges,
+            defaults,
+            options: applied,
+        };
+        let eval_stamp = match record_source.eval_path() {
+            Ok(path) => FileStamp::read(&path).await,
+            Err(error) => Err(error),
+        };
 
         // Send "isready" and wait for "readyok"
         send_line(&stdin, "isready").await?;
@@ -590,6 +735,7 @@ impl UsiEngineManager {
         let status = Arc::new(std::sync::Mutex::new(EngineStatus::Ready));
         let status_clone = Arc::clone(&status);
 
+        let mut sessions = self.sessions.lock().await;
         let stdout_task = tauri::async_runtime::spawn(async move {
             while let Ok(Some(line)) = reader.next_line().await {
                 let trimmed = line.trim();
@@ -618,6 +764,9 @@ impl UsiEngineManager {
         });
 
         let session = UsiEngineSession {
+            record_source,
+            executable_stamp,
+            eval_stamp,
             registration_id: registration_id.to_string(),
             stdin: Arc::clone(&stdin),
             stdout_task,
@@ -625,12 +774,66 @@ impl UsiEngineManager {
             child,
         };
 
-        self.sessions
-            .lock()
-            .await
-            .insert(session_id.clone(), session);
+        sessions.insert(session_id.clone(), session);
 
         Ok(session_id)
+    }
+
+    pub async fn record_info(&self, session_id: &str) -> Result<EngineRecordInfo, String> {
+        let (source, executable_stamp, eval_stamp) = {
+            let sessions = self.sessions.lock().await;
+            let session = sessions.get(session_id).ok_or("エンジンが終了しています")?;
+            (
+                session.record_source.clone(),
+                session.executable_stamp.clone()?,
+                session.eval_stamp.clone()?,
+            )
+        };
+        let eval_file = source.eval_path()?;
+        for key in ["Threads", "USI_Hash", "DrawValueBlack", "DrawValueWhite"] {
+            let value = source
+                .options
+                .get(key)
+                .or_else(|| source.defaults.get(key))
+                .and_then(|value| value.parse::<i64>().ok());
+            if !source
+                .ranges
+                .get(key)
+                .zip(value)
+                .is_some_and(|((min, max), n)| (*min..=*max).contains(&n))
+            {
+                return Err(format!("{key} の実効値を確認できません"));
+            }
+        }
+        if source.name.is_empty() {
+            return Err("エンジンの id name を取得できません".into());
+        }
+        Ok(EngineRecordInfo {
+            eval_sha256: self.cached_hash(&eval_file, &eval_stamp).await?,
+            sha256: self.cached_hash(&source.path, &executable_stamp).await?,
+            version: source.name.clone(),
+            name: source.name,
+            defaults: source.defaults,
+            options: source.options,
+        })
+    }
+
+    async fn cached_hash(&self, path: &Path, loaded: &FileStamp) -> Result<String, String> {
+        let mut hashes = self.hashes.lock().await;
+        loaded.verify(path).await?;
+        if let Some((time, size, hash)) = hashes.get(&loaded.path)
+            && *time == loaded.modified
+            && *size == loaded.size
+        {
+            return Ok(hash.clone());
+        }
+        let hash = crate::hash_file(&loaded.path).await?;
+        loaded.verify(path).await?;
+        hashes.insert(
+            loaded.path.clone(),
+            (loaded.modified, loaded.size, hash.clone()),
+        );
+        Ok(hash)
     }
 
     /// Clone the stdin handle for a session, releasing the sessions lock before awaiting I/O.
@@ -693,11 +896,32 @@ impl UsiEngineManager {
     pub async fn setoption(&self, session_id: &str, name: &str, value: &str) -> Result<(), String> {
         validate_usi_param(name, "オプション名")?;
         validate_usi_param(value, "オプション値")?;
-        let stdin = {
-            let sessions = self.sessions.lock().await;
-            Self::get_stdin(&sessions, session_id)?
-        };
-        send_line(&stdin, &format!("setoption name {name} value {value}")).await
+        let mut sessions = self.sessions.lock().await;
+        let session = sessions
+            .get_mut(session_id)
+            .ok_or("セッションが見つかりません")?;
+        send_line(
+            &session.stdin,
+            &format!("setoption name {name} value {value}"),
+        )
+        .await?;
+        // 評価ファイルの切り替えは isready を経るまでロードされたと確認できない。
+        if matches!(name, "EvalFile" | "EvalDir")
+            && session
+                .record_source
+                .options
+                .get(name)
+                .or_else(|| session.record_source.defaults.get(name))
+                .map(String::as_str)
+                != Some(value)
+        {
+            session.record_source.defaults.remove("EvalFile");
+        }
+        session
+            .record_source
+            .options
+            .insert(name.to_owned(), value.to_owned());
+        Ok(())
     }
 
     /// Send button-type setoption command (no value).
@@ -817,6 +1041,54 @@ fn parse_combo_vars(s: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn rejects_replaced_files_even_with_a_cached_hash() {
+        let path = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        tokio::fs::write(&path, b"loaded").await.unwrap();
+        let loaded = FileStamp::read(&path).await.unwrap();
+        let manager = UsiEngineManager::default();
+        manager.cached_hash(&path, &loaded).await.unwrap();
+        tokio::fs::write(&path, b"replacement").await.unwrap();
+        assert!(manager.cached_hash(&path, &loaded).await.is_err());
+        let next = FileStamp::read(&path).await.unwrap();
+        manager.cached_hash(&path, &next).await.unwrap();
+        tokio::fs::remove_file(&path).await.unwrap();
+    }
+
+    #[test]
+    fn requires_a_unique_existing_relative_eval_file() {
+        let directory = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir_all(directory.join("eval")).unwrap();
+        let mut source = EngineRecordSource {
+            path: directory.join("shogi"),
+            name: "engine".into(),
+            defaults: HashMap::from([
+                ("EvalDir".into(), "eval".into()),
+                ("EvalFile".into(), "<empty>".into()),
+            ]),
+            ranges: HashMap::new(),
+            options: HashMap::new(),
+        };
+        assert!(source.eval_path().is_err());
+        source
+            .options
+            .insert("EvalFile".into(), "network.bin".into());
+        assert!(source.eval_path().is_err());
+        let nested = directory.join("eval").join("network.bin");
+        let direct = directory.join("network.bin");
+        std::fs::write(&nested, b"nested").unwrap();
+        assert_eq!(source.eval_path().unwrap(), nested.canonicalize().unwrap());
+        std::fs::write(&direct, b"direct").unwrap();
+        assert!(source.eval_path().is_err());
+        std::fs::remove_file(&nested).unwrap();
+        assert_eq!(source.eval_path().unwrap(), direct.canonicalize().unwrap());
+        source
+            .options
+            .insert("EvalFile".into(), direct.to_string_lossy().into_owned());
+        assert_eq!(source.eval_path().unwrap(), direct);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn build_go_command_orders_clock_limits_before_byoyomi() {
