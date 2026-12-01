@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
+const useEntryKey = vi.fn<() => string | undefined>();
 
 vi.mock("@tanstack/react-router", () => ({
+    useLocation: () => useEntryKey(),
     getRouteApi: () => ({ useLoaderData }),
     Link: ({ children }: { children: ReactNode }) => <a href="/games/example">{children}</a>,
 }));
@@ -52,6 +54,7 @@ describe("GamesPage keyset pagination", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         useLoaderData.mockReset();
+        useEntryKey.mockReset();
         loaderData = {
             needsAuth: false,
             games: [game("game-1", "先手1")],
@@ -79,6 +82,70 @@ describe("GamesPage keyset pagination", () => {
         expect(screen.getByText("先手1")).toBeTruthy();
         expect(screen.getByText("2件を表示中")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
+    });
+
+    it("元の履歴で追加ページを再取得し、新しい入口では先頭ページから開く", async () => {
+        useEntryKey.mockReturnValue("opened-history");
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockResolvedValueOnce(
+                Response.json({ games: [game("old", "変更前")], nextCursor: "old-next" }),
+            )
+            .mockResolvedValueOnce(
+                Response.json({ games: [game("new", "最新の棋譜")], nextCursor: "fresh-next" }),
+            )
+            .mockResolvedValueOnce(
+                Response.json({ games: [game("third", "続きの棋譜")], nextCursor: null }),
+            );
+        const initial = render(<GamesPage />);
+        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        await screen.findByText("変更前");
+        initial.unmount();
+        loaderData = { ...loaderData, nextCursor: "fresh-second" };
+        const restored = render(<GamesPage />);
+        await screen.findByText("最新の棋譜");
+        expect(screen.queryByText("変更前")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        await screen.findByText("続きの棋譜");
+        expect(fetch.mock.calls.slice(1).map(([url]) => url)).toEqual([
+            "/api/games?cursor=fresh-second",
+            "/api/games?cursor=fresh-next",
+        ]);
+        restored.unmount();
+        useEntryKey.mockReturnValue("new-history");
+        render(<GamesPage />);
+        expect(screen.getByText("1件を表示中")).toBeTruthy();
+        expect(fetch).toHaveBeenCalledTimes(3);
+    });
+    it("4ページの復元を2ページ目で中断しても、次に戻ると4ページとも読み直す", async () => {
+        useEntryKey.mockReturnValue("interrupted-history");
+        const next = (id: string, cursor: string | null) =>
+            Response.json({ games: [game(id, id)], nextCursor: cursor });
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockResolvedValueOnce(next("2枚目", "3"))
+            .mockResolvedValueOnce(next("3枚目", "4"))
+            .mockResolvedValueOnce(next("4枚目", null));
+        const first = render(<GamesPage />);
+        for (const label of ["2枚目", "3枚目", "4枚目"]) {
+            fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+            await screen.findByText(label);
+        }
+        first.unmount();
+        fetch
+            .mockResolvedValueOnce(next("再取得2", "3"))
+            .mockImplementationOnce(() => new Promise<Response>(() => {}));
+        const partial = render(<GamesPage />);
+        await screen.findByText("再取得2");
+        partial.unmount();
+        expect(fetch.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true);
+        fetch
+            .mockResolvedValueOnce(next("復帰2", "3"))
+            .mockResolvedValueOnce(next("復帰3", "4"))
+            .mockResolvedValueOnce(next("復帰4", null));
+        render(<GamesPage />);
+        await screen.findByText("復帰4");
+        expect(screen.getByText("4件を表示中")).toBeTruthy();
     });
 
     it("追加取得に失敗した場合は再試行可能なエラーを表示する", async () => {

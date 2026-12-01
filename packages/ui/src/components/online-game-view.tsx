@@ -354,7 +354,7 @@ export function OnlineGameView({
 
     // ─── 盤面クリック処理 ────────────────────────────────────────────────────
 
-    function handleBoardSelect(squareId: string): void {
+    function handleBoardSelect(squareId: string, shiftKey = false): void {
         if (!canPlay || gameResult || !position) return;
 
         // 持ち駒を選択中の場合 → ドロップ
@@ -399,7 +399,7 @@ export function OnlineGameView({
 
             const promotion = determinePromotion(new Set(legalMoves), from, to);
 
-            if (promotion === "forced") {
+            if (promotion === "forced" || (promotion === "optional" && shiftKey)) {
                 void sendMove(usiPromote, squareId);
             } else if (promotion === "optional") {
                 dispatchUI({

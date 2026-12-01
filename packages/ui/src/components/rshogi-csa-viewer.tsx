@@ -25,7 +25,7 @@ import {
 import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Button } from "./button";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
-import { resolveDisplayedResult } from "./rshogi-csa-result";
+import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,
@@ -525,7 +525,7 @@ export function RshogiCsaViewer({
                     moves,
                     moveData,
                     openAt: "start",
-                    record: game.meta,
+                    record: rshogiReviewRecord(game.meta, startSfen, moves.length),
                 }}
                 reviewMode={true}
                 // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。

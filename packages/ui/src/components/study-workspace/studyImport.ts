@@ -28,6 +28,7 @@ import {
     type KifMoveData,
     type KifVariation,
     namedKifHandicapSfen,
+    numberedKifEnding,
     parseKif,
     parseSfen,
 } from "../shogi-match/utils/kifParser";
@@ -170,7 +171,10 @@ const KIF_START_POSITION_LINE =
 const KIF_HEADER_LINE =
     /^(?:手合割[：:]\s*その他\s*$|(?:先手|後手|下手|上手|開始日時|終了日時|棋戦|場所|持ち時間|加算時間|消費時間|戦型|表題)[：:])/;
 
-/** KIF の、指し手ではない行（空行・コメント・決まった見出し・手数の区切り・「まで〜」）か。 */
+const KIF_SUMMARY =
+    /^まで(\d+)手で(?:(?:(時間切れ|連続王手の千日手|切断)により)?(先手|後手|下手|上手)の(勝ち|反則負け)|(千日手|持将棋|中断))$/;
+
+/** KIF の、指し手ではない行（空行・コメント・決まった見出し・手数の区切り）か。 */
 const isKifNonMoveLine = (line: string): boolean => {
     const trimmed = line.trim();
     return (
@@ -178,7 +182,8 @@ const isKifNonMoveLine = (line: string): boolean => {
         trimmed.startsWith("#") ||
         trimmed.startsWith("*") ||
         /^手数-+指手-+(?:消費時間-+)?$/.test(trimmed) ||
-        /^まで\d+手で(?:中断|(?:先手|後手|下手|上手)の勝ち|千日手|持将棋)$/.test(trimmed) ||
+        numberedKifEnding(trimmed, 1) !== undefined ||
+        KIF_SUMMARY.exec(trimmed)?.[1] === "0" ||
         KIF_HEADER_LINE.test(trimmed) ||
         KIF_START_POSITION_LINE.test(trimmed) ||
         KIF_BOD_LINE.test(trimmed)
@@ -236,12 +241,27 @@ const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
 const KIF_TITLE_HEADER = /^(表題|棋戦|先手|後手|下手|上手)[：:](.*)$/;
 
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
-function kifHeaders(text: string): { title?: string; meta?: StudyMeta } {
+function kifHeaders(text: string, moveCount: number): { title?: string; meta?: StudyMeta } {
     const headers = new Map<string, string>();
+    const meta: StudyMeta = {};
     for (const line of text.split(/\r?\n/)) {
-        const match = KIF_TITLE_HEADER.exec(line.trim());
+        const trimmed = line.trim();
+        if (/^変化[:：]/.test(trimmed)) break;
+        const match = KIF_TITLE_HEADER.exec(trimmed);
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
+        const ending = numberedKifEnding(trimmed, moveCount + 1);
+        if (ending) meta.termination = ending;
+        const summary = KIF_SUMMARY.exec(trimmed);
+        if (!summary || Number(summary[1]) !== moveCount) continue;
+        const [, , reason, side, outcome, draw] = summary;
+        if (side) {
+            const black = side === "先手" || side === "下手";
+            meta.result = black === (outcome === "勝ち") ? "WIN_BLACK" : "WIN_WHITE";
+        } else if (draw !== "中断") {
+            meta.result = "引き分け";
+        }
+        if (reason || draw) meta.termination = reason || draw;
     }
     // 駒落ちの棋譜は、先手・後手の代わりに下手・上手と書く（下手が先手の側）。
     const sente = headers.get("先手") ?? headers.get("下手");
@@ -250,12 +270,9 @@ function kifHeaders(text: string): { title?: string; meta?: StudyMeta } {
         headers.get("表題") ??
         (sente && gote ? `${sente} 対 ${gote}` : undefined) ??
         headers.get("棋戦");
-    return {
-        title,
-        ...(sente || gote
-            ? { meta: { ...(sente && { blackName: sente }), ...(gote && { whiteName: gote }) } }
-            : {}),
-    };
+    if (sente) meta.blackName = sente;
+    if (gote) meta.whiteName = gote;
+    return { title, ...(Object.keys(meta).length > 0 && { meta }) };
 }
 
 /** CSA の対局者名から表題を決める（両方あるときだけ）。 */
@@ -307,7 +324,13 @@ export function parseKifuTextForStudy(
     const source = parseKifuSource(text, sourceName);
     if (source.kind === "selfplay_jsonl") return source;
     const format = detectKifuTextFormat(text);
-    const headers = format === "kif" ? kifHeaders(text) : undefined;
+    const headers =
+        format === "kif" && (source.kind === "moves" || source.kind === "kif")
+            ? kifHeaders(
+                  text,
+                  source.kind === "moves" ? source.moves.length : source.moveData.length,
+              )
+            : undefined;
     const title = (format === "csa" ? csaTitle(text) : headers?.title) ?? fileTitle(sourceName);
     return { ...source, ...(title && { title }), ...(headers?.meta && { meta: headers.meta }) };
 }

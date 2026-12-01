@@ -10,7 +10,7 @@ import {
 } from "@shogi/ui/components/select";
 import { Switch } from "@shogi/ui/components/switch";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
 interface UsiOptionFormProps {
     options: UsiOptionDef[];
@@ -99,6 +99,7 @@ function OptionRow({
     onOptionChange: (name: string, value: string | number | boolean) => void;
     onButtonClick?: (name: string) => void;
 }): ReactElement {
+    const controlId = useId();
     const modified = isModified(opt, values);
     const labelClass = `text-xs ${modified ? "text-wafuu-shu font-semibold" : "text-muted-foreground"}`;
 
@@ -108,8 +109,11 @@ function OptionRow({
             const checked = val !== undefined ? Boolean(val) : opt.default;
             return (
                 <div className="flex items-center justify-between gap-2">
-                    <span className={labelClass}>{opt.name}</span>
+                    <label htmlFor={controlId} className={labelClass}>
+                        {opt.name}
+                    </label>
                     <Switch
+                        id={controlId}
                         checked={checked}
                         onCheckedChange={(v) => onOptionChange(opt.name, v)}
                     />
@@ -121,8 +125,11 @@ function OptionRow({
             const num = val !== undefined ? Number(val) : opt.default;
             return (
                 <div className="flex items-center justify-between gap-2">
-                    <span className={labelClass}>{opt.name}</span>
+                    <label htmlFor={controlId} className={labelClass}>
+                        {opt.name}
+                    </label>
                     <Input
+                        id={controlId}
                         type="number"
                         min={opt.min}
                         max={opt.max}
@@ -143,9 +150,11 @@ function OptionRow({
             const current = val !== undefined ? String(val) : opt.default;
             return (
                 <div className="flex items-center justify-between gap-2">
-                    <span className={labelClass}>{opt.name}</span>
+                    <label htmlFor={controlId} className={labelClass}>
+                        {opt.name}
+                    </label>
                     <Select value={current} onValueChange={(v) => onOptionChange(opt.name, v)}>
-                        <SelectTrigger className="w-32 text-xs">
+                        <SelectTrigger id={controlId} className="w-32 text-xs">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -164,8 +173,11 @@ function OptionRow({
             const current = val !== undefined ? String(val) : opt.default;
             return (
                 <div className="flex items-center justify-between gap-2">
-                    <span className={labelClass}>{opt.name}</span>
+                    <label htmlFor={controlId} className={labelClass}>
+                        {opt.name}
+                    </label>
                     <Input
+                        id={controlId}
                         type="text"
                         value={current}
                         onChange={(e) => onOptionChange(opt.name, e.target.value)}
@@ -179,15 +191,19 @@ function OptionRow({
             const current = val !== undefined ? String(val) : opt.default;
             return (
                 <div className="flex items-center justify-between gap-2">
-                    <span className={labelClass}>{opt.name}</span>
+                    <label htmlFor={controlId} className={labelClass}>
+                        {opt.name}
+                    </label>
                     <div className="flex items-center gap-2">
                         <Input
+                            id={controlId}
                             type="text"
                             value={current}
                             onChange={(e) => onOptionChange(opt.name, e.target.value)}
                             className="w-40 text-xs border border-border bg-wafuu-washi"
                         />
                         <Button
+                            aria-label={`${opt.name} のファイルを選択`}
                             variant="outline"
                             size="sm"
                             onClick={() => {
@@ -209,6 +225,7 @@ function OptionRow({
                 <div className="flex items-center justify-between gap-2">
                     <span className={labelClass}>{opt.name}</span>
                     <Button
+                        aria-label={`${opt.name} を実行`}
                         variant="outline"
                         size="sm"
                         disabled={!onButtonClick}
