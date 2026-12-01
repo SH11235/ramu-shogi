@@ -45,7 +45,14 @@ export function useKifuKeyboardNavigation({
 }: UseKifuKeyboardNavigationOptions): void {
     // キーボードイベントハンドラ
     const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-        if (disabled) return;
+        if (
+            disabled ||
+            event.defaultPrevented ||
+            document.querySelector(
+                '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+            )
+        )
+            return;
 
         // 入力フィールドにフォーカスがある場合は無視
         const target = event.target as HTMLElement;

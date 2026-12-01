@@ -24,6 +24,7 @@ import {
 } from "@shogi/match-client";
 import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Button } from "./button";
+import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
@@ -33,7 +34,6 @@ import {
     useShownPosition,
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
@@ -343,7 +343,6 @@ export function RshogiCsaViewer({
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const isMobile = useIsMobile();
-    const [isMetaSheetOpen, setIsMetaSheetOpen] = useState(false);
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     const shownPosition = useShownPosition();
     const resetShownPosition = useEffectEvent(shownPosition.reset);
@@ -546,34 +545,17 @@ export function RshogiCsaViewer({
                     isMobile ? (
                         <>
                             {renderGameAction?.(game, { compact: true })}
-                            <button
-                                type="button"
-                                onClick={() => setIsMetaSheetOpen(true)}
-                                aria-haspopup="dialog"
-                                className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
-                            >
-                                対局情報
-                            </button>
+                            <MobileGameInfo>
+                                <div className="flex flex-col gap-3">
+                                    <RshogiVenueBadge source={game.meta.source} />
+                                    {playersBar}
+                                    {metaContent}
+                                </div>
+                            </MobileGameInfo>
                         </>
                     ) : undefined
                 }
             />
-            {/* 対局者の全文・対局場所・レート・元棋譜へのリンク・CSA ダウンロードなどは、
-                スマホではシートで開く。 */}
-            {isMobile && (
-                <BottomSheet
-                    open={isMetaSheetOpen}
-                    onOpenChange={setIsMetaSheetOpen}
-                    title="対局情報"
-                    height="auto"
-                >
-                    <div className="flex flex-col gap-3">
-                        <RshogiVenueBadge source={game.meta.source} />
-                        {playersBar}
-                        {metaContent}
-                    </div>
-                </BottomSheet>
-            )}
         </div>
     );
 }
