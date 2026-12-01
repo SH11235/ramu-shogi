@@ -606,6 +606,26 @@ describe("useStudyAnalysis", () => {
         expect(engine.searches()).toBe(1);
     });
 
+    it("続きから読めない読みを新しい設定で始める前に、古い設定の結果を保存する", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createManualEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        await act(() => result.current.controller.startDeep(ids[2]));
+        await waitFor(() => expect(engine.searches()).toBe(1));
+        act(() => engine.emit({ depth: 9, scoreCp: 80, pv: ["7g7f"] }));
+        const { form } = result.current.controller;
+        const deepMultiPv = form.settings.deepMultiPv === 1 ? 2 : 1;
+        act(() => form.onSettingsChange({ ...form.settings, deepMultiPv }));
+        await act(() => result.current.controller.startDeep(ids[2]));
+        await waitFor(() => expect(engine.searches()).toBe(2));
+        expect(result.current.doc.layers[0].spec.multiPv).toBe(form.settings.deepMultiPv);
+        expect(result.current.doc.layers[0].results[ids[2]]).toMatchObject({
+            depth: 9,
+            completion: "aborted",
+        });
+        expect(result.current.controller.live?.layer?.spec.multiPv).toBe(deepMultiPv);
+    });
+
     it("続きから読めないエンジンでは、深さだけの info でも読み始めたことにし、深さの無い info では深さを残す", async () => {
         const { doc, ids } = createTestStudy();
         const listeners = new Set<EngineEventHandler>();
@@ -905,6 +925,25 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.continueDeep();
         });
+        expect(engine.resumes()).toBe(0);
+    });
+
+    it("止めた読みの候補手の数を変えると続きを読めない", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createResumableEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        await act(() => result.current.controller.startDeep(ids[2]));
+        await act(() => result.current.controller.cancel());
+        expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]);
+        const { form } = result.current.controller;
+        act(() =>
+            form.onSettingsChange({
+                ...form.settings,
+                deepMultiPv: form.settings.deepMultiPv === 1 ? 2 : 1,
+            }),
+        );
+        expect(result.current.controller.continuableDeepNodeId).toBeNull();
+        await act(() => result.current.controller.continueDeep());
         expect(engine.resumes()).toBe(0);
     });
 

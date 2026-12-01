@@ -2,10 +2,7 @@ import { getPositionService, studyPassRightsForLine } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { StudyFetchLegalMoves } from "./useStudyMoveEditing";
 
-/**
- * 局面の合法手の数（いま調べている手の「12 / 87 手」の全体）。`enabled` の間だけ確かめ、確かめられ
- * なければ null。
- */
+/** 合法手が指定の候補手数より少ない局面でも、段を読み終えたか判断するために使う。 */
 export function useStudyRootMoveCount({
     enabled,
     startSfen,

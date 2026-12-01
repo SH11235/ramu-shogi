@@ -1,5 +1,5 @@
 /**
- * 読みの進み具合（読んでいる段・時間・局面数・いま調べている手）。
+ * 読みの進み具合（読んでいる段・時間・局面数）。
  *
  * エンジンは段（深さ）を読み終えたときにしか候補を送らないことがあり、深い段では数分のあいだ値が
  * 変わらない。時間は画面の時計で進め、エンジンから値が届いたら合わせる。
@@ -15,18 +15,6 @@ export interface StudyEngineTime {
     at: number;
 }
 
-/** いま調べている根の手。 */
-export interface StudyCurrMove {
-    /** USI の手。 */
-    move: string;
-    /** 本の中での番号（1 から）。 */
-    number: number;
-    /** 何本目を読んでいるか（1 から）。 */
-    line: number;
-    /** その手を調べている段。分からなければ null。 */
-    depth: number | null;
-}
-
 /** 候補とは別に届く、読みの進み具合。 */
 export interface StudyReadingStatus {
     /** いまの区切りより前に読んだ時間（止めていた時間は含まない）。 */
@@ -39,21 +27,11 @@ export interface StudyReadingStatus {
     nps: number | null;
     /** エンジンが「いま読んでいる段」として送ってきた深さ（currmove や一定間隔の値に付く）。 */
     depth: number | null;
-    currMove: StudyCurrMove | null;
 }
 
 type StudyReadingInfo = Pick<
     EngineInfoEvent,
-    | "depth"
-    | "timeMs"
-    | "nodes"
-    | "nps"
-    | "scoreCp"
-    | "scoreMate"
-    | "pv"
-    | "multipv"
-    | "currMove"
-    | "currMoveNumber"
+    "depth" | "timeMs" | "nodes" | "nps" | "scoreCp" | "scoreMate" | "pv" | "currMove"
 >;
 
 const finiteCount = (value: number | undefined): number | null =>
@@ -69,7 +47,6 @@ export function createStudyReadingTracker(): {
     let nodes: number | null = null;
     let nps: number | null = null;
     let depth: number | null = null;
-    let currMove: StudyCurrMove | null = null;
     return {
         push(info, now) {
             const time = finiteCount(info.timeMs);
@@ -83,17 +60,6 @@ export function createStudyReadingTracker(): {
             nps = finiteCount(info.nps) ?? nps;
             const infoDepth = finiteCount(info.depth);
             if (info.currMove !== undefined) {
-                const line = Math.max(1, finiteCount(info.multipv) ?? 1);
-                const serial = finiteCount(info.currMoveNumber);
-                currMove =
-                    serial === null
-                        ? null
-                        : {
-                              move: info.currMove,
-                              number: Math.max(1, serial - (line - 1)),
-                              line,
-                              depth: infoDepth,
-                          };
                 depth = infoDepth ?? depth;
             } else if (
                 infoDepth !== null &&
@@ -103,10 +69,6 @@ export function createStudyReadingTracker(): {
             ) {
                 // 候補の無い深さ付きの値は、いま読んでいる段の知らせ。
                 depth = infoDepth;
-            }
-            // 次の段へ進んだら、前の段で調べていた手は出さない。
-            if (currMove?.depth != null && depth !== null && depth > currMove.depth) {
-                currMove = null;
             }
         },
         status(elapsedBeforeMs, nodesBefore = 0) {
@@ -119,7 +81,6 @@ export function createStudyReadingTracker(): {
                 nodes: nodes === null ? null : nodesBefore + nodes,
                 nps,
                 depth,
-                currMove,
             };
         },
     };
@@ -308,7 +269,6 @@ export function useStudyReadingClock(
                 nodes: null,
                 nps: null,
                 depth: null,
-                currMove: null,
             },
         };
         const update = () => setClock((previous) => nextStudyClock(previous, snapshot, Date.now()));

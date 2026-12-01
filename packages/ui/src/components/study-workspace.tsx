@@ -724,6 +724,7 @@ function StudyWorkspaceContent({
     const stopMate = (): void => {
         if (mateRunning) mate?.stop();
     };
+    const fullAnalysisActive = analysis.isPreparingFull || analysis.mode === "full";
     /** 深く解析を始められない（準備中か、全体の解析の途中）。 */
     const deepBlocked = analysis.isPreparing || analysis.mode === "full";
     /**
@@ -843,8 +844,8 @@ function StudyWorkspaceContent({
         },
         [],
     );
-    const startDeep = (): void => {
-        if (locked || deepBlocked) return;
+    const startDeep = (replacingReading = false): void => {
+        if (locked || fullAnalysisActive || (analysis.isPreparing && !replacingReading)) return;
         actionSerialRef.current += 1;
         stopMate();
         autoStartedNodeRef.current = currentNodeId;
@@ -1064,6 +1065,18 @@ function StudyWorkspaceContent({
             startDeep();
         }
     });
+    const [restartReading, setRestartReading] = useState(false);
+    const onRestartReading = useEffectEvent(() => {
+        if (!autoAnalyze || isShortestHere(currentNodeId)) return;
+        setAutoFinishedNodeId(null);
+        startDeep(true);
+    });
+    useEffect(() => {
+        if (restartReading) {
+            setRestartReading(false);
+            onRestartReading();
+        }
+    }, [restartReading]);
     const analysisEngineId = analysis.form.engineId;
     const previousEngineIdRef = useRef(analysisEngineId);
     useEffect(() => {
@@ -2161,6 +2174,20 @@ function StudyWorkspaceContent({
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
                 form={analysis.form}
+                reading={
+                    autoReadingNow ||
+                    (autoAnalyze && analysis.isPreparing && !analysis.isPreparingFull)
+                        ? {
+                              depth:
+                                  liveHere?.preview?.depth ??
+                                  liveHere?.depth ??
+                                  liveHere?.status?.depth ??
+                                  null,
+                          }
+                        : undefined
+                }
+                fullAnalysisActive={fullAnalysisActive}
+                onReadingSettingsChange={() => setRestartReading(autoAnalyze)}
                 returnFocusId={
                     isTreeOpen ? treeSettingsId : isMobile ? mobileMenuTriggerId : undefined
                 }

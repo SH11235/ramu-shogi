@@ -43,6 +43,7 @@ interface ChoiceOption<T extends string | number> {
 interface ChoiceGroupProps<T extends string | number> {
     options: readonly ChoiceOption<T>[];
     value: T | null;
+    disabled?: boolean;
     onChange: (value: T) => void;
     size?: "sm" | "md" | "lg" | "card";
     layout?: keyof typeof layoutClasses;
@@ -54,6 +55,7 @@ export function ChoiceGroup<T extends string | number>({
     options,
     value,
     onChange,
+    disabled,
     size = "md",
     layout = "wrap",
     className,
@@ -67,6 +69,7 @@ export function ChoiceGroup<T extends string | number>({
                     <button
                         key={option.value}
                         type="button"
+                        disabled={disabled}
                         aria-pressed={selected}
                         aria-label={option.ariaLabel}
                         onClick={() => onChange(option.value)}

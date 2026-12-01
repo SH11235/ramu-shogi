@@ -27,6 +27,8 @@ function Demo({
     isMobile = false,
     maxThreads = 8,
     hiddenCount = 0,
+    reading,
+    fullAnalysisActive,
     engines = [{ id: "wasm", label: "内蔵エンジン", kind: "internal" as const }],
     start,
     analyzedTimeMs,
@@ -34,6 +36,8 @@ function Demo({
     isMobile?: boolean;
     maxThreads?: number;
     hiddenCount?: number;
+    reading?: { depth: number | null };
+    fullAnalysisActive?: boolean;
     engines?: StudyAnalysisSettingsForm["engines"];
     start?: StudyFullAnalysisStart;
     analyzedTimeMs?: number;
@@ -73,7 +77,9 @@ function Demo({
                           hiddenCount: passEnabled ? 0 : hiddenCount,
                       }
             }
-            canStart
+            reading={reading}
+            fullAnalysisActive={fullAnalysisActive}
+            canStart={!fullAnalysisActive}
             onOpenNnueLibrary={fn()}
             start={
                 doc
@@ -102,6 +108,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PC: Story = {};
+export const 読んでいる途中: Story = { args: { reading: { depth: 18 } } };
+export const 全体の解析中: Story = { args: { fullAnalysisActive: true } };
 
 export const パスの変化を隠したノート: Story = { args: { hiddenCount: 2 } };
 

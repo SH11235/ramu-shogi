@@ -60,7 +60,7 @@ describe("studyReadingDepth", () => {
         const partial = result(45, [candidate(1, 45, "2g2f"), candidate(2, 44, "7g7f")]);
         expect(studyReadingDepth(snapshot({ preview: partial }))).toBe(45);
         const reported = createStudyReadingTracker();
-        reported.push({ depth: 46, currMove: "2g2f", currMoveNumber: 1, multipv: 1 }, 0);
+        reported.push({ depth: 46, currMove: "2g2f" }, 0);
         expect(studyReadingDepth(snapshot({ preview: settled, status: reported.status(0) }))).toBe(
             46,
         );
@@ -74,10 +74,10 @@ describe("studyReadingDepth", () => {
 });
 
 describe("createStudyReadingTracker", () => {
-    it("いま調べている手は本の中の番号に直し、時間は戻さず、候補付きの深さは読んでいる段にしない", () => {
+    it("時間は戻さず、候補付きの深さは読んでいる段にしない", () => {
         const tracker = createStudyReadingTracker();
         tracker.push({ depth: 45, timeMs: 83_000, nps: 5_100_000 }, 10_000);
-        tracker.push({ depth: 45, currMove: "1g1f", currMoveNumber: 5, multipv: 2 }, 10_100);
+        tracker.push({ depth: 45, currMove: "1g1f" }, 10_100);
         tracker.push({ depth: 44, scoreCp: 10, pv: ["7g7f"], timeMs: 82_000 }, 10_200);
         expect(tracker.status(30_000)).toEqual({
             elapsedBeforeMs: 30_000,
@@ -85,20 +85,19 @@ describe("createStudyReadingTracker", () => {
             nodes: null,
             nps: 5_100_000,
             depth: 45,
-            currMove: { move: "1g1f", number: 4, line: 2, depth: 45 },
         });
     });
 
-    it("候補より先に届いた局面数を出し、次の段へ進んだら前の段で調べていた手を消す", () => {
+    it("候補より先に届いた局面数を出し、次の段へ進んだら深さを更新する", () => {
         const tracker = createStudyReadingTracker();
-        tracker.push({ depth: 45, currMove: "7g7f", currMoveNumber: 1, multipv: 1 }, 0);
+        tracker.push({ depth: 45, currMove: "7g7f" }, 0);
         tracker.push({ depth: 45, nodes: 9_000_000, timeMs: 3_000 }, 0);
         expect(studyReadingNodes(snapshot({ status: tracker.status(0, 1_000_000) }))).toBe(
             10_000_000,
         );
-        expect(tracker.status(0).currMove).not.toBeNull();
+        expect(tracker.status(0).depth).toBe(45);
         tracker.push({ depth: 46, nodes: 12_000_000 }, 0);
-        expect(tracker.status(0)).toMatchObject({ depth: 46, currMove: null });
+        expect(tracker.status(0)).toMatchObject({ depth: 46 });
     });
 
     it("毎秒の局面数が届かなければ、局面数と時間から求める", () => {

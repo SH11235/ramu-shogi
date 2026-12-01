@@ -221,7 +221,6 @@ export interface StudyLiveSearch {
     layer?: StudyLayerRef | null;
     /** 途中経過（info）が届いた（深さを添えない AI もあるので、深さとは別に持つ）。 */
     hasInfo?: boolean;
-    /** 読みの進み具合（時間・毎秒の局面数・いま調べている手）。 */
     status?: StudyReadingStatus | null;
     /** この読みの結果に付ける ID（止めたあとに、保存した結果と見分けるのに使う）。 */
     runId?: string | null;
@@ -269,6 +268,7 @@ export interface StudyAnalysisController {
     mode: "full" | "deep" | null;
     /** AI の準備中（ダウンロードの確認など）。 */
     isPreparing: boolean;
+    isPreparingFull: boolean;
     /** 全体解析の進み具合。 */
     progress: { completed: number; total: number } | null;
     /**
@@ -501,7 +501,8 @@ export function useStudyAnalysis({
     });
 
     const [mode, setMode] = useState<"full" | "deep" | null>(null);
-    const [isPreparing, setIsPreparing] = useState(false);
+    const [preparingMode, setPreparingMode] = useState<StudyStartRequest["kind"] | null>(null);
+    const isPreparing = preparingMode !== null;
     const [live, setLive] = useState<StudyLiveSearch | null>(null);
     /** 続きから読める読みの、結果を保存する設定（続けて読むときも同じ設定に書く）。 */
     const [deepLayer, setDeepLayer] = useState<StudyLayerRef | null>(null);
@@ -961,7 +962,7 @@ export function useStudyAnalysis({
         generationRef.current = generation;
         preparingRef.current = true;
         requestRef.current = request;
-        setIsPreparing(true);
+        setPreparingMode(request.kind);
         try {
             setMessage(notice);
             await task(() => mountedRef.current && generationRef.current === generation);
@@ -969,7 +970,7 @@ export function useStudyAnalysis({
             if (generationRef.current === generation) {
                 preparingRef.current = false;
                 requestRef.current = null;
-                if (mountedRef.current) setIsPreparing(false);
+                if (mountedRef.current) setPreparingMode(null);
             }
         }
     };
@@ -1086,6 +1087,7 @@ export function useStudyAnalysis({
         await start(true);
     };
 
+    const deepMultiPv = Math.min(STUDY_LIMITS.multiPv, Math.max(1, settings.deepMultiPv));
     const startDeepWith = (
         nodeId: string,
         selection: NnueSelection,
@@ -1095,8 +1097,7 @@ export function useStudyAnalysis({
             { kind: "deep", nodeId },
             async (isCurrent) => {
                 const limits = { timeMs: STUDY_DEEP_TIME_MS, depth: STUDY_DEEP_DEPTH };
-                const multiPv = Math.min(STUDY_LIMITS.multiPv, Math.max(1, settings.deepMultiPv));
-                const prepared = await prepareLayer(selection, limits, multiPv);
+                const prepared = await prepareLayer(selection, limits, deepMultiPv);
                 if (!isCurrent() || !prepared || lockedRef.current) return;
                 if (!canUseLayer(prepared.layer.layerId)) return;
                 const current = latestRef.current;
@@ -1123,7 +1124,7 @@ export function useStudyAnalysis({
                             layerStacks: prepared.resolved?.layerStacks,
                             fvScale: prepared.resolved?.fvScale,
                             materialFallback: true,
-                            multiPv,
+                            multiPv: deepMultiPv,
                             threads: cpuThreads,
                             hashMb: engineOption?.deepReadHashMb,
                         },
@@ -1190,7 +1191,7 @@ export function useStudyAnalysis({
                         },
                     ],
                     prepared,
-                    multiPv,
+                    deepMultiPv,
                     "deep",
                 );
             },
@@ -1198,7 +1199,9 @@ export function useStudyAnalysis({
         );
 
     const startDeep = async (nodeId: string): Promise<void> => {
-        if (activeMode !== "deep") return startDeepWith(nodeId, analysisNnueSelection);
+        if (activeMode !== "deep" && requestRef.current?.kind !== "deep" && !stoppingRef.current) {
+            return startDeepWith(nodeId, analysisNnueSelection);
+        }
         // 深く解析している読みは 1 つだけにする。止めた読みの結果は「途中まで」として残る。
         // `cancel` は世代を同期で進めるので、止め終わるまでに別の中止・開始があれば世代が変わる。
         const stopped = cancel();
@@ -1219,7 +1222,7 @@ export function useStudyAnalysis({
         generationRef.current += 1;
         preparingRef.current = false;
         requestRef.current = null;
-        if (mountedRef.current) setIsPreparing(false);
+        if (mountedRef.current) setPreparingMode(null);
         // 待っていた準備は取りやめたので、AI のダウンロードの確認も閉じる（承認しても始まらない）。
         closeDownloadPromptRef.current();
         if (stoppingRef.current) return stoppingRef.current;
@@ -1281,7 +1284,7 @@ export function useStudyAnalysis({
         download.cancel();
         if (request?.kind !== "full" || !request.options?.draft)
             setAnalysisNnueSelection(MATERIAL_SELECTION);
-        setIsPreparing(false);
+        setPreparingMode(null);
         if (!request || lockedRef.current) return;
         // 選択の保存を待たず、簡易 AI を指定して同じ依頼をやり直す。閉じたダイアログの後始末
         // （AI の確認の終了）が済んでから始めるよう、次のタスクに回す。
@@ -1342,6 +1345,7 @@ export function useStudyAnalysis({
         deep.state.canContinue &&
         deepThreads === cpuThreads &&
         deepLayer !== null &&
+        deepLayer.spec.multiPv === deepMultiPv &&
         isSelectedStudyAi(deepLayer, form);
     const continueDeep = async (): Promise<void> => {
         if (lockedRef.current || pool.isRunning || isDeepSearching || preparingRef.current) return;
@@ -1367,6 +1371,7 @@ export function useStudyAnalysis({
         controller: {
             mode: activeMode,
             isPreparing,
+            isPreparingFull: preparingMode === "full",
             progress:
                 activeMode === "full" && pool.progress
                     ? { completed: pool.progress.completed, total: pool.progress.total }
