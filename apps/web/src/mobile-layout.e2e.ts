@@ -236,7 +236,6 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
 for (const [path, settled] of [
     ["/online", "ルームID を入力して参加"],
     ["/online/create", "部屋を作成する"],
-    ["/book-viewer", "定跡ファイルを選ぶ"],
     ["/studies", "研究ノートにする"],
     // 節の番号は改訂で変わるので、見出しの言葉だけで待つ。
     ["/privacy", /^\d+\. ポリシーの変更$/],
@@ -257,32 +256,4 @@ test("ルームID の「参加する」が縦書きに折れない", async ({ pa
     await page.goto("/online");
     const box = await page.getByRole("button", { name: "参加する", exact: true }).boundingBox();
     expect(box?.height).toBeLessThanOrEqual(48);
-});
-
-test("定跡ビュアーの盤が画面の幅に収まる", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto("/book-viewer");
-    await page.getByLabel("定跡ファイル").setInputFiles({
-        name: "book.db",
-        mimeType: "text/plain",
-        buffer: Buffer.from(
-            [
-                "#YANEURAOU-DB2016 1.00",
-                "sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
-                "7g7f 3c3d 0 32 1",
-                "",
-            ].join("\n"),
-        ),
-    });
-    const square = page.locator('[data-square="1a"]');
-    await square.waitFor();
-    await expect
-        .poll(async () => {
-            const box = await square.boundingBox();
-            return box ? box.x + box.width : Number.POSITIVE_INFINITY;
-        })
-        .toBeLessThanOrEqual(320);
-    await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-        .toBeLessThanOrEqual(320);
 });

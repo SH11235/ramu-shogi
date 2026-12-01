@@ -16,7 +16,6 @@ export { useRoomConnection } from "./hooks/useRoomConnection";
 // Components
 // ============================================================
 
-export { BookTreeViewer } from "./components/book-tree-viewer/BookTreeViewer";
 export { ConnectionLostNotice } from "./components/connection-lost-notice";
 export { EngineControlPanel } from "./components/engine-control-panel";
 export { NnueLibrary } from "./components/nnue-library/NnueLibrary";

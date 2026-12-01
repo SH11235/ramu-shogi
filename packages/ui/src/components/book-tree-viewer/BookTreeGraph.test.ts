@@ -19,12 +19,6 @@ function treeOf(parents: (number | null)[]): BookTree {
     return {
         nodes,
         firstByKey: new Map(),
-        expanded: nodes.length,
-        building: false,
-        capped: false,
-        legalMovesFailed: false,
-        roots: [],
-        goal: 0,
     };
 }
 const rows = (tree: BookTree, open: (node: BookTreeNode) => boolean) =>
@@ -61,10 +55,16 @@ describe("layoutBookGraph", () => {
 
 describe("BookTreeGraph", () => {
     afterEach(cleanup);
-    const book = {
-        positions: new Map(),
-        warnings: [],
-        stats: { positions: 0, moves: 0, sente: 0, gote: 0, branches: 0 },
+    const studyJump = {
+        kind: "forks" as const,
+        nodeIds: [],
+        onKindChange: () => {},
+        bookmarked: new Set<number>(),
+        exits: () => null,
+        positionVisible: true,
+        listVisible: false,
+        setPositionVisible: () => {},
+        setListVisible: () => {},
     };
     // 0 → 1 → 2 → … → 42（1 の先に 41 手）、0 → 43
     const parents = [null, 0, ...Array.from({ length: 41 }, (_, index) => index + 1), 0];
@@ -72,7 +72,8 @@ describe("BookTreeGraph", () => {
         render(
             createElement(BookTreeGraph, {
                 tree: treeOf(parents),
-                book,
+                studyJump,
+                valueFor: () => undefined,
                 selected,
                 onSelect: () => {},
             }),
@@ -87,7 +88,7 @@ describe("BookTreeGraph", () => {
     });
     it("同じ局面から出る手が 2 つ以上あれば帯で囲む", () => {
         const { container } = draw(0);
-        const bands = [...container.querySelectorAll("rect")];
+        const bands = [...container.querySelectorAll("section rect")];
         expect(bands).toHaveLength(1);
         expect(Number(bands[0].getAttribute("height"))).toBeGreaterThan(26);
     });
@@ -103,7 +104,8 @@ describe("BookTreeGraph", () => {
             render(
                 createElement(BookTreeGraph, {
                     tree: treeOf(nested),
-                    book,
+                    studyJump,
+                    valueFor: () => undefined,
                     selected: 0,
                     onSelect: () => {},
                 }),

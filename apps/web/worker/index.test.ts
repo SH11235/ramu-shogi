@@ -574,7 +574,7 @@ describe("公開ページの初期 HTML", () => {
     it("ページごとの head と本文を入れ、共通 HTML は条件付きヘッダーなしで取り直す", async () => {
         const { env, assetRequests } = createShellEnv(htmlShell);
         const response = await worker.fetch(
-            new Request(`${ORIGIN}/Book-Viewer/?utm_source=x`, {
+            new Request(`${ORIGIN}/Play/?utm_source=x`, {
                 headers: { "If-None-Match": '"shell"' },
             }),
             env,
@@ -582,8 +582,8 @@ describe("公開ページの初期 HTML", () => {
 
         expect(response.status).toBe(200);
         const html = await response.text();
-        expect(html).toContain("<title>定跡ビュアー | ラム将棋</title>");
-        expect(html).toContain('href="https://ramu-shogi.sh11235.com/book-viewer"');
+        expect(html).toContain("<title>AI と対局 | ラム将棋</title>");
+        expect(html).toContain('href="https://ramu-shogi.sh11235.com/play"');
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(response.headers.get("etag")).toBeNull();
         expect(response.headers.get("Cross-Origin-Embedder-Policy")).toBe("require-corp");

@@ -1,13 +1,8 @@
-import {
-    type BookData,
-    type BookTree,
-    type BookTreeNode,
-    bookKeyFromPositionText,
-} from "@shogi/app-core";
+import { type BookTree, type BookTreeNode, bookKeyFromPositionText } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type ReactElement, type ReactNode, type RefCallback, useState } from "react";
 import { ChoiceGroup } from "../choice-group";
-import { bookValue, formatBookValue, moveLabel, valueClass } from "./bookLabels";
+import { moveLabel } from "./bookLabels";
 
 /** 一覧に一度に出す数（大きな定跡で分かれ目や合流が数千になっても、描く量を抑える）。続きはボタンで足す。 */
 export const LIST_PAGE = 200;
@@ -53,8 +48,7 @@ export interface StudyJumpContent {
     exits: (jump: (id: number) => void) => ReactNode;
 }
 
-export type JumpKind = "forks" | "exits" | "warnings" | "links" | "bookmarks";
-type ExitOrder = "ply" | "sente" | "gote";
+export type JumpKind = "forks" | "exits" | "bookmarks";
 
 const byPly = (a: BookTreeNode, b: BookTreeNode) =>
     (a.position.ply ?? 0) - (b.position.ply ?? 0) || a.id - b.id;
@@ -66,76 +60,40 @@ function forkNodes(tree: BookTree): BookTreeNode[] {
         .sort(byPly);
 }
 
-/** 先に手が無い局面（定跡にその局面の手が登録されていない）。合流と未展開は除く。 */
-function exitNodes(tree: BookTree): BookTreeNode[] {
-    return tree.nodes
-        .filter(
-            (node) =>
-                node.parent !== null &&
-                node.children.length === 0 &&
-                (node.status === "ready" || node.status === "error"),
-        )
-        .sort(byPly);
-}
-
-function warningNodes(tree: BookTree): BookTreeNode[] {
-    return tree.nodes.filter((node) => node.error !== undefined).sort(byPly);
-}
-
-/** 登録の無い手で定跡の局面へつながる所と、前に出た局面に合流する所。 */
-function linkNodes(tree: BookTree): BookTreeNode[] {
-    return tree.nodes
-        .filter((node) => node.inBook === false || node.status === "merge")
-        .sort(byPly);
-}
-
 function nodeTitle(tree: BookTree, node: BookTreeNode) {
     if (node.parent === null) return "開始局面";
     return `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node)}`;
 }
 
 /**
- * 定跡の木の中の局面へ移る欄。分かれ目・出口・警告・点線と合流・しおりの一覧と、局面（SFEN）で探す欄を持つ。
+ * 定跡の木の中の局面へ移る欄。分かれ目・出口・しおりの一覧と、局面（SFEN）で探す欄を持つ。
  * 押した局面を選び、欄を閉じる。
  */
 export function BookTreeJump({
     tree,
-    book,
     study,
     column,
     panelRef,
     counts,
-    bookmarks,
     onSelect,
     onClose,
 }: {
     tree: BookTree;
-    book?: BookData;
-    study?: StudyJumpContent;
+    study: StudyJumpContent;
     column?: boolean;
     panelRef?: RefCallback<HTMLElement>;
     /** 手ごとの、その先の手の数。 */
     counts: Int32Array;
-    bookmarks: readonly string[];
     onSelect: (id: number) => void;
     /** 局面を選んで閉じたときは true。 */
     onClose: (selected: boolean) => void;
 }): ReactElement {
     const [limit, setLimit] = useState(LIST_PAGE);
-    const warnings = warningNodes(tree);
-    const [bookKind, setBookKind] = useState<JumpKind>("forks");
-    const kind = study?.kind ?? bookKind;
-    const [exitOrder, setExitOrder] = useState<ExitOrder>("ply");
     const [query, setQuery] = useState("");
     const [message, setMessage] = useState<string | null>(null);
-    const shownKind = kind === "warnings" && warnings.length === 0 ? "forks" : kind;
     const kinds: { value: JumpKind; label: string }[] = [
         { value: "forks", label: "分かれ目" },
         { value: "exits", label: "出口" },
-        ...(book && warnings.length > 0
-            ? [{ value: "warnings" as const, label: `警告 ${warnings.length}` }]
-            : []),
-        ...(book ? [{ value: "links" as const, label: "点線・合流" }] : []),
         { value: "bookmarks", label: "しおり" },
     ];
 
@@ -144,7 +102,7 @@ export function BookTreeJump({
         onClose(true);
     }
     function choose(next: JumpKind) {
-        (study?.onKindChange ?? setBookKind)(next);
+        study.onKindChange(next);
         setLimit(LIST_PAGE);
     }
     function search() {
@@ -159,73 +117,27 @@ export function BookTreeJump({
         if (id !== undefined) {
             setMessage(null);
             jump(id);
-        } else if (book?.positions.has(key))
-            setMessage(
-                "定跡にはありますが、木にはまだ出ていません（開始局面が違うか、展開していない枝の先です）",
-            );
-        else setMessage(book ? "この局面は定跡にありません" : "この局面は木にありません");
+        } else setMessage("この局面は木にありません");
     }
 
     let nodes: BookTreeNode[];
     let detail: (node: BookTreeNode) => ReactNode;
     let empty: string;
-    if (shownKind === "forks") {
+    if (study.kind === "forks") {
         nodes = forkNodes(tree);
         detail = (node) =>
             `${node.children.length} 通り・先に ${counts[node.id].toLocaleString("ja-JP")} 手`;
         empty = "分かれ目はありません";
-    } else if (shownKind === "exits" && study) {
+    } else if (study.kind === "exits") {
         nodes = [];
         detail = () => null;
         empty = "";
-    } else if (shownKind === "exits" && book) {
-        nodes = exitNodes(tree);
-        const values = new Map(nodes.map((node) => [node.id, bookValue(tree, book, node)]));
-        if (exitOrder !== "ply") {
-            // 値は先手から見た値なので、先手よし順は大きい順。値の無い出口は後ろに置く。
-            const sign = exitOrder === "sente" ? -1 : 1;
-            const value = (node: BookTreeNode) => values.get(node.id) ?? 0;
-            nodes = [
-                ...nodes
-                    .filter((node) => values.get(node.id) !== undefined)
-                    .sort((a, b) => sign * (value(a) - value(b)) || byPly(a, b)),
-                ...nodes.filter((node) => values.get(node.id) === undefined),
-            ];
-        }
-        detail = (node) => {
-            const value = values.get(node.id);
-            return value === undefined ? null : (
-                <span className={cn("tabular-nums", valueClass(value))}>
-                    {formatBookValue(value)}
-                </span>
-            );
-        };
-        empty = tree.capped
-            ? "出口はまだありません（展開していない枝があります）"
-            : "出口はありません";
-    } else if (shownKind === "warnings") {
-        nodes = warnings;
-        detail = (node) => <span className="text-destructive">{node.error}</span>;
-        empty = "";
-    } else if (shownKind === "links") {
-        nodes = linkNodes(tree);
-        detail = (node) => (node.status === "merge" ? "合流" : "登録の無い手");
-        empty = "点線の手も合流もありません";
     } else {
-        const marked = new Set(bookmarks);
         nodes = tree.nodes
-            .filter(
-                (node) =>
-                    node.status !== "merge" &&
-                    (study ? study.bookmarked.has(node.id) : marked.has(node.key)),
-            )
+            .filter((node) => node.status !== "merge" && study.bookmarked.has(node.id))
             .sort(byPly);
         detail = () => null;
-        empty = study
-            ? "しおりはありません"
-            : bookmarks.length > 0
-              ? "この木の中にしおりの局面はありません"
-              : "しおりはありません（局面を選んで「しおり」を押すと付きます）";
+        empty = "しおりはありません";
     }
     const shown = nodes.slice(0, limit);
     const Panel = column ? "aside" : "div";
@@ -250,7 +162,7 @@ export function BookTreeJump({
                 column
                     ? "w-[360px] shrink-0 border-l"
                     : "absolute top-1 right-2 z-30 max-h-[70%] w-80 max-w-[calc(100%-1rem)] rounded-md border shadow-popover",
-                !column && study && "w-[32rem] max-h-[calc(100%-0.5rem)]",
+                !column && "w-[32rem] max-h-[calc(100%-0.5rem)]",
             )}
         >
             <form
@@ -279,35 +191,21 @@ export function BookTreeJump({
             <ChoiceGroup
                 size="sm"
                 options={kinds}
-                value={shownKind}
+                value={study.kind}
                 onChange={choose}
                 className="flex-wrap gap-1"
                 optionClassName="px-2 py-1 text-xs"
             />
-            {study && shownKind === "exits" ? (
+            {study.kind === "exits" ? (
                 study.exits(jump)
             ) : (
                 <>
-                    {shownKind === "exits" && (
-                        <ChoiceGroup
-                            size="sm"
-                            options={[
-                                { value: "ply", label: "手数順" },
-                                { value: "sente", label: "先手よし順" },
-                                { value: "gote", label: "後手よし順" },
-                            ]}
-                            value={exitOrder}
-                            onChange={setExitOrder}
-                            className="flex-wrap gap-1"
-                            optionClassName="px-2 py-0.5 text-xs"
-                        />
-                    )}
                     <ul aria-label="移る局面" className="min-h-0 flex-1 overflow-y-auto">
                         {shown.map((node) => (
-                            <li key={study?.nodeIds[node.id] ?? node.id}>
+                            <li key={study.nodeIds[node.id]}>
                                 <button
                                     type="button"
-                                    ref={study ? focusPanelOnRowRemoval : undefined}
+                                    ref={focusPanelOnRowRemoval}
                                     onClick={() => jump(node.id)}
                                     className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >

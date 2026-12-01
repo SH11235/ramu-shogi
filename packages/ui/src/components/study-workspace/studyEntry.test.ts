@@ -1,6 +1,16 @@
-import { STUDY_LIMITS, type StudyDocument } from "@shogi/app-core";
+import {
+    STUDY_HIRATE_SFEN,
+    STUDY_LIMITS,
+    type StudyDocument,
+    sha256Hex,
+    utf8Encode,
+} from "@shogi/app-core";
 import { describe, expect, it, vi } from "vitest";
-import { createStudyFromKifuSource, type StudyImportDeps } from "./studyEntry";
+import {
+    createStudyFromKifuSource,
+    type StudyImportDeps,
+    takeStudyImportNotice,
+} from "./studyEntry";
 import { parseKifuTextForStudy } from "./studyImport";
 
 const setupImport = () => {
@@ -121,4 +131,43 @@ describe("変化つき KIF から研究ノートを作る", () => {
         );
         expect(createStudy).not.toHaveBeenCalled();
     });
+});
+
+it("定跡 JSON を研究ノートとして保存し、指せない手の件数を一度知らせる", async () => {
+    const zero = "0".repeat(64);
+    const key = STUDY_HIRATE_SFEN.split(" ").slice(0, 3).join(" ");
+    const text = JSON.stringify({
+        content_sha256: zero,
+        format: "rshogi-book-slice",
+        version: 1,
+        header: {
+            master: { name: "wide189" },
+            start_sfen: STUDY_HIRATE_SFEN,
+            root_moves: [],
+            root_key: key,
+        },
+        positions: {
+            [key]: { moves: { "2g2f": { origin: "tree", line_rank: 0, value_black: null } } },
+        },
+        errors: [{}],
+    });
+    const digest = sha256Hex(utf8Encode(text));
+    const signed = text.replace(zero, digest);
+    expect(parseKifuTextForStudy(signed)).toMatchObject({ kind: "book", title: "定跡 wide189" });
+    const { deps, createStudy } = setupImport();
+    const result = await createStudyFromKifuSource(
+        parseKifuTextForStudy(signed, "序盤.json"),
+        deps,
+    );
+    const doc = createStudy.mock.calls[0][0];
+    expect(doc).toMatchObject({
+        title: "序盤",
+        origin: { kind: "paste", ref: null },
+        meta: { bookSlice: digest, bookSliceMaster: "wide189" },
+    });
+    expect(Object.values(doc.tree.nodes).find((n) => n.usiMove === "2g2f")?.source?.kind).toBe(
+        "book",
+    );
+    expect(takeStudyImportNotice(result.studyId)).toContain("1 件");
+    expect(takeStudyImportNotice(result.studyId)).toBeNull();
 });

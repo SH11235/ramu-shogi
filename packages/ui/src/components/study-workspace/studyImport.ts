@@ -14,11 +14,13 @@ import {
     kifuEvalToStudyScore,
     looksLikeSelfplayJsonl,
     normalizeStudyStartSfen,
+    parseBookSlice,
     parseCsaGameRecord,
     parseSelfplayJsonl,
     parseStudySfen,
     type SelfplayJsonlLog,
     type StudyImportAnnotation,
+    StudyLimitError,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import {
@@ -51,6 +53,7 @@ export type StudyKifuSource =
           moveData: KifMoveData[];
           variations: KifVariation[];
       }
+    | { kind: "book"; slice: NonNullable<ReturnType<typeof parseBookSlice>>; title: string }
     /** 連続対局の JSONL（1 局ずつ研究ノートにする）。 */
     | { kind: "selfplay_jsonl"; log: SelfplayJsonlLog; sourceName?: string };
 
@@ -266,7 +269,7 @@ function fileTitle(sourceName: string | undefined): string | undefined {
  */
 export function parseKifuTextForStudy(text: string, sourceName?: string): StudyKifuSource {
     const source = parseKifuSource(text, sourceName);
-    if (source.kind === "selfplay_jsonl") return source;
+    if (source.kind === "selfplay_jsonl" || source.kind === "book") return source;
     const format = detectKifuTextFormat(text);
     const title =
         (format === "kif" ? kifTitle(text) : format === "csa" ? csaTitle(text) : undefined) ??
@@ -274,9 +277,36 @@ export function parseKifuTextForStudy(text: string, sourceName?: string): StudyK
     return title ? { ...source, title } : source;
 }
 
+/** 上限を超えた棋譜を取り込もうとしたときの説明。 */
+export const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
+    lineLength: "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
+    nodesPerStudy: "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
+    treeBytes: "この棋譜は大きすぎます（変化やコメントが多すぎます）。",
+    commentBytes: "コメントの長すぎる手があります（1 つのコメントは約 1,300 文字までです）。",
+};
+
+export function explainImportError(error: unknown) {
+    return error instanceof StudyLimitError
+        ? new Error(
+              IMPORT_LIMIT_MESSAGE[error.limit] ?? "この棋譜は研究ノートの上限を超えています。",
+          )
+        : error;
+}
+
 function parseKifuSource(text: string, sourceName: string | undefined): StudyKifuSource {
     if (!text.trim()) {
         throw new Error("入力が空です");
+    }
+    try {
+        const slice = parseBookSlice(text);
+        if (slice)
+            return {
+                kind: "book",
+                slice,
+                title: fileTitle(sourceName) ?? `定跡 ${slice.meta.bookSliceMaster}`,
+            };
+    } catch (error) {
+        throw explainImportError(error);
     }
     if (looksLikeSelfplayJsonl(text)) return selfplaySource(text, sourceName);
     const format = detectKifuTextFormat(text);

@@ -5,7 +5,6 @@
 ## できること
 
 - [AI と対局](https://ramu-shogi.sh11235.com/play): 強さと持ち時間を選んで AI と指す。用意された局面や任意の局面からも始められる
-- [定跡ビュアー](https://ramu-shogi.sh11235.com/book-viewer): 定跡の分岐と評価値を局面ごとにたどる
 - [観戦](https://ramu-shogi.sh11235.com/rshogi-viewer): rshogi の CSA サーバーの対局をライブと棋譜で観る
 - [公開棋譜](https://ramu-shogi.sh11235.com/public/games): 公開された棋譜の一覧
 - [AI（評価関数）](https://ramu-shogi.sh11235.com/nnue): ブラウザ内のエンジンが使う NNUE 評価関数を選ぶ
