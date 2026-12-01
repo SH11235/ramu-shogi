@@ -63,3 +63,28 @@ describe("DogSoundsPage", () => {
         ]);
     });
 });
+
+it("両形式の失敗を選んだ声に表示し、再試行すると解除する", async () => {
+    let unavailable = true;
+    class SampleAudio {
+        onended: (() => void) | null = null;
+        canPlayType = () => "maybe";
+        play = () => (unavailable ? Promise.reject(new Error("unavailable")) : Promise.resolve());
+        pause = () => {};
+    }
+    vi.stubGlobal("Audio", SampleAudio);
+    try {
+        render(<DogSoundsPage />);
+        const play = screen.getByRole("button", { name: "bark1 を再生" });
+        fireEvent.click(play);
+        const message = await screen.findByRole("status");
+        expect(message.textContent).toContain("再生できませんでした");
+        expect(play.getAttribute("aria-describedby")).toBe(message.id);
+        unavailable = false;
+        fireEvent.click(play);
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(play.hasAttribute("aria-describedby")).toBe(false);
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});

@@ -1,4 +1,9 @@
-import { applyStudyOps, createStudyDocumentFromMoves, parseCsaGameRecord } from "@shogi/app-core";
+import {
+    applyStudyOps,
+    createStudyDocumentFromCsa,
+    createStudyDocumentFromMoves,
+    parseCsaGameRecord,
+} from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, createTwoLayerTestStudy, TEST_LAYER_ID } from "./study-test-support";
 import {
@@ -244,6 +249,31 @@ describe("exportStudyLineToCsa", () => {
 
         expect(record.moves).toEqual(["7g7f", "3c3d", "2g2f", "8c8d"]);
         expect(record.annotations[0]?.evalCp).toBe(30);
+        expect(record.positionComments).toEqual({ 0: "* 9999", 1: "summary: 研究メモ" });
+    });
+
+    it("CSAを再取り込みすると、開始局面と各手のコメントが空行・字下げを含めて元に戻る", () => {
+        const base = createTestStudy();
+        const comments = ["開始\n\n※*注記", "  初手の読み  \n2行目", "rating: 研究メモ"];
+        const doc = applyStudyOps(
+            base.doc,
+            comments.map((value, index) => ({
+                type: "setComment",
+                nodeId: base.ids[index],
+                value,
+            })),
+        );
+        const { tree } = buildStudyViewTree(doc, null);
+        const csa = exportStudyLineToCsa(doc, tree, resolveStudyLine(tree, tree.rootId));
+        const imported = createStudyDocumentFromCsa({ id: doc.id, origin: doc.origin, csa });
+        expect(base.ids.slice(0, 3).map((id) => imported.tree.nodes[id].comment)).toEqual(comments);
+        expect(
+            parseKifuTextForStudy("V2.2\nN+下手\nN-上手\nPI82HI\n-\n'局面だけの注記"),
+        ).toMatchObject({
+            moves: [],
+            meta: { blackName: "下手", whiteName: "上手" },
+            rootComment: "局面だけの注記",
+        });
     });
 
     it("平手でない開始局面・後手番からも書き出し、読み直すと同じ局面から始まる", () => {

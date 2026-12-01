@@ -42,6 +42,7 @@ import {
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { cardVariants } from "./card";
+import { MobileGameInfo } from "./mobile-game-info";
 import { resolveDisplayedResult } from "./rshogi-csa-result";
 import {
     type PlayFromPosition,
@@ -49,7 +50,6 @@ import {
     useShownPosition,
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import type { EngineOption } from "./shogi-match/types";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
@@ -899,29 +899,6 @@ export function RshogiLiveMetaPanel({
                 </div>
             )}
         </section>
-    );
-}
-
-function MobileGameInfo({ children }: { children: ReactNode }): ReactElement {
-    const [open, setOpen] = useState(false);
-    return (
-        <BottomSheet
-            open={open}
-            onOpenChange={setOpen}
-            title="対局情報"
-            height="auto"
-            autoFocus
-            trigger={
-                <button
-                    type="button"
-                    className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
-                >
-                    対局情報
-                </button>
-            }
-        >
-            {children}
-        </BottomSheet>
     );
 }
 

@@ -30,6 +30,7 @@ interface ExternalEngine {
 
 interface CsaSettingsPanelProps {
     onStart: (config: CsaConfig) => void;
+    lastConfig?: CsaConfig | null;
 }
 
 // ─── Default Config ───
@@ -69,29 +70,31 @@ function createDefaultConfig(): CsaConfig {
 
 // ─── Component ───
 
-export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactElement {
-    const [config, setConfig] = useState<CsaConfig>(createDefaultConfig);
+export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps): ReactElement {
+    const [config, setConfig] = useState<CsaConfig>(() => lastConfig ?? createDefaultConfig());
     const [externalEngines, setExternalEngines] = useState<ExternalEngine[]>([]);
     const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
     // 設定読み込み + エンジンリスト取得（マウント時）
     useEffect(() => {
-        invoke<unknown>("csa_load_config")
-            .then((loaded) => {
-                if (loaded && typeof loaded === "object") {
-                    setConfig(mergeConfig(createDefaultConfig(), loaded as Partial<CsaConfig>));
-                }
-            })
-            .catch((e) => {
-                console.error("CSA設定の読み込みに失敗:", e);
-            });
+        if (!lastConfig) {
+            invoke<unknown>("csa_load_config")
+                .then((loaded) => {
+                    if (loaded && typeof loaded === "object") {
+                        setConfig(mergeConfig(createDefaultConfig(), loaded as Partial<CsaConfig>));
+                    }
+                })
+                .catch((e) => {
+                    console.error("CSA設定の読み込みに失敗:", e);
+                });
+        }
 
         invoke<ExternalEngine[]>("usi_engine_list")
             .then(setExternalEngines)
             .catch((e) => {
                 console.error("エンジンリスト取得に失敗:", e);
             });
-    }, []);
+    }, [lastConfig]);
 
     const updateServer = (patch: Partial<CsaConfig["server"]>) => {
         setConfig((prev) => ({ ...prev, server: { ...prev.server, ...patch } }));

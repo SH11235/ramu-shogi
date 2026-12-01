@@ -349,7 +349,16 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             if (!isCsaPositionOnly(text)) {
                 throw new Error("CSA の解析に失敗しました: 指し手を読み取れませんでした");
             }
-            return positionOnlySource(record.startSfen);
+            const rootComment = record.positionComments?.[0];
+            const meta = {
+                ...(record.senteName && { blackName: record.senteName }),
+                ...(record.goteName && { whiteName: record.goteName }),
+            };
+            return {
+                ...positionOnlySource(record.startSfen),
+                ...(rootComment && { rootComment }),
+                ...(Object.keys(meta).length > 0 && { meta }),
+            };
         }
         return { kind: "csa", csa: text };
     }

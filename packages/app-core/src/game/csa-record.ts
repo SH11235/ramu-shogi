@@ -90,6 +90,8 @@ interface CsaGameRecord {
     moves: string[];
     /** `moves` と同じ順・同じ長さ。何も付いていない手は undefined。 */
     annotations: (CsaMoveAnnotation | undefined)[];
+    /** 通常コメントを局面の手数で引く。0 は開始局面。 */
+    positionComments?: Record<number, string>;
     senteName?: string;
     goteName?: string;
     /** `'black_rate:` 行のレート。 */
@@ -183,6 +185,12 @@ const isPostGameComment = (statement: string): boolean =>
     statement.startsWith("'ILLEGAL_MOVE") ||
     statement.startsWith("'$END_TIME");
 
+const CSA_RESERVED_COMMENT =
+    /^(?:※|\s*\*|summary:|ILLEGAL_MOVE|\$END_TIME|(?:black_rate|white_rate|rating):)/;
+
+export const formatCsaTextComment = (text: string): string =>
+    CSA_RESERVED_COMMENT.test(text) ? `'※${text}` : `'${text}`;
+
 /**
  * CSA 棋譜全文を解析する。
  *
@@ -212,7 +220,11 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
 
     const lines = contents.split(/\r?\n/);
     outer: for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-        const line = lines[lineIndex].trim();
+        const raw = lines[lineIndex].trimStart();
+        const line =
+            raw.startsWith("'") || (/^[+\-T%]/.test(raw) && raw.includes(",'"))
+                ? raw
+                : raw.trimEnd();
         if (line.length === 0) continue;
         const isCommentLine = line.startsWith("'");
         const statements = splitStatements(line);
@@ -234,7 +246,20 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
                 }
                 if (ended) continue;
                 const comment = parseCsaEvalComment(statement);
-                if (comment.evalCp === undefined) continue;
+                if (comment.evalCp === undefined) {
+                    const text = statement.slice(1);
+                    if (/^(?:black_rate|white_rate|rating):/.test(text)) continue;
+                    const value =
+                        text.startsWith("※") && CSA_RESERVED_COMMENT.test(text.slice(1))
+                            ? text.slice(1)
+                            : text;
+                    record.positionComments ??= {};
+                    const comments = record.positionComments;
+                    const ply = pendingMoves.length;
+                    comments[ply] =
+                        comments[ply] === undefined ? value : `${comments[ply]}\n${value}`;
+                    continue;
+                }
                 if (isCommentLine && !statement.startsWith("'**") && !previousLineIsMoveWithTime) {
                     commentForNextMove ??= comment;
                     continue;

@@ -39,6 +39,7 @@ import {
     KIFU_FILE_ACCEPT,
 } from "../utils/kifuImport";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
@@ -134,6 +135,7 @@ interface MobileSettingsSheetProps {
     onStopMatch?: () => void;
     onResetToStartpos?: () => void;
     onOpenEngineManager?: () => void;
+    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => boolean;
 
     // 表示設定
     displaySettings: DisplaySettings;
@@ -390,6 +392,7 @@ export function MobileSettingsSheet({
     onStopMatch,
     onResetToStartpos,
     onOpenEngineManager,
+    onOpenEngineSettings,
     displaySettings,
     onDisplaySettingsChange,
     onOpenAbout,
@@ -401,6 +404,7 @@ export function MobileSettingsSheet({
     const [boardPattern, setBoardPattern] = useBoardPattern();
     const threadOptionsFor = (side: "sente" | "gote") =>
         buildThreadOptions({ maxThreads: threadCapOf(engineOptions, [sides[side].engineId]) });
+    const [engineNotReady, setEngineNotReady] = useState(false);
     const externalEngines = engineOptions?.filter((engine) => engine.kind === "external") ?? [];
     // カスタム NNUE（プリセット以外）のフィルタリング
     const customNnueList = nnueList.filter((n) => n.source !== "preset");
@@ -653,6 +657,29 @@ export function MobileSettingsSheet({
                         外部エンジンを管理
                     </button>
                 </div>
+            )}
+
+            {!viewerMode && (
+                <ActiveEngineSettingsButtons
+                    sides={sides}
+                    analysisEngineId={analysisEngineId}
+                    engineOptions={engineOptions}
+                    onOpenEngineSettings={
+                        onOpenEngineSettings
+                            ? (side) => setEngineNotReady(onOpenEngineSettings(side) === false)
+                            : undefined
+                    }
+                >
+                    <p
+                        role="status"
+                        aria-hidden={!engineNotReady}
+                        className={
+                            engineNotReady ? "text-xs text-muted-foreground" : "invisible text-xs"
+                        }
+                    >
+                        エンジン起動後に設定を変更できます
+                    </p>
+                </ActiveEngineSettingsButtons>
             )}
 
             {/* パス権設定（オプション） */}
