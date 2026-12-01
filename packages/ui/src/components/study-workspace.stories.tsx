@@ -167,6 +167,34 @@ const anotherAi = applyStudyOps(analyzed.doc, [
     }),
 ]);
 
+const comparisonName = "my_halfka_hm_1536x16x32_epoch400_lr5e-4_finetune_v3.bin";
+const comparisonSpec = buildStudyLayerSpec({
+    ...TEST_LAYER_SPEC,
+    appVersion: "0.0.0",
+    nnue: { sha256: "b".repeat(64), fvScale: 24 },
+});
+const comparisonDoc = applyStudyOps(anotherAi, [
+    ...analyzed.ids.map(
+        (id, i): StudyOp => ({
+            type: "setSource",
+            nodeId: id,
+            value: { kind: "kif", score: cp(25 * i), pv: null, elapsedMs: null },
+        }),
+    ),
+    {
+        type: "ensureLayer",
+        spec: comparisonSpec,
+        display: { label: comparisonName, nnueName: comparisonName },
+    },
+    ...analyzed.ids.map((id, i) =>
+        putScoreOp(id, cp(-30 - i * 10), {
+            layerId: studyLayerId(comparisonSpec),
+            pv: [["7g7f", "8c8d", "5g5f", "3a4b", "2f2e"][i]],
+        }),
+    ),
+    putScoreOp(analyzed.ids[1], cp(65), { layerId: studyLayerId(materialRead), pv: ["3c3d"] }),
+]);
+
 interface StoryHarnessProps {
     doc: StudyDocument;
     analysis?: StudyAnalysisController;
@@ -836,3 +864,42 @@ export const 変化の木_読みの枠: Story = {
         await expect(toolbar.getBoundingClientRect().height).toBe(height);
     },
 };
+
+function comparisonStory(width: number): Story {
+    return {
+        args: { doc: comparisonDoc, initialPly: 2 },
+        parameters: {
+            viewport: {
+                options: {
+                    comparison: {
+                        name: `PC（${width}×800）`,
+                        styles: { width: `${width}px`, height: "800px" },
+                    },
+                },
+            },
+        },
+        globals: { viewport: { value: "comparison", isRotated: false } },
+        play: async ({ canvasElement }) => {
+            const canvas = within(canvasElement);
+            const list = canvas.getByRole("region", { name: "棋譜と変化" });
+            await expect(within(list).getAllByRole("checkbox")).toHaveLength(3);
+            const table = canvas.getByRole("table", { name: /の最善手$/ });
+            for (const section of [
+                list,
+                table,
+                canvas.getByRole("region", { name: "評価値グラフ" }),
+            ]) {
+                await expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth + 1);
+            }
+            for (const row of list.querySelectorAll("ol > li > button")) {
+                const label = row.querySelector(".shrink-0.whitespace-nowrap");
+                if (label?.parentElement)
+                    await expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
+                        label.parentElement.getBoundingClientRect().right + 1,
+                    );
+            }
+        },
+    };
+}
+export const AI比較_PC1280 = comparisonStory(1280);
+export const AI比較_PC1024 = comparisonStory(1024);

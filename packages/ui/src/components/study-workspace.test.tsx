@@ -322,6 +322,53 @@ describe("StudyWorkspaceView", () => {
         localStorage.clear();
     });
 
+    it("4 つの AI の選択を棋譜・線・最善手で揃える", () => {
+        const { doc, ids } = createTestStudy([cp(40)]);
+        const ops: StudyOp[] = [putScoreOp(ids[0], cp(41), { depth: 20, pv: ["7g7f"] })];
+        for (const [i, hash] of ["b", "c", "d"].entries()) {
+            const spec = buildStudyLayerSpec({
+                ...TEST_LAYER_SPEC,
+                appVersion: "0.0.0",
+                nnue: { sha256: hash.repeat(64), fvScale: 24 },
+            });
+            ops.push(
+                { type: "ensureLayer", spec, display: { label: hash } },
+                putScoreOp(ids[0], cp(-20 - i), {
+                    layerId: studyLayerId(spec),
+                    pv: ["2g2f", "8c8d", "2f2e", "8d8e", "2e2d"],
+                }),
+            );
+        }
+        render(<Harness initialDoc={applyStudyOps(doc, ops)} />);
+        const list = within(screen.getByRole("region", { name: "棋譜と変化" }));
+        const boxes = list.getAllByRole<HTMLInputElement>("checkbox");
+        expect(boxes.map((box) => box.checked)).toEqual([true, true, true, false]);
+        expect(boxes[0].disabled).toBe(true);
+        const table = () => within(screen.getByRole("table", { name: "開始局面の最善手" }));
+        expect(table().getAllByRole("row")).toHaveLength(3);
+        const cells = within(table().getAllByRole("row")[1]).getAllByRole("cell");
+        expect(cells[0].classList.contains("text-wafuu-shu")).toBe(true);
+        expect(cells[0].textContent).not.toContain("(");
+        expect(cells[2].textContent?.split(" ")).toHaveLength(4);
+        expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
+        fireEvent.click(list.getByRole("checkbox", { name: "d を並べる" }));
+        expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
+        expect(list.queryByText("-20")).toBeNull();
+        expect(list.getByText("-22")).toBeTruthy();
+        expect(table().getByTitle("d")).toBeTruthy();
+        fireEvent.click(boxes[2]);
+        fireEvent.click(boxes[3]);
+        expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
+    });
+
+    it("結果がある AI が一つなら比較を表示しない", () => {
+        render(<Harness initialDoc={createTestStudy([cp(10)]).doc} />);
+        const list = within(screen.getByRole("region", { name: "棋譜と変化" }));
+        expect(list.queryByRole("checkbox")).toBeNull();
+        expect(list.getByText("解析")).toBeTruthy();
+        expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
+    });
+
     it("候補手の最初の手を盤に矢印で示し、「矢印を表示」を切ると消える", () => {
         const { doc, ids } = createTestStudy();
         const analyzed = applyStudyOps(doc, [
@@ -1537,7 +1584,8 @@ describe("StudyWorkspaceView", () => {
             };
         };
         const linePoints = () =>
-            Array.from(graphRegion().querySelectorAll("polyline:not([data-series])"))
+            Array.from(graphRegion().querySelectorAll("polyline"))
+                .filter((line) => !line.closest("[data-series]"))
                 .map((line) => line.getAttribute("points"))
                 .join("|");
         const plainLinePoints = () => {
@@ -1582,11 +1630,11 @@ describe("StudyWorkspaceView", () => {
             expect(graphRegion().textContent).not.toContain("30秒");
         });
 
-        it("別の AI の保存済み評価値はグラフにも帯にも出ない", () => {
+        it("別の AI の値を追加の線に描き、帯には使う AI の値を残す", () => {
             const before = plainLinePoints();
             render(<Harness initialDoc={withOtherAi().doc} />);
             expect(linePoints()).toBe(before);
-            expect(graphRegion().textContent).not.toContain("別の AI");
+            expect(graphRegion().querySelector("g[data-series] polyline")).not.toBeNull();
             expect(
                 screen.getByRole("status", { name: "この局面の最善手" }).textContent,
             ).not.toContain("+61");
@@ -1758,8 +1806,8 @@ describe("StudyWorkspaceView", () => {
         expect(within(moveList()).queryByRole("button", { name: /削除/ })).toBeNull();
 
         expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
-        expect(within(graphRegion()).queryByText("解析（別の解析）")).toBeNull();
-        expect(within(graphRegion()).getByText("解析（RAMU）")).toBeTruthy();
+        expect(within(graphRegion()).getByText("別の解析")).toBeTruthy();
+        expect(within(graphRegion()).getByText("RAMU")).toBeTruthy();
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });

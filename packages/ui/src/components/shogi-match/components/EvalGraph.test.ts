@@ -1,6 +1,8 @@
+import { render } from "@testing-library/react";
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { EvalHistory } from "../utils/kifFormat";
-import { computeEvalGraphScale } from "./EvalGraph";
+import { computeEvalGraphScale, EvalGraph } from "./EvalGraph";
 
 const history = (values: (number | null)[]): EvalHistory[] =>
     values.map((evalCp, ply) => ({ ply, evalCp, evalMate: null }));
@@ -39,4 +41,30 @@ describe("computeEvalGraphScale", () => {
         expect(computeEvalGraphScale(history([null, null]), 500)).toBe(500);
         expect(computeEvalGraphScale([], 500)).toBe(500);
     });
+});
+
+it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠測で区切る", () => {
+    const { container, getByText } = render(
+        createElement(EvalGraph, {
+            compact: true,
+            currentPly: 0,
+            evalHistory: history([0, 30, 60, 45]),
+            secondaryHistory: history([500, 600, 700, 800]),
+            additionalHistories: [
+                {
+                    key: "comparison",
+                    color: "currentColor",
+                    history: history([1800, 1500, null, 200]),
+                },
+            ],
+        }),
+    );
+    expect(getByText("+2000")).toBeTruthy();
+    const group = container.querySelector('g[data-series="comparison"]');
+    expect(group?.getAttribute("stroke")).toBe("currentColor");
+    expect(group?.getAttribute("stroke-width")).toBe("2");
+    expect(group?.querySelectorAll("polyline")).toHaveLength(2);
+    expect(
+        container.querySelector('[data-series="secondary"]')?.getAttribute("stroke-dasharray"),
+    ).toBe("4,3");
 });

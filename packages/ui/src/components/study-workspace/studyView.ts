@@ -367,6 +367,20 @@ function studyAiGroups(doc: StudyDocument): StudyAiGroup[] {
     return ranked;
 }
 
+export function studyComparisonLayers(doc: StudyDocument, displayLayerId: string | null) {
+    const groups = studyAiGroups(doc);
+    const primary = groups.find((group) =>
+        group.layers.some((layer) => layer.id === displayLayerId),
+    );
+    if (!primary || groups.length < 2) return [];
+    return [primary, ...groups.filter((group) => group !== primary)].map(({ layers }, index) => ({
+        layer: layers[0],
+        key: studyAiKey(layers[0]),
+        number: index + 1,
+        results: studyDisplayResults(doc, layers[0].id),
+    }));
+}
+
 export function chooseStudyDisplayLayer(
     doc: StudyDocument,
     isSelected: (layer: Pick<StudyLayer, "spec" | "display">) => boolean,

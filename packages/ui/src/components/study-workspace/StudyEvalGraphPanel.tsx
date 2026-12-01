@@ -12,6 +12,7 @@ import type { ReactElement } from "react";
 import { cardVariants } from "../card";
 import { EvalGraph, type EvalGraphMarker } from "../shogi-match/components/EvalGraph";
 import type { EvalHistory } from "../shogi-match/utils/kifFormat";
+import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { type StudyAnalysisRunState, StudyCompactAnalysisAction } from "./StudyAnalysisRunControls";
 import {
     formatStudyScore,
@@ -212,6 +213,7 @@ function MobileGraphHeader({
 }
 
 function DesktopGraphHeader({
+    selected,
     graph,
     hasResults,
     analysisLabel,
@@ -219,6 +221,7 @@ function DesktopGraphHeader({
     run,
 }: {
     graph: StudyEvalGraphData;
+    selected: StudyAiComparison["selected"];
     hasResults: boolean;
     analysisLabel: string;
     onPrimaryChange: (series: StudyGraphSeries) => void;
@@ -228,7 +231,27 @@ function DesktopGraphHeader({
         <div className="flex min-h-7 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <h2 className="sr-only">評価値グラフ</h2>
-                {graph.secondaryHistory ? (
+                {selected.length > 1 ? (
+                    <>
+                        {selected.map((ai) => (
+                            <span
+                                key={ai.key}
+                                className="flex min-w-0 max-w-full items-center gap-1 text-xs"
+                            >
+                                <StudyAiBadge ai={ai} />
+                                <span title={ai.name} className="max-w-28 truncate">
+                                    {ai.name}
+                                </span>
+                            </span>
+                        ))}
+                        {graph.secondaryHistory && (
+                            <span className="flex items-center gap-1 text-xs">
+                                <span className="w-4 border-t border-dashed border-muted-foreground" />
+                                対局時
+                            </span>
+                        )}
+                    </>
+                ) : graph.secondaryHistory ? (
                     // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
                     // ボタンの線の見本が、そのまま凡例になる。
                     <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
@@ -287,6 +310,8 @@ function DesktopGraphHeader({
 
 /** 評価値グラフの欄。グラフの手・悪手の印を押すと、その局面へ移る。 */
 export function StudyEvalGraphPanel({
+    selected,
+    line,
     doc,
     currentNode,
     currentPly,
@@ -301,6 +326,8 @@ export function StudyEvalGraphPanel({
 }: {
     doc: StudyDocument;
     currentNode: KifuNode;
+    selected: StudyAiComparison["selected"];
+    line: readonly string[];
     /** 表示中の手順での、いまの局面の位置。 */
     currentPly: number;
     graph: StudyEvalGraphData;
@@ -332,6 +359,7 @@ export function StudyEvalGraphPanel({
                 />
             ) : (
                 <DesktopGraphHeader
+                    selected={selected}
                     graph={graph}
                     hasResults={graph.hasAnalysis}
                     analysisLabel={
@@ -344,6 +372,22 @@ export function StudyEvalGraphPanel({
             <div className="relative">
                 <EvalGraph
                     compact
+                    primaryColor={selected.length > 1 ? selected[0].color : undefined}
+                    additionalHistories={selected.slice(1).map((ai) => ({
+                        key: ai.key,
+                        color: ai.color ?? "currentColor",
+                        history: line.map((id, ply) => {
+                            const result = ai.results.get(id)?.result;
+                            const score = result
+                                ? studyScoreToKifuEval(studyBestCandidate(result)?.score ?? null)
+                                : null;
+                            return {
+                                ply,
+                                evalCp: score?.scoreCp ?? null,
+                                evalMate: score?.scoreMate ?? null,
+                            };
+                        }),
+                    }))}
                     evalHistory={graph.history}
                     secondaryHistory={graph.secondaryHistory}
                     currentPly={currentPly}

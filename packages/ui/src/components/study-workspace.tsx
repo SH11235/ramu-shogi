@@ -49,6 +49,7 @@ import {
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
+import { StudyBestMoves, useStudyAiComparison } from "./study-workspace/StudyAiComparison";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import {
     StudyAnalysisSettings,
@@ -585,13 +586,14 @@ function StudyWorkspaceContent({
     const liveScore = liveRead
         ? { nodeId: liveRead.nodeId, score: studyBestCandidate(liveRead.result)?.score ?? null }
         : undefined;
+    const comparison = useStudyAiComparison(doc, displayLayerId, !isMobile);
     const graph = buildStudyEvalGraph({
         doc,
         tree,
         line,
         highlights: insights.highlights,
         hasResults,
-        primaryChoice: graphPrimaryChoice,
+        primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
         liveRead,
         currentResult,
     });
@@ -1685,6 +1687,8 @@ function StudyWorkspaceContent({
 
     const graphPanel = (
         <StudyEvalGraphPanel
+            selected={comparison.selected}
+            line={line}
             doc={doc}
             currentNode={currentNode}
             currentPly={currentIndex}
@@ -1700,6 +1704,7 @@ function StudyWorkspaceContent({
     );
     const moveList = (
         <StudyMoveList
+            comparison={comparison}
             live={liveScore}
             mainLineIds={mainLine}
             doc={doc}
@@ -2147,6 +2152,7 @@ function StudyWorkspaceContent({
                         />
                     ) : (
                         <StudyDesktopLayout
+                            comparing={comparison.ais.length > 1}
                             locked={locked}
                             actionBar={actionBar}
                             isTablet={isTablet}
@@ -2168,7 +2174,17 @@ function StudyWorkspaceContent({
                             graphPanel={graphPanel}
                             commentBox={commentBox}
                             showsComment={showsComment}
-                            candidatesPanel={candidatesPanel}
+                            candidatesPanel={
+                                <>
+                                    <StudyBestMoves
+                                        selected={comparison.selected}
+                                        node={currentNode}
+                                        title={moveTitle}
+                                        visibleMainLine={visibleMainLine}
+                                    />
+                                    {candidatesPanel}
+                                </>
+                            }
                             moveList={moveList}
                         />
                     )}
