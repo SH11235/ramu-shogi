@@ -19,6 +19,22 @@ const shadow: ShogiBoardMoveShadow = {
     targets: new Set(["5e", "4e"]),
 };
 
+it("金・玉・成駒には成り操作を案内しない", () => {
+    const cells: ShogiBoardCell[][] = [
+        [
+            { id: "5a", piece: { owner: "sente", type: "K" } },
+            { id: "5b", piece: { owner: "sente", type: "G" } },
+            { id: "5c", piece: { owner: "sente", type: "P", promoted: true } },
+            { id: "5d", piece: { owner: "sente", type: "P" } },
+        ],
+    ];
+    const { container } = render(<ShogiBoard grid={cells} onSelect={vi.fn()} />);
+    for (const id of ["5a", "5b", "5c"]) {
+        expect(square(container, id).getAttribute("aria-label")).not.toContain("Shift");
+    }
+    expect(square(container, "5d").getAttribute("aria-label")).toContain("Shift");
+});
+
 const square = (container: HTMLElement, id: string): HTMLElement => {
     const el = container.querySelector<HTMLElement>(`[data-square="${id}"]`);
     if (!el) throw new Error(`square ${id} not found`);
