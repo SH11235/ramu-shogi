@@ -1,0 +1,56 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vitest";
+
+const game = {
+    source: "online_room",
+    status: "finished",
+    moves: ["7g7f"],
+    initialSfen: "startpos",
+    participants: [
+        { seat: "b", displayNameSnapshot: "先手太郎" },
+        { seat: "w", displayNameSnapshot: "後手花子" },
+    ],
+    startedAt: "2025-02-03T04:05:06Z",
+    finishedAt: "2025-02-03T05:06:07Z",
+    result: { winner: "b", reason: "resign" },
+};
+
+vi.mock("@tanstack/react-router", () => ({
+    getRouteApi: () => ({ useLoaderData: () => game }),
+}));
+vi.mock("@shogi/ui", () => ({
+    useIsMobile: () => true,
+    ShogiMatch: ({
+        mobileHeaderContent,
+        mobileReviewActions,
+    }: {
+        mobileHeaderContent?: ReactNode;
+        mobileReviewActions?: ReactNode;
+    }) => (
+        <>
+            {mobileHeaderContent}
+            {mobileReviewActions}
+        </>
+    ),
+}));
+vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
+vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("../../components/OpenStudyButton", () => ({
+    OpenStudyButton: () => <button type="button">研究ノートで開く</button>,
+}));
+vi.mock("../../platform/wasm-engine-client", () => ({ createWebWasmEngineClient: vi.fn() }));
+
+const { default: PublicGamePage } = await import("./PublicGamePage");
+
+it("スマホの棋譜に対局者名を表示し、対局情報で勝者と日時を確認できる", async () => {
+    render(<PublicGamePage />);
+    expect(screen.getByText("先手太郎 vs 後手花子")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "研究ノートで開く" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "対局情報" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
+    expect(sheet.getByText("先手太郎 勝ち (投了)")).toBeTruthy();
+    expect(sheet.getByText(/開始:.*2025/)).toBeTruthy();
+    expect(sheet.getByText(/終了:.*2025/)).toBeTruthy();
+    expect(sheet.queryByRole("button", { name: "研究ノートで開く" })).toBeNull();
+});
