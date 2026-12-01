@@ -24,6 +24,9 @@ type NnueLabExperiment = {
 
 export default function RshogiPlayerDetailPage(): ReactElement {
     const { playerId } = routeApi.useParams();
+    const { page = 1, rankingPage } = routeApi.useSearch();
+    const navigatePage = routeApi.useNavigate();
+    const rankingSearch = rankingPage ? { page: rankingPage } : undefined;
     const navigate = useNavigate();
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const nnueLabBaseUrl = resolveNnueLabBaseUrl();
@@ -31,7 +34,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const pendingPageFocusRef = useRef<{ playerId: string; page: number } | null>(null);
     const [detail, setDetail] = useState<RshogiPlayerDetail | null>(null);
     const [nnueLabExperiment, setNnueLabExperiment] = useState<NnueLabExperiment | null>(null);
-    const [pageRequest, setPageRequest] = useState({ page: 1, attempt: 0 });
+    const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -54,12 +57,22 @@ export default function RshogiPlayerDetailPage(): ReactElement {
         setErrorMessage(null);
         void fetchRshogiPlayerDetail(playerId, {
             baseUrl: apiBaseUrl,
-            page: pageRequest.page,
+            page,
             pageSize: PAGE_SIZE,
             signal: controller.signal,
         })
             .then((response) => {
-                if (!controller.signal.aborted) setDetail(response);
+                if (controller.signal.aborted) return;
+                const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
+                if (page > lastPage) {
+                    void navigatePage({
+                        search: { rankingPage, page: lastPage > 1 ? lastPage : undefined },
+                        replace: true,
+                        resetScroll: false,
+                    });
+                    return;
+                }
+                setDetail(response);
             })
             .catch((error: unknown) => {
                 if (!controller.signal.aborted) {
@@ -75,7 +88,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 if (!controller.signal.aborted) setIsLoading(false);
             });
         return () => controller.abort();
-    }, [apiBaseUrl, pageRequest, playerId]);
+    }, [apiBaseUrl, page, attempt, playerId, navigatePage, rankingPage]);
 
     const player = detail?.player;
     const canonicalPlayerId = player?.playerId;
@@ -110,7 +123,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     }, [canonicalPlayerId, nnueLabBaseUrl]);
 
     const totalPages = detail ? Math.max(1, Math.ceil(detail.totalCount / detail.pageSize)) : 1;
-    const displayedPage = detail?.page ?? pageRequest.page;
+    const displayedPage = detail?.page ?? page;
     useEffect(() => {
         if (
             !detail ||
@@ -130,7 +143,12 @@ export default function RshogiPlayerDetailPage(): ReactElement {
 
     const requestPage = (nextPage: number): void => {
         pendingPageFocusRef.current = { playerId, page: nextPage };
-        setPageRequest((current) => ({ page: nextPage, attempt: current.attempt + 1 }));
+        if (nextPage === page) setAttempt((current) => current + 1);
+        else
+            void navigatePage({
+                search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
+                resetScroll: false,
+            });
     };
 
     return (
@@ -139,13 +157,17 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 items={[
                     { label: "ラム将棋", to: "/" },
                     { label: "rshogi viewer", to: "/rshogi-viewer" },
-                    { label: "レーティング", to: "/rshogi-viewer/players" },
+                    { label: "レーティング", to: "/rshogi-viewer/players", search: rankingSearch },
                     { label: player?.displayName ?? "レーティング詳細" },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="wide" className="gap-5">
-                {errorMessage && <StatusBanner variant="error">{errorMessage}</StatusBanner>}
+                {errorMessage && (
+                    <StatusBanner variant="error" onRetry={() => requestPage(page)}>
+                        {errorMessage}
+                    </StatusBanner>
+                )}
                 {isLoading && !detail && (
                     <div
                         className="rounded-xl border border-border bg-wafuu-washi-warm px-5 py-16 text-center text-sm text-muted-foreground"
@@ -183,6 +205,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         </div>
                                         <Link
                                             to="/rshogi-viewer/players"
+                                            search={rankingSearch}
                                             className="w-fit border-b border-wafuu-kincha pb-1 pt-2 text-sm hover:text-wafuu-kincha"
                                         >
                                             ← レーティングへ戻る

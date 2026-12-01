@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { infinitySafeReplacer } from "../utils/infinitySafeReplacer";
-import type { ReviewMoveEval } from "./useKifuImportExport";
+import type { ReviewMoveEval, ReviewRecordInfo } from "./useKifuImportExport";
 import type { useKifuNavigation } from "./useKifuNavigation";
 
 const reviewMoveDataKeyCache = new WeakMap<(ReviewMoveEval | undefined)[], string>();
@@ -24,6 +24,7 @@ interface LoadedReviewSignature {
 }
 
 export interface InitialReviewInput {
+    record?: ReviewRecordInfo;
     sfen: string;
     moves: string[];
     moveData?: (ReviewMoveEval | undefined)[];

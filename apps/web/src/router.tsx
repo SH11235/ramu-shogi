@@ -225,15 +225,27 @@ const rshogiViewerListRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiViewerListPage")),
 });
 
+const readPageNumber = (raw: unknown): number | undefined => {
+    const page = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    return typeof page === "number" && Number.isSafeInteger(page) && page > 1 ? page : undefined;
+};
+
 const rshogiPlayerRankingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/players",
+    validateSearch: (raw: Record<string, unknown>): { page?: number } => ({
+        page: readPageNumber(raw.page),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerRankingPage")),
 });
 
 const rshogiPlayerDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/players/$playerId",
+    validateSearch: (raw: Record<string, unknown>): { page?: number; rankingPage?: number } => ({
+        page: readPageNumber(raw.page),
+        rankingPage: readPageNumber(raw.rankingPage),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerDetailPage")),
 });
 
