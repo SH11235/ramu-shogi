@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudyCommentBox } from "./StudyCommentBox";
 
 function renderWithPendingSave() {
@@ -56,5 +56,255 @@ describe("StudyCommentBox の「完了」", () => {
         unmount();
         await act(async () => settle(true));
         expect(onDone).not.toHaveBeenCalled();
+    });
+});
+describe("コメントの下書きと保存済みのコメント", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+    const comment = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "コメント" });
+    const prompt = () => screen.getByRole("group", { name: "書きかけの扱い" });
+    const queryPrompt = () => screen.queryByRole("group", { name: "書きかけの扱い" });
+    const advanceAutosave = () => act(() => vi.advanceTimersByTimeAsync(700));
+    function renderComment(
+        value = "",
+        initialDraft?: { text: string; base?: string },
+        confirmed = true,
+        disabled = false,
+    ) {
+        const onChange = vi.fn((saved: string) => update(saved));
+        const onDraft = vi.fn();
+        const box = () => (
+            <StudyCommentBox
+                value={value}
+                initialDraft={initialDraft && { ...initialDraft, fromStorage: true }}
+                onChange={onChange}
+                onDraftChange={onDraft}
+                baseConfirmed={confirmed}
+                disabled={disabled}
+            />
+        );
+        const view = render(box());
+        const update = (saved: string, baseConfirmed = confirmed, locked = disabled) => {
+            value = saved;
+            confirmed = baseConfirmed;
+            disabled = locked;
+            view.rerender(box());
+        };
+        return { onChange, onDraft, update };
+    }
+    it("打った分をすぐ消して保存済みに戻したら、途中の書きかけを残さない", () => {
+        const { onDraft } = renderComment();
+
+        fireEvent.change(comment(), { target: { value: "けす" } });
+        fireEvent.change(comment(), { target: { value: "け" } });
+        expect(onDraft).toHaveBeenLastCalledWith({ type: "set", text: "け", base: "" });
+        fireEvent.change(comment(), { target: { value: "" } });
+
+        expect(onDraft).toHaveBeenLastCalledWith({ type: "clear", savedText: null });
+    });
+    it("保存済みと同じ下書きは消すだけにし、あとから取り込んだコメントを上書きしない", async () => {
+        const { onDraft, onChange, update } = renderComment("コメント A", {
+            text: "コメント A",
+            base: "",
+        });
+
+        expect(onDraft).toHaveBeenLastCalledWith({
+            type: "clear",
+            savedText: "コメント A",
+        });
+
+        update("コメント B");
+        expect(comment().value).toBe("コメント B");
+        await advanceAutosave();
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(comment().value).toBe("コメント B");
+        expect(
+            onDraft.mock.calls.some(([change]) => (change as { type: string }).type === "set"),
+        ).toBe(false);
+    });
+    it("書きかけを捨てると、保存済みのコメントに戻り、書きかけだけが消える", () => {
+        const { onDraft, onChange } = renderComment("コメント B", { text: "書きかけ A" });
+
+        fireEvent.click(within(prompt()).getByRole("button", { name: "捨てる" }));
+
+        expect(comment().value).toBe("コメント B");
+        expect(queryPrompt()).toBeNull();
+        expect(onDraft).toHaveBeenLastCalledWith({ type: "clear", savedText: null });
+        expect(onChange).not.toHaveBeenCalled();
+    });
+    it("入力中に別の画面が同じ手を保存したら、入力を妨げず、次の自動保存の前に選ばせる（黙って上書きしない）", async () => {
+        const { onChange, update } = renderComment();
+        fireEvent.focus(comment());
+        fireEvent.change(comment(), { target: { value: "入力中" } });
+
+        update("別の画面のコメント");
+        expect(comment().value).toBe("入力中");
+        expect(prompt().textContent).toContain("別の画面のコメント");
+
+        fireEvent.change(comment(), { target: { value: "入力中の続き" } });
+        expect(comment().value).toBe("入力中の続き");
+        await advanceAutosave();
+        fireEvent.blur(comment());
+        expect(onChange).not.toHaveBeenCalled();
+        expect(queryPrompt()).toBeTruthy();
+
+        fireEvent.click(within(prompt()).getByRole("button", { name: "書きかけを使う" }));
+        expect(onChange).toHaveBeenCalledWith("入力中の続き");
+        expect(queryPrompt()).toBeNull();
+    });
+
+    it("自動保存のあとに別の画面の保存が届いた場合は、書きかけが無いので、そのまま取り込む", async () => {
+        const { onChange, update } = renderComment();
+        fireEvent.focus(comment());
+        fireEvent.change(comment(), { target: { value: "入力" } });
+        await advanceAutosave();
+        expect(onChange).toHaveBeenCalledWith("入力");
+
+        update("別の画面のコメント");
+
+        expect(comment().value).toBe("別の画面のコメント");
+        expect(queryPrompt()).toBeNull();
+    });
+
+    it("書きかけと同じ内容を別の画面が保存したら、書きかけを消すだけで、帯は出さない", () => {
+        const { onChange, onDraft, update } = renderComment();
+        fireEvent.focus(comment());
+        fireEvent.change(comment(), { target: { value: "同じ内容" } });
+
+        update("同じ内容");
+
+        expect(comment().value).toBe("同じ内容");
+        expect(queryPrompt()).toBeNull();
+        expect(onDraft).toHaveBeenLastCalledWith({
+            type: "clear",
+            savedText: "同じ内容",
+        });
+        fireEvent.blur(comment());
+        expect(onChange).not.toHaveBeenCalled();
+    });
+    it("取得が遅い場合: 取り込みが済むまで自動では保存せず、別の端末のコメント C を取り込んだら、上書きせず選ばせる", async () => {
+        const { onChange, onDraft, update } = renderComment(
+            "コメント A",
+            { text: "書きかけ B", base: "コメント A" },
+            false,
+        );
+
+        expect(comment().value).toBe("書きかけ B");
+        expect(screen.getByText(/最新のコメントを確認しています/)).toBeTruthy();
+        await advanceAutosave();
+        fireEvent.blur(comment());
+        expect(onChange).not.toHaveBeenCalled();
+
+        update("コメント C");
+        update("コメント C", true);
+
+        expect(comment().value).toBe("書きかけ B");
+        expect(prompt().textContent).toContain("以前の書きかけがあります");
+        expect(prompt().textContent).toContain("コメント C");
+        expect(onDraft).not.toHaveBeenCalledWith(expect.objectContaining({ type: "clear" }));
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+
+        fireEvent.click(within(prompt()).getByRole("button", { name: "書きかけを使う" }));
+        expect(onChange).toHaveBeenCalledWith("書きかけ B");
+    });
+
+    it("取得がすぐ返る場合: 取り込みと「確かめられた」が自動保存より先に同時に届いても、書きかけを黙って捨てず、選ばせる", async () => {
+        const { onChange, onDraft, update } = renderComment(
+            "コメント A",
+            { text: "書きかけ B", base: "コメント A" },
+            false,
+        );
+
+        update("コメント C", true);
+
+        expect(comment().value).toBe("書きかけ B");
+        expect(prompt().textContent).toContain("コメント C");
+        expect(onDraft).not.toHaveBeenCalledWith(expect.objectContaining({ type: "clear" }));
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+
+        fireEvent.click(within(prompt()).getByRole("button", { name: "捨てる" }));
+        expect(comment().value).toBe("コメント C");
+        expect(onDraft).toHaveBeenLastCalledWith({ type: "clear", savedText: null });
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("ロックからの復帰（その場）: 復帰と取り込みがどの順で届いても、別の端末のコメントと書きかけの両方を残して選ばせる", async () => {
+        const { onChange, onDraft, update } = renderComment(
+            "コメント A",
+            { text: "書きかけ B", base: "コメント A" },
+            false,
+            true,
+        );
+        expect(comment().value).toBe("書きかけ B");
+
+        update("コメント A", false, false);
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+
+        update("コメント C");
+        update("コメント C", true);
+
+        expect(comment().value).toBe("書きかけ B");
+        expect(prompt().textContent).toContain("コメント C");
+        expect(onDraft).not.toHaveBeenCalledWith(expect.objectContaining({ type: "clear" }));
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("取り込みが済み、コメントが書き始めたときのままなら、これまでどおり自動で保存する", async () => {
+        const { onChange, update } = renderComment(
+            "コメント A",
+            { text: "書きかけ B", base: "コメント A" },
+            false,
+        );
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+
+        update("コメント A", true);
+
+        expect(comment().value).toBe("書きかけ B");
+        expect(screen.queryByText(/最新のコメントを確認しています/)).toBeNull();
+        expect(queryPrompt()).toBeNull();
+        await advanceAutosave();
+        expect(onChange).toHaveBeenCalledWith("書きかけ B");
+    });
+
+    it("取り込めないままのときは保留し、利用者が「書きかけを使う」を選べば保存する", async () => {
+        const { onChange } = renderComment(
+            "コメント A",
+            { text: "書きかけ B", base: "コメント A" },
+            false,
+        );
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+        expect(comment().value).toBe("書きかけ B");
+
+        fireEvent.click(screen.getByRole("button", { name: "書きかけを使う" }));
+
+        expect(onChange).toHaveBeenCalledWith("書きかけ B");
+    });
+
+    it("取り込みの前に書き始めた入力も、最初の保存の前に、書き始めたときのコメントとの照合を通す", async () => {
+        const { onChange, update } = renderComment("コメント A", undefined, false);
+        fireEvent.change(comment(), { target: { value: "コメント A に書き足し" } });
+        fireEvent.blur(comment());
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
+
+        update("コメント C");
+        update("コメント C", true);
+
+        expect(comment().value).toBe("コメント A に書き足し");
+        expect(prompt().textContent).toContain("このコメントは別の画面で変更されました");
+        expect(prompt().textContent).toContain("コメント C");
+        await advanceAutosave();
+        expect(onChange).not.toHaveBeenCalled();
     });
 });

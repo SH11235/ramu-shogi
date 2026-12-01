@@ -4,7 +4,7 @@ import {
     type BookTreeNode,
     createInitialPositionState,
 } from "@shogi/app-core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookTreeJump } from "./BookTreeJump";
 
@@ -58,7 +58,7 @@ afterEach(cleanup);
 
 describe("BookTreeJump", () => {
     it("一覧は 200 件ずつ出し、続きを足して後ろの局面へも移れる", () => {
-        const tree = forkedTree(250);
+        const tree = forkedTree(200);
         const onSelect = vi.fn();
         render(
             <BookTreeJump
@@ -70,13 +70,14 @@ describe("BookTreeJump", () => {
                 onClose={() => {}}
             />,
         );
-        const list = () =>
-            within(screen.getByRole("list", { name: "移る局面" })).getAllByRole("button");
-        expect(list()).toHaveLength(200);
-        fireEvent.click(screen.getByRole("button", { name: /続きを出す（ほか 51 件）/ }));
-        expect(list()).toHaveLength(251);
-        expect(screen.queryByRole("button", { name: /続きを出す/ })).toBeNull();
-        fireEvent.click(list()[250]);
-        expect(onSelect).toHaveBeenCalledWith(tree.nodes[0].children[249]);
+        const list = screen.getByRole("list", { name: "移る局面" });
+        expect(list.querySelectorAll("button")).toHaveLength(200);
+        const more = screen.getByText("続きを出す（ほか 1 件）");
+        fireEvent.click(more);
+        const entries = list.querySelectorAll("button");
+        expect(entries).toHaveLength(201);
+        expect(screen.queryByText(/続きを出す/)).toBeNull();
+        fireEvent.click(entries[200]);
+        expect(onSelect).toHaveBeenCalledWith(tree.nodes[0].children[199]);
     });
 });

@@ -194,11 +194,11 @@ describe("diffStudyDocuments: 操作の順序（小さくする操作が先）",
         expect(bytes(from.tree)).toBeGreaterThan(700 * 1024);
         expect(bytes(to.tree)).toBeLessThan(200 * 1024);
         const ops = diffStudyDocuments(from, to);
-        // コメントを消す操作が、ノードを足す操作より前に並ぶ。
-        const lastShrink = ops.map((op) => op.type).lastIndexOf("setComment");
-        const firstGrow = ops.findIndex((op) => op.type === "addMoves");
-        expect(lastShrink).toBeLessThan(firstGrow);
-        expectNoOvershoot(from, to);
+        // 空コメントへの置換だけが先に並び、残りがすべて追加なら、途中の最大サイズは両端のどちらかになる。
+        const removals = ops.slice(0, commented.length);
+        expect(removals.every((op) => op.type === "setComment" && op.value === "")).toBe(true);
+        expect(ops.slice(commented.length).every((op) => op.type === "addMoves")).toBe(true);
+        expect(applyStudyOps(from, ops).tree).toEqual(to.tree);
     });
 
     it("増えたノードの属性は、そのノードの追加の直後に並び、しおりつきのノードでも大きさが両端を超えない", () => {

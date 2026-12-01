@@ -33,10 +33,9 @@ import {
 } from "./useStudyAnalysis";
 
 /** 探索のたびに評価値つきの info を 1 回流してから bestmove を返すエンジン。 */
-/** `cancelMs` は探索を止め終わるまでの時間（止めている途中に次の操作を挟むのに使う）。 */
 function createEngineOption(
     searchMs = 5,
-    cancelMs = 0,
+    onCancel?: () => Promise<void>,
 ): {
     option: EngineOption;
     searches: () => number;
@@ -79,8 +78,7 @@ function createEngineOption(
                 return {
                     async cancel() {
                         clearTimeout(timer);
-                        if (cancelMs > 0)
-                            await new Promise((resolve) => setTimeout(resolve, cancelMs));
+                        return onCancel?.();
                     },
                 };
             },
@@ -349,6 +347,7 @@ function EngineSwitchWorkspace({
 
 describe("useStudyAnalysis", () => {
     afterEach(() => {
+        vi.useRealTimers();
         vi.unstubAllGlobals();
     });
     beforeEach(() => {
@@ -1433,6 +1432,7 @@ describe("useStudyAnalysis", () => {
     });
 
     it("切り替えで前の読みを止め終わる前に中止したら、切り替え先の解析は始めない", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const { doc, ids } = createTestStudy();
         const engine = createResumableEngineOption();
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
@@ -1447,35 +1447,46 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.cancel();
             await switching;
         });
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
         expect(result.current.controller.mode).toBeNull();
         expect(result.current.controller.live).toBeNull();
     });
 
     it("続けて別の局面に切り替えると、最後に押した局面だけを解析し、その状態を消さない", async () => {
+        vi.useFakeTimers();
         const { doc, ids } = createTestStudy();
-        const engine = createEngineOption(60_000, 40);
+        let notifyStopping!: () => void;
+        const stopping = new Promise<void>((resolve) => {
+            notifyStopping = resolve;
+        });
+        let finishStop!: () => void;
+        const stopped = new Promise<void>((resolve) => {
+            finishStop = resolve;
+        });
+        const engine = createEngineOption(60_000, () => {
+            notifyStopping();
+            return stopped;
+        });
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
 
         await act(async () => {
             await result.current.controller.startDeep(ids[1]);
         });
-        await waitFor(() => expect(result.current.controller.live?.nodeId).toBe(ids[1]));
+        expect(result.current.controller.live?.nodeId).toBe(ids[1]);
 
         await act(async () => {
             const toSecond = result.current.controller.startDeep(ids[2]);
-            // 1 回目の停止が探索を止めている途中で、もう一度切り替える。
-            await new Promise((resolve) => setTimeout(resolve, 10));
+            await stopping;
             const toThird = result.current.controller.startDeep(ids[3]);
+            finishStop();
             await Promise.all([toSecond, toThird]);
         });
-        await waitFor(() => expect(result.current.controller.live?.nodeId).toBe(ids[3]));
-        await new Promise((resolve) => setTimeout(resolve, 50));
         expect(result.current.controller.mode).toBe("deep");
         expect(result.current.controller.live?.nodeId).toBe(ids[3]);
     });
 
     it("AI の準備中に画面を離れたら、解析を始めない（エンジンも作らない）", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const { doc } = createTestStudy();
         const engine = createEngineOption();
         const onOps = vi.fn();
@@ -1485,7 +1496,7 @@ describe("useStudyAnalysis", () => {
         const started = result.current.controller.startFull();
         unmount();
         await started;
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
 
         expect(engine.clients()).toBe(0);
         expect(engine.searches()).toBe(0);
@@ -1591,6 +1602,7 @@ describe("useStudyAnalysis", () => {
     });
 
     it("AI の準備中に中止したら、解析を始めない", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const { doc } = createTestStudy();
         const engine = createEngineOption();
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
@@ -1600,7 +1612,7 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.cancel();
             await started;
         });
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
 
         expect(engine.searches()).toBe(0);
         expect(result.current.doc.layers).toEqual([]);
@@ -1613,6 +1625,7 @@ describe("useStudyAnalysis", () => {
     });
 
     it("解析結果を保存できなかったら、黙って続けずに解析を止める", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         // 1 局面ずつ読む（並べると、止まる前に次の局面を読み始めてしまう）。
         localStorage.setItem("shogi-analysis-settings", JSON.stringify({ studyThreads: 1 }));
         const { doc } = createTestStudy();
@@ -1625,7 +1638,9 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.startFull();
         });
-        await waitFor(() => expect(result.current.controller.mode).toBeNull(), { timeout: 5000 });
+        expect(engine.searches()).toBeGreaterThan(0);
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(result.current.controller.mode).toBeNull();
 
         // 5 局面のうち、止まるまでに探索を始めたのは一部だけ。
         expect(engine.searches()).toBeLessThan(5);
@@ -1732,6 +1747,7 @@ describe("useStudyAnalysis", () => {
     });
 
     it("編集できない間（ログインが切れた）は、どの入口からも解析を始めない", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const { doc, ids } = createTestStudy();
         const engine = createEngineOption();
         const onOps = vi.fn();
@@ -1744,7 +1760,7 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.startDeep(ids[1]);
         });
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            await vi.advanceTimersByTimeAsync(50);
         });
 
         expect(onOps).not.toHaveBeenCalled();
@@ -1754,6 +1770,7 @@ describe("useStudyAnalysis", () => {
     });
 
     it("解析の途中で編集できなくなったら、解析を止める", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const { doc } = createTestStudy();
         const engine = createEngineOption(200);
         const { result, rerender } = renderHook(
@@ -1770,7 +1787,7 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.controller.mode).toBeNull());
         const searches = engine.searches();
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 300));
+            await vi.advanceTimersByTimeAsync(300);
         });
         // 残りの局面の探索は始まらない。
         expect(engine.searches()).toBe(searches);
@@ -1797,6 +1814,7 @@ describe("useStudyAnalysis", () => {
     });
 
     it("解析していないときに編集できなくなっても、通知を出さない（ダウンロードの確認を待っていないので、閉じるものが無い）", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const { doc } = createTestStudy();
         const engine = createEngineOption();
         const onMessage = vi.fn();
@@ -1808,7 +1826,7 @@ describe("useStudyAnalysis", () => {
 
         rerender({ locked: true });
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            await vi.advanceTimersByTimeAsync(50);
         });
 
         expect(onMessage.mock.calls.filter(([message]) => message !== null)).toEqual([]);

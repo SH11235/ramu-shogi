@@ -12,6 +12,7 @@ import {
     TEST_LAYER_ID,
     TEST_LAYER_SPEC,
 } from "./study-test-support";
+import { hiddenStudyPassBranches } from "./studyPassVisibility";
 import {
     buildStudyViewTree,
     chooseStudyDisplayLayer,
@@ -211,6 +212,26 @@ describe("解析結果の選び方", () => {
 });
 
 describe("変化の削除の対象", () => {
+    it.each([false, true])("パス表示 %s で通常手を消しても兄弟のパスと分岐点が残る", (enabled) => {
+        const { doc, ids } = createTestStudy();
+        const fork = studyChildNodeId(ids[0], "5g5f");
+        const child = studyChildNodeId(fork, "3c3d");
+        const pass = studyChildNodeId(fork, "pass");
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
+            { type: "addMoves", parentId: fork, moves: ["pass", "2g2f"] },
+        ]);
+        const { ancestors, mainLine } = hiddenStudyPassBranches(branched.tree, enabled);
+        expect(ancestors.has(pass)).toBe(!enabled);
+        const target = studyDeletableBranchHead(branched.tree, child, mainLine);
+        expect(target).toBe(child);
+        if (!target) throw new Error("削除対象の枝がありません");
+        const remaining = applyStudyOps(branched, [{ type: "deleteSubtree", nodeId: target }]).tree
+            .nodes;
+        expect(remaining[child]).toBeUndefined();
+        expect(remaining[fork].children).toEqual([pass]);
+        expect(remaining[studyChildNodeId(pass, "2g2f")]).toBeDefined();
+    });
     it("いま見ている枝の、直近の分岐点から先を対象にする。本譜は対象にしない", () => {
         const { doc, ids } = createTestStudy();
         const head = studyChildNodeId(ids[0], "5g5f");

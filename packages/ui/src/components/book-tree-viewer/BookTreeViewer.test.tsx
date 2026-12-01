@@ -42,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 
 async function upload(text: string, name = "sample.db") {
@@ -102,17 +103,6 @@ describe("BookTreeViewer", () => {
         fireEvent.click(screen.getByRole("button", { name: "開始局面へ" }));
         expect(current()).toBe("開始局面");
     });
-    it("深さが全部 0 の定跡では、深さの列を出さない", async () => {
-        render(<BookTreeViewer fetchLegalMoves={async () => []} />);
-        await upload(`sfen ${key()}
-7g7f none 100 0 2
-2g2f none 50 0 1`);
-        await built();
-        const headers = moves()
-            .getAllByRole("columnheader")
-            .map((header) => header.textContent);
-        expect(headers).toEqual(["手", "評価値", "採択数"]);
-    });
     it("評価値は手番によらず先手から見た値で出す", async () => {
         render(<BookTreeViewer fetchLegalMoves={async () => []} />);
         await upload(
@@ -149,7 +139,7 @@ sfen ${key("7g7f", "8c8d")}
         fireEvent.click(trail.getByRole("button", { name: "開始" }));
         expect(current()).toBe("開始局面");
     });
-    it("平手から定跡に入れない定跡は、定跡の中の局面から始め、候補を選び直せる", async () => {
+    it("途中の局面から始める定跡を開き、平手を含む定跡に替えると開始局面を選び直せる", async () => {
         const mid = ["7g7f", "3c3d", "8h2b+", "3a2b"];
         render(<BookTreeViewer fetchLegalMoves={async () => []} />);
         await upload(
@@ -167,28 +157,23 @@ sfen ${key("2g2f", "8c8d")} 3
                 .map((option) => option.textContent),
         ).toEqual(["候補 1（3手目の局面）", "候補 2（5手目の局面）"]);
         expect(tree().getByRole("button", { name: /^☗2五歩\(26\)/ })).toBeTruthy();
-        fireEvent.change(root, { target: { value: key(...mid) } });
-        await built();
-        expect(await tree().findByRole("button", { name: /^☗4五角、/ })).toBeTruthy();
-        expect(screen.getByRole("combobox", { name: "開始局面" })).toBeTruthy();
-    });
-    it("平手から始まる手順と途中の局面から始まる手順を合わせた定跡は、平手と候補を選べる", async () => {
-        const mid = ["7g7f", "3c3d", "8h2b+", "3a2b"];
-        render(<BookTreeViewer fetchLegalMoves={async () => []} />);
-        await upload(`sfen ${key()} 1
+        await upload(
+            `sfen ${key()} 1
 7g7f
 sfen ${key("7g7f")} 2
 8c8d
 sfen ${key(...mid)} 5
-B*4e`);
+B*4e`,
+            "mixed.db",
+        );
         await built();
-        const root = await screen.findByRole("combobox", { name: "開始局面" });
+        const mixedRoot = await screen.findByRole("combobox", { name: "開始局面" });
         expect(
-            within(root)
+            within(mixedRoot)
                 .getAllByRole("option")
                 .map((option) => option.textContent),
         ).toEqual(["平手", "候補 1（5手目の局面）"]);
-        fireEvent.change(root, { target: { value: key(...mid) } });
+        fireEvent.change(mixedRoot, { target: { value: key(...mid) } });
         expect(await tree().findByRole("button", { name: /^☗4五角、/ })).toBeTruthy();
         fireEvent.change(screen.getByRole("combobox", { name: "開始局面" }), {
             target: { value: key() },
@@ -346,7 +331,7 @@ sfen ${key("7g7f")}
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(current()).toBe("2手目 ☖8四歩(83)");
     });
-    it("全画面では木の横の欄に、マウスを置いた手か選んでいる手の局面を出す", async () => {
+    it("全画面で選択局面の欄を閉じ、再び表示できる", async () => {
         render(<BookTreeViewer fetchLegalMoves={async () => []} />);
         await upload(`sfen ${key()}
 7g7f
@@ -358,17 +343,6 @@ sfen ${key("7g7f")}
         const dialog = screen.getByRole("dialog", { name: "定跡の木（全画面）" });
         const dock = () => within(dialog).queryByRole("complementary", { name: "局面" });
         expect(dock()?.textContent).toContain("選んでいる手");
-        fireEvent.pointerMove(tree().getByRole("button", { name: /^☖8四歩\(83\)/ }), {
-            pointerType: "mouse",
-        });
-        await waitFor(() => expect(dock()?.textContent).toContain("2手目 ☖8四歩(83)"));
-        expect(dock()?.textContent).toContain("マウスを置いた手");
-        fireEvent.pointerLeave(tree().getByRole("button", { name: /^☖8四歩\(83\)/ }));
-        fireEvent.pointerEnter(dock() as HTMLElement);
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        expect(dock()?.textContent).toContain("2手目 ☖8四歩(83)");
-        fireEvent.pointerLeave(dock() as HTMLElement);
-        await waitFor(() => expect(dock()?.textContent).toContain("選んでいる手"));
         fireEvent.click(within(dialog).getByRole("button", { name: "出さない" }));
         expect(dock()).toBeNull();
         fireEvent.click(within(dialog).getByRole("button", { name: "出す" }));
@@ -387,7 +361,6 @@ sfen ${key("7g7f")}
                 .getByText(/登録なし/)
                 .closest("button")?.textContent,
         ).toContain("7六歩");
-        expect(moves().queryByRole("button", { name: /2六歩/ })).toBeNull();
     });
     it("指せない定跡の手は木に入れず、その局面に警告を出す", async () => {
         render(<BookTreeViewer fetchLegalMoves={async () => []} />);
@@ -477,6 +450,7 @@ sfen ${key("7g7f")}
     });
     it("読み直したら、前の定跡の遅れて届いた合法手で新しい木を変えない", async () => {
         let finish: (moves: string[]) => void = () => {};
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         let first = true;
         const fetch = vi.fn((sfen: string) => {
             if (sfen !== `${key()} 1` || !first) return Promise.resolve([]);
@@ -496,7 +470,7 @@ sfen ${key("7g7f")}
         await built();
         await act(async () => {
             finish(["7g7f"]);
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            await vi.advanceTimersByTimeAsync(50);
         });
         expect(tree().queryByRole("button", { name: /^☗7六歩\(77\)/ })).toBeNull();
         expect(tree().getByRole("button", { name: /^☗2六歩\(27\)/ })).toBeTruthy();

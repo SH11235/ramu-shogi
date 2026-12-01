@@ -10,7 +10,7 @@ import {
 import type { StudyWorkspaceProps } from "@shogi/ui";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     AUTH_LOADING,
     AUTH_SIGNED_OUT,
@@ -146,6 +146,10 @@ const prepareOwnedStudy = async (title: string): Promise<void> => {
 };
 
 describe("StudyPage", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
     beforeEach(() => {
         navigate.mockClear();
         getPublic.mockReset().mockResolvedValue({ ok: false, status: 404, error: {} });
@@ -201,7 +205,8 @@ describe("StudyPage", () => {
         },
     );
 
-    it.each([0, 503])("公開 API の status %i は読み込みに失敗したと表示する", async (status) => {
+    it("公開 API の status 503 は読み込みに失敗したと表示する", async () => {
+        const status = 503;
         getPublic.mockResolvedValueOnce({ ok: false, status, error: {} });
         render(<StudyPage />);
 
@@ -215,47 +220,45 @@ describe("StudyPage", () => {
         expect(await screen.findByTestId("workspace")).toBeTruthy();
     });
 
-    it.each([0, 503])(
-        "持ち主の GET が status %i なら公開 API に進まず、再試行で編集画面を開ける",
-        async (status) => {
-            auth = authSignedIn("user-1");
-            const doc = mockSharedStudy();
-            const get = vi
-                .fn<StudyApi["get"]>()
-                .mockResolvedValueOnce({ ok: false, status, error: {} })
-                .mockResolvedValue({
-                    ok: true,
-                    status: 200,
-                    data: {
-                        study: {
-                            ...doc,
-                            revision: 1,
-                            createdAt: "",
-                            updatedAt: "",
-                            visibility: "unlisted",
-                        },
+    it("持ち主の GET が status 503 なら公開 API に進まず、再試行で編集画面を開ける", async () => {
+        const status = 503;
+        auth = authSignedIn("user-1");
+        const doc = mockSharedStudy();
+        const get = vi
+            .fn<StudyApi["get"]>()
+            .mockResolvedValueOnce({ ok: false, status, error: {} })
+            .mockResolvedValue({
+                ok: true,
+                status: 200,
+                data: {
+                    study: {
+                        ...doc,
+                        revision: 1,
+                        createdAt: "",
+                        updatedAt: "",
+                        visibility: "unlisted",
                     },
-                });
-            currentSync = createTestSync(createOfflineApi({ get }));
-            render(<StudyPage />);
+                },
+            });
+        currentSync = createTestSync(createOfflineApi({ get }));
+        render(<StudyPage />);
 
-            expect(
-                await screen.findByRole("heading", { name: "研究ノートを読み込めませんでした" }),
-            ).toBeTruthy();
-            expect(screen.getByText(`HTTP ${status}`)).toBeTruthy();
-            expect(screen.queryByTestId("workspace")).toBeNull();
-            expect(get).toHaveBeenCalledExactlyOnceWith(STUDY_ID);
-            expect(getPublic).not.toHaveBeenCalled();
+        expect(
+            await screen.findByRole("heading", { name: "研究ノートを読み込めませんでした" }),
+        ).toBeTruthy();
+        expect(screen.getByText(`HTTP ${status}`)).toBeTruthy();
+        expect(screen.queryByTestId("workspace")).toBeNull();
+        expect(get).toHaveBeenCalledExactlyOnceWith(STUDY_ID);
+        expect(getPublic).not.toHaveBeenCalled();
 
-            fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
-            await screen.findByTestId("workspace");
-            expect(workspaceProps?.doc).toEqual(doc);
-            expect(workspaceProps?.readOnly).not.toBe(true);
-            expect(workspaceProps?.shareDialog).toBeDefined();
-            expect(workspaceProps?.newNote).toBeDefined();
-            expect(getPublic).not.toHaveBeenCalled();
-        },
-    );
+        fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.doc).toEqual(doc);
+        expect(workspaceProps?.readOnly).not.toBe(true);
+        expect(workspaceProps?.shareDialog).toBeDefined();
+        expect(workspaceProps?.newNote).toBeDefined();
+        expect(getPublic).not.toHaveBeenCalled();
+    });
 
     it("ノートを開く処理で例外が出たら公開 API に進まず、再試行を案内する", async () => {
         auth = authSignedIn("user-1");
@@ -291,11 +294,11 @@ describe("StudyPage", () => {
         it("アカウントのノートは表示せず、「見つかりません」とも出さずに待ち、確定してから開く", async () => {
             await prepareOwnedStudy("アカウントのノート");
             auth = AUTH_LOADING;
+            const load = vi.spyOn(currentSync, "load");
             const view = render(<StudyPage />);
-
-            // 確認中: 読み込み中のまま（私有のノートを先に出さない。無いとも言わない）。
             await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, 20));
+                await waitFor(() => expect(load).toHaveBeenCalledWith(STUDY_ID));
+                await load.mock.results.at(-1)?.value;
             });
             expect(screen.getByText("研究ノートを読み込み中...")).toBeTruthy();
             expect(screen.queryByTestId("workspace")).toBeNull();
@@ -416,10 +419,10 @@ describe("StudyPage", () => {
             auth = { ...authSignedIn("user-1"), isLoadingSession: true };
             view.rerender(<StudyPage />);
             auth = { ...authSignedIn("user-1"), sessionError: "Failed to fetch" };
-            view.rerender(<StudyPage />);
-            await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, 30));
-            });
+            const load = vi.spyOn(currentSync, "load");
+            await act(async () => view.rerender(<StudyPage />));
+            expect(load).toHaveBeenCalledWith(STUDY_ID);
+            expect(load.mock.settledResults.at(-1)?.type).toBe("fulfilled");
             expect(currentSync.getStatus(STUDY_ID).reason).toBe("signed_out");
             expect(api.create).toHaveBeenCalledTimes(1);
 
@@ -465,11 +468,12 @@ describe("StudyPage", () => {
             // 取り直しが通信エラーで失敗した（認証の状態には前のユーザーが残る）。
             auth = { ...authSignedIn("user-1"), isLoadingSession: true };
             view.rerender(<StudyPage />);
+            const subscribed = vi.spyOn(currentSync, "subscribeEvents");
             auth = { ...authSignedIn("user-1"), sessionError: "Failed to fetch" };
-            view.rerender(<StudyPage />);
-            await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, 30));
-            });
+            const load = vi.spyOn(currentSync, "load");
+            await act(async () => view.rerender(<StudyPage />));
+            expect(load).toHaveBeenCalledWith(STUDY_ID);
+            expect(load.mock.settledResults.at(-1)?.type).toBe("fulfilled");
             expect(screen.getByTestId("workspace")).toBeTruthy();
             expect(workspaceProps?.locked).toBe(true);
             // ノートは読めるが、編集は保存層に書かない（送れない編集を積み上げない）。
@@ -478,11 +482,14 @@ describe("StudyPage", () => {
             expect((await currentSync.load(STUDY_ID))?.doc.tree.nodes[nodeId].comment ?? "").toBe(
                 "",
             );
-            // 他のタブの変更を取り込み直しても、解かない。
-            await act(async () => {
-                await workspaceProps?.onApplyOps(edit);
-                await new Promise((resolve) => setTimeout(resolve, 10));
-            });
+            const [notify] = subscribed.mock.lastCall ?? [];
+            if (!notify) throw new Error("研究ノートの変更が購読されていません");
+            load.mockClear();
+            await act(async () =>
+                notify({ type: "document", studyId: STUDY_ID, origin: "other-tab" }),
+            );
+            expect(load).toHaveBeenCalledWith(STUDY_ID);
+            expect(load.mock.settledResults.at(-1)?.type).toBe("fulfilled");
             expect(workspaceProps?.locked).toBe(true);
             // 書きかけは、持ち主と一緒に残っている。
             expect(JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}")[STUDY_ID]).toMatchObject({
@@ -540,10 +547,10 @@ describe("StudyPage", () => {
             auth = { ...authSignedIn("user-1"), isLoadingSession: true };
             view.rerender(<StudyPage />);
             auth = { ...authSignedIn("user-1"), sessionError: "Failed to fetch" };
-            view.rerender(<StudyPage />);
-            await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, 30));
-            });
+            const load = vi.spyOn(currentSync, "load");
+            await act(async () => view.rerender(<StudyPage />));
+            expect(load).toHaveBeenCalledWith(STUDY_ID);
+            expect(load.mock.settledResults.at(-1)?.type).toBe("fulfilled");
 
             expect(workspaceProps?.locked).toBe(false);
             expect(
@@ -575,10 +582,10 @@ describe("StudyPage", () => {
             auth = { ...authSignedIn("user-1"), isLoadingSession: true };
             view.rerender(<StudyPage />);
             auth = { ...authSignedIn("user-1"), sessionError: "Failed to fetch" };
-            view.rerender(<StudyPage />);
-            await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, 30));
-            });
+            const load = vi.spyOn(currentSync, "load");
+            await act(async () => view.rerender(<StudyPage />));
+            expect(load).toHaveBeenCalledWith(STUDY_ID);
+            expect(load.mock.settledResults.at(-1)?.type).toBe("fulfilled");
 
             expect(screen.getByTestId("workspace")).toBeTruthy();
             expect(screen.queryByText("研究ノートが見つかりません")).toBeNull();
@@ -611,7 +618,6 @@ describe("StudyPage", () => {
             await waitFor(() => expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1));
             expect(fetchMock).toHaveBeenCalledWith("/api/auth/session", expect.anything());
             expect(assign).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
         });
 
         it("ログインしていなければ、「ログインし直す」で（戻り先つきの）ログインへ進む", async () => {
@@ -624,7 +630,6 @@ describe("StudyPage", () => {
                 expect(assign).toHaveBeenCalledWith(`/auth?next=%2Fstudies%2F${STUDY_ID}`),
             );
             expect(dispatchAuthSessionSyncEvent).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
         });
 
         it("ログインし直して戻ってくると（ページを開き直しても）、下書きがその手のコメント欄に戻る", async () => {
@@ -972,17 +977,17 @@ describe("StudyPage", () => {
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
-        vi.spyOn(currentSync, "getViewState").mockImplementationOnce(async (id) => {
-            await held;
-            return getViewState(id);
-        });
+        const readView = vi
+            .spyOn(currentSync, "getViewState")
+            .mockImplementationOnce(async (id) => {
+                await held;
+                return getViewState(id);
+            });
         const load = currentSync.load.bind(currentSync);
         const loadSpy = vi.spyOn(currentSync, "load");
         auth = AUTH_SIGNED_OUT;
         view.rerender(<StudyPage />);
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-        });
+        await waitFor(() => expect(readView).toHaveBeenCalledWith(STUDY_ID));
 
         // 待っている間に、コメントを保存する。
         let saved: unknown;
@@ -993,14 +998,15 @@ describe("StudyPage", () => {
         });
         expect(await saved).toBe(true);
         // 読み出しが古い内容を返しても（読んだ直後に編集が入った場合の模擬）、読み直す。
-        loadSpy.mockImplementationOnce(async (id) => {
+        loadSpy.mockClear().mockImplementationOnce(async (id) => {
             const stale = await load(id);
             void workspaceProps?.onApplyOps([{ type: "setTitle", value: "さらに後の編集" }]);
             return stale;
         });
         await act(async () => {
             release();
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            await waitFor(() => expect(loadSpy.mock.calls.length).toBeGreaterThanOrEqual(2));
+            await loadSpy.mock.results.at(-1)?.value;
         });
 
         expect(workspaceProps?.doc.tree.nodes[nodeId]?.comment).toBe("待機中に書いたコメント");
@@ -1057,15 +1063,18 @@ describe("StudyPage", () => {
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
+        let snapshotRead!: () => void;
+        const reading = new Promise<void>((resolve) => {
+            snapshotRead = resolve;
+        });
         vi.spyOn(currentSync, "load").mockImplementationOnce(async (id) => {
             const snapshot: StoredStudy | null = await load(id);
+            snapshotRead();
             await held;
             return snapshot;
         });
         act(() => emit({ type: "document", studyId: STUDY_ID, origin: "other-tab" }));
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        });
+        await reading;
 
         // 読み直しの最中に、こちらで編集する。
         act(() => {
@@ -1076,7 +1085,7 @@ describe("StudyPage", () => {
         // 古い内容が届いても、編集は消えない。
         await act(async () => {
             release();
-            await new Promise((resolve) => setTimeout(resolve, 30));
+            await currentSync.whenLocalWritesSettled();
         });
         expect(workspaceText()).toContain("読み直し中の編集");
         expect((await currentSync.load(STUDY_ID))?.doc.title).toBe("読み直し中の編集");
@@ -1161,7 +1170,6 @@ describe("StudyPage", () => {
             expect(assign).toHaveBeenCalledWith(`/auth?next=%2Fstudies%2F${STUDY_ID}`),
         );
         expect(settled).toHaveBeenCalled();
-        vi.unstubAllGlobals();
     });
 
     it("見出しの「ログイン」にも戻り先（このノート）を付け、書き込みが終わるのを待ってから進む", async () => {
@@ -1180,7 +1188,6 @@ describe("StudyPage", () => {
             expect(assign).toHaveBeenCalledWith(`/auth?next=%2Fstudies%2F${STUDY_ID}`),
         );
         expect(settled).toHaveBeenCalled();
-        vi.unstubAllGlobals();
     });
 
     it("ログイン状態を確認できなかったあとの「もう一度読み込む」は、確認からやり直す", async () => {

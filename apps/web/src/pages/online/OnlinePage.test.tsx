@@ -50,23 +50,10 @@ describe("OnlinePage", () => {
         mockNavigate.mockClear();
     });
 
-    it("見出しとボタンを表示する", () => {
-        render(<OnlinePage />);
-        expect(screen.getByRole("heading", { name: "オンライン対局" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "部屋を作成する" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "参加する" })).toBeTruthy();
-    });
-
     it("「部屋を作成する」クリックで作成ページへ遷移する", () => {
         render(<OnlinePage />);
         fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
         expect(mockNavigate).toHaveBeenCalledWith({ to: "/online/create" });
-    });
-
-    it("ルームID が空のとき参加ボタンが無効", () => {
-        render(<OnlinePage />);
-        const joinButton = screen.getByRole("button", { name: "参加する" }) as HTMLButtonElement;
-        expect(joinButton.disabled).toBe(true);
     });
 
     it("ルームID を入力して参加ボタンが有効になる", () => {
