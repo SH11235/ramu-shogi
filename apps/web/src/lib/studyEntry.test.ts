@@ -313,6 +313,45 @@ describe("貼り付けた棋譜の検証", () => {
         );
     });
 
+    it.each([false, true])(
+        "KIFの開始局面・各手の注釈と対局者を保存する（変化あり %s）",
+        async (withVariation) => {
+            const api = createApi();
+            const sync = createSync(api);
+            const source = parseKifuTextForStudy(
+                [
+                    "手合割：平手",
+                    "下手：朝",
+                    "上手：夜",
+                    "手数----指手---------消費時間--",
+                    "*開始局面を確認",
+                    "1 ７六歩(77)",
+                    "*角道を開ける",
+                    "*次は飛車先も見る",
+                    "2 ３四歩(33)",
+                    "**評価値=75",
+                    "*本譜の応手",
+                    ...(withVariation ? ["変化：2手", "2 ８四歩(83)", "*別の応手"] : []),
+                ].join("\n"),
+            );
+            const { studyId } = await createStudyFromKifuSource(source, {
+                sync,
+                api,
+                replayMovesStrict: replayStoppingAt("none"),
+            });
+            const doc = (await sync.load(studyId))?.doc;
+            expect(doc?.meta).toEqual({ blackName: "朝", whiteName: "夜" });
+            const nodes = Object.values(doc?.tree.nodes ?? {});
+            expect(nodes.find((node) => node.parentId === null)?.comment).toBe("開始局面を確認");
+            expect(nodes.find((node) => node.usiMove === "7g7f")?.comment).toBe(
+                "角道を開ける\n次は飛車先も見る",
+            );
+            expect(nodes.find((node) => node.usiMove === "3c3d")?.comment).toBe("本譜の応手");
+            if (withVariation)
+                expect(nodes.find((node) => node.usiMove === "8c8d")?.comment).toBe("別の応手");
+        },
+    );
+
     it("指せる手順はそのまま取り込む", async () => {
         const api = createApi();
         const sync = createSync(api);

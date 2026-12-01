@@ -20,6 +20,7 @@ import {
     parseStudySfen,
     type SelfplayJsonlLog,
     type StudyImportAnnotation,
+    type StudyMeta,
     StudyLimitError,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
@@ -38,6 +39,9 @@ export type StudyKifuSource =
     /** 開始局面と本譜の手順（KIF・SFEN）。 */
     | {
           kind: "moves";
+          meta?: StudyMeta;
+          rootComment?: string;
+          comments?: (string | undefined)[];
           title?: string;
           startSfen: string;
           moves: string[];
@@ -48,6 +52,8 @@ export type StudyKifuSource =
       }
     | {
           kind: "kif";
+          meta?: StudyMeta;
+          rootComment?: string;
           title?: string;
           startSfen: string;
           moveData: KifMoveData[];
@@ -228,7 +234,7 @@ const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
 const KIF_TITLE_HEADER = /^(表題|棋戦|先手|後手|下手|上手)[：:](.*)$/;
 
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
-function kifTitle(text: string): string | undefined {
+function kifHeaders(text: string): { title?: string; meta?: StudyMeta } {
     const headers = new Map<string, string>();
     for (const line of text.split(/\r?\n/)) {
         const match = KIF_TITLE_HEADER.exec(line.trim());
@@ -238,11 +244,16 @@ function kifTitle(text: string): string | undefined {
     // 駒落ちの棋譜は、先手・後手の代わりに下手・上手と書く（下手が先手の側）。
     const sente = headers.get("先手") ?? headers.get("下手");
     const gote = headers.get("後手") ?? headers.get("上手");
-    return (
+    const title =
         headers.get("表題") ??
         (sente && gote ? `${sente} 対 ${gote}` : undefined) ??
-        headers.get("棋戦")
-    );
+        headers.get("棋戦");
+    return {
+        title,
+        ...(sente || gote
+            ? { meta: { ...(sente && { blackName: sente }), ...(gote && { whiteName: gote }) } }
+            : {}),
+    };
 }
 
 /** CSA の対局者名から表題を決める（両方あるときだけ）。 */
@@ -294,10 +305,9 @@ export function parseKifuTextForStudy(
     const source = parseKifuSource(text, sourceName);
     if (source.kind === "selfplay_jsonl") return source;
     const format = detectKifuTextFormat(text);
-    const title =
-        (format === "kif" ? kifTitle(text) : format === "csa" ? csaTitle(text) : undefined) ??
-        fileTitle(sourceName);
-    return title ? { ...source, title } : source;
+    const headers = format === "kif" ? kifHeaders(text) : undefined;
+    const title = (format === "csa" ? csaTitle(text) : headers?.title) ?? fileTitle(sourceName);
+    return { ...source, ...(title && { title }), ...(headers?.meta && { meta: headers.meta }) };
 }
 
 /** 上限を超えた棋譜を取り込もうとしたときの説明。 */
@@ -343,9 +353,10 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
     }
     if (format === "kif") {
         const result = parseKif(text);
+        const root = result.rootComment ? { rootComment: result.rootComment } : {};
         // 開始局面だけが書かれていれば、その局面から始めるノートにする。
         if (result.moves.length === 0 && result.startSfen && isKifPositionOnly(text)) {
-            return positionOnlySource(result.startSfen);
+            return { ...positionOnlySource(result.startSfen), ...root };
         }
         if (!result.success) {
             throw new Error(result.error ?? "KIF の解析に失敗しました");
@@ -361,6 +372,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
                 startSfen,
                 moveData: result.moveData,
                 variations: result.variations,
+                ...root,
             };
         }
         const annotations = result.moveData.map((data): StudyImportAnnotation | null => {
@@ -381,6 +393,10 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             kind: "moves",
             startSfen,
             moves: result.moves,
+            ...root,
+            ...(result.moveData.some((move) => move.comment !== undefined)
+                ? { comments: result.moveData.map((move) => move.comment) }
+                : {}),
             ...(annotations.some((annotation) => annotation !== null)
                 ? { annotations, sourceKind: "kif" }
                 : {}),

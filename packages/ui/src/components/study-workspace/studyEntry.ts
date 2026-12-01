@@ -394,10 +394,16 @@ export async function createStudyFromKifuSource(
         const reason = studyStartPositionError(source.startSfen);
         if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
         const start = parseStudySfen(normalizeStudyStartSfen(source.startSfen));
-        const tree = buildKifTree(start, source.startSfen, source.moveData, source.variations);
+        const tree = buildKifTree(
+            start,
+            source.startSfen,
+            source.moveData,
+            source.variations,
+            source.rootComment,
+        );
         return createStudyFromImportedTree(
             tree,
-            { title: source.title ?? importedTitle(true), sourceKind: "kif" },
+            { title: source.title ?? importedTitle(true), sourceKind: "kif", meta: source.meta },
             deps,
         );
     }
@@ -425,6 +431,9 @@ export async function createStudyFromKifuSource(
                       startSfen: source.startSfen,
                       moves: source.moves,
                       annotations: source.annotations,
+                      comments: source.comments,
+                      rootComment: source.rootComment,
+                      meta: source.meta,
                       sourceKind: source.sourceKind,
                   }),
     });
