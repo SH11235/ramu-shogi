@@ -28,7 +28,7 @@ use rshogi_csa_client::config::{
     ServerConfig as OssServerConfig, TimeConfig as OssTimeConfig,
 };
 use rshogi_csa_client::engine::{SpawnOptions, UsiEngine, UsiEngineDriver};
-use rshogi_csa_client::events::SearchInfoEmitPolicy;
+use rshogi_csa_client::events::{SearchInfoEmitPolicy, SessionError};
 use rshogi_csa_client::protocol::CsaConnection;
 use rshogi_csa_client::session::{run_game_session_with_events, run_resumed_session_with_events};
 
@@ -123,7 +123,7 @@ fn run_csa_session_blocking(
     };
 
     match outcome {
-        Ok(_outcome) => Ok(()),
+        Ok(_) | Err(SessionError::Shutdown) => Ok(()),
         Err(err) => Err(CsaError::Session(err.to_string())),
     }
 }
