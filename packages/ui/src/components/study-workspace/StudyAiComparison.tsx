@@ -48,13 +48,12 @@ export function useStudyAiComparison(
         const primary = layers[0]?.key;
         if (!primary || key === primary) return;
         if (keys.includes(key)) {
-            setSelection([...orderedKeys.filter((id) => id !== key), primary]);
+            setSelection(orderedKeys.filter((id) => id !== key));
         } else {
             const visible = [...keys, key].slice(1 - limit);
             setSelection([
                 ...visible,
                 ...orderedKeys.slice(keys.length).filter((id) => id !== key),
-                primary,
             ]);
         }
     };

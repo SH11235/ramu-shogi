@@ -320,7 +320,7 @@ describe("StudyWorkspaceView", () => {
         localStorage.clear();
     });
 
-    it("一覧の読み込みが終わると、3 つの AI のチェックを保って使う AI を先頭に移す", () => {
+    function comparisonView(name: string, loading = false) {
         const { doc, ids } = createTestStudy([cp(10), cp(20)]);
         const compared = applyStudyOps(
             doc,
@@ -339,9 +339,9 @@ describe("StudyWorkspaceView", () => {
         const analysis = createAnalysis();
         const form = {
             ...analysis.form,
-            nnueList: [{ ...analysis.form.nnueList[0], contentHashSha256: "c".repeat(64) }],
+            nnueList: [{ ...analysis.form.nnueList[0], contentHashSha256: name.repeat(64) }],
         };
-        const view = (loading: boolean) => (
+        return (
             <Harness
                 initialDoc={compared}
                 analysis={{
@@ -350,6 +350,9 @@ describe("StudyWorkspaceView", () => {
                 }}
             />
         );
+    }
+
+    it("一覧の読み込みが終わると、3 つの AI のチェックを保って使う AI を先頭に移す", () => {
         const expectOrder = (names: string[]) => {
             const boxes = within(moveList()).getAllByRole<HTMLInputElement>("checkbox");
             expect(boxes.map((box) => box.getAttribute("aria-label"))).toEqual(
@@ -363,10 +366,27 @@ describe("StudyWorkspaceView", () => {
                 ),
             ).toHaveLength(3);
         };
-        const { rerender } = render(view(true));
+        const { rerender } = render(comparisonView("c", true));
         expectOrder(["RAMU", "b", "c"]);
-        rerender(view(false));
+        rerender(comparisonView("c"));
         expectOrder(["c", "RAMU", "b"]);
+    });
+
+    it("凡例で外した AI は、使う AI として一時的に表示しても元に戻すと並ばない", () => {
+        const { rerender } = render(comparisonView("a"));
+        const check = (name: string) =>
+            within(moveList()).getByRole("checkbox", { name: `${name} を並べる` });
+        const displayed = () =>
+            within(screen.getByRole("table", { name: "開始局面の最善手" }))
+                .getAllByRole("rowheader")
+                .map((cell) => cell.textContent);
+
+        fireEvent.click(check("b"));
+        rerender(comparisonView("b"));
+        expect(displayed()).toEqual(["1 b", "3 c"]);
+        fireEvent.click(check("c"));
+        rerender(comparisonView("a"));
+        expect(displayed()).toEqual(["1 RAMU"]);
     });
 
     it("4 つの AI の選択を棋譜・線・最善手で揃える", () => {
