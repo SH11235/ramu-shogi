@@ -39,7 +39,14 @@ import {
     type RshogiTimeControl,
     subscribeRshogiLiveGame,
 } from "@shogi/match-client";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+    type ReactElement,
+    type ReactNode,
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+} from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { cardVariants } from "./card";
 import { resolveDisplayedResult } from "./rshogi-csa-result";
@@ -120,6 +127,7 @@ interface LiveState {
      * move では key を変えず prop 更新で反映する (毎手 remount を避けてちらつきを防ぐ)。
      */
     snapshotEpoch: number;
+    snapshotOpenPly?: number;
     /** 最後に server から受け取った clock 状態 (本体残時間 + 秒読みフラグ)。 */
     clocks: LiveClocks | null;
     /** clock を local timer で減算するための anchor (ms epoch)。 */
@@ -167,6 +175,19 @@ const initialLiveState: LiveState = {
     clockAnchorAtMs: null,
     connectionState: "connecting",
 };
+
+export function getRewoundPly(
+    shown: PlayFromPosition | null,
+    previousStart: string | undefined,
+    previousMoves: string[],
+    next: Pick<RshogiLiveSnapshot, "startSfen" | "moves">,
+): number | undefined {
+    if (!shown || shown.sfen !== previousStart || shown.sfen !== next.startSfen) return;
+    if (shown.moves.length >= previousMoves.length) return;
+    if (shown.moves.every((move, i) => move === previousMoves[i] && move === next.moves[i])) {
+        return shown.moves.length;
+    }
+}
 
 /** snapshot の局面に受信済みの増分手を適用し、詰まされた側を求める。 */
 export function deriveLiveCheckmatedSide(
@@ -941,6 +962,7 @@ export function RshogiCsaLiveViewer({
     const [state, setState] = useState<LiveState>(initialLiveState);
     // 「この局面から対局」で引き継ぐ、いま盤に出ている局面。
     const shownPosition = useShownPosition();
+    const getLastShownPosition = useEffectEvent(() => shownPosition.getLastShownPosition());
     /** 現在の購読セッション。終局時に明示 disconnect して再接続を止めるために保持する。 */
     const sessionRef = useRef<RshogiLiveSession | null>(null);
     /** clock countdown 用の現在時刻 (1Hz 更新)。 */
@@ -1079,6 +1101,7 @@ export function RshogiCsaLiveViewer({
         };
         const callbacks: RshogiLiveCallbacks = {
             onSnapshot(snapshot) {
+                const shown = getLastShownPosition();
                 if (snapshot.notStarted) probeArchivedGame();
                 else markLiveStarted();
                 const summary = summarizeMoveDetails(
@@ -1098,6 +1121,12 @@ export function RshogiCsaLiveViewer({
                             ? deriveLiveCheckmatedSide(snapshot, snapshot.moves)
                             : undefined,
                     snapshotEpoch: prev.snapshotEpoch + 1,
+                    snapshotOpenPly: getRewoundPly(
+                        shown,
+                        prev.snapshot?.startSfen,
+                        prev.moves,
+                        snapshot,
+                    ),
                     // 本体残 0 かつ秒読み方式なら、遅れて参加した観戦者にも
                     // 秒読み表示を即座に出せるよう inByoyomi を派生する。
                     clocks: {
@@ -1413,6 +1442,7 @@ export function RshogiCsaLiveViewer({
                 initialReview={{
                     // 後手番開始・駒落ち・途中局面からの対局では、平手ではない。
                     sfen: liveStartSfen,
+                    openAt: state.snapshotOpenPly,
                     record: meta,
                     moves: state.moves,
                     // 各手の評価値・消費秒。棋譜評価値カラム・評価値グラフを点灯させる。

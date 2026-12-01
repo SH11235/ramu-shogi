@@ -92,7 +92,7 @@ const setupInitialReviewSyncHarness = (
         sfen: string;
         moves: string[];
         moveData?: (ReviewMoveEval | undefined)[];
-        openAt?: "start";
+        openAt?: "start" | number;
     },
     harnessOptions?: {
         beforeImportApply?: () => Promise<void>;
@@ -289,6 +289,32 @@ describe("useInitialReviewSync", () => {
 });
 
 describe("useInitialReviewSync: 最初に開く局面", () => {
+    it("再接続した棋譜を取り込む前に次の手が来ても復帰先を維持する", async () => {
+        let releaseImport: (() => void) | undefined;
+        const gate = new Promise<void>((resolve) => {
+            releaseImport = resolve;
+        });
+        const review = { sfen: "startpos", moves: ["7g7f", "3c3d", "2g2f"], openAt: 1 };
+        const { rerender, result, importCalls } = setupInitialReviewSyncHarness(review, {
+            beforeImportApply: () => gate,
+        });
+        await waitFor(() => expect(importCalls).toHaveLength(1));
+        rerender({ review: { ...review, moves: [...review.moves, "8c8d"] } });
+        await waitFor(() => expect(importCalls).toHaveLength(2));
+        expect(importCalls.map((call) => call.gotoPly)).toEqual([1, 1]);
+        await act(async () => releaseImport?.());
+        await waitFor(() => expect(result.current.positionReady).toBe(true));
+        expect(result.current.kifMoves).toHaveLength(4);
+    });
+
+    it("指定した手数から棋譜を開く", async () => {
+        const { importCalls } = setupInitialReviewSyncHarness({
+            sfen: "startpos",
+            moves: ["7g7f", "3c3d"],
+            openAt: 1,
+        });
+        await waitFor(() => expect(importCalls[0]?.gotoPly).toBe(1));
+    });
     it("openAt: start は、最初の取り込みだけ開始局面を開く（手が伸びたあとは従来どおり）", async () => {
         const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
             sfen: "startpos",

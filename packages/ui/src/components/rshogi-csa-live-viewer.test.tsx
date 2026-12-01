@@ -18,6 +18,7 @@ import {
     formatByoyomiClock,
     formatLiveTimeControl,
     formatOwnEval,
+    getRewoundPly,
     type LiveClocks,
     moveDetailsToEvals,
     RshogiCsaLiveViewer,
@@ -56,6 +57,32 @@ vi.mock("./shogi-match", () => ({
 }));
 
 const META: RshogiGameMeta = { gameId: "game-1", senteName: "alice", goteName: "bob" };
+
+describe("再接続で開き直す局面", () => {
+    const previousMoves = ["7g7f", "3c3d"];
+    const next = { startSfen: "startpos", moves: [...previousMoves, "2g2f"] };
+
+    it("盤で見ていた手順が同じなら開始局面や途中の手を復元する", () => {
+        for (const ply of [0, 1]) {
+            const shown = { sfen: "startpos", moves: previousMoves.slice(0, ply) };
+            expect(getRewoundPly(shown, "startpos", previousMoves, next)).toBe(ply);
+        }
+    });
+
+    it("最新手を追っていたときや対局の局面が変わったときは新しい末尾を開く", () => {
+        const shown = { sfen: "startpos", moves: ["7g7f"] };
+        expect(getRewoundPly(null, "startpos", previousMoves, next)).toBeUndefined();
+        expect(
+            getRewoundPly({ ...shown, moves: previousMoves }, "startpos", previousMoves, next),
+        ).toBeUndefined();
+        expect(
+            getRewoundPly(shown, "startpos", previousMoves, { ...next, moves: ["2g2f"] }),
+        ).toBeUndefined();
+        expect(
+            getRewoundPly(shown, "startpos", previousMoves, { ...next, startSfen: "other" }),
+        ).toBeUndefined();
+    });
+});
 
 /** テスト用の clock 生成ヘルパ (秒読みフラグは既定 false)。 */
 const mkClocks = (over: Partial<LiveClocks> & Pick<LiveClocks, "sideToMove">): LiveClocks => ({
