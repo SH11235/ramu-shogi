@@ -28,6 +28,9 @@ const SAMPLE_1_CSA = [
     "T5",
     "-8485FU",
     "T7",
+    "+2726FU",
+    "-4132KI",
+    "+3938GI",
     "%TORYO",
 ].join("\n");
 
@@ -48,6 +51,9 @@ const SAMPLE_2_CSA = [
     "T7",
     "-8485FU",
     "T6",
+    "+6978KI",
+    "-4132KI",
+    "+3938GI",
     "%TORYO",
 ].join("\n");
 
@@ -288,72 +294,80 @@ export const MOCK_RSHOGI_GAMES: Record<string, RshogiGame> = {
         },
         csa: SAMPLE_2_CSA,
     },
+    "sample-3": {
+        meta: {
+            gameId: "sample-3",
+            senteName: "GreatBlue",
+            goteName: "RAMU_TP",
+            startedAtMs: SAMPLE_3_STARTED_AT_MS,
+            endedAtMs: SAMPLE_3_ENDED_AT_MS,
+            timeControl: {
+                kind: "fischer",
+                mainSeconds: 300,
+                byoyomiSeconds: 0,
+                incrementSeconds: 10,
+            },
+            result: { kind: "time_expired", winner: "gote", endReason: "TIME_UP" },
+            movesCount: 4,
+            source: "floodgate",
+        },
+        csa: [
+            "V2.2",
+            "N+GreatBlue",
+            "N-RAMU_TP",
+            "$START_TIME:2026/04/28 20:30:00",
+            "PI",
+            "+",
+            "+2726FU",
+            "-8384FU",
+            "+2625FU",
+            "-8485FU",
+            "%TIME_UP",
+        ].join("\n"),
+    },
+    "sample-4": {
+        meta: {
+            gameId: "sample-4",
+            senteName: "RAMU_TP",
+            goteName: "Tester99",
+            startedAtMs: SAMPLE_4_STARTED_AT_MS,
+            endedAtMs: SAMPLE_4_ENDED_AT_MS,
+            timeControl: {
+                kind: "stopwatch",
+                mainSeconds: 0,
+                byoyomiSeconds: 60,
+            },
+            result: { kind: "draw", endReason: "SENNICHITE" },
+            movesCount: 12,
+            source: "kifu",
+        },
+        csa: [
+            "V2.2",
+            "N+RAMU_TP",
+            "N-Tester99",
+            "$START_TIME:2026/04/27 22:00:00",
+            "PI",
+            "+",
+            "+5968OU",
+            "-5162OU",
+            "+6859OU",
+            "-6251OU",
+            "+5968OU",
+            "-5162OU",
+            "+6859OU",
+            "-6251OU",
+            "+5968OU",
+            "-5162OU",
+            "+6859OU",
+            "-6251OU",
+            "%SENNICHITE",
+        ].join("\n"),
+    },
 };
 
-const summaryFromMock = (gameId: string): RshogiGameSummary => {
-    const mock = MOCK_RSHOGI_GAMES[gameId];
-    if (!mock) {
-        throw new Error(`unknown mock rshogi game id: ${gameId}`);
-    }
-    const { meta } = mock;
-    return {
-        gameId: meta.gameId,
-        senteName: meta.senteName,
-        goteName: meta.goteName,
-        startedAtMs: meta.startedAtMs,
-        endedAtMs: meta.endedAtMs,
-        timeControl: meta.timeControl,
-        result: meta.result,
-        movesCount: meta.movesCount,
-        source: meta.source,
-        event: meta.event,
-        originUrl: meta.originUrl,
-    };
-};
-
-/**
- * モック一覧 API の応答セット。新着順 (新→旧) に並べる。
- * 単局 fixture (wdoor / upload の 3 件と sample-1, sample-2) を含めつつ、
- * リスト UI を試せるよう数件追加する。
- */
-export const MOCK_RSHOGI_GAME_LIST: RshogiGameSummary[] = [
-    summaryFromMock(WDOOR_SAMPLE_GAME_ID),
-    summaryFromMock(UPLOAD_EVENT_GAME_ID),
-    summaryFromMock(UPLOAD_PLAIN_GAME_ID),
-    summaryFromMock("sample-2"),
-    summaryFromMock("sample-1"),
-    {
-        gameId: "sample-3",
-        senteName: "GreatBlue",
-        goteName: "RAMU_TP",
-        startedAtMs: SAMPLE_3_STARTED_AT_MS,
-        endedAtMs: SAMPLE_3_ENDED_AT_MS,
-        timeControl: {
-            kind: "fischer",
-            mainSeconds: 300,
-            byoyomiSeconds: 0,
-            incrementSeconds: 10,
-        },
-        result: { kind: "time_expired", winner: "gote", endReason: "TIME_UP" },
-        movesCount: 84,
-        source: "floodgate",
-    },
-    {
-        gameId: "sample-4",
-        senteName: "RAMU_TP",
-        goteName: "Tester99",
-        startedAtMs: SAMPLE_4_STARTED_AT_MS,
-        endedAtMs: SAMPLE_4_ENDED_AT_MS,
-        timeControl: {
-            kind: "stopwatch",
-            mainSeconds: 0,
-            byoyomiSeconds: 60,
-        },
-        result: { kind: "draw", endReason: "SENNICHITE" },
-        movesCount: 124,
-        source: "kifu",
-    },
-];
+export const MOCK_RSHOGI_GAME_LIST: RshogiGameSummary[] = Object.values(MOCK_RSHOGI_GAMES)
+    .map(({ meta }) => ({ ...meta }))
+    .sort((left, right) => (right.startedAtMs ?? 0) - (left.startedAtMs ?? 0));
 
 const LIVE_1_STARTED_AT_MS = Date.UTC(2026, 3, 30, 13, 0, 0);
 const LIVE_2_STARTED_AT_MS = Date.UTC(2026, 3, 30, 12, 45, 0);

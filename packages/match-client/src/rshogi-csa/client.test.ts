@@ -586,6 +586,17 @@ describe("fetchRshogiGame (mock fallback)", () => {
         const ids = listMockRshogiGameIds();
         expect(ids).toContain("sample-1");
     });
+
+    it("opens every listed sample with the advertised players and move count", async () => {
+        const { games } = await fetchRshogiGameList();
+        for (const summary of games) {
+            const { csa } = await fetchRshogiGame(summary.gameId);
+            expect(csa.split("\n")).toContain(`N+${summary.senteName}`);
+            expect(csa.split("\n")).toContain(`N-${summary.goteName}`);
+            const moves = csa.split("\n").filter((line) => /^[+-]\d{4}[A-Z]{2}/.test(line));
+            expect(moves.length).toBe(summary.movesCount);
+        }
+    });
 });
 
 describe("fetchRshogiGame (real baseUrl)", () => {
