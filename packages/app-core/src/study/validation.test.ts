@@ -261,7 +261,8 @@ describe("操作の入力の検証（サーバーと同じ規則）", () => {
         expect(() => assertStudySource(source)).not.toThrow();
         expect(() => assertStudySource(null)).not.toThrow();
         expectInvalid(() => assertStudySource({ ...source, kind: "" }));
-        expectInvalid(() => assertStudySource({ ...source, kind: "x".repeat(33) }));
+        expect(() => assertStudySource({ ...source, kind: "😀".repeat(32) })).not.toThrow();
+        expectInvalid(() => assertStudySource({ ...source, kind: "😀".repeat(33) }));
         expectInvalid(() => assertStudySource({ ...source, elapsedMs: -1 }));
         expectInvalid(() => assertStudySource({ kind: "csa", score: null, pv: null } as never));
         expectLimit(
@@ -310,6 +311,25 @@ describe("操作の入力の検証（サーバーと同じ規則）", () => {
         expect(
             applyStudyOpsStrict(full, [{ type: "addMoves", parentId: rootId, moves: ["5i5h"] }]),
         ).toBe(full);
+
+        const over = applyStudyOps(full, [
+            { type: "addMoves", parentId: rootId, moves: ["6i6h"] },
+            { type: "addMoves", parentId: rootId, moves: ["3i3h"] },
+        ]);
+        expectLimit(
+            () =>
+                applyStudyOpsStrict(over, [
+                    { type: "addMoves", parentId: rootId, moves: ["7g7f"] },
+                ]),
+            "nodesPerStudy",
+        );
+        expect(
+            applyStudyOpsStrict(over, [{ type: "addMoves", parentId: rootId, moves: ["4i4h"] }]),
+        ).toBe(over);
+        const trimmed = applyStudyOpsStrict(over, [
+            { type: "deleteSubtree", nodeId: studyChildNodeId(rootId, "3i3h") },
+        ]);
+        expect(Object.keys(trimmed.tree.nodes)).toHaveLength(2001);
 
         const eight = Array.from(
             { length: 8 },
@@ -417,7 +437,7 @@ describe("validateStudyDocument", () => {
     });
 });
 
-describe("backend と揃えた検証（レビュー 2 巡目）", () => {
+describe("操作と保存文書の形式・上限の検証", () => {
     const doc = baseDoc();
     const rootId = doc.tree.rootId;
     const firstId = studyChildNodeId(rootId, "7g7f");
@@ -452,14 +472,7 @@ describe("backend と揃えた検証（レビュー 2 巡目）", () => {
         expectInvalid(() => assertStudyLayerDisplay(display));
     });
 
-    it("文字数の上限は Unicode のコードポイントで数える（backend の zod 4 と同じ。絵文字は 1 文字）", () => {
-        const source = { score: null, pv: null, elapsedMs: null };
-        // source.kind は 1〜32 文字。絵文字 32 個（UTF-16 では 64 コード単位）は通り、33 個は通らない。
-        expect(() => assertStudySource({ ...source, kind: "😀".repeat(32) })).not.toThrow();
-        expectInvalid(() => assertStudySource({ ...source, kind: "😀".repeat(33) }));
-        expect(() => assertStudySource({ ...source, kind: "a".repeat(32) })).not.toThrow();
-        expectInvalid(() => assertStudySource({ ...source, kind: "a".repeat(33) }));
-        // origin.ref は 1〜256 文字。
+    it("元棋譜の参照は取り込み時も文書の検証時も 256 コードポイントまで", () => {
         const withRef = (ref: string): StudyDocument => ({
             ...doc,
             origin: { kind: "game_record", ref },
@@ -562,34 +575,6 @@ describe("backend と揃えた検証（レビュー 2 巡目）", () => {
         expect(() =>
             applyStudyOpsStrict(fixed, [{ type: "addMoves", parentId: rootId, moves: ["6i6h"] }]),
         ).not.toThrow();
-    });
-
-    it("ノード数が上限を超えている文書でも、枝を消せる・既にある手はたどれる", () => {
-        const shuffle = ["5i5h", "5a5b", "5h5i", "5b5a"];
-        const line = (first: string, length: number): string[] => [
-            first,
-            ...Array.from({ length: length - 1 }, (_, i) => shuffle[i % 4]),
-        ];
-        const over = applyStudyOps(baseDoc([]), [
-            { type: "addMoves", parentId: rootId, moves: line("4i4h", 1000) },
-            { type: "addMoves", parentId: rootId, moves: line("6i6h", 1000) },
-            { type: "addMoves", parentId: rootId, moves: line("3i3h", 10) },
-        ]);
-        expect(Object.keys(over.tree.nodes).length).toBeGreaterThan(STUDY_LIMITS.nodesPerStudy);
-        expectLimit(
-            () =>
-                applyStudyOpsStrict(over, [
-                    { type: "addMoves", parentId: rootId, moves: ["7g7f"] },
-                ]),
-            "nodesPerStudy",
-        );
-        expect(
-            applyStudyOpsStrict(over, [{ type: "addMoves", parentId: rootId, moves: ["4i4h"] }]),
-        ).toBe(over);
-        const trimmed = applyStudyOpsStrict(over, [
-            { type: "deleteSubtree", nodeId: studyChildNodeId(rootId, "3i3h") },
-        ]);
-        expect(Object.keys(trimmed.tree.nodes)).toHaveLength(2001);
     });
 
     it("isStudyStartSfen: backend と同じ書式だけを通す", () => {

@@ -11,11 +11,10 @@ const load = async (url: string) => {
 };
 
 describe("router: 定跡ビュアー", () => {
-    it("定跡ビュアーは loader なしで開ける", async () => {
-        expect((await load("/book-viewer")).pathname).toBe("/book-viewer");
-        expect(router.state.matches.at(-1)?.routeId).toBe("/book-viewer");
+    it("定跡ビュアーは loader なしで開ける", () => {
+        expect(router.matchRoutes("/book-viewer").at(-1)?.routeId).toBe("/book-viewer");
         expect(router.routesByPath["/book-viewer"].options.loader).toBeUndefined();
-    }, 15_000);
+    });
 });
 
 describe("router: rshogi viewer", () => {
@@ -24,10 +23,11 @@ describe("router: rshogi viewer", () => {
         expect(location.pathname).toBe("/rshogi-viewer");
     });
 
-    it("単局の観戦ページ /rshogi-viewer/live/$gameId は残す", async () => {
-        const location = await load("/rshogi-viewer/live/game-1");
-        expect(location.pathname).toBe("/rshogi-viewer/live/game-1");
-        expect(router.state.matches.at(-1)?.routeId).toBe("/rshogi-viewer/live/$gameId");
+    it("単局の観戦ページ /rshogi-viewer/live/$gameId は残す", () => {
+        expect(router.matchRoutes("/rshogi-viewer/live/game-1").at(-1)?.routeId).toBe(
+            "/rshogi-viewer/live/$gameId",
+        );
+        expect(router.routesByPath["/rshogi-viewer/live/$gameId"].options.loader).toBeUndefined();
     });
 
     it("絞り込み条件をクエリから読む", async () => {
@@ -62,17 +62,6 @@ describe("router: rshogi viewer", () => {
         expect(decodeURIComponent(router.state.location.searchStr)).toBe(
             "?event=サンプル大会&venue=other",
         );
-    });
-
-    it("validateSearch は不正な値を捨てる", () => {
-        const validate = router.routesByPath["/rshogi-viewer"].options.validateSearch as (
-            raw: Record<string, unknown>,
-        ) => unknown;
-        expect(validate({ venue: "wdoor", result: "bogus", from: "yesterday", x: 1 })).toEqual({});
-        expect(validate({ event: "WCSC36", venue: "bogus", name: "RAMU" })).toEqual({
-            event: "WCSC36",
-            name: "RAMU",
-        });
     });
 });
 

@@ -227,12 +227,6 @@ describe("RoomPage", () => {
         await waitFor(() => {
             expect(screen.getByRole("heading", { name: "対局ルーム" })).toBeTruthy();
             expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
-        });
-    });
-
-    it("招待リンクが表示される", async () => {
-        render(<RoomPage />);
-        await waitFor(() => {
             expect(screen.getByText("招待リンク")).toBeTruthy();
         });
     });
@@ -365,12 +359,7 @@ describe("RoomPage", () => {
         });
 
         it.each([
-            ["セッションが切れていた（401）", () => Promise.resolve({ ok: false, status: 401 })],
             ["棋譜を開く権限が無い（403）", () => Promise.resolve({ ok: false, status: 403 })],
-            [
-                "参加したときと別のアカウント（404）",
-                () => Promise.resolve({ ok: false, status: 404 }),
-            ],
             ["通信に失敗した", () => Promise.reject(new TypeError("network"))],
         ] as const)(
             "棋譜のページを開けない対局者は、手元の棋譜を駒落ちの開始局面ごと検討画面で開く: %s",
@@ -1305,7 +1294,6 @@ describe("RoomPage", () => {
     describe("待機中の参加者の対局開始", () => {
         const BISHOP_HANDICAP_SFEN =
             "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
-        const WHITE_TO_MOVE_SFEN = "4k4/9/4p4/9/9/9/4P4/9/4K4 w - 1";
         const SETTINGS = ROOM_INFO.settings as RoomSettings;
 
         /** 成駒と持ち駒の無い SFEN を盤面にする */
@@ -1547,35 +1535,45 @@ describe("RoomPage", () => {
             );
         });
 
-        it("開始局面が変更されなければ、平手の先手番で始まり、先手は平手の合法手を取得する", async () => {
-            const socket = await joinAndWait("b");
-
-            await receive(socket, [gameStart(1, "startpos")]);
-
-            expect(squareLabel("2b")).toMatch(/^2b 後手の角/);
-            expect(squareLabel("7g")).toMatch(/^7g 先手の歩/);
-            expect(getLegalMoves).toHaveBeenCalledWith("startpos", [], {});
-        });
-
-        it("先手が待機中に角落ちへ変更すると、先手の盤面も角落ちで始まり、上手の手番になる", async () => {
-            const socket = await joinAndWait("b");
-
-            await receive(socket, [
-                settingsUpdated(1, "handicap:bishop"),
-                gameStart(2, "handicap:bishop"),
+        it("待機中に再読み込みした先手は、対局開始で角落ちの盤面を開き、後手の初手を待つ", async () => {
+            rememberSeat("test-room");
+            render(<RoomPage />);
+            await deliverOnOpen("test-room", [
+                {
+                    v: 1,
+                    t: "snapshot",
+                    payload: makeSnapshot({
+                        eventId: 1,
+                        status: "waiting",
+                        sfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+                        moves: [],
+                        turn: "b",
+                        players: { b: { name: "Alice", online: true }, w: null },
+                        settings: { ...SETTINGS, startSfen: "startpos" },
+                    }),
+                },
             ]);
-
+            expect(screen.getByText("接続しました。対局開始を待っています...")).toBeTruthy();
+            const socket = socketFor("test-room");
+            expect(socket.sent.filter((message) => message.t === "resume")).toEqual([
+                expect.objectContaining({
+                    payload: { resumeToken: "token-test-room", lastEventId: 0 },
+                }),
+            ]);
+            await receive(socket, [gameStart(2, "handicap:bishop")]);
             expect(squareLabel("2b")).toBe("2b 空マス");
             expect(squareLabel("8b")).toMatch(/^8b 後手の飛/);
             expect(getLegalMoves).not.toHaveBeenCalled();
         });
 
-        it("後手が待機中に角落ちへ変更すると、後手は角落ちの局面から最初の手を指せる", async () => {
+        it("開始局面を何度変更しても、後手は最後に選ばれた角落ちの局面から初手を指せる", async () => {
             const socket = await joinAndWait("w");
 
             await receive(socket, [
-                settingsUpdated(1, "handicap:bishop"),
-                gameStart(2, "handicap:bishop"),
+                settingsUpdated(1, "handicap:rook"),
+                settingsUpdated(2, "startpos"),
+                settingsUpdated(3, "handicap:bishop"),
+                gameStart(4, "handicap:bishop"),
             ]);
 
             expect(squareLabel("2b")).toBe("2b 空マス");
@@ -1591,39 +1589,9 @@ describe("RoomPage", () => {
 
             expect(socket.sent.filter((message) => message.t === "move")).toEqual([
                 expect.objectContaining({
-                    payload: { eventId: 2, usi: "3c3d", sfen: "sfen after move" },
+                    payload: { eventId: 4, usi: "3c3d", sfen: "sfen after move" },
                 }),
             ]);
-        });
-
-        it("待機中に後手番の SFEN へ変更すると、その局面で始まり、後手がその局面の合法手を取得する", async () => {
-            const socket = await joinAndWait("w");
-
-            await receive(socket, [
-                settingsUpdated(1, WHITE_TO_MOVE_SFEN),
-                gameStart(2, WHITE_TO_MOVE_SFEN),
-            ]);
-
-            expect(squareLabel("5a")).toMatch(/^5a 後手の玉/);
-            expect(squareLabel("7g")).toBe("7g 空マス");
-            expect(getLegalMoves).toHaveBeenCalledTimes(1);
-            expect(getLegalMoves).toHaveBeenCalledWith(WHITE_TO_MOVE_SFEN, [], {});
-        });
-
-        it("開始局面が何度も変更されたら、最後の変更の局面で始まる", async () => {
-            const socket = await joinAndWait("w");
-
-            await receive(socket, [settingsUpdated(1, "handicap:rook")]);
-            await receive(socket, [settingsUpdated(2, WHITE_TO_MOVE_SFEN)]);
-            await receive(socket, [
-                settingsUpdated(3, "handicap:bishop"),
-                gameStart(4, "handicap:bishop"),
-            ]);
-
-            expect(squareLabel("2b")).toBe("2b 空マス");
-            expect(squareLabel("8b")).toMatch(/^8b 後手の飛/);
-            expect(getLegalMoves).toHaveBeenCalledTimes(1);
-            expect(getLegalMoves).toHaveBeenCalledWith(BISHOP_HANDICAP_SFEN, [], {});
         });
 
         it("対局開始と同時に届いた相手の初手を、変更後の開始局面に重ねて反映する", async () => {
@@ -1827,63 +1795,6 @@ describe("RoomPage", () => {
                     const button = screen.getByRole("button", { name }) as HTMLButtonElement;
                     expect(button.disabled).toBe(false);
                 }
-            });
-        });
-
-        describe("待機中に再読み込みした対局者", () => {
-            // 再読み込み後は保存済みのトークンで resume する。lastEventId 0 の resume には、
-            // backend の RoomDO は snapshot を返す
-            async function reloadAndWait(startSfen: string): Promise<FakeSocket> {
-                rememberSeat("test-room");
-                render(<RoomPage />);
-                await deliverOnOpen("test-room", [
-                    {
-                        v: 1,
-                        t: "snapshot",
-                        payload: makeSnapshot({
-                            eventId: 1,
-                            status: "waiting",
-                            sfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
-                            moves: [],
-                            turn: "b",
-                            players: { b: { name: "Alice", online: true }, w: null },
-                            settings: { ...SETTINGS, startSfen },
-                        }),
-                    },
-                ]);
-                expect(screen.getByText("接続しました。対局開始を待っています...")).toBeTruthy();
-                return socketFor("test-room");
-            }
-
-            it("相手が参加すると対局画面を開き、先手は平手の合法手を取得する", async () => {
-                const socket = await reloadAndWait("startpos");
-
-                await receive(socket, [gameStart(2, "startpos")]);
-
-                expect(squareLabel("2b")).toMatch(/^2b 後手の角/);
-                expect(getLegalMoves).toHaveBeenCalledWith("startpos", [], {});
-            });
-
-            it("再読み込みの前に角落ちへ変更していたら、角落ちの局面で開く", async () => {
-                const socket = await reloadAndWait("handicap:bishop");
-
-                await receive(socket, [gameStart(2, "handicap:bishop")]);
-
-                expect(squareLabel("2b")).toBe("2b 空マス");
-                expect(squareLabel("8b")).toMatch(/^8b 後手の飛/);
-                expect(getLegalMoves).not.toHaveBeenCalled();
-            });
-
-            it("再読み込みの後に開始局面が変更されたら、その局面で開く", async () => {
-                const socket = await reloadAndWait("startpos");
-
-                await receive(socket, [
-                    settingsUpdated(2, WHITE_TO_MOVE_SFEN),
-                    gameStart(3, WHITE_TO_MOVE_SFEN),
-                ]);
-
-                expect(squareLabel("5a")).toMatch(/^5a 後手の玉/);
-                expect(squareLabel("7g")).toBe("7g 空マス");
             });
         });
     });

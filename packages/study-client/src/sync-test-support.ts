@@ -24,7 +24,12 @@ import type {
     StudyDetail,
     StudyOpsRequest,
 } from "./api-types";
+import type { StudyStore } from "./store";
 import type { StudyChannel, StudyChannelMessage, StudyScheduler } from "./sync";
+
+declare function setImmediate(callback: () => void): unknown;
+
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 interface ServerStudy {
     ownerId: string;
@@ -460,7 +465,7 @@ export function createFakeStudyServer(): FakeStudyServer {
                     );
                     try {
                         // 通信に時間がかかる様子を模擬する（同時送信があれば重なる）。
-                        await new Promise((resolve) => setTimeout(resolve, 0));
+                        await nextTurn();
                         return await call("postOps", studyId, body, (userId) => {
                             const found = owned(studyId, userId);
                             if ("status" in found) return fail(found.status, found.error);
@@ -640,11 +645,47 @@ export function createChannelHub(): { join(): StudyChannel } {
     };
 }
 
-/** 進行中の非同期処理（保存層・模擬サーバー）が落ち着くまで待つ。 */
-export async function settle(rounds = 40): Promise<void> {
-    for (let i = 0; i < rounds; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+export async function waitUntil(ready: () => boolean): Promise<void> {
+    for (let i = 0; i < 2000; i++) {
+        await nextTurn();
+        if (ready()) return;
     }
+    throw new Error("同期テストの待機条件が成立しませんでした");
+}
+
+export function trackSyncStore(inner: StudyStore, api: StudyApi) {
+    let pending = 0;
+    function track<T>(operation: Promise<T>): Promise<T> {
+        pending++;
+        return operation.finally(() => {
+            pending--;
+        });
+    }
+    const readViewState = inner.readViewState?.bind(inner);
+    const writeViewState = inner.writeViewState?.bind(inner);
+    const store: StudyStore = {
+        ...inner,
+        readViewState: readViewState && ((id) => track(readViewState(id))),
+        writeViewState: writeViewState && ((id, state) => track(writeViewState(id, state))),
+        read: (id) => track(inner.read(id)),
+        list: () => track(inner.list()),
+        transact: (id, mutate) => track(inner.transact(id, mutate)),
+        findByOriginKey: (key) => track(inner.findByOriginKey(key)),
+    };
+    const trackedApi: StudyApi = {
+        list: (params) => track(api.list(params)),
+        create: (body) => track(api.create(body)),
+        get: (id) => track(api.get(id)),
+        postOps: (id, body) => track(api.postOps(id, body)),
+        delete: (id) => track(api.delete(id)),
+        limits: () => track(api.limits()),
+    };
+    return {
+        store,
+        api: trackedApi,
+        track,
+        settle: () => waitUntil(() => pending === 0),
+    };
 }
 
 export const TEST_STUDY_ID = "b1181ba0-5387-4d97-9e3c-e89bdfb94c7b";

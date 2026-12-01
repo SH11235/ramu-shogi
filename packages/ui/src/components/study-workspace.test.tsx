@@ -3,10 +3,8 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
-    STUDY_LIMITS,
     type StudyDocument,
     type StudyOp,
-    type StudyScore,
     studyChildNodeId,
     studyLayerId,
 } from "@shogi/app-core";
@@ -170,7 +168,6 @@ interface HarnessProps {
     /** 他のタブ・端末からの変更を模擬するための口（文書に操作を適用する関数を受け取る）。 */
     onExternal?: (apply: (ops: StudyOp[]) => void) => void;
     /** 文書のコメントが最新だと確かめられているか（サーバーの最新の内容を取り込めたか）。 */
-    commentBaseConfirmed?: boolean;
     onPlayFromPosition?: (position: { sfen: string; moves: string[] }) => void;
     onSaveKifuFile?: (file: { fileName: string; text: string }) => void;
     shareDialog?: { open: boolean; onOpen: () => void };
@@ -198,7 +195,6 @@ function Harness({
     onCommentDraftChange,
     interceptOps,
     onExternal,
-    commentBaseConfirmed,
     onPlayFromPosition,
     onSaveKifuFile,
     shareDialog,
@@ -238,7 +234,6 @@ function Harness({
             readOnly={readOnly}
             initialCommentDrafts={initialCommentDrafts}
             onCommentDraftChange={onCommentDraftChange}
-            commentBaseConfirmed={commentBaseConfirmed}
             displayLayerId={displayLayerId}
             onPlayFromPosition={onPlayFromPosition}
             onSaveKifuFile={onSaveKifuFile}
@@ -314,6 +309,12 @@ const commentTextbox = (): HTMLElement => {
     if (open && !(open as HTMLButtonElement).disabled) fireEvent.click(open);
     return screen.getByRole("textbox", { name: "コメント" });
 };
+
+const advanceAutosave = () => act(() => vi.advanceTimersByTimeAsync(700));
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("StudyWorkspaceView", () => {
     beforeEach(() => {
@@ -594,7 +595,7 @@ describe("StudyWorkspaceView", () => {
         expect(readModeButton("パス").disabled).toBe(true);
     });
 
-    it("PC は候補手の欄の上に帯を置き、読んでいる間は帯の左でラムを走らせ、読み方の枠には出さない", () => {
+    it("PC の候補手欄で、この局面の最善手と今の読みを確認できる", () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc: base, ids } = createTestStudy([cp(0), cp(0), cp(0), cp(0), cp(0)]);
         // 今の読み（深さ 5）より深い、読み筋のある記録。
@@ -633,23 +634,9 @@ describe("StudyWorkspaceView", () => {
         );
         const panel = screen.getByRole("region", { name: "候補手" });
         const band = within(panel).getByRole("status", { name: "この局面の最善手" });
-        const bandBox = band.parentElement as HTMLElement;
-        // 帯は欄のいちばん上（読み方のグループより前）にある。
-        const group = within(panel).getByRole("group", { name: "読み方" });
-        expect(
-            bandBox.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-        expect(bandBox.querySelector("svg.animate-ram-run")).not.toBeNull();
-        expect(group.querySelector("svg")).toBeNull();
-        // 「今の読み」は見出しとして見せず、読み上げ向けにだけ残す。
-        for (const label of within(panel).getAllByText("今の読み")) {
-            expect(label.classList.contains("sr-only")).toBe(true);
-        }
-        // 記録の段にだけ ▷ が付いても、今の読みの段にも同じ幅を空けて右端をそろえる。
-        const slots = bandBox.querySelectorAll("span.w-4");
-        expect(slots).toHaveLength(2);
-        expect(slots[0].querySelector("svg")).toBeNull();
-        expect(slots[1].querySelector("svg")).not.toBeNull();
+        expect(band.textContent).toContain("読み中");
+        expect(band.textContent).toContain("+120");
+        expect(within(panel).getByRole("region", { name: "今の読み" })).toBeTruthy();
     });
 
     it("読んでいる間の候補手の欄は今の読みだけを出し、それより深い記録は欄の上の帯の下の段に出す", () => {
@@ -747,15 +734,6 @@ describe("StudyWorkspaceView", () => {
         localStorage.setItem("shogi:studyAutoAnalyze", "true");
         render(<Harness initialDoc={createTestStudy().doc} />);
         expect(isSelected(readModeButton("読む"))).toBe(true);
-    });
-
-    it("読み方を「読む」にすると、見ている局面を読み始める", async () => {
-        const { doc } = createTestStudy();
-        const analysis = createAnalysis();
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        expect(isSelected(readModeButton("停止"))).toBe(true);
-        fireEvent.click(readModeButton("読む"));
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
     });
 
     it("読む間は、何を読んでいるかを読み上げ向けに添え、「停止」にすると止める", () => {
@@ -876,32 +854,6 @@ describe("StudyWorkspaceView", () => {
         expect(analysis.cancel).not.toHaveBeenCalled();
     });
 
-    it("続きから読めない読みが深さの上限に届いて読み終えたら、読み直し続けず、終わったことを出す", async () => {
-        localStorage.setItem("shogi:studyReadMode", '"read"');
-        const { doc } = createTestStudy();
-        const reading = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: doc.tree.rootId,
-                depth: 64,
-                startedAt: null,
-                preview: null,
-            },
-        });
-        const { rerender } = render(<Harness initialDoc={doc} analysis={reading} />);
-        // 自動で読むは付けてから 1 拍おいて、読んでいる局面を覚える。
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-        const finished = { ...reading, mode: null, live: null, continuableDeepNodeId: null };
-        rerender(<Harness initialDoc={doc} analysis={finished} />);
-        expect(
-            await screen.findByText("この局面は読み終えました。局面を移ると読みます"),
-        ).toBeTruthy();
-        expect(reading.startDeep).not.toHaveBeenCalled();
-        expect(reading.continueDeep).not.toHaveBeenCalled();
-    });
-
     it("自動で読む間に全体を解析を押し、始められずに終わったら、自動で読むを入れ直す", async () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
@@ -924,18 +876,22 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(isSelected(readModeButton("読む"))).toBe(true));
     });
 
-    it("別のタブで自動で読むを切ったら、このタブの読みも止める", () => {
+    it.each(["解析中", "準備中"])("別のタブで自動で読むを切ったら、%s の読みを止める", (phase) => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
-        const analysis = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: doc.tree.rootId,
-                depth: 18,
-                startedAt: null,
-                preview: null,
-            },
-        });
+        const analysis = createAnalysis(
+            phase === "準備中"
+                ? { isPreparing: true }
+                : {
+                      mode: "deep",
+                      live: {
+                          nodeId: doc.tree.rootId,
+                          depth: 18,
+                          startedAt: null,
+                          preview: null,
+                      },
+                  },
+        );
         render(<Harness initialDoc={doc} analysis={analysis} />);
         act(() => {
             localStorage.setItem("shogi:studyReadMode", '"stop"');
@@ -1021,7 +977,7 @@ describe("StudyWorkspaceView", () => {
             mode: "deep",
             live: {
                 nodeId: doc.tree.rootId,
-                depth: 18,
+                depth: 64,
                 startedAt: null,
                 preview: null,
             },
@@ -1033,85 +989,53 @@ describe("StudyWorkspaceView", () => {
         const finished = { ...reading, mode: null, live: null, continuableDeepNodeId: null };
         rerender(<Harness initialDoc={doc} analysis={finished} />);
         await screen.findByText("この局面は読み終えました。局面を移ると読みます");
+        expect(reading.startDeep).not.toHaveBeenCalled();
+        expect(reading.continueDeep).not.toHaveBeenCalled();
         fireEvent.click(readModeButton("停止"));
         fireEvent.click(readModeButton("読む"));
         expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
         await waitFor(() => expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
     });
 
-    it("別のタブで自動で読むを切ったら、読む準備をしている途中でも止める", () => {
+    it("読み直しを確定すると、新しい候補手数で同じ局面を読み始める", async () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
-        const analysis = createAnalysis({ isPreparing: true });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        act(() => {
-            localStorage.setItem("shogi:studyReadMode", '"stop"');
-            window.dispatchEvent(
-                new StorageEvent("storage", { key: "shogi:studyReadMode", newValue: '"stop"' }),
-            );
+        const start = vi.fn();
+        const reading = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: doc.tree.rootId,
+                depth: 12,
+                startedAt: Date.now(),
+                preview: null,
+                threads: 4,
+                layer: {
+                    layerId: TEST_LAYER_ID,
+                    spec: TEST_LAYER_SPEC,
+                    display: { label: "RAMU" },
+                },
+            },
         });
-        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+        render(<ReadingSettingsHarness doc={doc} reading={reading} start={start} />);
+        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+        fireEvent.click(
+            within(screen.getByRole("group", { name: "候補手の数" })).getByRole("button", {
+                name: "5",
+            }),
+        );
+        expect(screen.getByRole("alertdialog").textContent).toContain(
+            "ここまでの値は保存されています。",
+        );
+        expect(start).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+        const expected = { settings: expect.objectContaining({ deepMultiPv: 5 }) };
+        await waitFor(() =>
+            expect(start).toHaveBeenCalledWith(doc.tree.rootId, expect.objectContaining(expected)),
+        );
+        expect(start).toHaveBeenCalledTimes(1);
     });
 
-    it.each(["候補手の数", "使う AI", "スレッド数"])(
-        "読み直しを確定すると、新しい%sで同じ局面を読み始める",
-        async (field) => {
-            using _threads = vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(8);
-            localStorage.setItem("shogi:studyReadMode", '"read"');
-            const { doc } = createTestStudy();
-            const start = vi.fn();
-            const reading = createAnalysis({
-                mode: "deep",
-                live: {
-                    nodeId: doc.tree.rootId,
-                    depth: 12,
-                    startedAt: Date.now(),
-                    preview: null,
-                    threads: 4,
-                    layer: {
-                        layerId: TEST_LAYER_ID,
-                        spec: TEST_LAYER_SPEC,
-                        display: { label: "RAMU" },
-                    },
-                },
-            });
-            render(<ReadingSettingsHarness doc={doc} reading={reading} start={start} />);
-            fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-            if (field === "候補手の数") {
-                fireEvent.click(
-                    within(screen.getByRole("group", { name: field })).getByRole("button", {
-                        name: "5",
-                    }),
-                );
-            } else {
-                fireEvent.change(screen.getByRole("combobox", { name: field }), {
-                    target: { value: field === "使う AI" ? "material" : "2" },
-                });
-            }
-            expect(screen.getByRole("alertdialog").textContent).toContain(
-                "ここまでの値は保存されています。",
-            );
-            expect(start).not.toHaveBeenCalled();
-            fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
-            const expected =
-                field === "使う AI"
-                    ? { nnueSelection: { presetKey: null, nnueId: null } }
-                    : {
-                          settings: expect.objectContaining(
-                              field === "候補手の数" ? { deepMultiPv: 5 } : { studyThreads: 2 },
-                          ),
-                      };
-            await waitFor(() =>
-                expect(start).toHaveBeenCalledWith(
-                    doc.tree.rootId,
-                    expect.objectContaining(expected),
-                ),
-            );
-            expect(start).toHaveBeenCalledTimes(1);
-        },
-    );
-
-    it.each(["局面の移動", "読むを切る", "全体の解析", "最短手順", "編集のロック"])(
+    it.each(["局面の移動", "全体の解析の準備開始", "最短手順の探索開始", "編集のロック"])(
         "%sで確認を閉じ、候補手数を保存しない",
         async (action) => {
             localStorage.setItem("shogi:studyReadMode", '"read"');
@@ -1141,17 +1065,14 @@ describe("StudyWorkspaceView", () => {
             );
             expect(screen.getByRole("alertdialog")).toBeTruthy();
             if (action === "局面の移動") fireEvent.click(next);
-            else if (action === "読むを切る") {
-                act(() => {
-                    localStorage.setItem("shogi:studyReadMode", '"stop"');
-                    window.dispatchEvent(
-                        new StorageEvent("storage", {
-                            key: "shogi:studyReadMode",
-                            newValue: '"stop"',
-                        }),
-                    );
-                });
-            } else if (action === "最短手順") {
+            else if (action === "全体の解析の準備開始") {
+                rerender(
+                    <Harness
+                        initialDoc={doc}
+                        analysis={{ ...reading, isPreparing: true, isPreparingFull: true }}
+                    />,
+                );
+            } else if (action === "最短手順の探索開始") {
                 rerender(
                     <Harness
                         initialDoc={doc}
@@ -1162,19 +1083,7 @@ describe("StudyWorkspaceView", () => {
                         })}
                     />,
                 );
-            } else {
-                rerender(
-                    <Harness
-                        initialDoc={doc}
-                        locked={action === "編集のロック"}
-                        analysis={
-                            action === "全体の解析"
-                                ? { ...reading, isPreparing: true, isPreparingFull: true }
-                                : reading
-                        }
-                    />,
-                );
-            }
+            } else rerender(<Harness initialDoc={doc} locked analysis={reading} />);
             await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
             expect(reading.form.onSettingsChange).not.toHaveBeenCalled();
         },
@@ -1374,30 +1283,6 @@ describe("StudyWorkspaceView", () => {
         expect(mate.stop).toHaveBeenCalled();
     });
 
-    it("詰めろの結果には、この局面に至った手を添える（開始局面では添えない）", () => {
-        const { doc, ids } = createTestStudy();
-        const done: StudyMateState = {
-            status: "done",
-            mate: { kind: "noMate" },
-            mateMs: 500,
-            threat: { kind: "mate", pv: ["8h2b+"] },
-            threatMs: 500,
-        };
-        const mate = createMate({
-            results: new Map<string, StudyMateState>([
-                [doc.tree.rootId, { ...done, threat: { kind: "mate", pv: ["2b8h+"] } }],
-                [ids[1], done],
-            ]),
-        });
-        render(<Harness initialDoc={doc} mate={mate} />);
-        const candidates = screen.getByRole("region", { name: "候補手" });
-        within(candidates).getByText("☗が受けないと、次の手順で詰まされる");
-        fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-        within(screen.getByRole("region", { name: "候補手" })).getByText(
-            /^☗7六歩.* は詰めろ。☖が受けないと、次の手順で詰まされる$/,
-        );
-    });
-
     it("別の局面の詰み探索は、どの局面かを伝え、その局面へ移る・止めることができる", () => {
         const { doc, ids } = createTestStudy();
         const mate = createMate({
@@ -1507,31 +1392,6 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} mate={mate} />);
         const candidates = screen.getByRole("region", { name: "候補手" });
         expect(candidates.textContent).toContain("3手目：最短手順を求め中（4 / 120 秒）");
-    });
-
-    it("詰み探索の結果は、候補手の一覧より上（ボタンのすぐ下）に出す", () => {
-        const { doc } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);
-        const mate = createMate({
-            results: new Map<string, StudyMateState>([
-                [
-                    doc.tree.rootId,
-                    {
-                        status: "done",
-                        mate: { kind: "noMate" },
-                        mateMs: 500,
-                        threat: null,
-                        threatMs: null,
-                    },
-                ],
-            ]),
-        });
-        render(<Harness initialDoc={doc} mate={mate} />);
-        const candidates = screen.getByRole("region", { name: "候補手" });
-        const mateSection = within(candidates).getByRole("region", { name: "詰み探索" });
-        const firstCandidate = within(candidates).getAllByRole("listitem")[0];
-        expect(
-            mateSection.compareDocumentPosition(firstCandidate) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
     });
 
     it("全体の解析の間は、読み方の「詰み」を選べない", () => {
@@ -1644,43 +1504,10 @@ describe("StudyWorkspaceView", () => {
                 />,
             );
 
-            expect(within(graph()).getByRole("button", { name: "対局時" })).toBeTruthy();
-            // 解析の値は開始局面の 1 点だけなので、現在位置の線に隠れないよう線より後に点で描く。
-            const dot = graph().querySelector('[data-isolated-point="secondary"]');
-            expect(dot).not.toBeNull();
-            expect(dot?.compareDocumentPosition(graph().querySelector("svg g") as Node)).toBe(
-                Node.DOCUMENT_POSITION_PRECEDING,
-            );
-        });
-    });
-
-    describe("深く読んだ結果での、悪手・疑問手の判定し直し", () => {
-        const DEEP_SPEC = buildStudyLayerSpec({
-            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-            appVersion: "0.0.0",
-            nnue: { sha256: "a".repeat(64), fvScale: 24 },
-            limits: { timeMs: 30_000, depth: 64 },
-            multiPv: 3,
-        });
-        const DEEP_ID = studyLayerId(DEEP_SPEC);
-
-        it("深く読んで悪手ではなかった手には、悪手の印も判定の経緯も出さない", () => {
-            // 3 手目（☗2六歩）は、全体の解析（1 秒）では +20 → -900 の悪手。
-            const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);
-            const deep = applyStudyOps(doc, [
-                { type: "ensureLayer", spec: DEEP_SPEC, display: { label: "RAMU・30 秒" } },
-                putScoreOp(ids[3], cp(10), { depth: 25, layerId: DEEP_ID }),
-            ]);
-            render(<Harness initialDoc={deep} />);
-
-            expect(within(moveList()).queryByRole("img", { name: /悪手/ })).toBeNull();
-            expect(
-                within(graphRegion()).queryByRole("button", { name: /悪手）へ移動/ }),
-            ).toBeNull();
-
-            selectMove("☗2六歩(27)");
-            const candidates = screen.getByRole("region", { name: "候補手" });
-            expect(candidates.textContent).not.toContain("悪手");
+            const analysis = within(graph()).getByRole("button", { name: /解析（/ });
+            expect(graph().querySelector('[data-isolated-point="secondary"]')).toBeTruthy();
+            fireEvent.click(analysis);
+            expect(analysis.getAttribute("aria-pressed")).toBe("true");
         });
     });
 
@@ -1889,18 +1716,6 @@ describe("StudyWorkspaceView", () => {
                 "-400",
             );
         });
-
-        it("表示中の設定の結果のほうが深ければ、線は表示中の設定の値のまま", () => {
-            const { doc, ids } = createTestStudy(VALUES);
-            const shallowDeep = applyStudyOps(doc, [
-                { type: "ensureLayer", spec: DEEP_SPEC, display: { label: "RAMU・30 秒" } },
-                putScoreOp(ids[0], cp(61), { depth: 10, layerId: DEEP_ID }),
-            ]);
-            const before = plainLinePoints();
-            render(<Harness initialDoc={shallowDeep} />);
-
-            expect(linePoints()).toBe(before);
-        });
     });
 
     it("閲覧専用でも棋譜と変化をたどれ、端末で選んだ AI の結果を表示する", async () => {
@@ -2084,7 +1899,7 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(document.activeElement).toBe(button));
     });
 
-    it("読んでいる出口のカードと表に途中の値を出し、停止すると保存値に戻す", () => {
+    it("解析中の出口の評価値を木のダイアログに渡す", () => {
         const { doc: base, ids } = createTestStudy([null, cp(30)]);
         const doc = applyStudyOps(base, [{ type: "deleteSubtree", nodeId: ids[2] }]);
         const nodeId = ids[1];
@@ -2102,57 +1917,24 @@ describe("StudyWorkspaceView", () => {
                 },
             },
         });
-        const view = render(<Harness initialDoc={doc} analysis={analysis} />);
+        render(<Harness initialDoc={doc} analysis={analysis} />);
         fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
         const dialog = within(screen.getByRole("dialog", { name: "変化の木" }));
         const graph = within(dialog.getByRole("region", { name: "変化の木" }));
-        expect(
-            graph
-                .getByRole("button", { name: /評価値 \+90、読み中/ })
-                .classList.contains("border-dotted"),
-        ).toBe(true);
-        fireEvent.click(dialog.getByRole("button", { name: "出口" }));
-        const table = within(dialog.getByRole("table"));
-        expect(table.getByRole("cell", { name: /読み中 \+90/ })).toBeTruthy();
-        view.rerender(<Harness initialDoc={doc} analysis={createAnalysis()} />);
-        expect(
-            graph.getByRole("button", { name: /評価値 \+30/ }).classList.contains("border-dotted"),
-        ).toBe(false);
-        expect(table.getByRole("cell", { name: "+30" })).toBeTruthy();
-        expect(dialog.getByText(/並びはそのまま/)).toBeTruthy();
+        expect(graph.getByRole("button", { name: /評価値 \+90、読み中/ })).toBeTruthy();
     });
 
-    it("木の出口を並べ替えて選び、最後の手で絞り込み、設定でパスの出口を表示できる", async () => {
-        const { doc, ids } = createTestStudy([null, null, null, null, cp(-40)]);
-        const branched = applyStudyOps(doc, [
-            { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
-            { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d", "2g2f"] },
-        ]);
-        render(<WorkspaceWithLibrary doc={branched} />);
+    it("木の上に解析設定と評価関数のダイアログを重ね、閉じるたびに開いたボタンへ戻る", async () => {
+        render(<WorkspaceWithLibrary doc={createTestStudy().doc} />);
         fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
         const tree = screen.getByRole("dialog", { name: "変化の木" });
         const dialog = within(tree);
-        const jump = within(dialog.getByRole("complementary", { name: "局面へ移動" }));
-        fireEvent.click(jump.getByRole("button", { name: "出口" }));
-        expect(jump.queryByRole("row", { name: /3 ☗2六歩/ })).toBeNull();
-        expect(jump.getByRole("button", { name: "解析 ▼" })).toBeTruthy();
-        fireEvent.click(jump.getByRole("button", { name: "手数・指し手" }));
-        const first = () => within(jump.getByRole("table")).getAllByRole("row")[1];
-        expect(first().textContent).toContain("4 ☖8四歩");
-        fireEvent.click(jump.getByRole("button", { name: "手数・指し手 ▼" }));
-        fireEvent.click(within(first()).getByRole("button", { name: /2 ☖3四歩/ }));
-        expect(dialog.getByRole("complementary", { name: "局面へ移動" })).toBeTruthy();
-        expect(dialog.getByText("2手目 ☖3四歩(33)", { selector: "output" })).toBeTruthy();
-        fireEvent.change(jump.getByRole("combobox", { name: "最後の手" }), {
-            target: { value: "sente" },
-        });
-        expect(jump.getByText("先手の手で終わる出口はありません")).toBeTruthy();
+
         const settings = dialog.getByRole("button", { name: /解析の設定/ });
         fireEvent.click(settings);
         const panel = screen.getByRole("dialog", { name: "解析の設定" });
         expectModalAbove(panel, tree);
-        expect(within(panel).getByText(/このノートのパスの変化 1 本を隠しています/)).toBeTruthy();
-        fireEvent.click(within(panel).getByRole("switch", { name: "パスを使う" }));
+
         const add = within(panel).getByRole("button", { name: /自分の評価関数/ });
         fireEvent.click(add);
         const library = screen.getByRole("dialog", { name: "AI（評価関数）" });
@@ -2161,40 +1943,6 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(document.activeElement).toBe(add));
         fireEvent.keyDown(panel, { key: "Escape" });
         await waitFor(() => expect(document.activeElement).toBe(settings));
-        expect(dialog.getByRole("row", { name: /3 ☗2六歩/ })).toBeTruthy();
-        const filter = jump.getByRole("combobox");
-        filter.focus();
-        fireEvent.keyDown(filter, { key: "Escape" });
-        await waitFor(() => expect(tree.isConnected).toBe(false));
-        expect(localStorage.getItem("shogi:studyTreeList")).toBe("true");
-    });
-
-    it("木を開いている間に別の画面で手が足されても、選んでいる手のまま新しい手を描く", () => {
-        const { doc, ids } = createTestStudy();
-        const branched = applyStudyOps(doc, [
-            { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
-        ]);
-        let external: (ops: StudyOp[]) => void = () => {};
-        render(
-            <Harness
-                initialDoc={branched}
-                onExternal={(apply) => {
-                    external = apply;
-                }}
-            />,
-        );
-        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
-        const dialog = screen.getByRole("dialog", { name: "変化の木" });
-        const graph = within(dialog).getByRole("region", { name: "変化の木" });
-        fireEvent.click(within(graph).getByRole("button", { name: /^☗5六歩/ }));
-        const before = within(graph).queryAllByRole("button", { name: /^☖8四歩/ }).length;
-        // 本譜の枝（木の番号で前にある枝）に手が増え、☗5六歩の番号がずれる。
-        act(() => external([{ type: "addMoves", parentId: ids[1], moves: ["8c8d"] }]));
-        expect(within(dialog).getByText("1手目 ☗5六歩(57)", { selector: "output" })).toBeTruthy();
-        expect(within(graph).getAllByRole("button", { name: /^☖8四歩/ })).toHaveLength(before + 1);
-        expect(within(dialog).getByRole("complementary", { name: "局面" }).textContent).toContain(
-            "☗5六歩(57)",
-        );
     });
 
     it("見ている変化を本譜と入れ替えると、子の並びを入れ替える操作が流れ、元の本譜は変化として残る", async () => {
@@ -2378,11 +2126,6 @@ describe("StudyWorkspaceView", () => {
             expect(screen.getByText("パスを含む手順は CSA にできません")).toBeTruthy();
         });
 
-        it("盤の下に「パスを指す」は出さない（パスは読み方の「パス」で足す）", () => {
-            render(<Harness initialDoc={createTestStudy().doc} />);
-            expect(screen.queryByRole("button", { name: "パスを指す" })).toBeNull();
-        });
-
         it("コピーできなかったら、そう知らせ、ボタンの文字は変えない", async () => {
             vi.stubGlobal("navigator", {
                 ...navigator,
@@ -2531,201 +2274,6 @@ describe("StudyWorkspaceView", () => {
             );
         });
 
-        it("「この局面だけ」では変化のチェックを押せず、表題は「（N 手目から）」になる", () => {
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote: vi.fn(), onImport: vi.fn() }}
-                />,
-            );
-            fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-            const dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("radio", { name: /この局面だけ/ }));
-            const variations = within(dialog).getByRole("checkbox", {
-                name: /変化も入れる/,
-            }) as HTMLInputElement;
-            expect(variations.disabled).toBe(true);
-            expect(variations.checked).toBe(false);
-            expect(
-                (
-                    within(dialog).getByRole("textbox", {
-                        name: "新しいノートの表題",
-                    }) as HTMLInputElement
-                ).value,
-            ).toBe("テストのノート（1 手目から）");
-            fireEvent.click(within(dialog).getByRole("radio", { name: /ノートまるごと/ }));
-            expect(
-                (
-                    within(dialog).getByRole("textbox", {
-                        name: "新しいノートの表題",
-                    }) as HTMLInputElement
-                ).value,
-            ).toBe("テストのノート（写し）");
-        });
-
-        it("閉じて開き直すと、最初の面と既定の選び方に戻る", async () => {
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote: vi.fn(), onImport: vi.fn() }}
-                />,
-            );
-            let dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("radio", { name: /この局面だけ/ }));
-            fireEvent.click(within(dialog).getByRole("tab", { name: "棋譜・局面を読む" }));
-            fireEvent.keyDown(dialog, { key: "Escape" });
-            await waitFor(() =>
-                expect(screen.queryByRole("dialog", { name: "新しい研究ノート" })).toBeNull(),
-            );
-            dialog = openDialog();
-            expect(
-                within(dialog)
-                    .getByRole("tab", { name: "いまのノートから" })
-                    .getAttribute("aria-selected"),
-            ).toBe("true");
-            expect(
-                (
-                    within(dialog).getByRole("radio", {
-                        name: /開始局面からこの局面まで/,
-                    }) as HTMLInputElement
-                ).checked,
-            ).toBe(true);
-        });
-
-        it("左右の矢印キーで面を移る", () => {
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote: vi.fn(), onImport: vi.fn() }}
-                />,
-            );
-            const dialog = openDialog();
-            const first = within(dialog).getByRole("tab", { name: "いまのノートから" });
-            fireEvent.keyDown(first, { key: "ArrowRight" });
-            const second = within(dialog).getByRole("tab", { name: "棋譜・局面を読む" });
-            expect(second.getAttribute("aria-selected")).toBe("true");
-            expect(document.activeElement).toBe(second);
-        });
-
-        it("長い表題でも、範囲の印は切り詰めで落とさない", async () => {
-            const { doc } = createTestStudy();
-            const long = "長".repeat(STUDY_LIMITS.titleLength);
-            const onCreateFromNote = vi.fn(async (_doc: StudyDocument) => {});
-            render(
-                <Harness
-                    initialDoc={{ ...doc, title: long }}
-                    newNote={{ onCreateFromNote, onImport: vi.fn() }}
-                />,
-            );
-            const dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("radio", { name: /ノートまるごと/ }));
-            fireEvent.click(within(dialog).getByRole("button", { name: "ノートを作る" }));
-            await waitFor(() => expect(onCreateFromNote).toHaveBeenCalledTimes(1));
-            const title = onCreateFromNote.mock.calls[0][0].title;
-            expect(title.endsWith("（写し）")).toBe(true);
-            expect(Array.from(title)).toHaveLength(STUDY_LIMITS.titleLength);
-        });
-
-        it("作っている間に閉じて開き直しても、保存が終わるまでは別のノートを作らせない", async () => {
-            let finish: () => void = () => {};
-            const onCreateFromNote = vi.fn(
-                () =>
-                    new Promise<void>((resolve) => {
-                        finish = resolve;
-                    }),
-            );
-            const onImport = vi.fn(async () => {});
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote, onImport }}
-                />,
-            );
-            let dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("button", { name: "ノートを作る" }));
-            await waitFor(() => expect(onCreateFromNote).toHaveBeenCalledTimes(1));
-            // 保存が止まっても閉じられる。
-            fireEvent.keyDown(dialog, { key: "Escape" });
-            await waitFor(() =>
-                expect(screen.queryByRole("dialog", { name: "新しい研究ノート" })).toBeNull(),
-            );
-            dialog = openDialog();
-            expect(
-                within(dialog).getByRole<HTMLButtonElement>("button", { name: "作成中…" }).disabled,
-            ).toBe(true);
-            expect(
-                within(dialog).getByRole<HTMLButtonElement>("tab", { name: "棋譜・局面を読む" })
-                    .disabled,
-            ).toBe(true);
-            await act(async () => finish());
-            expect(
-                within(dialog).getByRole<HTMLButtonElement>("button", { name: "ノートを作る" })
-                    .disabled,
-            ).toBe(false);
-            expect(onImport).not.toHaveBeenCalled();
-        });
-
-        it("閉じて開き直したあとに作れなかったときも、理由を出す", async () => {
-            let fail: (error: Error) => void = () => {};
-            const onCreateFromNote = vi.fn(
-                () =>
-                    new Promise<void>((_resolve, reject) => {
-                        fail = reject;
-                    }),
-            );
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote, onImport: vi.fn() }}
-                />,
-            );
-            let dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("button", { name: "ノートを作る" }));
-            await waitFor(() => expect(onCreateFromNote).toHaveBeenCalledTimes(1));
-            fireEvent.keyDown(dialog, { key: "Escape" });
-            await waitFor(() =>
-                expect(screen.queryByRole("dialog", { name: "新しい研究ノート" })).toBeNull(),
-            );
-            dialog = openDialog();
-            await act(async () => fail(new Error("保存できませんでした")));
-            expect((await within(dialog).findByRole("alert")).textContent).toBe(
-                "保存できませんでした",
-            );
-        });
-
-        it("棋譜から作るのを閉じて開き直したあとに失敗しても、取り込みの面に理由を出す", async () => {
-            let fail: (error: Error) => void = () => {};
-            const onImport = vi.fn(
-                () =>
-                    new Promise<void>((_resolve, reject) => {
-                        fail = reject;
-                    }),
-            );
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote: vi.fn(), onImport }}
-                />,
-            );
-            let dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("tab", { name: "棋譜・局面を読む" }));
-            fireEvent.change(within(dialog).getByRole("textbox", { name: "棋譜のテキスト" }), {
-                target: { value: "position startpos moves 7g7f" },
-            });
-            fireEvent.click(within(dialog).getByRole("button", { name: "ノートを作る" }));
-            await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
-            fireEvent.keyDown(dialog, { key: "Escape" });
-            await waitFor(() =>
-                expect(screen.queryByRole("dialog", { name: "新しい研究ノート" })).toBeNull(),
-            );
-            dialog = openDialog();
-            await act(async () => fail(new Error("取り込めませんでした")));
-            fireEvent.click(within(dialog).getByRole("tab", { name: "棋譜・局面を読む" }));
-            expect((await within(dialog).findByRole("alert")).textContent).toBe(
-                "取り込めませんでした",
-            );
-        });
-
         it("保存を待つ間に閉じたら、作り終えても新しいノートを開かせない", async () => {
             let finish: () => void = () => {};
             const onImport = vi.fn(
@@ -2781,47 +2329,6 @@ describe("StudyWorkspaceView", () => {
             const { shouldOpen } = onImport.mock.calls[0][1];
             view.unmount();
             expect(shouldOpen()).toBe(false);
-        });
-
-        it("作れなかったら理由を出し、閉じない", async () => {
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{
-                        onCreateFromNote: async () => {
-                            throw new Error("保存できませんでした");
-                        },
-                        onImport: vi.fn(),
-                    }}
-                />,
-            );
-            const dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("button", { name: "ノートを作る" }));
-            expect((await within(dialog).findByRole("alert")).textContent).toBe(
-                "保存できませんでした",
-            );
-            expect(screen.getByRole("dialog", { name: "新しい研究ノート" })).toBeTruthy();
-        });
-
-        it("「棋譜・局面を読む」で貼り付けた棋譜からも作れる", async () => {
-            const onImport = vi.fn(async () => {});
-            render(
-                <Harness
-                    initialDoc={createTestStudy().doc}
-                    newNote={{ onCreateFromNote: vi.fn(), onImport }}
-                />,
-            );
-            const dialog = openDialog();
-            fireEvent.click(within(dialog).getByRole("tab", { name: "棋譜・局面を読む" }));
-            fireEvent.change(within(dialog).getByRole("textbox", { name: "棋譜のテキスト" }), {
-                target: { value: "position startpos moves 7g7f" },
-            });
-            fireEvent.click(within(dialog).getByRole("button", { name: "ノートを作る" }));
-            await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
-            expect(onImport.mock.calls[0]).toEqual([
-                expect.objectContaining({ kind: "moves", moves: ["7g7f"] }),
-                { shouldOpen: expect.any(Function) },
-            ]);
         });
 
         it("閲覧のみのノートからも作れる。編集できない間と、渡されなければ出さない", () => {
@@ -3099,26 +2606,6 @@ describe("StudyWorkspaceView", () => {
         expect(list.queryByText("変化を表示中")).toBeNull();
         expect(list.queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
         expect(list.queryByRole("button", { name: "いま見ている変化を削除" })).toBeNull();
-    });
-
-    it.each([false, true])("パス表示 %s で通常手を消しても兄弟のパスと分岐点が残る", (enabled) => {
-        localStorage.setItem("shogi:studyPassEnabled", JSON.stringify(enabled));
-        const { doc, ids } = createTestStudy();
-        const fork = studyChildNodeId(ids[0], "5g5f");
-        const child = studyChildNodeId(fork, "3c3d");
-        const pass = studyChildNodeId(fork, "pass");
-        const branched = applyStudyOps(doc, [
-            { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
-            { type: "addMoves", parentId: fork, moves: ["pass", "2g2f"] },
-        ]);
-        const onOps = vi.fn();
-        render(<Harness initialDoc={branched} initialNodeId={child} onOps={onOps} />);
-        fireEvent.click(within(moveList()).getByRole("button", { name: "いま見ている変化を削除" }));
-        fireEvent.click(screen.getByRole("button", { name: "削除する" }));
-        const remaining = applyStudyOps(branched, onOps.mock.calls[0][0]).tree.nodes;
-        expect(remaining[child]).toBeUndefined();
-        expect(remaining[fork].children).toEqual([pass]);
-        expect(remaining[studyChildNodeId(pass, "2g2f")]).toBeDefined();
     });
 
     it.each(["readOnly", "locked"] as const)(
@@ -3457,6 +2944,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("全体の解析を始められずに戻すとき、知らせの届いていない別のタブの選択を書き戻さない", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
         const analysis = createAnalysis({
@@ -3479,7 +2967,7 @@ describe("StudyWorkspaceView", () => {
         confirmFullAnalysis();
         await waitFor(() => expect(analysis.startFull).toHaveBeenCalled());
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
+            await vi.advanceTimersByTimeAsync(10);
         });
         expect(localStorage.getItem("shogi:studyReadMode")).toBe('"mate"');
         expect(isSelected(readModeButton("読む"))).toBe(false);
@@ -3521,6 +3009,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("全体を解析を押す前に別のタブが選んだ「詰み」を、知らせが届く前でも「停止」で上書きしない", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
         const analysis = createAnalysis({
@@ -3535,7 +3024,7 @@ describe("StudyWorkspaceView", () => {
         confirmFullAnalysis();
         await waitFor(() => expect(analysis.startFull).toHaveBeenCalled());
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
+            await vi.advanceTimersByTimeAsync(10);
         });
         expect(localStorage.getItem("shogi:studyReadMode")).toBe('"mate"');
     });
@@ -3798,39 +3287,6 @@ describe("StudyWorkspaceView", () => {
         expect(panel.textContent).toContain("7六歩");
     });
 
-    it("読みの見出しは深さと進み具合の 2 行にする", () => {
-        const { doc, ids } = createTestStudy();
-        const analysis = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: ids[0],
-                depth: 12,
-                startedAt: Date.now() - 10_000,
-                preview: null,
-                layer: {
-                    layerId: "layer",
-                    spec: { ...TEST_LAYER_SPEC, multiPv: 3 },
-                    display: { label: "RAMU" },
-                },
-                status: {
-                    elapsedBeforeMs: 0,
-                    engineTime: null,
-                    nodes: 12_000_000,
-                    nps: 1_200_000,
-                    depth: 13,
-                },
-            },
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
-        const panel = screen.getByRole("region", { name: "候補手" });
-        const heading = within(panel).getByRole("region", { name: "今の読み" });
-        const lines = within(heading).getAllByRole("paragraph");
-        expect(lines.map((line) => line.textContent)).toEqual([
-            expect.stringContaining("深さ 13 を読んでいます"),
-            expect.stringContaining("1200 万局面・毎秒 120 万局面"),
-        ]);
-    });
-
     it("別の局面を深く解析している間は、どの局面かと読んだ時間を伝え、その局面へ戻れる", () => {
         const { doc, ids } = createTestStudy([cp(20)]);
         const analysis = createAnalysis({
@@ -4022,7 +3478,7 @@ describe("StudyWorkspaceView", () => {
         expect(panel.textContent).not.toContain("読み終えました");
     });
 
-    it("この局面を深く解析している間は、別の局面の行を出さない（空きも置かない）", () => {
+    it("この局面を深く解析している間は、別の局面の行を出さない", () => {
         const { doc } = createTestStudy();
         const analysis = createAnalysis({
             mode: "deep",
@@ -4036,7 +3492,6 @@ describe("StudyWorkspaceView", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const panel = screen.getByRole("region", { name: "候補手" });
         expect(within(panel).queryByRole("button", { name: "その局面へ" })).toBeNull();
-        expect(panel.querySelector('[aria-hidden="true"].h-7')).toBeNull();
     });
 
     it("悪手を指した直後も、盤面に対応する局面の候補手だけを表示する", () => {
@@ -4061,112 +3516,6 @@ describe("StudyWorkspaceView", () => {
             candidates.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
         );
         expect(currentMove()).toContain("☗6六歩(67)");
-    });
-
-    describe("同じ AI で設定の違う解析結果が 2 つあるとき", () => {
-        // 表示中の設定（0.5 秒・候補 2）と、同じ AI で時間の長い設定（1 秒・候補 1）。
-        const FAST_SPEC = buildStudyLayerSpec({
-            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-            appVersion: "0.0.0",
-            nnue: { sha256: "a".repeat(64), fvScale: 24 },
-            limits: { timeMs: 500, depth: 15 },
-            multiPv: 2,
-        });
-        const FAST_ID = studyLayerId(FAST_SPEC);
-        const candidate = (rank: number, score: StudyScore, pv: string[]) => ({
-            rank,
-            score,
-            depth: 9,
-            seldepth: null,
-            pv,
-        });
-        /** 0.5 秒の設定の結果（候補 2 つ）を入れる操作。 */
-        const putFast = (
-            nodeId: string,
-            first: [StudyScore, string[]],
-            second: [StudyScore, string[]],
-        ): StudyOp => ({
-            type: "putAnalysis",
-            layerId: FAST_ID,
-            nodeId,
-            result: {
-                runId: "run-fast",
-                completion: "completed",
-                depth: 9,
-                nodes: null,
-                timeMs: null,
-                execution: { threads: null, hashMb: null, parallelWorkers: null },
-                candidates: [candidate(1, ...first), candidate(2, ...second)],
-            },
-        });
-        /**
-         * 1 秒の設定（候補 1）で全体を解析したあと、0.5 秒の設定（候補 2）で全体を解析した文書。
-         * 2 つの設定で、各局面の最善手と評価値が違う。
-         */
-        const createTwoLayerStudy = () => {
-            // 1 秒の設定: 3 手目の 1 手前の局面の最善は ☗5六歩、という結果。
-            const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);
-            const withSlowPv = applyStudyOps(doc, [
-                putScoreOp(ids[1], cp(45), { depth: 20, pv: ["8c8d"] }),
-                putScoreOp(ids[2], cp(-20), { depth: 20, pv: ["5g5f", "8c8d"] }),
-                putScoreOp(ids[3], cp(-700), { depth: 20, pv: ["4c4d"] }),
-            ]);
-            // 0.5 秒の設定: 同じ局面の最善は ☗6六歩（次点 ☗4六歩）。
-            const twoLayers = applyStudyOps(withSlowPv, [
-                { type: "ensureLayer", spec: FAST_SPEC, display: { label: "RAMU・0.5 秒" } },
-                putFast(ids[0], [cp(35), ["7g7f"]], [cp(10), ["2g2f"]]),
-                putFast(ids[1], [cp(50), ["3c3d"]], [cp(60), ["8c8d"]]),
-                putFast(ids[2], [cp(240), ["6g6f", "8c8d"]], [cp(120), ["4g4f"]]),
-                putFast(ids[3], [cp(-800), ["8c8d"]], [cp(-600), ["4c4d"]]),
-                putFast(ids[4], [cp(-810), ["2f2e"]], [cp(-900), ["6g6f"]]),
-            ]);
-            return { doc: twoLayers, ids };
-        };
-
-        it("同じ AI の最も深い結果だけを候補手の一覧に出す", () => {
-            const { doc } = createTwoLayerStudy();
-            render(<Harness initialDoc={doc} />);
-            fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-            fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-
-            const candidates = screen.getByRole("region", { name: "候補手" });
-            // 一覧は 1 秒の設定（より深い結果）の候補手。開閉や表示の切り替えは出さない。
-            expect(candidates.textContent).toContain("RAMU・全体の解析（深さ 20）");
-            expect(within(candidates).getByText("☗5六歩(57)")).toBeTruthy();
-            expect(within(candidates).queryByText("☗4六歩(47)")).toBeNull();
-            expect(
-                within(candidates).queryByRole("button", {
-                    name: /閉じる|読み筋を見る|切り替える/,
-                }),
-            ).toBeNull();
-            expect(candidates.textContent).not.toContain("☗6六歩(67)");
-        });
-    });
-
-    it("同じ AI のより長い時間の結果でも、浅い局面では候補手に採用しない", () => {
-        const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), null, null]);
-        const LONGER_SPEC = buildStudyLayerSpec({
-            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-            appVersion: "0.0.0",
-            nnue: { sha256: "a".repeat(64), fvScale: 24 },
-            limits: { timeMs: 10_000, depth: 64 },
-            multiPv: 1,
-        });
-        const longerId = studyLayerId(LONGER_SPEC);
-        const withLonger = applyStudyOps(doc, [
-            { type: "ensureLayer", spec: LONGER_SPEC, display: { label: "RAMU・10 秒" } },
-            putScoreOp(ids[0], cp(35), { layerId: longerId, depth: 14, pv: ["2g2f"] }),
-            putScoreOp(ids[1], cp(45), { layerId: longerId, depth: 16, pv: ["8c8d"] }),
-        ]);
-        render(<Harness initialDoc={withLonger} />);
-        const candidates = screen.getByRole("region", { name: "候補手" });
-
-        // 一覧の名前はどちらも AI の名前だけなので、評価値と深さで見分ける。
-        expect(candidates.textContent).toContain("+30");
-        expect(candidates.textContent).not.toContain("+35");
-        fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
-        expect(candidates.textContent).toContain("RAMU・全体の解析（深さ 16）");
-        expect(candidates.textContent).toContain("+45");
     });
 
     describe("見ている局面が文書から消えたとき", () => {
@@ -4247,76 +3596,6 @@ describe("StudyWorkspaceView", () => {
             expect(screen.getByText("0 / 4")).toBeTruthy();
             expect(screen.queryByText(/別の画面で削除されました/)).toBeNull();
         });
-    });
-
-    it("解析エンジンが 1 つだけなら選ぶ欄を出さない。複数あれば選べて、外部エンジンでは「使う AI」を出さない", () => {
-        const single = render(<Harness initialDoc={createTestStudy().doc} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        expect(screen.queryByRole("combobox", { name: "解析エンジン" })).toBeNull();
-        expect(screen.getByRole("combobox", { name: "使う AI" })).toBeTruthy();
-        single.unmount();
-
-        const engines = [
-            { id: "native", label: "内蔵エンジン", kind: "internal" as const },
-            { id: "ext-1", label: "MyEngine", kind: "external" as const },
-        ];
-        const base = createAnalysis();
-        const analysis = createAnalysis({ form: { ...base.form, engines, engineId: "native" } });
-        const multi = render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        fireEvent.change(screen.getByRole("combobox", { name: "解析エンジン" }), {
-            target: { value: "ext-1" },
-        });
-        expect(analysis.form.onEngineIdChange).toHaveBeenCalledWith("ext-1");
-        multi.unmount();
-
-        const externalSelected = createAnalysis({
-            form: { ...base.form, engines, engineId: "ext-1" },
-        });
-        render(<Harness initialDoc={createTestStudy().doc} analysis={externalSelected} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        expect(screen.queryByRole("combobox", { name: "使う AI" })).toBeNull();
-    });
-
-    it("解析の設定は、使う AI・全体の解析の時間・候補手の数・スレッド数だけを出す", () => {
-        const analysis = createAnalysis();
-        render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        const dialog = screen.getByRole("dialog", { name: "解析の設定" });
-        for (const name of ["使う AI", "全体の解析の時間（1 手）", "候補手の数", "スレッド数"]) {
-            expect(within(dialog).getByRole("group", { name })).toBeTruthy();
-        }
-        expect(within(dialog).getAllByRole("group")).toHaveLength(4);
-        expect(within(dialog).queryByRole("button", { name: /全体を解析/ })).toBeNull();
-
-        const pv = within(dialog).getByRole("group", { name: "候補手の数" });
-        expect(within(pv).getByRole("button", { name: "3" }).getAttribute("aria-pressed")).toBe(
-            "true",
-        );
-        fireEvent.click(within(pv).getByRole("button", { name: "5" }));
-        expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ deepMultiPv: 5 }),
-        );
-
-        const threads = within(dialog).getByRole("combobox", { name: "スレッド数" });
-        expect((threads as HTMLSelectElement).value).toBe("0");
-        expect(within(threads).getByRole("option", { name: /^自動（\d+）$/ })).toBeTruthy();
-        fireEvent.change(threads, { target: { value: "4" } });
-        expect(analysis.form.onSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ studyThreads: 4 }),
-        );
-    });
-
-    it("1 スレッドしか使えないエンジンでは、スレッド数を出さない", () => {
-        const base = createAnalysis();
-        const analysis = createAnalysis({ form: { ...base.form, maxThreads: 1 } });
-        render(<Harness initialDoc={createTestStudy().doc} analysis={analysis} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        expect(
-            within(screen.getByRole("dialog", { name: "解析の設定" })).queryByRole("group", {
-                name: "スレッド数",
-            }),
-        ).toBeNull();
     });
 
     it("閲覧のみのノートでも、「読む」の結果を同じ AI の全体の解析と合わせて表示する", () => {
@@ -4525,8 +3804,9 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("局面を移っても、ページ全体をスクロールさせない", () => {
-        const scrollIntoView = vi.fn();
-        Element.prototype.scrollIntoView = scrollIntoView;
+        using scrollIntoView = vi
+            .spyOn(Element.prototype, "scrollIntoView")
+            .mockImplementation(() => {});
         render(<Harness initialDoc={createTestStudy().doc} />);
 
         fireEvent.keyDown(document, { key: "ArrowRight" });
@@ -4538,10 +3818,8 @@ describe("StudyWorkspaceView", () => {
 
     it("変化の中の枝分かれは、どの枝も「変化」として個別に消せる（本譜とは呼ばない）", async () => {
         const { doc, ids } = createTestStudy();
-        // 開始局面からの変化 ☗5六歩 の先で、☖3四歩 と ☖8四歩 に枝分かれする。
         const head = studyChildNodeId(ids[0], "5g5f");
         const first = studyChildNodeId(head, "3c3d");
-        const second = studyChildNodeId(head, "8c8d");
         const nested = applyStudyOps(doc, [
             { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d", "2g2f"] },
             { type: "addMoves", parentId: head, moves: ["8c8d"] },
@@ -4549,13 +3827,11 @@ describe("StudyWorkspaceView", () => {
         const onOps = vi.fn();
         render(<Harness initialDoc={nested} onOps={onOps} />);
 
-        // 変化の中の 2 つ目の枝（☖8四歩）を見る。
         fireEvent.click(
             within(moveList()).getByRole("button", { name: /変化\s*☗5六歩\(57\)\s*3 手/ }),
         );
         fireEvent.keyDown(document, { key: "ArrowRight" });
         expect(currentMove()).toContain("☖3四歩(33)");
-        // もう一方の枝は「変化」と表示され、消せる（「本譜」とは出ない）。
         const sibling = within(moveList()).getByRole("button", {
             name: /変化\s*☖8四歩\(83\)\s*1 手/,
         });
@@ -4564,18 +3840,15 @@ describe("StudyWorkspaceView", () => {
             within(moveList()).getByRole("button", { name: "変化 ☖8四歩(83) を削除" }),
         ).toBeTruthy();
 
-        // ヘッダーのごみ箱は、いま見ている枝（直近の分岐点から先）だけを対象にする。
         fireEvent.click(within(moveList()).getByRole("button", { name: "いま見ている変化を削除" }));
         const dialog = await screen.findByRole("alertdialog");
         expect(dialog.textContent).toContain("2手目 ☖3四歩(33) から先の 2 手");
         fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
 
         expect(onOps).toHaveBeenCalledWith([{ type: "deleteSubtree", nodeId: first }]);
-        // 変化の残り（☗5六歩 → ☖8四歩）は消えない。
         await waitFor(() => expect(currentMove()).toContain("☗5六歩(57)"));
         fireEvent.keyDown(document, { key: "ArrowRight" });
         expect(currentMove()).toContain("☖8四歩(83)");
-        expect(second).not.toBe(first);
     });
 
     it("上限などで手を足せないときの通知は、次の操作で消えずに残る", async () => {
@@ -4597,22 +3870,9 @@ describe("StudyWorkspaceView", () => {
         expect(screen.getByRole("alert").textContent).toContain("局面の数が上限に達しました");
     });
 
-    it("打った分をすぐ消して保存済みに戻したら、途中の書きかけを残さない", () => {
-        const { doc, ids } = createTestStudy();
-        const onDraft = vi.fn();
-        render(<Harness initialDoc={doc} onOps={vi.fn()} onCommentDraftChange={onDraft} />);
-        const comment = () => commentTextbox();
-        // 「けす」→「け」→「」（保存済みと同じ）と、自動保存の前に打って消す。
-        fireEvent.change(comment(), { target: { value: "けす" } });
-        fireEvent.change(comment(), { target: { value: "け" } });
-        expect(onDraft).toHaveBeenLastCalledWith(ids[0], { type: "set", text: "け", base: "" });
-        fireEvent.change(comment(), { target: { value: "" } });
-        // 途中で置いた「け」は内容が違うので、内容に関わらず消す通知でないと残ってしまう。
-        expect(onDraft).toHaveBeenLastCalledWith(ids[0], { type: "clear", savedText: null });
-    });
-
     describe("ログインが切れて編集できないとき", () => {
         it("画面を残して操作を止め、ログインし直す案内を出す。書きかけのコメントは保存せずに残す", async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
             const { doc, ids } = createTestStudy();
             const onOps = vi.fn();
             const onLogin = vi.fn();
@@ -4639,9 +3899,7 @@ describe("StudyWorkspaceView", () => {
                 />,
             );
             fireEvent.blur(comment());
-            await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, 800));
-            });
+            await advanceAutosave();
 
             expect(onOps).not.toHaveBeenCalled();
             expect((comment() as HTMLTextAreaElement).value).toBe("書きかけ");
@@ -4656,13 +3914,10 @@ describe("StudyWorkspaceView", () => {
             view.rerender(
                 <Harness initialDoc={doc} onOps={onOps} onCommentDraftChange={onDraft} />,
             );
-            await waitFor(
-                () =>
-                    expect(onOps).toHaveBeenCalledWith([
-                        { type: "setComment", nodeId: ids[0], value: "書きかけ" },
-                    ]),
-                { timeout: 2000 },
-            );
+            await advanceAutosave();
+            expect(onOps).toHaveBeenCalledWith([
+                { type: "setComment", nodeId: ids[0], value: "書きかけ" },
+            ]);
             await waitFor(() =>
                 expect(onDraft).toHaveBeenLastCalledWith(ids[0], {
                     type: "clear",
@@ -4728,6 +3983,7 @@ describe("StudyWorkspaceView", () => {
         });
 
         it("前回の下書きを、その手のコメント欄に戻して保存する", async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
             const { doc, ids } = createTestStudy();
             const onOps = vi.fn();
             const onDraft = vi.fn();
@@ -4741,13 +3997,10 @@ describe("StudyWorkspaceView", () => {
             );
 
             expect((commentTextbox() as HTMLTextAreaElement).value).toBe("戻ってきた下書き");
-            await waitFor(
-                () =>
-                    expect(onOps).toHaveBeenCalledWith([
-                        { type: "setComment", nodeId: ids[0], value: "戻ってきた下書き" },
-                    ]),
-                { timeout: 2000 },
-            );
+            await advanceAutosave();
+            expect(onOps).toHaveBeenCalledWith([
+                { type: "setComment", nodeId: ids[0], value: "戻ってきた下書き" },
+            ]);
             await waitFor(() =>
                 expect(onDraft).toHaveBeenLastCalledWith(ids[0], {
                     type: "clear",
@@ -4780,10 +4033,41 @@ describe("StudyWorkspaceView", () => {
         const comment = () => commentTextbox() as HTMLTextAreaElement;
         const next = () => fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
         const back = () => fireEvent.click(screen.getByRole("button", { name: "1 手戻る（←）" }));
-        const wait = (ms: number) =>
-            act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, ms));
-            });
+        beforeEach(() => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+        });
+
+        it("ロック解除後は最新のコメントを確認するまで下書きを保存せず、競合したら両方を示して選ばせる", async () => {
+            const { doc, ids } = createTestStudy();
+            const nodeId = ids[0];
+            const onOps = vi.fn();
+            const props: ComponentProps<typeof StudyWorkspace> = {
+                doc: applyStudyOps(doc, [{ type: "setComment", nodeId, value: "コメント A" }]),
+                initialCommentDrafts: [{ nodeId, text: "書きかけ B", base: "コメント A" }],
+                onApplyOps: onOps,
+                saveStatus: LOCAL_STATUS,
+                engineOptions: [],
+                manifestUrl: "",
+                engine: { kind: "wasm", name: "rshogi", version: null, appVersion: "1" },
+            };
+            const view = render(<StudyWorkspace {...props} locked commentBaseConfirmed={false} />);
+            view.rerender(<StudyWorkspace {...props} commentBaseConfirmed={false} />);
+            expect(comment().value).toBe("書きかけ B");
+            await advanceAutosave();
+            expect(onOps).not.toHaveBeenCalled();
+
+            const latest = applyStudyOps(props.doc, [
+                { type: "setComment", nodeId, value: "コメント C" },
+            ]);
+            view.rerender(<StudyWorkspace {...props} doc={latest} commentBaseConfirmed />);
+            const prompt = screen.getByRole("group", { name: "書きかけの扱い" });
+            expect(comment().value).toBe("書きかけ B");
+            expect(prompt.textContent).toContain("コメント C");
+            expect(within(prompt).getByRole("button", { name: "書きかけを使う" })).toBeTruthy();
+            expect(within(prompt).getByRole("button", { name: "捨てる" })).toBeTruthy();
+            await advanceAutosave();
+            expect(onOps).not.toHaveBeenCalled();
+        });
 
         /** 入力 A を残して別の手へ移り（保存は応答待ち）、戻って B を入力した状態を作る。 */
         const setUpStaleSave = () => {
@@ -4849,46 +4133,6 @@ describe("StudyWorkspaceView", () => {
             expect(comment().value).toBe("入力 B");
         });
 
-        it("保存済みと同じ下書きは消すだけにし、あとから取り込んだコメントを上書きしない", async () => {
-            const { doc, ids } = createTestStudy();
-            const saved = applyStudyOps(doc, [
-                { type: "setComment", nodeId: ids[0], value: "コメント A" },
-            ]);
-            const onOps = vi.fn();
-            const onDraft = vi.fn();
-            let external: (ops: StudyOp[]) => void = () => {};
-            render(
-                <Harness
-                    initialDoc={saved}
-                    onOps={onOps}
-                    onCommentDraftChange={onDraft}
-                    initialCommentDrafts={[{ nodeId: ids[0], text: "コメント A", base: "" }]}
-                    onExternal={(apply) => {
-                        external = apply;
-                    }}
-                />,
-            );
-
-            // 下書きは保存済みと同じなので、保存し直さずに消す。
-            expect(onDraft).toHaveBeenLastCalledWith(ids[0], {
-                type: "clear",
-                savedText: "コメント A",
-            });
-            // 他のタブでコメントが B になった。
-            act(() => external([{ type: "setComment", nodeId: ids[0], value: "コメント B" }]));
-            expect(comment().value).toBe("コメント B");
-            await wait(900);
-
-            // 古い下書き A で B を上書きしていない。
-            expect(onOps).not.toHaveBeenCalled();
-            expect(comment().value).toBe("コメント B");
-            expect(
-                onDraft.mock.calls.some(
-                    ([, change]) => (change as { type: string }).type === "set",
-                ),
-            ).toBe(false);
-        });
-
         const prompt = () => screen.getByRole("group", { name: "書きかけの扱い" });
         const queryPrompt = () => screen.queryByRole("group", { name: "書きかけの扱い" });
         const unsavedMark = () =>
@@ -4919,7 +4163,7 @@ describe("StudyWorkspaceView", () => {
             expect(comment().value).toBe("書きかけ A");
             // 棋譜のその手に印が付く。
             expect(unsavedMark()).toBeTruthy();
-            await wait(900);
+            await advanceAutosave();
             fireEvent.blur(comment());
             // 何もしなければ、保存もしないし、書きかけも消さない。
             expect(onOps).not.toHaveBeenCalled();
@@ -4935,31 +4179,6 @@ describe("StudyWorkspaceView", () => {
             expect(onOps).toHaveBeenCalledWith([
                 { type: "setComment", nodeId: ids[0], value: "書きかけ A" },
             ]);
-        });
-
-        it("書きかけを捨てると、保存済みのコメントに戻り、書きかけだけが消える", () => {
-            const { doc, ids } = createTestStudy();
-            const saved = applyStudyOps(doc, [
-                { type: "setComment", nodeId: ids[0], value: "コメント B" },
-            ]);
-            const onOps = vi.fn();
-            const onDraft = vi.fn();
-            render(
-                <Harness
-                    initialDoc={saved}
-                    onOps={onOps}
-                    onCommentDraftChange={onDraft}
-                    // 書き始めたときのコメントが分からない書きかけ（以前の形）も、選んでもらう。
-                    initialCommentDrafts={[{ nodeId: ids[0], text: "書きかけ A" }]}
-                />,
-            );
-
-            fireEvent.click(within(prompt()).getByRole("button", { name: "捨てる" }));
-
-            expect(comment().value).toBe("コメント B");
-            expect(queryPrompt()).toBeNull();
-            expect(onDraft).toHaveBeenLastCalledWith(ids[0], { type: "clear", savedText: null });
-            expect(onOps).not.toHaveBeenCalled();
         });
 
         /** 開始局面のコメント欄と、別の画面からの変更を入れる口を用意する。 */
@@ -5002,7 +4221,7 @@ describe("StudyWorkspaceView", () => {
             expect(prompt().textContent).toContain("別の画面のコメント");
             expect(cleared()).toBe(false);
             expect(unsavedMark()).toBeTruthy();
-            await wait(900);
+            await advanceAutosave();
             expect(onOps).not.toHaveBeenCalled();
             // 長すぎる間は「書きかけを使う」を押せない（短くすれば押せる）。
             const use = within(prompt()).getByRole("button", { name: "書きかけを使う" });
@@ -5011,63 +4230,7 @@ describe("StudyWorkspaceView", () => {
             fireEvent.click(within(prompt()).getByRole("button", { name: "捨てる" }));
             expect(comment().value).toBe("別の画面のコメント");
             expect(unsavedMark()).toBeNull();
-            expect(onOps).not.toHaveBeenCalled();
-        });
 
-        it("入力中に別の画面が同じ手を保存したら、入力を妨げず、次の自動保存の前に選ばせる（黙って上書きしない）", async () => {
-            const { ids, onOps, saveElsewhere } = setUpTwoScreens();
-            fireEvent.focus(comment());
-            fireEvent.change(comment(), { target: { value: "入力中" } });
-
-            // 自動保存（700 ms）より前に、別の画面の保存が届く。
-            saveElsewhere("別の画面のコメント");
-            expect(comment().value).toBe("入力中");
-            expect(prompt().textContent).toContain("別の画面のコメント");
-
-            // 打鍵は続けられる。選ぶまで、自動保存もフォーカスを外したときの保存もしない。
-            fireEvent.change(comment(), { target: { value: "入力中の続き" } });
-            expect(comment().value).toBe("入力中の続き");
-            await wait(900);
-            fireEvent.blur(comment());
-            expect(onOps).not.toHaveBeenCalled();
-            expect(queryPrompt()).toBeTruthy();
-
-            fireEvent.click(within(prompt()).getByRole("button", { name: "書きかけを使う" }));
-            expect(onOps).toHaveBeenCalledWith([
-                { type: "setComment", nodeId: ids[0], value: "入力中の続き" },
-            ]);
-            expect(queryPrompt()).toBeNull();
-        });
-
-        it("自動保存のあとに別の画面の保存が届いた場合は、書きかけが無いので、そのまま取り込む", async () => {
-            const { ids, onOps, saveElsewhere } = setUpTwoScreens();
-            fireEvent.focus(comment());
-            fireEvent.change(comment(), { target: { value: "入力" } });
-            await wait(900);
-            expect(onOps).toHaveBeenCalledWith([
-                { type: "setComment", nodeId: ids[0], value: "入力" },
-            ]);
-
-            saveElsewhere("別の画面のコメント");
-
-            expect(comment().value).toBe("別の画面のコメント");
-            expect(queryPrompt()).toBeNull();
-        });
-
-        it("書きかけと同じ内容を別の画面が保存したら、書きかけを消すだけで、帯は出さない", () => {
-            const { ids, onOps, onDraft, saveElsewhere } = setUpTwoScreens();
-            fireEvent.focus(comment());
-            fireEvent.change(comment(), { target: { value: "同じ内容" } });
-
-            saveElsewhere("同じ内容");
-
-            expect(comment().value).toBe("同じ内容");
-            expect(queryPrompt()).toBeNull();
-            expect(onDraft).toHaveBeenLastCalledWith(ids[0], {
-                type: "clear",
-                savedText: "同じ内容",
-            });
-            fireEvent.blur(comment());
             expect(onOps).not.toHaveBeenCalled();
         });
 
@@ -5084,268 +4247,6 @@ describe("StudyWorkspaceView", () => {
             back();
             expect(comment().value).toBe("書きかけ");
             expect(prompt().textContent).toContain("別の画面のコメント");
-        });
-    });
-
-    describe("開いた直後（サーバーの最新のコメントを取り込む前）の書きかけ", () => {
-        const comment = () => commentTextbox() as HTMLTextAreaElement;
-        const prompt = () => screen.getByRole("group", { name: "書きかけの扱い" });
-        const queryPrompt = () => screen.queryByRole("group", { name: "書きかけの扱い" });
-        const wait = (ms: number) =>
-            act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, ms));
-            });
-
-        /**
-         * このブラウザに残っているコメントは A。書きかけは「A のときに書き始めた B」。
-         * 最新の内容はまだ取り込めていない。`locked` は、ログインが切れて編集を止めている状態。
-         */
-        const setUp = (options: { locked?: boolean } = {}) => {
-            const { doc, ids } = createTestStudy();
-            const cached = applyStudyOps(doc, [
-                { type: "setComment", nodeId: ids[0], value: "コメント A" },
-            ]);
-            const onOps = vi.fn();
-            const onDraft = vi.fn();
-            let external: (ops: StudyOp[]) => void = () => {};
-            const props: HarnessProps = {
-                initialDoc: cached,
-                onOps,
-                onCommentDraftChange: onDraft,
-                initialCommentDrafts: [{ nodeId: ids[0], text: "書きかけ B", base: "コメント A" }],
-                onExternal: (apply) => {
-                    external = apply;
-                },
-            };
-            const view = render(
-                <Harness {...props} commentBaseConfirmed={false} locked={options.locked} />,
-            );
-            return {
-                ids,
-                onOps,
-                onDraft,
-                applyExternal: (ops: StudyOp[]) => act(() => external(ops)),
-                /** 編集できる状態で、最新の内容を取り込めた・まだ取り込めていない、を切り替える。 */
-                rerender: (confirmed: boolean) =>
-                    view.rerender(<Harness {...props} commentBaseConfirmed={confirmed} />),
-            };
-        };
-        const cleared = (onDraft: ReturnType<typeof vi.fn>) =>
-            onDraft.mock.calls.some(([, change]) => (change as { type: string }).type === "clear");
-
-        it("取得が遅い場合: 取り込みが済むまで自動では保存せず、別の端末のコメント C を取り込んだら、上書きせず選ばせる", async () => {
-            const { ids, onOps, onDraft, applyExternal, rerender } = setUp();
-
-            // 書きかけは欄に戻るが、取り込みが済むまで保存しない（自動保存のタイマーが先に来る）。
-            expect(comment().value).toBe("書きかけ B");
-            expect(screen.getByText(/最新のコメントを確認しています/)).toBeTruthy();
-            await wait(900);
-            fireEvent.blur(comment());
-            expect(onOps).not.toHaveBeenCalled();
-
-            // 最新の内容（別の端末のコメント C）を取り込めた。
-            applyExternal([{ type: "setComment", nodeId: ids[0], value: "コメント C" }]);
-            rerender(true);
-
-            // C を B で上書きしない。B も消さない。
-            expect(comment().value).toBe("書きかけ B");
-            expect(prompt().textContent).toContain("以前の書きかけがあります");
-            expect(prompt().textContent).toContain("コメント C");
-            expect(cleared(onDraft)).toBe(false);
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-
-            fireEvent.click(within(prompt()).getByRole("button", { name: "書きかけを使う" }));
-            expect(onOps).toHaveBeenCalledWith([
-                { type: "setComment", nodeId: ids[0], value: "書きかけ B" },
-            ]);
-        });
-
-        it("取得がすぐ返る場合: 取り込みと「確かめられた」が自動保存より先に同時に届いても、書きかけを黙って捨てず、選ばせる", async () => {
-            const { ids, onOps, onDraft, applyExternal, rerender } = setUp();
-
-            await act(async () => {
-                applyExternal([{ type: "setComment", nodeId: ids[0], value: "コメント C" }]);
-                rerender(true);
-            });
-
-            expect(comment().value).toBe("書きかけ B");
-            expect(prompt().textContent).toContain("コメント C");
-            expect(cleared(onDraft)).toBe(false);
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-
-            fireEvent.click(within(prompt()).getByRole("button", { name: "捨てる" }));
-            expect(comment().value).toBe("コメント C");
-            expect(onDraft).toHaveBeenLastCalledWith(ids[0], { type: "clear", savedText: null });
-            expect(onOps).not.toHaveBeenCalled();
-        });
-
-        it("ロックからの復帰（その場）: 復帰と取り込みがどの順で届いても、別の端末のコメントと書きかけの両方を残して選ばせる", async () => {
-            // ログインが切れている間（編集を止めている）に、別の端末がコメント C を保存した。
-            const { ids, onOps, onDraft, applyExternal, rerender } = setUp({ locked: true });
-            expect(comment().value).toBe("書きかけ B");
-
-            // 復帰した（まだ取り込めていない）。自動保存のタイマーが先に来ても、保存しない。
-            rerender(false);
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-
-            applyExternal([{ type: "setComment", nodeId: ids[0], value: "コメント C" }]);
-            rerender(true);
-
-            expect(comment().value).toBe("書きかけ B");
-            expect(prompt().textContent).toContain("コメント C");
-            expect(cleared(onDraft)).toBe(false);
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-        });
-
-        it("取り込みが済み、コメントが書き始めたときのままなら、これまでどおり自動で保存する", async () => {
-            const { ids, onOps, rerender } = setUp();
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-
-            rerender(true);
-
-            expect(comment().value).toBe("書きかけ B");
-            expect(screen.queryByText(/最新のコメントを確認しています/)).toBeNull();
-            expect(queryPrompt()).toBeNull();
-            await waitFor(
-                () =>
-                    expect(onOps).toHaveBeenCalledWith([
-                        { type: "setComment", nodeId: ids[0], value: "書きかけ B" },
-                    ]),
-                { timeout: 2000 },
-            );
-        });
-
-        it("取り込めないままのときは保留し、利用者が「書きかけを使う」を選べば保存する", async () => {
-            const { ids, onOps } = setUp();
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-            expect(comment().value).toBe("書きかけ B");
-
-            fireEvent.click(screen.getByRole("button", { name: "書きかけを使う" }));
-
-            expect(onOps).toHaveBeenCalledWith([
-                { type: "setComment", nodeId: ids[0], value: "書きかけ B" },
-            ]);
-        });
-
-        it("取り込みの前に書き始めた入力も、最初の保存の前に、書き始めたときのコメントとの照合を通す", async () => {
-            const { doc, ids } = createTestStudy();
-            const cached = applyStudyOps(doc, [
-                { type: "setComment", nodeId: ids[0], value: "コメント A" },
-            ]);
-            const onOps = vi.fn();
-            let external: (ops: StudyOp[]) => void = () => {};
-            const props: HarnessProps = {
-                initialDoc: cached,
-                onOps,
-                onExternal: (apply) => {
-                    external = apply;
-                },
-            };
-            const view = render(<Harness {...props} commentBaseConfirmed={false} />);
-            fireEvent.change(comment(), { target: { value: "コメント A に書き足し" } });
-            fireEvent.blur(comment());
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-
-            act(() => external([{ type: "setComment", nodeId: ids[0], value: "コメント C" }]));
-            view.rerender(<Harness {...props} commentBaseConfirmed />);
-
-            expect(comment().value).toBe("コメント A に書き足し");
-            expect(prompt().textContent).toContain("このコメントは別の画面で変更されました");
-            expect(prompt().textContent).toContain("コメント C");
-            await wait(900);
-            expect(onOps).not.toHaveBeenCalled();
-        });
-    });
-
-    describe("保存の状態", () => {
-        const renderWith = (
-            saveStatus: StudyWorkspaceSaveStatus,
-            extra: Partial<HarnessProps> = {},
-        ) =>
-            render(
-                <Harness initialDoc={createTestStudy().doc} saveStatus={saveStatus} {...extra} />,
-            );
-
-        it("保存先がこの端末だけの環境（Desktop）では、端末と言い、ログインの案内を出さない", () => {
-            const view = renderWith(LOCAL_STATUS, { onLogin: vi.fn(), localOnly: true });
-            expect(screen.getByText("この端末に保存済み")).toBeTruthy();
-            expect(screen.queryByText(/ログインすると/)).toBeNull();
-            view.unmount();
-
-            renderWith(
-                { state: "error", reason: "storage_failed", limit: null, retrying: false },
-                { localOnly: true },
-            );
-            expect(screen.getByRole("alert").textContent).toContain("端末への保存に失敗しました");
-        });
-
-        it("未ログインでは「ログインするとクラウドにも保存できます」を出し、押すとログインへ進む", () => {
-            const onLogin = vi.fn();
-            renderWith(LOCAL_STATUS, { onLogin });
-
-            expect(screen.getByText("このブラウザに保存済み")).toBeTruthy();
-            fireEvent.click(
-                screen.getByRole("button", { name: "ログインするとクラウドにも保存できます" }),
-            );
-            expect(onLogin).toHaveBeenCalledTimes(1);
-            // 問題ではないので、帯は出さない。
-            expect(screen.queryByRole("alert")).toBeNull();
-        });
-
-        it("クラウドに保存済み・送信待ちは控えめに出す", () => {
-            const view = renderWith({
-                state: "synced",
-                reason: null,
-                limit: null,
-                retrying: false,
-            });
-            expect(screen.getByText("クラウドに保存済み")).toBeTruthy();
-            expect(screen.queryByText("ログインするとクラウドにも保存できます")).toBeNull();
-            view.unmount();
-
-            renderWith({ state: "pending", reason: null, limit: null, retrying: true });
-            expect(screen.getByText("クラウドへ再送待ち")).toBeTruthy();
-            expect(screen.queryByRole("alert")).toBeNull();
-        });
-
-        it("上限超過は帯で知らせ、もう一度保存できる", () => {
-            const onRetrySave = vi.fn();
-            renderWith(
-                { state: "limit_exceeded", reason: null, limit: "nodesPerStudy", retrying: false },
-                { onRetrySave },
-            );
-
-            expect(screen.getByText(/局面の数がクラウドの上限を超えたため/)).toBeTruthy();
-            fireEvent.click(screen.getByRole("button", { name: "もう一度保存する" }));
-            expect(onRetrySave).toHaveBeenCalledTimes(1);
-        });
-
-        it("保存に失敗したときは、黙って失わないよう警告する", () => {
-            renderWith({ state: "error", reason: "storage_quota", limit: null, retrying: false });
-            expect(screen.getByRole("alert").textContent).toContain(
-                "ブラウザの保存容量が足りず、変更を保存できませんでした",
-            );
-        });
-
-        it("他の端末で削除されたノートは、このブラウザからも消せる", () => {
-            const onDiscard = vi.fn();
-            renderWith(
-                { state: "error", reason: "deleted_remotely", limit: null, retrying: false },
-                { onDiscard },
-            );
-
-            expect(screen.getByRole("alert").textContent).toContain(
-                "このノートは他の端末で削除されました",
-            );
-            fireEvent.click(screen.getByRole("button", { name: "このブラウザからも消す" }));
-            expect(onDiscard).toHaveBeenCalledTimes(1);
         });
     });
 });

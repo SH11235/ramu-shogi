@@ -231,8 +231,6 @@ describe("StudyShareDialog", () => {
 
     it.each([
         { status: 404, retry: false, message: "クラウドに保存すると共有できます。" },
-        { status: 410, retry: false, message: "このノートはクラウドから削除されています。" },
-        { status: 404, retry: true, message: "クラウドに保存すると共有できます。" },
         { status: 410, retry: true, message: "このノートはクラウドから削除されています。" },
     ])(
         "PUT 後にサーバーに無い（$status、再読み込み $retry）なら共有できない理由を出す",

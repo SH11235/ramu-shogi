@@ -195,6 +195,29 @@ describe("StudyAnalysisSettings", () => {
         expect(form.onNnueSelectionChange).toHaveBeenCalledWith({ presetKey: null, nnueId: null });
     });
 
+    it.each([
+        ["読みの停止", { reading: undefined }],
+        ["全体の解析", { fullAnalysisActive: true }],
+        ["詰み探索による編集の停止", { editingBlocked: true }],
+    ] as const)("%sで読み直しの確認を閉じ、変更を保存しない", (_, changes) => {
+        const form = createForm();
+        const props = {
+            open: true,
+            onOpenChange: vi.fn(),
+            isMobile: false,
+            form,
+            canStart: true,
+            reading,
+        };
+        const view = render(<StudyAnalysisSettings {...props} />);
+        const counts = within(screen.getByRole("group", { name: "候補手の数" }));
+        fireEvent.click(counts.getByRole("button", { name: "5" }));
+        expect(screen.getByRole("alertdialog")).toBeTruthy();
+        view.rerender(<StudyAnalysisSettings {...props} {...changes} />);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(form.onSettingsChange).not.toHaveBeenCalled();
+    });
+
     it("全体の解析の確認では、読んでいても AI の変更をすぐ下書きに反映する", () => {
         const form = createForm();
         render(
@@ -268,4 +291,25 @@ describe("StudyAnalysisSettings", () => {
         fireEvent.click(screen.getByRole("button", { name: "3 局面を解析する" }));
         expect(onStart).toHaveBeenCalledTimes(1);
     });
+});
+it("解析エンジンが 1 つだけなら選ぶ欄を出さない。複数あれば選べて、外部エンジンでは「使う AI」を出さない", () => {
+    const single = renderSettings();
+    expect(screen.queryByRole("combobox", { name: "解析エンジン" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "使う AI" })).toBeTruthy();
+    single.unmount();
+
+    const engines = [
+        { id: "native", label: "内蔵エンジン", kind: "internal" as const },
+        { id: "ext-1", label: "MyEngine", kind: "external" as const },
+    ];
+    const form = createForm({ engines, engineId: "native" });
+    const multi = renderSettings(form);
+    fireEvent.change(screen.getByRole("combobox", { name: "解析エンジン" }), {
+        target: { value: "ext-1" },
+    });
+    expect(form.onEngineIdChange).toHaveBeenCalledWith("ext-1");
+    multi.unmount();
+
+    renderSettings(createForm({ engines, engineId: "ext-1" }));
+    expect(screen.queryByRole("combobox", { name: "使う AI" })).toBeNull();
 });
