@@ -24,6 +24,7 @@ import {
     STUDY_LIMITS,
     type StudyDocument,
     type StudyLayer,
+    StudyLimitError,
     type StudyLimitName,
     type StudyOp,
     studyAiKey,
@@ -376,7 +377,7 @@ const toCreateRequest = (doc: StudyDocument, owner: string | null): CreateStudyR
     layers: doc.layers.map(toCreateLayer),
 });
 
-// 操作履歴で完了範囲を再現できない結果だけを作成本文に含める。
+// 変換できない旧層と、操作履歴で完了範囲を再現できない結果を作成本文に含める。
 // 本文に収まらず作成後に putAnalysis で送る結果は、合成された完了範囲を失う。
 function createSeedDocument(
     doc: StudyDocument,
@@ -384,7 +385,7 @@ function createSeedDocument(
     owner: string | null,
 ): StudyDocument | null {
     const layers: StudyLayer[] = doc.layers
-        .filter((layer) => Object.keys(layer.aliases ?? {}).length > 0)
+        .filter((layer) => layer.spec.version === 1 || Object.keys(layer.aliases ?? {}).length > 0)
         .map((layer) => ({ ...layer, results: {} }));
     const seed = { ...doc, layers };
     const encoder = new TextEncoder();
@@ -395,7 +396,7 @@ function createSeedDocument(
         let hasResults = false;
         let inline = layers.find((item) => item.id === layer.id);
         for (const [nodeId, result] of Object.entries(layer.results)) {
-            if (!inlineResults.has(layer.id + nodeId)) continue;
+            if (layer.spec.version !== 1 && !inlineResults.has(layer.id + nodeId)) continue;
             // 結果ごとに本文全体を直列化せず、外側の括弧と区切りの差分だけを数える。
             const entryBytes = bytes({ [nodeId]: result }) - 2;
             const extra = inline
@@ -424,6 +425,27 @@ function preserveAiOrder(doc: StudyDocument, previous: StudyDocument): StudyDocu
                 (order.get(studyAiKey(a)) ?? Infinity) - (order.get(studyAiKey(b)) ?? Infinity),
         ),
     };
+}
+
+function convertCreateDocument(doc: StudyDocument, keepLegacy: readonly StudyLayer[] = []) {
+    let converted = doc;
+    for (const layer of doc.layers) {
+        if (layer.spec.version !== 1 || keepLegacy.some((source) => source.id === layer.id))
+            continue;
+        try {
+            converted = applyStudyOpsStrict(converted, [
+                {
+                    type: "convertLayer",
+                    from: layer.id,
+                    mode: legacyStudyMode(layer),
+                    display: studyConversionDisplay(layer),
+                },
+            ]);
+        } catch (error) {
+            if (!(error instanceof StudyLimitError)) throw error;
+        }
+    }
+    return preserveAiOrder(converted, doc);
 }
 
 /** 文書が、ローカルの検証（作成 API と同じ規則）を通るか。 */
@@ -973,6 +995,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         studyId: string,
         failure: { status: number; error: StudyApiErrorBody },
         bodyLimit: StudyLimitName = "opsBatchBytes",
+        sentSeq?: number,
     ): Promise<StepOutcome> => {
         const { status, error } = failure;
         const entry = entryOf(studyId);
@@ -988,7 +1011,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             await setRemote(studyId, (atSeq, study) => ({
                 state: "limit_exceeded",
                 limit: bodyLimit,
-                atSeq,
+                atSeq: sentSeq ?? atSeq,
                 locallyValid: isLocallyValid(study.doc),
                 rejectedAt: now(),
             }));
@@ -1100,6 +1123,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         requireOpen: boolean,
     ): Promise<boolean> => {
         const skipped = new Set<string>();
+        const conflicts = new Set<string>();
         let retry = false;
         try {
             const initial = await store.read(studyId);
@@ -1175,7 +1199,9 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                         expectedRevision: study.serverRevision,
                         ops: [op],
                     });
-                    if (!response.ok) {
+                    if (!response.ok && response.status === 409 && !conflicts.has(source.id)) {
+                        conflicts.add(source.id);
+                    } else if (!response.ok) {
                         if (
                             response.status >= 400 &&
                             response.status < 500 &&
@@ -1194,7 +1220,8 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     }
                     if (!canSend(study)) return;
                     if (
-                        fetched.data.study.layers.some((layer) => layer.id === source.id) ||
+                        (response.ok &&
+                            fetched.data.study.layers.some((layer) => layer.id === source.id)) ||
                         (await rebaseOnto(studyId, fetched.data.study)) !== true
                     ) {
                         retry = true;
@@ -1353,7 +1380,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         });
         if (!applied) return "retry";
         emit({ type: "document", studyId: targetId, origin: "local" });
-        schedule(targetId, 0);
+        if (!entryOf(targetId).retrying) schedule(targetId, 0);
         if (retryConversion) return "retry";
         // 読んだあとに元のノートへ解析結果が届いていたら（`applyOps` を参照）、取り込み直す。
         const settled = await mutate(studyId, (snapshot) => {
@@ -1401,13 +1428,13 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             if (!isVerifiedOwner(verified, study.owner)) return "done";
         }
         const boundary = study.createBoundary ?? { doc: study.doc, lastSeq: lastSeqOf(pending) };
-        const initial = { ...boundary.doc, layers: toStudyLayersV2(boundary.doc.layers) };
+        const initial = convertCreateDocument(boundary.doc);
         const empty = { ...initial, layers: [] };
         const unreproduced = new Set<string>();
         const initialHistory = pending
             .filter((item) => item.seq <= boundary.lastSeq)
             .map((item) => item.op);
-        // 旧層の結果は作成中に個別に削除できるよう、作成後に残った層から送る。
+        // 統合する旧層は作成中に個別に削除できるよう、作成後に残った層から結果を送る。
         const nativeLayers = boundary.doc.layers.filter((layer) => layer.spec.version === 2);
         const native = { ...initial, layers: nativeLayers };
         diffWithAnalysisHistory(
@@ -1422,7 +1449,10 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 ...initial,
                 layers: initial.layers.map((layer) => ({
                     ...layer,
-                    results: nativeLayers.find((item) => item.id === layer.id)?.results ?? {},
+                    results:
+                        layer.spec.version === 1
+                            ? layer.results
+                            : (nativeLayers.find((item) => item.id === layer.id)?.results ?? {}),
                 })),
             },
             unreproduced,
@@ -1433,6 +1463,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 study.id,
                 { status: 413, error: { error: "PAYLOAD_TOO_LARGE" } },
                 "createBodyBytes",
+                boundary.lastSeq,
             );
         // 確かめてから作成が届くまでの間の切り替えは、サーバーが持ち主を照合して断る（OWNER_MISMATCH）。
         if (!study.createBoundary) {
@@ -1463,7 +1494,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 // 作成中に届いた読みも完了範囲を失わないよう、元の操作から当て直す。
                 const changes = snapshot.pending.filter((item) => item.seq > boundary.lastSeq);
                 const final = snapshot.study.doc;
-                const desired = { ...final, layers: toStudyLayersV2(final.layers) };
+                const desired = convertCreateDocument(final, sentDoc.layers);
                 const structural = changes.flatMap((item): StudyPendingOpInput[] => {
                     const { op } = item;
                     if (op.type === "deleteLayer") {
@@ -1545,7 +1576,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             entryOf(study.id).message = describeError(response.status, response.error);
             return "retry";
         }
-        return handleFailure(study.id, response, "createBodyBytes");
+        return handleFailure(study.id, response, "createBodyBytes", boundary.lastSeq);
     };
 
     const sendBatch = async (
