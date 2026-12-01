@@ -12,6 +12,7 @@ import {
     TEST_LAYER_ID,
     TEST_LAYER_SPEC,
 } from "./study-test-support";
+import { hiddenStudyPassBranches } from "./studyPassVisibility";
 import {
     buildStudyViewTree,
     chooseStudyDisplayLayer,
@@ -19,6 +20,7 @@ import {
     isSameStudyAi,
     resolveStudyLine,
     studyCandidateArrowPlan,
+    studyComparisonLayers,
     studyDeletableBranchHead,
     studyDisplayResults,
     studyLineEvalHistory,
@@ -211,6 +213,26 @@ describe("解析結果の選び方", () => {
 });
 
 describe("変化の削除の対象", () => {
+    it.each([false, true])("パス表示 %s で通常手を消しても兄弟のパスと分岐点が残る", (enabled) => {
+        const { doc, ids } = createTestStudy();
+        const fork = studyChildNodeId(ids[0], "5g5f");
+        const child = studyChildNodeId(fork, "3c3d");
+        const pass = studyChildNodeId(fork, "pass");
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["5g5f", "3c3d"] },
+            { type: "addMoves", parentId: fork, moves: ["pass", "2g2f"] },
+        ]);
+        const { ancestors, mainLine } = hiddenStudyPassBranches(branched.tree, enabled);
+        expect(ancestors.has(pass)).toBe(!enabled);
+        const target = studyDeletableBranchHead(branched.tree, child, mainLine);
+        expect(target).toBe(child);
+        if (!target) throw new Error("削除対象の枝がありません");
+        const remaining = applyStudyOps(branched, [{ type: "deleteSubtree", nodeId: target }]).tree
+            .nodes;
+        expect(remaining[child]).toBeUndefined();
+        expect(remaining[fork].children).toEqual([pass]);
+        expect(remaining[studyChildNodeId(pass, "2g2f")]).toBeDefined();
+    });
     it("いま見ている枝の、直近の分岐点から先を対象にする。本譜は対象にしない", () => {
         const { doc, ids } = createTestStudy();
         const head = studyChildNodeId(ids[0], "5g5f");
@@ -302,4 +324,48 @@ describe("studyCandidateArrowPlan", () => {
             { rank: 2, arrow: { from: "4c", to: "4d", side: "gote", emphasis: "secondary" } },
         ]);
     });
+});
+
+it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の中で優先する結果を返す", () => {
+    const { doc, ids } = createTestStudy([cp(5), cp(10)]);
+    const spec = buildStudyLayerSpec({ ...TEST_LAYER_SPEC, appVersion: "0.0.0", nnue: null });
+    const id = studyLayerId(spec);
+    const compared = applyStudyOps(doc, [
+        { type: "ensureLayer", spec, display: { label: "駒得" } },
+        { type: "ensureLayer", spec: DEEP_SPEC, display: { label: "RAMU" } },
+        putScoreOp(ids[0], cp(-5), { layerId: id }),
+        putScoreOp(ids[1], cp(20), { layerId: DEEP_LAYER_ID, depth: 28 }),
+    ]);
+    const layers = studyComparisonLayers(compared, id);
+    expect(layers.map((ai) => [ai.number, ai.layer?.id])).toEqual([
+        [1, id],
+        [2, TEST_LAYER_ID],
+    ]);
+    expect(layers.map((ai) => ai.count)).toEqual([1, 2]);
+    expect(studyDisplayResults(compared, TEST_LAYER_ID).get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
+});
+
+it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {
+    const { doc, ids } = createTestStudy([cp(5)]);
+    const first = doc.layers[0];
+    const result = first.results[ids[0]];
+    const other = (scale: number) => ({
+        ...first,
+        id: String(scale),
+        spec: { ...first.spec, evaluation: { ...first.spec.evaluation, fvScale: scale } },
+    });
+    const b = other(32);
+    const c = other(48);
+    const more = { ...first.results, [ids[1]]: result };
+    for (const [second, third] of [
+        [{ ...b, results: more }, c],
+        [b, { ...c, results: more }],
+    ]) {
+        const layers = studyComparisonLayers({ ...doc, layers: [first, second, third] }, first.id);
+        expect(layers.map((ai) => [ai.number, ai.layer?.id])).toEqual([
+            [1, first.id],
+            [2, b.id],
+            [3, c.id],
+        ]);
+    }
 });

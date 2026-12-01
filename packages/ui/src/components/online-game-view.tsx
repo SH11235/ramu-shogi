@@ -570,6 +570,10 @@ export function OnlineGameView({
         isAI: false,
     };
     const onSquareSelect = !isRewound && canPlay && !isSpectator ? handleBoardSelect : () => {};
+    const onCancelSelection =
+        selectedSquare || selectedHand || promoteDialog
+            ? () => dispatchUI({ type: "clear_selection" })
+            : undefined;
     const onPromotionChoiceForMobile = (promote: boolean) => {
         if (!promoteDialog) return;
         void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi, promoteDialog.to);
@@ -695,6 +699,7 @@ export function OnlineGameView({
                             hideEmptyHandPieces={true}
                             editFromSquare={null}
                             candidateNote={null}
+                            onCancelSelection={onCancelSelection}
                             onSquareSelect={onSquareSelect}
                             onPromotionChoice={onPromotionChoiceForMobile}
                             onHandSelect={handleHandSelect}
@@ -726,6 +731,7 @@ export function OnlineGameView({
                             hideEmptyHandPieces={true}
                             editFromSquare={null}
                             candidateNote={null}
+                            onCancelSelection={onCancelSelection}
                             onSquareSelect={onSquareSelect}
                             onPromotionChoice={onPromotionChoiceForMobile}
                             onHandSelect={handleHandSelect}

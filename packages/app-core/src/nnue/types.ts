@@ -190,6 +190,16 @@ export interface PresetManifest {
 export type PresetStatus = "latest" | "update-available" | "not-downloaded";
 
 /**
+ * プリセットとその状態
+ */
+export interface PresetWithStatus {
+    config: PresetConfig;
+    status: PresetStatus;
+    /** ローカルに存在する場合の NnueMeta（複数バージョンがあり得る） */
+    localMetas: NnueMeta[];
+}
+
+/**
  * NNUE 選択状態
  *
  * プリセット指定とカスタムNNUE指定を区別するための型。

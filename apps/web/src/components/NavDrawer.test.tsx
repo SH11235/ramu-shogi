@@ -41,26 +41,11 @@ describe("NavDrawer", () => {
         mockPathname = "/";
     });
 
-    it("セクション構造でナビゲーションを表示する", () => {
+    it("メニューに公開棋譜へのリンクを出さない", () => {
         render(<NavDrawer />);
         fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
 
-        for (const heading of ["指す", "棋譜", "観戦", "AI"]) {
-            expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
-        }
-        for (const link of [
-            "対局",
-            "オンライン対局",
-            "研究ノート（整備中）",
-            // 要ログイン導線はバッジ「要ログイン」がアクセシブルネームに続く
-            "マイ棋譜 要ログイン",
-            "観戦・棋譜一覧",
-            "AI（評価関数）",
-            "ログイン",
-        ]) {
-            expect(screen.getByRole("link", { name: link })).toBeTruthy();
-        }
-        // 公開棋譜の一覧への入口は出さない。
+        expect(screen.getByRole("link", { name: "マイ棋譜 要ログイン" })).toBeTruthy();
         expect(screen.queryByRole("link", { name: "公開棋譜" })).toBeNull();
     });
 

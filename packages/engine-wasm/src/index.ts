@@ -1377,4 +1377,4 @@ export {
 } from "../pkg/engine_wasm.js";
 
 // NNUE ストレージ
-export { createIndexedDBNnueStorage } from "./nnue";
+export { createIndexedDBNnueStorage } from "./nnue/indexed-db";

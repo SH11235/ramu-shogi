@@ -1,13 +1,12 @@
 import {
-    createPresetManager,
     NNUE_HEADER_SIZE,
     type NnueDownloadProgress,
     NnueError,
     type NnueMeta,
-    type PresetManager,
     type PresetWithStatus,
 } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { createPresetManager, type PresetManager } from "../adapters/preset-manager";
 import { useNnueContextOptional } from "../providers/NnueContext";
 import { useUsageTracker } from "../providers/UsageContext";
 

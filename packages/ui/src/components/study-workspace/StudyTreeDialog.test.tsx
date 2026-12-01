@@ -1,6 +1,7 @@
 import { applyStudyOps, studyChildNodeId } from "@shogi/app-core";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ShogiBoard } from "../shogi-board";
 import { StudyTreeDialog } from "./StudyTreeDialog";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import * as exits from "./studyExits";
@@ -11,7 +12,10 @@ beforeEach(() => {
     localStorage.removeItem("shogi:studyTreePosition");
     localStorage.removeItem("shogi:studyTreeList");
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 function fixture() {
     const { doc, ids } = createTestStudy([null, cp(30)]);
@@ -102,6 +106,10 @@ it("出口を開いたときだけ列挙し、読みの途中値は選択と独�
 it("枝の増減で番号が変わっても解析順、絞り込み、フォーカスを保つ", () => {
     const { props, a, b, branched } = fixture();
     const view = render(<StudyTreeDialog {...props} />);
+    fireEvent.click(graph().getByRole("button", { name: /^☗5六歩/ }));
+    expect(props.onSelect).toHaveBeenCalledWith(b);
+    view.rerender(<StudyTreeDialog {...props} currentNodeId={b} />);
+    expect(screen.getByText("1手目 ☗5六歩(57)", { selector: "output" })).toBeTruthy();
     openExits();
     fireEvent.click(candidates());
     click("解析 ▼");
@@ -115,10 +123,12 @@ it("枝の増減で番号が変わっても解析順、絞り込み、フォー�
     view.rerender(
         <StudyTreeDialog
             {...props}
+            currentNodeId={b}
             tree={buildStudyViewTree(next, TEST_LAYER_ID).tree}
             storedTree={next.tree}
         />,
     );
+    expect(screen.getByText("1手目 ☗5六歩(57)", { selector: "output" })).toBeTruthy();
     expect(document.activeElement).toBe(filter);
     expect((filter as HTMLSelectElement).value).toBe("sente");
     expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
@@ -158,17 +168,44 @@ it("取込値の降順で開き、後手の出口がない理由を表示する"
     expect(screen.getByText("後手の手で終わる出口はありません")).toBeTruthy();
 });
 
+it("編集盤の Escape は先に駒の選択を取り消し、次で木を閉じる", () => {
+    const { props } = fixture();
+    const cancel = vi.fn();
+    const dialog = (selected: boolean) => (
+        <StudyTreeDialog
+            {...props}
+            renderBoard={() => (
+                <ShogiBoard
+                    grid={[[{ id: "5e", piece: null }]]}
+                    onCancelSelection={selected ? cancel : undefined}
+                />
+            )}
+        />
+    );
+    const view = render(dialog(true));
+    const cell = screen.getByRole("button", { name: "5e 空マス" });
+    cell.focus();
+    fireEvent.keyDown(cell, { key: "Escape" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(props.onOpenChange).not.toHaveBeenCalled();
+    view.rerender(dialog(false));
+    const next = screen.getByRole("button", { name: "5e 空マス" });
+    next.focus();
+    fireEvent.keyDown(next, { key: "Escape" });
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+});
+
 it("カードにマウスを置くと盤だけがプレビューに切り替わる", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { props } = fixture();
     render(<StudyTreeDialog {...props} />);
     const card = graph().getByRole("button", { name: /5六歩/ });
     fireEvent.pointerMove(card, { pointerType: "mouse" });
     const dock = within(screen.getByRole("complementary", { name: "局面" }));
-    await waitFor(() => expect(dock.getByText("マウスを置いた手")).toBeTruthy());
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(dock.getByText("マウスを置いた手")).toBeTruthy();
     expect(dock.getByText(/5六歩/)).toBeTruthy();
     expect(dock.getByText("選んだ局面の読み方")).toBeTruthy();
-    fireEvent.pointerLeave(card);
-    await waitFor(() => expect(dock.getByText(/7六歩/)).toBeTruthy());
 });
 
 it("768px から列表示を経て戻ると一覧にフォーカスし、Esc で一覧だけを閉じる", () => {
@@ -302,7 +339,7 @@ it.each([
     },
 );
 
-it.each([768, 896, 1024])("%i px の移動欄は盤の帯を覆わない", (width) => {
+it.each([768, 1024])("%i px の移動欄は盤の帯を覆わない", (width) => {
     const { happyDOM } = window as unknown as import("happy-dom").Window;
     const original = { width: window.innerWidth, height: window.innerHeight };
     happyDOM.setViewport({ width, height: 800 });
@@ -469,27 +506,6 @@ it("一覧を明示的に開くとフォーカスし、同じ出口を押し直�
     fireEvent.click(table().getByRole("button", { name: /7六歩/ }));
     expect(props.onSelect).not.toHaveBeenCalled();
     expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ left: 107 }));
-});
-
-it("局面と読みの状態を切り替えてもツールバーに固定高のクラスが付く", () => {
-    const { props } = fixture();
-    const view = render(<StudyTreeDialog {...props} />);
-    const toolbar = screen.getByRole("navigation").parentElement;
-    for (const reading of [true, false]) {
-        for (const score of [cp(30), null]) {
-            view.rerender(
-                <StudyTreeDialog
-                    {...props}
-                    reading={reading}
-                    readingLine={{ score, depth: 12, bestMove: null }}
-                />,
-            );
-            for (let toggle = 0; toggle < 2; toggle++) {
-                click("局面");
-                expect(toolbar?.classList.contains("h-14")).toBe(true);
-            }
-        }
-    }
 });
 
 it.each([

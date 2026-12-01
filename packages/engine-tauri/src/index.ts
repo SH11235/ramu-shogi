@@ -111,6 +111,9 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         }
         return ipc.invoke<T>(`engine_batch_${operation}`, { workerId, ...args });
     };
+    let selection: { kind: "nnue"; key: string } | { kind: "material"; level: number } | null =
+        null;
+    let fvScale = 0;
     let activeBatchSearch: string | null = null;
 
     let usingMock = false;
@@ -270,7 +273,9 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                     };
                 }
                 await ensureEventSubscription();
-                await invoke("search", { params });
+                const evaluator =
+                    selection?.kind === "nnue" ? { ...selection, fvScale } : selection;
+                await invoke("search", { params, evaluator });
                 return {
                     cancel: async () => {
                         await ipc.invoke("engine_stop").catch(() => undefined);
@@ -292,6 +297,11 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             return runOrMock(
                 async () => {
                     await invoke("option", { name, value });
+                    if (workerId === undefined) {
+                        if (name === "MaterialLevel")
+                            selection = { kind: "material", level: Number(value) };
+                        if (name === "FV_SCALE") fvScale = Number(value);
+                    }
                     // Update cache if Threads option was changed
                     if (name === "Threads") {
                         cachedThreadInfo = await fetchThreadInfo();
@@ -340,6 +350,8 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             );
             detachMockSubscriptions();
             listeners.clear();
+            selection = null;
+            fvScale = 0;
             cachedThreadInfo = null;
         },
         getThreadInfo(): ThreadInfo {
@@ -374,6 +386,8 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             }
 
             // キャッシュをクリア
+            selection = null;
+            fvScale = 0;
             cachedThreadInfo = null;
 
             // Note: init() は呼び出し側が明示的に呼ぶ必要がある
@@ -381,7 +395,13 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         async loadNnue(nnueId: string, layerStacks?: LayerStacksOptions): Promise<void> {
             return runOrMock(
                 async () => {
-                    await invoke("load_nnue", { args: { nnueId, layerStacks } });
+                    const args = { nnueId, layerStacks };
+                    if (workerId === undefined) {
+                        const key = await invoke<string>("load_nnue", { args });
+                        selection = { kind: "nnue", key };
+                    } else {
+                        await invoke("load_nnue", { args });
+                    }
                 },
                 async () => {
                     // モックではNNUEロードは no-op

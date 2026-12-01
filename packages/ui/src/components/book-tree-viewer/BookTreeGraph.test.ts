@@ -1,7 +1,12 @@
-import { type BookTree, type BookTreeNode, createInitialPositionState } from "@shogi/app-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+    applyMoveWithState,
+    type BookTree,
+    type BookTreeNode,
+    createInitialPositionState,
+} from "@shogi/app-core";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookTreeGraph, layoutBookGraph } from "./BookTreeGraph";
 
 const position = createInitialPositionState();
@@ -53,7 +58,11 @@ describe("layoutBookGraph", () => {
 });
 
 describe("BookTreeGraph", () => {
-    afterEach(cleanup);
+    afterEach(() => {
+        cleanup();
+        vi.useRealTimers();
+    });
+
     const studyJump = {
         kind: "forks" as const,
         nodeIds: [],
@@ -65,6 +74,42 @@ describe("BookTreeGraph", () => {
         setPositionVisible: () => {},
         setListVisible: () => {},
     };
+
+    it("手に80msマウスを置くと局面が切り替わり、欄を離れて300msで選択局面に戻る", async () => {
+        const tree = treeOf([null, 0]);
+        tree.nodes[1].move = "7g7f";
+        tree.nodes[1].position = applyMoveWithState(position, "7g7f").next;
+        render(
+            createElement(BookTreeGraph, {
+                tree,
+                studyJump,
+                valueFor: () => undefined,
+                selected: 0,
+                explore: true,
+                onSelect: () => {},
+            }),
+        );
+        const dock = screen.getByRole("complementary", { name: "局面" });
+        const move = screen.getByRole("button", { name: /^☗7六歩/ });
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const advance = (ms: number) =>
+            act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        fireEvent.pointerMove(move, { pointerType: "mouse" });
+        expect(dock.textContent).toContain("選んでいる手");
+        await advance(80);
+        expect(dock.textContent).toContain("1手目 ☗7六歩(77)");
+        fireEvent.pointerLeave(move);
+        fireEvent.pointerEnter(dock);
+        await advance(300);
+        expect(dock.textContent).toContain("マウスを置いた手");
+        fireEvent.pointerLeave(dock);
+        await advance(100);
+        expect(dock.textContent).toContain("マウスを置いた手");
+        await advance(200);
+        expect(dock.textContent).toContain("選んでいる手");
+    });
     // 0 → 1 → 2 → … → 42（1 の先に 41 手）、0 → 43
     const parents = [null, 0, ...Array.from({ length: 41 }, (_, index) => index + 1), 0];
     const draw = (selected: number) =>

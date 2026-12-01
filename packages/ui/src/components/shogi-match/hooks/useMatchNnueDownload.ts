@@ -1,6 +1,4 @@
 import {
-    createPresetManager,
-    downloadPreset,
     type NnueDownloadProgress,
     NnueError,
     type NnueSelection,
@@ -8,6 +6,7 @@ import {
     type ResolvedNnue,
 } from "@shogi/app-core";
 import { useEffect, useRef, useState } from "react";
+import { createPresetManager, downloadPreset } from "../../../adapters/preset-manager";
 import { useNnueContextOptional } from "../../../providers/NnueContext";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { Message } from "../types";

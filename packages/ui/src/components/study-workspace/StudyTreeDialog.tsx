@@ -76,7 +76,11 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
             <DialogContent
                 onKeyDown={onKeyDown}
                 onEscapeKeyDown={(event) => {
-                    if (document.activeElement?.closest('[data-tree-jump="overlay"]'))
+                    if (
+                        document.activeElement?.closest(
+                            '[data-tree-jump="overlay"], [data-board-cancels-escape]',
+                        )
+                    )
                         event.preventDefault();
                 }}
                 onCloseAutoFocus={(event) => {

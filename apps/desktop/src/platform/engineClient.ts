@@ -45,6 +45,5 @@ export const builtinEngineOption = (maxParallel: number): EngineOption => ({
     batch: { createClient: createBatchClient, maxParallel },
 });
 
-// 計測はしない。アプリ全体で 1 つのエンジンを共有していて、評価関数は起動中に 1 回しか
-// 読み込めないので、計測で別の評価関数を読むと対局・解析でその AI しか使えなくなる。
+// 対局・解析とメインの探索状態を共有するため、速度は実際の探索から記録する。
 export const desktopSpeedSupport = { environment: desktopEngineSpeedEnvironment };

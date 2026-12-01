@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import { Profiler, type ReactElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BoardPatternProvider } from "./board-appearance";
 import { ShogiBoard, type ShogiBoardCell, type ShogiBoardMoveShadow } from "./shogi-board";
 
@@ -28,6 +28,63 @@ const shadowSquares = (container: HTMLElement): string[] =>
     [...container.querySelectorAll<HTMLElement>("[data-move-shadow]")]
         .map((el) => el.dataset.square ?? "")
         .sort();
+
+it("移動先の Escape は着手せず選択を取り消す", () => {
+    const onSelect = vi.fn();
+    const onCancelSelection = vi.fn();
+    const { container } = render(
+        <ShogiBoard
+            grid={grid}
+            selectedSquare="5c"
+            onSelect={onSelect}
+            onCancelSelection={onCancelSelection}
+        />,
+    );
+    fireEvent.keyDown(square(container, "5d"), { key: "Escape" });
+    expect(onCancelSelection).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+});
+
+it.each(["成る", "成らない"])(
+    "「%s」で Escape を押すと着手せずフォーカスが元のマスに戻る",
+    (name) => {
+        const cancel = vi.fn();
+        const choose = vi.fn();
+        const view = render(
+            <ShogiBoard
+                grid={grid}
+                selectedSquare="5c"
+                promotionSquare="5d"
+                onCancelSelection={cancel}
+                onPromotionChoice={choose}
+            />,
+        );
+        const choice = view.getByRole("button", { name });
+        choice.focus();
+        fireEvent.keyDown(choice, { key: "Escape" });
+        expect(choose).not.toHaveBeenCalled();
+        expect(cancel).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(square(view.container, "5c"));
+    },
+);
+
+it("対局盤の移動先で Escape を押すと成り選択中だけ元のマスで取り消す", () => {
+    const select = vi.fn();
+    const board = (promotionSquare: string | null) => (
+        <ShogiBoard
+            grid={grid}
+            selectedSquare="5c"
+            onSelect={select}
+            promotionSquare={promotionSquare}
+        />
+    );
+    const view = render(board(null));
+    fireEvent.keyDown(square(view.container, "5d"), { key: "Escape" });
+    expect(select).not.toHaveBeenCalled();
+    view.rerender(board("5d"));
+    fireEvent.keyDown(square(view.container, "5d"), { key: "Escape" });
+    expect(select.mock.calls).toEqual([["5c", false]]);
+});
 
 describe("ShogiBoard の駒の影", () => {
     it("影の指定が無い盤（閲覧専用など）には、影のマスも画像の変数も無い", () => {

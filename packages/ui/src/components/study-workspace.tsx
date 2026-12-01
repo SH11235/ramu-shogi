@@ -49,6 +49,7 @@ import {
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
+import { StudyBestMoves, useStudyAiComparison } from "./study-workspace/StudyAiComparison";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import {
     StudyAnalysisSettings,
@@ -131,7 +132,6 @@ import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyRead
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
-    chooseStudyDisplayLayer,
     isSameStudyAi,
     resolveStudyLine,
     type StudyStructureTree,
@@ -155,6 +155,7 @@ import {
     type StudyFullStartOptions,
     studyFullAnalysisPlan,
     studyLayerAiName,
+    studyWorkspaceDisplayLayer,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
 import {
@@ -586,13 +587,17 @@ function StudyWorkspaceContent({
     const liveScore = liveRead
         ? { nodeId: liveRead.nodeId, score: studyBestCandidate(liveRead.result)?.score ?? null }
         : undefined;
+    const comparison = useStudyAiComparison(doc, displayLayerId, !isMobile, {
+        key: JSON.stringify([analysis.form.engineId, analysis.form.nnueSelection]),
+        name: displayedAi ? studyLayerAiName(displayedAi) : analysis.settingsSummary.aiName,
+    });
     const graph = buildStudyEvalGraph({
         doc,
         tree,
         line,
         highlights: insights.highlights,
-        hasResults,
-        primaryChoice: graphPrimaryChoice,
+        hasResults: hasResults || comparison.selected.length > 1,
+        primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
         liveRead,
         currentResult,
     });
@@ -600,19 +605,28 @@ function StudyWorkspaceContent({
     // --- 編集 ---
     /** 読み筋の再生を閉じたら、開いたボタンへ戻る（ダイアログは開いた操作を知らないので）。 */
     const pvReturnFocusRef = useRef<HTMLElement | null>(null);
-    const closePvPreview = (): void => {
-        setPvPreview(null);
+    const pvReturnScopeRef = useRef<HTMLElement | null>(null);
+    const restorePvFocus = (event: Event): void => {
         const target = pvReturnFocusRef.current;
+        const scope = pvReturnScopeRef.current;
         pvReturnFocusRef.current = null;
-        requestAnimationFrame(() => {
-            if (target?.isConnected) target.focus();
-        });
+        pvReturnScopeRef.current = null;
+        const control = scope?.querySelector<HTMLButtonElement>(
+            '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)',
+        );
+        const next = target?.isConnected && !target.matches(":disabled") ? target : control;
+        next?.focus();
+        if (next && document.activeElement === next) event.preventDefault();
     };
     const previewPv = (request: StudyPvRequest): void => {
         const baseNode = tree.nodes.get(request.nodeId);
         if (!baseNode) return;
-        pvReturnFocusRef.current =
-            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const opener =
+            document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+        pvReturnScopeRef.current =
+            opener?.closest<HTMLElement>('[role="dialog"], [data-study-workspace]') ?? null;
+        // 解析中の候補行は次の読みで入れ替わるため、復帰直後も残る読み方のボタンに戻す。
+        pvReturnFocusRef.current = liveHere && opener?.closest("li") ? null : opener;
         const evalData = studyScoreToKifuEval(request.score);
         setPvPreview({
             pv: request.pv,
@@ -1666,6 +1680,13 @@ function StudyWorkspaceContent({
         hideEmptyHandPieces: true,
         editFromSquare: null,
         candidateNote: null,
+        onCancelSelection:
+            selection || promotionSelection
+                ? () => {
+                      nav.setPromotionSelection(null);
+                      nav.setSelection(null);
+                  }
+                : undefined,
         onSquareSelect: (square: string, shiftKey?: boolean): void => {
             void handleSquareSelect(square, shiftKey);
         },
@@ -1686,6 +1707,8 @@ function StudyWorkspaceContent({
 
     const graphPanel = (
         <StudyEvalGraphPanel
+            selected={comparison.selected}
+            line={line}
             doc={doc}
             currentNode={currentNode}
             currentPly={currentIndex}
@@ -1701,6 +1724,7 @@ function StudyWorkspaceContent({
     );
     const moveList = (
         <StudyMoveList
+            comparison={comparison}
             live={liveScore}
             mainLineIds={mainLine}
             doc={doc}
@@ -2022,6 +2046,7 @@ function StudyWorkspaceContent({
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
             <div
+                data-study-workspace=""
                 ref={mobileMeasure.rootRef}
                 className={cn(
                     "flex w-full max-w-[1320px] xl:max-w-[1600px] flex-col gap-2 self-center px-3 py-1.5 md:gap-3 md:px-4 md:py-3",
@@ -2148,6 +2173,7 @@ function StudyWorkspaceContent({
                         />
                     ) : (
                         <StudyDesktopLayout
+                            comparing={comparison.ais.length > 1}
                             locked={locked}
                             actionBar={actionBar}
                             isTablet={isTablet}
@@ -2169,7 +2195,18 @@ function StudyWorkspaceContent({
                             graphPanel={graphPanel}
                             commentBox={commentBox}
                             showsComment={showsComment}
-                            candidatesPanel={candidatesPanel}
+                            candidatesPanel={
+                                <div className="flex min-w-0 flex-col gap-2">
+                                    <StudyBestMoves
+                                        currentResult={currentResult}
+                                        selected={comparison.selected}
+                                        node={currentNode}
+                                        title={moveTitle}
+                                        visibleMainLine={visibleMainLine}
+                                    />
+                                    {candidatesPanel}
+                                </div>
+                            }
                             moveList={moveList}
                         />
                     )}
@@ -2318,7 +2355,8 @@ function StudyWorkspaceContent({
 
             {pvPreview && (
                 <PvPreviewDialog
-                    onClose={closePvPreview}
+                    onClose={() => setPvPreview(null)}
+                    onCloseAutoFocus={restorePvFocus}
                     pv={pvPreview.pv}
                     startPosition={pvPreview.startPosition}
                     ply={pvPreview.ply}
@@ -2434,11 +2472,8 @@ export function StudyWorkspace({
         setMessage,
     });
 
-    const displayLayerId = chooseStudyDisplayLayer(
-        doc,
-        (layer) => isSelectedStudyAi(layer, controller.form),
-        controller.live,
-    );
+    const isMobile = useIsMobile();
+    const displayLayerId = studyWorkspaceDisplayLayer(doc, controller, !isMobile);
     const tree = useLayerTree(structure.tree, doc, displayLayerId);
 
     // 通知は時間で消す（次の操作ですぐ消えないように）。
@@ -2462,7 +2497,6 @@ export function StudyWorkspace({
         if (notice) setMessage({ text: notice.text, type: notice.type });
     }, [noticeId]);
 
-    const isMobile = useIsMobile();
     const mateEngine = engineOptions.find((option) => option.supportsMate);
     const mate = useStudyMate({
         engineOption: mateEngine,

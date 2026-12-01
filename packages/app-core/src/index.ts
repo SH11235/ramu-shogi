@@ -151,20 +151,6 @@ export {
     NnueError,
 } from "./nnue/errors";
 
-// nnue/preset-manager
-export type {
-    PresetManager,
-    PresetWithStatus,
-} from "./nnue/preset-manager";
-
-export {
-    createPresetManager,
-    downloadPreset,
-    fetchPresetManifest,
-    getAllPresetStatuses,
-    getPresetStatus,
-} from "./nnue/preset-manager";
-
 // nnue/speed
 export type {
     NnueSpeedData,
@@ -197,6 +183,7 @@ export type {
     PresetConfig,
     PresetManifest,
     PresetStatus,
+    PresetWithStatus,
     ResolvedNnue,
 } from "./nnue/types";
 export {

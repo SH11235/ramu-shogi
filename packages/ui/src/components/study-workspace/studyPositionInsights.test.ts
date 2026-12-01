@@ -78,4 +78,25 @@ describe("局面ごとの表示結果", () => {
         ]);
         expect(view.results.size).toBe(3);
     });
+
+    it("長い設定でも浅い結果は候補手と悪手の判定に使わず、深く読めた局面だけを更新する", () => {
+        const { doc, ids } = createTestStudy([cp(0), cp(-2000)]);
+        const deep = applyStudyOps(doc, [
+            {
+                type: "ensureLayer",
+                spec: spec({ sha256: "a".repeat(64), fvScale: 24 }, 10_000),
+                display: { label: "RAMU" },
+            },
+            putScoreOp(ids[0], cp(900), { layerId: SAME_AI_ID, depth: 10 }),
+            putScoreOp(ids[1], cp(10), { layerId: SAME_AI_ID, depth: 25 }),
+        ]);
+        const insights = deriveStudyPositionInsights({
+            doc: deep,
+            displayLayerId: TEST_LAYER_ID,
+            currentNodeId: ids[0],
+        });
+        expect(insights.positionResult?.layer.id).toBe(TEST_LAYER_ID);
+        expect(insights.results.get(ids[1])?.layer.id).toBe(SAME_AI_ID);
+        expect(insights.highlights).toEqual([]);
+    });
 });

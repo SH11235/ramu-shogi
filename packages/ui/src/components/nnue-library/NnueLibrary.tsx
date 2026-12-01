@@ -688,7 +688,7 @@ export function NnueLibrary({
                         setEditingMeta(null);
                         setNotice(
                             capabilities?.supportsPathImport
-                                ? "設定を保存しました。対局・解析中のエンジンには、アプリを再起動すると反映されます。"
+                                ? "設定を保存しました。次にこの AI で対局・解析を始めると、新しい設定が反映されます。"
                                 : "設定を保存しました。対局・解析中のページは、再読み込みすると新しい設定で動きます。",
                         );
                     }}

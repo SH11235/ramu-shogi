@@ -55,7 +55,7 @@ import {
     createStudyReadingTracker,
     type StudyReadingStatus,
 } from "./studyReadingProgress";
-import { isSameStudyAi, studyPathTo } from "./studyView";
+import { chooseStudyDisplayLayer, isSameStudyAi, studyPathTo } from "./studyView";
 import {
     PREVIEW_INTERVAL_MS,
     PROGRESS_INTERVAL_MS,
@@ -377,6 +377,19 @@ function fullAnalysisSpec(form: StudyAnalysisSettingsForm) {
         },
         multiPv: 1,
     });
+}
+
+export function studyWorkspaceDisplayLayer(
+    doc: StudyDocument,
+    analysis: StudyAnalysisController,
+    comparing: boolean,
+): string | null {
+    return chooseStudyDisplayLayer(
+        doc,
+        (layer) => isSelectedStudyAi(layer, analysis.form),
+        analysis.live,
+        comparing && (fullAnalysisSpec(analysis.form) ? true : "unresolved"),
+    );
 }
 
 const targetCache = new WeakMap<
@@ -755,10 +768,10 @@ export function useStudyAnalysis({
         onError: (ply, error) => {
             runFailedRef.current = true;
             console.error(`[study] 解析に失敗しました (ply=${ply}):`, error);
-            // Desktop の内蔵エンジンは、起動してから最初に読み込んだ評価関数しか使えない。
-            if (String(error.cause ?? "").includes("Restart the app to change NNUE")) {
+            const reason = String(error.cause ?? error.message);
+            if (reason.includes("内蔵エンジンが別の評価関数で使用中")) {
                 setMessage({
-                    text: "この AI に切り替えるには、アプリの再起動が必要です（内蔵エンジンは、起動してから最初に読み込んだ AI だけを使えます）。",
+                    text: "内蔵エンジンが別の評価関数で使用中です。使用が終わってから、もう一度お試しください。",
                     type: "error",
                 });
                 return;
