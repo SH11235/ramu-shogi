@@ -7,6 +7,7 @@ import {
     type StudyOp,
     studyChildNodeId,
     studyLayerId,
+    toStudyLayerV2,
 } from "@shogi/app-core";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -689,6 +690,7 @@ describe("StudyWorkspaceView", () => {
                 limits: { timeMs: 30000, depth: 64 },
             }),
             { label: "簡易AI" },
+            "read",
         );
         const preview = {
             ...doc.layers[0].results[doc.tree.rootId],
@@ -1009,11 +1011,7 @@ describe("StudyWorkspaceView", () => {
                 startedAt: Date.now(),
                 preview: null,
                 threads: 4,
-                layer: {
-                    layerId: TEST_LAYER_ID,
-                    spec: TEST_LAYER_SPEC,
-                    display: { label: "RAMU" },
-                },
+                layer: createStudyLayerRef(TEST_LAYER_SPEC, { label: "RAMU" }, "read"),
             },
         });
         render(<ReadingSettingsHarness doc={doc} reading={reading} start={start} />);
@@ -1048,11 +1046,7 @@ describe("StudyWorkspaceView", () => {
                     startedAt: Date.now(),
                     preview: null,
                     threads: 4,
-                    layer: {
-                        layerId: TEST_LAYER_ID,
-                        spec: TEST_LAYER_SPEC,
-                        display: { label: "RAMU" },
-                    },
+                    layer: createStudyLayerRef(TEST_LAYER_SPEC, { label: "RAMU" }, "read"),
                 },
             });
             const { rerender } = render(<Harness initialDoc={doc} analysis={reading} />);
@@ -1407,6 +1401,12 @@ describe("StudyWorkspaceView", () => {
         expect(candidates.textContent).toContain("全体を解析中（1 / 5 局面）");
     });
 
+    it("候補手に採用した読みの種類と AI の表示名を出す", () => {
+        const { doc } = createTestStudy([cp(30)]);
+        const layer = toStudyLayerV2(doc.layers[0], "read", { label: "RAMU・試作" });
+        render(<Harness initialDoc={{ ...doc, layers: [layer] }} />);
+        expect(screen.getByText("RAMU・試作・読む（深さ 15）")).toBeTruthy();
+    });
     it("解析後は悪手に棋譜とグラフの印が付き、グラフの印を押すとその局面へ移る", () => {
         // 3 手目（☗2六歩）で先手が大きく損をした、という評価値。
         const { doc } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);
@@ -1488,17 +1488,17 @@ describe("StudyWorkspaceView", () => {
                             depth: 12,
                             startedAt: null,
                             preview,
-                            layer: {
-                                layerId: "first-read",
-                                spec: buildStudyLayerSpec({
+                            layer: createStudyLayerRef(
+                                buildStudyLayerSpec({
                                     engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
                                     appVersion: "0.0.0",
                                     nnue: { sha256: "a".repeat(64), fvScale: 24 },
                                     limits: { timeMs: 30_000, depth: 64 },
                                     multiPv: 3,
                                 }),
-                                display: { label: "RAMU・30 秒" },
-                            },
+                                { label: "RAMU" },
+                                "read",
+                            ),
                         },
                     })}
                 />,
@@ -1701,11 +1701,11 @@ describe("StudyWorkspaceView", () => {
                             depth: 30,
                             startedAt: null,
                             preview,
-                            layer: {
-                                layerId: OTHER_ID,
-                                spec: OTHER_SPEC,
-                                display: { label: "簡易AI（駒得）・30 秒" },
-                            },
+                            layer: createStudyLayerRef(
+                                OTHER_SPEC,
+                                { label: "簡易AI（駒得）・30 秒" },
+                                "read",
+                            ),
                         },
                     })}
                 />,
@@ -1725,6 +1725,7 @@ describe("StudyWorkspaceView", () => {
             { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
         ]);
         const layer = branched.layers[0];
+        if (layer.aliases) throw new Error("旧形式の層が必要です");
         const fewer = {
             ...layer,
             results: Object.fromEntries(Object.entries(layer.results).slice(0, 1)),
@@ -3348,6 +3349,7 @@ describe("StudyWorkspaceView", () => {
                         engine: { kind: "external", name: "外部", version: "other" },
                     },
                     { label: "外部" },
+                    "read",
                 ),
             },
         });
@@ -3751,7 +3753,7 @@ describe("StudyWorkspaceView", () => {
         ).toBe(false);
     });
 
-    it("8 層あるノートでは既存の設定だけ開始でき、新しい設定は保存しない", () => {
+    it("同じ AI の旧形式の層が 8 個あっても別の時間で開始できる", () => {
         const base = createTestStudy([cp(20)]).doc;
         const doc = applyStudyOps(
             base,
@@ -3777,14 +3779,9 @@ describe("StudyWorkspaceView", () => {
                 .disabled,
         ).toBe(false);
         fireEvent.click(dialog.getByRole("button", { name: "3秒" }));
-        expect(dialog.getByRole("note").textContent).toBe(
-            "解析の設定は 1 つのノートに 8 種類までです。",
-        );
+        expect(dialog.queryByRole("note")).toBeNull();
         const start = dialog.getByRole("button", { name: "5 局面を解析する" }) as HTMLButtonElement;
-        expect(start.disabled).toBe(true);
-        fireEvent.click(start);
-        expect(analysis.form.onSettingsChange).not.toHaveBeenCalled();
-        expect(analysis.startFull).not.toHaveBeenCalled();
+        expect(start.disabled).toBe(false);
     });
 
     it("確認中に詰み探索が始まれば下書きを保ち、終了後に開始できる", () => {

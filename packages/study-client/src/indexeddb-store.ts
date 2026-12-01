@@ -10,7 +10,7 @@
  * 複数タブからの書き込みは、IndexedDB の読み書きトランザクションが直列化する。
  */
 
-import type { StudyDocument, StudyOp } from "@shogi/app-core";
+import type { StudyOp } from "@shogi/app-core";
 import {
     type PendingStudyOp,
     type StoredStudy,
@@ -25,7 +25,8 @@ import {
 
 export const STUDY_DB_NAME = "ramu-studies";
 /** データベースのスキーマの版。ストアや索引を変えたら上げ、`upgrade` に移行を足す。 */
-export const STUDY_DB_VERSION = 2;
+// 旧形式のタブが新しい送信待ちを処理しないよう、版変更で接続を閉じる。
+export const STUDY_DB_VERSION = 3;
 
 const STUDIES = "studies";
 const DOCS = "docs";
@@ -33,17 +34,14 @@ const PENDING = "pendingOps";
 const VIEW_STATES = "viewStates";
 
 /** `studies` ストアの行。文書の本体は `docs` に分ける。 */
-type StudyRow = Omit<StoredStudy, "doc"> & {
+type StudyRow = Omit<StoredStudy, "doc" | "createBoundary"> & {
     summary: Pick<
         StoredStudySummary,
         "title" | "origin" | "meta" | "nodeCount" | "layerCount" | "resultCount"
     >;
 };
 
-interface DocRow {
-    id: string;
-    doc: StudyDocument;
-}
+type DocRow = Pick<StoredStudy, "id" | "doc" | "createBoundary">;
 
 interface ViewStateRow {
     id: string;
@@ -123,7 +121,7 @@ const transactionDone = (transaction: IDBTransaction): Promise<void> =>
     });
 
 const toRow = (study: StoredStudy): { row: StudyRow; doc: DocRow } => {
-    const { doc, ...rest } = study;
+    const { doc, createBoundary, ...rest } = study;
     const summary = summarizeStoredStudy(study, 0);
     return {
         row: {
@@ -137,13 +135,13 @@ const toRow = (study: StoredStudy): { row: StudyRow; doc: DocRow } => {
                 resultCount: summary.resultCount,
             },
         },
-        doc: { id: study.id, doc },
+        doc: { id: study.id, doc, createBoundary },
     };
 };
 
 const fromRow = (row: StudyRow, doc: DocRow): StoredStudy => {
     const { summary: _summary, ...rest } = row;
-    return { ...rest, doc: doc.doc };
+    return { ...rest, ...doc };
 };
 
 /**

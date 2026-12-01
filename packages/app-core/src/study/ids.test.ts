@@ -10,7 +10,7 @@ import {
 } from "./ids";
 import { sha256Hex, utf8Encode } from "./sha256";
 import fixtures from "./study-id-fixtures.json";
-import type { StudyLayerSpec, StudyOriginKind, StudyRules } from "./types";
+import type { StudyLayerSpecV1, StudyOriginKind, StudyRules } from "./types";
 import { STUDY_HIRATE_SFEN } from "./types";
 
 const webCryptoSha256Hex = async (text: string): Promise<string> => {
@@ -120,9 +120,9 @@ describe("識別子", () => {
     it("fixture: layerId は spec のキーの順序に依存しない", () => {
         expect(fixtures.layerIds.length).toBeGreaterThan(0);
         for (const item of fixtures.layerIds) {
-            const spec = item.spec as StudyLayerSpec;
+            const spec = item.spec as StudyLayerSpecV1;
             expect(studyLayerId(spec)).toBe(item.layerId);
-            const reordered: StudyLayerSpec = {
+            const reordered: StudyLayerSpecV1 = {
                 rules: spec.rules,
                 multiPv: spec.multiPv,
                 limits: {

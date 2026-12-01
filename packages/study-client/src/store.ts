@@ -60,6 +60,7 @@ export interface StoredStudy {
     /** 最後にサーバーが受理したリビジョン。サーバーにまだ無ければ null。 */
     serverRevision: number | null;
     inflight: StudyInflightBatch | null;
+    createBoundary?: { doc: StudyDocument; lastSeq: number };
     remote: StudyRemoteState;
     /** 同じ元棋譜の既存ノートに統合した場合の統合先。以後このノートは使わない。 */
     mergedInto: string | null;

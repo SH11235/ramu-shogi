@@ -32,6 +32,7 @@ const LIMIT_TEXT: Record<string, string> = {
     lineLength: "手順の長さ",
     layersPerStudy: "解析の設定の数",
     treeBytes: "棋譜と変化の大きさ",
+    aliasesPerLayer: "まとめ直した解析設定の数",
     layerResultsBytes: "解析結果の大きさ",
     commentBytes: "コメントの長さ",
     titleLength: "表題の長さ",

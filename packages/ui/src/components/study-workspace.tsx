@@ -1485,7 +1485,7 @@ function StudyWorkspaceContent({
                       nodeId: currentNodeId,
                       layer: liveHere.layer,
                       depth: liveHere.preview?.depth ?? null,
-                      multiPv: liveHere.layer.spec.multiPv,
+                      multiPv: liveHere.layer.runtime.multiPv,
                       threads: liveHere.threads,
                   }
                 : preparingReading?.nodeId === currentNodeId
@@ -2397,6 +2397,7 @@ export interface StudyWorkspaceViewState {
 }
 
 export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
+    onConvertLayers?: (selectedAi: string | null) => Promise<StudyDocument | null>;
     /** 解析に使えるエンジン（Web は内蔵の Wasm エンジン）。 */
     engineOptions: EngineOption[];
     /** NNUE プリセット manifest.json の URL。 */
@@ -2449,6 +2450,7 @@ function useLayerTree(tree: KifuTree, doc: StudyDocument, layerId: string | null
  */
 export function StudyWorkspace({
     doc,
+    onConvertLayers,
     onApplyOps,
     engineOptions,
     manifestUrl,
@@ -2479,6 +2481,7 @@ export function StudyWorkspace({
     const { controller, download, switchToSimpleAi } = useStudyAnalysis({
         doc,
         tree: visibility.tree,
+        onConvertLayers,
         engineOptions,
         manifestUrl,
         engine,

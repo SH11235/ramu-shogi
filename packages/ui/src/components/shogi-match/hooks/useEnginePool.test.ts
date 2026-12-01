@@ -61,12 +61,14 @@ const baseJob = { sfen: "startpos", moves: [] as string[], timeMs: 100, depth: 1
 const createLayer = (multiPv: number): StudyLayerRef => ({
     layerId: `layer-${multiPv}`,
     spec: {
-        version: 1,
-        engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+        version: 2,
+        engine: { kind: "builtin" },
         evaluation: { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null },
-        limits: { timeMs: 100, depth: 12, nodes: null },
-        multiPv,
         rules: { variant: "standard" },
+    },
+    runtime: {
+        multiPv: multiPv,
+        request: { kind: "wasm", build: "0.8.1", timeMs: 100, mode: "full" },
     },
     display: { label: "RAMU・0.1 秒" },
 });
