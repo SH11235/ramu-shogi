@@ -138,7 +138,7 @@ interface StudyCandidatesPanelProps {
     readingStopped?: boolean;
     /** いま見ている局面の最後の読み（`useStudyLastLive`）。止めたあとに残す見出しと行に使う。 */
     lastLive?: StudyLastLive<StudyLiveSearch> | null;
-    /** この局面の合法手の数（いま調べている手の「12 / 87 手」に使う）。分からなければ null。 */
+    /** 合法手が指定の候補手数より少ないとき、段の読み終わりを判定するために使う。 */
     rootMoveCount?: number | null;
     /**
      * 欄のいちばん上に置く、局面の帯と読み方のグループ（PC）。スマートフォンは局面の移動の下に置くので
@@ -193,18 +193,12 @@ function ElsewhereReadingClock({ live }: { live: StudyLiveSearch }): ReactElemen
     return elapsedMs === null ? null : <>・{formatStudyElapsed(elapsedMs)}</>;
 }
 
-/**
- * 今の読みの見出し（3 行）。1 行目は読んでいる段、2 行目は時間と局面数、3 行目はいま調べている手。
- * 3 行目はエンジンが送ってくるまで空けておき、送られ始めても下の候補が動かないよう高さを取っておく。
- */
 function ReadingHeader({
-    node,
     live,
     stopped,
     elapsedMs,
     rootMoveCount,
 }: {
-    node: KifuNode;
     /** 読み始める前（AI の準備中）は null。 */
     live: StudyLiveSearch | null;
     stopped: boolean;
@@ -212,6 +206,7 @@ function ReadingHeader({
     rootMoveCount: number | null;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
+    const headingId = useId();
     const depth = live && started ? studyReadingDepth(live, rootMoveCount) : null;
     const nodes = live ? studyReadingNodes(live) : null;
     const nps = live && !stopped ? studyReadingNps(live) : null;
@@ -220,24 +215,6 @@ function ReadingHeader({
         ...(nodes !== null ? [formatStudyNodes(nodes)] : []),
         ...(nps !== null ? [formatStudyNps(nps)] : []),
     ].join("・");
-    const reportedMove = !stopped ? (live?.status?.currMove ?? null) : null;
-    // 段が揃って次の段の見出しに進んだら、前の段で調べていた手は出さない。
-    const currMove =
-        reportedMove &&
-        (reportedMove.depth === null || depth === null || reportedMove.depth >= depth)
-            ? reportedMove
-            : null;
-    const lines = live?.layer?.spec.multiPv ?? live?.preview?.candidates.length ?? 1;
-    const currMoveText =
-        currMove &&
-        [
-            lines > 1 || currMove.line > 1 ? `${currMove.line} 本目・` : "",
-            rootMoveCount !== null
-                ? `${currMove.number} / ${rootMoveCount} 手`
-                : `${currMove.number} 手目`,
-            // 移動元（「(77)」）は省く（毎秒変わる 1 行なので短くする）。
-            `（${(studyFirstMoveLabel(node, [currMove.move]) ?? currMove.move).replace(/\(\d\d\)$/, "")}）`,
-        ].join("");
     const what = !started
         ? PREPARING_TEXT
         : stopped
@@ -250,14 +227,15 @@ function ReadingHeader({
     // 毎秒変わるので、読み上げの領域にはしない（読み続ける間ずっと読み上げられてしまう）。今の読みで
     // あることは、帯で走るラムで分かる。
     return (
-        <div className="flex min-w-0 flex-col text-xs tabular-nums">
+        <section aria-labelledby={headingId} className="flex min-w-0 flex-col text-xs tabular-nums">
             <p className="h-5 truncate leading-5 text-wafuu-sumi">
-                <span className="sr-only">今の読み</span>
+                <span id={headingId} className="sr-only">
+                    今の読み
+                </span>
                 {what}
             </p>
             <p className="h-5 truncate leading-5 text-muted-foreground">{stats}</p>
-            <p className="h-5 truncate leading-5 text-muted-foreground">{currMoveText}</p>
-        </div>
+        </section>
     );
 }
 
@@ -717,7 +695,6 @@ export function StudyCandidatesPanel({
                 <div className="flex flex-col gap-1 rounded-lg bg-wafuu-washi px-2 py-2">
                     {resultHeader(
                         <ReadingHeader
-                            node={node}
                             live={shownLive ?? null}
                             stopped={shownLive !== undefined && live === undefined}
                             elapsedMs={shownLive ? elapsedMs : null}

@@ -45,6 +45,7 @@ const createAnalysis = (
 ): StudyAnalysisController => ({
     mode: null,
     isPreparing: false,
+    isPreparingFull: false,
     progress: null,
     completedRuns: 0,
     live: null,

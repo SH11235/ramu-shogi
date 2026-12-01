@@ -22,6 +22,14 @@ const createForm = (
     ...overrides,
 });
 
+const reading = {
+    nodeId: "root",
+    selection: { presetKey: "ramu", nnueId: null },
+    multiPv: 1,
+    threads: 4,
+    depth: null,
+};
+
 const renderSettings = (form: StudyAnalysisSettingsForm = createForm()) =>
     render(
         <StudyAnalysisSettings open onOpenChange={vi.fn()} isMobile={false} form={form} canStart />,
@@ -42,6 +50,7 @@ describe("StudyAnalysisSettings", () => {
     it("スレッド数は、使う数を添えた自動と、1 からエンジンの上限までを選べる", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
         renderSettings();
+        expect(screen.queryByRole("alertdialog")).toBeNull();
         expect(threadSelect().value).toBe("0");
         expect(optionLabels()).toEqual(["自動（4）", "1", "2", "3", "4", "5", "6", "7", "8"]);
     });
@@ -70,6 +79,7 @@ describe("StudyAnalysisSettings", () => {
         const form = createForm();
         renderSettings(form);
         fireEvent.change(threadSelect(), { target: { value: "4" } });
+        expect(screen.queryByRole("alertdialog")).toBeNull();
         expect(form.onSettingsChange).toHaveBeenCalledWith({
             ...DEFAULT_ANALYSIS_SETTINGS,
             studyThreads: 4,
@@ -95,6 +105,147 @@ describe("StudyAnalysisSettings", () => {
             (screen.getByRole("combobox", { name: "使う AI" }) as HTMLSelectElement).disabled,
         ).toBe(true);
     });
+    it("読む途中のスレッド変更は、やめると元の値に戻り、読み直すと保存する", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        const form = createForm();
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={form}
+                canStart
+                reading={{ ...reading, depth: 18 }}
+            />,
+        );
+        const select = threadSelect();
+        const change = () => fireEvent.change(select, { target: { value: "2" } });
+        change();
+        expect(screen.getByRole("alertdialog", { name: "読み直しますか？" }).textContent).toContain(
+            "深さ 18 までの値は保存されています。",
+        );
+        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        expect(select.value).toBe("0");
+        expect(form.onSettingsChange).not.toHaveBeenCalled();
+        change();
+        fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        change();
+        const overlay = screen.getByRole("alertdialog").previousElementSibling;
+        if (!overlay) throw new Error("確認の幕がありません");
+        fireEvent.click(overlay);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(form.onSettingsChange).not.toHaveBeenCalled();
+        change();
+        fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+        expect(form.onSettingsChange).toHaveBeenCalledWith({ ...form.settings, studyThreads: 2 });
+    });
+
+    it("別タブで保存した候補手数を選ぶと確認し、読み始めの候補手数を選ぶと保存だけする", () => {
+        const form = createForm({ settings: { ...DEFAULT_ANALYSIS_SETTINGS, deepMultiPv: 5 } });
+        const restart = vi.fn();
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={form}
+                canStart
+                reading={reading}
+                onReadingSettingsChange={restart}
+            />,
+        );
+        const pv = within(screen.getByRole("group", { name: "候補手の数" }));
+        fireEvent.click(pv.getByRole("button", { name: "5" }));
+        fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+        expect(restart).toHaveBeenCalledTimes(1);
+        expect(form.onSettingsChange).not.toHaveBeenCalled();
+        fireEvent.click(pv.getByRole("button", { name: "1" }));
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(form.onSettingsChange).toHaveBeenCalledWith({ ...form.settings, deepMultiPv: 1 });
+        expect(restart).toHaveBeenCalledTimes(1);
+    });
+
+    it("読む途中も時間はすぐ変えられ、AI の変更だけを確認できる", () => {
+        const form = createForm();
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={form}
+                canStart
+                reading={reading}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "3秒" }));
+        expect(form.onSettingsChange).toHaveBeenCalledWith({
+            ...form.settings,
+            batchAnalysisTimeMs: 3000,
+        });
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        fireEvent.change(screen.getByRole("combobox", { name: "使う AI" }), {
+            target: { value: "material" },
+        });
+        expect(screen.getByRole("alertdialog").textContent).toContain(
+            "ここまでの値は保存されています。",
+        );
+        expect(form.onNnueSelectionChange).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+        expect(form.onNnueSelectionChange).toHaveBeenCalledWith({ presetKey: null, nnueId: null });
+    });
+
+    it("全体の解析の確認では、読んでいても AI の変更をすぐ下書きに反映する", () => {
+        const form = createForm();
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={form}
+                canStart
+                reading={reading}
+                start={{ count: 2, disabled: false, stopsReading: true, onStart: vi.fn() }}
+            />,
+        );
+        fireEvent.change(screen.getByRole("combobox", { name: "使う AI" }), {
+            target: { value: "material" },
+        });
+        expect(form.onNnueSelectionChange).toHaveBeenCalledWith({ presetKey: null, nnueId: null });
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("全体の解析中は AI・時間・スレッド数を固定し、終了後は案内を更新する", () => {
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        const props = {
+            open: true,
+            onOpenChange: vi.fn(),
+            isMobile: false,
+            form: createForm(),
+            canStart: true,
+        };
+        const { rerender } = render(<StudyAnalysisSettings {...props} fullAnalysisActive />);
+        const status = screen.getByRole("status");
+        expect(status.textContent).toBe(
+            "全体の解析の途中は、使う AI・時間・スレッド数を変えられません。解析を止めると変えられます。",
+        );
+        const time = screen.getByRole("button", { name: "3秒" });
+        const ai = screen.getByRole("combobox", { name: "使う AI" });
+        expect([time, ai, threadSelect()].every((field) => field.matches(":disabled"))).toBe(true);
+        const pv = within(screen.getByRole("group", { name: "候補手の数" }));
+        fireEvent.click(pv.getByRole("button", { name: "5" }));
+        expect(props.form.onSettingsChange).toHaveBeenCalledWith({
+            ...props.form.settings,
+            deepMultiPv: 5,
+        });
+        rerender(<StudyAnalysisSettings {...props} />);
+        expect(status.textContent).toBe("解析が終わったので変えられます。");
+        expect([time, ai, threadSelect()].some((field) => field.matches(":disabled"))).toBe(false);
+        rerender(<StudyAnalysisSettings {...props} open={false} />);
+        rerender(<StudyAnalysisSettings {...props} />);
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
     it("解析が必要な局面があるときだけ開始できる", () => {
         const onStart = vi.fn();
         const props = {

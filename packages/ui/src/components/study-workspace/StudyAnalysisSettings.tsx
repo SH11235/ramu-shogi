@@ -4,7 +4,16 @@
  * 検討モードと共通（研究ノートだけで使う項目もある）。
  */
 
-import { type ReactElement, useId } from "react";
+import { type ReactElement, useId, useState } from "react";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogTitle,
+} from "../alert-dialog";
 import { Button } from "../button";
 import { ChoiceGroup } from "../choice-group";
 import {
@@ -27,9 +36,24 @@ import {
     ANALYSIS_TIME_OPTIONS,
     buildThreadOptions,
     clampStudyThreads,
+    resolveStudyThreads,
 } from "../shogi-match/utils/threadOptions";
 import { Switch } from "../switch";
-import type { StudyAnalysisSettingsForm } from "./useStudyAnalysis";
+import {
+    isSelectedStudyAi,
+    type StudyAnalysisSettingsForm,
+    type StudyLiveSearch,
+} from "./useStudyAnalysis";
+
+type ReadingSettings = {
+    nodeId: string;
+    depth: number | null;
+    multiPv: number;
+    threads: number;
+} & (
+    | { layer: NonNullable<StudyLiveSearch["layer"]> }
+    | { selection: StudyAnalysisSettingsForm["nnueSelection"] }
+);
 
 interface StudyAnalysisSettingsProps {
     open: boolean;
@@ -43,6 +67,10 @@ interface StudyAnalysisSettingsProps {
     returnFocusId?: string;
     /** 解析を始められるか（実行中・準備中は false）。AI とエンジンは、その間は切り替えさせない。 */
     canStart: boolean;
+    reading?: ReadingSettings;
+    editingBlocked?: boolean;
+    fullAnalysisActive?: boolean;
+    onReadingSettingsChange?: () => void;
     passSetting?: { enabled: boolean; onChange: (enabled: boolean) => void; hiddenCount: number };
     onOpenNnueLibrary?: () => void;
     /**
@@ -73,13 +101,68 @@ function Field({ label, children }: { label: string; children: ReactElement }): 
     );
 }
 
+const FULL_ANALYSIS_NOTICE =
+    "全体の解析の途中は、使う AI・時間・スレッド数を変えられません。解析を止めると変えられます。";
+
+type ReadingChange = { ai: string } | { deepMultiPv: number } | { studyThreads: number };
+
+function matchesReading(
+    change: ReadingChange,
+    reading: ReadingSettings,
+    form: StudyAnalysisSettingsForm,
+): boolean {
+    if ("ai" in change) {
+        if ("selection" in reading) return change.ai === toNnueSelectionValue(reading.selection);
+        return isSelectedStudyAi(reading.layer, {
+            ...form,
+            nnueSelection: parseNnueSelectionValue(change.ai),
+        });
+    }
+    if ("deepMultiPv" in change) return change.deepMultiPv === reading.multiPv;
+    return (
+        resolveStudyThreads(change.studyThreads, form.maxThreads ?? undefined) === reading.threads
+    );
+}
+
 function SettingsBody({
     form,
     passSetting,
+    reading,
+    fullAnalysisActive = false,
+    editingBlocked = false,
+    onReadingSettingsChange,
     canStart,
     onOpenNnueLibrary,
     start,
 }: Omit<StudyAnalysisSettingsProps, "open" | "isMobile" | "onOpenChange">): ReactElement {
+    const [pending, setPending] = useState<{ change: ReadingChange; nodeId: string } | null>(null);
+    const [showNotice, setShowNotice] = useState(fullAnalysisActive);
+    if (fullAnalysisActive && !showNotice) setShowNotice(true);
+    const canConfirm = reading && !start && !editingBlocked && !fullAnalysisActive;
+    const validPending = pending && canConfirm && pending.nodeId === reading.nodeId;
+    if (pending && !validPending) setPending(null);
+
+    const differsFromForm = (change: ReadingChange) => {
+        if ("ai" in change) return change.ai !== toNnueSelectionValue(form.nnueSelection);
+        if ("deepMultiPv" in change) return change.deepMultiPv !== form.settings.deepMultiPv;
+        return change.studyThreads !== form.settings.studyThreads;
+    };
+    const save = (change: ReadingChange) => {
+        if (!differsFromForm(change)) return;
+        if ("ai" in change) form.onNnueSelectionChange(parseNnueSelectionValue(change.ai));
+        else form.onSettingsChange({ ...form.settings, ...change });
+    };
+    const changeReading = (change: ReadingChange) => {
+        if (canConfirm) {
+            if (!matchesReading(change, reading, form)) {
+                setPending({ change, nodeId: reading.nodeId });
+                return;
+            }
+        } else if (!start && !fullAnalysisActive && !editingBlocked && differsFromForm(change)) {
+            onReadingSettingsChange?.();
+        }
+        save(change);
+    };
     const passId = useId();
     const descriptionId = useId();
     const nnueOptions = buildNnueOptions({
@@ -96,13 +179,25 @@ function SettingsBody({
         form.onSettingsChange({ ...form.settings, ...patch });
     return (
         <div className="flex flex-col gap-4">
+            {showNotice && (
+                <div className="grid rounded-md border border-border bg-muted p-2 text-xs text-muted-foreground">
+                    <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+                        {FULL_ANALYSIS_NOTICE}
+                    </span>
+                    <p role="status" className="col-start-1 row-start-1">
+                        {fullAnalysisActive
+                            ? FULL_ANALYSIS_NOTICE
+                            : "解析が終わったので変えられます。"}
+                    </p>
+                </div>
+            )}
             {form.engines.length > 1 && (
                 <Field label="解析エンジン">
                     <NativeSelect
                         aria-label="解析エンジン"
                         value={form.engineId}
                         // 解析の準備中・実行中は切り替えさせない（切り替えると、その解析は止まる）。
-                        disabled={!canStart}
+                        disabled={!canStart || fullAnalysisActive}
                         onChange={(event) => form.onEngineIdChange(event.target.value)}
                         className="text-sm"
                     >
@@ -121,12 +216,12 @@ function SettingsBody({
                         <NativeSelect
                             aria-label="使う AI"
                             value={toNnueSelectionValue(form.nnueSelection)}
-                            disabled={!canStart}
-                            onChange={(event) =>
-                                form.onNnueSelectionChange(
-                                    parseNnueSelectionValue(event.target.value),
-                                )
+                            disabled={
+                                editingBlocked || fullAnalysisActive || (!canStart && !canConfirm)
                             }
+                            onChange={(event) => {
+                                changeReading({ ai: event.target.value });
+                            }}
                             className="text-sm"
                         >
                             <option value="material">簡易AI（駒得）</option>
@@ -153,6 +248,7 @@ function SettingsBody({
             )}
             <Field label="全体の解析の時間（1 手）">
                 <ChoiceGroup
+                    disabled={editingBlocked || fullAnalysisActive}
                     options={ANALYSIS_TIME_OPTIONS}
                     value={form.settings.batchAnalysisTimeMs}
                     onChange={(batchAnalysisTimeMs) => set({ batchAnalysisTimeMs })}
@@ -162,9 +258,12 @@ function SettingsBody({
             {start === undefined && (
                 <Field label="候補手の数">
                     <ChoiceGroup
+                        disabled={editingBlocked}
                         options={MULTI_PV_OPTIONS}
                         value={form.settings.deepMultiPv}
-                        onChange={(deepMultiPv) => set({ deepMultiPv })}
+                        onChange={(deepMultiPv) => {
+                            changeReading({ deepMultiPv });
+                        }}
                         size="sm"
                     />
                 </Field>
@@ -195,7 +294,11 @@ function SettingsBody({
                         aria-label="スレッド数"
                         // 上限を超えて保存してある数（別の端末で選んだ数など）は、上限として見せる。
                         value={String(clampStudyThreads(form.settings.studyThreads, maxThreads))}
-                        onChange={(event) => set({ studyThreads: Number(event.target.value) })}
+                        disabled={editingBlocked || fullAnalysisActive}
+                        onChange={(event) => {
+                            const studyThreads = Number(event.target.value);
+                            changeReading({ studyThreads });
+                        }}
                         className="text-sm"
                     >
                         {threadOptions.map((option) => (
@@ -206,6 +309,36 @@ function SettingsBody({
                     </NativeSelect>
                 </Field>
             )}
+            <AlertDialog
+                open={!!validPending}
+                onOpenChange={(open) => {
+                    if (!open) setPending(null);
+                }}
+            >
+                <AlertDialogContent
+                    overlayProps={{ className: "z-modal", onClick: () => setPending(null) }}
+                >
+                    <AlertDialogTitle>読み直しますか？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        この局面の読みを止めて、新しい設定で最初から読み直します。
+                        {reading?.depth == null
+                            ? "ここまでの値は保存されています。"
+                            : `深さ ${reading.depth} までの値は保存されています。`}
+                    </AlertDialogDescription>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>やめる</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                if (!validPending) return;
+                                save(pending.change);
+                                onReadingSettingsChange?.();
+                            }}
+                        >
+                            読み直す
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

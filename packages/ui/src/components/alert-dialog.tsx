@@ -26,11 +26,13 @@ const AlertDialogOverlay = forwardRef<
 
 export const AlertDialogContent = forwardRef<
     ComponentRef<typeof AlertDialogPrimitive.Content>,
-    ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(function AlertDialogContent({ className, children, ...props }, ref): ReactElement {
+    ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & {
+        overlayProps?: ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>;
+    }
+>(function AlertDialogContent({ className, children, overlayProps, ...props }, ref): ReactElement {
     return (
         <AlertDialogPortal>
-            <AlertDialogOverlay />
+            <AlertDialogOverlay {...overlayProps} />
             <AlertDialogPrimitive.Content
                 className={cn(
                     "fixed left-1/2 top-1/2 z-modal grid w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-6 text-foreground shadow-modal duration-200 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none data-[state=closed]:fade-out data-[state=open]:fade-in data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",

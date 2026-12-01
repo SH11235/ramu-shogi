@@ -724,6 +724,7 @@ function StudyWorkspaceContent({
     const stopMate = (): void => {
         if (mateRunning) mate?.stop();
     };
+    const fullAnalysisActive = analysis.isPreparingFull || analysis.mode === "full";
     /** 深く解析を始められない（準備中か、全体の解析の途中）。 */
     const deepBlocked = analysis.isPreparing || analysis.mode === "full";
     /**
@@ -843,8 +844,8 @@ function StudyWorkspaceContent({
         },
         [],
     );
-    const startDeep = (): void => {
-        if (locked || deepBlocked) return;
+    const startDeep = (replacingReading = false): void => {
+        if (locked || fullAnalysisActive || (analysis.isPreparing && !replacingReading)) return;
         actionSerialRef.current += 1;
         stopMate();
         autoStartedNodeRef.current = currentNodeId;
@@ -1060,10 +1061,36 @@ function StudyWorkspaceContent({
         setAutoFinishedNodeId(null);
         // 読み終えて止まっていたなら、ここで読み始める（読んでいたなら、手放されて止まったときに
         // 読み直す）。
-        if (autoAnalyze && !locked && analysis.mode === null && !analysis.isPreparing) {
+        if (
+            autoAnalyze &&
+            !locked &&
+            analysis.mode === null &&
+            !analysis.isPreparing &&
+            !isShortestHere(currentNodeId)
+        ) {
             startDeep();
         }
     });
+    const [restartNodeId, setRestartNodeId] = useState<string | null>(null);
+    const onRestartReading = useEffectEvent((nodeId: string) => {
+        if (
+            nodeId !== currentNodeId ||
+            !autoAnalyze ||
+            editingDisabled ||
+            mateRunning ||
+            fullAnalysisActive ||
+            isShortestHere(currentNodeId)
+        )
+            return;
+        setAutoFinishedNodeId(null);
+        startDeep(true);
+    });
+    useEffect(() => {
+        if (restartNodeId !== null) {
+            setRestartNodeId(null);
+            onRestartReading(restartNodeId);
+        }
+    }, [restartNodeId]);
     const analysisEngineId = analysis.form.engineId;
     const previousEngineIdRef = useRef(analysisEngineId);
     useEffect(() => {
@@ -1074,7 +1101,8 @@ function StudyWorkspaceContent({
     // 続きから読めない AI・局面と、読めなかったときは、同じ局面を読み直し続けない（同じ結果を繰り返す
     // だけになる）。入れたままでも止まっていることを、スイッチの行で伝える。
     const onAutoAnalyzeSettled = useEffectEvent((mode: StudyAnalysisController["mode"]): void => {
-        if (mode !== null || analysis.isPreparing || !autoAnalyze) return;
+        if (mode !== null || analysis.isPreparing || !autoAnalyze || isShortestHere(currentNodeId))
+            return;
         if (autoStartedNodeRef.current !== currentNodeId) return;
         if (analysis.continuableDeepNodeId === currentNodeId) return;
         // 読めずに止まったとき（失敗の知らせを出している）は、読み終えたことにしない。
@@ -1117,6 +1145,7 @@ function StudyWorkspaceContent({
         shortestStarting ||
         (mate?.runningKind === "shortest" && mate.runningNodeId === currentNodeId);
     useEffect(() => {
+        if (shortestRunningHere) autoStartedNodeRef.current = null;
         const timer = setTimeout(() => {
             setAutoDecidedNodeId(currentNodeId);
             onAutoAnalyzeTarget(
@@ -1426,6 +1455,25 @@ function StudyWorkspaceContent({
               }
             : undefined);
     const form = analysis.form;
+    const preparingReading = analysis.preparingReading;
+    const settingsReading =
+        autoAnalyze &&
+        !editingDisabled &&
+        !mateRunning &&
+        !fullAnalysisActive &&
+        !isShortestHere(currentNodeId)
+            ? autoReadingNow && liveHere?.layer && liveHere.threads != null
+                ? {
+                      nodeId: currentNodeId,
+                      layer: liveHere.layer,
+                      depth: liveHere.preview?.depth ?? null,
+                      multiPv: liveHere.layer.spec.multiPv,
+                      threads: liveHere.threads,
+                  }
+                : preparingReading?.nodeId === currentNodeId
+                  ? { ...preparingReading, depth: null }
+                  : undefined
+            : undefined;
     const draftForm: StudyAnalysisSettingsForm = {
         ...form,
         ...draft,
@@ -2161,6 +2209,10 @@ function StudyWorkspaceContent({
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
                 form={analysis.form}
+                reading={settingsReading}
+                editingBlocked={editingDisabled || mateRunning}
+                fullAnalysisActive={fullAnalysisActive}
+                onReadingSettingsChange={() => setRestartNodeId(autoAnalyze ? currentNodeId : null)}
                 returnFocusId={
                     isTreeOpen ? treeSettingsId : isMobile ? mobileMenuTriggerId : undefined
                 }
@@ -2179,6 +2231,7 @@ function StudyWorkspaceContent({
                 }}
                 isMobile={isMobile}
                 form={draftForm}
+                editingBlocked={editingDisabled || mateRunning}
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&
