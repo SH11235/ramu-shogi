@@ -306,11 +306,9 @@ export function canOpenGameRecordAsStudy(
     );
 }
 
-/** 自分の対局の詳細から研究ノートを開く。 */
-export function openStudyFromGameRecord(
-    game: GameRecordForStudy,
-    deps: StudyEntryDeps,
-): Promise<OpenOrCreateStudyResult> {
+export function gameRecordStudyDetails(
+    game: Pick<GameRecordForStudy, "participants" | "startedAt" | "result">,
+): { title?: string; meta: StudyMeta } {
     const black = game.participants.find((participant) => participant.seat === "b");
     const white = game.participants.find((participant) => participant.seat === "w");
     const names = [black?.displayNameSnapshot, white?.displayNameSnapshot].filter(
@@ -323,6 +321,24 @@ export function openStudyFromGameRecord(
               ? "WIN_WHITE"
               : "引き分け"
         : undefined;
+    return {
+        title: names.length === 2 ? `${names[0]} 対 ${names[1]}` : undefined,
+        meta: {
+            ...(black ? { blackName: black.displayNameSnapshot } : {}),
+            ...(white ? { whiteName: white.displayNameSnapshot } : {}),
+            ...(game.startedAt ? { playedAt: game.startedAt } : {}),
+            ...(result ? { result } : {}),
+            ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
+        },
+    };
+}
+
+/** 自分の対局の詳細から研究ノートを開く。 */
+export function openStudyFromGameRecord(
+    game: GameRecordForStudy,
+    deps: StudyEntryDeps,
+): Promise<OpenOrCreateStudyResult> {
+    const { title, meta } = gameRecordStudyDetails(game);
     const origin: StudyOrigin = game.id
         ? { kind: "game_record", ref: game.id }
         : { kind: "paste", ref: null };
@@ -332,17 +348,11 @@ export function openStudyFromGameRecord(
         build: (id) =>
             createStudyDocumentFromMoves({
                 id,
-                title: names.length === 2 ? `${names[0]} 対 ${names[1]}` : "自分の対局",
+                title: title ?? "自分の対局",
                 origin,
                 startSfen: game.initialSfen,
                 moves: game.moves,
-                meta: {
-                    ...(black ? { blackName: black.displayNameSnapshot } : {}),
-                    ...(white ? { whiteName: white.displayNameSnapshot } : {}),
-                    ...(game.startedAt ? { playedAt: game.startedAt } : {}),
-                    ...(result ? { result } : {}),
-                    ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
-                },
+                meta,
             }),
     });
 }
@@ -429,6 +439,7 @@ export async function createStudyFromKifuSource(
                       csa: source.csa,
                       origin,
                       title: source.title ?? importedTitle(true),
+                      meta: source.meta,
                   })
                 : createStudyDocumentFromMoves({
                       id,

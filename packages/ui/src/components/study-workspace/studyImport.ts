@@ -35,7 +35,7 @@ import { decodeKifuFileBytes, detectKifuTextFormat } from "../shogi-match/utils/
 /** 研究ノートを作る材料。`title` は棋譜の見出し・ファイル名から決めた表題（無ければ取り込む側が決める）。 */
 export type StudyKifuSource =
     /** CSA 棋譜の全文（対局者名・評価値・読み筋・消費時間ごと取り込む）。 */
-    | { kind: "csa"; csa: string; title?: string }
+    | { kind: "csa"; csa: string; title?: string; meta?: StudyMeta }
     /** 開始局面と本譜の手順（KIF・SFEN）。 */
     | {
           kind: "moves";

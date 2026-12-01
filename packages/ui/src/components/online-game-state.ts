@@ -365,7 +365,7 @@ function isValidMoveElapsedMs(ms: unknown): ms is number {
 }
 
 /** 数が指し手と合わないか 1 手でも壊れた値を含む消費時間は、どの手の時間も信用できないので使わない */
-function matchingMoveElapsedMs(
+export function matchingMoveElapsedMs(
     moveElapsedMs: unknown,
     moves: readonly string[],
 ): number[] | undefined {

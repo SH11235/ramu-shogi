@@ -2,6 +2,8 @@ import type { GameRecordDetail } from "@shogi/api-contract";
 import { parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
+import { matchingMoveElapsedMs } from "@shogi/ui/components/online-game-state";
+import { gameRecordStudyDetails } from "@shogi/ui/components/study-workspace/studyEntry";
 import { getRouteApi } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -9,7 +11,7 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import { formatGameResult } from "./gameResultUtils";
+import { formatGameResult, savedMoveElapsedMs } from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -21,6 +23,31 @@ const engineOptions: EngineOption[] = [
 ];
 
 const routeApi = getRouteApi("/public/games/$publicId");
+
+export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
+    const details = gameRecordStudyDetails(game);
+    if (game.source === "csa_relay" && game.moves.length === 0 && game.kifuText) {
+        const metadata = game.metadata;
+        if (
+            metadata &&
+            typeof metadata === "object" &&
+            !Array.isArray(metadata) &&
+            metadata.resultKind === "no_contest"
+        ) {
+            details.meta.result = "無勝負";
+        }
+        return { kind: "csa" as const, csa: game.kifuText, ...details };
+    }
+    const times = matchingMoveElapsedMs(savedMoveElapsedMs(game.metadata), moves);
+    return {
+        kind: "moves" as const,
+        ...details,
+        startSfen: game.initialSfen,
+        moves,
+        annotations: times?.map((elapsedMs) => ({ elapsedMs })),
+        sourceKind: game.source,
+    };
+}
 
 function GameInfoPanel({ game, moves }: { game: GameRecordDetail; moves: string[] }): ReactElement {
     return (
@@ -59,13 +86,7 @@ function OpenAsStudy({
     return (
         <div className="flex flex-col gap-1">
             <OpenStudyButton
-                open={() =>
-                    createStudyFromKifuSource({
-                        kind: "moves",
-                        startSfen: game.initialSfen,
-                        moves,
-                    })
-                }
+                open={() => createStudyFromKifuSource(publicGameStudySource(game, moves))}
             />
             {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
             <p className="text-xs text-muted-foreground">
