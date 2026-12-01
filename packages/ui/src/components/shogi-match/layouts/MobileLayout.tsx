@@ -149,6 +149,7 @@ export function MobileLayout({
         onEngineThreadsChange,
         settingsLocked,
         onOpenEngineManager,
+        onOpenEngineSettings,
         onOpenNnueManager,
         onPassRightsSettingsChange,
     } = matchSettings;
@@ -541,6 +542,7 @@ export function MobileLayout({
                     engineThreads={engineThreads}
                     onEngineThreadsChange={onEngineThreadsChange}
                     onOpenEngineManager={onOpenEngineManager}
+                    onOpenEngineSettings={onOpenEngineSettings}
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={onPassRightsSettingsChange}
                     isMatchRunning={isMatchRunning}

@@ -58,7 +58,7 @@ export interface MatchSettingsProps {
     internalEngineId: string;
     engineOptions?: EngineOption[];
     onOpenEngineManager?: () => void;
-    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => void;
+    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => boolean;
     setIsDisplaySettingsOpen: (open: boolean) => void;
     setIsPassRightsSettingsOpen: (open: boolean) => void;
 }
