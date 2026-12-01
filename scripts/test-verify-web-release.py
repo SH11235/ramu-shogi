@@ -20,6 +20,20 @@ class ReleaseVerification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(candidate, base, REQUEST, TIP, live, git, lambda _: True)
 
+    def test_preview_deployments_do_not_count_as_web_releases(self):
+        def fetch(path):
+            if path.startswith('/deployments?'):
+                return [{'id': 4, 'sha': TARGET}] + ([{'id': 1, 'sha': BASE}] if 'production' in path else [])
+            if path.startswith('/deployments/'):
+                run = '1' if '/1/' in path else '4'
+                return [{'state':'success','log_url':'https://github.com/SH11235/ramu-shogi/actions/runs/' + run}]
+            if path.endswith('/4'):
+                return {'path':'.github/workflows/pulumi-preview.yml'}
+            return {'event':'workflow_dispatch','path':'.github/workflows/deploy-web.yml',
+                    'head_sha':BASE,'display_title':'Deploy Web'}
+        self.assertEqual(last_production(fetch),BASE)
+        self.assertFalse(module['staging_succeeded'](TARGET,fetch))
+
     def test_skips_in_progress_and_resolves_pinned_release(self):
         def fetch(path):
             if path.startswith('/deployments?'):
@@ -28,7 +42,7 @@ class ReleaseVerification(unittest.TestCase):
                 return [{'state': 'in_progress'}]
             if path.startswith('/deployments/1/'):
                 return [{'state': 'success', 'log_url': 'https://github.com/SH11235/ramu-shogi/actions/runs/1/job/2'}]
-            return {'event': 'workflow_dispatch', 'path': '.github/workflows/deploy-web.yml',
+            return {'event': 'workflow_dispatch', 'head_sha': TIP, 'path': '.github/workflows/deploy-web.yml',
                     'display_title': 'Production ' + TARGET + ' / ' + REQUEST}
         self.assertEqual(last_production(fetch), TARGET)
 

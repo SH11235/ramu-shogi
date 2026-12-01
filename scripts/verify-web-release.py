@@ -18,21 +18,35 @@ def get(path):
         return json.load(response)
 
 
+def deployment_workflow(row, fetch):
+    states = fetch(f'/deployments/{row["id"]}/statuses?per_page=100')
+    success = next((s for s in states if s['state'] == 'success'), None)
+    if not success:
+        return None
+    match = re.fullmatch(r'https://github\.com/SH11235/ramu-shogi/actions/runs/(\d+)(?:/job/\d+)?',
+                         success.get('log_url', ''), re.I)
+    if not match:
+        raise ValueError('Unknown deployment source')
+    workflow = fetch('/actions/runs/' + match[1])
+    if workflow['path'] == '.github/workflows/pulumi-preview.yml':
+        return None
+    if workflow['path'] != '.github/workflows/deploy-web.yml':
+        raise ValueError('Unexpected deployment workflow')
+    if workflow.get('head_sha') != row['sha']:
+        raise ValueError('Deployment and workflow commits differ')
+    return workflow
+
+
 def last_production(fetch=get):
     for page in range(1, 11):
         rows = fetch(f'/deployments?environment=production&per_page=20&page={page}')
         for dep in rows:
-            states = fetch(f'/deployments/{dep["id"]}/statuses?per_page=100')
-            success = next((s for s in states if s['state'] == 'success'), None)
-            if not success:
+            workflow = deployment_workflow(dep, fetch)
+            if not workflow:
                 continue
-            match = re.fullmatch(r'https://github\.com/SH11235/ramu-shogi/actions/runs/(\d+)(?:/job/\d+)?', success['log_url'], re.I)
-            if not match:
-                raise ValueError('Unknown production deployment source')
-            run = fetch('/actions/runs/' + match[1])
-            if run['event'] != 'workflow_dispatch' or run['path'] != '.github/workflows/deploy-web.yml':
-                raise ValueError('Unexpected production workflow')
-            title = run['display_title']
+            if workflow['event'] != 'workflow_dispatch':
+                raise ValueError('Unexpected production event')
+            title = workflow['display_title']
             if title == 'Deploy Web':
                 sha = dep['sha']
             else:
@@ -40,7 +54,7 @@ def last_production(fetch=get):
                 if not label:
                     raise ValueError('Unrecognized production workflow title')
                 sha = label[1]
-            if not SHA.fullmatch(sha):
+            if not re.fullmatch(r'[0-9a-f]{40}', sha):
                 raise ValueError('Invalid production deployment SHA')
             return sha
         if len(rows) < 20:
@@ -50,8 +64,14 @@ def last_production(fetch=get):
 
 def staging_succeeded(sha, fetch=get):
     rows = fetch(f'/deployments?environment=staging&sha={sha}&per_page=100')
-    return any(row.get('sha') == sha and any(s['state'] == 'success'
-               for s in fetch(f'/deployments/{row["id"]}/statuses?per_page=100')) for row in rows)
+    for row in rows:
+        if row.get('sha') != sha:
+            continue
+        workflow = deployment_workflow(row, fetch)
+        if workflow and workflow['event'] in ('push','workflow_dispatch') and workflow.get('head_branch') == 'main':
+            return True
+    return False
+
 
 
 def verify(candidate, base, request_id, head, live, git, staged):
