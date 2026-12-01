@@ -1,39 +1,14 @@
 use std::collections::HashMap;
 
-use rshogi_core::eval::{self, MaterialLevel};
-use rshogi_core::nnue::{get_fv_scale_override, is_nnue_initialized, set_fv_scale_override};
 use tauri::ipc::Channel;
 
 use super::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Evaluator {
-    material: Option<MaterialLevel>,
-    fv_scale: i32,
-}
-
-impl Evaluator {
-    fn current() -> Self {
-        Self {
-            material: eval::is_material_enabled().then(eval::get_material_level),
-            fv_scale: get_fv_scale_override().unwrap_or(0),
-        }
-    }
-
-    fn apply(self) {
-        if let Some(level) = self.material {
-            eval::set_material_level(level);
-        } else {
-            eval::disable_material();
-        }
-        set_fv_scale_override(self.fv_scale);
-    }
-}
-
 struct BatchWorker {
     inner: EngineStateInner,
     evaluator: Evaluator,
-    cached_evaluator: Option<Evaluator>,
+    // 他のワーカーがグローバルの NNUE を替えても、次の探索でこの選択に戻せるようにする。
+    selected_nnue: Option<Arc<NnueModel>>,
     search_id: Option<String>,
 }
 
@@ -52,39 +27,53 @@ impl BatchWorker {
                 material: Some(eval::material::DEFAULT_MATERIAL_LEVEL),
                 fv_scale: 0,
             },
-            cached_evaluator: None,
+            selected_nnue: None,
             search_id: None,
         }
-    }
-
-    fn running(&self) -> bool {
-        self.inner
-            .active_search
-            .as_ref()
-            .is_some_and(|active| !active.evaluation_finished.load(Ordering::Acquire))
     }
 }
 
 #[derive(Default)]
 pub(crate) struct BatchEngines {
+    // NNUE はプロセスに一つなので、メインと全ワーカーの探索開始を直列化するロックで鍵も保護する。
+    pub(super) loaded_nnue: Option<String>,
     workers: HashMap<String, BatchWorker>,
     // ワーカーが走っている間は評価設定を切り替えられない。停止後は GUI/CSA で使っていた設定へ戻す。
     evaluator: Option<(Evaluator, Evaluator)>,
 }
 
 impl BatchEngines {
-    fn restore_if_idle(&mut self) -> usize {
-        let running = self
-            .workers
+    pub(super) fn clear_for_model_change(&mut self) {
+        for worker in self.workers.values_mut() {
+            worker.inner.clear_for_model_change();
+        }
+    }
+
+    pub(super) fn running_count(&self) -> usize {
+        self.workers
             .values()
-            .filter(|worker| worker.running())
-            .count();
+            .filter(|worker| worker.inner.running())
+            .count()
+    }
+
+    fn restore_if_idle(&mut self) -> usize {
+        let running = self.running_count();
         if running == 0
             && let Some((_, previous)) = self.evaluator.take()
         {
             previous.apply();
         }
         running
+    }
+
+    pub(super) fn check_current_evaluator(&self) -> Result<(), String> {
+        if self.loaded_nnue.is_none()
+            && rshogi_core::nnue::is_nnue_initialized()
+            && !eval::is_material_enabled()
+        {
+            return Err("評価関数の設定が完了していません。評価関数を読み直してください".into());
+        }
+        Ok(())
     }
 
     pub(crate) fn require_idle(&mut self) -> Result<(), String> {
@@ -106,18 +95,23 @@ impl BatchEngines {
 
     fn start(
         &mut self,
+        main: &mut EngineStateInner,
         worker_id: &str,
         search_id: String,
         params: &SearchParamsInput,
+        load: LoadNetwork,
         emit: impl Fn(EngineEvent) + Send + 'static,
     ) -> Result<(), String> {
         let worker = self.worker(worker_id)?;
-        if worker.running() {
+        if worker.inner.running() {
             return Err("Batch worker is already searching".to_string());
         }
         worker.inner.stop_and_reclaim();
         validate_search_position(&worker.inner.position)?;
         let evaluator = worker.evaluator;
+        if let Some(model) = worker.selected_nnue.clone() {
+            load_nnue_model(main, self, &model, load)?;
+        }
         let running = self.restore_if_idle();
         if running >= available_logical_cpus() {
             return Err("一括解析の同時実行数が上限に達しました".to_string());
@@ -133,14 +127,8 @@ impl BatchEngines {
         }
 
         let worker = self.worker(worker_id)?;
+        worker.inner.prepare_evaluator_cache(evaluator);
         let position = worker.inner.position.clone();
-        if worker
-            .cached_evaluator
-            .is_some_and(|cached| cached != evaluator)
-        {
-            worker.inner.clear_search_cache();
-        }
-        worker.cached_evaluator = Some(evaluator);
         let search = worker
             .inner
             .search
@@ -159,6 +147,13 @@ impl BatchEngines {
                 Err(error)
             }
         }
+    }
+
+    fn select_nnue(&mut self, id: &str, model: Arc<NnueModel>) -> Result<(), String> {
+        let worker = self.worker(id)?;
+        worker.selected_nnue = Some(model);
+        worker.evaluator.material = None;
+        Ok(())
     }
 
     fn stop(&mut self, worker_id: &str, search_id: Option<&str>) {
@@ -184,17 +179,6 @@ impl BatchEngines {
         }
         self.restore_if_idle();
     }
-}
-
-fn require_main_idle(state: &EngineState) -> Result<(), String> {
-    let mut main = lock_engine(&state.inner)?;
-    main.reclaim_finished();
-    if let Some(active) = main.active_search.as_ref()
-        && !active.evaluation_finished.load(Ordering::Acquire)
-    {
-        return Err("内蔵エンジンで別の探索を実行中です".to_string());
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -239,7 +223,10 @@ pub(crate) fn engine_batch_option(
     let mut batch = lock_engine(&state.batch)?;
     let worker = batch.worker(&worker_id)?;
     match name.as_str() {
-        "MaterialLevel" => worker.evaluator.material = Some(parse_material_level(&value)?),
+        "MaterialLevel" => {
+            worker.evaluator.material = Some(parse_material_level(&value)?);
+            worker.selected_nnue = None;
+        }
         "FV_SCALE" => worker.evaluator.fv_scale = parse_fv_scale(&value)?,
         _ => {
             worker.inner.stop_and_reclaim();
@@ -257,16 +244,11 @@ pub(crate) fn engine_batch_load_nnue(
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
 ) -> Result<(), String> {
+    let model = state
+        .models
+        .register(NnueModel::new(&app, args)?, NnueModel::load)?;
     let _admission = lock.available()?;
-    let mut batch = lock_engine(&state.batch)?;
-    if !is_nnue_initialized() {
-        batch.require_idle()?;
-        require_main_idle(&state)?;
-    }
-    batch.worker(&worker_id)?;
-    load_nnue_model(&app, &mut lock_engine(&state.inner)?.loaded_nnue, &args)?;
-    batch.worker(&worker_id)?.evaluator.material = None;
-    Ok(())
+    lock_engine(&state.batch)?.select_nnue(&worker_id, model)
 }
 
 #[tauri::command]
@@ -279,13 +261,24 @@ pub(crate) fn engine_batch_search(
     state: State<'_, Arc<EngineState>>,
 ) -> Result<(), String> {
     let _admission = lock.available()?;
-    require_main_idle(&state)?;
-
-    lock_engine(&state.batch)?.start(&worker_id, search_id, &params, move |event| {
-        if let Err(error) = events.send(event) {
-            log::debug!("Could not send batch search event: {error}");
-        }
-    })
+    let mut batch = lock_engine(&state.batch)?;
+    let mut main = lock_engine(&state.inner)?;
+    if main.running() {
+        return Err("内蔵エンジンで別の探索を実行中です".to_string());
+    }
+    main.stop_and_reclaim();
+    batch.start(
+        &mut main,
+        &worker_id,
+        search_id,
+        &params,
+        NnueModel::load,
+        move |event| {
+            if let Err(error) = events.send(event) {
+                log::debug!("Could not send batch search event: {error}");
+            }
+        },
+    )
 }
 
 #[tauri::command]
@@ -323,16 +316,10 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn concurrent_workers_keep_positions_and_ignore_stale_stops() {
-        let previous = Evaluator::current();
-        let mut batch = BatchEngines::default();
-        for (id, moves) in [("black", vec![]), ("white", vec!["7g7f".to_string()])] {
-            let mut worker = BatchWorker::new(None);
-            worker.inner.position = parse_position("startpos", Some(moves), None).unwrap();
-            batch.workers.insert(id.to_string(), worker);
-        }
-        let params = SearchParamsInput {
+    static EVALUATOR_LOCK: Mutex<()> = Mutex::new(());
+
+    fn shallow_search() -> SearchParamsInput {
+        SearchParamsInput {
             limits: Some(SearchLimitsInput {
                 max_depth: Some(1),
                 nodes: None,
@@ -344,20 +331,325 @@ mod tests {
                 movetime_ms: None,
             }),
             ponder: None,
+        }
+    }
+
+    fn model(id: &str) -> NnueModel {
+        NnueModel {
+            key: id.into(),
+            id: id.into(),
+            dir: PathBuf::new(),
+            layer_stacks: None,
+        }
+    }
+
+    fn mock_load(
+        _: &NnueModel,
+        mode: LoadMode,
+    ) -> Result<Option<nnue_settings::PreparedRouting>, String> {
+        assert_eq!(mode, LoadMode::Install);
+        Ok(None)
+    }
+
+    fn hold_search(inner: &mut EngineStateInner) -> mpsc::Sender<()> {
+        let (release, wait) = mpsc::channel();
+        let search = inner.search.take().unwrap();
+        inner.active_search = Some(ActiveSearch {
+            stop_flag: search.stop_flag(),
+            evaluation_finished: Arc::new(AtomicBool::new(false)),
+            handle: thread::spawn(move || {
+                let _ = wait.recv_timeout(Duration::from_secs(5));
+                SearchTaskResult { search }
+            }),
+        });
+        release
+    }
+
+    #[test]
+    fn worker_reloads_its_selection_and_clears_cached_scores() {
+        let _guard = EVALUATOR_LOCK.lock().unwrap();
+        let mut main = EngineStateInner::new();
+        let mut batch = BatchEngines::default();
+        for id in ["a", "b"] {
+            batch.workers.insert(id.into(), BatchWorker::new(None));
+            batch.select_nnue(id, Arc::new(model(id))).unwrap();
+        }
+        let cache = main.search.as_ref().unwrap().eval_hash();
+        cache.store(123, 45);
+        assert_eq!(cache.probe(123), Some(45));
+        batch.worker("a").unwrap().inner.position = parse_position("startpos", None, None).unwrap();
+        // 読み込みの代役はネットワークを登録しないため、探索の評価には駒得を使う。
+        batch.worker("a").unwrap().evaluator.material =
+            Some(eval::material::DEFAULT_MATERIAL_LEVEL);
+        let (tx, rx) = mpsc::channel();
+        batch
+            .start(
+                &mut main,
+                "a",
+                "search-a".into(),
+                &shallow_search(),
+                mock_load,
+                move |event| {
+                    tx.send(event).unwrap();
+                },
+            )
+            .unwrap();
+        assert_legal_result(&rx, &batch.worker("a").unwrap().inner.position);
+        batch.stop("a", None);
+        assert_eq!(batch.loaded_nnue.as_deref(), Some("a"));
+        assert_eq!(cache.probe(123), None);
+    }
+
+    #[test]
+    fn main_search_applies_the_clients_evaluator_and_invalidates_cached_scores() {
+        let _guard = EVALUATOR_LOCK.lock().unwrap();
+        let previous = Evaluator::current();
+        let mut main = EngineStateInner::new();
+        let mut batch = BatchEngines::default();
+        let models = NnueRegistry::default();
+        for id in ["a", "b"] {
+            models
+                .register(model(id), |_, mode| {
+                    assert_eq!(mode, LoadMode::Validate);
+                    Ok(None)
+                })
+                .unwrap();
+        }
+        let nnue = |key: &str, fv_scale| SearchEvaluator::Nnue {
+            key: key.into(),
+            fv_scale,
         };
+        let cache = main.search.as_ref().unwrap().eval_hash();
+        for (request, key, material, fv_scale) in [
+            (nnue("a", 16), "a", None, 16),
+            (nnue("b", 24), "b", None, 24),
+            (nnue("a", 16), "a", None, 16),
+            (nnue("a", 24), "a", None, 24),
+            (
+                SearchEvaluator::Material { level: 3 },
+                "a",
+                Some(MaterialLevel::Lv3),
+                0,
+            ),
+            (nnue("a", 16), "a", None, 16),
+            (
+                SearchEvaluator::Material { level: 3 },
+                "a",
+                Some(MaterialLevel::Lv3),
+                0,
+            ),
+            (
+                SearchEvaluator::Material { level: 1 },
+                "a",
+                Some(MaterialLevel::Lv1),
+                0,
+            ),
+        ] {
+            cache.store(123, 45);
+            prepare_main_search(&mut main, &mut batch, &models, Some(request), mock_load).unwrap();
+            assert_eq!(batch.loaded_nnue.as_deref(), Some(key));
+            assert_eq!(Evaluator::current(), Evaluator { material, fv_scale });
+            assert_eq!(cache.probe(123), None);
+        }
+        prepare_main_search(
+            &mut main,
+            &mut batch,
+            &models,
+            Some(nnue("a", 16)),
+            |_, _| panic!("同じ鍵を読み直した"),
+        )
+        .unwrap();
+        cache.store(123, 45);
+        prepare_main_search(
+            &mut main,
+            &mut batch,
+            &models,
+            Some(nnue("a", 16)),
+            |_, _| panic!("同じ鍵を読み直した"),
+        )
+        .unwrap();
+        assert_eq!(cache.probe(123), Some(45));
+        let error = prepare_main_search(
+            &mut main,
+            &mut batch,
+            &models,
+            Some(nnue("missing", 16)),
+            mock_load,
+        )
+        .unwrap_err();
+        assert!(error.contains("登録されていません"));
+        previous.apply();
+    }
+
+    #[test]
+    fn registering_the_same_key_only_checks_the_file_exists() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("a.nnue");
+        std::fs::write(&path, []).unwrap();
+        let candidate = || NnueModel {
+            dir: dir.clone(),
+            ..model("a")
+        };
+        let models = NnueRegistry::default();
+        models
+            .register(candidate(), |_, mode| {
+                assert_eq!(mode, LoadMode::Validate);
+                Ok(None)
+            })
+            .unwrap();
+        models
+            .register(candidate(), |_, _| panic!("登録したモデルを再検証した"))
+            .unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(
+            models
+                .register(candidate(), |_, _| panic!("削除済みのモデルを読んだ"))
+                .is_err()
+        );
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn invalid_model_fails_format_validation_without_stopping_search() {
+        let mut main = EngineStateInner::new();
+        let models = NnueRegistry::default();
+        let release = hold_search(&mut main);
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("broken.nnue");
+        let bytes = [0; 256];
+        std::fs::write(&path, bytes).unwrap();
+        let expected = detect_format(&bytes, bytes.len() as u64)
+            .unwrap_err()
+            .to_string();
+        let broken = || NnueModel {
+            dir: dir.clone(),
+            ..model("broken")
+        };
+        assert_eq!(
+            models.register(broken(), NnueModel::load).map(drop),
+            Err(expected)
+        );
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(
+            models.register(broken(), NnueModel::load).map(drop),
+            Err("NNUE not found: broken".into())
+        );
+        std::fs::remove_dir(dir).unwrap();
+        assert!(
+            !main
+                .active_search
+                .as_ref()
+                .unwrap()
+                .stop_flag
+                .load(Ordering::SeqCst)
+        );
+        release.send(()).unwrap();
+        main.stop_and_reclaim();
+    }
+
+    #[test]
+    fn conflicting_selections_preserve_the_running_search() {
+        let mut main = EngineStateInner::new();
+        let mut batch = BatchEngines::default();
+        for id in ["a", "b"] {
+            batch.workers.insert(id.into(), BatchWorker::new(None));
+            batch.select_nnue(id, Arc::new(model(id))).unwrap();
+        }
+        batch.loaded_nnue = Some("b".into());
+        let release = hold_search(&mut batch.worker("b").unwrap().inner);
+        batch.worker("a").unwrap().inner.position = parse_position("startpos", None, None).unwrap();
+        let error = batch
+            .start(
+                &mut main,
+                "a",
+                "search-a".into(),
+                &shallow_search(),
+                mock_load,
+                |_| {},
+            )
+            .unwrap_err();
+        assert!(error.contains("別の評価関数で使用中"));
+        assert!(
+            prepare_main_search(
+                &mut main,
+                &mut batch,
+                &NnueRegistry::default(),
+                None,
+                mock_load
+            )
+            .unwrap_err()
+            .contains("一括解析中")
+        );
+        let active = batch
+            .worker("b")
+            .unwrap()
+            .inner
+            .active_search
+            .as_ref()
+            .unwrap();
+        assert!(!active.stop_flag.load(Ordering::SeqCst));
+        release.send(()).unwrap();
+        batch.stop("b", None);
+
+        let release = hold_search(&mut main);
+        batch.select_nnue("b", Arc::new(model("a"))).unwrap();
+        assert_eq!(batch.loaded_nnue.as_deref(), Some("b"));
+        assert_eq!(
+            batch
+                .worker("b")
+                .unwrap()
+                .selected_nnue
+                .as_ref()
+                .unwrap()
+                .id,
+            "a"
+        );
+        assert!(
+            !main
+                .active_search
+                .as_ref()
+                .unwrap()
+                .stop_flag
+                .load(Ordering::SeqCst)
+        );
+        release.send(()).unwrap();
+        main.stop_and_reclaim();
+    }
+
+    #[test]
+    fn concurrent_workers_keep_positions_and_ignore_stale_stops() {
+        let _guard = EVALUATOR_LOCK.lock().unwrap();
+        let previous = Evaluator::current();
+        let mut main = EngineStateInner::new();
+        let mut batch = BatchEngines::default();
+        for (id, moves) in [("black", vec![]), ("white", vec!["7g7f".to_string()])] {
+            let mut worker = BatchWorker::new(None);
+            worker.inner.position = parse_position("startpos", Some(moves), None).unwrap();
+            batch.workers.insert(id.to_string(), worker);
+        }
+        let params = shallow_search();
         let (black_tx, black_rx) = mpsc::channel();
         let (white_tx, white_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
         let wait = Duration::from_secs(10);
         let held = Cell::new(false);
         batch
-            .start("black", "black-job".into(), &params, move |event| {
-                let info = matches!(event, EngineEvent::Info { .. });
-                black_tx.send(event).unwrap();
-                if info && !held.replace(true) {
-                    let _ = release_rx.recv_timeout(wait * 2);
-                }
-            })
+            .start(
+                &mut main,
+                "black",
+                "black-job".into(),
+                &params,
+                NnueModel::load,
+                move |event| {
+                    let info = matches!(event, EngineEvent::Info { .. });
+                    black_tx.send(event).unwrap();
+                    if info && !held.replace(true) {
+                        let _ = release_rx.recv_timeout(wait * 2);
+                    }
+                },
+            )
             .unwrap();
         assert!(matches!(
             black_rx.recv_timeout(wait),
@@ -385,14 +677,28 @@ mod tests {
             worker.evaluator.fv_scale = 10;
             assert!(
                 batch
-                    .start("white", "incompatible".into(), &params, |_| {})
+                    .start(
+                        &mut main,
+                        "white",
+                        "incompatible".into(),
+                        &params,
+                        NnueModel::load,
+                        |_| {}
+                    )
                     .is_err()
             );
             batch.worker("white").unwrap().evaluator = evaluator;
             batch
-                .start("white", "white-job".into(), &params, move |event| {
-                    white_tx.send(event).unwrap();
-                })
+                .start(
+                    &mut main,
+                    "white",
+                    "white-job".into(),
+                    &params,
+                    NnueModel::load,
+                    move |event| {
+                        white_tx.send(event).unwrap();
+                    },
+                )
                 .unwrap();
             assert_legal_result(&white_rx, &batch.worker("white").unwrap().inner.position);
         }

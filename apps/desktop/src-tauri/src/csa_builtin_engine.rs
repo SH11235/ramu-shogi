@@ -156,6 +156,12 @@ impl BuiltinEngineDriver {
 
         // 3. Search を thread に move する直前に必要な handle/flag を全て clone
         let (stop_flag, ponderhit_handle_opt) = {
+            let mut batch =
+                crate::lock_engine(&self.engine_state.batch).map_err(anyhow::Error::msg)?;
+            batch.require_idle().map_err(anyhow::Error::msg)?;
+            batch
+                .check_current_evaluator()
+                .map_err(anyhow::Error::msg)?;
             let inner = self
                 .engine_state
                 .inner
@@ -376,8 +382,8 @@ impl UsiEngineDriver for BuiltinEngineDriver {
         // 既存探索があれば確実に停止 (idempotent)
         self.signal_stop();
         self.drain_and_join();
-        // 駒得の評価（簡易 AI）はプロセス全体の設定で、研究ノートの解析が有効にしたまま残ることがある。
-        // CSA 対局は `engine_init` を通らないので、ここで NNUE へ戻す。
+        // CSA の内蔵エンジン設定には評価の選択が無く、対局開始時に読み込まれている NNUE で指す。
+        // 直前に別の画面が駒得で読んだ設定が残っているので、ここで切る。
         crate::restore_nnue_eval();
         let mut inner = self
             .engine_state

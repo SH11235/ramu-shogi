@@ -489,6 +489,42 @@ describe("useEnginePool: 実行中の評価関数の変更", () => {
 });
 
 describe("native batch worker lifetime", () => {
+    it("前の AI のワーカーを破棄し終えてから次の AI を読み込む", async () => {
+        const engine = controlledEngine();
+        const { result } = renderHook(() =>
+            useEnginePool({
+                createClient: engine.createClient,
+                workerCount: 1,
+                releaseWorkersAfterRun: true,
+            }),
+        );
+        const position = createGate();
+        const disposal = createGate();
+        engine.holdLoad = position;
+        act(() => result.current.start([job("a", [])], { nnueId: "nnue-a" }));
+        await waitFor(() => expect(engine.clients[0]?.loadPosition).toHaveBeenCalled());
+        const first = engine.clients[0];
+        const stopping = createGate();
+        const cancel = vi.fn(() => stopping.wait);
+        const search = vi.spyOn(first, "search").mockResolvedValue({ cancel });
+        vi.mocked(first.dispose).mockImplementationOnce(() => disposal.wait);
+        await act(async () => position.open());
+        await waitFor(() => expect(search).toHaveBeenCalled());
+        act(() => {
+            void result.current.cancel();
+            result.current.start([job("b", [])], { nnueId: "nnue-b" });
+        });
+        await waitFor(() => expect(cancel).toHaveBeenCalled());
+        expect(first.dispose).not.toHaveBeenCalled();
+        await act(async () => stopping.open());
+        await waitFor(() => expect(first.dispose).toHaveBeenCalled());
+        expect(engine.clients).toHaveLength(1);
+        await act(async () => disposal.open());
+        await waitFor(() =>
+            expect(engine.clients[1]?.loadNnue).toHaveBeenCalledWith("nnue-b", undefined),
+        );
+    });
+
     it("releases workers from a cancelled initialization before starting again", async () => {
         const engine = controlledEngine();
         const { result } = renderHook(() =>
