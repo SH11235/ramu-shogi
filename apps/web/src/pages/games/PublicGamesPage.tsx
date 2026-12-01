@@ -8,16 +8,11 @@ import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
-import { formatGameResult } from "./gameResultUtils";
+import { formatGameDate, formatGameResult } from "./gameResultUtils";
 
 import { useGameListPages } from "./useGameListPages";
 
 const routeApi = getRouteApi("/public/games");
-
-function formatFinishedAt(finishedAt: string | null): string {
-    if (!finishedAt) return "未完了";
-    return new Date(finishedAt).toLocaleString("ja-JP");
-}
 
 export default function PublicGamesPage(): ReactElement {
     const loaderData = routeApi.useLoaderData() as {
@@ -77,7 +72,9 @@ export default function PublicGamesPage(): ReactElement {
                                     </div>
 
                                     <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                                        <span>終了: {formatFinishedAt(game.finishedAt)}</span>
+                                        <span>
+                                            終了: {formatGameDate(game.finishedAt, "未完了")}
+                                        </span>
                                     </div>
                                 </div>
                             </Link>

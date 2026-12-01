@@ -2187,22 +2187,85 @@ describe("StudyWorkspaceView", () => {
             expect(screen.getByText("パスを含む手順は CSA にできません")).toBeTruthy();
         });
 
-        it("コピーできなかったら、そう知らせ、ボタンの文字は変えない", async () => {
+        it("コピーが拒否されたら失敗を伝え、再試行できたら成功だけを伝える", async () => {
             vi.stubGlobal("navigator", {
                 ...navigator,
-                clipboard: { writeText: () => Promise.reject(new Error("denied")) },
+                clipboard: {
+                    writeText: vi
+                        .fn()
+                        .mockRejectedValueOnce(new Error("denied"))
+                        .mockResolvedValue(undefined),
+                },
             });
             try {
                 render(<Harness initialDoc={createTestStudy().doc} />);
-                fireEvent.click(
-                    within(positionGroup()).getByRole("button", { name: "局面をコピー（SFEN）" }),
-                );
+                const copy = within(positionGroup()).getByRole("button", {
+                    name: "局面をコピー（SFEN）",
+                });
+                fireEvent.click(copy);
                 expect(await screen.findByText("コピーできませんでした。")).toBeTruthy();
                 expect(within(positionGroup()).queryByText("コピーしました")).toBeNull();
+                fireEvent.click(copy);
+                expect(await within(positionGroup()).findByText("コピーしました")).toBeTruthy();
+                expect(screen.queryByText("コピーできませんでした。")).toBeNull();
             } finally {
                 vi.unstubAllGlobals();
             }
         });
+
+        it.each([
+            [375, 1280],
+            [1280, 375],
+        ])(
+            "対局の確認を開いたまま幅を %i から %i に変えて取り消すと、表示中の操作へ戻る",
+            async (from, to) => {
+                const { happyDOM } = window as unknown as import("happy-dom").Window;
+                const original = { width: window.innerWidth, height: window.innerHeight };
+                happyDOM.setViewport({ width: from, height: 830 });
+                const matchMedia = window.matchMedia.bind(window);
+                const mobile = matchMedia("(max-width: 767px)");
+                const mediaQuery = vi
+                    .spyOn(window, "matchMedia")
+                    .mockImplementation((query) =>
+                        query === mobile.media ? mobile : matchMedia(query),
+                    );
+                try {
+                    const onPlayFromPosition = vi.fn();
+                    render(
+                        <Harness
+                            initialDoc={createTestStudy().doc}
+                            onPlayFromPosition={onPlayFromPosition}
+                        />,
+                    );
+                    if (from < 768)
+                        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
+                    fireEvent.click(
+                        screen.getByRole("button", {
+                            name: from < 768 ? "この局面から対局…" : "ここから対局…",
+                        }),
+                    );
+                    const dialog = screen.getByRole("alertdialog");
+                    act(() => {
+                        happyDOM.setViewport({ width: to, height: 830 });
+                        mobile.dispatchEvent(
+                            Object.assign(new Event("change"), { matches: to < 768 }),
+                        );
+                    });
+                    fireEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+                    await waitFor(() =>
+                        expect(document.activeElement).toBe(
+                            screen.getByRole("button", {
+                                name: to < 768 ? "研究ノートの操作" : "ここから対局…",
+                            }),
+                        ),
+                    );
+                    expect(onPlayFromPosition).not.toHaveBeenCalled();
+                } finally {
+                    mediaQuery.mockRestore();
+                    act(() => happyDOM.setViewport(original));
+                }
+            },
+        );
 
         it("「ここから対局」は確認のあとで、開始局面といま見ている局面までの手順を渡す。渡し先が無ければ出さない", async () => {
             const onPlayFromPosition = vi.fn();

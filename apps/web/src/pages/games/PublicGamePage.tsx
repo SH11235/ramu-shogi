@@ -3,6 +3,7 @@ import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
+import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import {
     canOpenGameRecordAsStudy,
@@ -17,7 +18,12 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import { formatGameResult, isCsaNoContest, publicGameKifEnding } from "./gameResultUtils";
+import {
+    formatGameDate,
+    formatGameResult,
+    isCsaNoContest,
+    publicGameKifEnding,
+} from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -64,14 +70,8 @@ function GameInfoPanel({
             <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
             <div className="text-sm text-muted-foreground">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                <span>
-                    開始:{" "}
-                    {game.startedAt ? new Date(game.startedAt).toLocaleString("ja-JP") : "不明"}
-                </span>
-                <span>
-                    終了:{" "}
-                    {game.finishedAt ? new Date(game.finishedAt).toLocaleString("ja-JP") : "不明"}
-                </span>
+                <span>開始: {formatGameDate(game.startedAt)}</span>
+                <span>終了: {formatGameDate(game.finishedAt)}</span>
             </div>
             {children}
         </div>
@@ -127,11 +127,11 @@ export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
     const review = resolvePublicReview(game);
     const { moves } = review;
-    const canOpenStudy =
+    const hasReviewRecord =
         moves.length > 0 ||
         (!("invalidCsa" in review) &&
             canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
-    const openStudy = canOpenStudy ? <OpenAsStudy game={game} moves={moves} /> : null;
+    const openStudy = hasReviewRecord ? <OpenAsStudy game={game} moves={moves} /> : null;
     // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
     // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
     const isMobile = useIsMobile();
@@ -157,15 +157,20 @@ export default function PublicGamePage(): ReactElement {
                                 ?.displayNameSnapshot,
                             goteName: game.participants.find((player) => player.seat === "w")
                                 ?.displayNameSnapshot,
-                            startedAtMs: game.startedAt ? Date.parse(game.startedAt) : undefined,
-                            endedAtMs: game.finishedAt ? Date.parse(game.finishedAt) : undefined,
+                            startedAtMs: parseGameRecordDate(game.startedAt)?.getTime(),
+                            endedAtMs: parseGameRecordDate(game.finishedAt)?.getTime(),
                             ending: publicGameKifEnding(game, review.sfen, moves.length),
                         },
                     }}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
-                    reviewLeftContent={<GameInfoPanel game={game}>{openStudy}</GameInfoPanel>}
+                    reviewLeftContent={
+                        <GameInfoPanel game={game}>
+                            {openStudy}
+                            {hasReviewRecord && moves.length === 0 && <GameInfoKifCopy />}
+                        </GameInfoPanel>
+                    }
                     mobileHeaderContent={
                         <span className="block truncate text-xs font-semibold">
                             {playerNames(game)}
@@ -174,6 +179,7 @@ export default function PublicGamePage(): ReactElement {
                     mobileReviewActions={
                         <MobileGameInfo>
                             <GameInfoPanel game={game} />
+                            {hasReviewRecord && <GameInfoKifCopy />}
                         </MobileGameInfo>
                     }
                 />

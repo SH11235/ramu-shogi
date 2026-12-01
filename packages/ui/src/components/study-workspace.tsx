@@ -24,7 +24,7 @@ import {
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
@@ -194,6 +194,7 @@ export type { StudyCommentDraft };
 
 /** 通知を出しておく時間（ミリ秒）。エラーは読む時間を長めに取る。 */
 const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as const;
+const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
     /** 研究ノートの文書（画面の唯一の元データ）。 */
@@ -283,7 +284,7 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     analysis: StudyAnalysisController;
     /** 画面の上に重ねて出す通知（操作の結果・エラー）。 */
     message: Message | null;
-    onMessageChange: (message: Message | null) => void;
+    onMessageChange: Dispatch<SetStateAction<Message | null>>;
     /** 最初に開く局面（前回見ていた局面）。 */
     initialNodeId?: string | null;
     /** 見ている局面が変わった。 */
@@ -427,8 +428,7 @@ function StudyWorkspaceContent({
         title: string;
         turnLabel: string;
     } | null>(null);
-    // 確認を開いたボタン。閉じたときのフォーカスの戻り先に使う。
-    const playConfirmOpenerRef = useRef<HTMLElement | null>(null);
+    const playButtonRef = useRef<HTMLButtonElement>(null);
     const comments = useStudyCommentDrafts({
         initialDrafts: initialCommentDrafts,
         onDraftChange: onCommentDraftChange,
@@ -648,12 +648,20 @@ function StudyWorkspaceContent({
         onCopied?: () => void,
     ): Promise<boolean> => {
         const failed = (): boolean => {
-            onMessageChange({ text: "コピーできませんでした。", type: "error" });
+            onMessageChange({ text: COPY_FAILED_MESSAGE, type: "error" });
             return false;
         };
         try {
             return navigator.clipboard.writeText(text).then(() => {
-                if (notify) onMessageChange({ text: done, type: "success" });
+                if (notify) {
+                    onMessageChange({ text: done, type: "success" });
+                } else {
+                    onMessageChange((current) =>
+                        current?.type === "error" && current.text === COPY_FAILED_MESSAGE
+                            ? null
+                            : current,
+                    );
+                }
                 onCopied?.();
                 return true;
             }, failed);
@@ -1942,11 +1950,8 @@ function StudyWorkspaceContent({
             )}
         </div>
     );
-    // 押すとページを移るので、確認を挟む。押したボタンは引数で受け取る（Safari はクリックでボタンに
-    // フォーカスを移さないので、activeElement からは取れない）。
     const requestPlayFromPosition = onPlayFromPosition
-        ? (opener?: HTMLElement) => {
-              playConfirmOpenerRef.current = opener ?? null;
+        ? () => {
               setPlayConfirm({
                   position: { sfen: tree.startSfen, moves: movesToCurrent },
                   title: moveTitle,
@@ -2047,6 +2052,7 @@ function StudyWorkspaceContent({
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
             onPlayFromPosition={requestPlayFromPosition}
+            playButtonRef={playButtonRef}
         />
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
@@ -2343,13 +2349,9 @@ function StudyWorkspaceContent({
                 open={playConfirm !== null && onPlayFromPosition !== undefined}
                 positionTitle={playConfirm?.title ?? ""}
                 turnLabel={playConfirm?.turnLabel ?? ""}
-                returnFocusTo={() => {
-                    const opener = playConfirmOpenerRef.current;
-                    // スマートフォンでは開いた項目がメニューごと消えているので、「操作」へ戻す。
-                    return opener?.isConnected
-                        ? opener
-                        : document.getElementById(mobileMenuTriggerId);
-                }}
+                returnFocusTo={() =>
+                    isMobile ? document.getElementById(mobileMenuTriggerId) : playButtonRef.current
+                }
                 onCancel={() => setPlayConfirm(null)}
                 onConfirm={() => {
                     if (playConfirm) onPlayFromPosition?.(playConfirm.position);

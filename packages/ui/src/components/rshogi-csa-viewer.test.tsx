@@ -1,5 +1,9 @@
 import type { RshogiGame } from "@shogi/match-client";
-import { fetchRshogiGame, fetchRshogiGameEvents } from "@shogi/match-client";
+import {
+    fetchRshogiGame,
+    fetchRshogiGameEvents,
+    RshogiGameNotFoundError,
+} from "@shogi/match-client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +70,55 @@ it("棋譜の読み込み後に対局を通知する", async () => {
         />,
     );
     await waitFor(() => expect(onGameLoaded).toHaveBeenCalledWith(GAME));
+});
+
+it("取得に失敗した棋譜を同じ対局IDで再試行する", async () => {
+    const fetchGame = vi
+        .mocked(fetchRshogiGame)
+        .mockRejectedValueOnce(new Error("503"))
+        .mockResolvedValueOnce(GAME);
+    renderViewer();
+    expect((await screen.findByRole("alert")).textContent).toContain("503");
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    await screen.findByTestId("shogi-match");
+    expect(fetchGame).toHaveBeenLastCalledWith(GAME_ID, expect.anything());
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("存在しない対局の案内には再試行を表示しない", async () => {
+    vi.mocked(fetchRshogiGame).mockRejectedValueOnce(new RshogiGameNotFoundError(GAME_ID));
+    renderViewer();
+    await screen.findByText(/見つかりませんでした/);
+    expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
+});
+
+it("再試行中に別の対局へ移ったら、古い対局を通知しない", async () => {
+    let finishFirstGame!: (game: RshogiGame) => void;
+    const pending = new Promise<RshogiGame>((resolve) => {
+        finishFirstGame = resolve;
+    });
+    const fetchGame = vi
+        .mocked(fetchRshogiGame)
+        .mockRejectedValueOnce(new Error("503"))
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce({ ...GAME, meta: { ...GAME.meta, gameId: "another" } });
+    const onGameLoaded = vi.fn();
+    const viewer = (id: string) => (
+        <RshogiCsaViewer
+            gameId={id}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            onGameLoaded={onGameLoaded}
+        />
+    );
+    const page = render(viewer(GAME_ID));
+    fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(fetchGame).toHaveBeenCalledTimes(2));
+    page.rerender(viewer("another"));
+    await screen.findByTestId("shogi-match");
+    finishFirstGame(GAME);
+    await pending;
+    expect(onGameLoaded.mock.calls.map(([game]) => game.meta.gameId)).toEqual(["another"]);
 });
 
 describe("RshogiCsaViewer: 詰みの表示", () => {
@@ -824,6 +877,9 @@ describe("RshogiCsaViewer: モバイル幅", () => {
                 .getAttribute("href"),
         ).toBe(WDOOR_GAME.meta.originUrl);
         expect(within(sheet).getByRole("button", { name: "CSA ダウンロード" })).toBeTruthy();
+        expect(sheet.contains(document.activeElement)).toBe(true);
+        fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
+        await waitFor(() => expect(document.activeElement).toBe(infoButton));
     });
 
     it("PC 幅では要約の行を出さない (左カラムに出るため)", async () => {

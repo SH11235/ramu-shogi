@@ -170,7 +170,7 @@ async function expectBoard(page: Page): Promise<void> {
 /** マスに指定の駒がある（piece が null なら空マス）ことを確かめる */
 async function expectSquare(page: Page, id: string, piece: string | null): Promise<void> {
     await expect(square(page, id)).toHaveAccessibleName(
-        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}。`),
+        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}(?:。|$)`),
     );
 }
 
@@ -186,7 +186,7 @@ async function playMove(page: Page, from: string, to: string, piece: string): Pr
     await expect(async () => {
         await square(page, from).click();
         await square(page, to).click();
-        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}。`), {
+        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}(?:。|$)`), {
             timeout: 1_000,
         });
     }).toPass({ timeout: 20_000 });

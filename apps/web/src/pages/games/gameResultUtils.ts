@@ -6,6 +6,7 @@ import type {
 } from "@shogi/api-contract";
 import { formatKifEnding } from "@shogi/ui/components/shogi-match/utils/kifEnding";
 import type { KifEnding } from "@shogi/ui/components/shogi-match/utils/kifFormat";
+import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 
 /** 公開設定の表示名（API の値をそのまま見せない）。 */
 export const VISIBILITY_LABELS: Record<GameRecordVisibility, string> = {
@@ -94,4 +95,8 @@ export function publicGameKifEnding(
     return result.reason === "draw"
         ? { summary: "引き分け" }
         : { summary: "引き分け", comment: result.reason };
+}
+
+export function formatGameDate(value: string | null, missing = "不明"): string {
+    return value ? (parseGameRecordDate(value)?.toLocaleString("ja-JP") ?? "不明") : missing;
 }
