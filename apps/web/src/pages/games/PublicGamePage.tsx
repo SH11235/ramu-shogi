@@ -1,7 +1,8 @@
 import type { GameRecordDetail } from "@shogi/api-contract";
-import { parseCsaMoves } from "@shogi/app-core";
+import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
+import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import { getRouteApi } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -75,25 +76,31 @@ function OpenAsStudy({
     );
 }
 
-// CSA Worker (`source: 'csa_relay'`) 由来の棋譜は backend が USI moves を持たない
-// ため `moves: []` を返す (issue #613)。viewer 側で `kifuText` (CSA V2 本文) を
-// パースして USI moves を再構築する。
-export function resolveMoves(game: GameRecordDetail): string[] {
-    if (game.moves.length > 0) return game.moves;
-    if (game.source !== "csa_relay" || !game.kifuText) return game.moves;
+export function resolvePublicReview(game: GameRecordDetail) {
+    const stored = { sfen: game.initialSfen, moves: game.moves };
+    if (game.moves.length > 0 || game.source !== "csa_relay" || !game.kifuText) return stored;
     try {
-        return parseCsaMoves(game.kifuText);
+        const csa = parseCsaGameRecord(game.kifuText);
+        return {
+            sfen: csa.startSfen,
+            moves: csa.moves,
+            moveData: csaAnnotationsToMoveData(csa.annotations),
+        };
     } catch (err) {
-        // CSA パース失敗は viewer 表示を空盤面で起動させる仕様だが、原因追跡のため
-        // 本番でも console に出力する。
-        console.error("[PublicGamePage] CSA moves parse failed:", err);
-        return [];
+        console.error("[PublicGamePage] CSA record parse failed:", err);
+        // 初期配置が不完全な旧棋譜でも、読み取れる指し手は表示する。
+        try {
+            return { ...stored, moves: parseCsaMoves(game.kifuText) };
+        } catch {
+            return stored;
+        }
     }
 }
 
 export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
-    const moves = resolveMoves(game);
+    const review = resolvePublicReview(game);
+    const { moves } = review;
     // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
     // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
     const isMobile = useIsMobile();
@@ -113,8 +120,7 @@ export default function PublicGamePage(): ReactElement {
                         gote: { role: "human" },
                     }}
                     initialReview={{
-                        sfen: game.initialSfen,
-                        moves,
+                        ...review,
                         record: {
                             senteName: game.participants.find((player) => player.seat === "b")
                                 ?.displayNameSnapshot,
