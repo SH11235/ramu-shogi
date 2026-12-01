@@ -239,6 +239,26 @@ describe("RoomPage", () => {
         });
     });
 
+    it("招待リンクのコピーに失敗したら手動でコピーでき、再試行の成功を表示する", async () => {
+        const writeText = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("denied"))
+            .mockResolvedValue(undefined);
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+        render(<RoomPage />);
+        const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" });
+        const button = screen.getByRole("button", { name: "コピー" });
+        button.focus();
+        fireEvent.click(button);
+        expect((await screen.findByRole("alert")).textContent).toContain("手動でコピー");
+        expect(document.activeElement).toBe(link);
+        expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
+        fireEvent.click(button);
+        await screen.findByRole("button", { name: "コピーしました！" });
+        expect(writeText).toHaveBeenLastCalledWith(link.value);
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     describe("対局画面への復帰", () => {
         beforeEach(() => {
             expect(realCreateRoomClient).toBeDefined();

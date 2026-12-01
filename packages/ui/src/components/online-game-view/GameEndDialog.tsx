@@ -1,6 +1,7 @@
 import type { GameResult } from "@shogi/match-client";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { useClipboardCopy } from "../../hooks/useClipboardCopy";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../dialog";
 import { formatGameEndReason, formatGameResultTitle } from "./gameResultText";
 
@@ -59,12 +60,7 @@ function GameEndDialogBody({
     onExit,
     onDismiss,
 }: Omit<GameEndDialogProps, "open">): ReactElement {
-    const [kifuCopied, setKifuCopied] = useState(false);
-    useEffect(() => {
-        if (!kifuCopied) return;
-        const timerId = setTimeout(() => setKifuCopied(false), 2000);
-        return () => clearTimeout(timerId);
-    }, [kifuCopied]);
+    const { result: copyResult, copy } = useClipboardCopy();
 
     const bAnalysisCount = analysisLog.filter((e) => e.seat === "b").length;
     const wAnalysisCount = analysisLog.filter((e) => e.seat === "w").length;
@@ -109,13 +105,10 @@ function GameEndDialogBody({
                     <>
                         <button
                             type="button"
-                            onClick={async () => {
-                                await navigator.clipboard.writeText(kifu);
-                                setKifuCopied(true);
-                            }}
+                            onClick={() => void copy(kifu)}
                             className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
                         >
-                            {kifuCopied ? "コピーしました！" : "棋譜をコピー"}
+                            {copyResult === "copied" ? "コピーしました！" : "棋譜をコピー"}
                         </button>
                         <button
                             type="button"
@@ -124,6 +117,13 @@ function GameEndDialogBody({
                         >
                             棋譜をダウンロード
                         </button>
+                        <p
+                            role={copyResult === "failed" ? "alert" : undefined}
+                            aria-hidden={copyResult !== "failed"}
+                            className={`text-xs text-destructive ${copyResult === "failed" ? "" : "invisible"}`}
+                        >
+                            コピーできませんでした。棋譜をダウンロードしてください。
+                        </p>
                     </>
                 )}
                 {onExit && (
