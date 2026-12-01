@@ -80,7 +80,9 @@ impl SessionEventSink for TauriEventSink {
     }
 
     fn on_error(&mut self, error: &SessionError) -> Result<(), SinkError> {
-        let _ = self.tx.send(CsaSessionEvent::from_session_error(error));
+        if !matches!(error, SessionError::Shutdown) {
+            let _ = self.tx.send(CsaSessionEvent::from_session_error(error));
+        }
         Ok(())
     }
 
@@ -93,6 +95,22 @@ impl SessionEventSink for TauriEventSink {
 mod tests {
     use super::*;
     use tokio::sync::mpsc::unbounded_channel;
+
+    #[test]
+    fn user_shutdown_reports_a_disconnect_without_an_error() {
+        use rshogi_csa_client::events::DisconnectReason;
+        let (tx, mut rx) = unbounded_channel();
+        let mut sink = TauriEventSink::new(tx);
+        sink.on_error(&SessionError::Shutdown).unwrap();
+        sink.on_event(SessionProgress::Disconnected {
+            reason: DisconnectReason::Shutdown,
+        })
+        .unwrap();
+        assert!(
+            matches!(rx.try_recv(), Ok(CsaSessionEvent::Disconnected { reason }) if reason == "shutdown")
+        );
+        assert!(rx.try_recv().is_err());
+    }
 
     #[test]
     fn forwards_event_to_channel() {
