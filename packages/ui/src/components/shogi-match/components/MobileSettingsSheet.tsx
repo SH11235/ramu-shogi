@@ -135,7 +135,7 @@ interface MobileSettingsSheetProps {
     onStopMatch?: () => void;
     onResetToStartpos?: () => void;
     onOpenEngineManager?: () => void;
-    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => void;
+    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => boolean;
 
     // 表示設定
     displaySettings: DisplaySettings;
@@ -404,6 +404,7 @@ export function MobileSettingsSheet({
     const [boardPattern, setBoardPattern] = useBoardPattern();
     const threadOptionsFor = (side: "sente" | "gote") =>
         buildThreadOptions({ maxThreads: threadCapOf(engineOptions, [sides[side].engineId]) });
+    const [engineNotReady, setEngineNotReady] = useState(false);
     const externalEngines = engineOptions?.filter((engine) => engine.kind === "external") ?? [];
     // カスタム NNUE（プリセット以外）のフィルタリング
     const customNnueList = nnueList.filter((n) => n.source !== "preset");
@@ -663,8 +664,18 @@ export function MobileSettingsSheet({
                     sides={sides}
                     analysisEngineId={analysisEngineId}
                     engineOptions={engineOptions}
-                    onOpenEngineSettings={onOpenEngineSettings}
+                    onOpenEngineSettings={
+                        onOpenEngineSettings
+                            ? (side) => setEngineNotReady(onOpenEngineSettings(side) === false)
+                            : undefined
+                    }
                 />
+            )}
+
+            {engineNotReady && !viewerMode && (
+                <p role="status" className="text-xs text-muted-foreground">
+                    エンジン起動後に設定を変更できます
+                </p>
             )}
 
             {/* パス権設定（オプション） */}

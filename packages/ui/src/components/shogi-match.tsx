@@ -1208,9 +1208,10 @@ export function ShogiMatch({
                       engineId = setting.role === "engine" ? setting.engineId : undefined;
                       client = getClientForSide(side);
                   }
-                  if (!engineId) return;
+                  if (!engineId) return false;
                   const sessionId = client?.getSessionId?.() ?? null;
                   onOpenEngineSettings({ side, engineId, sessionId });
+                  return sessionId !== null;
               }
             : undefined,
         setIsDisplaySettingsOpen,

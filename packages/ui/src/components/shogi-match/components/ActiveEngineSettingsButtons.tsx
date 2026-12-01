@@ -1,9 +1,8 @@
 import type { MatchSettingsContextValue } from "../contexts/MatchSettingsContext.types";
 
-type Props = Pick<
-    MatchSettingsContextValue,
-    "sides" | "analysisEngineId" | "engineOptions" | "onOpenEngineSettings"
->;
+type Props = Pick<MatchSettingsContextValue, "sides" | "analysisEngineId" | "engineOptions"> & {
+    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => void;
+};
 
 const targets = [
     { side: "sente", icon: "☗", label: "先手" },

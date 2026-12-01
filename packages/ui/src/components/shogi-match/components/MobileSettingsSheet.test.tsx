@@ -153,3 +153,9 @@ it("狭幅で先手と解析に選んだ外部エンジンの設定を別々に�
     expect(onOpenEngineSettings.mock.calls).toEqual([["sente"], ["analysis"]]);
     expect(screen.queryByRole("button", { name: /後手.*設定/ })).toBeNull();
 });
+
+it("起動前のエンジン設定を押すとシート内で案内する", () => {
+    renderSheet({ analysisEngineId: "usi", onOpenEngineSettings: () => false });
+    fireEvent.click(screen.getByRole("button", { name: "解析 外部エンジン 設定" }));
+    expect(screen.getByRole("status").textContent).toContain("エンジン起動後");
+});
