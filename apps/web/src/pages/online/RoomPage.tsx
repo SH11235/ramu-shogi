@@ -415,6 +415,7 @@ export default function RoomPage(): ReactElement {
         sfen: string;
         moves: string[];
         gameRecordId: string | null;
+        moveElapsedMs?: number[];
         playerNames: { b: string; w: string };
         result: GameResult;
     }): Promise<void> {
@@ -449,6 +450,7 @@ export default function RoomPage(): ReactElement {
                     id: null,
                     initialSfen: data.sfen,
                     moves: data.moves,
+                    metadata: { moveElapsedMs: data.moveElapsedMs },
                     participants: [
                         { seat: "b", displayNameSnapshot: data.playerNames.b },
                         { seat: "w", displayNameSnapshot: data.playerNames.w },

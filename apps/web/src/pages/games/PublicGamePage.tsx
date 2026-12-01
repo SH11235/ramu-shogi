@@ -3,10 +3,10 @@ import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
-import { matchingMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import {
     canOpenGameRecordAsStudy,
+    gameRecordStudyAnnotations,
     gameRecordStudyDetails,
 } from "@shogi/ui/components/study-workspace/studyEntry";
 import { isCsaPositionOnly } from "@shogi/ui/components/study-workspace/studyImport";
@@ -17,12 +17,7 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import {
-    formatGameResult,
-    isCsaNoContest,
-    publicGameKifEnding,
-    savedMoveElapsedMs,
-} from "./gameResultUtils";
+import { formatGameResult, isCsaNoContest, publicGameKifEnding } from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -43,13 +38,12 @@ export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
         }
         return { kind: "csa" as const, csa: game.kifuText, ...details };
     }
-    const times = matchingMoveElapsedMs(savedMoveElapsedMs(game.metadata), moves);
     return {
         kind: "moves" as const,
         ...details,
         startSfen: game.initialSfen,
         moves,
-        annotations: times?.map((elapsedMs) => ({ elapsedMs })),
+        annotations: gameRecordStudyAnnotations(moves, game.metadata),
         sourceKind: game.source,
     };
 }

@@ -3,7 +3,7 @@ import type {
     GameRecordVisibility,
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
-import { exportGameRecordKif } from "@shogi/ui/components/online-game-state";
+import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
@@ -15,12 +15,7 @@ import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import { parseApiError } from "../../hooks/useAuthSession";
 import { canOpenGameRecordAsStudy, openStudyFromGameRecord } from "../../lib/studyEntry";
-import {
-    formatGameResult,
-    SOURCE_LABELS,
-    savedMoveElapsedMs,
-    VISIBILITY_LABELS,
-} from "./gameResultUtils";
+import { formatGameResult, SOURCE_LABELS, VISIBILITY_LABELS } from "./gameResultUtils";
 
 function buildPublicUrl(publicId: string): string {
     return `${window.location.origin}/public/games/${publicId}`;

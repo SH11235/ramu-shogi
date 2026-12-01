@@ -21,7 +21,7 @@ import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { useShogiSound } from "../hooks/useShogiSound";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import type { NnueAccountStore } from "./nnue-library/types";
-import { exportGameKif } from "./online-game-state";
+import { exportGameKif, matchingMoveElapsedMs } from "./online-game-state";
 import { AnalysisSummaryBar } from "./online-game-view/AnalysisSummaryBar";
 import { ConnectionNotices } from "./online-game-view/ConnectionNotices";
 import { GameEndDialog } from "./online-game-view/GameEndDialog";
@@ -91,6 +91,7 @@ interface OnlineGameViewProps {
         moves: string[];
         analysisMarkers: Array<{ seat: "b" | "w"; ply: number }>;
         gameRecordId: string | null;
+        moveElapsedMs?: number[];
         playerNames: { b: string; w: string };
         result: GameResult;
     }) => void;
@@ -935,6 +936,14 @@ export function OnlineGameView({
                                   onStartReview({
                                       sfen: startSfenRef.current,
                                       moves: movesRef.current,
+                                      moveElapsedMs: usiMoveLog.every(
+                                          (entry, i) => entry.usi === movesRef.current[i],
+                                      )
+                                          ? matchingMoveElapsedMs(
+                                                usiMoveLog.map((entry) => entry.elapsedMs),
+                                                movesRef.current,
+                                            )
+                                          : undefined,
                                       analysisMarkers: analysisLog,
                                       gameRecordId: gameRecordIdRef.current,
                                       playerNames,

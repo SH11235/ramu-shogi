@@ -29,6 +29,7 @@ import {
     validateStudyDocument,
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
+import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state";
 import { formatGameEndReason } from "../online-game-view/gameResultText";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import {
@@ -289,6 +290,7 @@ export interface GameRecordForStudy {
     participants: Array<{ seat: "b" | "w" | null; displayNameSnapshot: string }>;
     startedAt: string | null;
     finishedAt?: string | null;
+    metadata?: unknown;
     result: { winner: "b" | "w" | null; reason: string } | null;
 }
 
@@ -309,6 +311,12 @@ export function canOpenGameRecordAsStudy(
         game.moves.every((move) => isStudyUsiMove(move)) &&
         studyLineFitsPassLimit(game.initialSfen, game.moves)
     );
+}
+
+export function gameRecordStudyAnnotations(moves: string[], metadata: unknown) {
+    return matchingMoveElapsedMs(savedMoveElapsedMs(metadata), moves)?.map((elapsedMs) => ({
+        elapsedMs,
+    }));
 }
 
 export function gameRecordStudyDetails(
@@ -358,6 +366,7 @@ export function openStudyFromGameRecord(
                 origin,
                 startSfen: game.initialSfen,
                 moves: game.moves,
+                annotations: gameRecordStudyAnnotations(game.moves, game.metadata),
                 meta,
             }),
     });
