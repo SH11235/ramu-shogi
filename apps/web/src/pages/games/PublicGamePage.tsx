@@ -115,6 +115,14 @@ export default function PublicGamePage(): ReactElement {
                     initialReview={{
                         sfen: game.initialSfen,
                         moves,
+                        record: {
+                            senteName: game.participants.find((player) => player.seat === "b")
+                                ?.displayNameSnapshot,
+                            goteName: game.participants.find((player) => player.seat === "w")
+                                ?.displayNameSnapshot,
+                            startedAtMs: game.startedAt ? Date.parse(game.startedAt) : undefined,
+                            endedAtMs: game.finishedAt ? Date.parse(game.finishedAt) : undefined,
+                        },
                     }}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
