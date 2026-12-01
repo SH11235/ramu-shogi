@@ -21,6 +21,8 @@ export interface StudyWorkspaceSaveStatus {
     limit: string | null;
     /** 通信の失敗などで再送を待っている。 */
     retrying: boolean;
+    /** 同じ送信が続けて失敗し、再送の間隔を空けている（サーバーが受け付けられない状態が続いている）。 */
+    stalled?: boolean;
 }
 
 /** 上限の名前（サーバーの `LIMIT_EXCEEDED` の `limit`）を利用者向けの言葉にする。 */
@@ -47,6 +49,13 @@ function indicatorView(status: StudyWorkspaceSaveStatus): IndicatorView {
         case "synced":
             return { icon: <CloudCheckIcon />, text: "クラウドに保存済み", attention: false };
         case "pending":
+            if (status.stalled) {
+                return {
+                    icon: <AlertIcon />,
+                    text: "クラウドに保存できていません",
+                    attention: true,
+                };
+            }
             return {
                 icon: <CloudUploadIcon />,
                 text: status.retrying ? "クラウドへ再送待ち" : "クラウドへ保存中",
@@ -195,6 +204,13 @@ export function StudySaveNotice({
             return {
                 tone: "warning",
                 text: `このブラウザには保存済みですが、${what}がクラウドの上限を超えたため、クラウドへの保存が止まっています。`,
+                action: retry,
+            };
+        }
+        if (status.state === "pending" && status.stalled) {
+            return {
+                tone: "warning",
+                text: "クラウドに保存できていません（このブラウザには保存済み）。ノートが大きいと、保存できないことがあります。",
                 action: retry,
             };
         }

@@ -42,6 +42,8 @@ export interface StudySaveStatus {
     limit: string | null;
     /** 通信の失敗などで再送を待っている。 */
     retrying: boolean;
+    /** サーバー側の失敗が続き、再送の間隔を空けている。 */
+    stalled: boolean;
     /** 直近の失敗の説明（ログ・詳細表示用）。 */
     message: string | null;
     /** サーバーが最後に受理した時刻（Unix ミリ秒）。 */
@@ -58,6 +60,7 @@ interface StudySaveStatusInput {
     /** 直近のローカルへの書き込みの失敗。 */
     storageError: StudyStorageErrorCode | null;
     retrying: boolean;
+    stalled: boolean;
     message: string | null;
 }
 
@@ -73,6 +76,7 @@ export function deriveStudySaveStatus(input: StudySaveStatusInput): StudySaveSta
         pendingCount: input.pendingCount,
         limit: null,
         retrying: false,
+        stalled: false,
         message: input.message,
         lastSyncedAt: input.study?.lastSyncedAt ?? null,
     };
@@ -105,7 +109,13 @@ export function deriveStudySaveStatus(input: StudySaveStatusInput): StudySaveSta
     if (study.serverRevision !== null && input.pendingCount === 0) {
         return { ...base, state: "synced", reason: null, message: null };
     }
-    return { ...base, state: "pending", reason: null, retrying: input.retrying };
+    return {
+        ...base,
+        state: "pending",
+        reason: null,
+        retrying: input.retrying,
+        stalled: input.stalled,
+    };
 }
 
 /** 2 つの状態が同じ内容か（購読側に同じ参照を返し続けるために使う）。 */
@@ -116,6 +126,7 @@ export function isSameStudySaveStatus(a: StudySaveStatus, b: StudySaveStatus): b
         a.pendingCount === b.pendingCount &&
         a.limit === b.limit &&
         a.retrying === b.retrying &&
+        a.stalled === b.stalled &&
         a.message === b.message &&
         a.lastSyncedAt === b.lastSyncedAt
     );

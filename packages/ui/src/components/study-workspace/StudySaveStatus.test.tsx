@@ -54,6 +54,18 @@ describe("保存の状態", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("送信が断られ続けているときは、ブラウザに保存済みであることを帯で出し、再送できる", () => {
+        const onRetry = vi.fn();
+        renderWith(
+            { state: "pending", reason: null, limit: null, retrying: true, stalled: true },
+            { onRetry },
+        );
+        expect(screen.getByText("クラウドに保存できていません")).toBeTruthy();
+        expect(screen.getByText(/このブラウザには保存済み/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "もう一度保存する" }));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+
     it("クラウドに保存済み・送信待ちは控えめに出す", () => {
         const view = renderWith({
             state: "synced",

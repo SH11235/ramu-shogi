@@ -419,12 +419,12 @@ describe("同期エンジン", () => {
                 pendingCount: 1,
                 retrying: true,
             });
-            // 再送の間隔は 2 秒、4 秒、8 秒と広がる。
-            expect(harness.scheduler.pendingDelays()).toEqual([2000]);
-            await harness.advance(2000);
-            expect(harness.scheduler.pendingDelays()).toEqual([4000]);
-            await harness.advance(4000);
-            expect(harness.scheduler.pendingDelays()).toEqual([8000]);
+            for (const delay of [2000, 4000, 8000, 16000, 32000, 60000]) {
+                expect(harness.scheduler.pendingDelays()).toEqual([delay]);
+                await harness.advance(delay);
+                expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(false);
+            }
+            expect((await harness.sync.listLocal())[0].status.stalled).toBe(false);
 
             // オフライン中の編集もローカルには保存される。
             await harness.sync.applyOps(TEST_STUDY_ID, [comment("さらに編集")]);
@@ -457,6 +457,158 @@ describe("同期エンジン", () => {
             expect(harness.postOpsCalls().map((call) => call.status)).toEqual([500, 429, 200]);
             expect(harness.sync.getStatus(TEST_STUDY_ID).state).toBe("synced");
         });
+
+        it("503 が 5 回続くと再送を 10 分間隔にし、手動再送でも成功するまで待機状態を保つ", async () => {
+            const harness = await createSyncedHarness();
+            const recover = harness.server.intercept("postOps", { status: 503 });
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+            await harness.sync.flush(TEST_STUDY_ID);
+            for (const delay of [2000, 4000, 8000, 16000]) {
+                expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(false);
+                expect(harness.scheduler.pendingDelays()).toEqual([delay]);
+                await harness.advance(delay);
+            }
+            const stalled = { state: "pending", stalled: true, retrying: true };
+            expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject(stalled);
+            expect((await harness.sync.listLocal())[0].status).toMatchObject(stalled);
+            expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("待機中の編集")]);
+            expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+            await harness.sync.retry(TEST_STUDY_ID);
+            expect(harness.postOpsCalls().map((call) => call.status)).toEqual(Array(6).fill(503));
+            expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject(stalled);
+            expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+
+            await harness.advance(1000);
+            await harness.sync.flush(TEST_STUDY_ID);
+            expect(harness.postOpsCalls()).toHaveLength(7);
+            expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject(stalled);
+            expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+
+            recover();
+            await harness.advance(600_000);
+            expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject({
+                state: "synced",
+                stalled: false,
+                retrying: false,
+            });
+        });
+
+        it.each([408, 429])("HTTP %i が続いても通常の間隔で再送する", async (status) => {
+            const harness = await createSyncedHarness();
+            harness.server.intercept("postOps", { status });
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+            await harness.sync.flush(TEST_STUDY_ID);
+            for (const delay of [2000, 4000, 8000, 16000]) await harness.advance(delay);
+            expect(harness.postOpsCalls().map((call) => call.status)).toEqual(
+                Array(5).fill(status),
+            );
+            expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(false);
+            expect(harness.scheduler.pendingDelays()).toEqual([32000]);
+        });
+
+        it("待機中の 409 で最新の版を取得しても、送り直しが受理されるまで 10 分間隔を保つ", async () => {
+            const harness = await createSyncedHarness();
+            const recover = harness.server.intercept("postOps", { status: 503 });
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+            for (let i = 0; i < 5; i++) await harness.sync.flush(TEST_STUDY_ID);
+            recover();
+            harness.server.applyFromOtherDevice(TEST_STUDY_ID, [comment("別端末", rootId)]);
+            harness.server.beforeHandle = async ({ method }) => {
+                if (method === "get") harness.server.interceptOnce("postOps", { status: 408 });
+            };
+            await harness.sync.retry(TEST_STUDY_ID);
+            expect(
+                harness
+                    .postOpsCalls()
+                    .slice(-2)
+                    .map(({ status, body }) => [status, body.expectedRevision]),
+            ).toEqual([
+                [409, 1],
+                [408, 2],
+            ]);
+            expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(true);
+            expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+        });
+
+        it("待機中に開いているノートの新しい版を取り込んでも 10 分間隔を保つ", async () => {
+            const harness = await createSyncedHarness();
+            await harness.sync.open(TEST_STUDY_ID);
+            await harness.settle();
+            const recover = harness.server.intercept("postOps", { status: 503 });
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+            for (let i = 0; i < 5; i++) await harness.sync.flush(TEST_STUDY_ID);
+            recover();
+            // 対象の手が消えると再適用でバッチが空になり、次の編集は取り込みが先に走る。
+            harness.server.applyFromOtherDevice(TEST_STUDY_ID, [
+                { type: "deleteSubtree", nodeId: firstId },
+            ]);
+            await harness.sync.retry(TEST_STUDY_ID);
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("次の編集", rootId)]);
+            expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(true);
+            harness.server.applyFromOtherDevice(TEST_STUDY_ID, [comment("別端末", rootId)]);
+            harness.server.interceptOnce("postOps", { status: 408 });
+            await harness.sync.refreshOpen();
+            expect((await harness.sync.load(TEST_STUDY_ID))?.serverRevision).toBe(3);
+            expect(harness.postOpsCalls().at(-1)?.body.expectedRevision).toBe(3);
+            expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(true);
+            expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+        });
+    });
+
+    it("4 回失敗したバッチを受理すると、次のバッチの失敗は初回の間隔で再送する", async () => {
+        const harness = await createSyncedHarness();
+        const recover = harness.server.intercept("postOps", { status: 503 });
+        await harness.sync.applyOps(TEST_STUDY_ID, [comment("A")]);
+        for (let i = 0; i < 4; i++) await harness.sync.flush(TEST_STUDY_ID);
+        await harness.sync.applyOps(TEST_STUDY_ID, [comment("B")]);
+        recover();
+        harness.server.beforeHandle = async ({ method }) => {
+            if (method === "postOps") {
+                harness.server.interceptOnce("postOps", { status: 503 });
+                harness.server.beforeHandle = null;
+            }
+        };
+        await harness.sync.flush(TEST_STUDY_ID);
+        expect(harness.postOpsCalls().map((call) => call.status)).toEqual([
+            503, 503, 503, 503, 200, 503,
+        ]);
+        expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(false);
+        expect(harness.scheduler.pendingDelays()).toEqual([2000]);
+    });
+
+    it("4 回のサーバー側の失敗に続いて手動再送も失敗すると待機状態になる", async () => {
+        const harness = await createSyncedHarness();
+        harness.server.intercept("postOps", { status: 503 });
+        await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+        for (let i = 0; i < 4; i++) await harness.sync.flush(TEST_STUDY_ID);
+        expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(false);
+        await harness.sync.retry(TEST_STUDY_ID);
+        expect(harness.sync.getStatus(TEST_STUDY_ID).stalled).toBe(true);
+        expect(harness.scheduler.pendingDelays()).toEqual([600_000]);
+    });
+
+    it("自動再送の応答待ちに手動再送を頼むと、失敗の直後にもう一度送る", async () => {
+        const harness = await createSyncedHarness();
+        harness.server.interceptOnce("postOps", { status: 503 });
+        await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+        await harness.sync.flush(TEST_STUDY_ID);
+        harness.server.interceptOnce("postOps", { status: 503 });
+        let release: (() => void) | undefined;
+        harness.server.beforeHandle = async () => {
+            await new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        };
+        harness.scheduler.advance(2000);
+        await waitUntil(() => release !== undefined);
+        const retry = harness.sync.retry(TEST_STUDY_ID);
+        harness.server.beforeHandle = null;
+        release?.();
+        await retry;
+        expect(harness.postOpsCalls().map((call) => call.status)).toEqual([503, 503, 200]);
+        expect(harness.scheduler.pendingDelays()).toEqual([]);
     });
 
     describe("他の端末の変更との競合（409）", () => {
@@ -1024,6 +1176,29 @@ describe("同期エンジン", () => {
                 expect(tabB.sync.getStatus(TEST_STUDY_ID).state).toBe("synced");
             },
         );
+
+        itWithStores("別タブが保存すると待機を解除し、次の編集を通常の間隔で送る", async () => {
+            const { server, scheduler, settle, tabA, tabB } = createTabs();
+            await tabA.sync.createStudy(doc);
+            await tabA.sync.flush(TEST_STUDY_ID);
+            const recover = server.intercept("postOps", { status: 503 });
+            await tabA.sync.applyOps(TEST_STUDY_ID, [comment("A の編集")]);
+            for (let i = 0; i < 5; i++) await tabA.sync.flush(TEST_STUDY_ID);
+            expect(tabA.sync.getStatus(TEST_STUDY_ID).stalled).toBe(true);
+            recover();
+            await tabB.sync.flush(TEST_STUDY_ID);
+            scheduler.advance(250);
+            await settle();
+            expect(tabA.sync.getStatus(TEST_STUDY_ID)).toMatchObject({
+                state: "synced",
+                stalled: false,
+            });
+            expect(scheduler.pendingDelays()).toEqual([]);
+            await tabA.sync.applyOps(TEST_STUDY_ID, [comment("次の編集")]);
+            scheduler.advance(5000);
+            await settle();
+            expect(server.study(TEST_STUDY_ID)?.tree.nodes[firstId].comment).toBe("次の編集");
+        });
 
         itWithStores("変更を他のタブに知らせ、他のタブは保存の状態と文書を読み直せる", async () => {
             const { scheduler, settle, tabA, tabB } = createTabs();
