@@ -120,7 +120,13 @@ const unanalyzed = createTestStudy();
 function analyzedStudy(spec: StudyLayerSpec = TEST_LAYER_SPEC) {
     const base = createTestStudy();
     const scores = [cp(30), cp(45), cp(20), cp(80), cp(-150)];
-    const pvs = [["2g2f"], ["3c3d"], ["2g2f"], ["8c8d"], ["2f2e"]];
+    const pvs = [
+        ["2g2f", "8c8d"],
+        ["3c3d", "2g2f"],
+        ["2g2f", "8c8d"],
+        ["8c8d", "2f2e"],
+        ["2f2e", "8d8e"],
+    ];
     const ops: StudyOp[] = [
         { type: "ensureLayer", spec, display: { label: "RAMU・1 秒", nnueName: "RAMU" } },
         ...base.ids.map((id, index) =>
@@ -163,7 +169,7 @@ const anotherAi = applyStudyOps(analyzed.doc, [
     putScoreOp(analyzed.ids[2], cp(160), {
         layerId: studyLayerId(materialRead),
         depth: 24,
-        pv: ["2g2f"],
+        pv: ["2g2f", "3a4b"],
     }),
 ]);
 
@@ -189,10 +195,19 @@ const comparisonDoc = applyStudyOps(anotherAi, [
     ...analyzed.ids.map((id, i) =>
         putScoreOp(id, cp(-30 - i * 10), {
             layerId: studyLayerId(comparisonSpec),
-            pv: [["7g7f", "8c8d", "5g5f", "3a4b", "2f2e"][i]],
+            pv: [
+                ["7g7f", "3c3d"],
+                ["8c8d", "2g2f"],
+                ["5g5f", "8c8d"],
+                ["3a4b", "2f2e"],
+                ["2f2e", "8d8e"],
+            ][i],
         }),
     ),
-    putScoreOp(analyzed.ids[1], cp(65), { layerId: studyLayerId(materialRead), pv: ["3c3d"] }),
+    putScoreOp(analyzed.ids[1], cp(65), {
+        layerId: studyLayerId(materialRead),
+        pv: ["3c3d", "2g2f"],
+    }),
 ]);
 
 interface StoryHarnessProps {

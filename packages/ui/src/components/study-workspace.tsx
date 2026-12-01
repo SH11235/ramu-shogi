@@ -2175,7 +2175,7 @@ function StudyWorkspaceContent({
                             commentBox={commentBox}
                             showsComment={showsComment}
                             candidatesPanel={
-                                <>
+                                <div className="flex min-w-0 flex-col gap-2">
                                     <StudyBestMoves
                                         selected={comparison.selected}
                                         node={currentNode}
@@ -2183,7 +2183,7 @@ function StudyWorkspaceContent({
                                         visibleMainLine={visibleMainLine}
                                     />
                                     {candidatesPanel}
-                                </>
+                                </div>
                             }
                             moveList={moveList}
                         />

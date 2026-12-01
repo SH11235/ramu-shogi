@@ -323,7 +323,7 @@ describe("StudyWorkspaceView", () => {
     });
 
     it("4 つの AI の選択を棋譜・線・最善手で揃える", () => {
-        const { doc, ids } = createTestStudy([cp(40)]);
+        const { doc, ids } = createTestStudy([cp(40), cp(10)]);
         const ops: StudyOp[] = [putScoreOp(ids[0], cp(41), { depth: 20, pv: ["7g7f"] })];
         for (const [i, hash] of ["b", "c", "d"].entries()) {
             const spec = buildStudyLayerSpec({
@@ -335,7 +335,7 @@ describe("StudyWorkspaceView", () => {
                 { type: "ensureLayer", spec, display: { label: hash } },
                 putScoreOp(ids[0], cp(-20 - i), {
                     layerId: studyLayerId(spec),
-                    pv: ["2g2f", "8c8d", "2f2e", "8d8e", "2e2d"],
+                    pv: ["2g2f", "8c8d", "2f2e", "8d8e", "2e2d", "8e8f"],
                 }),
             );
         }
@@ -349,16 +349,33 @@ describe("StudyWorkspaceView", () => {
         const cells = within(table().getAllByRole("row")[1]).getAllByRole("cell");
         expect(cells[0].classList.contains("text-wafuu-shu")).toBe(true);
         expect(cells[0].textContent).not.toContain("(");
-        expect(cells[2].textContent?.split(" ")).toHaveLength(4);
+        expect(cells[2].textContent).toBe("☖8四歩 ☗2五歩 ☖8五歩 ☗2四歩");
+        expect(within(table().getAllByRole("row")[0]).getAllByRole("cell")[2].textContent).toBe("");
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
         fireEvent.click(list.getByRole("checkbox", { name: "d を並べる" }));
         expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
         expect(list.queryByText("-20")).toBeNull();
         expect(list.getByText("-22")).toBeTruthy();
         expect(table().getByTitle("d")).toBeTruthy();
+        selectMove("7六歩");
+        const rows = (ply: number) =>
+            within(screen.getByRole("table", { name: new RegExp(`^${ply}手目 .*の最善手$`) }))
+                .getAllByRole("row")
+                .map((row) =>
+                    within(row)
+                        .getAllByRole("cell")
+                        .map((cell) => cell.textContent),
+                );
+        expect(rows(1)).toEqual([
+            ["－", "深さ 15", ""],
+            ["－", "－", "－"],
+            ["－", "－", "－"],
+        ]);
+        selectMove("3四歩");
+        expect(rows(2)).toEqual(Array(3).fill(["－", "－", "－"]));
         fireEvent.click(boxes[2]);
         fireEvent.click(boxes[3]);
-        expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
+        expect(rows(2)).toEqual([["－", "－", "－"]]);
     });
 
     it("結果がある AI が一つなら比較を表示しない", () => {

@@ -70,24 +70,23 @@ export function StudyBestMoves({
     title: string;
     visibleMainLine: ReadonlySet<string> | null;
 }) {
-    const rows = selected.flatMap((ai) => {
+    if (!selected.length) return null;
+    const rows = selected.map((ai) => {
         const result = ai.results.get(node.id)?.result;
-        if (!result) return [];
+        if (!result) return { ai, pv: "－" };
         const best = studyBestCandidate(result);
-        const pv = visibleStudyPv(node.id, best?.pv ?? [], visibleMainLine).slice(0, 4);
+        const pv = visibleStudyPv(node.id, best?.pv ?? [], visibleMainLine).slice(0, 5);
         const first = studyFirstMoveLabel(node, pv)?.replace(/\(\d{2}\)$/, "");
-        const moves = convertPvToDisplay(pv, node.positionAfter).map((move, i) =>
-            i === 0 ? first : move.displayText.replace(/\(\d{2}\)$/, ""),
-        );
-        return [
-            { ai, depth: best?.depth ?? result.depth, move: pv[0], first, pv: moves.join(" ") },
-        ];
+        const continuation = convertPvToDisplay(pv, node.positionAfter)
+            .slice(1)
+            .map((move) => move.displayText.replace(/\(\d{2}\)$/, ""))
+            .join(" ");
+        return { ai, depth: best?.depth ?? result.depth, move: pv[0], first, pv: continuation };
     });
-    if (rows.length < 2) return null;
     const primaryMove = rows.find((row) => row.ai.number === 1)?.move;
     return (
-        <table className="mb-2 w-full table-fixed text-left text-xs">
-            <caption className="pb-1 text-left font-semibold">
+        <table className="w-full table-fixed whitespace-nowrap text-left text-xs">
+            <caption className="truncate pb-1 text-left font-semibold">
                 {node.ply === 0 ? "開始局面の最善手" : `${title} の最善手`}
             </caption>
             <colgroup>
@@ -109,9 +108,9 @@ export function StudyBestMoves({
                                     : undefined
                             }
                         >
-                            {row.first ?? "—"}
+                            {row.first ?? "－"}
                         </td>
-                        <td>深さ {row.depth}</td>
+                        <td>{row.depth == null ? "－" : `深さ ${row.depth}`}</td>
                         <td className="truncate" title={row.pv}>
                             {row.pv}
                         </td>
