@@ -49,7 +49,9 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                             return (
                                 <span
                                     // 表示名は重なりうる（表題が上の階層と同じ名前のノートなど）ので、リンク先を鍵にする。
-                                    key={item.to ?? item.label}
+                                    key={
+                                        item.to ?? (i === items.length - 1 ? "current" : item.label)
+                                    }
                                     className={cn(
                                         "items-center gap-1",
                                         hiddenOnMobile ? "hidden sm:flex" : "flex",

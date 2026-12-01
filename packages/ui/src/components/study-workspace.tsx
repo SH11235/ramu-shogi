@@ -2235,6 +2235,7 @@ function StudyWorkspaceContent({
                 onOpenChange={setIsTitleDialogOpen}
                 title={doc.title}
                 onCommit={commitTitle}
+                fallbackFocusId={isMobile ? mobileMenuTriggerId : undefined}
             />
 
             <StudyAnalysisSettings

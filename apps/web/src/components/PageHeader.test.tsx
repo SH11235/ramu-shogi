@@ -53,4 +53,11 @@ describe("PageHeader", () => {
         fireEvent.click(screen.getByRole("button", { name: "矢倉の研究（表題を変更）" }));
         expect(onClick).toHaveBeenCalledTimes(1);
     });
+    it("現在地の表題を変えても操作のボタンを保つ", () => {
+        const action = { onClick: vi.fn(), hint: "表題を変更" };
+        const { rerender } = render(<PageHeader items={[{ label: "矢倉", action }]} />);
+        const opener = screen.getByRole("button", { name: "矢倉（表題を変更）" });
+        rerender(<PageHeader items={[{ label: "矢倉の終盤", action }]} />);
+        expect(screen.getByRole("button", { name: "矢倉の終盤（表題を変更）" })).toBe(opener);
+    });
 });
