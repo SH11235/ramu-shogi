@@ -18,6 +18,7 @@ import { convertPvToDisplay, formatEval } from "../utils/kifFormat";
 interface PvPreviewDialogProps {
     /** 閉じるコールバック */
     onClose: () => void;
+    onCloseAutoFocus?: (event: Event) => void;
     /** PV（USI形式の指し手配列） */
     pv: string[];
     /** 開始局面 */
@@ -63,6 +64,7 @@ const BOARD_HEIGHT_PER_CELL = 10.4;
 
 export function PvPreviewDialog({
     onClose,
+    onCloseAutoFocus,
     pv,
     startPosition,
     ply,
@@ -195,6 +197,7 @@ export function PvPreviewDialog({
     return (
         <Dialog defaultOpen onOpenChange={(isOpen) => !isOpen && onClose()}>
             <DialogContent
+                onCloseAutoFocus={onCloseAutoFocus}
                 // 盤と送りのボタン・読み筋を 1 画面に収めるため、背の低い画面でも高さをほぼ使う。
                 className="max-h-[calc(100dvh-24px)] max-w-[500px] p-3 sm:p-6"
                 // 説明を渡したときだけ関連付ける（渡さない呼び出しは、これまでどおり）。

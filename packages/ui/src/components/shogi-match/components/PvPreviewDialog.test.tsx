@@ -66,5 +66,8 @@ describe("PvPreviewDialog の盤の向き", () => {
 
         const cells = [...screen.getByRole("dialog").querySelectorAll("[data-square]")];
         expect(cells[0]?.getAttribute("data-square")).toBe("1i");
+        expect(cells).toHaveLength(81);
+        expect(cells.every((cell) => cell.matches(":disabled"))).toBe(true);
+        expect(cells[0]?.getAttribute("aria-label")).toContain("先手の香");
     });
 });

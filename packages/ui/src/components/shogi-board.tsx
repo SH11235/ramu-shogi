@@ -44,6 +44,7 @@ export interface ShogiBoardMoveShadow {
 
 interface ShogiBoardProps {
     grid: ShogiBoardCell[][];
+    readOnly?: boolean;
     selectedSquare?: string | null;
     lastMove?: { from?: string | null; to?: string | null };
     promotionSquare?: string | null;
@@ -91,6 +92,7 @@ interface ShogiBoardProps {
  */
 export function ShogiBoard({
     grid,
+    readOnly = false,
     selectedSquare,
     lastMove,
     promotionSquare,
@@ -230,6 +232,7 @@ export function ShogiBoard({
                                     )}
                                     <button
                                         type="button"
+                                        disabled={readOnly}
                                         data-square={cell.id}
                                         data-move-shadow={isShadowTarget ? "" : undefined}
                                         onPointerDown={(e) => {
@@ -268,7 +271,7 @@ export function ShogiBoard({
                                         }}
                                         aria-label={
                                             cell.piece
-                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}。Shift+クリックで成って移動`
+                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}${readOnly ? "" : "。Shift+クリックで成って移動"}`
                                                 : `${cell.id} 空マス`
                                         }
                                         className={cn(

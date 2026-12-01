@@ -1899,6 +1899,34 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(document.activeElement).toBe(button));
     });
 
+    it("解析中の候補から読み筋を閉じると、更新後も残る読み方のボタンに戻る", async () => {
+        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const doc = applyStudyOps(base, [
+            putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+        ]);
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: ids[0],
+                startedAt: null,
+                depth: 17,
+                preview: { ...doc.layers[0].results[ids[0]], depth: 17 },
+            },
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const opener = screen.getByRole("button", { name: "途中の候補 1 の読み筋を盤で見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        const dialog = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
+        fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+        const reading = screen.getByRole("group", { name: "読み方" });
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                within(reading).getByRole("button", { pressed: true }),
+            ),
+        );
+    });
+
     it("解析中の出口の評価値を木のダイアログに渡す", () => {
         const { doc: base, ids } = createTestStudy([null, cp(30)]);
         const doc = applyStudyOps(base, [{ type: "deleteSubtree", nodeId: ids[2] }]);

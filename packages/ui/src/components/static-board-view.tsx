@@ -114,6 +114,7 @@ export function StaticBoardView({
     );
     const board = (
         <ShogiBoard
+            readOnly
             grid={orientedGrid}
             flipBoard={flipBoard}
             lastMove={lastMove}
