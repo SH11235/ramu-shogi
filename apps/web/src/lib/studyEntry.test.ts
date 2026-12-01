@@ -222,6 +222,18 @@ describe("自分の対局からの入口", () => {
         metadata: { roomSettings: { passRights: null } },
     };
 
+    it("保存棋譜のない千日手を、引き分け・終局理由を含めて取り込む", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, id: null, result: { winner: null, reason: "sennichite" } },
+            { sync, api },
+        );
+        const stored = await sync.load(studyId);
+        expect(stored?.doc.origin).toEqual({ kind: "paste", ref: null });
+        expect(stored?.doc.meta).toMatchObject({ result: "引き分け", termination: "千日手" });
+    });
+
     it("対局の ID を元棋譜として研究ノートを作る", async () => {
         const api = createApi();
         const sync = createSync(api);
