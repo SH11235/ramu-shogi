@@ -12,7 +12,7 @@ import {
 } from "@shogi/engine-tauri";
 import type { EngineOption, PlayFromPosition } from "@shogi/ui";
 import { EngineControlPanel, NnueProvider, ShogiMatch } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
+
 import {
     createStudyFromKifuTree,
     openStudyFromRshogiGame,
@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActiveEngineSettingsPanel } from "./components/ActiveEngineSettingsPanel";
 import { CsaGameView } from "./components/csa/CsaGameView";
 import { EngineManagerPanel } from "./components/EngineManagerPanel";
+import { LocalNavigationButton } from "./components/LocalNavigationButton";
 import { RshogiViewerListView } from "./components/rshogi-viewer/RshogiViewerListView";
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
@@ -74,6 +75,7 @@ type AppMode =
     | "study";
 
 function App() {
+    const [isInLocalMatch, setIsInLocalMatch] = useState(false);
     const [appMode, setAppMode] = useState<AppMode>("local");
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
     // rshogi viewer の「この局面から対局」で引き継いだ局面。ローカル対局をこの局面を読み込んだ
@@ -340,17 +342,26 @@ function App() {
         <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
             <main className="mx-auto flex max-w-[1100px] flex-col gap-3 md:px-5">
                 <div className="flex justify-end gap-2 pt-2 px-1">
-                    <Button variant="outline" size="sm" onClick={handleOpenStudies}>
-                        研究ノート
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleSwitchToRshogiViewer}>
-                        rshogi viewer
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleSwitchToCsa}>
-                        CSA対局
-                    </Button>
+                    <LocalNavigationButton
+                        label="研究ノート"
+                        confirmLeave={isInLocalMatch}
+                        onNavigate={handleOpenStudies}
+                    />
+                    <LocalNavigationButton
+                        label="rshogi viewer"
+                        confirmLeave={isInLocalMatch}
+                        onNavigate={handleSwitchToRshogiViewer}
+                    />
+                    <LocalNavigationButton
+                        label="CSA対局"
+                        confirmLeave={isInLocalMatch}
+                        onNavigate={handleSwitchToCsa}
+                    />
                 </div>
                 <ShogiMatch
+                    onPlayPhaseChange={(phase) =>
+                        setIsInLocalMatch(phase === "playing" || phase === "paused")
+                    }
                     engineOptions={engineOptions}
                     fetchLegalMoves={(sfen, moves, options) =>
                         getLegalMoves({ sfen, moves, passRights: options?.passRights })

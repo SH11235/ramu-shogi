@@ -157,7 +157,7 @@ interface ShogiMatchProps {
      * いまの局面のヒントだけにする。省略時は、対局と検討を兼ねた画面。
      */
     screen?: "play";
-    /** 対局画面（`screen="play"`）で、進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
+    /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
     playSetupFooter?: React.ReactNode;
