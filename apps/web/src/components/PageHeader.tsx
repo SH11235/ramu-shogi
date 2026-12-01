@@ -8,6 +8,7 @@ import { NavDrawer } from "./NavDrawer";
 interface BreadcrumbItem {
     label: string;
     to?: string;
+    search?: Record<string, string | number>;
     /** 現在地を押したときの操作（研究ノートの表題を変える、など）。`hint` は押すと何が起きるか。 */
     action?: { onClick: () => void; hint: string };
 }
@@ -77,6 +78,7 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                                     {item.to ? (
                                         <Link
                                             to={item.to}
+                                            search={item.search}
                                             // 行の高さをヘッダーの高さに合わせ、帯のどこを押しても届くようにする。
                                             className="block truncate leading-10 text-wafuu-sumi-light transition-colors hover:text-wafuu-sumi"
                                         >
