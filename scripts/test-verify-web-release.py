@@ -10,13 +10,15 @@ REQUEST = 'd' * 32
 
 
 class ReleaseVerification(unittest.TestCase):
-    def test_only_next_first_parent_is_accepted(self):
+    def test_only_staged_forward_main_ranges_are_accepted(self):
         def git(*args):
-            return TARGET if args[0] == 'rev-list' else BASE
-        verify(TARGET, BASE, REQUEST, TIP, BASE, git)
-        for candidate, base, live in ((TIP, BASE, BASE), (TARGET, TIP, TIP), (TARGET, BASE, TIP)):
+            return '\n'.join((TIP, TARGET, BASE))
+        verify(TIP, BASE, REQUEST, TIP, BASE, git, lambda _: True)
+        with self.assertRaises(ValueError):
+            verify(TARGET, BASE, REQUEST, TIP, BASE, git, lambda _: False)
+        for candidate, base, live in (('f' * 40, BASE, BASE), (TARGET, TIP, TIP), (TARGET, BASE, TIP)):
             with self.assertRaises(ValueError):
-                verify(candidate, base, REQUEST, TIP, live, git)
+                verify(candidate, base, REQUEST, TIP, live, git, lambda _: True)
 
     def test_skips_in_progress_and_resolves_pinned_release(self):
         def fetch(path):

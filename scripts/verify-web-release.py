@@ -48,15 +48,22 @@ def last_production(fetch=get):
     raise ValueError('No verified production deployment in history')
 
 
-def verify(candidate, base, request_id, head, live, git):
+def staging_succeeded(sha, fetch=get):
+    rows = fetch(f'/deployments?environment=staging&sha={sha}&per_page=100')
+    return any(row.get('sha') == sha and any(s['state'] == 'success'
+               for s in fetch(f'/deployments/{row["id"]}/statuses?per_page=100')) for row in rows)
+
+
+def verify(candidate, base, request_id, head, live, git, staged):
     if not all(isinstance(s, str) and SHA.fullmatch(s) for s in (candidate, base, head, live)) or not REQUEST.fullmatch(request_id):
         raise ValueError('Production requires a reviewed commit, production base and request ID')
     if base != live:
         raise ValueError('Production has changed since review')
-    if candidate not in git('rev-list', '--first-parent', base + '..' + head).splitlines():
-        raise ValueError('Candidate must be merged on the main first-parent history')
-    if git('rev-parse', candidate + '^1') != base:
-        raise ValueError('Release the preceding commits separately')
+    history = git('rev-list', '--first-parent', head).splitlines()
+    if candidate not in history or base not in history or history.index(candidate) >= history.index(base):
+        raise ValueError('The approved range must advance along the main first-parent history')
+    if not staged(candidate):
+        raise ValueError('The exact production candidate has no successful staging deployment')
 
 
 if __name__ == '__main__':
@@ -64,4 +71,4 @@ if __name__ == '__main__':
         return subprocess.check_output(['git', *args], text=True).strip()
 
     verify(os.environ['CANDIDATE'], os.environ['BASE'], os.environ['RELEASE_REQUEST'],
-           os.environ['GITHUB_SHA'], last_production(), git)
+           os.environ['GITHUB_SHA'], last_production(), git, staging_succeeded)

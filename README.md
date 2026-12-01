@@ -140,6 +140,12 @@ graph LR
 
 backend と共有する型の更新・リリース前の確認は [HTTP / WebSocket 契約の確認](docs/backend-contracts.md) を参照してください。
 
+## Web 版の本番リリース
+
+main に入った Web の変更は staging へ自動配備されます。本番へ進めるときは、現在の本番から候補までの全変更を確認し、候補と同じ SHA の staging で動作を確認してください。
+
+GitHub Actions の **Deploy Web → Run workflow** を使う場合はブランチを main、target を production にします。 `reviewed_sha` には確認した候補の40桁のコミット SHA、`production_base` には現在の本番 SHA、`release_request` にはこの依頼に固有の32桁の小文字16進数（ハイフンを除いた UUID v4）を入力します。本番 SHA は production 環境の直近の成功した配備で確認できます。実行名が `Production <SHA> / <ID>` の場合はその SHA を使用し、従来の `Deploy Web` の場合は deployment の SHA を使用します。本番版が確認後に変わった場合は新しい差分を確認してください。
+
 ## 📄 ライセンス
 
 GPL-3.0-or-later License
