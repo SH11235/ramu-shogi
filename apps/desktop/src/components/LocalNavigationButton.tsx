@@ -33,7 +33,7 @@ export function LocalNavigationButton({
                 <AlertDialogHeader>
                     <AlertDialogTitle>対局を離れますか？</AlertDialogTitle>
                     <AlertDialogDescription>
-                        「{label}」に移ると、現在の対局と棋譜は残りません。
+                        「{label}」を開くと、この対局の棋譜が消えます。
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
