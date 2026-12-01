@@ -11,11 +11,17 @@
 import { formatEval } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import { Spinner } from "@shogi/ui/components/spinner";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 
 import { CsaBoardDisplay } from "./CsaBoardDisplay";
 import { CsaSettingsPanel } from "./CsaSettingsPanel";
-import type { CsaGameState, CsaResumeState, CsaSearchInfo, UseCsaGameReturn } from "./useCsaGame";
+import type {
+    CsaConfig,
+    CsaGameState,
+    CsaResumeState,
+    CsaSearchInfo,
+    UseCsaGameReturn,
+} from "./useCsaGame";
 import { useCsaGame } from "./useCsaGame";
 
 // ─── Props ───
@@ -28,6 +34,12 @@ interface CsaGameViewProps {
 
 export function CsaGameView({ onBackToLocal }: CsaGameViewProps): ReactElement {
     const { state, start, stop, reset } = useCsaGame();
+
+    const [lastConfig, setLastConfig] = useState<CsaConfig | null>(null);
+    const connect = (config: CsaConfig) => {
+        setLastConfig(config);
+        return start(config);
+    };
 
     const handleBack = () => {
         reset();
@@ -45,7 +57,11 @@ export function CsaGameView({ onBackToLocal }: CsaGameViewProps): ReactElement {
                 )}
             </div>
 
-            {renderStatusView(state, { start, stop, reset, onBack: handleBack })}
+            {renderStatusView(
+                state,
+                { start: connect, stop, reset, onBack: handleBack },
+                lastConfig,
+            )}
         </div>
     );
 }
@@ -60,10 +76,11 @@ function renderStatusView(
         reset: UseCsaGameReturn["reset"];
         onBack: () => void;
     },
+    lastConfig: CsaConfig | null,
 ): ReactElement {
     switch (state.status) {
         case "idle":
-            return <CsaSettingsPanel onStart={actions.start} />;
+            return <CsaSettingsPanel onStart={actions.start} lastConfig={lastConfig} />;
 
         case "starting":
             return <ConnectingView label="対局セッションを開始中..." />;
