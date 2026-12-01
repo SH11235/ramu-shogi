@@ -1,7 +1,7 @@
 import type { GameRecordDetail } from "@shogi/api-contract";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
 const exportGameRecordKif = vi.fn();
@@ -54,6 +54,34 @@ function game(overrides: Partial<GameRecordDetail> = {}): GameRecordDetail {
 }
 
 const kifText = () => screen.getByText(/KIF/, { selector: "pre" }).textContent;
+
+describe("GameDetailPage の公開設定", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("通信切断後も限定公開のまま表示し、非公開への変更を再試行できる", async () => {
+        const record = game({ source: "import", visibility: "unlisted", publicId: "shared" });
+        useLoaderData.mockReturnValue(record);
+        const request = vi
+            .spyOn(globalThis, "fetch")
+            .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+            .mockResolvedValueOnce(
+                Response.json({ game: { visibility: "private", publicId: null } }),
+            );
+
+        render(<GameDetailPage />);
+        const makePrivate = screen.getByRole("button", { name: /^非公開/ });
+        fireEvent.click(makePrivate);
+        expect((await screen.findByRole("alert")).textContent).toContain("もう一度");
+        expect(makePrivate).toHaveProperty("disabled", false);
+        expect(screen.getByRole("heading", { name: "共有リンク" })).toBeTruthy();
+
+        fireEvent.click(makePrivate);
+        expect((await screen.findByRole("status")).textContent).toContain("公開設定を更新");
+        expect(screen.queryByRole("heading", { name: "共有リンク" })).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(request).toHaveBeenCalledTimes(2);
+    });
+});
 
 describe("GameDetailPage の KIF テキスト", () => {
     beforeEach(() => {

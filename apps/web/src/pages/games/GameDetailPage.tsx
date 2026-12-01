@@ -81,25 +81,29 @@ export default function GameDetailPage(): ReactElement {
         setStatus(null);
         setError(null);
 
-        const response = await fetch(`/api/games/${game.id}/visibility`, {
-            method: "PATCH",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            credentials: "same-origin",
-            body: JSON.stringify({ visibility }),
-        });
-
-        if (!response.ok) {
-            setError(await parseApiError(response));
+        try {
+            const response = await fetch(`/api/games/${game.id}/visibility`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({ visibility }),
+            });
+            if (!response.ok) {
+                setError(await parseApiError(response));
+                return;
+            }
+            const payload = (await response.json()) as UpdateGameVisibilityResponse;
+            setGame((prev) => ({ ...prev, ...payload.game }));
+            setStatus("公開設定を更新しました。");
+        } catch {
+            setError(
+                "公開設定の変更を確認できませんでした。通信を確認して、もう一度お試しください。",
+            );
+        } finally {
             setIsUpdatingVisibility(false);
-            return;
         }
-
-        const payload = (await response.json()) as UpdateGameVisibilityResponse;
-        setGame((prev) => ({ ...prev, ...payload.game }));
-        setStatus("公開設定を更新しました。");
-        setIsUpdatingVisibility(false);
     }
 
     return (
