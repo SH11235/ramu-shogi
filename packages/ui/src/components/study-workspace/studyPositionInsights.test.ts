@@ -132,7 +132,7 @@ describe("局面ごとの表示結果", () => {
         ]);
         const insights = deriveStudyPositionInsights({
             doc: deep,
-            displayLayerId: TEST_LAYER_ID,
+            results: studyDisplayResults(deep, TEST_LAYER_ID),
             currentNodeId: ids[0],
         });
         expect(insights.positionResult?.layer.id).toBe(TEST_LAYER_ID);
