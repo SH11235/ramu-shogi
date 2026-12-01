@@ -53,23 +53,13 @@ interface StudyAnalysisSettingsProps {
 }
 
 export interface StudyFullAnalysisStart {
-    /**
-     * 選んでいる設定で何をするか。`full` は全局面を解析、`rest` は済んだ結果の残りを解析、`show` は
-     * 済んでいる結果へ表示を切り替えるだけ、`none` は解析する局面が無い。
-     */
-    kind: "full" | "rest" | "show" | "none";
-    count: number;
+    count: number | null;
+    reason?: string | null;
     /** いまの局面を「読む」で読んでいる途中か（始めると、その読みは止まる）。 */
     stopsReading: boolean;
     /** 始められない（準備中・詰み探索の途中など）。 */
     disabled: boolean;
     onStart: () => void;
-}
-
-function startLabel({ kind, count }: StudyFullAnalysisStart): string {
-    if (kind === "show") return "解析済みの結果を表示";
-    if (kind === "none") return "解析する局面はありません";
-    return kind === "rest" ? `残りの ${count} 局面を解析する` : `${count} 局面を解析する`;
 }
 
 const MULTI_PV_OPTIONS = [1, 2, 3, 4, 5].map((count) => ({ value: count, label: count }));
@@ -230,7 +220,12 @@ function StartFooter({
 }): ReactElement {
     return (
         <div className="flex flex-col gap-3">
-            {start.stopsReading && start.kind !== "show" && start.kind !== "none" && (
+            {start.reason && (
+                <p role="note" className="text-xs text-muted-foreground">
+                    {start.reason}
+                </p>
+            )}
+            {!start.reason && start.stopsReading && start.count !== null && start.count > 0 && (
                 <p role="note" className="text-xs text-destructive">
                     始めると、いまの局面の「読む」は止まります。
                 </p>
@@ -244,9 +239,13 @@ function StartFooter({
                 <Button
                     type="button"
                     onClick={start.onStart}
-                    disabled={start.disabled || start.kind === "none"}
+                    disabled={start.disabled || !start.count}
                 >
-                    {startLabel(start)}
+                    {start.count === null
+                        ? "局面を数えています"
+                        : start.count === 0
+                          ? "解析する局面はありません"
+                          : `${start.count} 局面を解析する`}
                 </Button>
             </DialogFooter>
         </div>
@@ -262,7 +261,7 @@ export function StudyAnalysisSettings({
 }: StudyAnalysisSettingsProps): ReactElement {
     const title = props.start ? "全体を解析" : "解析の設定";
     const description = props.start
-        ? "この設定で、未解析の局面を順に解析します。"
+        ? "この設定で、解析が必要な局面を順に解析します。"
         : "使う AI と、解析の読み方を決めます。";
     const footer = props.start && (
         <StartFooter

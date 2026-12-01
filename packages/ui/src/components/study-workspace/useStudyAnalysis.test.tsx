@@ -3,6 +3,7 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     type NnueMeta,
+    STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
     type StudyOp,
     studyLayerId,
@@ -15,22 +16,15 @@ import type {
     EngineInfoEvent,
     SearchLimits,
 } from "@shogi/engine-client";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineOption } from "../shogi-match/types";
-import {
-    cp,
-    createTestStudy,
-    putScoreOp,
-    TEST_LAYER_ID,
-    TEST_LAYER_SPEC,
-} from "./study-test-support";
+import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
-    isStudyLayerEvaluationAvailable,
     isStudyLayerOfSelectedAi,
     STUDY_DEEP_TIME_MS,
     type StudyApplyOpsOptions,
@@ -278,6 +272,7 @@ function useHarness(
     engineOptions: EngineOption[],
     options: {
         passEnabled?: boolean;
+        manifestUrl?: string;
         rejectAnalysis?: boolean;
         /** この局面の解析結果だけ保存できなかったことにする。 */
         rejectAnalysisOf?: string;
@@ -290,7 +285,6 @@ function useHarness(
 ) {
     const [doc, setDoc] = useState(initialDoc);
     const [ops, setOps] = useState<StudyOp[]>([]);
-    const [startedLayers, setStartedLayers] = useState<string[]>([]);
     const [flushCount, setFlushCount] = useState(0);
     const { tree } = buildStudyViewTree(doc, null);
     const { controller } = useStudyAnalysis({
@@ -300,7 +294,7 @@ function useHarness(
             hiddenStudyPassBranches(doc.tree, options.passEnabled ?? true).ancestors,
         ),
         engineOptions,
-        manifestUrl: "",
+        manifestUrl: options.manifestUrl ?? "",
         engine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "1.2.3" },
         onApplyOps: (next, applyOptions) => {
             options.onOps?.(next, applyOptions);
@@ -320,14 +314,37 @@ function useHarness(
             return undefined;
         },
         onFlush: () => setFlushCount((count) => count + 1),
-        onLayerStarted: (layerId) =>
-            setStartedLayers((previous) => [...previous, `full:${layerId}`]),
-        onDeepResult: (layerId, nodeId) =>
-            setStartedLayers((previous) => [...previous, `deep:${layerId}:${nodeId}`]),
         setMessage: (message) => options.onMessage?.(message),
         locked: options.locked,
     });
-    return { controller, doc, ops, startedLayers, flushCount };
+    return { controller, doc, ops, flushCount };
+}
+
+function EngineSwitchWorkspace({
+    doc,
+    options,
+    onMessage,
+}: {
+    doc: StudyDocument;
+    options: EngineOption[];
+    onMessage: (message: { text: string } | null) => void;
+}) {
+    const { controller } = useHarness(doc, options, { onMessage });
+    return (
+        <>
+            <button type="button" onClick={() => void controller.startDeep(doc.tree.rootId)}>
+                読む
+            </button>
+            <button
+                type="button"
+                onClick={() =>
+                    void controller.startFull({ draft: { ...controller.form, engineId: "ext" } })
+                }
+            >
+                解析する
+            </button>
+        </>
+    );
 }
 
 describe("useStudyAnalysis", () => {
@@ -352,6 +369,78 @@ describe("useStudyAnalysis", () => {
         );
     });
 
+    it("内蔵エンジンのパス上限を超えた枝は件数にもジョブにも含めない", async () => {
+        const { doc, ids } = createTestStudy();
+        const legalPasses = 2 * STUDY_MAX_PASSES_PER_SIDE;
+        const branched = applyStudyOps(doc, [
+            {
+                type: "addMoves",
+                parentId: ids[0],
+                moves: [...Array(legalPasses + 1).fill("pass"), "3c3d"],
+            },
+        ]);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(branched, [engine.option]));
+        const expected = ids.length + legalPasses;
+        expect(result.current.controller.fullTargetCount).toBe(expected);
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(engine.searches()).toBe(expected);
+        expect(result.current.controller.fullTargetCount).toBe(0);
+    });
+
+    it("評価関数を解決できなければ確認画面の設定を保存しない", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const options = [engine.option, { ...engine.option, id: "other" }];
+        const { result } = renderHook(() => useHarness(doc, options));
+        const { form } = result.current.controller;
+        const onNotStarted = vi.fn();
+        await act(async () => {
+            await result.current.controller.startFull({
+                draft: {
+                    engineId: "other",
+                    nnueSelection: { presetKey: null, nnueId: "missing" },
+                    settings: { ...form.settings, batchAnalysisTimeMs: 3000 },
+                },
+                onNotStarted,
+            });
+        });
+        expect(onNotStarted).toHaveBeenCalledOnce();
+        expect(engine.searches()).toBe(0);
+        expect(result.current.controller.form).toMatchObject({
+            settings: form.settings,
+            nnueSelection: form.nnueSelection,
+            engineId: form.engineId,
+        });
+    });
+
+    it("準備後に対象局面が残っていなければ確認画面の設定を保存しない", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        const { form } = result.current.controller;
+        const draft = { ...form, settings: { ...form.settings, batchAnalysisTimeMs: 3000 } };
+        await act(async () => {
+            await result.current.controller.startFull({ draft });
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(result.current.controller.form.settings.batchAnalysisTimeMs).toBe(3000);
+        expect(result.current.doc.layers[0].spec.limits.timeMs).toBe(3000);
+        const onNotStarted = vi.fn();
+        await act(async () => {
+            await result.current.controller.startFull({
+                draft: { ...draft, settings: form.settings },
+                onNotStarted,
+            });
+        });
+        expect(onNotStarted).toHaveBeenCalledOnce();
+        expect(result.current.controller.form.settings.batchAnalysisTimeMs).toBe(3000);
+        expect(result.current.flushCount).toBe(1);
+    });
+
     it.each([false, true])(
         "パス表示 %s で全体解析の件数と保存先が一致する",
         async (passEnabled) => {
@@ -364,7 +453,6 @@ describe("useStudyAnalysis", () => {
                 useHarness(branched, [engine.option], { passEnabled }),
             );
             const targets = passEnabled ? Object.keys(branched.tree.nodes) : ids;
-            expect(result.current.controller.fullStartCount).toBe(targets.length);
             expect(result.current.controller.fullTargetCount).toBe(targets.length);
             await act(async () => {
                 await result.current.controller.startFull();
@@ -426,7 +514,6 @@ describe("useStudyAnalysis", () => {
         const engine = createEngineOption();
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
 
-        expect(result.current.controller.settingsLabel).toBe("簡易AI（駒得）・0.5 秒");
         await act(async () => {
             await result.current.controller.startFull();
         });
@@ -440,7 +527,6 @@ describe("useStudyAnalysis", () => {
         // 解析した局面の手番で、評価値が先手視点に直っている（1 手目のあとは後手番）。
         expect(layer.results[ids[0]].candidates[0].score).toEqual({ kind: "cp", value: 80 });
         expect(layer.results[ids[1]].candidates[0].score).toEqual({ kind: "cp", value: -80 });
-        expect(result.current.startedLayers).toEqual([`full:${layer.id}`]);
         expect(result.current.ops.filter((op) => op.type === "putAnalysis")).toHaveLength(5);
         expect(result.current.controller.mode).toBeNull();
         expect(engine.searches()).toBe(5);
@@ -597,10 +683,6 @@ describe("useStudyAnalysis", () => {
             await waitFor(() => expect(saved()?.depth).toBe(8));
             expect(saved()?.completion).toBe("aborted");
             expect(saves).toEqual([{ syncDelayMs: 30_000 }]);
-            expect(result.current.startedLayers).toEqual([
-                `deep:${result.current.doc.layers[0].id}:${ids[2]}`,
-            ]);
-
             // 区切りの時間を過ぎても読み終えない。止めた結果は、区切りまで読んだので「済んだ」になる。
             now += STUDY_DEEP_TIME_MS;
             act(() =>
@@ -697,7 +779,6 @@ describe("useStudyAnalysis", () => {
         expect(layer.spec.multiPv).toBe(3);
         expect(layer.display.label).toBe("簡易AI（駒得）・30 秒");
         expect(Object.keys(layer.results)).toEqual([ids[2]]);
-        expect(result.current.startedLayers).toEqual([`deep:${layer.id}:${ids[2]}`]);
         expect(engine.searches()).toBe(1);
     });
 
@@ -748,7 +829,6 @@ describe("useStudyAnalysis", () => {
             expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "error" })),
         );
         await waitFor(() => expect(result.current.controller.mode).toBeNull());
-        expect(result.current.startedLayers).toEqual([]);
         consoleError.mockRestore();
     });
 
@@ -772,7 +852,6 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.cancel();
         });
         await waitFor(() => expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]));
-        const layerId = result.current.doc.layers[0].id;
         const paused = result.current.doc.layers[0].results[ids[2]];
         expect(paused.completion).toBe("aborted");
         expect(paused.depth).toBe(5);
@@ -783,12 +862,6 @@ describe("useStudyAnalysis", () => {
         });
         await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
         expect(engine.resumes()).toBe(1);
-        // 知らせるのは結果を書いた局面と設定だけ（読み始めでは知らせない）。
-        expect(result.current.startedLayers.length).toBeGreaterThan(0);
-        expect(new Set(result.current.startedLayers)).toEqual(
-            new Set([`deep:${layerId}:${ids[2]}`]),
-        );
-
         // 続きを通算 30 秒より長く読んでから止めると、深くなった結果が「済んだ」として置き換わる（読んだ時間は
         // 通算）。区切らずに止めるまで読む。
         await act(async () => {
@@ -805,6 +878,34 @@ describe("useStudyAnalysis", () => {
         expect(engine.starts()).toBe(1);
         expect(engine.searches()).toBe(0);
         expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
+    });
+
+    it("別の評価関数を選んだら止めた読みを再開しない", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createResumableEngineOption();
+        const { result } = renderHook(() =>
+            useHarness(doc, [engine.option], { manifestUrl: "/presets.json" }),
+        );
+        await act(async () => {
+            await result.current.controller.startDeep(ids[2]);
+        });
+        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+        await act(async () => {
+            await result.current.controller.cancel();
+        });
+        expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]);
+        act(() =>
+            result.current.controller.form.onNnueSelectionChange({
+                presetKey: "other",
+                nnueId: null,
+            }),
+        );
+        expect(result.current.controller.form.nnueSelection.presetKey).toBe("other");
+        expect(result.current.controller.continuableDeepNodeId).toBeNull();
+        await act(async () => {
+            await result.current.controller.continueDeep();
+        });
+        expect(engine.resumes()).toBe(0);
     });
 
     it("止めた読みは、スレッド数を変えたら続きから読まない（読み始めたときのスレッド数のままなので）", async () => {
@@ -1123,9 +1224,7 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.startFull();
         });
-        await waitFor(() =>
-            expect(result.current.startedLayers.some((key) => key.startsWith("full:"))).toBe(true),
-        );
+        await waitFor(() => expect(result.current.controller.mode).toBe("full"));
     });
 
     it("読みを止め終わるまでに別の中止があれば、全体の解析は始めない", async () => {
@@ -1142,7 +1241,6 @@ describe("useStudyAnalysis", () => {
             void controller.cancel();
             await starting;
         });
-        expect(result.current.startedLayers.some((key) => key.startsWith("full:"))).toBe(false);
         expect(result.current.controller.mode).toBeNull();
     });
 
@@ -1157,7 +1255,7 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.startFull({ isWanted: () => false });
         });
-        expect(result.current.startedLayers.some((key) => key.startsWith("full:"))).toBe(false);
+        expect(result.current.controller.mode).not.toBe("full");
     });
 
     it("準備を待つ間に画面で別の操作をしていたら、全体の解析は始めない", async () => {
@@ -1175,7 +1273,6 @@ describe("useStudyAnalysis", () => {
             });
             await starting;
         });
-        expect(result.current.startedLayers).toEqual([]);
         expect(engine.searches()).toBe(0);
         expect(result.current.controller.isPreparing).toBe(false);
     });
@@ -1193,9 +1290,7 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.startFull({ notice });
         });
-        await waitFor(() =>
-            expect(result.current.startedLayers.some((key) => key.startsWith("full:"))).toBe(true),
-        );
+        await waitFor(() => expect(result.current.controller.mode).toBe("full"));
         expect(onMessage).toHaveBeenLastCalledWith(notice);
     });
 
@@ -1225,7 +1320,7 @@ describe("useStudyAnalysis", () => {
             release();
             await starting;
         });
-        expect(result.current.startedLayers.some((key) => key.startsWith("full:"))).toBe(false);
+        expect(result.current.controller.mode).not.toBe("full");
         expect(other.searches()).toBe(0);
         // 自動で読むを切って始めようとしていたなら、画面が入れ直せるよう知らせる。
         expect(onNotStarted).toHaveBeenCalledTimes(1);
@@ -1426,7 +1521,6 @@ describe("useStudyAnalysis", () => {
             await starting;
             await stopping;
         });
-        expect(result.current.startedLayers).toEqual([]);
     });
 
     it("AI の準備中に中止したら、解析を始めない", async () => {
@@ -1488,99 +1582,72 @@ describe("useStudyAnalysis", () => {
         ]);
         const engine = createEngineOption();
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
-        expect(result.current.controller.settingsLabel).toBe("簡易AI（駒得）・1 秒");
-        expect(result.current.controller.fullTargetLayerId).toBeNull();
         expect(result.current.controller.fullTargetCount).toBe(5);
     });
 
-    it("いまの設定の結果が複数あれば、どれも当たるとし、未解析のいちばん少ない結果を採る（同じなら新しいほう）", () => {
+    it("同じ AI の版・時間・読むを局面ごとにまとめ、不足した局面だけを現在の設定に書く", async () => {
         localStorage.setItem(
             "shogi-analysis-settings",
-            JSON.stringify({ batchAnalysisTimeMs: 1000, batchAnalysisDepth: 15 }),
+            JSON.stringify({ batchAnalysisTimeMs: 3000 }),
         );
         const base = createTestStudy();
-        // エンジンの版だけが違う、簡易 AI・1 秒の結果。
-        const specOf = (version: string) =>
+        const specOf = (timeMs: number, depth: number) =>
             buildStudyLayerSpec({
-                engine: { kind: "wasm", name: "rshogi", version },
+                engine: { kind: "native", name: "rshogi", version: "0.8.0" },
                 appVersion: "0.0.0",
                 nnue: null,
-                limits: { timeMs: 1000, depth: 15 },
-                multiPv: 1,
+                limits: { timeMs, depth },
+                multiPv: depth === 64 ? 3 : 1,
             });
-        const older = studyLayerId(specOf("0.8.0"));
-        const newer = studyLayerId(specOf("0.8.1"));
-        const withResults = (olderCount: number, newerCount: number) =>
-            applyStudyOps(base.doc, [
-                {
-                    type: "ensureLayer",
-                    spec: specOf("0.8.0"),
-                    display: { label: "簡易AI（駒得）・1 秒" },
-                },
-                {
-                    type: "ensureLayer",
-                    spec: specOf("0.8.1"),
-                    display: { label: "簡易AI（駒得）・1 秒" },
-                },
-                ...base.ids
-                    .slice(0, olderCount)
-                    .map((id) => putScoreOp(id, cp(0), { layerId: older })),
-                ...base.ids
-                    .slice(0, newerCount)
-                    .map((id) => putScoreOp(id, cp(10), { layerId: newer })),
-            ]);
-        const engine = createEngineOption();
-        const pick = (olderCount: number, newerCount: number) => {
-            const { result, unmount } = renderHook(() =>
-                useHarness(withResults(olderCount, newerCount), [engine.option]),
-            );
-            const { fullTargetLayerId, fullTargetCount, currentSettingsLayerIds } =
-                result.current.controller;
-            unmount();
-            return { fullTargetLayerId, fullTargetCount, currentSettingsLayerIds };
-        };
-        expect(pick(4, 3)).toEqual({
-            fullTargetLayerId: older,
-            fullTargetCount: 1,
-            currentSettingsLayerIds: [older, newer],
-        });
-        expect(pick(4, 4).fullTargetLayerId).toBe(newer);
-
-        const { result } = renderHook(() => useHarness(withResults(4, 3), [engine.option]));
-        expect(result.current.controller.resumableLayerIds).toEqual([newer]);
-        expect(result.current.controller.fullStartCount).toBe(2);
-    });
-
-    it("評価関数がこの端末に無い結果と、ノード数の上限を付けた結果は、続きから解析できる結果に数えない", () => {
-        localStorage.setItem(
-            "shogi-analysis-settings",
-            JSON.stringify({ batchAnalysisTimeMs: 1000, batchAnalysisDepth: 15 }),
-        );
-        const base = createTestStudy();
-        const materialWithNodes = buildStudyLayerSpec({
-            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-            appVersion: "0.0.0",
-            nnue: null,
-            limits: { timeMs: 1000, depth: 15, nodes: 100_000 },
-            multiPv: 1,
-        });
-        const nodesId = studyLayerId(materialWithNodes);
+        const short = specOf(1000, 15);
+        const long = specOf(3000, 15);
+        const read = specOf(30000, 64);
+        const aborted = putScoreOp(base.ids[3], cp(20), { layerId: studyLayerId(read) });
+        if (aborted.type !== "putAnalysis") throw new Error("解析結果が必要です");
         const doc = applyStudyOps(base.doc, [
-            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "RAMU・1 秒" } },
-            {
-                type: "ensureLayer",
-                spec: materialWithNodes,
-                display: { label: "簡易AI（駒得）・1 秒" },
-            },
-            ...base.ids.map((id) => putScoreOp(id, cp(0), { layerId: nodesId })),
+            ...[short, long, read].map((spec) => ({
+                type: "ensureLayer" as const,
+                spec,
+                display: { label: "簡易AI" },
+            })),
+            putScoreOp(base.ids[0], cp(10), { layerId: studyLayerId(short), depth: 9 }),
+            putScoreOp(base.ids[1], cp(10), { layerId: studyLayerId(long) }),
+            putScoreOp(base.ids[2], cp(10), { layerId: studyLayerId(read) }),
+            putScoreOp(base.ids[1], cp(20), { layerId: studyLayerId(short), depth: 22 }),
+            { ...aborted, result: { ...aborted.result, completion: "aborted" } },
         ]);
         const engine = createEngineOption();
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
-        // TEST_LAYER_SPEC の評価関数は、この端末の評価関数の一覧に無い。
-        expect(result.current.controller.resumableLayerIds).not.toContain(TEST_LAYER_ID);
-        expect(result.current.controller.resumableLayerIds).not.toContain(nodesId);
-        expect(result.current.controller.fullStartLayerId).toBeNull();
-        expect(result.current.controller.fullStartCount).toBe(5);
+        expect(result.current.controller.fullTargetCount).toBe(3);
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(engine.searches()).toBe(3);
+        expect(result.current.controller.fullTargetCount).toBe(0);
+        const layer = result.current.doc.layers.find(
+            (item) => item.spec.engine.version === "0.8.1",
+        );
+        expect(layer?.spec.limits.timeMs).toBe(3000);
+        expect(Object.keys(layer?.results ?? {}).sort()).toEqual(
+            [base.ids[0], base.ids[3], base.ids[4]].sort(),
+        );
+    });
+
+    it("再現できない変化の局面は解析件数にもジョブにも含めない", async () => {
+        const { doc, ids } = createTestStudy();
+        const withIllegalBranch = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["1a1b"] },
+        ]);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(withIllegalBranch, [engine.option]));
+        expect(result.current.controller.fullTargetCount).toBe(5);
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(engine.searches()).toBe(5);
+        expect(result.current.controller.fullTargetCount).toBe(0);
     });
 
     it("いまの設定で実際に解析する局面の数を返す（解析済みの局面は数えない）", async () => {
@@ -1597,50 +1664,6 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.fullTargetCount).toBe(0);
     });
 
-    it("「残りを解析」は、設定の画面の値ではなく、その解析結果と同じ設定で、未解析の局面だけを解析する", async () => {
-        const { doc, ids } = createTestStudy();
-        const engine = createEngineOption();
-        const { result, unmount } = renderHook(() => useHarness(doc, [engine.option]));
-        // 0.5 秒・候補 1 で全体を解析する。
-        await act(async () => {
-            await result.current.controller.startFull();
-        });
-        await waitFor(() => expect(result.current.controller.mode).toBeNull());
-        const layer = result.current.doc.layers[0];
-        expect(layer.spec.limits.timeMs).toBe(500);
-        expect(layer.spec.multiPv).toBe(1);
-        const analyzed = result.current.doc;
-        const searchesBefore = engine.searches();
-        unmount();
-
-        // 手を足して未解析の局面を 2 つ作り、設定の画面では別の設定（3 秒・候補 3）にしておく。
-        localStorage.setItem(
-            "shogi-analysis-settings",
-            JSON.stringify({
-                parallelWorkers: 2,
-                batchAnalysisTimeMs: 3000,
-                batchAnalysisDepth: 15,
-                multiPv: 3,
-            }),
-        );
-        const extended = applyStudyOps(analyzed, [
-            { type: "addMoves", parentId: ids[4], moves: ["2f2e", "8d8e"] },
-        ]);
-        const { result: resumed } = renderHook(() => useHarness(extended, [engine.option]));
-        expect(resumed.current.controller.settingsLabel).toBe("簡易AI（駒得）・3 秒");
-
-        await act(async () => {
-            await resumed.current.controller.resumeLayer(layer.id);
-        });
-        await waitFor(() => expect(resumed.current.controller.mode).toBeNull());
-
-        // 新しい設定の結果は作らず、同じ設定（0.5 秒・候補 1）の結果に、足した 2 局面だけが増える。
-        expect(engine.searches() - searchesBefore).toBe(2);
-        expect(resumed.current.doc.layers.map((item) => item.id)).toEqual([layer.id]);
-        expect(Object.keys(resumed.current.doc.layers[0].results)).toHaveLength(7);
-        expect(resumed.current.startedLayers).toEqual([`full:${layer.id}`]);
-    });
-
     it("編集できない間（ログインが切れた）は、どの入口からも解析を始めない", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createEngineOption();
@@ -1652,7 +1675,6 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.startFull();
             await result.current.controller.startDeep(ids[1]);
-            await result.current.controller.resumeLayer("any-layer");
         });
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1662,7 +1684,6 @@ describe("useStudyAnalysis", () => {
         expect(engine.clients()).toBe(0);
         expect(result.current.controller.mode).toBeNull();
         expect(result.current.controller.isPreparing).toBe(false);
-        expect(result.current.startedLayers).toEqual([]);
     });
 
     it("解析の途中で編集できなくなったら、解析を止める", async () => {
@@ -1735,7 +1756,10 @@ describe("useStudyAnalysis", () => {
             label: "MyEngine",
             kind: "external",
         };
-        const { result } = renderHook(() => useHarness(doc, [internal.option, external]));
+        const branched = applyStudyOps(doc, [
+            { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d"] },
+        ]);
+        const { result } = renderHook(() => useHarness(branched, [internal.option, external]));
 
         // 既定は内蔵エンジン。選べるエンジンとして両方が並ぶ。
         expect(result.current.controller.form.engines).toEqual([
@@ -1746,8 +1770,8 @@ describe("useStudyAnalysis", () => {
 
         act(() => result.current.controller.form.onEngineIdChange("ext-1"));
         expect(result.current.controller.form.engineId).toBe("ext-1");
-        expect(result.current.controller.settingsLabel).toBe("MyEngine・0.5 秒");
         expect(result.current.controller.settingsSummary.aiName).toBe("MyEngine");
+        expect(result.current.controller.fullTargetCount).toBe(ids.length);
 
         await act(async () => {
             await result.current.controller.startFull();
@@ -1764,6 +1788,32 @@ describe("useStudyAnalysis", () => {
         expect(externalBase.searches()).toBe(5);
         expect(internal.searches()).toBe(0);
     });
+
+    it.each([false, true])(
+        "確認でエンジンを切り替えて始める（元のエンジンが読んでいる: %s）",
+        async (reading) => {
+            const { doc, ids } = createTestStudy();
+            const internal = createManualEngineOption();
+            const external = createEngineOption();
+            const options: EngineOption[] = [
+                internal.option,
+                { ...external.option, id: "ext", label: "外部", kind: "external" },
+            ];
+            const onMessage = vi.fn();
+            const view = render(
+                <EngineSwitchWorkspace doc={doc} options={options} onMessage={onMessage} />,
+            );
+            if (reading) {
+                fireEvent.click(view.getByText("読む"));
+                await waitFor(() => expect(internal.searches()).toBe(1));
+            }
+            fireEvent.click(view.getByText("解析する"));
+            await waitFor(() => expect(external.searches()).toBe(ids.length));
+            expect(onMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ text: "解析エンジンが変わったため、解析を止めました。" }),
+            );
+        },
+    );
 
     it("表示名が同じ別の外部エンジンの結果は、別の解析結果として残る", async () => {
         const { doc } = createTestStudy();
@@ -1796,39 +1846,6 @@ describe("useStudyAnalysis", () => {
         expect(first.searches()).toBe(5);
         expect(second.searches()).toBe(5);
     });
-
-    it("「残りを解析」は、その結果を作ったエンジンを選んでいないときは、選び直すよう知らせる", async () => {
-        const { doc } = createTestStudy();
-        const internal = createEngineOption();
-        const externalBase = createEngineOption();
-        const external: EngineOption = {
-            ...externalBase.option,
-            id: "ext-1",
-            label: "MyEngine",
-            kind: "external",
-        };
-        const onMessage = vi.fn();
-        const { result } = renderHook(() =>
-            useHarness(doc, [internal.option, external], { onMessage }),
-        );
-        // 内蔵エンジンで全体を解析しておく。
-        await act(async () => {
-            await result.current.controller.startFull();
-        });
-        await waitFor(() => expect(result.current.flushCount).toBe(1));
-        const internalLayerId = result.current.doc.layers[0].id;
-
-        // 外部エンジンを選んだまま、内蔵エンジンの結果の続きを頼む。
-        act(() => result.current.controller.form.onEngineIdChange("ext-1"));
-        onMessage.mockClear();
-        await act(async () => {
-            await result.current.controller.resumeLayer(internalLayerId);
-        });
-        expect(onMessage).toHaveBeenCalledWith(
-            expect.objectContaining({ text: expect.stringContaining("内蔵エンジンの結果です") }),
-        );
-        expect(externalBase.searches()).toBe(0);
-    });
 });
 
 describe("isStudyLayerOfSelectedAi", () => {
@@ -1856,50 +1873,6 @@ describe("isStudyLayerOfSelectedAi", () => {
         }),
     });
 
-    it("続きを解析できるのは、続きの解析と同じ規則で同じ評価関数を用意できる結果だけ", () => {
-        const custom = meta({ id: "custom", source: "user-uploaded", presetKey: undefined });
-        // プリセットで作った結果は、プリセットの最新の版で続きを読む。同じ中身を手で登録していても、
-        // プリセットが未導入なら続きにならない。
-        expect(
-            isStudyLayerEvaluationAvailable(layerOf("a".repeat(64), 24, "ramu"), [custom], false),
-        ).toBe(false);
-        expect(
-            isStudyLayerEvaluationAvailable(layerOf("a".repeat(64), 24, "ramu"), [meta({})], false),
-        ).toBe(true);
-        expect(
-            isStudyLayerEvaluationAvailable(
-                layerOf("a".repeat(64), 24, "ramu"),
-                [meta({}), meta({ id: "newer", contentHashSha256: "b".repeat(64), createdAt: 2 })],
-                false,
-            ),
-        ).toBe(false);
-        // 中身が同じでも、FV_SCALE などの設定が違えば続きにならない。
-        expect(
-            isStudyLayerEvaluationAvailable(
-                layerOf("a".repeat(64), 24, "ramu"),
-                [meta({ fvScale: 32 })],
-                false,
-            ),
-        ).toBe(false);
-        // 外部エンジンは評価関数を渡さないので、評価関数の情報が入った結果は続きにならない。
-        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], true)).toBe(false);
-        // 駒得の評価も同じ（評価関数の情報が一部だけ入った結果は、同じ設定で作り直せない）。
-        const material = layerOf("a".repeat(64));
-        const partlyEmpty = {
-            ...material,
-            spec: {
-                ...material.spec,
-                evaluation: { ...material.spec.evaluation, nnueSha256: null },
-            },
-        };
-        expect(isStudyLayerEvaluationAvailable(partlyEmpty, [], false)).toBe(false);
-        // プリセットでない結果は、同じ中身の評価関数があれば続きを読める。
-        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [custom], false)).toBe(
-            true,
-        );
-        expect(isStudyLayerEvaluationAvailable(layerOf("a".repeat(64)), [], false)).toBe(false);
-    });
-
     it("プリセットは、同じプリセットのいちばん新しい評価関数で作った結果だけを一致とみなす", () => {
         const list = [
             meta({ id: "old", contentHashSha256: "a".repeat(64), createdAt: 1 }),
@@ -1910,10 +1883,10 @@ describe("isStudyLayerOfSelectedAi", () => {
         expect(isStudyLayerOfSelectedAi(layerOf("b".repeat(64)), selection, list)).toBe(true);
     });
 
-    it("プリセットをこの端末にまだ用意していなければ、プリセットで見分ける", () => {
+    it("未取得のプリセットを表示名やキーだけで同じ AI と見なさない", () => {
         const selection = { presetKey: "ramu", nnueId: null };
         expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64), 24, "ramu"), selection, [])).toBe(
-            true,
+            false,
         );
         expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64), 24, "other"), selection, [])).toBe(
             false,

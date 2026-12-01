@@ -1,12 +1,3 @@
-/**
- * 注目局面の計算（設計書 7.5）。
- *
- * 表示中のレイヤーで、手を指す前の局面（親ノード）と指した後の局面（そのノード）の評価値を
- * 比べ、落差の大きい手を拾う。同じ AI でより深く読んだ結果（「この局面を深く解析」）があれば、
- * それで判定し直す（短い時間の全体の解析は読み違えやすいので）。検出結果は保存せず、表示のたびに
- * 計算する。
- */
-
 import { isStudyPassMove } from "./pass";
 import { parseStudySfen } from "./sfen";
 import type { StudyAnalysisResult, StudyDocument, StudyPlayer, StudyScore } from "./types";
@@ -48,13 +39,6 @@ export interface StudyHighlight {
     kind: StudyHighlightKind | null;
     /** 指した側から見た勝率相当の値の落差。親か子が未解析なら null。 */
     drop: number | null;
-    /** 深く読んだ結果で判定したか。 */
-    judgedByDeeper: boolean;
-    /**
-     * 深く読んだ結果で、表示中のレイヤーだけの判定から変わったときの、元の判定（悪手でも疑問手でも
-     * なかったなら null）。変わっていなければ undefined。
-     */
-    revisedFrom?: StudyHighlightKind | null;
     /** 手を指す前の局面の評価値（先手視点）。未解析なら null。 */
     scoreBefore: StudyScore | null;
     /** 手を指した後の局面の評価値（先手視点）。未解析なら null。 */
@@ -67,29 +51,6 @@ const bestScoreOf = (result: StudyAnalysisResult | undefined): StudyScore | null
     const { candidates } = result;
     const best = candidates.find((candidate) => candidate.rank === 1) ?? candidates[0];
     return best?.score ?? null;
-};
-
-const resultOf = (
-    results: Record<string, StudyAnalysisResult> | undefined,
-    nodeId: string,
-): StudyAnalysisResult | undefined =>
-    results && Object.hasOwn(results, nodeId) ? results[nodeId] : undefined;
-
-/**
- * 深いレイヤーの中で、その局面を最も深く読んだ結果。表示中のレイヤーの結果より実際に深く読めて
- * いなければ使わない（設定の上限が大きくても、すぐ止めた浅い結果で判定を覆さない）。
- */
-const deepestResult = (
-    layers: ReadonlyArray<Record<string, StudyAnalysisResult>>,
-    baseline: StudyAnalysisResult | undefined,
-    nodeId: string,
-): StudyAnalysisResult | undefined => {
-    let picked: StudyAnalysisResult | undefined;
-    for (const results of layers) {
-        const result = resultOf(results, nodeId);
-        if (result && (!picked || result.depth > picked.depth)) picked = result;
-    }
-    return picked && (!baseline || picked.depth > baseline.depth) ? picked : undefined;
 };
 
 /** 前後の評価値から、落差と判定を出す（同じ勝者の詰みで手数が変わっただけなら判定しない）。 */
@@ -120,25 +81,11 @@ function judgeDrop(
  * - 同じ勝者の詰みで手数が変わっただけのものは拾わない。
  * - 対局時の評価値（`source`）は判定に使わない。
  * - しおり・コメントのある手は、評価値が無くても一覧に入れる（落差で拾った手のあとに、手順の順）。
- * - `deeperLayerIds` のレイヤー（同じ AI でより深く読んだ結果）が前後の局面にあれば、それで判定し直す。
- *   手を指す前の局面を深く読み、指した手がその候補に入っていれば、同じ探索の中で最善手と指した手を
- *   比べる（最も確か）。そうでなければ、深い結果のある側の評価値を置き換えて比べる。
- *   判定が変わった手は、悪手・疑問手でなくなっても `revisedFrom` つきで一覧に残す。
- *
- * @param layerId 表示中のレイヤー。null・該当なしなら評価値による判定はしない。
  */
 export function computeStudyHighlights(
     doc: StudyDocument,
-    layerId: string | null,
-    options: { deeperLayerIds?: readonly string[] } = {},
+    lookup: (nodeId: string) => StudyAnalysisResult | undefined,
 ): StudyHighlight[] {
-    const results =
-        layerId === null ? undefined : doc.layers.find((layer) => layer.id === layerId)?.results;
-    const deeperLayers = results
-        ? doc.layers
-              .filter((layer) => options.deeperLayerIds?.includes(layer.id) ?? false)
-              .map((layer) => layer.results)
-        : [];
     const startTurn = parseStudySfen(doc.startSfen).turn;
     const { nodes, rootId } = doc.tree;
 
@@ -172,14 +119,11 @@ export function computeStudyHighlights(
             : (item.ply % 2 === 1) === (startTurn === "sente")
               ? "sente"
               : "gote";
-        let scoreAfter = bestScoreOf(resultOf(results, item.nodeId));
-        let scoreBefore =
-            node.parentId === null ? null : bestScoreOf(resultOf(results, node.parentId));
+        const scoreAfter = bestScoreOf(lookup(item.nodeId));
+        const scoreBefore = node.parentId === null ? null : bestScoreOf(lookup(node.parentId));
 
         let drop: number | null = null;
         let kind: StudyHighlightKind | null = null;
-        let judgedByDeeper = false;
-        let revisedFrom: StudyHighlightKind | null | undefined;
         // 手順の中の最初のパスは、判定しない。パスの前の局面は通常の将棋として、あとの局面は
         // パス権つきとして解析されるので（`studyPassRightsForLine`）、前後の評価値を比べられない。
         const isFirstPass = isStudyPassMove(node.usiMove) && !item.hasPass;
@@ -187,43 +131,11 @@ export function computeStudyHighlights(
             if (scoreBefore !== null && scoreAfter !== null) {
                 ({ drop, kind } = judgeDrop(mover, scoreBefore, scoreAfter));
             }
-            const deepBefore = deepestResult(
-                deeperLayers,
-                resultOf(results, node.parentId),
-                node.parentId,
-            );
-            const deepAfter = deepestResult(
-                deeperLayers,
-                resultOf(results, item.nodeId),
-                item.nodeId,
-            );
-            const playedInDeepBefore = deepBefore?.candidates.find(
-                (candidate) => candidate.pv[0] === node.usiMove && candidate.score !== null,
-            );
-            const deepScores =
-                deepBefore && playedInDeepBefore
-                    ? { before: bestScoreOf(deepBefore), after: playedInDeepBefore.score }
-                    : deepBefore || deepAfter
-                      ? {
-                            before: bestScoreOf(deepBefore) ?? scoreBefore,
-                            after: bestScoreOf(deepAfter) ?? scoreAfter,
-                        }
-                      : null;
-            if (deepScores && deepScores.before !== null && deepScores.after !== null) {
-                const deep = judgeDrop(mover, deepScores.before, deepScores.after);
-                // 浅い結果で判定できていた手だけ、判定の変化として知らせる。
-                if (drop !== null && deep.kind !== kind) revisedFrom = kind;
-                drop = deep.drop;
-                kind = deep.kind;
-                scoreBefore = deepScores.before;
-                scoreAfter = deepScores.after;
-                judgedByDeeper = true;
-            }
         }
 
         const hasComment = node.comment !== "";
         // しおりは画面で付け外しできないので（保存した値は残す）、注目局面には入れない。
-        if (kind === null && !hasComment && revisedFrom === undefined) continue;
+        if (kind === null && !hasComment) continue;
         const highlight: StudyHighlight = {
             nodeId: item.nodeId,
             parentId: node.parentId,
@@ -233,8 +145,6 @@ export function computeStudyHighlights(
             isMainLine: item.isMainLine,
             kind,
             drop,
-            judgedByDeeper,
-            ...(revisedFrom !== undefined ? { revisedFrom } : {}),
             scoreBefore,
             scoreAfter,
             hasComment,

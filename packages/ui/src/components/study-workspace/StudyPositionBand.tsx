@@ -21,8 +21,6 @@ export interface StudyBandLine {
     bestMove: string | null;
     score: StudyScore | null;
     depth: number | null;
-    /** 表示中の AI とは別の AI の値（評価値グラフの丸と同じく灰色で出す）。 */
-    otherAi: boolean;
 }
 
 /**
@@ -90,8 +88,6 @@ export function StudyPositionBand({
     ].join("・");
     // 評価値の無い結果でも、最善手があれば記録として出す。
     const hasRecord = record !== null && (record.score !== null || record.bestMove !== null);
-    const recordAhead =
-        hasRecord && (live === null || live.depth === null || (record.depth ?? 0) > live.depth);
     const shownNotice = reading ? null : notice;
     // 記録の段に ▷ が付くときは、ほかの段にも同じ幅を空けて、評価値と深さの右端をそろえる。
     const playSlot = hasRecord && onPlayRecord !== undefined;
@@ -148,7 +144,7 @@ export function StudyPositionBand({
                         >
                             {noticeShort ?? shownNotice}
                         </span>
-                    ) : reading && hasRecord && recordAhead ? (
+                    ) : reading && hasRecord && live === null ? (
                         <BandRow
                             label="記録"
                             line={record}
@@ -257,16 +253,14 @@ function BandRow({
                             "min-w-[5ch] whitespace-nowrap text-right font-mono tabular-nums max-[399px]:min-w-0",
                             !primary
                                 ? "text-xs"
-                                : line.otherAi
-                                  ? "text-muted-foreground max-[399px]:text-xs"
-                                  : cn(
-                                        "max-[399px]:text-xs",
-                                        side === "sente"
-                                            ? "text-wafuu-shu"
-                                            : side === "gote"
-                                              ? "text-wafuu-ai"
-                                              : "text-foreground",
-                                    ),
+                                : cn(
+                                      "max-[399px]:text-xs",
+                                      side === "sente"
+                                          ? "text-wafuu-shu"
+                                          : side === "gote"
+                                            ? "text-wafuu-ai"
+                                            : "text-foreground",
+                                  ),
                         )}
                     >
                         {scoreText}

@@ -1125,7 +1125,7 @@ describe("StudyPage", () => {
         expect(applyOps).toHaveBeenCalledWith(STUDY_ID, expect.any(Array), { flushDelayMs: 0 });
     });
 
-    it("表示の状態（表示中の解析の設定と見ていた局面）を保存し、開くときに戻す", async () => {
+    it("表示レイヤーの保存履歴があっても、見ていた局面だけを復元・保存する", async () => {
         const doc = createTestDoc(STUDY_ID, "開くノート");
         await currentSync.createStudy(doc);
         await currentSync.setViewState(STUDY_ID, {
@@ -1136,13 +1136,11 @@ describe("StudyPage", () => {
         await screen.findByTestId("workspace");
 
         expect(workspaceProps?.initialView).toEqual({
-            selectedLayerId: "layer-1",
             currentNodeId: doc.tree.rootId,
         });
-        workspaceProps?.onViewChange?.({ selectedLayerId: "layer-2", currentNodeId: "node-9" });
+        workspaceProps?.onViewChange?.({ currentNodeId: "node-9" });
         await waitFor(async () =>
             expect(await currentSync.getViewState(STUDY_ID)).toMatchObject({
-                selectedLayerId: "layer-2",
                 currentNodeId: "node-9",
             }),
         );

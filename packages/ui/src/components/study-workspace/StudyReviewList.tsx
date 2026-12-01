@@ -3,12 +3,7 @@ import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { cardVariants } from "../card";
 import { visibleStudyPv } from "./studyPassVisibility";
-import {
-    pickStudyPositionResult,
-    studyBestCandidate,
-    studyFirstMoveLabel,
-    studyMoveLabel,
-} from "./studyView";
+import { type StudyPositionResult, studyFirstMoveLabel, studyMoveLabel } from "./studyView";
 
 const STUDY_KIND_BADGE: Record<StudyHighlightKind, { label: string; className: string }> = {
     blunder: {
@@ -42,26 +37,22 @@ export function buildStudyReviewItems({
     line,
     highlights,
     visibleMainLine,
-    displayLayerId,
+    results,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
     line: readonly string[];
     visibleMainLine: ReadonlySet<string> | null;
     highlights: readonly StudyHighlight[];
-    displayLayerId: string | null;
+    results: ReadonlyMap<string, StudyPositionResult>;
 }): StudyReviewItem[] {
     const items: StudyReviewItem[] = [];
     for (const highlight of highlights) {
         const ply = line.indexOf(highlight.nodeId);
         if (ply < 0 || (highlight.kind === null && !highlight.hasComment)) continue;
         const parent = highlight.parentId === null ? undefined : tree.nodes.get(highlight.parentId);
-        // 深い解析で判定が変わっても、最善手は選択中の設定で読む。
-        const parentResult =
-            highlight.kind !== null && parent
-                ? pickStudyPositionResult(doc, parent.id, displayLayerId)
-                : null;
-        const best = parentResult ? studyBestCandidate(parentResult.result) : null;
+        const parentResult = highlight.kind !== null && parent ? results.get(parent.id) : null;
+        const best = parentResult?.result.candidates.find((candidate) => candidate.rank === 1);
         const pv = parent && best ? visibleStudyPv(parent.id, best.pv, visibleMainLine) : [];
         const bestLabel =
             parent && pv.length > 0 && pv[0] !== highlight.usiMove
@@ -94,7 +85,7 @@ export function StudyReviewList({
     currentNodeId: string;
     hasResults: boolean;
     /** 表示中の解析で、まだ読み終えていない局面の数。 */
-    unanalyzedCount: number;
+    unanalyzedCount: number | null;
     onSelect: (nodeId: string) => void;
 }): ReactElement {
     return (
@@ -107,7 +98,7 @@ export function StudyReviewList({
                 <p className="px-1 py-2 text-xs text-muted-foreground">
                     {!hasResults
                         ? "全体を解析すると、悪手・疑問手がここに並びます。"
-                        : unanalyzedCount > 0
+                        : unanalyzedCount !== null && unanalyzedCount > 0
                           ? `解析した手には、悪手・疑問手・コメントのある手はありません（まだ解析していない局面が ${unanalyzedCount} あります）。`
                           : "悪手・疑問手・コメントのある手はありません。"}
                 </p>

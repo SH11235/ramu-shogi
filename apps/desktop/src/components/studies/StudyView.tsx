@@ -133,8 +133,6 @@ export function StudyView({
             try {
                 const stored = await sync.getViewState(studyId);
                 view = {
-                    selectedLayerId:
-                        typeof stored.selectedLayerId === "string" ? stored.selectedLayerId : null,
                     currentNodeId:
                         typeof stored.currentNodeId === "string" ? stored.currentNodeId : null,
                 };

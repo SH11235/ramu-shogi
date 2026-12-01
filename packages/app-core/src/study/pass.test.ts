@@ -120,7 +120,11 @@ describe("注目局面とパス", () => {
                 },
             });
         });
-        const highlights = computeStudyHighlights(applyStudyOps(base, ops), layerId);
+        const doc = applyStudyOps(base, ops);
+        const highlights = computeStudyHighlights(
+            doc,
+            (id) => doc.layers.find((layer) => layer.id === layerId)?.results[id],
+        );
 
         const kindOf = (nodeId: string) =>
             highlights.find((highlight) => highlight.nodeId === nodeId)?.kind ?? null;

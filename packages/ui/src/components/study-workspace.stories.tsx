@@ -4,6 +4,7 @@ import {
     createStudyDocumentFromMoves,
     type StudyAnalysisResult,
     type StudyDocument,
+    type StudyLayerSpec,
     type StudyOp,
     type StudyScore,
     studyLayerId,
@@ -18,11 +19,15 @@ import {
     cp,
     createTestStudy,
     putScoreOp,
-    TEST_LAYER_ID,
     TEST_LAYER_SPEC,
 } from "./study-workspace/study-test-support";
 import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
-import type { StudyAnalysisController, StudyLiveSearch } from "./study-workspace/useStudyAnalysis";
+import {
+    countStudyAnalysisTargets,
+    isSelectedStudyAi,
+    type StudyAnalysisController,
+    type StudyLiveSearch,
+} from "./study-workspace/useStudyAnalysis";
 import type { StudyMateController, StudyMateState } from "./study-workspace/useStudyMate";
 
 // 研究ノートの画面を、解析・詰み探索の状態ごとに並べる。解析と詰み探索は模擬で、押しても動かない
@@ -43,17 +48,9 @@ const createAnalysis = (
     progress: null,
     completedRuns: 0,
     live: null,
-    settingsLabel: "RAMU・1 秒",
-    settingsName: "RAMU・1 手 1 秒",
     settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
-    fullTargetLayerId: TEST_LAYER_ID,
-    currentSettingsLayerIds: [TEST_LAYER_ID],
-    resumableLayerIds: [TEST_LAYER_ID],
-    fullStartCount: 5,
-    fullStartLayerId: TEST_LAYER_ID,
     startFull: fn(async () => {}),
-    resumeLayer: fn(async () => {}),
     startDeep: fn(async () => {}),
     continuableDeepNodeId: null,
     continueDeep: fn(async () => {}),
@@ -61,10 +58,23 @@ const createAnalysis = (
     form: {
         settings: DEFAULT_ANALYSIS_SETTINGS,
         onSettingsChange: fn(),
-        nnueSelection: { presetKey: "ramu", nnueId: null },
+        nnueSelection: { presetKey: null, nnueId: "ramu" },
         onNnueSelectionChange: fn(),
         presets: [],
-        nnueList: [],
+        nnueList: [
+            {
+                id: "ramu",
+                displayName: "RAMU",
+                originalFileName: "ramu.nnue",
+                fvScale: 24,
+                contentHashSha256: "a".repeat(64),
+                size: 1,
+                source: "user-uploaded",
+                createdAt: 1,
+                verified: true,
+            },
+        ],
+        builtinEngine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "0.0.0" },
         isNnueListLoading: false,
         engines: [{ id: "wasm", label: "内蔵エンジン", kind: "internal" }],
         engineId: "wasm",
@@ -106,49 +116,55 @@ const live = (nodeId: string, options: Partial<StudyLiveSearch> = {}): StudyLive
 });
 
 const unanalyzed = createTestStudy();
-/** 全体の解析を済ませたノート（各局面に、その局面で指せる手の読み筋を付ける）。 */
-const analyzed = (() => {
+function analyzedStudy(spec: StudyLayerSpec = TEST_LAYER_SPEC) {
     const base = createTestStudy();
     const scores = [cp(30), cp(45), cp(20), cp(80), cp(-150)];
     const pvs = [["2g2f"], ["3c3d"], ["2g2f"], ["8c8d"], ["2f2e"]];
     const ops: StudyOp[] = [
-        { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "RAMU・1 秒" } },
-        ...base.ids.map((id, index) => putScoreOp(id, scores[index], { pv: pvs[index] })),
+        { type: "ensureLayer", spec, display: { label: "RAMU・1 秒", nnueName: "RAMU" } },
+        ...base.ids.map((id, index) =>
+            putScoreOp(id, scores[index], { layerId: studyLayerId(spec), pv: pvs[index] }),
+        ),
     ];
     return { doc: applyStudyOps(base.doc, ops), ids: base.ids };
-})();
-
-/**
- * 解析結果を 4 つ持つノート: 全体の解析（RAMU で 1 局面 1 秒・3 秒、簡易AI（駒得）で 1 秒）と、
- * 読み方の「読む」で読んだ RAMU の結果。
- */
-const manyLayers = (() => {
-    const base = analyzed;
-    const layer = (nnue: string | null, timeMs: number, depth: number) =>
-        buildStudyLayerSpec({
-            engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
-            appVersion: "0.0.0",
-            nnue: nnue === null ? null : { sha256: nnue.repeat(64), fvScale: 24 },
-            limits: { timeMs, depth },
-            multiPv: 1,
-        });
-    const ramu3 = layer("a", 3000, 15);
-    const read = layer("a", 30_000, 64);
-    const material = layer(null, 1000, 15);
-    const ops: StudyOp[] = [
-        { type: "ensureLayer", spec: ramu3, display: { label: "RAMU・3 秒", nnueName: "RAMU" } },
-        { type: "ensureLayer", spec: read, display: { label: "RAMU・30 秒", nnueName: "RAMU" } },
-        {
-            type: "ensureLayer",
-            spec: material,
-            display: { label: "簡易AI（駒得）・1 秒", nnueName: "簡易AI（駒得）" },
-        },
-        putScoreOp(base.ids[1], cp(40), { layerId: studyLayerId(ramu3), pv: ["3c3d"] }),
-        putScoreOp(base.ids[3], cp(95), { layerId: studyLayerId(read), depth: 28, pv: ["8c8d"] }),
-        putScoreOp(base.ids[2], cp(10), { layerId: studyLayerId(material), pv: ["2g2f"] }),
-    ];
-    return { doc: applyStudyOps(base.doc, ops), ids: base.ids };
-})();
+}
+const analyzed = analyzedStudy();
+const threeSeconds = { ...TEST_LAYER_SPEC, limits: { ...TEST_LAYER_SPEC.limits, timeMs: 3000 } };
+const read = {
+    ...TEST_LAYER_SPEC,
+    limits: { ...TEST_LAYER_SPEC.limits, timeMs: 30_000, depth: 64 },
+    multiPv: 3,
+};
+const mixedTimes = applyStudyOps(analyzed.doc, [
+    { type: "ensureLayer", spec: threeSeconds, display: { label: "RAMU・3 秒", nnueName: "RAMU" } },
+    { type: "ensureLayer", spec: read, display: { label: "RAMU・30 秒", nnueName: "RAMU" } },
+    putScoreOp(analyzed.ids[1], cp(40), {
+        layerId: studyLayerId(threeSeconds),
+        depth: 18,
+        pv: ["3c3d"],
+    }),
+    putScoreOp(analyzed.ids[3], cp(50), {
+        layerId: studyLayerId(threeSeconds),
+        depth: 17,
+        pv: ["8c8d"],
+    }),
+    putScoreOp(analyzed.ids[3], cp(95), { layerId: studyLayerId(read), depth: 28, pv: ["8c8d"] }),
+]);
+const materialRead = buildStudyLayerSpec({
+    engine: TEST_LAYER_SPEC.engine,
+    appVersion: "0.0.0",
+    nnue: null,
+    limits: read.limits,
+    multiPv: 3,
+});
+const anotherAi = applyStudyOps(analyzed.doc, [
+    { type: "ensureLayer", spec: materialRead, display: { label: "簡易AI（駒得）・30 秒" } },
+    putScoreOp(analyzed.ids[2], cp(160), {
+        layerId: studyLayerId(materialRead),
+        depth: 24,
+        pv: ["2g2f"],
+    }),
+]);
 
 interface StoryHarnessProps {
     doc: StudyDocument;
@@ -179,7 +195,6 @@ function StoryHarness({
 }: StoryHarnessProps) {
     const [doc, setDoc] = useState(initialDoc);
     const [message, setMessage] = useState<Message | null>(initialMessage);
-    const [preferredLayerId, setPreferredLayerId] = useState<string | null>(null);
     const [currentAnalysis, setCurrentAnalysis] = useState(analysis);
     const [currentMate, setCurrentMate] = useState(mate);
     useEffect(() => {
@@ -189,7 +204,11 @@ function StoryHarness({
         }, 300);
         return () => clearTimeout(timer);
     }, [nextAnalysis, nextMate]);
-    const displayLayerId = chooseStudyDisplayLayer(doc.layers, preferredLayerId);
+    const displayLayerId = chooseStudyDisplayLayer(
+        doc,
+        (layer) => isSelectedStudyAi(layer, currentAnalysis.form),
+        currentAnalysis.live,
+    );
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     const initialNodeId = ((): string | undefined => {
         let id = tree.rootId;
@@ -214,8 +233,10 @@ function StoryHarness({
                 locked={locked}
                 readOnly={readOnly}
                 displayLayerId={displayLayerId}
-                onDisplayLayerChange={setPreferredLayerId}
-                analysis={currentAnalysis}
+                analysis={{
+                    ...currentAnalysis,
+                    fullTargetCount: countStudyAnalysisTargets(doc, currentAnalysis.form, tree),
+                }}
                 mate={currentMate}
                 message={message}
                 onMessageChange={setMessage}
@@ -257,41 +278,36 @@ export const 設定を変えたあと: Story = {
     args: {
         doc: analyzed.doc,
         analysis: createAnalysis({
-            settingsLabel: "RAMU・2 秒",
-            settingsName: "RAMU・1 手 2 秒",
-            fullTargetLayerId: null,
-            currentSettingsLayerIds: [],
-            fullTargetCount: 5,
+            form: {
+                ...createAnalysis().form,
+                settings: { ...DEFAULT_ANALYSIS_SETTINGS, batchAnalysisTimeMs: 2000 },
+            },
         }),
     },
 };
 
 const LONG_AI = "Suisho5_halfkp_256x2-32-32_20211123";
-/** 自分で足した評価関数（ファイル名のままの長い名前）で全体の解析を済ませたノート。 */
-const longAiAnalyzed = (() => {
-    const base = createTestStudy();
-    const ops: StudyOp[] = [
-        {
-            type: "ensureLayer",
-            spec: TEST_LAYER_SPEC,
-            display: { label: `${LONG_AI}・1 秒`, nnueName: LONG_AI },
-        },
-        ...base.ids.map((id, index) => putScoreOp(id, cp(30 + index * 15))),
-    ];
-    return applyStudyOps(base.doc, ops);
-})();
+const longAiForm = {
+    ...createAnalysis().form,
+    nnueList: createAnalysis().form.nnueList.map((meta) => ({ ...meta, displayName: LONG_AI })),
+};
 
 export const 長い評価関数名_時間を変えた: Story = {
     args: {
-        doc: longAiAnalyzed,
+        doc: {
+            ...analyzed.doc,
+            layers: analyzed.doc.layers.map((layer) => ({
+                ...layer,
+                display: { label: `${LONG_AI}・1 秒`, nnueName: LONG_AI },
+            })),
+        },
         initialPly: 3,
         analysis: createAnalysis({
-            settingsLabel: `${LONG_AI}・2 秒`,
-            settingsName: `${LONG_AI}・1 手 2 秒`,
+            form: {
+                ...longAiForm,
+                settings: { ...DEFAULT_ANALYSIS_SETTINGS, batchAnalysisTimeMs: 2000 },
+            },
             settingsSummary: { aiName: LONG_AI, threads: 4 },
-            fullTargetLayerId: null,
-            currentSettingsLayerIds: [],
-            fullTargetCount: 5,
         }),
     },
 };
@@ -301,12 +317,14 @@ export const 長い評価関数名_AIを変えた: Story = {
         doc: analyzed.doc,
         initialPly: 3,
         analysis: createAnalysis({
-            settingsLabel: `${LONG_AI}・1 秒`,
-            settingsName: `${LONG_AI}・1 手 1 秒`,
+            form: {
+                ...longAiForm,
+                nnueList: longAiForm.nnueList.map((meta) => ({
+                    ...meta,
+                    contentHashSha256: "b".repeat(64),
+                })),
+            },
             settingsSummary: { aiName: LONG_AI, threads: 4 },
-            fullTargetLayerId: null,
-            currentSettingsLayerIds: [],
-            fullTargetCount: 5,
         }),
     },
 };
@@ -461,16 +479,6 @@ export const 解析に失敗した局面がある: Story = {
     },
 };
 
-export const 残りを解析で簡易AIに切り替えた: Story = {
-    args: {
-        doc: analyzed.doc,
-        message: {
-            text: "簡易 AI に切り替えました。「RAMU・1 秒」の続きは同じ AI でないと解析できないため、解析は始めていません。",
-            type: "warning",
-        },
-    },
-};
-
 export const 編集できない: Story = {
     args: { doc: analyzed.doc, locked: true },
 };
@@ -572,12 +580,55 @@ export const スマートフォンのコピー保存: Story = {
     play: openPhoneSheet("コピー・保存"),
 };
 
-export const 解析結果が複数ある: Story = {
-    args: { doc: manyLayers.doc, initialPly: 3 },
+export const 別のAIに替えた直後: Story = {
+    args: {
+        doc: anotherAi,
+        initialPly: 2,
+        analysis: createAnalysis({
+            form: { ...createAnalysis().form, nnueSelection: { presetKey: null, nnueId: null } },
+            settingsSummary: { aiName: "簡易AI（駒得）", threads: 4 },
+        }),
+    },
+    play: async ({ canvasElement }) => {
+        await expect(canvasElement.querySelectorAll("[data-isolated-point]")).toHaveLength(1);
+        await expect(
+            within(canvasElement).getByRole("button", { name: "全体を解析" }),
+        ).toBeVisible();
+    },
+};
+
+export const 同じAIで時間と読むが混ざる: Story = {
+    args: { doc: mixedTimes, initialPly: 3 },
+    play: async ({ canvasElement }) => {
+        const candidates = within(canvasElement).getByRole("region", { name: "候補手" });
+        await expect(candidates).toHaveTextContent("RAMU・読む（深さ 28）");
+    },
+};
+
+const previousEngineStudy = analyzedStudy({
+    ...TEST_LAYER_SPEC,
+    engine: { ...TEST_LAYER_SPEC.engine, version: "0.8.1+aaaa" },
+});
+export const rshogiCoreを更新したあと: Story = {
+    name: "rshogi-coreを更新したあと",
+    args: {
+        doc: previousEngineStudy.doc,
+        analysis: createAnalysis({
+            form: {
+                ...createAnalysis().form,
+                engines: [{ id: "wasm", label: "rshogi-core 0.8.2+bbbb", kind: "internal" }],
+            },
+        }),
+    },
+    play: async ({ canvasElement }) => {
+        await expect(
+            within(canvasElement).queryByRole("button", { name: "全体を解析" }),
+        ).toBeNull();
+    },
 };
 
 export const 解析結果が複数ある_閲覧のみ: Story = {
-    args: { doc: manyLayers.doc, initialPly: 3, readOnly: true },
+    args: { doc: anotherAi, initialPly: 3, readOnly: true },
 };
 
 export const 新しいノート_棋譜を読む: Story = {
