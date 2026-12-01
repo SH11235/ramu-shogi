@@ -15,7 +15,7 @@ interface UIState {
 type UIAction =
     | { type: "move_received" } // selectedSquare, selectedHand, legalMoves を一括リセット
     | { type: "resync_received" } // 選択・成り選択・合法手・navIndex を一括リセット
-    | { type: "clear_selection" } // selectedSquare, selectedHand を一括リセット
+    | { type: "clear_selection" }
     | { type: "select_square"; squareId: string | null }
     | { type: "select_hand"; pieceType: PieceType | null }
     | { type: "set_legal_moves"; moves: string[] }
@@ -50,7 +50,7 @@ export function uiReducer(state: UIState, action: UIAction): UIState {
                 navIndex: null,
             };
         case "clear_selection":
-            return { ...state, selectedSquare: null, selectedHand: null };
+            return { ...state, selectedSquare: null, selectedHand: null, promoteDialog: null };
         case "select_square":
             return { ...state, selectedSquare: action.squareId };
         case "select_hand":

@@ -72,10 +72,14 @@ vi.mock("./shogi-board", () => ({
     ShogiBoard: ({
         selectedSquare,
         lastMove,
+        promotionSquare,
+        onCancelSelection,
         onSelect,
     }: {
         selectedSquare?: string | null;
         lastMove?: { to?: string | null };
+        promotionSquare?: string | null;
+        onCancelSelection?: () => void;
         onSelect?: (square: string) => void;
     }) => (
         <div
@@ -83,6 +87,11 @@ vi.mock("./shogi-board", () => ({
             data-selected={selectedSquare ?? ""}
             data-last-move={lastMove?.to ?? ""}
         >
+            {promotionSquare && (
+                <button type="button" onClick={onCancelSelection}>
+                    成り選択を取り消す
+                </button>
+            )}
             {["7g", "7f"].map((square) => (
                 <button key={square} type="button" onClick={() => onSelect?.(square)}>
                     {`マス ${square}`}
@@ -1463,6 +1472,31 @@ describe("OnlineGameView", () => {
                 passRights: { sente: 2, gote: 2 },
             });
         });
+
+        it.each([false, true])(
+            "成り選択を取り消すと指し手を送らない（狭幅 %s）",
+            async (mobile) => {
+                mockUseIsMobile.mockReturnValue(mobile);
+                mockGetLegalMoves.mockResolvedValue(["7g7f", "7g7f+"]);
+                const { client } = makeSubscribableClient();
+                await act(async () => {
+                    render(
+                        <OnlineGameView
+                            client={client}
+                            snapshot={makeSnapshot()}
+                            seat="b"
+                            roomId="test-room"
+                        />,
+                    );
+                });
+                clickSquare("7g");
+                clickSquare("7f");
+                const cancel = screen.getByRole("button", { name: "成り選択を取り消す" });
+                fireEvent.click(cancel);
+                expect(cancel.isConnected).toBe(false);
+                expect(client.move).not.toHaveBeenCalled();
+            },
+        );
 
         it("手番が同じまま 2 手進んだ snapshot を受けたら、選択を解除し新しい局面の合法手を使う", async () => {
             mockGetLegalMoves.mockImplementation(async (_sfen, moves) =>

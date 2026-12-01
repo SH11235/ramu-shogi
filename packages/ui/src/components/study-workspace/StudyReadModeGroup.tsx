@@ -54,6 +54,7 @@ export function StudyReadModeGroup({
     // 足してしまう）。押すと選ぶボタンを並べ、選んでいる枠は aria-pressed で伝える。
     return (
         <fieldset
+            data-study-read-mode=""
             aria-describedby={describedBy}
             className={cn(
                 "m-0 grid min-w-0 overflow-hidden rounded-lg border border-border bg-wafuu-washi p-0",

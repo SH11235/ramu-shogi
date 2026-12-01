@@ -47,6 +47,7 @@ interface MobileBoardSectionProps {
     candidateNote: string | null;
 
     // === イベントハンドラ（メモ化必須） ===
+    onCancelSelection?: () => void;
     onSquareSelect: (square: string, shiftKey?: boolean) => void;
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
@@ -106,6 +107,7 @@ export function MobileBoardSection({
     hideEmptyHandPieces,
     editFromSquare,
     candidateNote,
+    onCancelSelection,
     onSquareSelect,
     onPromotionChoice,
     onHandSelect,
@@ -209,6 +211,7 @@ export function MobileBoardSection({
                         : undefined
                 }
                 promotionSquare={promotionSelection?.to ?? null}
+                onCancelSelection={onCancelSelection}
                 onSelect={onSquareSelect}
                 onPromotionChoice={onPromotionChoice}
                 flipBoard={flipBoard}
