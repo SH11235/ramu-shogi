@@ -66,7 +66,7 @@ export default function NewStudyFromGamePage(): ReactElement {
             if (!response.ok) throw new Error("棋譜を読み込めませんでした");
             const { game } = (await response.json()) as GetGameResponse;
             if (!canOpenGameRecordAsStudy(game)) {
-                throw new Error("この対局は研究ノートにできません（指し手が無い、など）");
+                throw new Error("この棋譜には研究ノートに取り込める手順や終局局面がありません。");
             }
             return openStudyFromGameRecord(game);
         });

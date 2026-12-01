@@ -366,7 +366,7 @@ function isValidMoveElapsedMs(ms: unknown): ms is number {
 }
 
 /** 数が指し手と合わないか 1 手でも壊れた値を含む消費時間は、どの手の時間も信用できないので使わない */
-function matchingMoveElapsedMs(
+export function matchingMoveElapsedMs(
     moveElapsedMs: unknown,
     moves: readonly string[],
 ): number[] | undefined {
@@ -402,6 +402,8 @@ export async function exportGameRecordKif(
         result?: KifGameResult | null;
         /** 保存時の metadata の値をそのまま渡してよい。指し手と合わなければ消費時間を書かない */
         moveElapsedMs?: unknown;
+        startedAt?: string | null;
+        finishedAt?: string | null;
     },
     playerNames: { b: string; w: string },
 ): Promise<string | null> {
@@ -419,6 +421,7 @@ export async function exportGameRecordKif(
         startSfen,
         playerNames,
         record.result,
+        { startTime: record.startedAt ?? undefined, endTime: record.finishedAt ?? undefined },
     );
 }
 
@@ -429,6 +432,7 @@ function formatKif(
     startSfen: string,
     playerNames: { b: string; w: string },
     result: KifGameResult | null | undefined,
+    dates?: { startTime?: string; endTime?: string },
 ): string {
     return exportToKifString(
         moves.map((entry, i) => ({
@@ -440,6 +444,7 @@ function formatKif(
         })),
         positionsBefore.map((p) => p.board),
         {
+            ...dates,
             senteName: playerNames.b,
             goteName: playerNames.w,
             handicap,

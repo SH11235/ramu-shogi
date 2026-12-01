@@ -37,7 +37,7 @@ import { decodeKifuFileBytes, detectKifuTextFormat } from "../shogi-match/utils/
 /** 研究ノートを作る材料。`title` は棋譜の見出し・ファイル名から決めた表題（無ければ取り込む側が決める）。 */
 export type StudyKifuSource =
     /** CSA 棋譜の全文（対局者名・評価値・読み筋・消費時間ごと取り込む）。 */
-    | { kind: "csa"; csa: string; title?: string }
+    | { kind: "csa"; csa: string; title?: string; meta?: StudyMeta }
     /** 開始局面と本譜の手順（KIF・SFEN）。 */
     | {
           kind: "moves";
@@ -139,7 +139,7 @@ const CSA_NON_MOVE_STATEMENT =
  * それ以外の文がある（指し手らしい行があるのに読めなかった・終局の指示のあとに指し手が続く、
  * など）棋譜は、局面だけの入力としては扱わない（指し手を黙って捨てない）。
  */
-const isCsaPositionOnly = (text: string): boolean => {
+export const isCsaPositionOnly = (text: string): boolean => {
     const statements: string[] = [];
     for (const line of text.split(/\r?\n/)) {
         // カンマで文を区切るのは、指し手・手番・消費時間・指示の行だけ（CSA の解析と同じ）。
@@ -237,8 +237,7 @@ const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
     }
 };
 
-/** KIF の見出しのうち、表題に使うもの。 */
-const KIF_TITLE_HEADER = /^(表題|棋戦|先手|後手|下手|上手)[：:](.*)$/;
+const KIF_HEADER = /^(表題|棋戦|先手|後手|下手|上手|開始日時|終了日時)[：:](.*)$/;
 
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
 function kifHeaders(text: string, moveCount: number): { title?: string; meta?: StudyMeta } {
@@ -247,7 +246,7 @@ function kifHeaders(text: string, moveCount: number): { title?: string; meta?: S
     for (const line of text.split(/\r?\n/)) {
         const trimmed = line.trim();
         if (/^変化[:：]/.test(trimmed)) break;
-        const match = KIF_TITLE_HEADER.exec(trimmed);
+        const match = KIF_HEADER.exec(trimmed);
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
         const ending = numberedKifEnding(trimmed, moveCount + 1);
@@ -272,6 +271,10 @@ function kifHeaders(text: string, moveCount: number): { title?: string; meta?: S
         headers.get("棋戦");
     if (sente) meta.blackName = sente;
     if (gote) meta.whiteName = gote;
+    const playedAt = headers.get("開始日時");
+    const finishedAt = headers.get("終了日時");
+    if (playedAt) meta.playedAt = playedAt;
+    if (finishedAt) meta.finishedAt = finishedAt;
     return { title, ...(Object.keys(meta).length > 0 && { meta }) };
 }
 

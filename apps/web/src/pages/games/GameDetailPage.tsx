@@ -1,7 +1,6 @@
 import type {
     GameRecordDetail,
     GameRecordVisibility,
-    JsonValue,
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
 import { exportGameRecordKif } from "@shogi/ui/components/online-game-state";
@@ -16,7 +15,12 @@ import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import { parseApiError } from "../../hooks/useAuthSession";
 import { canOpenGameRecordAsStudy, openStudyFromGameRecord } from "../../lib/studyEntry";
-import { formatGameResult, SOURCE_LABELS, VISIBILITY_LABELS } from "./gameResultUtils";
+import {
+    formatGameResult,
+    SOURCE_LABELS,
+    savedMoveElapsedMs,
+    VISIBILITY_LABELS,
+} from "./gameResultUtils";
 
 function buildPublicUrl(publicId: string): string {
     return `${window.location.origin}/public/games/${publicId}`;
@@ -24,21 +28,13 @@ function buildPublicUrl(publicId: string): string {
 
 const routeApi = getRouteApi("/games/$gameId");
 
-/** 消費時間を記録しないサーバーが保存した棋譜の metadata には無い。中身の検証は KIF を作る側で行う */
-function savedMoveElapsedMs(metadata: JsonValue): JsonValue | undefined {
-    if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
-        return undefined;
-    }
-    return metadata.moveElapsedMs;
-}
-
 /**
  * サーバーは盤を持たず kifuText に USI を並べるだけなので、対局ルームの棋譜は開始局面と指し手から
  * KIF を作る。作り終えるまでは null、作れなければ kifuText
  */
 function useGameRecordKif(game: GameRecordDetail): string | null {
     const [generated, setGenerated] = useState<{ id: string; kif: string | null } | null>(null);
-    const { id, source, initialSfen, moves, result, participants } = game;
+    const { id, source, initialSfen, moves, result, participants, startedAt, finishedAt } = game;
     const moveElapsedMs = savedMoveElapsedMs(game.metadata);
 
     useEffect(() => {
@@ -47,7 +43,7 @@ function useGameRecordKif(game: GameRecordDetail): string | null {
             participants.find((p) => p.seat === seat)?.displayNameSnapshot ?? "";
         let cancelled = false;
         void exportGameRecordKif(
-            { initialSfen, moves, result, moveElapsedMs },
+            { initialSfen, moves, result, moveElapsedMs, startedAt, finishedAt },
             { b: nameOf("b"), w: nameOf("w") },
         ).then((kif) => {
             if (!cancelled) setGenerated({ id, kif });
@@ -55,7 +51,17 @@ function useGameRecordKif(game: GameRecordDetail): string | null {
         return () => {
             cancelled = true;
         };
-    }, [id, source, initialSfen, moves, result, participants, moveElapsedMs]);
+    }, [
+        id,
+        source,
+        initialSfen,
+        moves,
+        result,
+        participants,
+        moveElapsedMs,
+        startedAt,
+        finishedAt,
+    ]);
 
     if (source !== "online_room") return game.kifuText;
     if (generated?.id !== id) return null;
@@ -160,7 +166,7 @@ export default function GameDetailPage(): ReactElement {
                     </div>
                 </Section>
 
-                {/* 盤で見直す入口。研究ノートにできない棋譜（指し手が無い、パスが多すぎるなど）では出さない。 */}
+                {/* 盤で見直す入口。研究ノートにできない棋譜（パスが多すぎるなど）では出さない。 */}
                 {canOpenGameRecordAsStudy(game) && (
                     <Section>
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

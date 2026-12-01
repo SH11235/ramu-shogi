@@ -77,6 +77,60 @@ describe("exportStudyLineToKif", () => {
         ).toEqual([-20, 45, undefined, undefined]);
     });
 
+    it("0手で時間切れになった棋譜の対局日時と終局を同時に取り込む", () => {
+        const text = [
+            "開始日時：2026/12/02",
+            "終了日時：2026/12/02 03:04",
+            "手合割：平手",
+            "手数----指手---------消費時間--",
+            "1 切れ負け",
+            "まで0手で時間切れにより後手の勝ち",
+        ].join("\n");
+        expect(parseKifuTextForStudy(text)).toMatchObject({
+            meta: {
+                playedAt: "2026/12/02",
+                finishedAt: "2026/12/02 03:04",
+                result: "WIN_WHITE",
+                termination: "時間切れ",
+            },
+        });
+    });
+
+    it("KIFの年月日と分までの終了日時を、精度を変えずに往復する", () => {
+        const { doc } = createTestStudy();
+        const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+        const meta = { playedAt: "2026/12/02", finishedAt: "2026/12/02 03:04" };
+        const kif = exportStudyLineToKif(
+            { ...doc, meta },
+            tree,
+            resolveStudyLine(tree, tree.rootId),
+        );
+        expect(kif.split("\n")).toEqual(
+            expect.arrayContaining(["開始日時：2026/12/02", "終了日時：2026/12/02 03:04"]),
+        );
+        expect(parseKifuTextForStudy(kif)).toMatchObject({ meta });
+        const unknown = exportStudyLineToKif(
+            { ...doc, meta: { playedAt: "bad", finishedAt: "2026/12/02\n先手：別の棋士" } },
+            tree,
+            resolveStudyLine(tree, tree.rootId),
+        );
+        expect(unknown).not.toMatch(/(?:開始|終了)日時：/);
+    });
+
+    it.each(["2026/12/02 予定未定", "2026/99/99 25:99", "2026/02/29", "2026-02-30T00:00:00Z"])(
+        "日時として成立しない見出し %s を書かない",
+        (playedAt) => {
+            const { doc } = createTestStudy();
+            const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+            const text = exportStudyLineToKif(
+                { ...doc, meta: { playedAt } },
+                tree,
+                resolveStudyLine(tree, tree.rootId),
+            );
+            expect(text).not.toContain("開始日時：");
+        },
+    );
+
     it("表示中の手順を、対局者名・評価値・コメントつきの KIF にする（取り込み直すと同じ手順になる）", () => {
         const base = createTestStudy([cp(0), cp(30), cp(-20), null, null]);
         const doc = applyStudyOps(base.doc, [

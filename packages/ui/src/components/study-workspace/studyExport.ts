@@ -73,6 +73,8 @@ export function exportStudyLineToKif(
     }
     const startTurn = root?.positionAfter.turn ?? "sente";
     return exportToKifString(convertMovesToKif(moves, boards, nodeData, startTurn), boards, {
+        startTime: doc.meta.playedAt,
+        endTime: doc.meta.finishedAt,
         senteName: doc.meta.blackName?.trim() || undefined,
         goteName: doc.meta.whiteName?.trim() || undefined,
         includeEval: true,

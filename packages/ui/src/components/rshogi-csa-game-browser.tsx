@@ -24,7 +24,7 @@ import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
-import { RshogiCsaGameList } from "./rshogi-csa-game-list";
+import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiCsaLiveGamesSection } from "./rshogi-csa-live-games-section";
 import { RSHOGI_VENUE_FILTERS, type RshogiVenueFilterKind } from "./rshogi-csa-venue";
 
@@ -177,6 +177,7 @@ const describeError = (error: unknown, fallback: string): string =>
     error instanceof Error ? error.message : `${fallback}: ${String(error)}`;
 
 interface RshogiCsaGameBrowserProps {
+    returnFocus?: RshogiGameRowFocus & { live: boolean };
     initialRecentGames?: RshogiGameListPage;
     onExpandRecentGames?: (page: RshogiGameListPage) => void;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
@@ -199,6 +200,7 @@ function countDetailConditions(search: RshogiGameBrowserSearch): number {
 }
 
 export function RshogiCsaGameBrowser({
+    returnFocus,
     apiBaseUrl,
     initialRecentGames,
     onExpandRecentGames,
@@ -519,6 +521,7 @@ export function RshogiCsaGameBrowser({
         <div className="flex flex-col gap-4">
             {onSelectLiveGame && (
                 <RshogiCsaLiveGamesSection
+                    returnFocus={returnFocus?.live ? returnFocus : undefined}
                     apiBaseUrl={apiBaseUrl}
                     onSelectGame={onSelectLiveGame}
                 />
@@ -722,6 +725,7 @@ export function RshogiCsaGameBrowser({
                     className="min-w-0 outline-none"
                 >
                     <RshogiCsaGameList
+                        returnFocus={returnFocus?.live ? undefined : returnFocus}
                         games={displayedGames}
                         onSelect={onSelectGame}
                         onSelectEvent={handleSelectEvent}

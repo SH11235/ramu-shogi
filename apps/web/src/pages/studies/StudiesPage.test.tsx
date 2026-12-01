@@ -281,6 +281,33 @@ describe("StudiesPage", () => {
         expect(
             await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
         ).toBeTruthy();
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })),
+        );
+    });
+
+    it("削除を取り消すと元のボタンへ、確定すると残るノートのリンクへ戻る", async () => {
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "消すノート"));
+        await currentSync.createStudy(createTestDoc(CLOUD_ID, "残すノート"));
+        render(<StudiesPage api={createOfflineApi()} />);
+        const opener = await screen.findByRole("button", { name: "「消すノート」を削除" });
+        fireEvent.click(opener);
+        fireEvent.click(
+            within(await screen.findByRole("alertdialog")).getByRole("button", { name: "やめる" }),
+        );
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+        fireEvent.click(opener);
+        fireEvent.click(
+            within(await screen.findByRole("alertdialog")).getByRole("button", {
+                name: "削除する",
+            }),
+        );
+        await waitFor(() =>
+            expect(screen.queryByRole("button", { name: "「消すノート」を削除" })).toBeNull(),
+        );
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("link", { name: /残すノート/ })),
+        );
     });
 
     describe("クラウドにだけあるノートの削除が 404 だったとき", () => {
