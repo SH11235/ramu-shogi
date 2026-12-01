@@ -128,10 +128,10 @@ export function useStudyNodeNavigation({
         });
     };
 
-    const navigateTo = (targetId: string, options?: { resetLine?: boolean }): void => {
+    const navigateTo = (targetId: string, nextLine = line): void => {
         const nodeId = hiddenAncestors.get(targetId) ?? targetId;
         if (nodeId !== currentNodeId) onLeave(currentNode);
-        setLineState(options?.resetLine ? [] : line);
+        setLineState(nextLine);
         setFallbackNodeId(currentNodeId);
         setRequestedNodeId(nodeId);
         setSelection(null);
@@ -161,9 +161,7 @@ export function useStudyNodeNavigation({
             if (!mainLine.has(line[index])) break;
             lastMainIndex = index;
         }
-        navigateTo(currentIndex <= lastMainIndex ? currentNodeId : line[lastMainIndex], {
-            resetLine: true,
-        });
+        navigateTo(currentIndex <= lastMainIndex ? currentNodeId : line[lastMainIndex], []);
     };
 
     return {
