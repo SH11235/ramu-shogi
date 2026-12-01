@@ -110,11 +110,6 @@ function GameEndDialogBody({
                         >
                             {copyResult === "copied" ? "コピーしました！" : "棋譜をコピー"}
                         </button>
-                        {copyResult === "failed" && (
-                            <p role="alert" className="text-sm text-destructive">
-                                棋譜をコピーできませんでした。「棋譜をダウンロード」で保存できます。
-                            </p>
-                        )}
                         <button
                             type="button"
                             onClick={onDownloadKifu}
@@ -122,6 +117,13 @@ function GameEndDialogBody({
                         >
                             棋譜をダウンロード
                         </button>
+                        <p
+                            role={copyResult === "failed" ? "alert" : undefined}
+                            aria-hidden={copyResult !== "failed"}
+                            className={`text-xs text-destructive ${copyResult === "failed" ? "" : "invisible"}`}
+                        >
+                            コピーできませんでした。棋譜をダウンロードしてください。
+                        </p>
                     </>
                 )}
                 {onExit && (

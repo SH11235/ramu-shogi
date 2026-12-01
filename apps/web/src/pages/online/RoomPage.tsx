@@ -77,11 +77,13 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                     {result === "copied" ? "コピーしました！" : "コピー"}
                 </button>
             </div>
-            {result === "failed" && (
-                <p role="alert" className="text-sm text-destructive">
-                    コピーできませんでした。招待リンクを手動でコピーしてください。
-                </p>
-            )}
+            <p
+                role={result === "failed" ? "alert" : undefined}
+                aria-hidden={result !== "failed"}
+                className={`text-xs text-destructive ${result === "failed" ? "" : "invisible"}`}
+            >
+                コピーできませんでした。招待リンクを手動でコピーしてください。
+            </p>
         </div>
     );
 }
