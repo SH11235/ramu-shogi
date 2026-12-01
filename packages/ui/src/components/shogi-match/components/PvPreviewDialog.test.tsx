@@ -4,25 +4,26 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { PvPreviewDialog } from "./PvPreviewDialog";
 
+function Candidate() {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button type="button" onClick={() => setOpen(true)}>
+                候補を確認
+            </button>
+            {open && (
+                <PvPreviewDialog
+                    onClose={() => setOpen(false)}
+                    pv={["7g7f"]}
+                    startPosition={createInitialPositionState()}
+                    ply={1}
+                />
+            )}
+        </>
+    );
+}
+
 it("読み筋の盤面を閉じると開いた候補の操作へ戻る", async () => {
-    function Candidate() {
-        const [open, setOpen] = useState(false);
-        return (
-            <>
-                <button type="button" onClick={() => setOpen(true)}>
-                    候補を確認
-                </button>
-                {open && (
-                    <PvPreviewDialog
-                        onClose={() => setOpen(false)}
-                        pv={["7g7f"]}
-                        startPosition={createInitialPositionState()}
-                        ply={1}
-                    />
-                )}
-            </>
-        );
-    }
     render(<Candidate />);
     const button = screen.getByRole("button", { name: "候補を確認" });
     button.focus();
