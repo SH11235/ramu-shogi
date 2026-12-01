@@ -418,6 +418,8 @@ function StudyWorkspaceContent({
     }, [isMobile]);
     const [isTreeOpen, setIsTreeOpen] = useState(false);
     const treeOpener = useRef<HTMLElement | null>(null);
+    const deleteOpener = useRef<HTMLButtonElement | null>(null);
+    const currentMoveButton = useRef<HTMLButtonElement | null>(null);
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
     // 確認を開いた時点の局面。開いている間に局面が変わっても（パスの手の取得の完了など）、確かめた局面を渡す。
     const [playConfirm, setPlayConfirm] = useState<{
@@ -701,6 +703,7 @@ function StudyWorkspaceContent({
             notify,
         );
     const confirmDeleteVariation = (): void => {
+        deleteOpener.current = null;
         const targetId = deleteTargetId;
         setDeleteTargetId(null);
         if (targetId === null || editingDisabled) return;
@@ -1736,7 +1739,15 @@ function StudyWorkspaceContent({
             onSelect={(nodeId) => navigateTo(nodeId)}
             onBackToMainLine={nav.backToMainLine}
             onPromoteToMainLine={readOnly ? undefined : editing.promoteLineToMain}
-            onRequestDeleteVariation={readOnly ? undefined : setDeleteTargetId}
+            currentMoveButtonRef={currentMoveButton}
+            onRequestDeleteVariation={
+                readOnly
+                    ? undefined
+                    : (targetId, opener) => {
+                          deleteOpener.current = opener;
+                          setDeleteTargetId(targetId);
+                      }
+            }
             onOpenTree={(opener) => {
                 treeOpener.current = opener;
                 setIsTreeOpen(true);
@@ -2351,6 +2362,11 @@ function StudyWorkspaceContent({
                 targetId={deleteTargetId}
                 onCancel={() => setDeleteTargetId(null)}
                 onConfirm={confirmDeleteVariation}
+                returnFocusTo={() =>
+                    deleteOpener.current?.isConnected && !deleteOpener.current.disabled
+                        ? deleteOpener.current
+                        : currentMoveButton.current
+                }
             />
 
             {pvPreview && (

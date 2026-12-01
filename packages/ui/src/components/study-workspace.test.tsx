@@ -2557,11 +2557,20 @@ describe("StudyWorkspaceView", () => {
         const onOps = vi.fn();
         render(<Harness initialDoc={withBranch} onOps={onOps} />);
 
-        fireEvent.click(within(moveList()).getByRole("button", { name: "変化 ☗5六歩(57) を削除" }));
+        const opener = within(moveList()).getByRole("button", { name: "変化 ☗5六歩(57) を削除" });
+        fireEvent.click(opener);
+        fireEvent.click(await screen.findByRole("button", { name: "やめる" }));
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+        fireEvent.click(opener);
         expect(onOps).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole("button", { name: "削除する" }));
 
         expect(onOps).toHaveBeenCalledWith([{ type: "deleteSubtree", nodeId: branchId }]);
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                within(moveList()).getByRole("button", { current: true }),
+            ),
+        );
         await waitFor(() =>
             expect(
                 within(moveList()).queryByRole("button", { name: /変化\s*☗5六歩\(57\)\s*1 手/ }),

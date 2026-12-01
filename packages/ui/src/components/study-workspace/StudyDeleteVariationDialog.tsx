@@ -37,6 +37,7 @@ export function StudyDeleteVariationDialog({
     targetId,
     onCancel,
     onConfirm,
+    returnFocusTo,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -45,6 +46,7 @@ export function StudyDeleteVariationDialog({
     targetId: string | null;
     onCancel: () => void;
     onConfirm: () => void;
+    returnFocusTo: () => HTMLElement | null;
 }): ReactElement {
     const target = targetId ? tree.nodes.get(targetId) : undefined;
     const hasSource = targetId ? subtreeHasSource(doc, targetId) : false;
@@ -55,7 +57,14 @@ export function StudyDeleteVariationDialog({
                 if (!next) onCancel();
             }}
         >
-            <AlertDialogContent>
+            <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                    const target = returnFocusTo();
+                    if (!target) return;
+                    event.preventDefault();
+                    target.focus();
+                }}
+            >
                 <AlertDialogHeader>
                     <AlertDialogTitle>この変化を削除しますか？</AlertDialogTitle>
                     <AlertDialogDescription>
