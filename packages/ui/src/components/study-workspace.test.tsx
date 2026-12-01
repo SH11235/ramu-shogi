@@ -4734,6 +4734,9 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         await waitFor(() =>
             expect(onOps).toHaveBeenCalledWith([{ type: "setTitle", value: "新しい表題" }]),
         );
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "メニュー" })),
+        );
     });
 
     it("表題のダイアログを開いたまま編集できなくなったら閉じ、戻っても開き直さない", () => {

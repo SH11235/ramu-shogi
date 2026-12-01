@@ -4,7 +4,7 @@
  */
 import { STUDY_LIMITS } from "@shogi/app-core";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../button";
 import {
     Dialog,
@@ -22,6 +22,7 @@ interface StudyTitleDialogProps {
     title: string;
     /** 変えた表題を保存する（空や変わっていないときは呼ばない）。 */
     onCommit: (title: string) => void;
+    fallbackFocusId?: string;
 }
 
 export function StudyTitleDialog({
@@ -29,10 +30,31 @@ export function StudyTitleDialog({
     onOpenChange,
     title,
     onCommit,
+    fallbackFocusId,
 }: StudyTitleDialogProps): ReactElement {
+    const opener = useRef<HTMLElement | null>(null);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="w-[min(400px,calc(100%-24px))]" hasDescription>
+            <DialogContent
+                className="w-[min(400px,calc(100%-24px))]"
+                hasDescription
+                onOpenAutoFocus={() => {
+                    const active = document.activeElement;
+                    opener.current =
+                        active instanceof HTMLElement && active !== document.body ? active : null;
+                }}
+                onCloseAutoFocus={(event) => {
+                    const target = opener.current?.isConnected
+                        ? opener.current
+                        : fallbackFocusId
+                          ? document.getElementById(fallbackFocusId)
+                          : null;
+                    if (target) {
+                        event.preventDefault();
+                        target.focus();
+                    }
+                }}
+            >
                 {/* 開くたびに、いまの表題から書き始める。 */}
                 {open && (
                     <TitleForm
