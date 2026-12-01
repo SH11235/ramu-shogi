@@ -29,6 +29,7 @@ import {
     validateStudyDocument,
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
+import { formatGameEndReason } from "../online-game-view/gameResultText";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import {
     explainImportError,
@@ -282,7 +283,7 @@ export function openStudyFromRshogiGame(
 }
 
 export interface GameRecordForStudy {
-    id: string;
+    id: string | null;
     initialSfen: string;
     moves: string[];
     participants: Array<{ seat: "b" | "w" | null; displayNameSnapshot: string }>;
@@ -315,20 +316,24 @@ export function openStudyFromGameRecord(
     const names = [black?.displayNameSnapshot, white?.displayNameSnapshot].filter(
         (name): name is string => typeof name === "string" && name.trim() !== "",
     );
-    const result =
-        game.result?.winner === "b"
+    const result = game.result
+        ? game.result.winner === "b"
             ? "WIN_BLACK"
-            : game.result?.winner === "w"
+            : game.result.winner === "w"
               ? "WIN_WHITE"
-              : undefined;
+              : "引き分け"
+        : undefined;
+    const origin: StudyOrigin = game.id
+        ? { kind: "game_record", ref: game.id }
+        : { kind: "paste", ref: null };
     return openOrCreateStudy({
         ...deps,
-        origin: { kind: "game_record", ref: game.id },
+        origin,
         build: (id) =>
             createStudyDocumentFromMoves({
                 id,
                 title: names.length === 2 ? `${names[0]} 対 ${names[1]}` : "自分の対局",
-                origin: { kind: "game_record", ref: game.id },
+                origin,
                 startSfen: game.initialSfen,
                 moves: game.moves,
                 meta: {
@@ -336,6 +341,7 @@ export function openStudyFromGameRecord(
                     ...(white ? { whiteName: white.displayNameSnapshot } : {}),
                     ...(game.startedAt ? { playedAt: game.startedAt } : {}),
                     ...(result ? { result } : {}),
+                    ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
                 },
             }),
     });

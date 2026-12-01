@@ -10,6 +10,7 @@ import {
 import type {
     AiSupportSettings,
     ErrorCode,
+    GameResult,
     RoomClient,
     Seat,
     SnapshotPayload,
@@ -90,6 +91,8 @@ interface OnlineGameViewProps {
         moves: string[];
         analysisMarkers: Array<{ seat: "b" | "w"; ply: number }>;
         gameRecordId: string | null;
+        playerNames: { b: string; w: string };
+        result: GameResult;
     }) => void;
     onExit?: () => void;
     /** 参加した席のまま、サーバーが必ず snapshot を返す要求を送る。送る手段が無ければ false */
@@ -934,6 +937,8 @@ export function OnlineGameView({
                                       moves: movesRef.current,
                                       analysisMarkers: analysisLog,
                                       gameRecordId: gameRecordIdRef.current,
+                                      playerNames,
+                                      result: gameResult,
                                   })
                             : undefined
                     }

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { infinitySafeReplacer } from "../utils/infinitySafeReplacer";
 import type { ReviewMoveEval } from "./useKifuImportExport";
 import type { useKifuNavigation } from "./useKifuNavigation";
@@ -99,8 +99,10 @@ export function useInitialReviewSync({
     initialReview,
     navigation,
     importSfen,
+    onImportError,
 }: {
     positionReady: boolean;
+    onImportError?: (error: unknown) => void;
     initialReview: InitialReviewInput | undefined;
     navigation: ReturnType<typeof useKifuNavigation>;
     importSfen: (
@@ -112,7 +114,9 @@ export function useInitialReviewSync({
             moveData?: (ReviewMoveEval | undefined)[];
         },
     ) => Promise<void>;
-}): void {
+}): boolean {
+    const [settled, setSettled] = useState<LoadedReviewSignature | null>(null);
+    const reportImportError = useEffectEvent((error: unknown) => onImportError?.(error));
     const loadedReviewRef = useRef<LoadedReviewSignature | null>(null);
     const loadedReviewMoveDataRef = useRef<(ReviewMoveEval | undefined)[] | undefined>(undefined);
     const importSfenRef = useRef(importSfen);
@@ -204,6 +208,7 @@ export function useInitialReviewSync({
                     ) {
                         return;
                     }
+                    setSettled(nextSignature);
                     const latestMoveData = latestReview.moveData;
                     const result = applyReviewMoveDataDiff(
                         navigationRef.current,
@@ -233,10 +238,18 @@ export function useInitialReviewSync({
                     loadedReviewRef.current?.movesKey === movesKey &&
                     loadedReviewRef.current?.moveDataKey === reviewMoveDataKey
                 ) {
+                    setSettled(nextSignature);
+                    reportImportError(err);
                     loadedReviewRef.current = null;
                     loadedReviewMoveDataRef.current = undefined;
                 }
                 console.error("[rshogi] initialReview の取り込みに失敗しました", err);
             });
     }, [positionReady, reviewSfen, reviewMoves, reviewMoveDataKey]);
+    return (
+        positionReady &&
+        (!initialReview ||
+            (settled?.sfen === initialReview.sfen &&
+                settled.movesKey === initialReview.moves.join(" ")))
+    );
 }

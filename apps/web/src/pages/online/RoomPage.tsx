@@ -2,6 +2,7 @@
 
 import type { RoomInfo } from "@shogi/api-contract";
 import {
+    type GameResult,
     removeStoredResumeToken,
     removeStoredSeat,
     type Seat,
@@ -18,13 +19,13 @@ import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
 import { getRouteApi, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
+import { alertDialog } from "../../components/AppDialogs";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { useOnlineAnalysis } from "../../hooks/useOnlineAnalysis";
-import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { usageClient } from "../../platform/usage";
 
 const nnueManifestUrl: string = (() => {
@@ -325,7 +326,6 @@ export default function RoomPage(): ReactElement {
     const nnueAccount = useAccountNnue();
 
     const navigate = useNavigate();
-    const playFromPosition = usePlayFromPosition();
     // 「棋譜を検討する」で棋譜のページを開けるか確かめている間だけ持つ
     const openingReviewRef = useRef<{ roomId: string; controller: AbortController } | null>(null);
     const didAutofillNameRef = useRef(false);
@@ -415,6 +415,8 @@ export default function RoomPage(): ReactElement {
         sfen: string;
         moves: string[];
         gameRecordId: string | null;
+        playerNames: { b: string; w: string };
+        result: GameResult;
     }): Promise<void> {
         // 確かめている間にもう一度押されても、遷移を 2 回起こさない
         if (openingReviewRef.current) return;
@@ -438,8 +440,36 @@ export default function RoomPage(): ReactElement {
                 void navigate({ to: "/games/$gameId", params: { gameId: gameRecordId } });
                 return;
             }
-            // 引き継げずに留まるなら、席へ戻れるように席の記憶は消さない
-            if (playFromPosition({ sfen: data.sfen, moves: data.moves })) forgetSeat();
+            const { openStudyFromGameRecord, openStudyAtLastMove } = await import(
+                "../../lib/studyEntry"
+            );
+            if (signal.aborted) return;
+            const { studyId } = await openStudyFromGameRecord(
+                {
+                    id: null,
+                    initialSfen: data.sfen,
+                    moves: data.moves,
+                    participants: [
+                        { seat: "b", displayNameSnapshot: data.playerNames.b },
+                        { seat: "w", displayNameSnapshot: data.playerNames.w },
+                    ],
+                    result: data.result,
+                    startedAt: null,
+                },
+                { shouldCreate: () => !signal.aborted },
+            );
+            if (signal.aborted) return;
+            await openStudyAtLastMove(studyId);
+            if (signal.aborted) return;
+            await navigate({ to: "/studies/$studyId", params: { studyId } });
+            forgetSeat();
+        } catch (error) {
+            if (!signal.aborted) {
+                void alertDialog({
+                    title: "棋譜を検討できませんでした",
+                    description: error instanceof Error ? error.message : String(error),
+                });
+            }
         } finally {
             if (openingReviewRef.current === opening) openingReviewRef.current = null;
         }

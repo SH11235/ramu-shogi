@@ -1088,11 +1088,18 @@ export function ShogiMatch({
 
     // initialReview を取り込む。live 観戦では moves が逐次伸びた場合だけ importSfen で
     // 末尾まで再構築し、コメントだけが遅れて届いた場合は既存ノードへ差分適用する。
-    useInitialReviewSync({
+    const playPositionReady = useInitialReviewSync({
         positionReady,
         initialReview,
         navigation,
         importSfen,
+        onImportError: isPlayScreen
+            ? () =>
+                  setMessage({
+                      text: "引き継いだ局面を読み込めませんでした。開始局面を確認してから対局を始めてください。",
+                      type: "error",
+                  })
+            : undefined,
     });
 
     useInitialAnalysisEntries({
@@ -1437,7 +1444,7 @@ export function ShogiMatch({
         setPromotionSelection,
         position,
         positionRef,
-        positionReady,
+        positionReady: playPositionReady,
         startSfen,
         moves,
         navigation,
