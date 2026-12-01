@@ -4,7 +4,7 @@ import { alertDialog } from "../components/AppDialogs";
 import { savePlayHandoff } from "../lib/playHandoff";
 
 /**
- * 棋譜ビューア・観戦の「この局面から対局」と、オンライン対局の終局後の「棋譜を検討する」。
+ * 棋譜ビューア・観戦・研究ノートの「この局面から対局」。
  * 局面を `/play` へ引き継いで開く（対局は始めず、先後・相手・持ち時間を選べる状態で開く）。
  * 引き継げず `/play` へ移らなかったときは false を返す。
  */
