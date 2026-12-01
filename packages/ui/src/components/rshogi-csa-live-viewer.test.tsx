@@ -5,7 +5,7 @@ import type {
     RshogiLiveSnapshot,
     RshogiTimeControl,
 } from "@shogi/match-client";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -33,10 +33,12 @@ import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 vi.mock("./shogi-match", () => ({
     ShogiMatch: ({
         initialReview,
+        mobileReviewActions,
         reviewLeftContent,
         reviewTopContent,
     }: {
         initialReview?: { sfen?: string; moves?: string[]; moveData?: unknown[] };
+        mobileReviewActions?: ReactNode;
         reviewLeftContent?: ReactNode;
         reviewTopContent?: ReactNode;
     }) => (
@@ -48,6 +50,7 @@ vi.mock("./shogi-match", () => ({
         >
             {reviewTopContent}
             {reviewLeftContent}
+            {mobileReviewActions}
         </div>
     ),
 }));
@@ -214,6 +217,39 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
     });
+
+    it.each(["ライブ", "保存済み"] as const)(
+        "%sの観戦情報をモバイルの操作欄から開ける",
+        async (source) => {
+            const onPlayFromPosition = vi.fn();
+            render(
+                <RshogiCsaLiveViewer
+                    gameId="game-1"
+                    engineOptions={[]}
+                    manifestUrl="/nnue/manifest.json"
+                    apiBaseUrl="https://example.com/api/v1"
+                    fetchOverride={createStaticGameFetch()}
+                    onPlayFromPosition={onPlayFromPosition}
+                />,
+            );
+            act(() => {
+                const ws = MockWebSocket.instances[0];
+                ws.fireOpen();
+                ws.fireLines(
+                    source === "ライブ"
+                        ? buildLiveSnapshot(["+7776FU,T4", "'** 42 -3334FU"])
+                        : ["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"],
+                );
+            });
+            if (source === "保存済み") await screen.findByText(/保存済み棋譜を表示しています/);
+            fireEvent.click(await screen.findByRole("button", { name: "対局情報" }));
+            const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
+            expect(sheet.getByText("game-1")).toBeTruthy();
+            if (source === "ライブ") expect(sheet.getByText("-3334FU")).toBeTruthy();
+            fireEvent.click(sheet.getByRole("button", { name: "この局面から対局" }));
+            expect(onPlayFromPosition).toHaveBeenCalledOnce();
+        },
+    );
 
     it("対局が始まっていない部屋で、同じ ID の保存済み棋譜があれば、それを出す", async () => {
         const csa = ["PI", "+", "+7776FU", "-3334FU", "%TORYO"].join("\n");
