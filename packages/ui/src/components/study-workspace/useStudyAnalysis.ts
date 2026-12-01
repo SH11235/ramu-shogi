@@ -55,7 +55,7 @@ import {
     createStudyReadingTracker,
     type StudyReadingStatus,
 } from "./studyReadingProgress";
-import { isSameStudyAi, studyPathTo } from "./studyView";
+import { chooseStudyDisplayLayer, isSameStudyAi, studyPathTo } from "./studyView";
 import {
     PREVIEW_INTERVAL_MS,
     PROGRESS_INTERVAL_MS,
@@ -377,6 +377,19 @@ function fullAnalysisSpec(form: StudyAnalysisSettingsForm) {
         },
         multiPv: 1,
     });
+}
+
+export function studyWorkspaceDisplayLayer(
+    doc: StudyDocument,
+    analysis: StudyAnalysisController,
+    comparing: boolean,
+): string | null {
+    return chooseStudyDisplayLayer(
+        doc,
+        (layer) => isSelectedStudyAi(layer, analysis.form),
+        analysis.live,
+        comparing && (fullAnalysisSpec(analysis.form) ? true : "unresolved"),
+    );
 }
 
 const targetCache = new WeakMap<

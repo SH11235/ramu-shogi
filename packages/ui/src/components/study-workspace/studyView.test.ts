@@ -320,8 +320,8 @@ it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の�
         [1, id],
         [2, TEST_LAYER_ID],
     ]);
-    expect(layers[0].results.has(ids[1])).toBe(false);
-    expect(layers[1].results.get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
+    expect(layers.map((ai) => ai.count)).toEqual([1, 2]);
+    expect(studyDisplayResults(compared, TEST_LAYER_ID).get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
 });
 
 it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {

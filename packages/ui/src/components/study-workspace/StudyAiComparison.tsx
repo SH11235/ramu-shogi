@@ -2,7 +2,12 @@ import type { KifuNode, StudyAnalysisResult, StudyDocument } from "@shogi/app-co
 import { useState } from "react";
 import { convertPvToDisplay } from "../shogi-match/utils/kifFormat";
 import { visibleStudyPv } from "./studyPassVisibility";
-import { studyBestCandidate, studyComparisonLayers, studyFirstMoveLabel } from "./studyView";
+import {
+    studyBestCandidate,
+    studyComparisonLayers,
+    studyDisplayResults,
+    studyFirstMoveLabel,
+} from "./studyView";
 import { studyLayerAiName } from "./useStudyAnalysis";
 
 const colors = [
@@ -18,27 +23,14 @@ export function useStudyAiComparison(
     pending: { key: string; name: string },
 ) {
     const layers = enabled ? studyComparisonLayers(doc, primaryId, pending.key) : [];
-    const primary = layers.length ? pending.key : undefined;
-    const [selection, setSelection] = useState<{
-        primary: string | undefined;
-        keys: string[];
-    } | null>(null);
+    const [selection, setSelection] = useState<string[] | null>(null);
     const [limit, setLimit] = useState(3);
     const others = layers.slice(1);
     const orderedKeys =
-        selection && selection.primary === primary
-            ? selection.keys.filter((key) => others.some((ai) => ai.key === key))
-            : [...others]
-                  .sort((a, b) => b.count - a.count)
-                  .slice(0, 2)
-                  .map((ai) => ai.key);
+        selection === null
+            ? others.slice(0, 2).map((ai) => ai.key)
+            : selection.filter((key) => others.some((ai) => ai.key === key));
     const keys = orderedKeys.slice(0, limit - 1);
-    if (
-        primary &&
-        (!selection || selection.primary !== primary || selection.keys.length !== keys.length)
-    ) {
-        setSelection({ primary, keys });
-    }
     const freeColors = [2, 3].filter(
         (color) => !others.some((ai) => ai.number === color && keys.includes(ai.key)),
     );
@@ -53,15 +45,26 @@ export function useStudyAiComparison(
         };
     });
     const toggle = (key: string) => {
-        if (key === layers[0]?.key) return;
-        setSelection({
-            primary,
-            keys: keys.includes(key)
-                ? keys.filter((id) => id !== key)
-                : [...keys, key].slice(1 - limit),
-        });
+        const primary = layers[0]?.key;
+        if (!primary || key === primary) return;
+        if (keys.includes(key)) {
+            setSelection([...orderedKeys.filter((id) => id !== key), primary]);
+        } else {
+            const visible = [...keys, key].slice(1 - limit);
+            setSelection([
+                ...visible,
+                ...orderedKeys.slice(keys.length).filter((id) => id !== key),
+                primary,
+            ]);
+        }
     };
-    return { setLimit, ais, selected: ais.filter((ai) => ai.selected), toggle };
+    const selected = ais
+        .filter((ai) => ai.selected)
+        .map((ai) => ({
+            ...ai,
+            results: studyDisplayResults(doc, ai.layer?.id ?? null),
+        }));
+    return { setLimit, ais, selected, toggle };
 }
 
 export type StudyAiComparison = ReturnType<typeof useStudyAiComparison>;
@@ -86,7 +89,7 @@ export function StudyBestMoves({
     title,
     visibleMainLine,
 }: {
-    selected: Ai[];
+    selected: StudyAiComparison["selected"];
     currentResult: StudyAnalysisResult | null;
     node: KifuNode;
     title: string;

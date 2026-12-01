@@ -131,7 +131,6 @@ import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyRead
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
-    chooseStudyDisplayLayer,
     isSameStudyAi,
     resolveStudyLine,
     type StudyStructureTree,
@@ -155,6 +154,7 @@ import {
     type StudyFullStartOptions,
     studyFullAnalysisPlan,
     studyLayerAiName,
+    studyWorkspaceDisplayLayer,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
 import {
@@ -2450,12 +2450,7 @@ export function StudyWorkspace({
     });
 
     const isMobile = useIsMobile();
-    const displayLayerId = chooseStudyDisplayLayer(
-        doc,
-        (layer) => isSelectedStudyAi(layer, controller.form),
-        controller.live,
-        !isMobile,
-    );
+    const displayLayerId = studyWorkspaceDisplayLayer(doc, controller, !isMobile);
     const tree = useLayerTree(structure.tree, doc, displayLayerId);
 
     // 通知は時間で消す（次の操作ですぐ消えないように）。

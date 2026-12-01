@@ -22,12 +22,12 @@ import {
     putScoreOp,
     TEST_LAYER_SPEC,
 } from "./study-workspace/study-test-support";
-import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
+import { buildStudyViewTree } from "./study-workspace/studyView";
 import {
     countStudyAnalysisTargets,
-    isSelectedStudyAi,
     type StudyAnalysisController,
     type StudyLiveSearch,
+    studyWorkspaceDisplayLayer,
 } from "./study-workspace/useStudyAnalysis";
 import type { StudyMateController, StudyMateState } from "./study-workspace/useStudyMate";
 
@@ -251,12 +251,7 @@ function StoryHarness({
         return () => clearTimeout(timer);
     }, [nextAnalysis, nextMate]);
     const isMobile = useIsMobile();
-    const displayLayerId = chooseStudyDisplayLayer(
-        doc,
-        (layer) => isSelectedStudyAi(layer, currentAnalysis.form),
-        currentAnalysis.live,
-        !isMobile,
-    );
+    const displayLayerId = studyWorkspaceDisplayLayer(doc, currentAnalysis, !isMobile);
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     const initialNodeId = ((): string | undefined => {
         let id = tree.rootId;
@@ -927,9 +922,18 @@ function comparisonStory(width: number): Story {
                 await waitFor(() =>
                     expect(list.getBoundingClientRect().width).toBeGreaterThan(384),
                 );
-                await expect(checks[1]).not.toBeChecked();
-                await userEvent.click(checks[1]);
+                await waitFor(() => expect(checks[1]).toBeChecked());
                 await expect(checks.filter((box) => box.checked)).toHaveLength(3);
+                try {
+                    list.style.width = "24rem";
+                    await waitFor(() => expect(checks[1]).not.toBeChecked());
+                    await userEvent.click(checks[2]);
+                } finally {
+                    list.style.width = originalWidth;
+                }
+                await waitFor(() =>
+                    expect(checks.map((box) => box.checked)).toEqual([true, true, false]),
+                );
             }
             const table = canvas.getByRole("table", { name: /の最善手$/ });
             for (const section of [

@@ -29,13 +29,13 @@ import {
 } from "./study-workspace/study-test-support";
 import * as studyGraph from "./study-workspace/studyTreeGraph";
 import * as studyView from "./study-workspace/studyView";
-import { buildStudyViewTree, chooseStudyDisplayLayer } from "./study-workspace/studyView";
+import { buildStudyViewTree } from "./study-workspace/studyView";
 import * as analysisHooks from "./study-workspace/useStudyAnalysis";
 import {
     countStudyAnalysisTargets,
-    isSelectedStudyAi,
     type StudyAnalysisController,
     type StudyFullStartOptions,
+    studyWorkspaceDisplayLayer,
 } from "./study-workspace/useStudyAnalysis";
 import type { StudyMateController, StudyMateState } from "./study-workspace/useStudyMate";
 
@@ -208,12 +208,7 @@ function Harness({
     const [doc, setDoc] = useState(initialDoc);
     const [message, setMessage] = useState<Message | null>(null);
     const isMobile = useIsMobile();
-    const displayLayerId = chooseStudyDisplayLayer(
-        doc,
-        (layer) => isSelectedStudyAi(layer, analysis.form),
-        analysis.live,
-        !isMobile,
-    );
+    const displayLayerId = studyWorkspaceDisplayLayer(doc, analysis, !isMobile);
     onExternal?.((ops) => setDoc((previous) => applyStudyOps(previous, ops)));
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     return (
@@ -323,6 +318,55 @@ const commentTextbox = (): HTMLElement => {
 describe("StudyWorkspaceView", () => {
     beforeEach(() => {
         localStorage.clear();
+    });
+
+    it("一覧の読み込みが終わると、3 つの AI のチェックを保って使う AI を先頭に移す", () => {
+        const { doc, ids } = createTestStudy([cp(10), cp(20)]);
+        const compared = applyStudyOps(
+            doc,
+            ["b", "c"].flatMap((name): StudyOp[] => {
+                const spec = buildStudyLayerSpec({
+                    ...TEST_LAYER_SPEC,
+                    appVersion: "0.0.0",
+                    nnue: { sha256: name.repeat(64), fvScale: 24 },
+                });
+                return [
+                    { type: "ensureLayer", spec, display: { label: name } },
+                    putScoreOp(ids[0], cp(30), { layerId: studyLayerId(spec) }),
+                ];
+            }),
+        );
+        const analysis = createAnalysis();
+        const form = {
+            ...analysis.form,
+            nnueList: [{ ...analysis.form.nnueList[0], contentHashSha256: "c".repeat(64) }],
+        };
+        const view = (loading: boolean) => (
+            <Harness
+                initialDoc={compared}
+                analysis={{
+                    ...analysis,
+                    form: { ...form, isNnueListLoading: loading },
+                }}
+            />
+        );
+        const expectOrder = (names: string[]) => {
+            const boxes = within(moveList()).getAllByRole<HTMLInputElement>("checkbox");
+            expect(boxes.map((box) => box.getAttribute("aria-label"))).toEqual(
+                names.map((name) => `${name} を並べる`),
+            );
+            expect(boxes.every((box) => box.checked)).toBe(true);
+            expect(boxes[0].disabled).toBe(true);
+            expect(
+                within(screen.getByRole("table", { name: "開始局面の最善手" })).getAllByRole(
+                    "rowheader",
+                ),
+            ).toHaveLength(3);
+        };
+        const { rerender } = render(view(true));
+        expectOrder(["RAMU", "b", "c"]);
+        rerender(view(false));
+        expectOrder(["c", "RAMU", "b"]);
     });
 
     it("4 つの AI の選択を棋譜・線・最善手で揃える", () => {

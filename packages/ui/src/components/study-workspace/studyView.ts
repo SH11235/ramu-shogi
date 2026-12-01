@@ -383,7 +383,6 @@ export function studyComparisonLayers(
             key: layer ? studyAiKey(layer) : pendingKey,
             number: index + 1,
             count: group?.nodeIds.size ?? 0,
-            results: studyDisplayResults(doc, layer?.id ?? null),
         };
     });
 }
@@ -392,13 +391,14 @@ export function chooseStudyDisplayLayer(
     doc: StudyDocument,
     isSelected: (layer: Pick<StudyLayer, "spec" | "display">) => boolean,
     live?: { layer?: StudyLayerRef | null } | null,
-    comparing = false,
+    comparing: boolean | "unresolved" = false,
 ): string | null {
     const groups = studyAiGroups(doc);
     const ranked = groups
         .filter((group) => group.nodeIds.size > 0)
         .sort((a, b) => b.nodeIds.size - a.nodeIds.size);
     if (comparing && ranked.length >= 2) {
+        if (comparing === "unresolved") return ranked[0].layers[0].id;
         return (
             groups.find((group) => group.layers.some(isSelected))?.layers[0].id ??
             (live?.layer && isSelected(live.layer) ? live.layer.layerId : null)
