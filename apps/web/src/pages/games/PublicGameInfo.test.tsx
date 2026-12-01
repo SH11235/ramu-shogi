@@ -1,3 +1,4 @@
+import { ShogiMatchProvider } from "@shogi/ui/components/shogi-match/ShogiMatchContext";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
@@ -18,6 +19,9 @@ const game = {
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useLoaderData: () => game }),
+}));
+vi.mock("@shogi/ui/components/shogi-match/contexts/NavigationContext", () => ({
+    useNavigation: () => ({ handleCopyKif: () => "先手：先手太郎" }),
 }));
 vi.mock("@shogi/ui", () => ({
     useIsMobile: () => true,
@@ -44,7 +48,12 @@ vi.mock("../../platform/wasm-engine-client", () => ({ createWebWasmEngineClient:
 const { default: PublicGamePage } = await import("./PublicGamePage");
 
 it("スマホの棋譜に対局者名を表示し、対局情報で勝者と日時を確認できる", async () => {
-    render(<PublicGamePage />);
+    const withReview = (ready: boolean) => (
+        <ShogiMatchProvider config={{ reviewReady: ready }}>
+            <PublicGamePage />
+        </ShogiMatchProvider>
+    );
+    const page = render(withReview(false));
     expect(screen.getByText("先手太郎 vs 後手花子")).toBeTruthy();
     expect(screen.getByRole("button", { name: "研究ノートで開く" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "対局情報" }));
@@ -52,5 +61,18 @@ it("スマホの棋譜に対局者名を表示し、対局情報で勝者と日�
     expect(sheet.getByText("先手太郎 勝ち (投了)")).toBeTruthy();
     expect(sheet.getByText(/開始:.*2025/)).toBeTruthy();
     expect(sheet.getByText(/終了:.*2025/)).toBeTruthy();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    try {
+        const copy = sheet.getByRole("button", { name: "KIF形式でコピー" }) as HTMLButtonElement;
+        expect(copy.disabled).toBe(true);
+        fireEvent.click(copy);
+        expect(writeText).not.toHaveBeenCalled();
+        page.rerender(withReview(true));
+        fireEvent.click(sheet.getByRole("button", { name: "KIF形式でコピー" }));
+        expect(await sheet.findByText("コピーしました")).toBeTruthy();
+        expect(writeText).toHaveBeenCalledWith("先手：先手太郎");
+    } finally {
+        writeText.mockRestore();
+    }
     expect(sheet.queryByRole("button", { name: "研究ノートで開く" })).toBeNull();
 });

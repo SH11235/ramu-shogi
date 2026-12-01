@@ -2,7 +2,7 @@ import type { GameRecordDetail } from "@shogi/api-contract";
 import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
-import { MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
+import { MobileGameInfo, MobileGameKifCopy } from "@shogi/ui/components/mobile-game-info";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import { getRouteApi } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
@@ -156,6 +156,7 @@ export default function PublicGamePage(): ReactElement {
                     mobileReviewActions={
                         <MobileGameInfo>
                             <GameInfoPanel game={game} />
+                            <MobileGameKifCopy />
                         </MobileGameInfo>
                     }
                 />

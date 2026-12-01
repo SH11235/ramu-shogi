@@ -1489,6 +1489,7 @@ export function ShogiMatch({
                 play: playConfig,
                 kifuImportExtra,
                 viewerMode,
+                reviewReady: playPositionReady,
                 boardTopContent,
                 mobileHeaderContent,
                 mobileReviewActions,
