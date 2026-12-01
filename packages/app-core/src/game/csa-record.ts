@@ -129,7 +129,7 @@ const parseRate = (line: string, prefix: string): number | undefined => {
  * 読み筋が指した手そのものから始まっている場合はその 1 手を落とす。
  * 途中で適用できないトークンに当たったら、そこまでを返す。
  */
-const convertPvToUsi = (
+export const convertCsaPvToUsi = (
     tokens: string[],
     playedToken: string,
     afterMove: PositionState,
@@ -170,7 +170,7 @@ const toAnnotation = (pending: PendingMove): CsaMoveAnnotation | undefined => {
         else if (evalCp <= -CSA_MATE_EVAL_THRESHOLD) annotation.mateWinner = "gote";
         else annotation.evalCp = evalCp;
         const pv = pending.comment?.pv
-            ? convertPvToUsi(pending.comment.pv, pending.token, pending.afterMove)
+            ? convertCsaPvToUsi(pending.comment.pv, pending.token, pending.afterMove)
             : undefined;
         if (pv) annotation.pv = pv;
     }

@@ -38,6 +38,7 @@
 
 import {
     buildCsaStartPosition,
+    convertCsaPvToUsi,
     createInitialPositionState,
     type PositionState,
     parseCsaEvalComment,
@@ -78,6 +79,8 @@ export interface RshogiLiveComment {
      * eval のみで PV が無いコメントや解析不能コメントでは undefined。
      */
     pv?: string[];
+    /** 指した後の局面から再生できる USI の読み筋。 */
+    usiPv?: string[];
 }
 
 /**
@@ -400,10 +403,15 @@ const SPECTATOR_CLOCK_PREFIX = "##[CLOCK] ";
 const decodeSnapshotBlock = (
     gameId: string,
     snapshotLines: string[],
-): { snapshot: RshogiLiveSnapshot; finalResultLine?: string; warnings: Error[] } => {
+): {
+    snapshot: RshogiLiveSnapshot;
+    finalResultLine?: string;
+    lastMoveToken?: string;
+    warnings: Error[];
+} => {
     const summaryLines: string[] = [];
     /** move 行を順に蓄積する (token + 消費秒 + 直後に来たコメント)。 */
-    const moveEntries: { token: string; elapsedSec: number; comment?: RshogiLiveComment }[] = [];
+    const moveEntries: { token: string; elapsedSec: number; comments: RshogiLiveComment[] }[] = [];
     const queuedClockUpdates: RshogiLiveClockUpdate[] = [];
     const warnings: Error[] = [];
     let resultCodeLine: string | undefined;
@@ -425,13 +433,17 @@ const decodeSnapshotBlock = (
         }
         if (line.startsWith("+") || line.startsWith("-")) {
             // moves 行は `<token>,T<elapsed_sec>` 形式。USI 変換は `<token>` のみで行う。
-            moveEntries.push({ token: line.split(",")[0], elapsedSec: extractElapsedSec(line) });
+            moveEntries.push({
+                token: line.split(",")[0],
+                elapsedSec: extractElapsedSec(line),
+                comments: [],
+            });
             continue;
         }
         if (line.startsWith("'")) {
             // `'` コメント行は直前の move 行に属する。move が未出現なら握り潰す。
             const last = moveEntries[moveEntries.length - 1];
-            if (last) last.comment = parseLiveComment(line);
+            last?.comments.push(parseLiveComment(line));
             continue;
         }
         if (line.startsWith(SPECTATOR_CLOCK_PREFIX)) {
@@ -481,17 +493,22 @@ const decodeSnapshotBlock = (
     // 消費秒とコメントの対応を保つため、moves と moveDetails を同じ entry から構築する。
     // 不整合な部分局面を公開しないため、適用不能な手は snapshot 全体の失敗にする。
     let state: PositionState = start.position;
+    let lastMoveToken: string | undefined;
     const moves: string[] = [];
     const moveDetails: RshogiLiveMove[] = [];
     for (const entry of moveEntries) {
         const applied = parseSingleCsaMove(entry.token, state);
         if (!applied) continue;
         state = applied.nextState;
+        lastMoveToken = entry.token;
         moves.push(applied.move);
         moveDetails.push({
             csaMove: applied.move,
             elapsedSec: entry.elapsedSec,
-            comment: entry.comment,
+            comment: entry.comments.reduce<RshogiLiveComment | undefined>(
+                (previous, comment) => withUsiPv(comment, entry.token, state, previous),
+                undefined,
+            ),
         });
     }
 
@@ -533,7 +550,7 @@ const decodeSnapshotBlock = (
             : {}),
     };
 
-    return { snapshot, finalResultLine: resultCodeLine, warnings };
+    return { snapshot, finalResultLine: resultCodeLine, lastMoveToken, warnings };
 };
 
 /**
@@ -699,6 +716,21 @@ const extractElapsedSec = (line: string): number => {
  * eval の符号規約は {@link RshogiLiveComment} を参照 (常に先手視点、+ が先手有利)。
  */
 const parseLiveComment = (line: string): RshogiLiveComment => parseCsaEvalComment(line);
+
+function withUsiPv(
+    comment: RshogiLiveComment,
+    playedToken: string,
+    afterMove: PositionState,
+    previous?: RshogiLiveComment,
+): RshogiLiveComment {
+    const usiPv = comment.pv && convertCsaPvToUsi(comment.pv, playedToken, afterMove);
+    return {
+        raw: comment.raw,
+        evalCp: comment.evalCp ?? previous?.evalCp,
+        pv: comment.pv ?? previous?.pv,
+        usiPv: usiPv ?? previous?.usiPv,
+    };
+}
 
 /**
  * サーバーが指し手直後に送る ms 粒度の権威時計を decode する。
@@ -999,6 +1031,7 @@ export function subscribeRshogiLiveGame(
      * `'` コメント行を「直前 move」に紐付けるための ply として使う。
      */
     let liveMoveCount = 0;
+    let lastPlayedToken: string | undefined;
     /** `onEnd` 発火済みフラグ (= reconnect 抑止)。 */
     let endFired = false;
     /** 指数 backoff の現在 attempt index。 */
@@ -1108,8 +1141,12 @@ export function subscribeRshogiLiveGame(
         snapshotLines = [];
         inSnapshot = false;
         try {
-            const { snapshot, finalResultLine, warnings } = decodeSnapshotBlock(gameId, lines);
+            const { snapshot, finalResultLine, lastMoveToken, warnings } = decodeSnapshotBlock(
+                gameId,
+                lines,
+            );
             liveState = snapshot.state;
+            lastPlayedToken = lastMoveToken;
             liveTurn = snapshot.clocks.sideToMove;
             // ply カウンタを snapshot 手数に同期。以降の broadcast move で +1 され、
             // その値が後続 `'` コメント行の紐付け先 ply になる。
@@ -1182,8 +1219,8 @@ export function subscribeRshogiLiveGame(
         // に一致しないが、順序で確実に防御する)。
         if (trimmed.startsWith("'")) {
             // まだ 1 手も適用していない場合は紐付け先が無いので握り潰す。
-            if (liveMoveCount >= 1 && callbacks.onMoveComment) {
-                const comment = parseLiveComment(trimmed);
+            if (lastPlayedToken && callbacks.onMoveComment) {
+                const comment = withUsiPv(parseLiveComment(trimmed), lastPlayedToken, liveState);
                 try {
                     callbacks.onMoveComment({ ply: liveMoveCount, comment });
                 } catch (err) {
@@ -1240,6 +1277,7 @@ export function subscribeRshogiLiveGame(
             return;
         }
         liveState = applied.nextState;
+        lastPlayedToken = token;
         liveTurn = applied.nextState.turn;
         liveMoveCount += 1;
         try {

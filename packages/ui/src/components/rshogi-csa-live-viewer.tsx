@@ -263,15 +263,19 @@ function wireEvalToReviewEval(
  * (両方無ければ undefined)。moves と同じ index で対応する。
  * 詰みセンチネルは手数不明の mate として扱い、手数を捏造しない。
  */
-function toMoveEval(elapsedSec: number, evalCp: number | undefined): ReviewMoveEval | undefined {
+function toMoveEval(
+    elapsedSec: number,
+    comment?: RshogiLiveMove["comment"],
+): ReviewMoveEval | undefined {
     const elapsedMs = elapsedSec > 0 ? elapsedSec * 1000 : undefined;
+    const evalCp = comment?.evalCp;
     if (elapsedMs === undefined && evalCp === undefined) return undefined;
-    return { elapsedMs, ...wireEvalToReviewEval(evalCp) };
+    return { elapsedMs, ...wireEvalToReviewEval(evalCp), pv: comment?.usiPv };
 }
 
 /** snapshot の moveDetails を moves と同順・同長の付随情報配列 (moveData) に変換する。 */
 export function moveDetailsToEvals(details: RshogiLiveMove[]): (ReviewMoveEval | undefined)[] {
-    return details.map((d) => toMoveEval(d.elapsedSec, d.comment?.evalCp));
+    return details.map((d) => toMoveEval(d.elapsedSec, d.comment));
 }
 
 /**
@@ -282,7 +286,7 @@ export function appendMoveEval(
     prev: (ReviewMoveEval | undefined)[],
     elapsedSec: number,
 ): (ReviewMoveEval | undefined)[] {
-    return [...prev, toMoveEval(elapsedSec, undefined)];
+    return [...prev, toMoveEval(elapsedSec)];
 }
 
 /**
@@ -295,13 +299,18 @@ export function appendMoveEval(
 export function setMoveEvalAtPly(
     prev: (ReviewMoveEval | undefined)[],
     ply: number,
-    comment: { evalCp?: number },
+    comment: { evalCp?: number; usiPv?: string[] },
 ): (ReviewMoveEval | undefined)[] {
     const idx = ply - 1;
     if (comment.evalCp === undefined || idx < 0 || idx >= prev.length) return prev;
     const evalData = wireEvalToReviewEval(comment.evalCp);
     const next = prev.slice();
-    next[idx] = { ...next[idx], evalCp: evalData.evalCp, evalMate: evalData.evalMate };
+    next[idx] = {
+        ...next[idx],
+        evalCp: evalData.evalCp,
+        evalMate: evalData.evalMate,
+        pv: comment.usiPv ?? prev[idx]?.pv,
+    };
     return next;
 }
 

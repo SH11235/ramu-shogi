@@ -248,6 +248,20 @@ describe("useInitialReviewSync", () => {
         expect(importCalls).toHaveLength(1);
     });
 
+    it("同じ手と評価値のまま届いた読み筋とその訂正を棋譜に反映する", async () => {
+        const review = { sfen: "startpos", moves: ["7g7f"] };
+        const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
+            ...review,
+            moveData: [{ evalCp: 30, elapsedMs: 1000 }],
+        });
+        await waitFor(() => expect(result.current.kifMoves[0]?.evalCp).toBe(30));
+        for (const pv of [["3c3d"], ["8c8d", "2g2f"]]) {
+            rerender({ review: { ...review, moveData: [{ evalCp: 30, elapsedMs: 1000, pv }] } });
+            await waitFor(() => expect(result.current.kifMoves[0]?.pv).toEqual(pv));
+        }
+        expect(importCalls).toHaveLength(1);
+    });
+
     it("指し手とコメントが同時に到着した場合は import 経路で moveData を反映する", async () => {
         const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
             sfen: "startpos",
