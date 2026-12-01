@@ -194,7 +194,7 @@ export function StudyMoveList({
                 {hasMarks && <span />}
                 <span>指し手</span>
                 <span className="text-right">解析</span>
-                {hasSource && <span className="text-right">対局時</span>}
+                {hasSource && <span className="text-right">取込値</span>}
             </div>
 
             <ol

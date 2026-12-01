@@ -1,7 +1,7 @@
 import type { BookTree, Player, StudyScore } from "@shogi/app-core";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
 
-export const exitColumns = { ply: "手数・指し手", analysis: "解析", source: "取り込んだ値" };
+export const exitColumns = { ply: "手数・指し手", analysis: "解析", source: "取込値" };
 export type ExitColumn = keyof typeof exitColumns;
 export interface ExitRow {
     id: string;

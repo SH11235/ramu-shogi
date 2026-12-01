@@ -781,7 +781,7 @@ export function StudyCandidatesPanel({
 
             {source && (sourceText !== "" || source.pv) && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
-                    <span>対局時の評価値</span>
+                    <span>取込値</span>
                     {sourceText !== "" && (
                         <span
                             className={cn(
@@ -794,7 +794,7 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
-                            label="対局時の読み筋を見る"
+                            label="取り込んだ読み筋を見る"
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}
                             onClick={() =>

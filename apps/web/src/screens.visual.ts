@@ -61,7 +61,7 @@ const openStudyAtEnd = async (page: Page): Promise<void> => {
 const openStudyPv = (flip: boolean) => async (page: Page) => {
     await openStudyAtLastPosition(page, KIFU_WITH_PV);
     if (flip) await page.getByRole("button", { name: "盤面を反転" }).first().click();
-    await page.getByRole("button", { name: "対局時の読み筋を見る" }).click();
+    await page.getByRole("button", { name: "取り込んだ読み筋を見る" }).click();
     await page.getByRole("dialog").waitFor();
     // 読み筋の 1 手目まで送り、直前の手の印と持ち駒の両方を写す。
     await page.getByRole("dialog").getByRole("button", { name: ">", exact: true }).click();

@@ -235,7 +235,7 @@ function DesktopGraphHeader({
                         <legend className="sr-only">主に描く評価値</legend>
                         {(
                             [
-                                { series: "source", label: "対局時" },
+                                { series: "source", label: "取込値" },
                                 { series: "analysis", label: analysisLabel },
                             ] as const
                         ).map(({ series, label }) => {
@@ -272,7 +272,7 @@ function DesktopGraphHeader({
                         {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                         <span className="truncate">
                             {graph.hasSourceGraph
-                                ? "対局時"
+                                ? "取込値"
                                 : hasResults
                                   ? analysisLabel
                                   : "解析すると、形勢の流れが出ます"}
