@@ -1,9 +1,10 @@
+import type { RshogiGameListPage } from "@shogi/match-client";
 import {
     normalizeRshogiGameBrowserSearch,
     RshogiCsaGameBrowser,
     type RshogiGameBrowserSearch,
 } from "@shogi/ui/components/rshogi-csa-game-browser";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
@@ -16,6 +17,15 @@ const resolveApiBaseUrl = (): string | undefined => {
 
 const routeApi = getRouteApi("/rshogi-viewer");
 
+// 開き直した一覧は新着を取り直し、履歴を戻ったときだけ追加取得済みの棋譜を戻す。
+let expandedRecent:
+    | {
+          entryKey: string;
+          apiBaseUrl?: string;
+          page: RshogiGameListPage;
+      }
+    | undefined;
+
 /**
  * rshogi viewer の一覧ページ。進行中の対局と終局済みの棋譜を 1 ページに出す。
  *
@@ -27,6 +37,7 @@ export default function RshogiViewerListPage(): ReactElement {
     const navigate = useNavigate();
     const search = routeApi.useSearch();
     const apiBaseUrl = resolveApiBaseUrl();
+    const entryKey = useLocation().state.__TSR_key;
 
     const handleSearchChange = (
         next: RshogiGameBrowserSearch,
@@ -60,6 +71,16 @@ export default function RshogiViewerListPage(): ReactElement {
 
                 <RshogiCsaGameBrowser
                     apiBaseUrl={apiBaseUrl}
+                    initialRecentGames={
+                        expandedRecent &&
+                        expandedRecent.entryKey === entryKey &&
+                        expandedRecent.apiBaseUrl === apiBaseUrl
+                            ? expandedRecent.page
+                            : undefined
+                    }
+                    onExpandRecentGames={(page) => {
+                        if (entryKey) expandedRecent = { entryKey, apiBaseUrl, page };
+                    }}
                     search={search}
                     onSearchChange={handleSearchChange}
                     onSelectGame={(gameId) =>
