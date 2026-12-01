@@ -4725,7 +4725,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
     it("表題は「メニュー」から変える", async () => {
         const onOps = vi.fn();
         render(<Harness initialDoc={createTestStudy().doc} onOps={onOps} />);
-        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
         fireEvent.click(screen.getByRole("button", { name: /表題を変更/ }));
         fireEvent.change(screen.getByRole("textbox", { name: "研究ノートの表題" }), {
             target: { value: "新しい表題" },
@@ -4735,14 +4735,16 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             expect(onOps).toHaveBeenCalledWith([{ type: "setTitle", value: "新しい表題" }]),
         );
         await waitFor(() =>
-            expect(document.activeElement).toBe(screen.getByRole("button", { name: "メニュー" })),
+            expect(document.activeElement).toBe(
+                screen.getByRole("button", { name: "研究ノートの操作" }),
+            ),
         );
     });
 
     it("表題のダイアログを開いたまま編集できなくなったら閉じ、戻っても開き直さない", () => {
         const doc = createTestStudy().doc;
         const view = render(<Harness initialDoc={doc} />);
-        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
         fireEvent.click(screen.getByRole("button", { name: /表題を変更/ }));
         expect(screen.getByRole("textbox", { name: "研究ノートの表題" })).toBeTruthy();
 
@@ -4762,7 +4764,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
 
     it("ログインが切れている間の「メニュー」には、解析の設定と表題の変更を出さず、コメントは開けない", () => {
         render(<Harness initialDoc={createTestStudy().doc} locked />);
-        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
         expect(screen.queryByRole("button", { name: /表題を変更/ })).toBeNull();
         expect(screen.queryByRole("button", { name: /解析の設定/ })).toBeNull();
         expect(
@@ -4778,10 +4780,10 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 shareDialog={{ open: false, onOpen: () => {} }}
             />,
         );
-        const menuButton = screen.getByRole("button", { name: "メニュー" });
+        const menuButton = screen.getByRole("button", { name: "研究ノートの操作" });
         menuButton.focus();
         fireEvent.click(menuButton);
-        const sheet = screen.getByRole("dialog", { name: "メニュー" });
+        const sheet = screen.getByRole("dialog", { name: "研究ノートの操作" });
         const items = within(sheet)
             .getAllByRole("button")
             .map((button) => button.textContent);
@@ -4841,7 +4843,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         render(<Harness initialDoc={withComment} />);
         // 表示の切り替えの行には、コメントのボタンを置かない。
         expect(screen.queryByRole("button", { name: /^コメントを開く/ })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
         const item = screen.getByRole("button", { name: /^コメントを開く/ });
         expect(item.textContent).toContain("この手にあり");
         fireEvent.click(item);
@@ -4854,7 +4856,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
 
     it("コメントを「完了」で閉じたら、フォーカスを「メニュー」へ戻す", async () => {
         render(<Harness initialDoc={createTestStudy().doc} />);
-        const menuButton = screen.getByRole("button", { name: "メニュー" });
+        const menuButton = screen.getByRole("button", { name: "研究ノートの操作" });
         fireEvent.click(menuButton);
         fireEvent.click(screen.getByRole("button", { name: /^コメントを開く/ }));
         const textbox = screen.getByRole("textbox", { name: "コメント" });
@@ -4866,7 +4868,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
 
     it("コメントを「メニュー」の「コメントを閉じる」で閉じたら、フォーカスを「メニュー」へ戻す", async () => {
         render(<Harness initialDoc={createTestStudy().doc} />);
-        const menuButton = screen.getByRole("button", { name: "メニュー" });
+        const menuButton = screen.getByRole("button", { name: "研究ノートの操作" });
         fireEvent.click(menuButton);
         fireEvent.click(screen.getByRole("button", { name: /^コメントを開く/ }));
         const textbox = screen.getByRole("textbox", { name: "コメント" });
@@ -4883,7 +4885,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             { type: "setComment", nodeId: ids[0], value: "序盤の分かれ" },
         ]);
         render(<Harness initialDoc={withComment} readOnly />);
-        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
         fireEvent.click(screen.getByRole("button", { name: /^コメントを開く/ }));
         const textbox = screen.getByRole("textbox", { name: "コメント" }) as HTMLTextAreaElement;
         expect(textbox.readOnly).toBe(true);
@@ -4898,7 +4900,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 newNote={{ onCreateFromNote: vi.fn(), onImport: vi.fn() }}
             />,
         );
-        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
         fireEvent.click(screen.getByRole("button", { name: "新しいノート" }));
         expect(screen.getByRole("dialog", { name: "新しい研究ノート" })).toBeTruthy();
     });

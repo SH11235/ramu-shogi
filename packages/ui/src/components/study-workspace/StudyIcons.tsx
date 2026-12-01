@@ -140,15 +140,6 @@ export function ChevronDownIcon({ className }: IconProps): ReactElement {
     );
 }
 
-/** メニュー（3 本線）。 */
-export function MenuIcon({ className }: IconProps): ReactElement {
-    return (
-        <StrokeIcon className={className}>
-            <path d="M4 6h16M4 12h16M4 18h16" />
-        </StrokeIcon>
-    );
-}
-
 /** 変化（枝分かれ）。 */
 export function BranchIcon({ className }: IconProps): ReactElement {
     return (

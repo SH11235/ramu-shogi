@@ -405,7 +405,7 @@ function StudyWorkspaceContent({
     const [ownTitleDialogOpen, setOwnTitleDialogOpen] = useState(false);
     const isTitleDialogOpen = titleDialog?.open ?? ownTitleDialogOpen;
     const setIsTitleDialogOpen = titleDialog?.onOpenChange ?? setOwnTitleDialogOpen;
-    // スマートフォンの「メニュー」を開いている間は、矢印キーで局面を動かさない（コピー・対局に渡す局面が、
+    // スマートフォンの「操作」を開いている間は、矢印キーで局面を動かさない（コピー・対局に渡す局面が、
     // メニューの中でのキー操作で変わってしまうため）。
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
@@ -1903,7 +1903,7 @@ function StudyWorkspaceContent({
             onDone={() => {
                 setIsCommentOpen(false);
                 // 閉じると入力欄ごと消えるので、開いたボタンへ戻す（キーボード操作の続きのため）。
-                // スマートフォンにはコメントのボタンが無いので、開いた「メニュー」へ戻す。
+                // スマートフォンにはコメントのボタンが無いので、開いた「操作」へ戻す。
                 requestAnimationFrame(() =>
                     (
                         document.getElementById(commentToggleId) ??
@@ -2083,7 +2083,7 @@ function StudyWorkspaceContent({
                     />
                 )}
                 {/* スマートフォンでは表題をパンくずに任せ、表題の行は出さない（狭い行に大きな表題を置くと
-                    ほとんど読めない）。操作は、表示の切り替えの行の「メニュー」に置く。 */}
+                    ほとんど読めない）。操作は、表示の切り替えの行の「操作」に置く。 */}
                 {!isMobile && (
                     <StudyWorkspaceHeader
                         title={doc.title}
@@ -2138,7 +2138,7 @@ function StudyWorkspaceContent({
                 )}
 
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
-                    スマートフォンは「メニュー」）は止めない（編集できない間も中身を持ち出せるように）。
+                    スマートフォンは「操作」）は止めない（編集できない間も中身を持ち出せるように）。
                     止める範囲は、それぞれの画面の組み立てで決める。 */}
                 <div className={cn("flex flex-col gap-3", isMobile && "min-h-0 flex-1")}>
                     {isMobile ? (
@@ -2344,7 +2344,7 @@ function StudyWorkspaceContent({
                 turnLabel={playConfirm?.turnLabel ?? ""}
                 returnFocusTo={() => {
                     const opener = playConfirmOpenerRef.current;
-                    // スマートフォンでは開いた項目がメニューごと消えているので、「メニュー」へ戻す。
+                    // スマートフォンでは開いた項目がメニューごと消えているので、「操作」へ戻す。
                     return opener?.isConnected
                         ? opener
                         : document.getElementById(mobileMenuTriggerId);

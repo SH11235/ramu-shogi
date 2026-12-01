@@ -2,7 +2,7 @@
  * スマートフォンの表示の切り替えの行に置く、下から出す 2 つの一覧。
  *
  * - 「コピー ▾」: よく使う棋譜・局面の書き出しだけを集める。
- * - 「メニュー」: 解析の設定を一番上に置き（スクロールせずに届く）、この局面での操作とノートの操作を続ける。
+ * - 「操作」: 解析の設定を一番上に置き（スクロールせずに届く）、この局面での操作とノートの操作を続ける。
  *
  * まとまりは見出しではなく区切りの線で分け、項目の名前に対象を入れる（PC の盤の下の行と同じ言い方）。
  */
@@ -11,7 +11,7 @@ import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
-import { ChevronDownIcon, CopyIcon, DownloadIcon, MenuIcon, SettingsIcon } from "./StudyIcons";
+import { ChevronDownIcon, CopyIcon, DownloadIcon, SettingsIcon } from "./StudyIcons";
 import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyKifuFormat } from "./studyFile";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
@@ -42,24 +42,24 @@ const ICON_SLOT_CLASS = "flex w-4 shrink-0 justify-center text-muted-foreground"
 const DIVIDER_CLASS = "mt-1 border-t border-border pt-1";
 
 /**
- * 「メニュー」のボタンから開く一覧の器。項目を押したら閉じてから動かす。
+ * 「操作」のボタンから開く一覧の器。項目を押したら閉じてから動かす。
  * BottomSheet は開いたときに中へフォーカスを移さないので、描いたあとで最初の項目へ移す
  * （閉じたときは、Radix がボタンへ戻す）。
  */
 function MobileSheet({
     title,
     triggerLabel,
-    triggerIcon,
+    triggerContent,
     triggerTrailingIcon,
     triggerId,
     onOpenChange,
     children,
 }: {
     title: string;
-    /** ボタンの名前。アイコンを渡したときは、読み上げとツールチップに使う。 */
+    /** ボタンの名前。短い表示を渡したときは、読み上げとツールチップに使う。 */
     triggerLabel: string;
-    /** 渡すと、ボタンをアイコンだけの正方形にする（表示の切り替えのタブに幅を残すため）。 */
-    triggerIcon?: ReactNode;
+    /** アイコンや短いラベルを渡すと、ボタンを正方形にする（表示の切り替えのタブに幅を残すため）。 */
+    triggerContent?: ReactNode;
     /** ラベルの右に置く印。幅の狭い画面でも外さない。 */
     triggerTrailingIcon?: ReactNode;
     triggerId?: string;
@@ -105,7 +105,7 @@ function MobileSheet({
             title={title}
             height="auto"
             trigger={
-                triggerIcon ? (
+                triggerContent ? (
                     <button
                         id={triggerId}
                         type="button"
@@ -116,7 +116,7 @@ function MobileSheet({
                             triggerTrailingIcon ? "pr-1.5 pl-2.5" : "w-10",
                         )}
                     >
-                        {triggerIcon}
+                        {triggerContent}
                         {triggerTrailingIcon}
                     </button>
                 ) : (
@@ -189,7 +189,7 @@ export function StudyMobileCopyMenu({
         <MobileSheet
             title="コピー・保存"
             triggerLabel="コピー・保存"
-            triggerIcon={<CopyIcon />}
+            triggerContent={<CopyIcon />}
             triggerTrailingIcon={<ChevronDownIcon className="h-3.5 w-3.5 text-muted-foreground" />}
             onOpenChange={onOpenChange}
         >
@@ -261,11 +261,11 @@ interface StudyMobileMenuProps {
     info?: ReactNode;
     /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
     onOpenChange?: (open: boolean) => void;
-    /** 「メニュー」のボタンの id（メニューから開いたダイアログを閉じたとき、フォーカスを戻す先）。 */
+    /** 「操作」のボタンの id（メニューから開いたダイアログを閉じたとき、フォーカスを戻す先）。 */
     triggerId?: string;
 }
 
-/** 「メニュー」。解析の設定・この局面での操作・ノートの操作。 */
+/** 「操作」。解析の設定・この局面での操作・ノートの操作。 */
 export function StudyMobileMenu({
     analysisSettings,
     positionItems = [],
@@ -276,9 +276,9 @@ export function StudyMobileMenu({
 }: StudyMobileMenuProps): ReactElement {
     return (
         <MobileSheet
-            title="メニュー"
-            triggerLabel="メニュー"
-            triggerIcon={<MenuIcon />}
+            title="研究ノートの操作"
+            triggerLabel="研究ノートの操作"
+            triggerContent="操作"
             triggerId={triggerId}
             onOpenChange={onOpenChange}
         >
