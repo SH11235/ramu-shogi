@@ -14,6 +14,7 @@ import {
     PositionPresetSelector,
     useRoomConnection,
 } from "@shogi/ui";
+import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
 import { getRouteApi, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -40,32 +41,47 @@ const routeApi = getRouteApi("/online/$roomId");
 
 // ─── サブコンポーネント ───────────────────────────────────────────────────────
 
-function InviteLinkSection({
-    inviteUrl,
-    copied,
-    onCopy,
-}: {
-    inviteUrl: string;
-    copied: boolean;
-    onCopy: () => void;
-}): ReactElement {
+function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
+    const inputRef = useRef<HTMLInputElement>(null);
+    const { result, copy } = useClipboardCopy();
     return (
         <div className="flex flex-col gap-1">
-            <span className="text-sm font-medium text-foreground">招待リンク</span>
+            <label htmlFor="room-invite-url" className="text-sm font-medium text-foreground">
+                招待リンク
+            </label>
             <div className="flex gap-2">
                 <input
+                    id="room-invite-url"
+                    ref={inputRef}
                     readOnly
                     value={inviteUrl}
                     className="flex h-10 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-muted-foreground"
                 />
                 <button
                     type="button"
-                    onClick={onCopy}
+                    onClick={(event) => {
+                        const previousFocus = document.activeElement;
+                        const button = event.currentTarget;
+                        void copy(inviteUrl, () => {
+                            if (
+                                document.activeElement !== previousFocus &&
+                                document.activeElement !== button
+                            )
+                                return;
+                            inputRef.current?.focus();
+                            inputRef.current?.select();
+                        });
+                    }}
                     className="rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
                 >
-                    {copied ? "コピーしました！" : "コピー"}
+                    {result === "copied" ? "コピーしました！" : "コピー"}
                 </button>
             </div>
+            {result === "failed" && (
+                <p role="alert" className="text-sm text-destructive">
+                    コピーできませんでした。招待リンクを手動でコピーしてください。
+                </p>
+            )}
         </div>
     );
 }
@@ -335,13 +351,6 @@ export default function RoomPage(): ReactElement {
         handleUpdateStartSfen,
     } = useRoomConnection({ roomId });
 
-    const [copied, setCopied] = useState(false);
-    useEffect(() => {
-        if (!copied) return;
-        const timerId = setTimeout(() => setCopied(false), 2000);
-        return () => clearTimeout(timerId);
-    }, [copied]);
-
     useEffect(() => {
         if (didAutofillNameRef.current || joined) return;
 
@@ -449,17 +458,6 @@ export default function RoomPage(): ReactElement {
         return (snapshot?.players ?? roomInfo?.players)?.[seat] != null;
     }
 
-    // ─── コピー処理 ────────────────────────────────────────────────────────────
-
-    async function handleCopyLink(): Promise<void> {
-        try {
-            await navigator.clipboard.writeText(inviteUrl);
-            setCopied(true);
-        } catch {
-            // フォールバック: 選択状態にする
-        }
-    }
-
     // ─── レンダリング ──────────────────────────────────────────────────────────
 
     // 対局フェーズ: OnlineGameView にインプレース切り替え（WebSocket 維持）
@@ -545,11 +543,7 @@ export default function RoomPage(): ReactElement {
             <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
                 <h1 className="text-xl font-bold text-foreground">対局ルーム</h1>
 
-                <InviteLinkSection
-                    inviteUrl={inviteUrl}
-                    copied={copied}
-                    onCopy={() => void handleCopyLink()}
-                />
+                <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
 
                 <PlayersStatusSection
                     roomInfoPlayers={roomInfo.players}

@@ -1001,7 +1001,10 @@ describe("OnlineGameView", () => {
         });
 
         it("snapshot の指し手から棋譜パネルと KIF の出力を復元する", async () => {
-            const writeText = vi.fn().mockResolvedValue(undefined);
+            const writeText = vi
+                .fn()
+                .mockRejectedValueOnce(new Error("denied"))
+                .mockResolvedValue(undefined);
             vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
             await act(async () => {
                 render(
@@ -1019,6 +1022,10 @@ describe("OnlineGameView", () => {
             expect(screen.queryByText("4.")).toBeNull();
 
             fireEvent.click(screen.getByRole("button", { name: "棋譜をコピー" }));
+            expect((await screen.findByRole("alert")).textContent).toContain("ダウンロード");
+            fireEvent.click(screen.getByRole("button", { name: "棋譜をコピー" }));
+            await screen.findByRole("button", { name: "コピーしました！" });
+            expect(screen.queryByRole("alert")).toBeNull();
             const kif: string = writeText.mock.lastCall?.[0];
             const numberedLines = kif.split("\n").filter((line) => /^ +\d+ /.test(line));
             expect(numberedLines).toHaveLength(4);
