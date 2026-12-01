@@ -1806,6 +1806,37 @@ describe("StudyWorkspaceView", () => {
         ).toBeTruthy();
     });
 
+    it.each([
+        [375, 1280],
+        [1280, 375],
+    ])(
+        "変化の木を開いたまま幅を %i から %i に変えても、閉じると棋譜のボタンに戻る",
+        async (from, to) => {
+            const { happyDOM } = window as unknown as import("happy-dom").Window;
+            const original = { width: window.innerWidth, height: window.innerHeight };
+            happyDOM.setViewport({ width: from, height: 830 });
+            try {
+                const { doc } = createTestStudy();
+                render(<Harness initialDoc={doc} />);
+                if (from < 768) fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));
+                fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+                const dialog = screen.getByRole("dialog", { name: "変化の木" });
+                const graph = within(dialog).getByRole("region", { name: "変化の木" });
+                fireEvent.click(within(graph).getByRole("button", { name: /^☖3四歩/ }));
+                act(() => happyDOM.setViewport({ width: to, height: 830 }));
+                fireEvent.click(within(dialog).getByRole("button", { name: "盤に戻る" }));
+                await waitFor(() =>
+                    expect(document.activeElement).toBe(
+                        within(moveList()).getByRole("button", { name: "木で見る" }),
+                    ),
+                );
+                expect(currentMove()).toContain("☖3四歩(33)");
+            } finally {
+                act(() => happyDOM.setViewport(original));
+            }
+        },
+    );
+
     it("木で見ると本譜と変化が図に並び、木で選んだ手が研究ノートの局面になる", async () => {
         const { doc, ids } = createTestStudy();
         const branched = applyStudyOps(doc, [
@@ -2716,7 +2747,7 @@ describe("StudyWorkspaceView", () => {
         if (!disabled) {
             fireEvent.click(preview);
             const dialog = within(screen.getByRole("dialog", { name: /開始局面からの読み筋/ }));
-            fireEvent.click(dialog.getByRole("button", { name: ">|" }));
+            fireEvent.click(dialog.getByRole("button", { name: "読み筋の最後へ" }));
             expect(dialog.getByText("1/1手")).toBeTruthy();
             fireEvent.click(dialog.getByRole("button", { name: "閉じる" }));
         }

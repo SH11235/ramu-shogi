@@ -6,7 +6,7 @@ import {
     getPositionService,
 } from "@shogi/app-core";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
-import type { KifMove } from "../utils/kifFormat";
+import type { KifEnding, KifMove } from "../utils/kifFormat";
 import { exportToKifString } from "../utils/kifFormat";
 import { parseSfen } from "../utils/kifParser";
 import { buildKifTree, getKifuLeafLines } from "../utils/kifTree";
@@ -15,6 +15,7 @@ import { buildPassRightsOptionForLegalMoves } from "../utils/passRightsSettings"
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
 export interface ReviewRecordInfo {
+    ending?: KifEnding;
     senteName?: string;
     goteName?: string;
     startedAtMs?: number;
@@ -191,6 +192,7 @@ export function useKifuImportExport({
                   endTime: validRecordDate(record.endedAtMs),
                   senteName: record.senteName,
                   goteName: record.goteName,
+                  ending: record.ending,
               }
             : {
                   startTime: new Date(),

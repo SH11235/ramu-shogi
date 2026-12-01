@@ -509,6 +509,13 @@ function stripKifMoveDecoration(line: string): string {
         .trimEnd();
 }
 
+export function numberedKifEnding(line: string, ply: number): string | undefined {
+    const number = /^(\d+)\s+/.exec(line);
+    if (!number || Number(number[1]) !== ply) return undefined;
+    const move = stripKifMoveDecoration(line);
+    return KIF_END_NOTATION.test(move) ? move : undefined;
+}
+
 /**
  * 1行のKIF指し手をパースしてUSI形式に変換
  *

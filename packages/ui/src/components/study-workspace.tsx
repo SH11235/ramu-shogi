@@ -417,7 +417,7 @@ function StudyWorkspaceContent({
         if (!isMobile) setIsMobileMenuOpen(false);
     }, [isMobile]);
     const [isTreeOpen, setIsTreeOpen] = useState(false);
-    const treeOpener = useRef<HTMLElement | null>(null);
+    const treeOpener = useRef<HTMLButtonElement | null>(null);
     const deleteOpener = useRef<HTMLButtonElement | null>(null);
     const currentMoveButton = useRef<HTMLButtonElement | null>(null);
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -1748,10 +1748,8 @@ function StudyWorkspaceContent({
                           setDeleteTargetId(targetId);
                       }
             }
-            onOpenTree={(opener) => {
-                treeOpener.current = opener;
-                setIsTreeOpen(true);
-            }}
+            treeButtonRef={treeOpener}
+            onOpenTree={() => setIsTreeOpen(true)}
             // スマートフォンでは一覧の場所いっぱいに広げ、中で送る（手が少なくても下が空かないように）。
             className={isMobile ? "min-h-0 flex-1" : isWide ? "max-h-full" : "max-h-[26rem]"}
         />
@@ -2294,7 +2292,10 @@ function StudyWorkspaceContent({
 
             <StudyTreeDialog
                 open={isTreeOpen}
-                onOpenChange={setIsTreeOpen}
+                onOpenChange={(open) => {
+                    if (!open && isMobile) setMobileTab("moves");
+                    setIsTreeOpen(open);
+                }}
                 tree={tree}
                 currentNodeId={currentNodeId}
                 onSelect={(nodeId) => navigateTo(nodeId)}

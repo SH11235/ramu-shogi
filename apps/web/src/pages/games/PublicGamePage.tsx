@@ -13,7 +13,12 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import { formatGameResult, isCsaNoContest, savedMoveElapsedMs } from "./gameResultUtils";
+import {
+    formatGameResult,
+    isCsaNoContest,
+    publicGameKifEnding,
+    savedMoveElapsedMs,
+} from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -152,6 +157,7 @@ export default function PublicGamePage(): ReactElement {
                                 ?.displayNameSnapshot,
                             startedAtMs: game.startedAt ? Date.parse(game.startedAt) : undefined,
                             endedAtMs: game.finishedAt ? Date.parse(game.finishedAt) : undefined,
+                            ending: publicGameKifEnding(game, review.sfen, moves.length),
                         },
                     }}
                     reviewMode={true}

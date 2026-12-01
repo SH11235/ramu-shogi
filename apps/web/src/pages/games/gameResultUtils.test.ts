@@ -1,6 +1,6 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
 import { describe, expect, it } from "vitest";
-import { formatGameResult, isCsaNoContest } from "./gameResultUtils";
+import { formatGameResult, isCsaNoContest, publicGameKifEnding } from "./gameResultUtils";
 
 function finishedGame(result: GameRecordSummary["result"]): GameRecordSummary {
     return {
@@ -57,5 +57,66 @@ describe("formatGameResult", () => {
         expect(formatGameResult(finishedGame({ winner: null, reason: "sennichite" }))).toBe(
             "引き分け (千日手)",
         );
+    });
+});
+
+describe("公開棋譜をKIFでコピーしたときの終局", () => {
+    it("日本語で終局理由が届いたCSAにもKIFの終局手を書く", () => {
+        const game = {
+            ...finishedGame({ winner: null, reason: "千日手" }),
+            source: "csa_relay" as const,
+        };
+        expect(publicGameKifEnding(game, "startpos", 12)).toEqual({
+            specialMove: "千日手",
+            summary: "千日手",
+        });
+        expect(
+            publicGameKifEnding(
+                { ...game, result: { winner: "w", reason: "投了" } },
+                "startpos",
+                2,
+            ),
+        ).toEqual({ specialMove: "投了", summary: "後手の勝ち" });
+    });
+
+    it("手番外に投了した対局では記録上の勝者だけを書く", () => {
+        expect(
+            publicGameKifEnding(finishedGame({ winner: "b", reason: "resign" }), "startpos", 2),
+        ).toEqual({
+            summary: "先手の勝ち",
+        });
+    });
+
+    it("千日手と勝敗が未記録の棋譜を区別する", () => {
+        expect(
+            publicGameKifEnding(
+                finishedGame({ winner: null, reason: "sennichite" }),
+                "startpos",
+                12,
+            ),
+        ).toEqual({
+            specialMove: "千日手",
+            summary: "千日手",
+        });
+        expect(publicGameKifEnding(finishedGame(null), "startpos", 0)).toBeUndefined();
+    });
+
+    it("CSAの無勝負には記録された中断だけを書く", () => {
+        const csa = {
+            ...finishedGame({ winner: null, reason: "中断" }),
+            source: "csa_relay" as const,
+            metadata: { resultKind: "no_contest" },
+        };
+        expect(publicGameKifEnding(csa, "startpos", 1)).toEqual({
+            specialMove: "中断",
+            summary: "無勝負",
+        });
+        expect(
+            publicGameKifEnding(
+                { ...csa, result: { winner: null, reason: "no_contest" } },
+                "startpos",
+                1,
+            ),
+        ).toEqual({ summary: "無勝負" });
     });
 });
