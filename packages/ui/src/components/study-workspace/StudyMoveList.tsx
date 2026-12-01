@@ -52,8 +52,8 @@ interface StudyMoveListProps {
     /** 変化（そのノードと配下）の削除を求める。確認は呼び出し側で行う。 */
     onRequestDeleteVariation?: (nodeId: string, opener: HTMLButtonElement) => void;
     currentMoveButtonRef?: Ref<HTMLButtonElement>;
-    /** 本譜と変化を木の図で開く（押されたボタンを渡す。閉じたらそこへフォーカスを戻す）。 */
-    onOpenTree?: (opener: HTMLElement) => void;
+    treeButtonRef?: Ref<HTMLButtonElement>;
+    onOpenTree?: () => void;
     className?: string;
 }
 
@@ -100,6 +100,7 @@ export function StudyMoveList({
     onPromoteToMainLine,
     onRequestDeleteVariation,
     currentMoveButtonRef,
+    treeButtonRef,
     onOpenTree,
     className,
 }: StudyMoveListProps): ReactElement {
@@ -169,7 +170,8 @@ export function StudyMoveList({
                     {onOpenTree && (
                         <button
                             type="button"
-                            onClick={(event) => onOpenTree(event.currentTarget)}
+                            ref={treeButtonRef}
+                            onClick={onOpenTree}
                             title="本譜と変化を木の図で画面いっぱいに見る"
                             className="flex min-h-8 items-center gap-1 rounded-md border border-border px-2 text-xs text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
