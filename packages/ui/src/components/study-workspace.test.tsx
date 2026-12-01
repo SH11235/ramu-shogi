@@ -2156,18 +2156,27 @@ describe("StudyWorkspaceView", () => {
             expect(screen.getByText("パスを含む手順は CSA にできません")).toBeTruthy();
         });
 
-        it("コピーできなかったら、そう知らせ、ボタンの文字は変えない", async () => {
+        it("コピーが拒否されたら失敗を伝え、再試行できたら成功だけを伝える", async () => {
             vi.stubGlobal("navigator", {
                 ...navigator,
-                clipboard: { writeText: () => Promise.reject(new Error("denied")) },
+                clipboard: {
+                    writeText: vi
+                        .fn()
+                        .mockRejectedValueOnce(new Error("denied"))
+                        .mockResolvedValue(undefined),
+                },
             });
             try {
                 render(<Harness initialDoc={createTestStudy().doc} />);
-                fireEvent.click(
-                    within(positionGroup()).getByRole("button", { name: "局面をコピー（SFEN）" }),
-                );
+                const copy = within(positionGroup()).getByRole("button", {
+                    name: "局面をコピー（SFEN）",
+                });
+                fireEvent.click(copy);
                 expect(await screen.findByText("コピーできませんでした。")).toBeTruthy();
                 expect(within(positionGroup()).queryByText("コピーしました")).toBeNull();
+                fireEvent.click(copy);
+                expect(await within(positionGroup()).findByText("コピーしました")).toBeTruthy();
+                expect(screen.queryByText("コピーできませんでした。")).toBeNull();
             } finally {
                 vi.unstubAllGlobals();
             }
