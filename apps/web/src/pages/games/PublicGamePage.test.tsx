@@ -36,6 +36,16 @@ describe("公開棋譜を研究ノートに引き継ぐ", () => {
             csa: game.kifuText,
             meta: { result: "無勝負", termination: "中断" },
         });
+        expect(
+            publicGameStudySource(
+                {
+                    ...game,
+                    metadata: null,
+                    result: { winner: null, reason: "no_contest" },
+                },
+                ["3c3d"],
+            ),
+        ).toMatchObject({ meta: { result: "無勝負" } });
     });
 
     test("対局者を座席に合わせて保存し、対局日時・結果・各手の消費時間を渡す", () => {

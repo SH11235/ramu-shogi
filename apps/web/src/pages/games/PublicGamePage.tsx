@@ -29,10 +29,12 @@ export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
     if (game.source === "csa_relay" && game.moves.length === 0 && game.kifuText) {
         const metadata = game.metadata;
         if (
-            metadata &&
-            typeof metadata === "object" &&
-            !Array.isArray(metadata) &&
-            metadata.resultKind === "no_contest"
+            game.result?.winner === null &&
+            (game.result.reason === "no_contest" ||
+                (metadata &&
+                    typeof metadata === "object" &&
+                    !Array.isArray(metadata) &&
+                    metadata.resultKind === "no_contest"))
         ) {
             details.meta.result = "無勝負";
         }
