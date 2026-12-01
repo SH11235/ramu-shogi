@@ -89,18 +89,19 @@ const engineOptions = [
     { id: "native", label: "内蔵エンジン", createClient: vi.fn(), kind: "internal" as const },
 ];
 
-const renderView = (sync: StudySync, studyId = STUDY_ID) =>
-    render(
-        <StudyView
-            sync={sync}
-            studyId={studyId}
-            engineOptions={engineOptions}
-            onBackToList={vi.fn()}
-            onBackToLocal={vi.fn()}
-            onOpenStudy={vi.fn()}
-            onPlayFromPosition={vi.fn()}
-        />,
-    );
+const studyView = (sync: StudySync, studyId = STUDY_ID) => (
+    <StudyView
+        sync={sync}
+        studyId={studyId}
+        engineOptions={engineOptions}
+        onBackToList={vi.fn()}
+        onBackToLocal={vi.fn()}
+        onOpenStudy={vi.fn()}
+        onPlayFromPosition={vi.fn()}
+    />
+);
+
+const renderView = (sync: StudySync, studyId = STUDY_ID) => render(studyView(sync, studyId));
 
 describe("StudyView（Desktop の研究ノートの画面）", () => {
     afterEach(() => cleanup());
@@ -225,6 +226,45 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
 
         expect(await screen.findByText("この研究ノートは削除されました。")).toBeTruthy();
     });
+
+    it.each(["成功", "失敗"])(
+        "切替前の保存が%sしても、次のノートの本文と通知を保つ",
+        async (result) => {
+            const sync = createSync();
+            const first = createDoc();
+            const second = {
+                ...createDoc(),
+                id: "22222222-2222-4222-8222-222222222222",
+                title: "次の定跡",
+            };
+            await sync.createStudy(first);
+            await sync.createStudy(second);
+
+            let finish!: () => void;
+            const pending = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            vi.spyOn(sync, "applyOps").mockImplementationOnce(async () => {
+                await pending;
+                if (result === "失敗") throw new Error("書き込めませんでした");
+                return { ...first, title: "編集中の定跡" };
+            });
+            const view = renderView(sync);
+            await screen.findByText(first.title);
+            let save: unknown;
+            act(() => {
+                save = workspace.onApplyOps?.([{ type: "setTitle", value: "編集中の定跡" }]);
+            });
+            view.rerender(studyView(sync, second.id));
+            await screen.findByText(second.title);
+            await act(async () => {
+                finish();
+                await save;
+            });
+            expect(screen.getByTestId("title").textContent).toBe(second.title);
+            expect(screen.queryByRole("alert")).toBeNull();
+        },
+    );
 
     it("一覧・ローカル対局へ戻るボタンを出す", async () => {
         const sync = createSync();
