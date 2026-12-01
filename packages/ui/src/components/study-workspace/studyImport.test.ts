@@ -149,6 +149,44 @@ describe("parseKifuTextForStudy", () => {
         });
     });
 
+    it("開始直後に時間切れになった対局のKIFから、初形と対局者・勝敗を取り込む", () => {
+        const kif = [
+            "手合割：平手",
+            "先手：山",
+            "後手：海",
+            "手数----指手---------消費時間--",
+            "   1 切れ負け",
+            "まで0手で時間切れにより後手の勝ち",
+        ].join("\n");
+        expect(parseKifuTextForStudy(kif)).toMatchObject({
+            kind: "moves",
+            title: "山 対 海",
+            moves: [],
+            meta: {
+                blackName: "山",
+                whiteName: "海",
+                result: "WIN_WHITE",
+                termination: "時間切れ",
+            },
+        });
+        for (const invalid of [
+            kif.replace("1 切れ負け", "2 切れ負け"),
+            kif.replace("まで0手", "まで1手"),
+            kif.replace("1 切れ負け", "1 ７六歩\n2 切れ負け"),
+        ]) {
+            expect(() => parseKifuTextForStudy(invalid)).toThrow();
+        }
+    });
+
+    it("本譜と変化で終局が違う棋譜は、本譜の勝敗を読み取る", () => {
+        const kif =
+            "手合割：平手\n1 ７六歩(77)\n2 投了\nまで1手で先手の勝ち\n変化：1手\n1 ２六歩(27)\n2 中断\nまで1手で中断";
+        expect(parseKifuTextForStudy(kif)).toMatchObject({
+            kind: "kif",
+            meta: { result: "WIN_BLACK", termination: "投了" },
+        });
+    });
+
     it("指し手の行があるのに読めなかった棋譜・見出しだけの棋譜は、局面だけの材料にしない", () => {
         // KIF: 指し手の行が 1 つも読めない（移動元が無い）。
         expect(() => parseKifuTextForStudy("開始局面：startpos\n1 ７六歩\n2 ３四歩")).toThrow(
