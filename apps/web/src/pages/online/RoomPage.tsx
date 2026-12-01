@@ -18,13 +18,13 @@ import {
 import { getRouteApi, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
+import { alertDialog } from "../../components/AppDialogs";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { useOnlineAnalysis } from "../../hooks/useOnlineAnalysis";
-import { alertDialog } from "../../components/AppDialogs";
 import { usageClient } from "../../platform/usage";
 
 const nnueManifestUrl: string = (() => {
