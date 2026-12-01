@@ -11,6 +11,42 @@ import { parseKifuTextForStudy } from "./studyImport";
 import { buildStudyViewTree, resolveStudyLine } from "./studyView";
 
 describe("exportStudyLineToKif", () => {
+    it.each([false, true])(
+        "取込値と研究解析を手ごとに混ぜずに書き出す（研究解析あり %s）",
+        (analyzed) => {
+            const base = createTestStudy([null, cp(22), null, null, null]);
+            const layers = analyzed
+                ? base.doc.layers
+                : base.doc.layers.map((layer) => ({ ...layer, results: {} }));
+            const doc = createStudyDocumentFromMoves({
+                id: base.doc.id,
+                title: "棋譜",
+                origin: base.doc.origin,
+                startSfen: "startpos",
+                moves: ["7g7f", "3c3d", "2g2f", "8c8d"],
+                annotations: [
+                    { score: cp(0) },
+                    { score: cp(-67) },
+                    null,
+                    { score: { kind: "mate", winner: "gote", plies: 3 } },
+                ],
+            });
+            const study = { ...doc, layers };
+            const { tree } = buildStudyViewTree(study, TEST_LAYER_ID);
+            const line = resolveStudyLine(tree, tree.rootId);
+            const kif = parseKifuTextForStudy(exportStudyLineToKif(study, tree, line));
+            expect(kif.kind === "moves" && kif.annotations?.map((item) => item?.score)).toEqual(
+                analyzed
+                    ? [cp(22), null, null, null]
+                    : [cp(0), cp(-67), null, { kind: "mate", winner: "gote", plies: 3 }],
+            );
+            const csa = parseCsaGameRecord(exportStudyLineToCsa(study, tree, line));
+            expect(csa.annotations.map((item) => item?.evalCp ?? item?.mateWinner)).toEqual(
+                analyzed ? [22, undefined, undefined, undefined] : [0, -67, undefined, "gote"],
+            );
+        },
+    );
+
     it("同じ AI で最も深く読んだ値だけを KIF と CSA に書き出す", () => {
         const { doc } = createTwoLayerTestStudy();
         const first = doc.layers[0];
