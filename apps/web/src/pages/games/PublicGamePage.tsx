@@ -2,7 +2,7 @@ import type { GameRecordDetail } from "@shogi/api-contract";
 import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
-import { MobileGameInfo, MobileGameKifCopy } from "@shogi/ui/components/mobile-game-info";
+import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import { matchingMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import {
@@ -171,7 +171,12 @@ export default function PublicGamePage(): ReactElement {
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
-                    reviewLeftContent={<GameInfoPanel game={game}>{openStudy}</GameInfoPanel>}
+                    reviewLeftContent={
+                        <GameInfoPanel game={game}>
+                            {openStudy}
+                            {hasReviewRecord && moves.length === 0 && <GameInfoKifCopy />}
+                        </GameInfoPanel>
+                    }
                     mobileHeaderContent={
                         <span className="block truncate text-xs font-semibold">
                             {playerNames(game)}
@@ -180,7 +185,7 @@ export default function PublicGamePage(): ReactElement {
                     mobileReviewActions={
                         <MobileGameInfo>
                             <GameInfoPanel game={game} />
-                            {hasReviewRecord && <MobileGameKifCopy />}
+                            {hasReviewRecord && <GameInfoKifCopy />}
                         </MobileGameInfo>
                     }
                 />

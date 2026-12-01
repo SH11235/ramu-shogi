@@ -27,7 +27,7 @@ export function MobileGameInfo({ children }: { children: ReactNode }): ReactElem
     );
 }
 
-export function MobileGameKifCopy(): ReactElement {
+export function GameInfoKifCopy(): ReactElement {
     const { handleCopyKif } = useNavigation();
     const { reviewReady } = useShogiMatchConfig();
     return (

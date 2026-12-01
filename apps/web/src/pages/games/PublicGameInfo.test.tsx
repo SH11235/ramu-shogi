@@ -17,6 +17,7 @@ const game = {
     result: { winner: "b", reason: "resign" },
 };
 const loadGame = vi.fn((): typeof game & { kifuText?: string } => game);
+const isMobile = vi.fn(() => true);
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useLoaderData: loadGame }),
@@ -25,19 +26,24 @@ vi.mock("@shogi/ui/components/shogi-match/contexts/NavigationContext", () => ({
     useNavigation: () => ({ handleCopyKif: () => "先手：先手太郎" }),
 }));
 vi.mock("@shogi/ui", () => ({
-    useIsMobile: () => true,
+    useIsMobile: () => isMobile(),
     ShogiMatch: ({
         mobileHeaderContent,
         mobileReviewActions,
+        reviewLeftContent,
     }: {
         mobileHeaderContent?: ReactNode;
         mobileReviewActions?: ReactNode;
-    }) => (
-        <>
-            {mobileHeaderContent}
-            {mobileReviewActions}
-        </>
-    ),
+        reviewLeftContent?: ReactNode;
+    }) =>
+        isMobile() ? (
+            <>
+                {mobileHeaderContent}
+                {mobileReviewActions}
+            </>
+        ) : (
+            reviewLeftContent
+        ),
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
@@ -93,6 +99,27 @@ it.each([
                 available,
             );
         } finally {
+            loadGame.mockReturnValue(game);
+        }
+    },
+);
+
+it.each([
+    [[], "V2.2\nPI22KA\n-\n%TIME_UP", true],
+    [[], "garbage", false],
+    [["7g7f"], "", false],
+] as const)(
+    "PCの対局情報には有効な0手棋譜のコピーだけを表示する (%j, %s)",
+    (moves, kifuText, available) => {
+        isMobile.mockReturnValue(false);
+        loadGame.mockReturnValue({ ...game, source: "csa_relay", moves: [...moves], kifuText });
+        try {
+            render(<PublicGamePage />);
+            expect(Boolean(screen.queryByRole("button", { name: "KIF形式でコピー" }))).toBe(
+                available,
+            );
+        } finally {
+            isMobile.mockReturnValue(true);
             loadGame.mockReturnValue(game);
         }
     },
