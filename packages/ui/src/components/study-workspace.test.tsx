@@ -609,7 +609,8 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         );
         const panel = screen.getByRole("region", { name: "候補手" });
         const band = within(panel).getByRole("status", { name: "この局面の最善手" });
-        expect(band.textContent).toContain("読み中");
+        // 今の読みが記録に届くまでは、帯は記録を 1 段で出し、読みの進み具合は候補手の欄で見せる。
+        expect(band.textContent).toContain("記録");
         expect(band.textContent).toContain("+120");
         expect(within(panel).getByRole("region", { name: "今の読み" })).toBeTruthy();
     });
@@ -4674,8 +4675,8 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         // 候補手の欄には読み方のグループを出さない（帯の下の 1 つだけ）。
         expect(screen.getAllByRole("group", { name: "読み方" })).toHaveLength(1);
         expect(isSelected(readModeButton("読む", band().parentElement as HTMLElement))).toBe(true);
-        // 読み始めるまでは、保存してある記録を下の段に出す。
-        expect(band().textContent).toContain("準備中…");
+        // 今の読みが記録に届くまでは、保存してある記録を 1 段で出す。
+        expect(band().textContent).not.toContain("準備中…");
         expect(band().textContent).toContain("記録");
         expect(band().textContent).toContain("+120");
         expect(band().textContent).toContain("深さ 15");

@@ -77,7 +77,7 @@ export function StudyPositionBand({
     onPlayRecord?: () => void;
     /**
      * 読みの進み具合（読んだ時間・読んでいる段・局面数）を帯に出す（スマートフォン。PC は候補手の欄の
-     * 見出しに出す）。時計は右端でいつも同じ所に置き、下の段は記録を出さないときに進み具合を出す。
+     * 見出しに出す）。時計は右端でいつも同じ所に置き、下の段に進み具合を出す。
      * 読み始める前は null。渡さなければ出さない。
      */
     readingProgress?: StudyReadingSnapshot | null;
@@ -100,7 +100,19 @@ export function StudyPositionBand({
     const shownNotice = reading ? null : notice;
     // 記録の段に ▷ が付くときは、ほかの段にも同じ幅を空けて、評価値と深さの右端をそろえる。
     const playSlot = hasRecord && onPlayRecord !== undefined;
-    const upper = reading ? (
+    // 今の読みが記録に届くまでは記録を 1 段で出し、届いたら同じ段を今の読みに替える（段の数を変えず、
+    // 手と評価値をいつも帯の上下の中央に置く）。
+    const showsRecordWhileReading = reading && hasRecord && live === null;
+    const upper = showsRecordWhileReading ? (
+        <BandRow
+            label="記録"
+            line={record}
+            empty="—"
+            primary
+            playSlot={playSlot}
+            onPlay={onPlayRecord}
+        />
+    ) : reading ? (
         <BandRow
             label={
                 <>
@@ -159,8 +171,6 @@ export function StudyPositionBand({
                     className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 pl-2.5 pr-2 max-[359px]:pl-2 max-[359px]:pr-1.5"
                 >
                     {upper}
-                    {/* 記録のある局面を読んでいる間は、下の段が空でも場所を取る（今の読みが記録を超えて
-                        記録が消えたときに、上の段が動かないように）。それ以外は 1 段を上下の中央に置く。 */}
                     {shownNotice !== null ? (
                         <span
                             aria-hidden="true"
@@ -169,23 +179,12 @@ export function StudyPositionBand({
                         >
                             {noticeShort ?? shownNotice}
                         </span>
-                    ) : reading && hasRecord && live === null ? (
-                        <BandRow
-                            label="記録"
-                            line={record}
-                            empty="—"
-                            primary={false}
-                            playSlot={playSlot}
-                            onPlay={onPlayRecord}
-                        />
                     ) : showsProgress ? (
                         <span className="flex h-[1.1rem] min-w-0 items-baseline gap-1.5 text-xs tabular-nums text-muted-foreground max-[359px]:gap-1">
                             {/* 上の段の手の表記と左端をそろえる。 */}
                             <span className="w-[2.5em] shrink-0 max-[359px]:w-[2.2em]" />
                             <span className="min-w-0 truncate">{progressText}</span>
                         </span>
-                    ) : reading && hasRecord ? (
-                        <span aria-hidden="true" className="h-[1.1rem]" />
                     ) : null}
                 </output>
                 {showsProgress && (
