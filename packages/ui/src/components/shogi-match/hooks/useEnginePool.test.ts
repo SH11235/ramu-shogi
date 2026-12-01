@@ -325,7 +325,7 @@ describe("useEnginePool", () => {
     it("エンジンを 1 つも準備できなかったときは、その理由を添えて知らせる", async () => {
         const factory = engineFactory();
         const onError = vi.fn();
-        const failure = "NNUE is already loaded. Restart the app to change NNUE.";
+        const failure = "内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません";
         const { result, unmount } = renderHook(() =>
             useEnginePool({
                 createClient: () => {

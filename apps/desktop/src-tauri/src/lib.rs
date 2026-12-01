@@ -32,8 +32,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rshogi_core::eval::{self, MaterialLevel};
 use rshogi_core::movegen::{MoveList, generate_legal_allowing_missing_kings};
-use rshogi_core::nnue::set_fv_scale_override;
+use rshogi_core::nnue::{get_fv_scale_override, set_fv_scale_override};
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
     DEFAULT_EVAL_HASH_SIZE_MB, DEFAULT_MAX_MOVES_TO_DRAW, LimitsType, Search, SearchInfo,
@@ -194,17 +195,44 @@ struct ActiveSearch {
 pub struct EngineState {
     pub(crate) inner: Mutex<EngineStateInner>,
     batch: Mutex<batch_engine::BatchEngines>,
+    models: NnueRegistry,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Evaluator {
+    material: Option<MaterialLevel>,
+    fv_scale: i32,
+}
+
+impl Evaluator {
+    fn current() -> Self {
+        Self {
+            material: eval::is_material_enabled().then(eval::get_material_level),
+            fv_scale: get_fv_scale_override().unwrap_or(0),
+        }
+    }
+
+    fn apply(self) {
+        if self == Self::current() {
+            return;
+        }
+        if let Some(level) = self.material {
+            eval::set_material_level(level);
+        } else {
+            eval::disable_material();
+        }
+        set_fv_scale_override(self.fv_scale);
+    }
 }
 
 #[doc(hidden)]
 pub struct EngineStateInner {
     options: EngineOptions,
     eval_hash_size_mb: usize,
+    cached_evaluator: Option<Evaluator>,
     pub(crate) position: Position,
     pub(crate) search: Option<Search>,
     active_search: Option<ActiveSearch>,
-    /// 読み込み済みの NNUE（ID と LayerStacks の設定）。同じものの読み込み直しを見分けるのに使う。
-    loaded_nnue: Option<String>,
 }
 
 impl EngineStateInner {
@@ -219,10 +247,10 @@ impl EngineStateInner {
         Self {
             options,
             eval_hash_size_mb,
+            cached_evaluator: None,
             position: Position::new(),
             search: Some(search),
             active_search: None,
-            loaded_nnue: None,
         }
     }
 
@@ -231,6 +259,12 @@ impl EngineStateInner {
             Search::new_with_eval_hash(self.options.tt_size_mb, self.eval_hash_size_mb);
         self.options.apply_to_search(&mut search);
         search
+    }
+
+    fn running(&self) -> bool {
+        self.active_search
+            .as_ref()
+            .is_some_and(|active| !active.evaluation_finished.load(Ordering::Acquire))
     }
 
     fn reclaim_finished(&mut self) {
@@ -263,10 +297,29 @@ impl EngineStateInner {
         }
     }
 
+    fn prepare_evaluator_cache(&mut self, evaluator: Evaluator) {
+        if self.cached_evaluator != Some(evaluator) {
+            self.clear_search_cache();
+        }
+        self.cached_evaluator = Some(evaluator);
+    }
+
     fn clear_search_cache(&mut self) {
+        self.cached_evaluator = None;
         if let Some(search) = self.search.as_mut() {
             search.clear_tt();
             search.clear_eval_hash();
+        }
+    }
+
+    fn clear_for_model_change(&mut self) {
+        if let Some(active) = self.active_search.take() {
+            self.restore_search(active.handle.join());
+        }
+        if let Some(search) = &mut self.search {
+            search.clear_tt();
+            search.clear_eval_hash();
+            search.clear_for_new_game();
         }
     }
 
@@ -292,6 +345,7 @@ impl EngineState {
         Self {
             inner: Mutex::new(EngineStateInner::new()),
             batch: Mutex::default(),
+            models: NnueRegistry::default(),
         }
     }
 }
@@ -762,10 +816,7 @@ fn csa_engine_lock_status(lock: State<'_, Arc<engine_lock::EngineLock>>) -> Resu
     Ok(lock.is_locked())
 }
 
-/// NNUE を読み込み済みなら、評価を NNUE へ戻す（駒得の評価を無効にする）。
-///
-/// 駒得の評価はプロセス全体の設定なので、内蔵エンジンを使い始めるところ（`engine_init`、CSA 対局の
-/// 開始）で呼ぶ。NNUE が無いときは何もしない（駒得の評価を切ると、評価する手段が無くなる）。
+// NNUE の初期化前に駒得を切ると、探索に使える評価関数がなくなる。
 pub(crate) fn restore_nnue_eval() {
     if rshogi_core::nnue::is_nnue_initialized() {
         rshogi_core::eval::disable_material();
@@ -802,9 +853,8 @@ fn engine_init(
         inner.options.update_from_init(opts);
     }
 
-    // 駒得の評価（簡易 AI）はプロセス全体の設定で、エンジンは全クライアントで 1 つを共有している。
-    // 別の画面が簡易 AI で解析したあとも残るので、クライアントが使い始めるたびに NNUE へ戻す
-    // （簡易 AI を使うクライアントは、init のあとに `MaterialLevel` を送り直す）。
+    // 評価を選んだクライアントは探索の要求ごとに当て直すが、評価を載せない要求は全体の設定で読む。
+    // 別の画面が駒得で読んだ設定を、その要求に持ち越さないよう NNUE へ戻す。
     restore_nnue_eval();
 
     if inner.search.is_none() {
@@ -871,14 +921,13 @@ fn engine_option(
 
 #[tauri::command]
 fn engine_search(
+    evaluator: Option<SearchEvaluator>,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     window: Window,
     state: State<'_, Arc<EngineState>>,
     params: serde_json::Value,
 ) -> Result<(), String> {
     let _admission = lock.available()?;
-    lock_engine(&state.batch)?.require_idle()?;
-    stop_active_search(&state)?;
 
     eprintln!("engine_search: received params = {}", params);
 
@@ -900,11 +949,15 @@ fn engine_search(
     eprintln!("engine_search: parsed params = {:?}", search_params);
 
     let (position, options, search) = {
-        let mut inner = state
-            .inner
-            .lock()
-            .map_err(|e| format!("Failed to acquire engine state lock: {e}"))?;
-        inner.reclaim_finished();
+        let mut batch = lock_engine(&state.batch)?;
+        let mut inner = lock_engine(&state.inner)?;
+        prepare_main_search(
+            &mut inner,
+            &mut batch,
+            &state.models,
+            evaluator,
+            NnueModel::load,
+        )?;
         if let Err(message) = validate_search_position(&inner.position) {
             emit_event(
                 &window,
@@ -1288,6 +1341,17 @@ mod tests {
     }
 
     #[test]
+    fn nnue_load_requires_idle_only_for_a_new_key() {
+        for loaded in [None, Some("a")] {
+            assert_eq!(super::needs_nnue_load(loaded, "b", false), Ok(true));
+            assert!(super::needs_nnue_load(loaded, "b", true).is_err());
+        }
+        for running in [false, true] {
+            assert_eq!(super::needs_nnue_load(Some("a"), "a", running), Ok(false));
+        }
+    }
+
+    #[test]
     fn loaded_nnue_key_distinguishes_id_and_routing() {
         let id = "550e8400-e29b-41d4-a716-446655440000";
         let other = "550e8400-e29b-41d4-a716-446655440001";
@@ -1299,13 +1363,11 @@ mod tests {
         let king = routing("kingrank9");
         let progress = routing("progress8kpabs");
 
-        // 同じ NNUE・同じ設定は同じ鍵（読み込み直しを成功として扱える）。
         assert_eq!(loaded_nnue_key(id, None), loaded_nnue_key(id, None));
         assert_eq!(
             loaded_nnue_key(id, Some(&king)),
             loaded_nnue_key(id, Some(&king.clone()))
         );
-        // ID か設定が違えば別の鍵（別の NNUE への切り替えは断る）。
         assert_ne!(loaded_nnue_key(id, None), loaded_nnue_key(other, None));
         assert_ne!(loaded_nnue_key(id, None), loaded_nnue_key(id, Some(&king)));
         assert_ne!(
@@ -1833,73 +1895,199 @@ struct EngineLoadNnueArgs {
     layer_stacks: Option<nnue_settings::LayerStacksOptions>,
 }
 
-/// NNUE をエンジンにロード
-/// アプリではモデル切り替え時に探索状態を引き継がないよう再起動を必要とする。
 #[tauri::command]
 fn engine_load_nnue(
     app: AppHandle,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
     args: EngineLoadNnueArgs,
+) -> Result<String, String> {
+    drop(lock.available()?);
+    let model = state
+        .models
+        .register(NnueModel::new(&app, args)?, NnueModel::load)?;
+    Ok(model.key.clone())
+}
+
+#[derive(Default)]
+struct NnueRegistry {
+    models: Mutex<std::collections::HashMap<String, Arc<NnueModel>>>,
+}
+
+impl NnueRegistry {
+    fn get(&self, key: &str) -> Result<Option<Arc<NnueModel>>, String> {
+        Ok(lock_engine(&self.models)?.get(key).cloned())
+    }
+
+    fn register(&self, model: NnueModel, load: LoadNetwork) -> Result<Arc<NnueModel>, String> {
+        if let Some(known) = self.get(&model.key)? {
+            known.checked_path()?;
+            return Ok(known);
+        }
+        load(&model, LoadMode::Validate)?;
+        Ok(lock_engine(&self.models)?
+            .entry(model.key.clone())
+            .or_insert_with(|| Arc::new(model))
+            .clone())
+    }
+}
+
+struct NnueModel {
+    key: String,
+    id: String,
+    dir: PathBuf,
+    layer_stacks: Option<nnue_settings::LayerStacksOptions>,
+}
+
+impl NnueModel {
+    fn new(app: &AppHandle, args: EngineLoadNnueArgs) -> Result<Self, String> {
+        let id = validate_nnue_id(&args.nnue_id)?;
+        let dir = get_nnue_dir(app);
+        Ok(Self {
+            key: loaded_nnue_key(&id, args.layer_stacks.as_ref()),
+            id,
+            dir,
+            layer_stacks: args.layer_stacks,
+        })
+    }
+
+    fn checked_path(&self) -> Result<PathBuf, String> {
+        let path = self.dir.join(format!("{}.nnue", self.id));
+        check_nnue_path(&self.dir, &path, &self.id)?;
+        Ok(path)
+    }
+
+    fn load(&self, mode: LoadMode) -> Result<Option<nnue_settings::PreparedRouting>, String> {
+        let path = self.checked_path()?;
+        let mut file =
+            std::fs::File::open(&path).map_err(|e| format!("Failed to open NNUE: {e}"))?;
+        let mut header = [0; 256];
+        let count = std::io::Read::read(&mut file, &mut header).map_err(|e| e.to_string())?;
+        let options = self.layer_stacks.as_ref();
+        if yo_sfnn::is_yo_sfnn(&header[..count]) {
+            let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+            nnue_settings::require_yo_routing(&bytes, options)?;
+            let normalized = yo_sfnn::normalize_model(&bytes)?;
+            let routing = nnue_settings::prepare_routing(
+                &mut std::io::Cursor::new(normalized.as_ref()),
+                options,
+            )?;
+            if matches!(mode, LoadMode::Validate) {
+                rshogi_core::nnue::NNUENetwork::from_bytes(&normalized)
+                    .map_err(|e| e.to_string())?;
+            } else {
+                rshogi_core::nnue::init_nnue_from_bytes(&normalized).map_err(|e| e.to_string())?;
+            }
+            Ok(routing)
+        } else {
+            let routing = nnue_settings::prepare_routing(&mut file, options)?;
+            match mode {
+                LoadMode::Validate => rshogi_core::nnue::NNUENetwork::load(&path).map(drop),
+                LoadMode::Install => rshogi_core::nnue::init_nnue(&path),
+            }
+            .map_err(|e| format!("Failed to load NNUE: {e}"))?;
+            Ok(routing)
+        }
+    }
+}
+
+fn check_nnue_path(dir: &Path, path: &Path, id: &str) -> Result<(), String> {
+    if !path.try_exists().map_err(|e| e.to_string())? {
+        return Err(format!("NNUE not found: {id}"));
+    }
+    ensure_path_within_dir(dir, path)
+}
+
+#[derive(PartialEq, Eq, Debug)]
+enum LoadMode {
+    Validate,
+    Install,
+}
+
+type LoadNetwork =
+    fn(&NnueModel, LoadMode) -> Result<Option<nnue_settings::PreparedRouting>, String>;
+
+fn load_nnue_model(
+    main: &mut EngineStateInner,
+    batch: &mut batch_engine::BatchEngines,
+    model: &NnueModel,
+    load: LoadNetwork,
 ) -> Result<(), String> {
-    let _admission = lock.available()?;
-    lock_engine(&state.batch)?.require_idle()?;
-    stop_active_search(&state)?;
-    let mut inner = lock_engine(&state.inner)?;
-    load_nnue_model(&app, &mut inner.loaded_nnue, &args)?;
-    restore_nnue_eval();
-    inner.clear_search_cache();
+    if !needs_nnue_load(
+        batch.loaded_nnue.as_deref(),
+        &model.key,
+        main.running() || batch.running_count() != 0,
+    )? {
+        return Ok(());
+    }
+    let routing = load(model, LoadMode::Install)?;
+    batch.loaded_nnue = None;
+    main.clear_for_model_change();
+    batch.clear_for_model_change();
+    nnue_settings::apply_routing(routing)?;
+    batch.loaded_nnue = Some(model.key.clone());
     Ok(())
 }
 
-fn load_nnue_model(
-    app: &AppHandle,
-    loaded_nnue: &mut Option<String>,
-    args: &EngineLoadNnueArgs,
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum SearchEvaluator {
+    Material { level: u8 },
+    Nnue { key: String, fv_scale: u8 },
+}
+
+fn prepare_main_search(
+    main: &mut EngineStateInner,
+    batch: &mut batch_engine::BatchEngines,
+    models: &NnueRegistry,
+    request: Option<SearchEvaluator>,
+    load: LoadNetwork,
 ) -> Result<(), String> {
-    use rshogi_core::nnue::{init_nnue, is_nnue_initialized};
-
-    let normalized_id = validate_nnue_id(&args.nnue_id)?;
-    let nnue_key = loaded_nnue_key(&normalized_id, args.layer_stacks.as_ref());
-
-    if is_nnue_initialized() {
-        if loaded_nnue.as_deref() == Some(nnue_key.as_str()) {
-            return Ok(());
+    batch.require_idle()?;
+    main.stop_and_reclaim();
+    let evaluator = match request {
+        Some(SearchEvaluator::Material { level }) => Evaluator {
+            material: Some(
+                MaterialLevel::from_value(level)
+                    .ok_or_else(|| format!("Invalid MaterialLevel value {level}"))?,
+            ),
+            fv_scale: 0,
+        },
+        Some(SearchEvaluator::Nnue { key, fv_scale }) => {
+            if fv_scale > 100 {
+                return Err(format!("Invalid FV_SCALE value {fv_scale}"));
+            }
+            let model = models
+                .get(&key)?
+                .ok_or("評価関数が登録されていません。評価関数を読み直してください")?;
+            load_nnue_model(main, batch, &model, load)?;
+            Evaluator {
+                material: None,
+                fv_scale: i32::from(fv_scale),
+            }
         }
-        return Err("NNUE is already loaded. Restart the app to change NNUE.".to_string());
-    }
-
-    // ID からパスを取得
-    let nnue_path = nnue_path_with_id(app, &normalized_id, "nnue");
-
-    if !nnue_path.exists() {
-        return Err(format!("NNUE not found: {normalized_id}"));
-    }
-
-    ensure_path_within_dir(&get_nnue_dir(app), &nnue_path)?;
-
-    let mut file =
-        std::fs::File::open(&nnue_path).map_err(|e| format!("Failed to open NNUE: {e}"))?;
-    let mut header = [0; 256];
-    let count = std::io::Read::read(&mut file, &mut header).map_err(|e| e.to_string())?;
-    let routing = if yo_sfnn::is_yo_sfnn(&header[..count]) {
-        let bytes = std::fs::read(&nnue_path).map_err(|e| e.to_string())?;
-        nnue_settings::require_yo_routing(&bytes, args.layer_stacks.as_ref())?;
-        let normalized = yo_sfnn::normalize_model(&bytes)?;
-        let routing = nnue_settings::prepare_routing(
-            &mut std::io::Cursor::new(normalized.as_ref()),
-            args.layer_stacks.as_ref(),
-        )?;
-        rshogi_core::nnue::init_nnue_from_bytes(&normalized).map_err(|e| e.to_string())?;
-        routing
-    } else {
-        let routing = nnue_settings::prepare_routing(&mut file, args.layer_stacks.as_ref())?;
-        init_nnue(&nnue_path).map_err(|e| format!("Failed to load NNUE: {e}"))?;
-        routing
+        None => {
+            batch.check_current_evaluator()?;
+            Evaluator::current()
+        }
     };
-    nnue_settings::apply_routing(routing)?;
-    *loaded_nnue = Some(nnue_key);
+    evaluator.apply();
+    main.prepare_evaluator_cache(evaluator);
     Ok(())
+}
+
+fn needs_nnue_load(loaded: Option<&str>, requested: &str, running: bool) -> Result<bool, String> {
+    if loaded == Some(requested) {
+        Ok(false)
+    } else if running {
+        Err("内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません".to_string())
+    } else {
+        Ok(true)
+    }
 }
 
 /// 読み込み済みの NNUE を見分ける鍵（ID と LayerStacks の設定）。
@@ -1907,16 +2095,15 @@ fn loaded_nnue_key(
     normalized_id: &str,
     layer_stacks: Option<&nnue_settings::LayerStacksOptions>,
 ) -> String {
-    // 比べる項目を明示して並べる（Debug の出力は、型の作りが変わると変わりうる）。
-    match layer_stacks {
-        None => normalized_id.to_string(),
-        Some(options) => format!(
-            "{normalized_id}|{}|{:?}|{}",
-            options.bucket_mode,
-            options.progress_buckets,
-            options.progress_coeff_base64.as_deref().unwrap_or(""),
-        ),
-    }
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let Some(options) = layer_stacks else {
+        return normalized_id.to_owned();
+    };
+    let mut hash = DefaultHasher::new();
+    options.bucket_mode.hash(&mut hash);
+    options.progress_buckets.hash(&mut hash);
+    options.progress_coeff_base64.hash(&mut hash);
+    format!("{normalized_id}-{:016x}", hash.finish())
 }
 
 // ── USI Engine IPC Commands ──────────────────────────────────────

@@ -33,6 +33,44 @@ describe("createTauriEngineClient", () => {
                 args: { nnueId: "model-id", layerStacks },
             });
         });
+        it("メイン探索には各クライアントが最後に選んだ評価を渡す", async () => {
+            const a = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
+            const b = createTauriEngineClient({ ipc: mockIpc });
+            const params = { limits: { maxDepth: 1 } };
+            mockInvoke.mockResolvedValueOnce("key-a");
+            await a.loadNnue?.("a", {
+                bucketMode: "kingrank9",
+                progressCoeffBase64: "coefficients",
+            });
+            await a.setOption("FV_SCALE", "16");
+            mockInvoke.mockResolvedValueOnce("key-b");
+            await b.loadNnue?.("b");
+            await b.setOption("FV_SCALE", 24);
+            mockInvoke.mockRejectedValueOnce(new Error("invalid model"));
+            await expect(a.loadNnue?.("broken")).rejects.toThrow("invalid model");
+            await a.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
+                params,
+                evaluator: { kind: "nnue", key: "key-a", fvScale: 16 },
+            });
+            await a.setOption("MaterialLevel", 1);
+            await a.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
+                params,
+                evaluator: { kind: "material", level: 1 },
+            });
+            await b.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
+                params,
+                evaluator: { kind: "nnue", key: "key-b", fvScale: 24 },
+            });
+            await b.reset?.();
+            await b.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
+                params,
+                evaluator: null,
+            });
+        });
         it("init で IPC を呼び出す", async () => {
             mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
@@ -93,6 +131,7 @@ describe("createTauriEngineClient", () => {
 
             expect(mockInvoke).toHaveBeenCalledWith("engine_search", {
                 params: { limits: { maxDepth: 10 } },
+                evaluator: null,
             });
             expect(handle.cancel).toBeInstanceOf(Function);
         });
