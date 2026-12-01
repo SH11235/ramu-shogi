@@ -223,11 +223,8 @@ function OptionRow({
         case "button": {
             return (
                 <div className="flex items-center justify-between gap-2">
-                    <label htmlFor={controlId} className={labelClass}>
-                        {opt.name}
-                    </label>
+                    <span className={labelClass}>{opt.name}</span>
                     <Button
-                        id={controlId}
                         aria-label={`${opt.name} を実行`}
                         variant="outline"
                         size="sm"

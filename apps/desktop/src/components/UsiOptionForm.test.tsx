@@ -28,6 +28,8 @@ it("USI設定とコマンドを項目名で選んで操作できる", () => {
     expect(screen.getByRole("textbox", { name: "Book" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Weights" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Weights のファイルを選択" })).toBeTruthy();
+    fireEvent.click(screen.getByText("Clear"));
+    expect(run).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Clear を実行" }));
     expect(run).toHaveBeenCalledWith("Clear");
 });
