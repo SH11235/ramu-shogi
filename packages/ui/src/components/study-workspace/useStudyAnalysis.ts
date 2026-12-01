@@ -221,6 +221,7 @@ export interface StudyLiveSearch {
     layer?: StudyLayerRef | null;
     /** 途中経過（info）が届いた（深さを添えない AI もあるので、深さとは別に持つ）。 */
     hasInfo?: boolean;
+    /** この読みを始めたときのスレッド数。 */
     threads?: number | null;
     /** 候補とは別に届く、読んでいる段・時間・局面数・速度。 */
     status?: StudyReadingStatus | null;
@@ -272,6 +273,7 @@ export interface StudyAnalysisController {
     isPreparing: boolean;
     /** 全体の解析で使う AI の準備中。 */
     isPreparingFull: boolean;
+    /** AI の準備が済んだら読み始める局面と設定。 */
     preparingReading?: Extract<StudyStartRequest, { kind: "deep" }>;
     /** 全体解析の進み具合。 */
     progress: { completed: number; total: number } | null;

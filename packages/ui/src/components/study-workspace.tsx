@@ -1061,7 +1061,13 @@ function StudyWorkspaceContent({
         setAutoFinishedNodeId(null);
         // 読み終えて止まっていたなら、ここで読み始める（読んでいたなら、手放されて止まったときに
         // 読み直す）。
-        if (autoAnalyze && !locked && analysis.mode === null && !analysis.isPreparing) {
+        if (
+            autoAnalyze &&
+            !locked &&
+            analysis.mode === null &&
+            !analysis.isPreparing &&
+            !isShortestHere(currentNodeId)
+        ) {
             startDeep();
         }
     });
@@ -1095,7 +1101,8 @@ function StudyWorkspaceContent({
     // 続きから読めない AI・局面と、読めなかったときは、同じ局面を読み直し続けない（同じ結果を繰り返す
     // だけになる）。入れたままでも止まっていることを、スイッチの行で伝える。
     const onAutoAnalyzeSettled = useEffectEvent((mode: StudyAnalysisController["mode"]): void => {
-        if (mode !== null || analysis.isPreparing || !autoAnalyze) return;
+        if (mode !== null || analysis.isPreparing || !autoAnalyze || isShortestHere(currentNodeId))
+            return;
         if (autoStartedNodeRef.current !== currentNodeId) return;
         if (analysis.continuableDeepNodeId === currentNodeId) return;
         // 読めずに止まったとき（失敗の知らせを出している）は、読み終えたことにしない。
@@ -1138,6 +1145,7 @@ function StudyWorkspaceContent({
         shortestStarting ||
         (mate?.runningKind === "shortest" && mate.runningNodeId === currentNodeId);
     useEffect(() => {
+        if (shortestRunningHere) autoStartedNodeRef.current = null;
         const timer = setTimeout(() => {
             setAutoDecidedNodeId(currentNodeId);
             onAutoAnalyzeTarget(

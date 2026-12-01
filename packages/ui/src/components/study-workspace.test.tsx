@@ -3482,6 +3482,40 @@ describe("StudyWorkspaceView", () => {
         await waitFor(() => expect(analysis.continueDeep).toHaveBeenCalled());
     });
 
+    it("最短手順を求めている間に候補手の数を変えたら、求め終えてから新しい数で読み直す", async () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc } = createTestStudy();
+        const nodeId = doc.tree.rootId;
+        const start = vi.fn();
+        const reading = createAnalysis({
+            mode: "deep",
+            live: { nodeId, depth: 12, startedAt: null, preview: null },
+        });
+        const renderReading = (analysis: StudyAnalysisController, mate?: StudyMateController) => (
+            <Harness initialDoc={doc} analysis={analysis} mate={mate} />
+        );
+        const { rerender } = render(renderReading(reading));
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        const paused = { ...reading, mode: null, live: null };
+        const shortest = createMate({ runningNodeId: nodeId, runningKind: "shortest" });
+        rerender(renderReading({ ...paused, continuableDeepNodeId: nodeId }, shortest));
+        const settings = { ...paused.form.settings, deepMultiPv: 5 };
+        const changed = {
+            ...paused,
+            form: { ...paused.form, settings },
+            startDeep: async (id: string) => start(id, settings.deepMultiPv),
+        };
+        rerender(renderReading(changed, shortest));
+        expect(reading.startDeep).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        rerender(renderReading(changed));
+        await waitFor(() => expect(start).toHaveBeenCalledWith(nodeId, 5));
+        expect(reading.continueDeep).not.toHaveBeenCalled();
+        expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
+    });
+
     it("最短手順を求めても、読み方は「詰み」にしない", async () => {
         const { doc } = createTestStudy();
         const mate = createMate({
