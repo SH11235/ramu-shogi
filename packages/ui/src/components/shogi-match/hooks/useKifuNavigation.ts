@@ -454,15 +454,14 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
             return "missing";
         }
 
-        const existing = currentNode.eval;
-        const existingPvMissing = !existing?.pv || existing.pv.length === 0;
-        const newPvAvailable = !!(update.pv && update.pv.length > 0);
-        const shouldUpdateEval =
-            hasEval &&
-            (!existing ||
-                (update.depth !== undefined && (existing.depth ?? 0) < update.depth) ||
-                (existingPvMissing && newPvAvailable) ||
-                (existing.depth === undefined && update.depth === undefined && existingPvMissing));
+        const nextEval: KifuEval = {
+            scoreCp: update.scoreCp,
+            scoreMate: update.scoreMate,
+            depth: update.depth,
+            pv: update.pv,
+            normalized: true,
+        };
+        const shouldUpdateEval = hasEval && shouldReplaceKifuEval(currentNode.eval, nextEval);
 
         if (!hasElapsed && !shouldUpdateEval) {
             return "preserved";
@@ -481,30 +480,13 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
                 return prev;
             }
 
-            const prevEval = node.eval;
-            const prevEvalPvMissing = !prevEval?.pv || prevEval.pv.length === 0;
-            const nextPvAvailable = !!(update.pv && update.pv.length > 0);
-            const shouldSetEval =
-                hasEval &&
-                (!prevEval ||
-                    (update.depth !== undefined && (prevEval.depth ?? 0) < update.depth) ||
-                    (prevEvalPvMissing && nextPvAvailable) ||
-                    (prevEval.depth === undefined &&
-                        update.depth === undefined &&
-                        prevEvalPvMissing));
-
             const updatedNode: KifuNode = {
                 ...node,
                 elapsedMs: hasElapsed ? update.elapsedMs : node.elapsedMs,
-                eval: shouldSetEval
-                    ? {
-                          scoreCp: update.scoreCp,
-                          scoreMate: update.scoreMate,
-                          depth: update.depth,
-                          pv: update.pv,
-                          normalized: true,
-                      }
-                    : node.eval,
+                eval:
+                    hasEval && shouldReplaceKifuEval(node.eval, nextEval)
+                        ? mergeKifuEval(node.eval, nextEval)
+                        : node.eval,
             };
 
             const newNodes = new Map(prev.nodes);

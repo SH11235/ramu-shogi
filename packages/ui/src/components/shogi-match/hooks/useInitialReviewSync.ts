@@ -56,7 +56,10 @@ const isSameReviewMoveEval = (
     a: ReviewMoveEval | undefined,
     b: ReviewMoveEval | undefined,
 ): boolean =>
-    a?.elapsedMs === b?.elapsedMs && a?.evalCp === b?.evalCp && a?.evalMate === b?.evalMate;
+    a?.elapsedMs === b?.elapsedMs &&
+    a?.evalCp === b?.evalCp &&
+    a?.evalMate === b?.evalMate &&
+    (a?.pv === b?.pv || a?.pv?.join(" ") === b?.pv?.join(" "));
 
 export const applyReviewMoveDataDiff = (
     navigation: Pick<ReturnType<typeof useKifuNavigation>, "updateMoveEvalAtPly">,

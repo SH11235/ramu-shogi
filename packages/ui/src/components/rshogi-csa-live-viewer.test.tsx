@@ -1167,7 +1167,7 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
     it("moveDetailsToEvals: snapshot を moves と同順・同長の付随情報に変換する", () => {
         const details = [
             // 先手 (奇数 ply): 先手視点 +30
-            move("7g7f", 3, { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"] }),
+            move("7g7f", 3, { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"], usiPv: ["3c3d"] }),
             // 後手 (偶数 ply): 先手視点 -20 (符号そのまま = 反転しない)
             move("3c3d", 5, { raw: "* -20", evalCp: -20 }),
             // 消費秒のみ (コメント無し)
@@ -1176,7 +1176,7 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
             move("8c8d", 0),
         ];
         expect(moveDetailsToEvals(details)).toEqual([
-            { elapsedMs: 3000, evalCp: 30 },
+            { elapsedMs: 3000, evalCp: 30, pv: ["3c3d"] },
             { elapsedMs: 5000, evalCp: -20 },
             { elapsedMs: 4000, evalCp: undefined },
             undefined,
@@ -1243,10 +1243,10 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
         evals = appendMoveEval(evals, 5);
         expect(evals).toEqual([{ elapsedMs: 3000, evalCp: 30 }, { elapsedMs: 5000 }]);
         // move comment (ply2): 後手視点でも先手視点 -20 のまま
-        evals = setMoveEvalAtPly(evals, 2, { evalCp: -20 });
+        evals = setMoveEvalAtPly(evals, 2, { evalCp: -20, usiPv: ["2g2f"] });
         expect(evals).toEqual([
             { elapsedMs: 3000, evalCp: 30 },
-            { elapsedMs: 5000, evalCp: -20 },
+            { elapsedMs: 5000, evalCp: -20, pv: ["2g2f"] },
         ]);
     });
 });

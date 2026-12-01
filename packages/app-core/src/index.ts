@@ -60,6 +60,7 @@ export { buildCsaStartPosition, parseCsaStartPosition } from "./game/csa-positio
 export type { CsaMoveAnnotation } from "./game/csa-record";
 export {
     CSA_MATE_EVAL_THRESHOLD,
+    convertCsaPvToUsi,
     parseCsaEvalComment,
     parseCsaGameRecord,
 } from "./game/csa-record";
