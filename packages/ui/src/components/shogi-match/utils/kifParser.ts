@@ -116,6 +116,7 @@ interface KifParseResult {
     /** 各手の詳細データ（消費時間・評価値含む） */
     moveData: KifMoveData[];
     variations?: KifVariation[];
+    rootComment?: string;
     /** 開始局面のSFEN（KIFに記載がある場合のみ） */
     startSfen?: string;
     /** エラーメッセージ（失敗時） */
@@ -235,6 +236,9 @@ function parseEvalComment(
 
     return null;
 }
+
+/** 解析情報の印と区別するため、書き出すときに空白を1つ挟む本文。もとの字下げも保つ。 */
+export const needsKifCommentEscape = (text: string): boolean => /^ *(?:評価値=|[#*])/.test(text);
 
 /** ShogiHome 形式のコメントから読んだ探索の情報。 */
 interface SearchComment {
@@ -639,6 +643,7 @@ export function parseKif(
     const lines = kifText.split(/\r?\n/);
     const moveData: KifMoveData[] = [];
     const variations: KifVariation[] = [];
+    const rootComments: string[] = [];
     const parsedMoves: ParsedKifMove[] = [];
     const latestMoveByNumber = new Map<number, ParsedKifMove>();
     const hasVariations = lines.some((line) => KIF_VARIATION_PREFIX.test(line.trim()));
@@ -700,7 +705,15 @@ export function parseKif(
         }
 
         if (trimmed.startsWith("*")) {
-            if (!lastInSection) continue;
+            const plainComment = !trimmed.startsWith("**") && !trimmed.startsWith("*#");
+            const raw = line.trimStart().slice(1);
+            const comment = raw.startsWith(" ") && needsKifCommentEscape(raw) ? raw.slice(1) : raw;
+            if (!lastInSection) {
+                if (plainComment && parsedMoves.length === 0 && !parseEvalComment(line)) {
+                    rootComments.push(comment);
+                }
+                continue;
+            }
             const data = lastInSection.data;
             const search = parseSearchComment(line);
             const evaluation = search ?? parseEvalComment(line);
@@ -711,8 +724,7 @@ export function parseKif(
                 if (search?.pvText !== undefined) lastInSection.pvText = search.pvText;
                 // ShogiHome は詰みを見つけた後も前の評価値を併記する。
                 if (data.evalMate !== undefined) delete data.evalCp;
-            } else if (hasVariations && !trimmed.startsWith("**") && !trimmed.startsWith("*#")) {
-                const comment = line.trimStart().slice(1);
+            } else if (plainComment) {
                 data.comment = data.comment === undefined ? comment : `${data.comment}\n${comment}`;
             }
             continue;
@@ -770,6 +782,7 @@ export function parseKif(
             moves: [],
             moveData: [],
             startSfen,
+            ...(rootComments.length > 0 ? { rootComment: rootComments.join("\n") } : {}),
             error: "パースできる指し手が見つかりませんでした",
         };
     }
@@ -780,6 +793,7 @@ export function parseKif(
         moveData,
         startSfen,
         ...(variations.length > 0 ? { variations } : {}),
+        ...(rootComments.length > 0 ? { rootComment: rootComments.join("\n") } : {}),
     };
 }
 

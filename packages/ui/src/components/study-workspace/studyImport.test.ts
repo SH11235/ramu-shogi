@@ -95,7 +95,7 @@ describe("parseKifuTextForStudy", () => {
             `開始局面：${sfen}`,
             `#KIF version=2.0\n開始日時：2026/10/12 10:00\n手合割：その他\n開始局面：${sfen}\n*1 手目が大事\n手数----指手---------消費時間--\nまで0手で中断`,
         ]) {
-            expect(parseKifuTextForStudy(kif)).toEqual({
+            expect(parseKifuTextForStudy(kif)).toMatchObject({
                 kind: "moves",
                 startSfen: sfen,
                 moves: [],
@@ -113,6 +113,8 @@ describe("parseKifuTextForStudy", () => {
             startSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
             moves: [],
             title: "a 対 b",
+            meta: { blackName: "a", whiteName: "b" },
+            rootComment: "開始局面のメモ",
         });
     });
 

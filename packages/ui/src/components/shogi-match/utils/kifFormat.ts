@@ -11,7 +11,7 @@ import {
     dropNeedsMarker,
     relativeMoveNotation,
 } from "@shogi/app-core";
-import { parseSfen } from "./kifParser";
+import { needsKifCommentEscape, parseSfen } from "./kifParser";
 
 /** 手数不明の詰みを表す evalMate センチネル。符号は勝つ側を先手視点で表す。 */
 export const MATE_WITHOUT_PLY = Number.POSITIVE_INFINITY;
@@ -725,14 +725,13 @@ export interface KifEnding {
 /**
  * コメントを KIF のコメント行（1 行ごとに `*` を付ける）にする。
  *
- * 「評価値=」で始まる行は、空白を挟んで出す。そのまま出すと評価値のコメント
- * （`*評価値=+50`）と同じ形になり、読み込むときに手の評価値として扱われてしまう。
+ * 解析情報の印と同じ形になる本文は、空白を挟んで区別する。
  */
 function formatCommentLines(comment: string | undefined): string[] {
     if (!comment || comment.trim() === "") return [];
     return comment
         .split(/\r?\n/)
-        .map((line) => (line.startsWith("評価値=") ? `* ${line}` : `*${line}`));
+        .map((line) => (needsKifCommentEscape(line) ? `* ${line}` : `*${line}`));
 }
 
 /**
