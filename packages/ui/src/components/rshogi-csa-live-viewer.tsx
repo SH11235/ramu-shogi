@@ -49,6 +49,7 @@ import {
     useShownPosition,
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
+import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import type { EngineOption } from "./shogi-match/types";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
@@ -892,6 +893,29 @@ export function RshogiLiveMetaPanel({
     );
 }
 
+function MobileGameInfo({ children }: { children: ReactNode }): ReactElement {
+    const [open, setOpen] = useState(false);
+    return (
+        <BottomSheet
+            open={open}
+            onOpenChange={setOpen}
+            title="対局情報"
+            height="auto"
+            autoFocus
+            trigger={
+                <button
+                    type="button"
+                    className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
+                >
+                    対局情報
+                </button>
+            }
+        >
+            {children}
+        </BottomSheet>
+    );
+}
+
 export function RshogiCsaLiveViewer({
     gameId,
     engineOptions,
@@ -1227,8 +1251,30 @@ export function RshogiCsaLiveViewer({
     const elapsedSinceAnchor =
         state.clockAnchorAtMs !== null ? Math.max(0, tickMs - state.clockAnchorAtMs) : 0;
 
+    function renderGameInfo(
+        meta: RshogiGameMeta,
+        result: RshogiGameResult | undefined,
+        startSfen: string,
+        latestPv?: string[],
+    ): ReactElement {
+        return (
+            <div className="flex flex-col gap-2">
+                <RshogiLiveMetaPanel meta={meta} result={result} latestPv={latestPv} />
+                {onPlayFromPosition && (
+                    <PlayFromPositionButton
+                        onClick={() =>
+                            onPlayFromPosition(shownPosition.getShownPosition(startSfen))
+                        }
+                    />
+                )}
+            </div>
+        );
+    }
+
     if (state.staticFallback?.status === "ready") {
         const { game, startSfen, moves, moveData, checkmatedSide } = state.staticFallback;
+        const result = resolveDisplayedResult(game.meta.result, checkmatedSide);
+        const gameInfo = renderGameInfo(game.meta, result, startSfen);
         return (
             <div className="flex flex-col gap-2">
                 {header}
@@ -1263,26 +1309,11 @@ export function RshogiCsaLiveViewer({
                             clocks={null}
                             elapsedSinceAnchor={0}
                             connectionState="closed"
-                            result={resolveDisplayedResult(game.meta.result, checkmatedSide)}
+                            result={result}
                         />
                     }
-                    reviewLeftContent={
-                        <div className="flex flex-col gap-2">
-                            <RshogiLiveMetaPanel
-                                meta={game.meta}
-                                result={resolveDisplayedResult(game.meta.result, checkmatedSide)}
-                            />
-                            {onPlayFromPosition && (
-                                <PlayFromPositionButton
-                                    onClick={() =>
-                                        onPlayFromPosition(
-                                            shownPosition.getShownPosition(startSfen),
-                                        )
-                                    }
-                                />
-                            )}
-                        </div>
-                    }
+                    reviewLeftContent={gameInfo}
+                    mobileReviewActions={<MobileGameInfo>{gameInfo}</MobileGameInfo>}
                 />
             </div>
         );
@@ -1330,6 +1361,7 @@ export function RshogiCsaLiveViewer({
 
     const meta = state.snapshot.meta;
     const liveStartSfen = state.snapshot.startSfen;
+    const gameInfo = renderGameInfo(meta, displayedResult, liveStartSfen, state.latestPv);
     // key は snapshotEpoch のみ。broadcast move では key を変えず初期 review prop の
     // 更新で反映するため、`<ShogiMatch>` を毎手 remount せずちらつきが起きない。
     const matchKey = String(state.snapshotEpoch);
@@ -1408,24 +1440,8 @@ export function RshogiCsaLiveViewer({
                 // 観戦は見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
                 onPositionSnapshot={shownPosition.handlePositionSnapshot}
-                reviewLeftContent={
-                    <div className="flex flex-col gap-2">
-                        <RshogiLiveMetaPanel
-                            meta={meta}
-                            result={displayedResult}
-                            latestPv={state.latestPv}
-                        />
-                        {onPlayFromPosition && (
-                            <PlayFromPositionButton
-                                onClick={() =>
-                                    onPlayFromPosition(
-                                        shownPosition.getShownPosition(liveStartSfen),
-                                    )
-                                }
-                            />
-                        )}
-                    </div>
-                }
+                mobileReviewActions={<MobileGameInfo>{gameInfo}</MobileGameInfo>}
+                reviewLeftContent={gameInfo}
             />
         </div>
     );
