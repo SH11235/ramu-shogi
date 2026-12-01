@@ -1065,18 +1065,26 @@ function StudyWorkspaceContent({
             startDeep();
         }
     });
-    const [restartReading, setRestartReading] = useState(false);
-    const onRestartReading = useEffectEvent(() => {
-        if (!autoAnalyze || isShortestHere(currentNodeId)) return;
+    const [restartNodeId, setRestartNodeId] = useState<string | null>(null);
+    const onRestartReading = useEffectEvent((nodeId: string) => {
+        if (
+            nodeId !== currentNodeId ||
+            !autoAnalyze ||
+            editingDisabled ||
+            mateRunning ||
+            fullAnalysisActive ||
+            isShortestHere(currentNodeId)
+        )
+            return;
         setAutoFinishedNodeId(null);
         startDeep(true);
     });
     useEffect(() => {
-        if (restartReading) {
-            setRestartReading(false);
-            onRestartReading();
+        if (restartNodeId !== null) {
+            setRestartNodeId(null);
+            onRestartReading(restartNodeId);
         }
-    }, [restartReading]);
+    }, [restartNodeId]);
     const analysisEngineId = analysis.form.engineId;
     const previousEngineIdRef = useRef(analysisEngineId);
     useEffect(() => {
@@ -1439,6 +1447,25 @@ function StudyWorkspaceContent({
               }
             : undefined);
     const form = analysis.form;
+    const preparingReading = analysis.preparingReading;
+    const settingsReading =
+        autoAnalyze &&
+        !editingDisabled &&
+        !mateRunning &&
+        !fullAnalysisActive &&
+        !isShortestHere(currentNodeId)
+            ? autoReadingNow && liveHere?.layer && liveHere.threads != null
+                ? {
+                      nodeId: currentNodeId,
+                      layer: liveHere.layer,
+                      depth: liveHere.preview?.depth ?? null,
+                      multiPv: liveHere.layer.spec.multiPv,
+                      threads: liveHere.threads,
+                  }
+                : preparingReading?.nodeId === currentNodeId
+                  ? { ...preparingReading, depth: null }
+                  : undefined
+            : undefined;
     const draftForm: StudyAnalysisSettingsForm = {
         ...form,
         ...draft,
@@ -2174,20 +2201,10 @@ function StudyWorkspaceContent({
                 onOpenChange={setIsSettingsOpen}
                 isMobile={isMobile}
                 form={analysis.form}
-                reading={
-                    autoReadingNow ||
-                    (autoAnalyze && analysis.isPreparing && !analysis.isPreparingFull)
-                        ? {
-                              depth:
-                                  liveHere?.preview?.depth ??
-                                  liveHere?.depth ??
-                                  liveHere?.status?.depth ??
-                                  null,
-                          }
-                        : undefined
-                }
+                reading={settingsReading}
+                editingBlocked={editingDisabled || mateRunning}
                 fullAnalysisActive={fullAnalysisActive}
-                onReadingSettingsChange={() => setRestartReading(autoAnalyze)}
+                onReadingSettingsChange={() => setRestartNodeId(autoAnalyze ? currentNodeId : null)}
                 returnFocusId={
                     isTreeOpen ? treeSettingsId : isMobile ? mobileMenuTriggerId : undefined
                 }
@@ -2206,6 +2223,7 @@ function StudyWorkspaceContent({
                 }}
                 isMobile={isMobile}
                 form={draftForm}
+                editingBlocked={editingDisabled || mateRunning}
                 canStart={
                     !editingDisabled &&
                     (analysis.mode === null || autoReadingNow) &&

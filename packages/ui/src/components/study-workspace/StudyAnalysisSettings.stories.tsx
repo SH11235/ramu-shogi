@@ -77,7 +77,15 @@ function Demo({
                           hiddenCount: passEnabled ? 0 : hiddenCount,
                       }
             }
-            reading={reading}
+            reading={
+                reading && {
+                    ...reading,
+                    nodeId: doc?.tree.rootId ?? "root",
+                    selection: form.nnueSelection,
+                    multiPv: DEFAULT_ANALYSIS_SETTINGS.deepMultiPv,
+                    threads: 4,
+                }
+            }
             fullAnalysisActive={fullAnalysisActive}
             canStart={!fullAnalysisActive}
             onOpenNnueLibrary={fn()}

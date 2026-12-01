@@ -138,6 +138,7 @@ interface StudyCandidatesPanelProps {
     readingStopped?: boolean;
     /** いま見ている局面の最後の読み（`useStudyLastLive`）。止めたあとに残す見出しと行に使う。 */
     lastLive?: StudyLastLive<StudyLiveSearch> | null;
+    /** 合法手が指定の候補手数より少ないとき、段の読み終わりを判定するために使う。 */
     rootMoveCount?: number | null;
     /**
      * 欄のいちばん上に置く、局面の帯と読み方のグループ（PC）。スマートフォンは局面の移動の下に置くので
@@ -205,6 +206,7 @@ function ReadingHeader({
     rootMoveCount: number | null;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
+    const headingId = useId();
     const depth = live && started ? studyReadingDepth(live, rootMoveCount) : null;
     const nodes = live ? studyReadingNodes(live) : null;
     const nps = live && !stopped ? studyReadingNps(live) : null;
@@ -225,13 +227,15 @@ function ReadingHeader({
     // 毎秒変わるので、読み上げの領域にはしない（読み続ける間ずっと読み上げられてしまう）。今の読みで
     // あることは、帯で走るラムで分かる。
     return (
-        <div className="flex min-w-0 flex-col text-xs tabular-nums">
+        <section aria-labelledby={headingId} className="flex min-w-0 flex-col text-xs tabular-nums">
             <p className="h-5 truncate leading-5 text-wafuu-sumi">
-                <span className="sr-only">今の読み</span>
+                <span id={headingId} className="sr-only">
+                    今の読み
+                </span>
                 {what}
             </p>
             <p className="h-5 truncate leading-5 text-muted-foreground">{stats}</p>
-        </div>
+        </section>
     );
 }
 

@@ -22,6 +22,14 @@ const createForm = (
     ...overrides,
 });
 
+const reading = {
+    nodeId: "root",
+    selection: { presetKey: "ramu", nnueId: null },
+    multiPv: 1,
+    threads: 4,
+    depth: null,
+};
+
 const renderSettings = (form: StudyAnalysisSettingsForm = createForm()) =>
     render(
         <StudyAnalysisSettings open onOpenChange={vi.fn()} isMobile={false} form={form} canStart />,
@@ -107,7 +115,7 @@ describe("StudyAnalysisSettings", () => {
                 isMobile={false}
                 form={form}
                 canStart
-                reading={{ depth: 18 }}
+                reading={{ ...reading, depth: 18 }}
             />,
         );
         const select = threadSelect();
@@ -133,6 +141,31 @@ describe("StudyAnalysisSettings", () => {
         expect(form.onSettingsChange).toHaveBeenCalledWith({ ...form.settings, studyThreads: 2 });
     });
 
+    it("別タブで保存した候補手数を選ぶと確認し、読み始めの候補手数を選ぶと保存だけする", () => {
+        const form = createForm({ settings: { ...DEFAULT_ANALYSIS_SETTINGS, deepMultiPv: 5 } });
+        const restart = vi.fn();
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={false}
+                form={form}
+                canStart
+                reading={reading}
+                onReadingSettingsChange={restart}
+            />,
+        );
+        const pv = within(screen.getByRole("group", { name: "候補手の数" }));
+        fireEvent.click(pv.getByRole("button", { name: "5" }));
+        fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+        expect(restart).toHaveBeenCalledTimes(1);
+        expect(form.onSettingsChange).not.toHaveBeenCalled();
+        fireEvent.click(pv.getByRole("button", { name: "1" }));
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(form.onSettingsChange).toHaveBeenCalledWith({ ...form.settings, deepMultiPv: 1 });
+        expect(restart).toHaveBeenCalledTimes(1);
+    });
+
     it("読む途中も時間はすぐ変えられ、AI の変更だけを確認できる", () => {
         const form = createForm();
         render(
@@ -142,7 +175,7 @@ describe("StudyAnalysisSettings", () => {
                 isMobile={false}
                 form={form}
                 canStart
-                reading={{ depth: null }}
+                reading={reading}
             />,
         );
         fireEvent.click(screen.getByRole("button", { name: "3秒" }));
@@ -171,7 +204,7 @@ describe("StudyAnalysisSettings", () => {
                 isMobile={false}
                 form={form}
                 canStart
-                reading={{ depth: null }}
+                reading={reading}
                 start={{ count: 2, disabled: false, stopsReading: true, onStart: vi.fn() }}
             />,
         );

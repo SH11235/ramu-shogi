@@ -221,6 +221,8 @@ export interface StudyLiveSearch {
     layer?: StudyLayerRef | null;
     /** 途中経過（info）が届いた（深さを添えない AI もあるので、深さとは別に持つ）。 */
     hasInfo?: boolean;
+    threads?: number | null;
+    /** 候補とは別に届く、読んでいる段・時間・局面数・速度。 */
     status?: StudyReadingStatus | null;
     /** この読みの結果に付ける ID（止めたあとに、保存した結果と見分けるのに使う）。 */
     runId?: string | null;
@@ -268,7 +270,9 @@ export interface StudyAnalysisController {
     mode: "full" | "deep" | null;
     /** AI の準備中（ダウンロードの確認など）。 */
     isPreparing: boolean;
+    /** 全体の解析で使う AI の準備中。 */
     isPreparingFull: boolean;
+    preparingReading?: Extract<StudyStartRequest, { kind: "deep" }>;
     /** 全体解析の進み具合。 */
     progress: { completed: number; total: number } | null;
     /**
@@ -324,7 +328,7 @@ const RELOAD_HINT = "ページを読み込み直してから、もう一度お�
 
 type StudyStartRequest =
     | { kind: "full"; options?: StudyFullStartOptions }
-    | { kind: "deep"; nodeId: string };
+    | { kind: "deep"; nodeId: string; selection: NnueSelection; multiPv: number; threads: number };
 
 type StudyAiSettings = Pick<
     StudyAnalysisSettingsForm,
@@ -501,8 +505,8 @@ export function useStudyAnalysis({
     });
 
     const [mode, setMode] = useState<"full" | "deep" | null>(null);
-    const [preparingMode, setPreparingMode] = useState<StudyStartRequest["kind"] | null>(null);
-    const isPreparing = preparingMode !== null;
+    const [preparing, setPreparing] = useState<StudyStartRequest | null>(null);
+    const isPreparing = preparing !== null;
     const [live, setLive] = useState<StudyLiveSearch | null>(null);
     /** 続きから読める読みの、結果を保存する設定（続けて読むときも同じ設定に書く）。 */
     const [deepLayer, setDeepLayer] = useState<StudyLayerRef | null>(null);
@@ -962,7 +966,7 @@ export function useStudyAnalysis({
         generationRef.current = generation;
         preparingRef.current = true;
         requestRef.current = request;
-        setPreparingMode(request.kind);
+        setPreparing(request);
         try {
             setMessage(notice);
             await task(() => mountedRef.current && generationRef.current === generation);
@@ -970,7 +974,7 @@ export function useStudyAnalysis({
             if (generationRef.current === generation) {
                 preparingRef.current = false;
                 requestRef.current = null;
-                if (mountedRef.current) setPreparingMode(null);
+                if (mountedRef.current) setPreparing(null);
             }
         }
     };
@@ -1048,9 +1052,14 @@ export function useStudyAnalysis({
                 if (draft) {
                     // プールは描画時のエンジンとスレッド数を使うため、開始前に確定した設定を反映する。
                     flushSync(() => {
-                        if (draft.settings !== form.settings) form.onSettingsChange(draft.settings);
-                        if (selection !== form.nnueSelection) form.onNnueSelectionChange(selection);
-                        if (option.id !== form.engineId) form.onEngineIdChange(option.id, true);
+                        setSettings((latest) => ({
+                            ...normalizeAnalysisSettings(latest),
+                            batchAnalysisTimeMs: draft.settings.batchAnalysisTimeMs,
+                            studyThreads: draft.settings.studyThreads,
+                        }));
+                        form.onNnueSelectionChange(selection);
+                        if (option.id !== startedEngineIdRef.current)
+                            form.onEngineIdChange(option.id, true);
                     });
                 }
                 runRef.current(jobs, prepared, fullMultiPv, "full");
@@ -1094,7 +1103,7 @@ export function useStudyAnalysis({
         afterCancel = false,
     ): Promise<void> =>
         withPreparation(
-            { kind: "deep", nodeId },
+            { kind: "deep", nodeId, selection, multiPv: deepMultiPv, threads: cpuThreads },
             async (isCurrent) => {
                 const limits = { timeMs: STUDY_DEEP_TIME_MS, depth: STUDY_DEEP_DEPTH };
                 const prepared = await prepareLayer(selection, limits, deepMultiPv);
@@ -1175,6 +1184,7 @@ export function useStudyAnalysis({
                     depth: null,
                     startedAt,
                     preview: null,
+                    threads: cpuThreads,
                     layer: prepared.layer,
                     runId,
                 });
@@ -1222,7 +1232,7 @@ export function useStudyAnalysis({
         generationRef.current += 1;
         preparingRef.current = false;
         requestRef.current = null;
-        if (mountedRef.current) setPreparingMode(null);
+        if (mountedRef.current) setPreparing(null);
         // 待っていた準備は取りやめたので、AI のダウンロードの確認も閉じる（承認しても始まらない）。
         closeDownloadPromptRef.current();
         if (stoppingRef.current) return stoppingRef.current;
@@ -1284,7 +1294,7 @@ export function useStudyAnalysis({
         download.cancel();
         if (request?.kind !== "full" || !request.options?.draft)
             setAnalysisNnueSelection(MATERIAL_SELECTION);
-        setPreparingMode(null);
+        setPreparing(null);
         if (!request || lockedRef.current) return;
         // 選択の保存を待たず、簡易 AI を指定して同じ依頼をやり直す。閉じたダイアログの後始末
         // （AI の確認の終了）が済んでから始めるよう、次のタスクに回す。
@@ -1364,6 +1374,7 @@ export function useStudyAnalysis({
                   status: deep.state.status,
                   runId: deep.state.runId,
                   layer: deepLayer,
+                  threads: deepThreads,
               }
             : null;
     const fullTargetCount = countStudyAnalysisTargets(doc, form, tree);
@@ -1371,7 +1382,8 @@ export function useStudyAnalysis({
         controller: {
             mode: activeMode,
             isPreparing,
-            isPreparingFull: preparingMode === "full",
+            isPreparingFull: preparing?.kind === "full",
+            preparingReading: preparing?.kind === "deep" ? preparing : undefined,
             progress:
                 activeMode === "full" && pool.progress
                     ? { completed: pool.progress.completed, total: pool.progress.total }

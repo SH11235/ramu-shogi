@@ -108,16 +108,24 @@ function ReadingSettingsHarness({
 }: {
     doc: StudyDocument;
     reading: StudyAnalysisController;
-    start: (id: string, count: number) => void;
+    start: (id: string, form: StudyAnalysisController["form"]) => void;
 }) {
     const [settings, onSettingsChange] = useState(reading.form.settings);
+    const [nnueSelection, onNnueSelectionChange] = useState(reading.form.nnueSelection);
+    const form = {
+        ...reading.form,
+        settings,
+        onSettingsChange,
+        nnueSelection,
+        onNnueSelectionChange,
+    };
     return (
         <Harness
             initialDoc={doc}
             analysis={{
                 ...reading,
-                form: { ...reading.form, settings, onSettingsChange },
-                startDeep: async (id) => start(id, settings.deepMultiPv),
+                form,
+                startDeep: async (id) => start(id, form),
             }}
         />
     );
@@ -855,23 +863,132 @@ describe("StudyWorkspaceView", () => {
         expect(analysis.cancel).toHaveBeenCalledTimes(1);
     });
 
-    it("読み直しを確定すると、新しい候補手の数で同じ局面を読み始める", async () => {
-        localStorage.setItem("shogi:studyReadMode", '"read"');
-        const { doc } = createTestStudy();
-        const start = vi.fn();
-        const reading = createAnalysis({
-            mode: "deep",
-            live: { nodeId: doc.tree.rootId, depth: 12, startedAt: Date.now(), preview: null },
-        });
-        render(<ReadingSettingsHarness doc={doc} reading={reading} start={start} />);
-        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
-        const pv = within(screen.getByRole("group", { name: "候補手の数" }));
-        fireEvent.click(pv.getByRole("button", { name: "5" }));
-        expect(start).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
-        await waitFor(() => expect(start).toHaveBeenCalledWith(doc.tree.rootId, 5));
-        expect(start).toHaveBeenCalledTimes(1);
-    });
+    it.each(["候補手の数", "使う AI", "スレッド数"])(
+        "読み直しを確定すると、新しい%sで同じ局面を読み始める",
+        async (field) => {
+            using _threads = vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(8);
+            localStorage.setItem("shogi:studyReadMode", '"read"');
+            const { doc } = createTestStudy();
+            const start = vi.fn();
+            const reading = createAnalysis({
+                mode: "deep",
+                live: {
+                    nodeId: doc.tree.rootId,
+                    depth: 12,
+                    startedAt: Date.now(),
+                    preview: null,
+                    threads: 4,
+                    layer: {
+                        layerId: TEST_LAYER_ID,
+                        spec: TEST_LAYER_SPEC,
+                        display: { label: "RAMU" },
+                    },
+                },
+            });
+            render(<ReadingSettingsHarness doc={doc} reading={reading} start={start} />);
+            fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+            if (field === "候補手の数") {
+                fireEvent.click(
+                    within(screen.getByRole("group", { name: field })).getByRole("button", {
+                        name: "5",
+                    }),
+                );
+            } else {
+                fireEvent.change(screen.getByRole("combobox", { name: field }), {
+                    target: { value: field === "使う AI" ? "material" : "2" },
+                });
+            }
+            expect(screen.getByRole("alertdialog").textContent).toContain(
+                "ここまでの値は保存されています。",
+            );
+            expect(start).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+            const expected =
+                field === "使う AI"
+                    ? { nnueSelection: { presetKey: null, nnueId: null } }
+                    : {
+                          settings: expect.objectContaining(
+                              field === "候補手の数" ? { deepMultiPv: 5 } : { studyThreads: 2 },
+                          ),
+                      };
+            await waitFor(() =>
+                expect(start).toHaveBeenCalledWith(
+                    doc.tree.rootId,
+                    expect.objectContaining(expected),
+                ),
+            );
+            expect(start).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it.each(["局面の移動", "読むを切る", "全体の解析", "最短手順", "編集のロック"])(
+        "%sで確認を閉じ、候補手数を保存しない",
+        async (action) => {
+            localStorage.setItem("shogi:studyReadMode", '"read"');
+            const { doc } = createTestStudy();
+            const reading = createAnalysis({
+                mode: "deep",
+                live: {
+                    nodeId: doc.tree.rootId,
+                    depth: 12,
+                    startedAt: Date.now(),
+                    preview: null,
+                    threads: 4,
+                    layer: {
+                        layerId: TEST_LAYER_ID,
+                        spec: TEST_LAYER_SPEC,
+                        display: { label: "RAMU" },
+                    },
+                },
+            });
+            const { rerender } = render(<Harness initialDoc={doc} analysis={reading} />);
+            const next = screen.getByRole("button", { name: "1 手進む（→）" });
+            fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+            fireEvent.click(
+                within(screen.getByRole("group", { name: "候補手の数" })).getByRole("button", {
+                    name: "5",
+                }),
+            );
+            expect(screen.getByRole("alertdialog")).toBeTruthy();
+            if (action === "局面の移動") fireEvent.click(next);
+            else if (action === "読むを切る") {
+                act(() => {
+                    localStorage.setItem("shogi:studyReadMode", '"stop"');
+                    window.dispatchEvent(
+                        new StorageEvent("storage", {
+                            key: "shogi:studyReadMode",
+                            newValue: '"stop"',
+                        }),
+                    );
+                });
+            } else if (action === "最短手順") {
+                rerender(
+                    <Harness
+                        initialDoc={doc}
+                        analysis={reading}
+                        mate={createMate({
+                            runningKind: "shortest",
+                            runningNodeId: doc.tree.rootId,
+                        })}
+                    />,
+                );
+            } else {
+                rerender(
+                    <Harness
+                        initialDoc={doc}
+                        locked={action === "編集のロック"}
+                        analysis={
+                            action === "全体の解析"
+                                ? { ...reading, isPreparing: true, isPreparingFull: true }
+                                : reading
+                        }
+                    />,
+                );
+            }
+            await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+            expect(reading.form.onSettingsChange).not.toHaveBeenCalled();
+        },
+    );
 
     it("読むを入れたまま読み終えたら、候補手の数の変更だけで同じ局面を読み直す", async () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
@@ -902,7 +1019,12 @@ describe("StudyWorkspaceView", () => {
             }),
         );
         expect(screen.queryByRole("alertdialog")).toBeNull();
-        await waitFor(() => expect(start).toHaveBeenCalledWith(doc.tree.rootId, 5));
+        await waitFor(() =>
+            expect(start).toHaveBeenCalledWith(
+                doc.tree.rootId,
+                expect.objectContaining({ settings: expect.objectContaining({ deepMultiPv: 5 }) }),
+            ),
+        );
     });
 
     it("自動で読む間に解析エンジンが変わって読みが止まったら、読み終えたことにせず読み直す", async () => {
@@ -3465,11 +3587,12 @@ describe("StudyWorkspaceView", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const panel = screen.getByRole("region", { name: "候補手" });
-        expect(panel.textContent).toContain("深さ 13 を読んでいます");
-        expect(panel.textContent).toContain("1200 万局面・毎秒 120 万局面");
-        expect(
-            within(panel).getByText("今の読み").parentElement?.parentElement?.children,
-        ).toHaveLength(2);
+        const heading = within(panel).getByRole("region", { name: "今の読み" });
+        const lines = within(heading).getAllByRole("paragraph");
+        expect(lines.map((line) => line.textContent)).toEqual([
+            expect.stringContaining("深さ 13 を読んでいます"),
+            expect.stringContaining("1200 万局面・毎秒 120 万局面"),
+        ]);
     });
 
     it("別の局面を深く解析している間は、どの局面かと読んだ時間を伝え、その局面へ戻れる", () => {

@@ -417,6 +417,34 @@ describe("useStudyAnalysis", () => {
         });
     });
 
+    it("全体の解析の準備中に保存した候補手数を確定後も残す", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        const { form } = result.current.controller;
+        let started: Promise<void>;
+        act(() => {
+            started = result.current.controller.startFull({
+                draft: {
+                    ...form,
+                    settings: { ...form.settings, batchAnalysisTimeMs: 3000 },
+                },
+            });
+        });
+        expect(result.current.controller.isPreparingFull).toBe(true);
+        act(() =>
+            result.current.controller.form.onSettingsChange({ ...form.settings, deepMultiPv: 5 }),
+        );
+        await act(async () => {
+            await started;
+        });
+        expect(result.current.controller.form.settings).toMatchObject({
+            deepMultiPv: 5,
+            batchAnalysisTimeMs: 3000,
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+    });
+
     it("準備後に対象局面が残っていなければ確認画面の設定を保存しない", async () => {
         const { doc } = createTestStudy();
         const engine = createEngineOption();
