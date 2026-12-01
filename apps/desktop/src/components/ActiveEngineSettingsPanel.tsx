@@ -30,6 +30,7 @@ export function ActiveEngineSettingsPanel({
     registryService,
     sessionService,
 }: ActiveEngineSettingsPanelProps): ReactElement | null {
+    const opener = useRef<HTMLElement | null>(null);
     const [savedValues, setSavedValues] = useState<OptionValue[]>([]);
     const [currentValues, setCurrentValues] = useState<OptionValue[]>([]);
     const [applyError, setApplyError] = useState<string | null>(null);
@@ -143,6 +144,18 @@ export function ActiveEngineSettingsPanel({
         <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetContent
                 side="right"
+                onOpenAutoFocus={() => {
+                    opener.current =
+                        document.activeElement instanceof HTMLElement
+                            ? document.activeElement
+                            : null;
+                }}
+                onCloseAutoFocus={(event) => {
+                    if (opener.current?.isConnected) {
+                        event.preventDefault();
+                        opener.current.focus();
+                    }
+                }}
                 className="flex w-96 max-w-full flex-col gap-0 bg-wafuu-washi-warm p-0"
             >
                 <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-4">
