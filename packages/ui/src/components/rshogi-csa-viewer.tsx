@@ -71,7 +71,7 @@ interface RshogiCsaViewerProps {
 
 interface LoadState {
     checkmatedSide?: Player;
-    status: "loading" | "ready" | "not-found" | "error";
+    status: "loading" | "ready" | "not-found" | "error" | "parse-error";
     game?: RshogiGame;
     /** 開始局面の SFEN。平手なら `"startpos"`。 */
     startSfen?: string;
@@ -342,6 +342,8 @@ export function RshogiCsaViewer({
     onPlayFromPosition,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
+    const [request, setRequest] = useState({ gameId });
+    if (request.gameId !== gameId) setRequest({ gameId });
     const isMobile = useIsMobile();
     const [isMetaSheetOpen, setIsMetaSheetOpen] = useState(false);
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
@@ -355,7 +357,7 @@ export function RshogiCsaViewer({
         resetShownPosition();
         void (async () => {
             try {
-                const game = await fetchRshogiGame(gameId, {
+                const game = await fetchRshogiGame(request.gameId, {
                     baseUrl: apiBaseUrl,
                     fetchImpl: fetchOverride,
                     signal: controller.signal,
@@ -366,7 +368,7 @@ export function RshogiCsaViewer({
                     record = parseCsaGameRecord(game.csa);
                 } catch (parseError) {
                     setState({
-                        status: "error",
+                        status: "parse-error",
                         errorMessage: `CSA の解析に失敗しました: ${
                             parseError instanceof Error ? parseError.message : String(parseError)
                         }`,
@@ -401,7 +403,7 @@ export function RshogiCsaViewer({
         return () => {
             controller.abort();
         };
-    }, [gameId, apiBaseUrl, fetchOverride]);
+    }, [request, apiBaseUrl, fetchOverride]);
 
     // イベントのメタデータ（大会の正式名称・公式ページなど）。棋譜とは別のリクエストで、
     // 取れなくても棋譜の表示は妨げない（イベントのタグだけを出す）。
@@ -446,11 +448,23 @@ export function RshogiCsaViewer({
         );
     }
 
-    if (state.status === "error") {
+    if (state.status === "error" || state.status === "parse-error") {
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                <p className="text-destructive">{state.errorMessage}</p>
+                {state.status === "error" && <p>棋譜を読み込めませんでした。</p>}
+                <p role="alert" className="text-destructive">
+                    {state.errorMessage}
+                </p>
+                {state.status === "error" && (
+                    <Button
+                        className="self-start"
+                        variant="outline"
+                        onClick={() => setRequest({ gameId })}
+                    >
+                        再試行
+                    </Button>
+                )}
             </div>
         );
     }
