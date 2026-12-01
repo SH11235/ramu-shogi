@@ -55,6 +55,17 @@ describe("KifuCopyButtons", () => {
         expect(screen.getByText("CSA をコピーしました")).toBeTruthy();
     });
 
+    it("reports a clipboard rejection and clears the error after a successful retry", async () => {
+        renderButtons();
+        const usi = screen.getByRole("button", { name: "USI 形式でコピー" });
+        writeText.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+        fireEvent.click(usi);
+        expect(await screen.findByText(/棋譜をコピーできませんでした/)).toBeTruthy();
+        fireEvent.click(usi);
+        expect(await screen.findByText("USI をコピーしました")).toBeTruthy();
+        expect(screen.queryByText(/棋譜をコピーできませんでした/)).toBeNull();
+    });
+
     it("writes the start position for USI and disables CSA when the game did not start from 平手", () => {
         navigation = {
             startSfen: "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
