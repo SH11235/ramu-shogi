@@ -4,6 +4,7 @@ import { studyChildNodeId, studyLayerId } from "./ids";
 import { createStudyDocumentFromMoves } from "./import";
 import { applyStudyOps, mergeStudyComments, studyDocumentToOps } from "./ops";
 import type { StudyAnalysisResult, StudyDocument, StudyLayerSpec, StudyOp } from "./types";
+import { STUDY_LIMITS } from "./types";
 
 const baseDoc = (): StudyDocument =>
     createStudyDocumentFromMoves({
@@ -430,4 +431,30 @@ describe("mergeStudyComments", () => {
         const replaced = applyStudyOps(server, studyDocumentToOps(local));
         expect(replaced.tree.nodes[first].comment).toBe("匿名のコメント");
     });
+});
+
+it("変換だけの差分は旧層を削除せず、逆向きにも再作成しない", () => {
+    const converted = applyStudyOps(server, [{ type: "convertLayer", from: layerA, mode: "full" }]);
+    expect(diffStudyDocuments(server, converted)).toEqual([]);
+    expect(diffStudyDocuments(converted, server)).toEqual([]);
+});
+
+it("別名を持つ層の仮変換が上限を超えても残りの差分を作る", () => {
+    const target = applyStudyOps(server, [
+        { type: "convertLayer", from: layerA, mode: "full" },
+        { type: "setTitle", value: "別の表題" },
+    ]);
+    const previous = STUDY_LIMITS.layerResultsBytes;
+    try {
+        Object.assign(STUDY_LIMITS, { layerResultsBytes: 1 });
+        const ops = diffStudyDocuments(server, target);
+        expect(ops).toContainEqual({
+            type: "ensureLayer",
+            spec: target.layers[0].spec,
+            display: target.layers[0].display,
+        });
+        expect(ops).toContainEqual({ type: "setTitle", value: "別の表題" });
+    } finally {
+        Object.assign(STUDY_LIMITS, { layerResultsBytes: previous });
+    }
 });

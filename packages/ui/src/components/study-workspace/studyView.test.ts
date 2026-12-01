@@ -1,8 +1,10 @@
 import {
     applyStudyOps,
     buildStudyLayerSpec,
+    buildStudyLayerSpecV2,
     studyChildNodeId,
     studyLayerId,
+    toStudyLayerV2,
 } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import {
@@ -114,6 +116,7 @@ describe("解析結果の選び方", () => {
     it("表示する AI は設定を優先し、結果がなければ文書に残っている異なる局面の数で選ぶ", () => {
         const { doc, ids } = createTestStudy([cp(10), cp(20), null, null, null]);
         const first = doc.layers[0];
+        if (first.aliases) throw new Error("旧形式の層が必要です");
         const result = first.results[ids[0]];
         const second = {
             ...first,
@@ -190,6 +193,7 @@ describe("解析結果の選び方", () => {
     it("深さが同じ場合も解析結果の優先順位を使い、勝った読みの候補だけを残す", () => {
         const { doc, ids } = createTestStudy([cp(10)]);
         const first = doc.layers[0];
+        if (first.aliases) throw new Error("旧形式の層が必要です");
         const result = first.results[ids[0]];
         const deep = {
             ...first,
@@ -348,6 +352,7 @@ it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の�
 it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {
     const { doc, ids } = createTestStudy([cp(5)]);
     const first = doc.layers[0];
+    if (first.aliases) throw new Error("旧形式の層が必要です");
     const result = first.results[ids[0]];
     const other = (scale: number) => ({
         ...first,
@@ -368,4 +373,28 @@ it("結果の数が逆転しても AI の番号はノートのレイヤー順に
             [3, c.id],
         ]);
     }
+});
+
+it("同じ AI の旧層が先でも比較の代表に新形式の層を選ぶ", () => {
+    const { doc } = createTestStudy([cp(5)]);
+    const legacy = doc.layers[0];
+    const layer = toStudyLayerV2(legacy);
+    const mixed = {
+        ...doc,
+        layers: [
+            legacy,
+            { ...layer, aliases: {}, spec: buildStudyLayerSpecV2(TEST_LAYER_SPEC) },
+            {
+                ...layer,
+                aliases: {},
+                id: "other",
+                spec: buildStudyLayerSpecV2({
+                    ...TEST_LAYER_SPEC,
+                    evaluation: { ...TEST_LAYER_SPEC.evaluation, fvScale: 32 },
+                }),
+            },
+        ],
+    };
+    expect(chooseStudyDisplayLayer(mixed, () => true)).toBe(layer.id);
+    expect(studyComparisonLayers(mixed, layer.id)[0].layer?.id).toBe(layer.id);
 });

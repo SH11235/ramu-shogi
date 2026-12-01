@@ -14,6 +14,7 @@ describe("exportStudyLineToKif", () => {
     it("同じ AI で最も深く読んだ値だけを KIF と CSA に書き出す", () => {
         const { doc } = createTwoLayerTestStudy();
         const first = doc.layers[0];
+        if (first.aliases) throw new Error("旧形式の層が必要です");
         const other = {
             ...first,
             id: "other",

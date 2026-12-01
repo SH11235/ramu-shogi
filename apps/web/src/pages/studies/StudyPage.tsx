@@ -99,6 +99,7 @@ const LIMIT_MESSAGE: Record<string, string> = {
     layersPerStudy: "解析の設定が多すぎます（1 つのノートに 8 種類まで）。",
     titleLength: "表題が長すぎます。",
     treeBytes: "棋譜と変化が大きすぎます。これ以上、手やコメントを足せません。",
+    aliasesPerLayer: "この AI にまとめられる解析設定の数を超えています。",
     layerResultsBytes:
         "この設定の解析結果が保存できる上限に達しました。解析を止めました（ここまでの結果は残っています）。",
 };
@@ -796,6 +797,7 @@ export default function StudyPage(): ReactElement {
                     <StudyWorkspace
                         key={studyId}
                         doc={state.doc}
+                        onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
                         onApplyOps={(ops, options) => applyOpsTo(studyId, ops, options)}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}

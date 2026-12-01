@@ -172,6 +172,7 @@ describe("StudyPage", () => {
             "開くノート/local/anonymous",
         );
         expect(getPublic).not.toHaveBeenCalled();
+        expect(workspaceProps?.onConvertLayers).toBeTypeOf("function");
         expect(workspaceProps?.engine).toMatchObject({ kind: "wasm", name: "rshogi" });
     });
 
@@ -191,6 +192,7 @@ describe("StudyPage", () => {
             expect(getPublic).toHaveBeenCalledWith(STUDY_ID);
             expect(workspaceProps?.doc).toEqual(doc);
             expect(workspaceProps?.readOnly).toBe(true);
+            expect(workspaceProps?.onConvertLayers).toBeUndefined();
             expect(workspaceProps?.onViewChange).toBeUndefined();
             expect(workspaceProps?.shareDialog).toBeUndefined();
             // 閲覧のみのノートからも、新しいノートを作れる。

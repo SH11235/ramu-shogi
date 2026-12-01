@@ -281,12 +281,21 @@ export {
 export {
     applyStudyOp,
     applyStudyOps,
+    buildStudyLayerSpecV2,
     compareStudyAnalysisPriority,
     isStudyUsiMove,
+    legacyStudyMode,
     mergeStudyComments,
+    STUDY_DEEP_DEPTH,
+    STUDY_DEEP_TIME_MS,
     StudyOpError,
     sanitizeStudyPv,
+    studyAiKey,
+    studyConversionDisplay,
     studyDocumentToOps,
+    studyLegacyRequest,
+    toStudyLayersV2,
+    toStudyLayerV2,
 } from "./study/ops";
 // study/pass
 export {
@@ -323,6 +332,7 @@ export {
 } from "./study/tree-convert";
 // study/types
 export type {
+    StudyAnalysisRequest,
     StudyAnalysisResult,
     StudyCandidate,
     StudyDocument,
@@ -331,6 +341,8 @@ export type {
     StudyLayer,
     StudyLayerDisplay,
     StudyLayerSpec,
+    StudyLayerSpecV1,
+    StudyLayerSpecV2,
     StudyLayerStacksSpec,
     StudyLimitName,
     StudyMeta,

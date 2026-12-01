@@ -72,6 +72,8 @@ export interface StudyExecution {
 
 /** 解析結果。1 回の探索が 1 単位。対象は「そのノードの手を指した後の局面」。 */
 export interface StudyAnalysisResult {
+    request?: StudyAnalysisRequest;
+    coverage?: { fullTimeMs: number | null; read: boolean };
     runId: string;
     completion: "completed" | "aborted";
     /** 最善候補の深さ。取れなければ 0。 */
@@ -94,8 +96,24 @@ export type StudyLayerStacksSpec = {
     progressBuckets: number | null;
 };
 
+export interface StudyAnalysisRequest {
+    kind: StudyEngineKind;
+    build: string;
+    timeMs: number | null;
+    mode: "read" | "full";
+}
+
 /** 解析レイヤーの条件。作成後は変わらない。`layerId` はこの値のハッシュ。 */
-export interface StudyLayerSpec {
+export type StudyLayerSpec = StudyLayerSpecV1 | StudyLayerSpecV2;
+
+export interface StudyLayerSpecV2 {
+    version: 2;
+    engine: { kind: "builtin" } | { kind: "external"; id: string };
+    evaluation: StudyLayerSpecV1["evaluation"];
+    rules: StudyRules;
+}
+
+export interface StudyLayerSpecV1 {
     version: 1;
     engine: { kind: StudyEngineKind; name: string; version: string };
     evaluation: {
@@ -120,13 +138,15 @@ export type StudyLayerDisplay = {
     presetKey?: string;
 };
 
-export interface StudyLayer {
+export type StudyLayer = (
+    | { spec: StudyLayerSpecV1; aliases?: never }
+    | { spec: StudyLayerSpecV2; aliases: Record<string, StudyAnalysisRequest> }
+) & {
     id: string;
-    spec: StudyLayerSpec;
     display: StudyLayerDisplay;
     /** `nodeId` → 解析結果。 */
     results: Record<string, StudyAnalysisResult>;
-}
+};
 
 /**
  * 研究ノートの文書。`GET /api/studies/{id}` の `study` から
@@ -144,7 +164,7 @@ export interface StudyDocument {
     layers: StudyLayer[];
 }
 
-/** 操作バッチの操作（設計書 6.3 の 10 種類）。 */
+/** 研究ノートの操作バッチで送る操作。 */
 export type StudyOp =
     | { type: "addMoves"; parentId: string; moves: string[] }
     | { type: "setComment"; nodeId: string; value: string }
@@ -154,6 +174,12 @@ export type StudyOp =
     | { type: "deleteSubtree"; nodeId: string }
     | { type: "ensureLayer"; spec: StudyLayerSpec; display: StudyLayerDisplay }
     | { type: "putAnalysis"; layerId: string; nodeId: string; result: StudyAnalysisResult }
+    | {
+          type: "convertLayer";
+          from: string;
+          mode: StudyAnalysisRequest["mode"];
+          display?: StudyLayerDisplay;
+      }
     | { type: "deleteLayer"; layerId: string }
     | { type: "setTitle"; value: string };
 
@@ -175,8 +201,10 @@ export const STUDY_LIMITS = {
     layersPerStudy: 8,
     /** ツリー JSON（UTF-8 のバイト数） */
     treeBytes: 768 * 1024,
+    /** 変換先レイヤーが保持できる旧レイヤー ID の数 */
+    aliasesPerLayer: 32,
     /** レイヤー 1 つの結果 JSON（UTF-8 のバイト数） */
-    layerResultsBytes: 1024 * 1024,
+    layerResultsBytes: 1536 * 1024,
     /** レイヤーの spec（UTF-8 のバイト数） */
     layerSpecBytes: 4 * 1024,
     /** レイヤーの display（UTF-8 のバイト数） */
