@@ -288,6 +288,7 @@ export interface GameRecordForStudy {
     moves: string[];
     participants: Array<{ seat: "b" | "w" | null; displayNameSnapshot: string }>;
     startedAt: string | null;
+    finishedAt?: string | null;
     result: { winner: "b" | "w" | null; reason: string } | null;
 }
 
@@ -307,7 +308,7 @@ export function canOpenGameRecordAsStudy(
 }
 
 export function gameRecordStudyDetails(
-    game: Pick<GameRecordForStudy, "participants" | "startedAt" | "result">,
+    game: Pick<GameRecordForStudy, "participants" | "startedAt" | "finishedAt" | "result">,
 ): { title?: string; meta: StudyMeta } {
     const black = game.participants.find((participant) => participant.seat === "b");
     const white = game.participants.find((participant) => participant.seat === "w");
@@ -327,6 +328,7 @@ export function gameRecordStudyDetails(
             ...(black ? { blackName: black.displayNameSnapshot } : {}),
             ...(white ? { whiteName: white.displayNameSnapshot } : {}),
             ...(game.startedAt ? { playedAt: game.startedAt } : {}),
+            ...(game.finishedAt ? { finishedAt: game.finishedAt } : {}),
             ...(result ? { result } : {}),
             ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
         },

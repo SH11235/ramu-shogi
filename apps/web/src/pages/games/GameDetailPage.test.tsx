@@ -91,7 +91,9 @@ describe("GameDetailPage の KIF テキスト", () => {
 
     it("対局ルームの棋譜は開始局面と指し手から作った KIF を出す", async () => {
         exportGameRecordKif.mockResolvedValue("#KIF version=2.0\n手合割：角落ち");
-        useLoaderData.mockReturnValue(game());
+        useLoaderData.mockReturnValue(
+            game({ startedAt: "2026-04-01T16:02:03Z", finishedAt: "2026-04-01T16:12:03Z" }),
+        );
 
         render(<GameDetailPage />);
 
@@ -99,6 +101,8 @@ describe("GameDetailPage の KIF テキスト", () => {
         expect(exportGameRecordKif).toHaveBeenCalledWith(
             {
                 initialSfen: HANDICAP_SFEN,
+                startedAt: "2026-04-01T16:02:03Z",
+                finishedAt: "2026-04-01T16:12:03Z",
                 moves: ["3c3d", "7g7f"],
                 result: { winner: "w", reason: "resign" },
             },

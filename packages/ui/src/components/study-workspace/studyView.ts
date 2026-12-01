@@ -486,6 +486,7 @@ export function studyPlayersLabel(meta: StudyDocument["meta"]): string | null {
 const STUDY_META_LABELS: ReadonlyArray<readonly [string, string]> = [
     ["event", "棋戦"],
     ["playedAt", "対局日時"],
+    ["finishedAt", "終了日時"],
     ["venue", "場所"],
     ["result", "結果"],
     ["termination", "終局"],
@@ -513,7 +514,9 @@ const formatPlayedAt = (value: string): string => {
 
 const formatMetaValue = (key: string, value: string): string => {
     if (key === "result") return STUDY_RESULT_LABELS[value] ?? value;
-    if (key === "playedAt") return formatPlayedAt(value);
+    if (key === "playedAt" || key === "finishedAt") {
+        return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
+    }
     return value;
 };
 
