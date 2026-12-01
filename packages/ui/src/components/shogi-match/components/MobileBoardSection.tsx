@@ -18,6 +18,7 @@ export type HandInfo = {
 };
 
 interface MobileBoardSectionProps {
+    readOnly?: boolean;
     // === 盤面データ（変更頻度: 低） ===
     grid: ShogiBoardCell[][];
     position: PositionState;
@@ -95,6 +96,7 @@ interface MobileBoardSectionProps {
  * useMobileCellSize()を内部で呼び、CSS変数を設定
  */
 export function MobileBoardSection({
+    readOnly,
     grid,
     flipBoard,
     lastMove,
@@ -194,6 +196,7 @@ export function MobileBoardSection({
 
             {/* 盤面 */}
             <ShogiBoard
+                readOnly={readOnly}
                 grid={grid}
                 selectedSquare={
                     isEditModeActive && editFromSquare
