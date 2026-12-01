@@ -65,15 +65,11 @@ impl SessionEventSink for TauriEventSink {
                     end.result,
                     GameResult::Win | GameResult::Lose | GameResult::Draw
                 );
-                if self.continue_after_game {
-                    CsaSessionEvent::Connected
-                } else {
-                    CsaSessionEvent::from_session_progress(event)
-                }
+                CsaSessionEvent::from_session_progress(event)
             }
             SessionProgress::Disconnected {
                 reason: rshogi_csa_client::events::DisconnectReason::GameOver,
-            } if self.continue_after_game => return Ok(()),
+            } if self.continue_after_game => CsaSessionEvent::Connected,
             _ => CsaSessionEvent::from_session_progress(event),
         };
         if self.builtin_engine {
@@ -160,13 +156,13 @@ mod tests {
             })
             .unwrap();
             assert_eq!(sink.continue_after_game, continuing);
+            assert!(matches!(
+                rx.try_recv(),
+                Ok(CsaSessionEvent::GameEnded { .. })
+            ));
             if continuing {
                 assert!(matches!(rx.try_recv(), Ok(CsaSessionEvent::Connected)));
             } else {
-                assert!(matches!(
-                    rx.try_recv(),
-                    Ok(CsaSessionEvent::GameEnded { .. })
-                ));
                 assert!(matches!(
                     rx.try_recv(),
                     Ok(CsaSessionEvent::Disconnected { .. })

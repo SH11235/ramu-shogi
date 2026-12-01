@@ -72,7 +72,7 @@ fn run_csa_session_blocking(
 
     let game_count = config.game.max_games.max(1);
     let mut reconnect = config.reconnect.as_ref();
-    let mut engine = None;
+    let mut engine: Option<Box<dyn UsiEngineDriver>> = None;
     for number in 1..=game_count {
         if shutdown.load(Ordering::SeqCst) {
             let _ = sink.on_event(SessionProgress::Disconnected {
@@ -81,10 +81,14 @@ fn run_csa_session_blocking(
             break;
         }
         let mut conn = connect_for_game(&oss_config, reconnect)?;
-        if engine.is_none() || config.game.restart_engine_every_game {
-            engine = Some(create_engine(&config, &oss_config, &engine_state)?);
+        if config.game.restart_engine_every_game {
+            drop(engine.take());
         }
-        let driver = engine.as_deref_mut().expect("engine initialized for game");
+        let driver = match engine.as_mut() {
+            Some(existing) => existing,
+            None => engine.insert(create_engine(&config, &oss_config, &engine_state)?),
+        }
+        .as_mut();
         sink.continue_after_game = number < game_count;
         let outcome = if reconnect.take().is_some() {
             run_resumed_session_with_events(
