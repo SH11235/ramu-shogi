@@ -235,13 +235,14 @@ export function useStudyMoveEditing({
         const room = STUDY_LIMITS.nodesPerStudy - Object.keys(doc.tree.nodes).length;
         let parentId = baseNode.id;
         let existing = 0;
-        const movesToBase = studyPathTo(tree, request.nodeId)
+        const pvLine = studyPathTo(tree, request.nodeId);
+        const movesToBase = pvLine
             .map((nodeId) => tree.nodes.get(nodeId)?.usiMove ?? null)
             .filter((move): move is string => move !== null);
         for (const move of visibleStudyPv(baseNode.id, request.pv, visibleMainLine)) {
             if (baseNode.ply + moves.length >= STUDY_LIMITS.lineLength || !isStudyUsiMove(move))
                 break;
-            const childId = studyChildNodeId(parentId, move);
+            const childId = studyChildNodeId(pvLine[pvLine.length - 1], move);
             const saved = existing === moves.length && Object.hasOwn(doc.tree.nodes, childId);
             if (!saved && moves.length - existing >= room) break;
             // エンジンが読み込めない回数のパスになる手前で切る。
@@ -259,6 +260,7 @@ export function useStudyMoveEditing({
                 existing++;
                 parentId = childId;
             }
+            pvLine.push(childId);
             moves.push(move);
             cursor = applied.next;
         }
@@ -274,7 +276,7 @@ export function useStudyMoveEditing({
                 onApplyOps([{ type: "addMoves", parentId, moves: added }]),
             );
         }
-        navigateTo(studyChildNodeId(baseNode.id, moves[0]));
+        navigateTo(studyChildNodeId(baseNode.id, moves[0]), pvLine);
         if (added.length === 0) return;
         onMessageChange({
             text: `読み筋を変化として追加しました（${moves.length} 手）`,

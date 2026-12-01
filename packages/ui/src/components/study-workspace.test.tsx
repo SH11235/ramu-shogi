@@ -2578,9 +2578,11 @@ describe("StudyWorkspaceView", () => {
         );
     });
 
-    it("読み筋を変化として追加できる", () => {
+    it.each([
+        { first: "2g2f", label: "☗2六歩(27)", shared: false },
+        { first: "7g7f", label: "☗7六歩(77)", shared: true },
+    ])("読み筋を変化として追加し、$label から続きをたどれる", ({ first, label, shared }) => {
         const { doc, ids } = createTestStudy();
-        // 開始局面の候補手に、本譜と違う読み筋を入れる。
         const analyzed = applyStudyOps(createTestStudy([cp(30), null, null, null, null]).doc, [
             {
                 type: "putAnalysis",
@@ -2599,7 +2601,7 @@ describe("StudyWorkspaceView", () => {
                             score: cp(60),
                             depth: 20,
                             seldepth: null,
-                            pv: ["2g2f", "8c8d"],
+                            pv: [first, "8c8d"],
                         },
                     ],
                 },
@@ -2612,10 +2614,16 @@ describe("StudyWorkspaceView", () => {
         fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }));
 
         expect(onOps).toHaveBeenCalledWith([
-            { type: "addMoves", parentId: ids[0], moves: ["2g2f", "8c8d"] },
+            {
+                type: "addMoves",
+                parentId: ids[shared ? 1 : 0],
+                moves: shared ? ["8c8d"] : [first, "8c8d"],
+            },
         ]);
-        expect(currentMove()).toContain("☗2六歩(27)");
+        expect(currentMove()).toContain(label);
         expect(screen.getByText("読み筋を変化として追加しました（2 手）")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "1 手進む（→）" }));
+        expect(currentMove()).toContain("☖8四歩(83)");
     });
 
     it("「読む」は、いま見ている局面を読む", async () => {

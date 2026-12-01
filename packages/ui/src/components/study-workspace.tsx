@@ -711,7 +711,7 @@ function StudyWorkspaceContent({
         if (!target || target.parentId === null) return;
         // 消す変化の中を見ていたら、枝分かれの手前へ戻ってから消す。
         if (studyPathTo(tree, currentNodeId).includes(targetId)) {
-            navigateTo(target.parentId, { resetLine: true });
+            navigateTo(target.parentId, []);
         } else if (line.includes(targetId)) {
             nav.resetLine();
         }
