@@ -128,6 +128,7 @@ describe("公開棋譜の開始局面と指し手", () => {
                     result: { winner: "b", reason: "timeout" },
                 }),
             );
+        expect(withText("")).toMatchObject({ moves: [], invalidCsa: true });
         expect(withText("garbage")).toMatchObject({ moves: [], invalidCsa: true });
         expect(withText("V2.2\nPI22KA\n-\n%TIME_UP")).not.toHaveProperty("invalidCsa");
         expect(withText("V2.2\nPI22KA\n-\n%TIME_UP").sfen.split(" ")[1]).toBe("w");

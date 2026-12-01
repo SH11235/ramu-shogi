@@ -101,7 +101,8 @@ function OpenAsStudy({
 
 export function resolvePublicReview(game: GameRecordDetail) {
     const stored = { sfen: game.initialSfen, moves: game.moves };
-    if (game.moves.length > 0 || game.source !== "csa_relay" || !game.kifuText) return stored;
+    if (game.moves.length > 0 || game.source !== "csa_relay") return stored;
+    if (!game.kifuText) return { ...stored, invalidCsa: true };
     try {
         const csa = parseCsaGameRecord(game.kifuText);
         if (!csa.moves.length && !isCsaPositionOnly(game.kifuText)) {
