@@ -4,7 +4,11 @@ import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { matchingMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
-import { gameRecordStudyDetails } from "@shogi/ui/components/study-workspace/studyEntry";
+import {
+    canOpenGameRecordAsStudy,
+    gameRecordStudyDetails,
+} from "@shogi/ui/components/study-workspace/studyEntry";
+import { isCsaPositionOnly } from "@shogi/ui/components/study-workspace/studyImport";
 import { getRouteApi } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -44,7 +48,13 @@ export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
     };
 }
 
-function GameInfoPanel({ game, moves }: { game: GameRecordDetail; moves: string[] }): ReactElement {
+function GameInfoPanel({
+    game,
+    openStudy,
+}: {
+    game: GameRecordDetail;
+    openStudy: ReactElement | null;
+}): ReactElement {
     return (
         <div className="flex flex-col gap-3">
             <div className="text-sm font-semibold text-wafuu-sumi">
@@ -61,15 +71,11 @@ function GameInfoPanel({ game, moves }: { game: GameRecordDetail; moves: string[
                     {game.finishedAt ? new Date(game.finishedAt).toLocaleString("ja-JP") : "不明"}
                 </span>
             </div>
-            <OpenAsStudy game={game} moves={moves} />
+            {openStudy}
         </div>
     );
 }
 
-/**
- * 「研究ノートで開く」と案内。この画面は棋譜を見るだけなので、調べたいときは研究ノートにして
- * 開く（自分のノートになる）。指し手の無い棋譜では出さない。
- */
 function OpenAsStudy({
     game,
     moves,
@@ -77,7 +83,6 @@ function OpenAsStudy({
     game: GameRecordDetail;
     moves: string[];
 }): ReactElement | null {
-    if (moves.length === 0) return null;
     return (
         <div className="flex flex-col gap-1">
             <OpenStudyButton
@@ -96,6 +101,9 @@ export function resolvePublicReview(game: GameRecordDetail) {
     if (game.moves.length > 0 || game.source !== "csa_relay" || !game.kifuText) return stored;
     try {
         const csa = parseCsaGameRecord(game.kifuText);
+        if (!csa.moves.length && !isCsaPositionOnly(game.kifuText)) {
+            return { ...stored, invalidCsa: true };
+        }
         return {
             sfen: csa.startSfen,
             moves: csa.moves,
@@ -105,9 +113,9 @@ export function resolvePublicReview(game: GameRecordDetail) {
         console.error("[PublicGamePage] CSA record parse failed:", err);
         // 初期配置が不完全な旧棋譜でも、読み取れる指し手は表示する。
         try {
-            return { ...stored, moves: parseCsaMoves(game.kifuText) };
+            return { ...stored, moves: parseCsaMoves(game.kifuText), invalidCsa: true };
         } catch {
-            return stored;
+            return { ...stored, invalidCsa: true };
         }
     }
 }
@@ -116,6 +124,11 @@ export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
     const review = resolvePublicReview(game);
     const { moves } = review;
+    const canOpenStudy =
+        moves.length > 0 ||
+        (!("invalidCsa" in review) &&
+            canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
+    const openStudy = canOpenStudy ? <OpenAsStudy game={game} moves={moves} /> : null;
     // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
     // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
     const isMobile = useIsMobile();
@@ -148,13 +161,9 @@ export default function PublicGamePage(): ReactElement {
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
-                    reviewLeftContent={<GameInfoPanel game={game} moves={moves} />}
+                    reviewLeftContent={<GameInfoPanel game={game} openStudy={openStudy} />}
                 />
-                {isMobile && (
-                    <div className="px-2 pb-4">
-                        <OpenAsStudy game={game} moves={moves} />
-                    </div>
-                )}
+                {isMobile && <div className="px-2 pb-4">{openStudy}</div>}
             </div>
         </>
     );
