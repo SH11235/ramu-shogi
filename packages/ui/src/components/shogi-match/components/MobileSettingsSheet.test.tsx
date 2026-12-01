@@ -101,7 +101,7 @@ describe("MobileSettingsSheet", () => {
     it("棋譜ビューアでは、表示の設定だけを残す（解析しないので、解析の設定は出さない）", () => {
         renderSheet({ viewerMode: true });
         expect(screen.queryByText("解析エンジン")).toBeNull();
-        expect(screen.queryByRole("button", { name: "外部エンジンを管理" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "エンジンの管理" })).toBeNull();
         expect(screen.getByText("表示設定")).toBeTruthy();
         expect(screen.getByText("マスの中の座標")).toBeTruthy();
         expect(screen.getByText("盤の外に筋・段を表示")).toBeTruthy();

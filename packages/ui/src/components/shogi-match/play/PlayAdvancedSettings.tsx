@@ -437,7 +437,7 @@ export function PlayAdvancedSettings({
                         onClick={onOpenEngineManager}
                         className={ROW_BUTTON_CLASS}
                     >
-                        <span>外部エンジンを管理</span>
+                        <span>エンジンの管理</span>
                         <span aria-hidden className="text-wafuu-sumi-light">
                             ›
                         </span>

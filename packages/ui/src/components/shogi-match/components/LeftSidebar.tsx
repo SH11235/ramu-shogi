@@ -466,7 +466,7 @@ export function LeftSidebar({
                     className="w-full text-left px-3 py-2 rounded-lg text-sm text-wafuu-sumi bg-wafuu-washi border-2 border-border shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-wafuu-kincha transition-all flex items-center gap-2"
                 >
                     <span>⚙️</span>
-                    <span>外部エンジンを管理</span>
+                    <span>エンジンの管理</span>
                 </button>
             )}
 

@@ -27,6 +27,7 @@ type RegistrationState = "idle" | "probing" | "saving" | "error";
 interface EngineManagerPanelProps {
     registryService: EngineRegistryService;
     previewSessionService: PreviewSessionService;
+    onOpenNnueLibrary: () => void;
     onEnginesChange?: (engines: EngineRegistration[]) => void;
 }
 
@@ -56,6 +57,7 @@ function PreviewStatusBadge({ status }: { status: PreviewSessionStatus }): React
 export function EngineManagerPanel({
     registryService,
     previewSessionService,
+    onOpenNnueLibrary,
     onEnginesChange,
 }: EngineManagerPanelProps): ReactElement {
     const [engines, setEngines] = useState<EngineRegistration[]>([]);
@@ -101,18 +103,26 @@ export function EngineManagerPanel({
 
     const handleRegister = async () => {
         setErrorMessage(null);
-        const result = await open({
-            multiple: false,
-            directory: false,
-        });
-
-        if (!result) return;
-        const path = typeof result === "string" ? result : result[0];
-        if (!path) return;
-
-        setState("probing");
         try {
-            const probeResult = await registryService.probe(path);
+            const path = await open({
+                title: "外部 USI エンジンの実行ファイルを選択",
+                multiple: false,
+                directory: false,
+            });
+            if (!path) return;
+            if (/\.nnue$/i.test(path)) {
+                throw new Error(
+                    "NNUE ファイルは「評価関数ライブラリを開く」から追加してください。",
+                );
+            }
+            setState("probing");
+            const probeResult = await registryService.probe(path).catch((error: unknown) => {
+                if (!/\.bin$/i.test(path)) throw error;
+                const detail = error instanceof Error ? error.message : String(error);
+                throw new Error(
+                    `${detail}。評価関数の .bin ファイルは「評価関数ライブラリを開く」から追加してください。`,
+                );
+            });
             const displayName = deriveDisplayName(path, probeResult.name);
 
             setState("saving");
@@ -232,8 +242,20 @@ export function EngineManagerPanel({
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-wafuu-sumi">外部エンジン管理</span>
+            <section className="flex flex-col items-start gap-2 border-b border-border pb-4">
+                <h3 className="font-semibold text-foreground">内蔵 rshogi</h3>
+                <p className="text-sm text-muted-foreground">
+                    対局や解析に使う評価関数（.nnue / .bin）をライブラリに追加できます。
+                </p>
+                <Button variant="outline" size="sm" onClick={onOpenNnueLibrary}>
+                    評価関数ライブラリを開く
+                </Button>
+            </section>
+            <div className="flex flex-col items-start gap-2">
+                <h3 className="font-semibold text-foreground">外部 USI エンジン</h3>
+                <p className="text-sm text-muted-foreground">
+                    YaneuraOu などの実行ファイルを登録すると、対局や解析で選べます。
+                </p>
                 <Button
                     variant="outline"
                     size="sm"
@@ -244,12 +266,15 @@ export function EngineManagerPanel({
                         ? "検証中..."
                         : state === "saving"
                           ? "保存中..."
-                          : "エンジンを追加"}
+                          : "実行ファイルを登録…"}
                 </Button>
             </div>
 
             {errorMessage && (
-                <div className="text-xs text-destructive bg-destructive/10 p-2 rounded">
+                <div
+                    role="alert"
+                    className="text-xs text-destructive bg-destructive/10 p-2 rounded"
+                >
                     {errorMessage}
                 </div>
             )}
@@ -258,38 +283,45 @@ export function EngineManagerPanel({
             <div className="flex flex-col gap-1">
                 {engines.length === 0 ? (
                     <div className="text-xs text-muted-foreground py-2">
-                        登録済みの外部エンジンはありません
+                        外部 USI エンジンは未登録です。
                     </div>
                 ) : (
-                    engines.map((engine) => (
-                        <div
-                            key={engine.id}
-                            className={`flex items-center justify-between gap-2 p-2 rounded text-sm transition-colors ${
-                                selectedEngine?.id === engine.id
-                                    ? "bg-wafuu-kincha/10 border border-wafuu-kincha"
-                                    : "hover:bg-wafuu-washi border border-transparent"
-                            }`}
-                        >
-                            <button
-                                type="button"
-                                onClick={() => handleSelectEngine(engine)}
-                                className="flex flex-col min-w-0 text-left cursor-pointer flex-1"
+                    <>
+                        <p className="text-xs text-muted-foreground">
+                            登録済みのエンジンを選ぶと設定を開きます。
+                        </p>
+                        {engines.map((engine) => (
+                            <div
+                                key={engine.id}
+                                className={`flex items-center justify-between gap-2 p-2 rounded text-sm transition-colors ${
+                                    selectedEngine?.id === engine.id
+                                        ? "bg-wafuu-kincha/10 border border-wafuu-kincha"
+                                        : "hover:bg-wafuu-washi border border-transparent"
+                                }`}
                             >
-                                <span className="truncate font-medium">{engine.displayName}</span>
-                                <span className="text-xs text-muted-foreground truncate">
-                                    {engine.author}
-                                </span>
-                            </button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setDeleteTarget(engine.id)}
-                                className="text-destructive hover:text-destructive shrink-0"
-                            >
-                                削除
-                            </Button>
-                        </div>
-                    ))
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectEngine(engine)}
+                                    className="flex flex-col min-w-0 text-left cursor-pointer flex-1"
+                                >
+                                    <span className="truncate font-medium">
+                                        {engine.displayName}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground truncate">
+                                        {engine.author}
+                                    </span>
+                                </button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setDeleteTarget(engine.id)}
+                                    className="text-destructive hover:text-destructive shrink-0"
+                                >
+                                    削除
+                                </Button>
+                            </div>
+                        ))}
+                    </>
                 )}
             </div>
 

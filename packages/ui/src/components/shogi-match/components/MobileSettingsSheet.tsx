@@ -650,7 +650,7 @@ export function MobileSettingsSheet({
                         onClick={onOpenEngineManager}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-left text-sm text-wafuu-sumi"
                     >
-                        外部エンジンを管理
+                        エンジンの管理
                     </button>
                 </div>
             )}

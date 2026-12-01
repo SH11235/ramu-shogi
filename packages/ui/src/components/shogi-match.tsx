@@ -187,7 +187,7 @@ interface ShogiMatchProps {
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: React.ReactNode;
     /** 外部エンジン管理パネルを開くコールバック（Desktop用） */
-    onOpenEngineManager?: () => void;
+    onOpenEngineManager?: (openNnueLibrary: () => void) => void;
     /** 起動中外部エンジン設定パネルを開くコールバック（Desktop用） */
     onOpenEngineSettings?: (info: {
         side: "sente" | "gote" | "analysis";
@@ -1188,7 +1188,9 @@ export function ShogiMatch({
         presets,
         internalEngineId,
         engineOptions,
-        onOpenEngineManager,
+        onOpenEngineManager: onOpenEngineManager
+            ? () => onOpenEngineManager(openNnueManager)
+            : undefined,
         onOpenEngineSettings: onOpenEngineSettings
             ? (side: "sente" | "gote" | "analysis") => {
                   let engineId: string | undefined;
