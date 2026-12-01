@@ -11,17 +11,41 @@ const variantClass: Record<StatusBannerVariant, string> = {
 interface StatusBannerProps {
     variant: StatusBannerVariant;
     className?: string;
+    onRetry?: () => void;
     children: ReactNode;
 }
 
 /** 成功 / エラーの帯。色は design system の status-success / destructive トークンで揃える。 */
-export function StatusBanner({ variant, className, children }: StatusBannerProps): ReactElement {
+export function StatusBanner({
+    variant,
+    className,
+    onRetry,
+    children,
+}: StatusBannerProps): ReactElement {
     return (
         <div
             role={variant === "error" ? "alert" : "status"}
-            className={cn("rounded-xl border px-4 py-3 text-sm", variantClass[variant], className)}
+            className={cn(
+                "rounded-xl border px-4 py-3 text-sm",
+                variantClass[variant],
+                onRetry && "flex flex-wrap items-center justify-between gap-2",
+                className,
+            )}
         >
-            {children}
+            {onRetry ? (
+                <>
+                    <span>{children}</span>
+                    <button
+                        type="button"
+                        className="min-h-9 rounded-md border border-current px-3 font-medium"
+                        onClick={onRetry}
+                    >
+                        再試行
+                    </button>
+                </>
+            ) : (
+                children
+            )}
         </div>
     );
 }
