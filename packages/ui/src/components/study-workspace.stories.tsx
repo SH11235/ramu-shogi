@@ -605,7 +605,7 @@ const withVariations = applyStudyOps(analyzed.doc, [
 
 // モーダルとメニューは body に描かれるので、中の操作は文書全体から探す。
 const inDialog = () => within(document.body);
-/** PC は表題の行の「新しいノート」、スマートフォンは「メニュー」の中の「新しいノート」から開く。 */
+/** PC は表題の行の「新しいノート」、スマートフォンは「操作」の中の「新しいノート」から開く。 */
 const openNewNote = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const canvas = within(canvasElement);
     const header = canvas.queryByRole("button", { name: "新しいノート" });
@@ -613,7 +613,7 @@ const openNewNote = async ({ canvasElement }: { canvasElement: HTMLElement }) =>
         await userEvent.click(header);
         return;
     }
-    await userEvent.click(canvas.getByRole("button", { name: "メニュー" }));
+    await userEvent.click(canvas.getByRole("button", { name: "研究ノートの操作" }));
     await userEvent.click(await inDialog().findByRole("button", { name: "新しいノート" }));
 };
 
@@ -648,7 +648,7 @@ const openPhoneSheet =
 export const スマートフォンのメニュー: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
     globals: { viewport: { value: "phone", isRotated: false } },
-    play: openPhoneSheet("メニュー"),
+    play: openPhoneSheet("研究ノートの操作"),
 };
 
 export const スマートフォンのコピー保存: Story = {
