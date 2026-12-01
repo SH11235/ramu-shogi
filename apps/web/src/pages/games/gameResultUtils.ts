@@ -1,4 +1,5 @@
 import type {
+    GameRecordDetail,
     GameRecordSource,
     GameRecordSummary,
     GameRecordVisibility,
@@ -29,10 +30,27 @@ const RESULT_REASON_LABELS: Record<string, string> = {
     illegal_move: "反則",
 };
 
-export function formatGameResult(game: GameRecordSummary): string {
+type GameResultRecord = GameRecordSummary & Partial<Pick<GameRecordDetail, "metadata">>;
+
+export function isCsaNoContest(game: GameResultRecord): boolean {
+    if (game.source !== "csa_relay" || game.result?.winner) return false;
+    const metadata = game.metadata;
+    return (
+        game.result?.reason === "no_contest" ||
+        (typeof metadata === "object" &&
+            metadata !== null &&
+            !Array.isArray(metadata) &&
+            metadata.resultKind === "no_contest")
+    );
+}
+
+export function formatGameResult(game: GameResultRecord): string {
     if (!game.result) return "結果不明";
     const reason = RESULT_REASON_LABELS[game.result.reason] ?? game.result.reason;
     if (!game.result.winner) {
+        if (isCsaNoContest(game)) {
+            return reason === "no_contest" ? "無勝負" : `無勝負 (${reason})`;
+        }
         return `引き分け (${reason})`;
     }
 

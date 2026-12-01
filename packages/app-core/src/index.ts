@@ -61,6 +61,7 @@ export type { CsaMoveAnnotation } from "./game/csa-record";
 export {
     CSA_MATE_EVAL_THRESHOLD,
     convertCsaPvToUsi,
+    formatCsaTextComment,
     parseCsaEvalComment,
     parseCsaGameRecord,
 } from "./game/csa-record";

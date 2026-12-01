@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import App from "./App";
@@ -7,7 +7,11 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@shogi/ui")>()),
     NnueProvider: ({ children }: { children: ReactNode }) => children,
     EngineControlPanel: () => null,
-    ShogiMatch: () => null,
+    ShogiMatch: ({ onOpenEngineManager }: { onOpenEngineManager: () => void }) => (
+        <button type="button" onClick={onOpenEngineManager}>
+            外部エンジンを管理
+        </button>
+    ),
     RshogiCsaViewer: () => null,
 }));
 
@@ -34,4 +38,16 @@ it("棋譜の詳細から一覧へ戻ると適用した検索条件を復元し�
     fireEvent.click(screen.getByRole("button", { name: "クリア" }));
     expect(await screen.findByRole("group", { name: "棋譜一覧" })).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("");
+});
+
+it("外部エンジン管理をダイアログで開き、閉じると設定を開いたボタンに戻る", async () => {
+    render(<App />);
+    const open = screen.getByRole("button", { name: "外部エンジンを管理" });
+    open.focus();
+    fireEvent.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "外部エンジン管理" });
+    expect(within(dialog).getByRole("button", { name: "エンジンを追加" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("heading")));
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(document.activeElement).toBe(open));
 });

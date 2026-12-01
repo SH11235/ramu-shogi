@@ -167,6 +167,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
 
         const props = capturedProps.at(-1);
         expect(props?.initialReview).toEqual({
+            record: WDOOR_GAME.meta,
             sfen: "startpos",
             moves: ["7g7f", "3c3d", "2g2f"],
             moveData: [
@@ -190,6 +191,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
 
         const props = capturedProps.at(-1);
         expect(props?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: "startpos",
             moves: ["7g7f"],
             moveData: [undefined],
@@ -264,6 +266,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: MIDGAME_SFEN,
             moves: ["B*5e", "2e2d"],
             moveData: [{ elapsedMs: 3000, evalCp: -35, pv: ["2e2d"] }, { elapsedMs: 4000 }],
@@ -281,6 +284,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
             moves: ["3c3d"],
             moveData: [undefined],
@@ -312,6 +316,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: "4k4/9/4P4/9/9/9/9/9/9 b 2R2B4G4S4N4L17P 1",
             moves: ["G*5b"],
             moveData: [undefined],
