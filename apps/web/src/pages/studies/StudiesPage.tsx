@@ -186,6 +186,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     const [remoteError, setRemoteError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    const deleteReturnFocus = useRef<HTMLElement | null>(null);
     // 削除の確認中のノートと、そのノートを含む一覧を取得したときのユーザー。確認している間に
     // アカウントが変わっても、確定のときに「誰の一覧のノートか」を取り違えないよう、一緒に持つ。
     const [deleteTarget, setDeleteTarget] = useState<{
@@ -371,6 +373,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         // `listOwnerId` は、一覧を取得したときのユーザー（クラウドのノートは、そのユーザーのもの）。
         // 確定した時点の画面のユーザーではない（確認している間に変わっていることがある）。
         const { item: target, listOwnerId } = deleteTarget;
+        const row = deleteReturnFocus.current?.closest("li");
+        const neighbor = row?.nextElementSibling ?? row?.previousElementSibling;
+        deleteReturnFocus.current = neighbor?.querySelector("a") ?? headingRef.current;
         setDeleteTarget(null);
         setError(null);
         try {
@@ -433,6 +438,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             />
             <PageContainer>
                 <PageHeading
+                    headingRef={headingRef}
                     // 「（整備中）」は、研究ノートの本格実装が済んだら外す。
                     title="研究ノート（整備中）"
                     description="棋譜を AI で解析して、悪手の見直しや変化の研究を残しておけます。"
@@ -564,12 +570,13 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                         </Link>
                                         <button
                                             type="button"
-                                            onClick={() =>
+                                            onClick={(event) => {
+                                                deleteReturnFocus.current = event.currentTarget;
                                                 setDeleteTarget({
                                                     item,
                                                     listOwnerId: remoteOwnerIdRef.current,
-                                                })
-                                            }
+                                                });
+                                            }}
                                             aria-label={`「${item.title}」を削除`}
                                             className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         >
@@ -601,7 +608,13 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     if (!open) setDeleteTarget(null);
                 }}
             >
-                <AlertDialogContent>
+                <AlertDialogContent
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        const target = deleteReturnFocus.current;
+                        (target?.isConnected ? target : headingRef.current)?.focus();
+                    }}
+                >
                     <AlertDialogHeader>
                         <AlertDialogTitle>研究ノートを削除しますか？</AlertDialogTitle>
                         <AlertDialogDescription>
