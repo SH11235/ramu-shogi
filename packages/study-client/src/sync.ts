@@ -58,7 +58,7 @@ export interface StudyLockManager {
 }
 
 /** タブをまたいだ変更の通知。 */
-export type StudyChannelMessage = { type: "changed"; studyId: string };
+export type StudyChannelMessage = { type: "changed" | "write-accepted"; studyId: string };
 
 export interface StudyChannel {
     post(message: StudyChannelMessage): void;
@@ -163,8 +163,12 @@ export interface StudySyncOptions {
     flushDelayMs?: number;
     /** 失敗時の再送の最初の間隔（ミリ秒）。既定 2000。失敗のたびに倍にする。 */
     retryBaseMs?: number;
-    /** 再送の間隔の上限（ミリ秒）。既定 60000。 */
+    /** 再送の間隔を倍にするときの上限（ミリ秒）。既定 60000。 */
     retryMaxMs?: number;
+    /** 再送を間引き始めるサーバー側の連続失敗回数。既定 5。 */
+    stalledAfterFailures?: number;
+    /** 失敗が続いている間の再送間隔（ミリ秒）。既定 600000。 */
+    stalledRetryMs?: number;
 }
 
 export interface StudySync {
@@ -323,6 +327,7 @@ const INITIAL_STATUS: StudySaveStatus = {
     pendingCount: 0,
     limit: null,
     retrying: false,
+    stalled: false,
     message: null,
     lastSyncedAt: null,
 };
@@ -335,8 +340,10 @@ const OTHER_TAB_REFRESH_DELAY_MS = 250;
 
 const lockName = (studyId: string): string => `ramu-study-sync:${studyId}`;
 
+const isRetryableServerFailure = (status: number): boolean => status >= 500;
+
 const isTransient = (status: number): boolean =>
-    status === 0 || status === 408 || status === 429 || status >= 500;
+    status === 0 || status === 408 || status === 429 || isRetryableServerFailure(status);
 
 const describeError = (status: number, error: StudyApiErrorBody): string =>
     error.message ?? error.error ?? `HTTP ${status}`;
@@ -523,6 +530,7 @@ interface Entry {
     retrying: boolean;
     message: string | null;
     attempt: number;
+    serverFailures: number;
     timer: unknown;
     timerAt: number;
     running: Promise<void> | null;
@@ -559,6 +567,9 @@ export function createStudySync(options: StudySyncOptions): StudySync {
     const flushDelayMs = options.flushDelayMs ?? 5000;
     const retryBaseMs = options.retryBaseMs ?? 2000;
     const retryMaxMs = options.retryMaxMs ?? 60_000;
+    const stalledAfterFailures = options.stalledAfterFailures ?? 5;
+    const stalledRetryMs = options.stalledRetryMs ?? 10 * 60_000;
+    const isStalled = (serverFailures: number): boolean => serverFailures >= stalledAfterFailures;
 
     let session: StudySession | null = null;
     /** `setSession` が呼ばれたか（呼ばれるまではセッションの確認中）。 */
@@ -616,6 +627,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 retrying: false,
                 message: null,
                 attempt: 0,
+                serverFailures: 0,
                 timer: null,
                 timerAt: 0,
                 running: null,
@@ -639,7 +651,10 @@ export function createStudySync(options: StudySyncOptions): StudySync {
     };
 
     const statusOf = (
-        entry: Pick<Entry, "study" | "pendingCount" | "storageError" | "retrying" | "message">,
+        entry: Pick<
+            Entry,
+            "study" | "pendingCount" | "storageError" | "retrying" | "message" | "serverFailures"
+        >,
     ): StudySaveStatus =>
         deriveStudySaveStatus({
             study: entry.study,
@@ -648,6 +663,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             unauthorized,
             storageError: entry.storageError,
             retrying: entry.retrying,
+            stalled: isStalled(entry.serverFailures),
             message: entry.message,
         });
 
@@ -657,6 +673,24 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         if (isSameStudySaveStatus(entry.status, next)) return;
         entry.status = next;
         for (const listener of [...entry.listeners]) listener();
+    };
+
+    const resetRetry = (entry: Entry): void => {
+        entry.serverFailures = 0;
+        entry.attempt = 0;
+        entry.retrying = false;
+        entry.message = null;
+        clearTimer(entry);
+    };
+
+    const noteWriteResponse = (studyId: string, response: StudyApiResult<unknown>): void => {
+        const entry = entryOf(studyId);
+        if (response.ok) {
+            resetRetry(entry);
+            channel?.post({ type: "write-accepted", studyId });
+        } else if (isRetryableServerFailure(response.status)) {
+            entry.serverFailures += 1;
+        }
     };
 
     /** 保存層から読んだ状態を、表示用の写しに反映する。 */
@@ -1037,6 +1071,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         const sentDoc = study.doc;
         // 確かめてから作成が届くまでの間の切り替えは、サーバーが持ち主を照合して断る（OWNER_MISMATCH）。
         const response = await api.create(toCreateRequest(sentDoc, study.owner));
+        noteWriteResponse(study.id, response);
         if (response.ok && response.data.existing) {
             // 同じ ID のノートが既にある（作成の応答が届かなかった再送など）。サーバーの中身は
             // 分からない（他の端末が変えているかもしれない）ので、最新の文書を取得し、
@@ -1136,6 +1171,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             expectedRevision: inflight.expectedRevision,
             ops,
         });
+        noteWriteResponse(studyId, response);
         if (response.ok) {
             // `replayed: true`（応答が届かなかった再送）も受理済みとして扱う。
             const accepted = response.data.revision;
@@ -1280,6 +1316,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
     const deleteRemote = async (study: StoredStudy): Promise<StepOutcome> => {
         const studyId = study.id;
         const response = await api.delete(studyId);
+        noteWriteResponse(studyId, response);
         if (!response.ok && response.status === 404 && options.verifySession) {
             // 404 は「既に無い」だけでなく「いまのセッションのノートではない」でも返る。別のタブで
             // アカウントが切り替わっていたら、持ち主のノートはサーバーに残っている。その場合は
@@ -1430,11 +1467,15 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                         return;
                     }
                     if (outcome === "retry") {
-                        // 間隔を空けて再送する（失敗のたびに倍、上限あり）。
-                        const delay = Math.min(retryMaxMs, retryBaseMs * 2 ** entry.attempt);
                         entry.attempt += 1;
+                        const stalled = isStalled(entry.serverFailures);
+                        const delay = stalled
+                            ? stalledRetryMs
+                            : Math.min(retryMaxMs, retryBaseMs * 2 ** (entry.attempt - 1));
+                        if (stalled) clearTimer(entry);
                         entry.retrying = true;
                         refreshStatus(studyId);
+                        if (entry.force) continue;
                         schedule(studyId, delay);
                         return;
                     }
@@ -1531,16 +1572,25 @@ export function createStudySync(options: StudySyncOptions): StudySync {
     };
 
     const unsubscribeChannel = channel?.subscribe((message) => {
-        if (message.type !== "changed" || disposed) return;
+        if (disposed) return;
         const { studyId } = message;
         const entry = entryOf(studyId);
+        const recovered =
+            message.type === "write-accepted" && (entry.attempt > 0 || entry.serverFailures > 0);
+        if (message.type === "write-accepted") {
+            if (!recovered) return;
+            resetRetry(entry);
+            if (entry.refreshTimer !== null) scheduler.clearTimeout(entry.refreshTimer);
+        } else if (entry.refreshTimer !== null) return;
         // 連続した通知（一括解析など）はまとめて 1 回だけ読み直す。
-        if (entry.refreshTimer !== null) return;
         entry.refreshTimer = scheduler.setTimeout(() => {
             entry.refreshTimer = null;
             void store.read(studyId).then(
                 ({ study, pending }) => {
                     observe(studyId, study, pending.length);
+                    if (recovered && !entry.retrying && study && pending.length && canSend(study)) {
+                        schedule(studyId, flushDelayMs);
+                    }
                     if (!study) emit({ type: "removed", studyId });
                     else if (study.mergedInto !== null) {
                         emit({ type: "merged", studyId, into: study.mergedInto });
@@ -1682,7 +1732,12 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             }
             if (outcome.changed) {
                 emit({ type: "document", studyId, origin: "local" });
-                schedule(studyId, applyOptions?.flushDelayMs ?? flushDelayMs);
+                const entry = entryOf(studyId);
+                if (isStalled(entry.serverFailures)) {
+                    if (entry.timer === null) schedule(studyId, stalledRetryMs);
+                } else {
+                    schedule(studyId, applyOptions?.flushDelayMs ?? flushDelayMs);
+                }
             }
             return outcome.doc;
         });
@@ -1996,6 +2051,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                             pendingCount: summary.pendingCount,
                             storageError: entry?.storageError ?? null,
                             retrying: entry?.retrying ?? false,
+                            serverFailures: entry?.serverFailures ?? 0,
                             message: entry?.message ?? null,
                         }),
                     };

@@ -221,6 +221,7 @@ interface StoryHarnessProps {
     nextMate?: StudyMateController;
     message?: Message | null;
     saveStatus?: StudyWorkspaceSaveStatus;
+    retryable?: boolean;
     locked?: boolean;
     readOnly?: boolean;
     /** 最初に開く局面（本譜の手数）。 */
@@ -235,6 +236,7 @@ function StoryHarness({
     nextMate,
     message: initialMessage = null,
     saveStatus = SYNCED,
+    retryable = false,
     locked,
     readOnly,
     initialPly = 0,
@@ -273,6 +275,7 @@ function StoryHarness({
                     return undefined;
                 }}
                 saveStatus={saveStatus}
+                onRetrySave={retryable ? () => {} : undefined}
                 locked={locked}
                 readOnly={readOnly}
                 displayLayerId={displayLayerId}
@@ -530,6 +533,37 @@ export const 保存を待っている: Story = {
     args: {
         doc: analyzed.doc,
         saveStatus: { state: "pending", reason: null, limit: null, retrying: false },
+    },
+};
+
+/** 同じ送信が続けて失敗し、再送の間隔を空けている。 */
+const STALLED: StudyWorkspaceSaveStatus = {
+    state: "pending",
+    reason: null,
+    limit: null,
+    retrying: true,
+    stalled: true,
+};
+
+export const 保存できていない_PC: Story = {
+    args: { doc: analyzed.doc, saveStatus: STALLED, retryable: true },
+};
+
+export const 保存できていない_スマホ: Story = {
+    args: { doc: analyzed.doc, saveStatus: STALLED, retryable: true },
+    globals: { viewport: { value: "phone", isRotated: false } },
+};
+
+export const 上限を超えた_PC: Story = {
+    args: {
+        retryable: true,
+        doc: analyzed.doc,
+        saveStatus: {
+            state: "limit_exceeded",
+            reason: null,
+            limit: "nodesPerStudy",
+            retrying: false,
+        },
     },
 };
 
