@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bookKeyFromPositionText } from "../book/tree";
 import { parseBookSlice } from "./book-slice";
+import { rshogiSliceText as rshogiSlice } from "./book-slice.fixture";
 import { sha256Hex, utf8Encode } from "./sha256";
 import { STUDY_HIRATE_SFEN, STUDY_LIMITS } from "./types";
 
@@ -129,5 +130,32 @@ describe("定跡の切り出し", () => {
         } finally {
             Object.assign(STUDY_LIMITS, { [limit]: original });
         }
+    });
+});
+
+describe("rshogi が書いた切り出し", () => {
+    it("そのまま取り込める", () => {
+        const result = parseBookSlice(rshogiSlice);
+        if (!result) throw new Error("切り出しを認識できません");
+        const { nodes, rootId } = result.tree;
+        const lines: string[] = [];
+        const walk = (id: string, path: string[]) => {
+            const node = nodes[id];
+            const next = node.usiMove ? [...path, node.usiMove] : path;
+            if (node.children.length === 0) lines.push(next.join(" "));
+            for (const child of node.children) walk(child, next);
+        };
+        walk(rootId, []);
+        expect(lines).toEqual(["2g2f", "7g7f 3c3d 8h2b+ 3a2b", "7g7f 3c3d 2g2f"]);
+        expect(Object.keys(nodes)).toHaveLength(7);
+        const score = (line: string) => {
+            let id = rootId;
+            for (const move of line.split(" "))
+                id = nodes[id].children.find((child) => nodes[child].usiMove === move) ?? "";
+            return nodes[id].source?.score ?? null;
+        };
+        expect(score("7g7f 3c3d 2g2f")).toBeNull();
+        expect(score("7g7f 3c3d 8h2b+ 3a2b")).toEqual({ kind: "cp", value: 10 });
+        expect(result.meta.bookSliceMaster).toBe("fixture");
     });
 });
