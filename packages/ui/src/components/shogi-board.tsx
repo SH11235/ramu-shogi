@@ -1,6 +1,6 @@
 import type { PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useRef } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
@@ -47,6 +47,7 @@ interface ShogiBoardProps {
     selectedSquare?: string | null;
     lastMove?: { from?: string | null; to?: string | null };
     promotionSquare?: string | null;
+    onCancelSelection?: () => void;
     onSelect?: (square: string, shiftKey?: boolean) => void;
     onPromotionChoice?: (promote: boolean) => void;
     /** 盤面を反転表示するか（後手視点）。駒の向きと筋・段の表示だけを変え、grid の並びは呼び出し側が反転して渡す */
@@ -93,6 +94,7 @@ export function ShogiBoard({
     selectedSquare,
     lastMove,
     promotionSquare,
+    onCancelSelection,
     onSelect,
     onPromotionChoice,
     flipBoard = false,
@@ -130,8 +132,38 @@ export function ShogiBoard({
             : shadow.piece.owner === "gote"
         : false;
 
+    const boardRef = useRef<HTMLDivElement>(null);
+    function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
+        if (event.key !== "Escape") return;
+        if (onCancelSelection) {
+            onCancelSelection();
+        } else if (
+            selectedSquare &&
+            (promotionSquare || selectedSquare === event.currentTarget.dataset.square)
+        ) {
+            // 対局中は成り選択を開いたまま元のマスを選ぶと、着手せずに選択を解除する。
+            onSelect?.(selectedSquare, false);
+        } else {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (promotionSquare && !event.currentTarget.dataset.square) {
+            boardRef.current
+                ?.querySelector<HTMLButtonElement>(
+                    `[data-square="${selectedSquare ?? promotionSquare}"]`,
+                )
+                ?.focus();
+        }
+    }
+
     return (
-        <div className="relative inline-block" style={shadowStyle}>
+        <div
+            ref={boardRef}
+            data-board-cancels-escape={onCancelSelection ? "" : undefined}
+            className="relative inline-block"
+            style={shadowStyle}
+        >
             {/* 盤外ラベル: 筋（上） */}
             <div
                 className={cn(
@@ -230,10 +262,8 @@ export function ShogiBoard({
                                                 // Shift+Enter で即座に成る
                                                 e.preventDefault();
                                                 onSelect?.(cell.id, true);
-                                            } else if (e.key === "Escape") {
-                                                // Escape でキャンセル
-                                                e.preventDefault();
-                                                onSelect?.(cell.id, false);
+                                            } else {
+                                                cancelOnEscape(e);
                                             }
                                         }}
                                         aria-label={
@@ -327,10 +357,8 @@ export function ShogiBoard({
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         onPromotionChoice(true);
-                                                    } else if (e.key === "Escape") {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        onPromotionChoice(false);
+                                                    } else {
+                                                        cancelOnEscape(e);
                                                     }
                                                 }}
                                                 aria-label="成る"
@@ -349,10 +377,8 @@ export function ShogiBoard({
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         onPromotionChoice(false);
-                                                    } else if (e.key === "Escape") {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        onPromotionChoice(false);
+                                                    } else {
+                                                        cancelOnEscape(e);
                                                     }
                                                 }}
                                                 aria-label="成らない"

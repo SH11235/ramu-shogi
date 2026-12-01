@@ -1,6 +1,7 @@
 import { applyStudyOps, studyChildNodeId } from "@shogi/app-core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ShogiBoard } from "../shogi-board";
 import { StudyTreeDialog } from "./StudyTreeDialog";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import * as exits from "./studyExits";
@@ -165,6 +166,33 @@ it("取り込んだ値の降順で開き、後手の出口がない理由を表�
     expect(screen.getByRole("button", { name: "取り込んだ値 ▼" })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "gote" } });
     expect(screen.getByText("後手の手で終わる出口はありません")).toBeTruthy();
+});
+
+it("編集盤の Escape は先に駒の選択を取り消し、次で木を閉じる", () => {
+    const { props } = fixture();
+    const cancel = vi.fn();
+    const dialog = (selected: boolean) => (
+        <StudyTreeDialog
+            {...props}
+            renderBoard={() => (
+                <ShogiBoard
+                    grid={[[{ id: "5e", piece: null }]]}
+                    onCancelSelection={selected ? cancel : undefined}
+                />
+            )}
+        />
+    );
+    const view = render(dialog(true));
+    const cell = screen.getByRole("button", { name: "5e 空マス" });
+    cell.focus();
+    fireEvent.keyDown(cell, { key: "Escape" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(props.onOpenChange).not.toHaveBeenCalled();
+    view.rerender(dialog(false));
+    const next = screen.getByRole("button", { name: "5e 空マス" });
+    next.focus();
+    fireEvent.keyDown(next, { key: "Escape" });
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
 });
 
 it("カードにマウスを置くと盤だけがプレビューに切り替わる", async () => {

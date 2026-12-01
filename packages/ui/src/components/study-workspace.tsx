@@ -1670,6 +1670,13 @@ function StudyWorkspaceContent({
         hideEmptyHandPieces: true,
         editFromSquare: null,
         candidateNote: null,
+        onCancelSelection:
+            selection || promotionSelection
+                ? () => {
+                      nav.setPromotionSelection(null);
+                      nav.setSelection(null);
+                  }
+                : undefined,
         onSquareSelect: (square: string, shiftKey?: boolean): void => {
             void handleSquareSelect(square, shiftKey);
         },
