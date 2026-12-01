@@ -41,6 +41,7 @@ import {
 } from "@shogi/match-client";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
+import { Button } from "./button";
 import { cardVariants } from "./card";
 import { resolveDisplayedResult } from "./rshogi-csa-result";
 import {
@@ -925,7 +926,18 @@ function MobileGameInfo({ children }: { children: ReactNode }): ReactElement {
     );
 }
 
-export function RshogiCsaLiveViewer({
+export function RshogiCsaLiveViewer(props: RshogiCsaLiveViewerProps): ReactElement {
+    const [attempt, setAttempt] = useState(0);
+    return (
+        <LiveViewerSession
+            key={attempt}
+            {...props}
+            onRetry={() => setAttempt((value) => value + 1)}
+        />
+    );
+}
+
+function LiveViewerSession({
     gameId,
     engineOptions,
     manifestUrl,
@@ -937,7 +949,8 @@ export function RshogiCsaLiveViewer({
     onRequestNnueFilePath,
     isDevMode,
     onPlayFromPosition,
-}: RshogiCsaLiveViewerProps): ReactElement {
+    onRetry,
+}: RshogiCsaLiveViewerProps & { onRetry: () => void }): ReactElement {
     const [state, setState] = useState<LiveState>(initialLiveState);
     // 「この局面から対局」で引き継ぐ、いま盤に出ている局面。
     const shownPosition = useShownPosition();
@@ -1355,7 +1368,9 @@ export function RshogiCsaLiveViewer({
                     </span>
                     <span>対局 ID: {gameId}</span>
                 </div>
-                <p>初期 snapshot を待機中...</p>
+                {state.connectionState !== "closed" && !state.staticFallback && (
+                    <p>対局の局面を待っています…</p>
+                )}
                 {state.staticFallback?.status === "loading" && <p>終局済み棋譜を読み込み中...</p>}
                 {staticFallbackNotFoundText !== undefined && (
                     <p className="text-destructive">{staticFallbackNotFoundText}</p>
@@ -1364,6 +1379,19 @@ export function RshogiCsaLiveViewer({
                     <p className="text-destructive">{state.staticFallback.errorMessage}</p>
                 )}
                 {state.lastError && <p className="text-destructive">エラー: {state.lastError}</p>}
+                {apiBaseUrl &&
+                    state.connectionState === "closed" &&
+                    state.lastError &&
+                    !state.staticFallback && (
+                        <Button
+                            className="self-start"
+                            variant="outline"
+                            size="sm"
+                            onClick={onRetry}
+                        >
+                            再接続
+                        </Button>
+                    )}
             </div>
         );
     }
