@@ -1320,6 +1320,7 @@ describe("OnlineGameView", () => {
                         eventId: 5,
                         sfen: SNAPSHOT_SFEN,
                         moves: FINAL_MOVES,
+                        moveElapsedMs: [0, 1500, 2000],
                         turn: "w",
                     })}
                     seat="b"
@@ -1339,7 +1340,10 @@ describe("OnlineGameView", () => {
             expect(screen.queryByText("4.")).toBeNull();
 
             await emit(gameEndMessage(8));
-            expect(startReview(onStartReview)).toMatchObject({ moves: FINAL_MOVES });
+            expect(startReview(onStartReview)).toMatchObject({
+                moves: FINAL_MOVES,
+                moveElapsedMs: [0, 1500, 2000],
+            });
         });
 
         it("snapshot の復元中に届いた指し手を、復元の後に反映する", async () => {

@@ -222,6 +222,25 @@ describe("自分の対局からの入口", () => {
         metadata: { roomSettings: { passRights: null } },
     };
 
+    it.each([
+        { saved: [0, 2500], expected: [0, 2500] },
+        { saved: [500], expected: [] },
+        { saved: [1000, -1], expected: [] },
+    ])("手順と一致する消費時間だけをノートに保存する $saved", async ({ saved, expected }) => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, metadata: { moveElapsedMs: saved } },
+            { sync, api },
+        );
+        const note = await sync.load(studyId);
+        expect(
+            Object.values(note?.doc.tree.nodes ?? {}).flatMap((node) =>
+                node.source?.elapsedMs != null ? [node.source.elapsedMs] : [],
+            ),
+        ).toEqual(expected);
+    });
+
     it("保存棋譜のない千日手を、引き分け・終局理由を含めて取り込む", async () => {
         const api = createApi();
         const sync = createSync(api);

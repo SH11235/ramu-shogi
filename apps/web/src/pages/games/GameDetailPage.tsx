@@ -3,7 +3,7 @@ import type {
     GameRecordVisibility,
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
-import { exportGameRecordKif } from "@shogi/ui/components/online-game-state";
+import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
@@ -19,7 +19,6 @@ import {
     formatGameDate,
     formatGameResult,
     SOURCE_LABELS,
-    savedMoveElapsedMs,
     VISIBILITY_LABELS,
 } from "./gameResultUtils";
 

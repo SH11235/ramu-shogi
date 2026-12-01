@@ -3,7 +3,6 @@ import type {
     GameRecordSource,
     GameRecordSummary,
     GameRecordVisibility,
-    JsonValue,
 } from "@shogi/api-contract";
 import { formatKifEnding } from "@shogi/ui/components/shogi-match/utils/kifEnding";
 import type { KifEnding } from "@shogi/ui/components/shogi-match/utils/kifFormat";
@@ -71,14 +70,6 @@ export function formatGameResult(game: GameResultRecord): string {
         (participant) => participant.seat === game.result?.winner,
     );
     return `${winner?.displayNameSnapshot ?? (game.result.winner === "b" ? "先手" : "後手")} 勝ち (${reason})`;
-}
-
-/** 消費時間を記録しないサーバーが保存した棋譜の metadata には無い。中身の検証は KIF を作る側で行う */
-export function savedMoveElapsedMs(metadata: JsonValue): JsonValue | undefined {
-    if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
-        return undefined;
-    }
-    return metadata.moveElapsedMs;
 }
 
 export function publicGameKifEnding(

@@ -10,7 +10,10 @@ vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useLoaderData }),
     Link: ({ children }: { children: ReactNode }) => <a href="/public/games/example">{children}</a>,
 }));
-vi.mock("@shogi/ui/components/online-game-state", () => ({ exportGameRecordKif }));
+vi.mock(import("@shogi/ui/components/online-game-state"), async (load) => ({
+    ...(await load()),
+    exportGameRecordKif,
+}));
 vi.mock("../../lib/studyEntry", () => ({
     canOpenGameRecordAsStudy: () => false,
     openStudyFromGameRecord: vi.fn(),
