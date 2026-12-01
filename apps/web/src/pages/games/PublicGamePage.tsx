@@ -12,7 +12,7 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import { formatGameResult, savedMoveElapsedMs } from "./gameResultUtils";
+import { formatGameResult, isCsaNoContest, savedMoveElapsedMs } from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -28,15 +28,7 @@ const routeApi = getRouteApi("/public/games/$publicId");
 export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
     const details = gameRecordStudyDetails(game);
     if (game.source === "csa_relay" && game.moves.length === 0 && game.kifuText) {
-        const metadata = game.metadata;
-        if (
-            game.result?.winner === null &&
-            (game.result.reason === "no_contest" ||
-                (metadata &&
-                    typeof metadata === "object" &&
-                    !Array.isArray(metadata) &&
-                    metadata.resultKind === "no_contest"))
-        ) {
+        if (game.result && isCsaNoContest(game)) {
             details.meta.result = "無勝負";
         }
         return { kind: "csa" as const, csa: game.kifuText, ...details };
