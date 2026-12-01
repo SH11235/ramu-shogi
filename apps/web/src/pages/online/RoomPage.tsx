@@ -56,7 +56,7 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                     ref={inputRef}
                     readOnly
                     value={inviteUrl}
-                    className="flex h-10 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-muted-foreground"
+                    className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-muted-foreground"
                 />
                 <button
                     type="button"
@@ -73,7 +73,7 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                             inputRef.current?.select();
                         });
                     }}
-                    className="rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
+                    className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
                 >
                     {result === "copied" ? "コピーしました！" : "コピー"}
                 </button>
