@@ -19,6 +19,7 @@ import {
     isSameStudyAi,
     resolveStudyLine,
     studyCandidateArrowPlan,
+    studyComparisonLayers,
     studyDeletableBranchHead,
     studyDisplayResults,
     studyLineEvalHistory,
@@ -302,4 +303,48 @@ describe("studyCandidateArrowPlan", () => {
             { rank: 2, arrow: { from: "4c", to: "4d", side: "gote", emphasis: "secondary" } },
         ]);
     });
+});
+
+it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の中で優先する結果を返す", () => {
+    const { doc, ids } = createTestStudy([cp(5), cp(10)]);
+    const spec = buildStudyLayerSpec({ ...TEST_LAYER_SPEC, appVersion: "0.0.0", nnue: null });
+    const id = studyLayerId(spec);
+    const compared = applyStudyOps(doc, [
+        { type: "ensureLayer", spec, display: { label: "駒得" } },
+        { type: "ensureLayer", spec: DEEP_SPEC, display: { label: "RAMU" } },
+        putScoreOp(ids[0], cp(-5), { layerId: id }),
+        putScoreOp(ids[1], cp(20), { layerId: DEEP_LAYER_ID, depth: 28 }),
+    ]);
+    const layers = studyComparisonLayers(compared, id);
+    expect(layers.map((ai) => [ai.number, ai.layer?.id])).toEqual([
+        [1, id],
+        [2, TEST_LAYER_ID],
+    ]);
+    expect(layers.map((ai) => ai.count)).toEqual([1, 2]);
+    expect(studyDisplayResults(compared, TEST_LAYER_ID).get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
+});
+
+it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {
+    const { doc, ids } = createTestStudy([cp(5)]);
+    const first = doc.layers[0];
+    const result = first.results[ids[0]];
+    const other = (scale: number) => ({
+        ...first,
+        id: String(scale),
+        spec: { ...first.spec, evaluation: { ...first.spec.evaluation, fvScale: scale } },
+    });
+    const b = other(32);
+    const c = other(48);
+    const more = { ...first.results, [ids[1]]: result };
+    for (const [second, third] of [
+        [{ ...b, results: more }, c],
+        [b, { ...c, results: more }],
+    ]) {
+        const layers = studyComparisonLayers({ ...doc, layers: [first, second, third] }, first.id);
+        expect(layers.map((ai) => [ai.number, ai.layer?.id])).toEqual([
+            [1, first.id],
+            [2, b.id],
+            [3, c.id],
+        ]);
+    }
 });

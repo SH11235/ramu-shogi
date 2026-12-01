@@ -60,6 +60,7 @@ function Lockable({
  * 編集できない間は、盤の下の操作の行（棋譜・局面の書き出し）を除いて操作を止める。
  */
 export function StudyDesktopLayout({
+    comparing,
     locked,
     actionBar,
     isTablet,
@@ -77,6 +78,7 @@ export function StudyDesktopLayout({
     moveList,
 }: {
     locked: boolean;
+    comparing: boolean;
     /** 盤の下（局面の移動の下）に置く、棋譜と、いまの局面の操作。 */
     actionBar: ReactNode;
     isTablet: boolean;
@@ -149,13 +151,19 @@ export function StudyDesktopLayout({
         <div
             className={cn(
                 "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
+                comparing &&
+                    "grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
                 isWide && "h-[calc(100dvh-9.75rem)] grid-rows-[auto_minmax(0,1fr)]",
             )}
             style={{ "--study-action-bar-height": `${actionBarHeight}px` } as CSSProperties}
         >
             <div
                 // 持ち駒は対局画面と同じく盤の左右に置く（盤の上下を詰めて 1 画面に収める）。
-                className={cn("flex w-fit flex-col items-center gap-2", isWide && "row-span-2")}
+                className={cn(
+                    "flex w-fit flex-col items-center gap-2",
+                    comparing && "w-full min-w-0",
+                    isWide && "row-span-2",
+                )}
             >
                 {/* ホイールでの局面の移動は盤と局面の移動の上だけにする（書き出しの行の上で回して、
                     コピーする局面が変わらないように）。 */}
