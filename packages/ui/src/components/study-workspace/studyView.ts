@@ -360,33 +360,50 @@ function studyAiGroups(doc: StudyDocument): StudyAiGroup[] {
         }
         groups.set(key, group);
     }
-    const ranked = [...groups.values()]
-        .filter((group) => group.nodeIds.size > 0)
-        .sort((a, b) => b.nodeIds.size - a.nodeIds.size);
-    aiGroupsCache.set(doc, ranked);
-    return ranked;
+    const ordered = [...groups.values()];
+    aiGroupsCache.set(doc, ordered);
+    return ordered;
 }
 
-export function studyComparisonLayers(doc: StudyDocument, displayLayerId: string | null) {
+export function studyComparisonLayers(
+    doc: StudyDocument,
+    displayLayerId: string | null,
+    pendingKey = "pending",
+) {
     const groups = studyAiGroups(doc);
+    const available = groups.filter((group) => group.nodeIds.size > 0);
+    if (available.length < 2) return [];
     const primary = groups.find((group) =>
         group.layers.some((layer) => layer.id === displayLayerId),
     );
-    if (!primary || groups.length < 2) return [];
-    return [primary, ...groups.filter((group) => group !== primary)].map(({ layers }, index) => ({
-        layer: layers[0],
-        key: studyAiKey(layers[0]),
-        number: index + 1,
-        results: studyDisplayResults(doc, layers[0].id),
-    }));
+    return [primary, ...available.filter((group) => group !== primary)].map((group, index) => {
+        const layer = group?.layers[0];
+        return {
+            layer,
+            key: layer ? studyAiKey(layer) : pendingKey,
+            number: index + 1,
+            count: group?.nodeIds.size ?? 0,
+            results: studyDisplayResults(doc, layer?.id ?? null),
+        };
+    });
 }
 
 export function chooseStudyDisplayLayer(
     doc: StudyDocument,
     isSelected: (layer: Pick<StudyLayer, "spec" | "display">) => boolean,
     live?: { layer?: StudyLayerRef | null } | null,
+    comparing = false,
 ): string | null {
-    const ranked = studyAiGroups(doc);
+    const groups = studyAiGroups(doc);
+    const ranked = groups
+        .filter((group) => group.nodeIds.size > 0)
+        .sort((a, b) => b.nodeIds.size - a.nodeIds.size);
+    if (comparing && ranked.length >= 2) {
+        return (
+            groups.find((group) => group.layers.some(isSelected))?.layers[0].id ??
+            (live?.layer && isSelected(live.layer) ? live.layer.layerId : null)
+        );
+    }
     const selected = ranked.find((group) => group.layers.some(isSelected));
     if (selected) return selected.layers[0].id;
     if (live && (!live.layer || isSelected(live.layer))) return live.layer?.layerId ?? null;

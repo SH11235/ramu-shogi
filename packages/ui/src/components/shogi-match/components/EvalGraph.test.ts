@@ -47,7 +47,7 @@ it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠�
     const { container, getByText } = render(
         createElement(EvalGraph, {
             compact: true,
-            currentPly: 0,
+            currentPly: 3,
             evalHistory: history([0, 30, 60, 45]),
             secondaryHistory: history([500, 600, 700, 800]),
             additionalHistories: [
@@ -63,7 +63,12 @@ it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠�
     const group = container.querySelector('g[data-series="comparison"]');
     expect(group?.getAttribute("stroke")).toBe("currentColor");
     expect(group?.getAttribute("stroke-width")).toBe("2");
-    expect(group?.querySelectorAll("polyline")).toHaveLength(2);
+    expect(group?.querySelectorAll("polyline")).toHaveLength(1);
+    const dot = container.querySelector('[data-isolated-point="comparison"]');
+    expect(dot?.getAttribute("stroke")).toBe("currentColor");
+    expect(dot?.getAttribute("stroke-width")).toBe("5");
+    const marker = container.querySelector("[data-current-position]");
+    expect(marker?.compareDocumentPosition(dot as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(
         container.querySelector('[data-series="secondary"]')?.getAttribute("stroke-dasharray"),
     ).toBe("4,3");

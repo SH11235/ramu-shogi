@@ -14,6 +14,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
+import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspace, StudyWorkspaceView } from "./study-workspace";
 import type { StudyCommentDraftChange } from "./study-workspace/StudyCommentBox";
@@ -206,10 +207,12 @@ function Harness({
 }: HarnessProps) {
     const [doc, setDoc] = useState(initialDoc);
     const [message, setMessage] = useState<Message | null>(null);
+    const isMobile = useIsMobile();
     const displayLayerId = chooseStudyDisplayLayer(
         doc,
         (layer) => isSelectedStudyAi(layer, analysis.form),
         analysis.live,
+        !isMobile,
     );
     onExternal?.((ops) => setDoc((previous) => applyStudyOps(previous, ops)));
     const { tree } = buildStudyViewTree(doc, displayLayerId);
@@ -343,14 +346,27 @@ describe("StudyWorkspaceView", () => {
         const list = within(screen.getByRole("region", { name: "棋譜と変化" }));
         const boxes = list.getAllByRole<HTMLInputElement>("checkbox");
         expect(boxes.map((box) => box.checked)).toEqual([true, true, true, false]);
+        const header = list.getByText("指し手").parentElement;
+        expect(header?.querySelector('[title="b"]')?.textContent).toBe("2 b");
         expect(boxes[0].disabled).toBe(true);
         const table = () => within(screen.getByRole("table", { name: "開始局面の最善手" }));
-        expect(table().getAllByRole("row")).toHaveLength(3);
-        const cells = within(table().getAllByRole("row")[1]).getAllByRole("cell");
+        expect(
+            table()
+                .getAllByRole("columnheader")
+                .map((cell) => cell.textContent),
+        ).toEqual(["AI", "最善手", "深さ", "読み筋"]);
+        expect(
+            boxes[3].parentElement
+                ?.querySelector("[title]")
+                ?.classList.contains("text-muted-foreground"),
+        ).toBe(true);
+        expect(list.getByRole("button", { name: /bの評価値 -20/ })).toBeTruthy();
+        expect(table().getAllByRole("row")).toHaveLength(4);
+        const cells = within(table().getAllByRole("row")[2]).getAllByRole("cell");
         expect(cells[0].classList.contains("text-wafuu-shu")).toBe(true);
         expect(cells[0].textContent).not.toContain("(");
         expect(cells[2].textContent).toBe("☖8四歩 ☗2五歩 ☖8五歩 ☗2四歩");
-        expect(within(table().getAllByRole("row")[0]).getAllByRole("cell")[2].textContent).toBe("");
+        expect(within(table().getAllByRole("row")[1]).getAllByRole("cell")[2].textContent).toBe("");
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
         fireEvent.click(list.getByRole("checkbox", { name: "d を並べる" }));
         expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
@@ -361,6 +377,7 @@ describe("StudyWorkspaceView", () => {
         const rows = (ply: number) =>
             within(screen.getByRole("table", { name: new RegExp(`^${ply}手目 .*の最善手$`) }))
                 .getAllByRole("row")
+                .slice(1)
                 .map((row) =>
                     within(row)
                         .getAllByRole("cell")
@@ -372,10 +389,55 @@ describe("StudyWorkspaceView", () => {
             ["－", "－", "－"],
         ]);
         selectMove("3四歩");
+        expect(screen.getAllByText("未解析").length).toBeGreaterThanOrEqual(3);
         expect(rows(2)).toEqual(Array(3).fill(["－", "－", "－"]));
         fireEvent.click(boxes[2]);
         fireEvent.click(boxes[3]);
         expect(rows(2)).toEqual([["－", "－", "－"]]);
+    });
+
+    it("まだ結果のない AI で読み始めると、比較を保ったまま途中の最善手を反映する", () => {
+        const { doc, ids } = createTestStudy([cp(10)]);
+        const spec = {
+            ...TEST_LAYER_SPEC,
+            evaluation: { ...TEST_LAYER_SPEC.evaluation, fvScale: 32 },
+        };
+        const note = applyStudyOps(doc, [
+            { type: "ensureLayer", spec, display: { label: "別の AI" } },
+            putScoreOp(ids[0], cp(-10), { layerId: studyLayerId(spec), pv: ["2g2f"] }),
+        ]);
+        const base = createAnalysis();
+        const analysis = {
+            ...base,
+            settingsSummary: { ...base.settingsSummary, aiName: "駒得" },
+            form: { ...base.form, nnueSelection: { presetKey: null, nnueId: null } },
+        };
+        const view = render(<Harness initialDoc={note} analysis={analysis} />);
+        const table = screen.getByRole("table", { name: "開始局面の最善手" });
+        const first = within(table).getAllByRole("row")[1];
+        expect(within(first).getByRole("rowheader").textContent).toContain("1 駒得未解析");
+        const saved = doc.layers[0].results[ids[0]];
+        const live = {
+            nodeId: ids[0],
+            startedAt: null,
+            depth: 28,
+            preview: {
+                ...saved,
+                depth: 28,
+                candidates: [
+                    { ...saved.candidates[0], depth: 28, score: cp(90), pv: ["7g7f", "3c3d"] },
+                ],
+            },
+        };
+        view.rerender(<Harness initialDoc={note} analysis={{ ...analysis, mode: "deep", live }} />);
+        expect(screen.getByRole("table", { name: "開始局面の最善手" })).toBe(table);
+        expect(
+            within(first)
+                .getAllByRole("cell")
+                .map((cell) => cell.textContent),
+        ).toEqual(["☗7六歩", "深さ 28", "☖3四歩"]);
+        expect(within(table).getByText("☗2六歩").classList.contains("text-wafuu-shu")).toBe(true);
+        expect(within(moveList()).getByRole("button", { name: /駒得の評価値 \+90/ })).toBeTruthy();
     });
 
     it("結果がある AI が一つなら比較を表示しない", () => {
@@ -1601,7 +1663,7 @@ describe("StudyWorkspaceView", () => {
             };
         };
         const linePoints = () =>
-            Array.from(graphRegion().querySelectorAll("polyline"))
+            Array.from(graphRegion().querySelectorAll("polyline:not([data-isolated-point])"))
                 .filter((line) => !line.closest("[data-series]"))
                 .map((line) => line.getAttribute("points"))
                 .join("|");
@@ -1651,7 +1713,11 @@ describe("StudyWorkspaceView", () => {
             const before = plainLinePoints();
             render(<Harness initialDoc={withOtherAi().doc} />);
             expect(linePoints()).toBe(before);
-            expect(graphRegion().querySelector("g[data-series] polyline")).not.toBeNull();
+            expect(
+                graphRegion().querySelector(
+                    '[data-isolated-point][stroke="hsl(var(--study-ai-2))"]',
+                ),
+            ).not.toBeNull();
             expect(
                 screen.getByRole("status", { name: "この局面の最善手" }).textContent,
             ).not.toContain("+61");

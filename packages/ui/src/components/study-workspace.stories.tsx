@@ -11,7 +11,8 @@ import {
 } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspaceView } from "./study-workspace";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
@@ -180,6 +181,7 @@ const comparisonSpec = buildStudyLayerSpec({
     nnue: { sha256: "b".repeat(64), fvScale: 24 },
 });
 const comparisonDoc = applyStudyOps(anotherAi, [
+    { type: "addMoves", parentId: analyzed.ids[4], moves: ["8h2b", "8d8e", "2b1a+"] },
     ...analyzed.ids.map(
         (id, i): StudyOp => ({
             type: "setSource",
@@ -248,10 +250,12 @@ function StoryHarness({
         }, 300);
         return () => clearTimeout(timer);
     }, [nextAnalysis, nextMate]);
+    const isMobile = useIsMobile();
     const displayLayerId = chooseStudyDisplayLayer(
         doc,
         (layer) => isSelectedStudyAi(layer, currentAnalysis.form),
         currentAnalysis.live,
+        !isMobile,
     );
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     const initialNodeId = ((): string | undefined => {
@@ -897,7 +901,36 @@ function comparisonStory(width: number): Story {
         play: async ({ canvasElement }) => {
             const canvas = within(canvasElement);
             const list = canvas.getByRole("region", { name: "棋譜と変化" });
-            await expect(within(list).getAllByRole("checkbox")).toHaveLength(3);
+            const checks = within(list).getAllByRole<HTMLInputElement>("checkbox");
+            await expect(checks).toHaveLength(3);
+            await expect(checks.filter((box) => box.checked)).toHaveLength(width === 800 ? 2 : 3);
+            await expect(within(list).getByText(/角不成\(88\)/)).toBeVisible();
+            if (width === 800) {
+                const other = checks.find((box) => !box.checked);
+                if (!other) throw new Error("比較に追加できる AI がありません");
+                await userEvent.click(other);
+                await expect(other).toBeChecked();
+                await expect(checks.filter((box) => box.checked)).toHaveLength(2);
+            }
+            if (width === 1024) {
+                await userEvent.click(checks[1]);
+                await userEvent.click(checks[1]);
+                const originalWidth = list.style.width;
+                try {
+                    list.style.width = "24rem";
+                    await waitFor(() =>
+                        expect(checks.map((box) => box.checked)).toEqual([true, false, true]),
+                    );
+                } finally {
+                    list.style.width = originalWidth;
+                }
+                await waitFor(() =>
+                    expect(list.getBoundingClientRect().width).toBeGreaterThan(384),
+                );
+                await expect(checks[1]).not.toBeChecked();
+                await userEvent.click(checks[1]);
+                await expect(checks.filter((box) => box.checked)).toHaveLength(3);
+            }
             const table = canvas.getByRole("table", { name: /の最善手$/ });
             for (const section of [
                 list,
@@ -918,3 +951,4 @@ function comparisonStory(width: number): Story {
 }
 export const AI比較_PC1280 = comparisonStory(1280);
 export const AI比較_PC1024 = comparisonStory(1024);
+export const AI比較_PC800 = comparisonStory(800);

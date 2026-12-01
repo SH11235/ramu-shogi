@@ -39,16 +39,18 @@ interface EvalGraphProps {
     axisCap?: number;
     /** グラフに重ねる印（研究ノートの悪手など）。コンパクト表示でだけ描く。 */
     markers?: readonly EvalGraphMarker[];
-    /**
-     * 主の線の下に、細い破線で重ねる別の評価値の列（`evalHistory` と同じ手順・同じ長さ）。
-     * 縦軸は両方の値から決める。コンパクト表示でだけ描く。
-     */
+    /** 主の線と同じ目盛りで重ねる色付きの実線。 */
     additionalHistories?: readonly {
         key: string;
         color: string;
         history: readonly EvalHistory[];
     }[];
+    /** 比較中の AI に合わせる主の実線の色。 */
     primaryColor?: string;
+    /**
+     * 主の線の下に、細い破線で重ねる別の評価値の列（`evalHistory` と同じ手順・同じ長さ）。
+     * 縦軸は両方の値から決める。コンパクト表示でだけ描く。
+     */
     secondaryHistory?: readonly EvalHistory[];
     /** 印を押したときのコールバック。省略時は印を押せない（見た目だけ）。 */
     onMarkerSelect?: (marker: EvalGraphMarker) => void;
@@ -258,7 +260,11 @@ export function EvalGraph({
         return segments;
     };
     const secondarySegments = segmentsFor(secondaryHistory ?? []);
-    const additionalLines = additionalHistories.map((series) => (
+    const additionalSegments = additionalHistories.map((series) => ({
+        ...series,
+        segments: segmentsFor(series.history),
+    }));
+    const additionalLines = additionalSegments.map((series) => (
         <g
             key={series.key}
             data-series={series.key}
@@ -267,13 +273,15 @@ export function EvalGraph({
             strokeWidth="2"
             strokeLinecap="round"
         >
-            {segmentsFor(series.history).map((segment) => (
-                <polyline
-                    key={segment[0]}
-                    points={(segment.length === 1 ? [segment[0], segment[0]] : segment).join(" ")}
-                    vectorEffect="non-scaling-stroke"
-                />
-            ))}
+            {series.segments
+                .filter((segment) => segment.length > 1)
+                .map((segment) => (
+                    <polyline
+                        key={segment[0]}
+                        points={segment.join(" ")}
+                        vectorEffect="non-scaling-stroke"
+                    />
+                ))}
         </g>
     ));
 
@@ -340,28 +348,39 @@ export function EvalGraph({
 
     // 1 点だけの区間は、現在位置の縦線（同じ x に重なることが多い）に隠れないよう、線より後に点を描く。
     const isolatedDots = [
+        ...additionalSegments.flatMap(({ key, color, segments }) =>
+            segments
+                .filter((segment) => segment.length === 1)
+                .map((segment) => ({ point: segment[0], color, key })),
+        ),
         ...secondarySegments
             .filter((segment) => segment.length === 1)
             .map((segment) => ({
                 point: segment[0],
-                color: "--muted-foreground",
+                color: "hsl(var(--muted-foreground))",
                 key: "secondary",
             })),
         ...senteSegments
             .filter((segment) => segment.length === 1)
-            .map((segment) => ({ point: segment[0], color: "--wafuu-shu", key: "sente" })),
+            .map((segment) => ({
+                point: segment[0],
+                color: primaryColor ?? "hsl(var(--wafuu-shu))",
+                key: "sente",
+            })),
         ...goteSegments
             .filter((segment) => segment.length === 1)
-            .map((segment) => ({ point: segment[0], color: "--wafuu-ai", key: "gote" })),
+            .map((segment) => ({
+                point: segment[0],
+                color: primaryColor ?? "hsl(var(--wafuu-ai))",
+                key: "gote",
+            })),
     ].map(({ point, color, key }) => (
         <polyline
             key={`dot-${key}-${point}`}
             data-isolated-point={key}
             points={`${point} ${point}`}
             fill="none"
-            stroke={
-                key === "secondary" ? `hsl(var(${color}))` : (primaryColor ?? `hsl(var(${color}))`)
-            }
+            stroke={color}
             strokeWidth="5"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -489,7 +508,7 @@ export function EvalGraph({
                 {/* 現在位置マーカー（縦線）。金は明地でコントラストが弱いため、
                     下層に墨のアウトラインを敷いて両テーマで視認性を確保する */}
                 {currentMarker && (
-                    <g>
+                    <g data-current-position>
                         <line
                             x1={currentMarker.x}
                             y1={padding.top}
@@ -743,7 +762,7 @@ export function EvalGraph({
             {/* 現在位置マーカー（縦線）。金は明地でコントラストが弱いため、
                 下層に墨のアウトラインを敷いて両テーマで視認性を確保する */}
             {currentMarker && (
-                <g>
+                <g data-current-position>
                     <line
                         x1={currentMarker.x}
                         y1={padding.top}

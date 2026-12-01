@@ -13,7 +13,7 @@
 import type { KifuTree, StudyDocument, StudyHighlightKind, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { cardVariants } from "../card";
 import { formatEval } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
@@ -108,6 +108,21 @@ export function StudyMoveList({
             hasMarks ? (hasSource ? "marksSource" : "marks") : hasSource ? "source" : "plain"
         ];
     const comparing = comparison.ais.length > 1;
+    const panelRef = useRef<HTMLElement>(null);
+    const { setLimit } = comparison;
+    useLayoutEffect(() => {
+        const panel = panelRef.current;
+        if (!comparing || !panel) return;
+        const measure = () => {
+            const width = panel.getBoundingClientRect().width;
+            const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+            if (width > 0) setLimit(width < 25 * rem ? 2 : 3);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(panel);
+        return () => observer.disconnect();
+    }, [comparing, setLimit]);
     const style = comparing
         ? {
               gridTemplateColumns: `1.25rem ${hasMarks ? "1rem" : ""} minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3rem" : ""}`,
@@ -136,6 +151,7 @@ export function StudyMoveList({
 
     return (
         <section
+            ref={panelRef}
             aria-label="棋譜と変化"
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
@@ -219,7 +235,7 @@ export function StudyMoveList({
                     rowGrid,
                     "border-b border-border px-2 pb-1 text-[11px] text-muted-foreground",
                 )}
-                aria-hidden="true"
+                aria-hidden={comparing ? undefined : true}
             >
                 <span className="text-right">手</span>
                 {hasMarks && <span />}
@@ -227,7 +243,7 @@ export function StudyMoveList({
                 {comparing ? (
                     comparison.selected.map((ai) => (
                         <span key={ai.key} className="text-right">
-                            <StudyAiBadge ai={ai} />
+                            <StudyAiBadge ai={ai} includeName />
                         </span>
                     ))
                 ) : (
@@ -346,6 +362,7 @@ export function StudyMoveList({
                                                         "font-bold",
                                                 )}
                                             >
+                                                <span className="sr-only">{ai.name}の評価値 </span>
                                                 {formatStudyScore(scores[i])}
                                             </span>
                                         );

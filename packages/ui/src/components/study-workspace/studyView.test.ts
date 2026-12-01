@@ -316,10 +316,35 @@ it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の�
         putScoreOp(ids[1], cp(20), { layerId: DEEP_LAYER_ID, depth: 28 }),
     ]);
     const layers = studyComparisonLayers(compared, id);
-    expect(layers.map((ai) => [ai.number, ai.layer.id])).toEqual([
+    expect(layers.map((ai) => [ai.number, ai.layer?.id])).toEqual([
         [1, id],
         [2, TEST_LAYER_ID],
     ]);
     expect(layers[0].results.has(ids[1])).toBe(false);
     expect(layers[1].results.get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
+});
+
+it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {
+    const { doc, ids } = createTestStudy([cp(5)]);
+    const first = doc.layers[0];
+    const result = first.results[ids[0]];
+    const other = (scale: number) => ({
+        ...first,
+        id: String(scale),
+        spec: { ...first.spec, evaluation: { ...first.spec.evaluation, fvScale: scale } },
+    });
+    const b = other(32);
+    const c = other(48);
+    const more = { ...first.results, [ids[1]]: result };
+    for (const [second, third] of [
+        [{ ...b, results: more }, c],
+        [b, { ...c, results: more }],
+    ]) {
+        const layers = studyComparisonLayers({ ...doc, layers: [first, second, third] }, first.id);
+        expect(layers.map((ai) => [ai.number, ai.layer?.id])).toEqual([
+            [1, first.id],
+            [2, b.id],
+            [3, c.id],
+        ]);
+    }
 });

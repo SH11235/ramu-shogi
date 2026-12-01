@@ -586,13 +586,16 @@ function StudyWorkspaceContent({
     const liveScore = liveRead
         ? { nodeId: liveRead.nodeId, score: studyBestCandidate(liveRead.result)?.score ?? null }
         : undefined;
-    const comparison = useStudyAiComparison(doc, displayLayerId, !isMobile);
+    const comparison = useStudyAiComparison(doc, displayLayerId, !isMobile, {
+        key: JSON.stringify([analysis.form.engineId, analysis.form.nnueSelection]),
+        name: displayedAi ? studyLayerAiName(displayedAi) : analysis.settingsSummary.aiName,
+    });
     const graph = buildStudyEvalGraph({
         doc,
         tree,
         line,
         highlights: insights.highlights,
-        hasResults,
+        hasResults: hasResults || comparison.selected.length > 1,
         primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
         liveRead,
         currentResult,
@@ -2177,6 +2180,7 @@ function StudyWorkspaceContent({
                             candidatesPanel={
                                 <div className="flex min-w-0 flex-col gap-2">
                                     <StudyBestMoves
+                                        currentResult={currentResult}
                                         selected={comparison.selected}
                                         node={currentNode}
                                         title={moveTitle}
@@ -2445,10 +2449,12 @@ export function StudyWorkspace({
         setMessage,
     });
 
+    const isMobile = useIsMobile();
     const displayLayerId = chooseStudyDisplayLayer(
         doc,
         (layer) => isSelectedStudyAi(layer, controller.form),
         controller.live,
+        !isMobile,
     );
     const tree = useLayerTree(structure.tree, doc, displayLayerId);
 
@@ -2473,7 +2479,6 @@ export function StudyWorkspace({
         if (notice) setMessage({ text: notice.text, type: notice.type });
     }, [noticeId]);
 
-    const isMobile = useIsMobile();
     const mateEngine = engineOptions.find((option) => option.supportsMate);
     const mate = useStudyMate({
         engineOption: mateEngine,
