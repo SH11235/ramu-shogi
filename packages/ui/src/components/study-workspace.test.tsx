@@ -3508,10 +3508,17 @@ describe("StudyWorkspaceView", () => {
             startDeep: async (id: string) => start(id, settings.deepMultiPv),
         };
         rerender(renderReading(changed, shortest));
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
         expect(reading.startDeep).not.toHaveBeenCalled();
         expect(start).not.toHaveBeenCalled();
         rerender(renderReading(changed));
         await waitFor(() => expect(start).toHaveBeenCalledWith(nodeId, 5));
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(start).toHaveBeenCalledTimes(1);
         expect(reading.continueDeep).not.toHaveBeenCalled();
         expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
     });
