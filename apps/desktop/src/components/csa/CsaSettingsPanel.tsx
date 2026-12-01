@@ -149,31 +149,35 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
             <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-wafuu-sumi">サーバー設定</h3>
                 <div className="grid grid-cols-2 gap-2">
-                    <FieldRow label="ホスト">
+                    <FieldRow label="ホスト" htmlFor="csa-host">
                         <Input
+                            id="csa-host"
                             value={config.server.host}
                             onChange={(e) => updateServer({ host: e.target.value })}
                             placeholder="例: wdoor.c.u-tokyo.ac.jp"
                             className="h-8 text-xs"
                         />
                     </FieldRow>
-                    <FieldRow label="ポート">
+                    <FieldRow label="ポート" htmlFor="csa-port">
                         <Input
+                            id="csa-port"
                             type="number"
                             value={config.server.port}
                             onChange={(e) => updateServer({ port: Number(e.target.value) })}
                             className="h-8 text-xs"
                         />
                     </FieldRow>
-                    <FieldRow label="ユーザーID">
+                    <FieldRow label="ユーザーID" htmlFor="csa-user">
                         <Input
+                            id="csa-user"
                             value={config.server.user_id}
                             onChange={(e) => updateServer({ user_id: e.target.value })}
                             className="h-8 text-xs"
                         />
                     </FieldRow>
-                    <FieldRow label="パスワード">
+                    <FieldRow label="パスワード" htmlFor="csa-password">
                         <Input
+                            id="csa-password"
                             type="password"
                             value={config.server.password}
                             onChange={(e) => updateServer({ password: e.target.value })}
@@ -185,15 +189,19 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
                     <Button variant="outline" size="sm" onClick={applyFloodgatePreset}>
                         Floodgate プリセット
                     </Button>
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <label
+                        htmlFor="csa-floodgate"
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                    >
                         <Switch
+                            id="csa-floodgate"
                             checked={config.server.floodgate}
                             onCheckedChange={(checked: boolean) =>
                                 updateServer({ floodgate: checked })
                             }
                         />
                         Floodgate モード
-                    </span>
+                    </label>
                 </div>
             </section>
 
@@ -201,7 +209,7 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
             <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-wafuu-sumi">エンジン設定</h3>
                 <div className="grid grid-cols-2 gap-2">
-                    <FieldRow label="エンジン種別">
+                    <FieldRow label="エンジン種別" htmlFor="csa-engine-type">
                         <Select
                             value={config.engine.type}
                             onValueChange={(value: string) =>
@@ -212,7 +220,7 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
                                 })
                             }
                         >
-                            <SelectTrigger className="h-8 text-xs">
+                            <SelectTrigger id="csa-engine-type" className="h-8 text-xs">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -222,14 +230,14 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
                         </Select>
                     </FieldRow>
                     {config.engine.type === "external" && (
-                        <FieldRow label="外部エンジン">
+                        <FieldRow label="外部エンジン" htmlFor="csa-external-engine">
                             <Select
                                 value={config.engine.registration_id ?? ""}
                                 onValueChange={(value: string) =>
                                     updateEngine({ registration_id: value || null })
                                 }
                             >
-                                <SelectTrigger className="h-8 text-xs">
+                                <SelectTrigger id="csa-external-engine" className="h-8 text-xs">
                                     <SelectValue placeholder="エンジンを選択" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -248,20 +256,25 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
                         </FieldRow>
                     )}
                 </div>
-                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                <label
+                    htmlFor="csa-ponder"
+                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                >
                     <Switch
+                        id="csa-ponder"
                         checked={config.engine.ponder}
                         onCheckedChange={(checked: boolean) => updateEngine({ ponder: checked })}
                     />
                     Ponder（先読み）
-                </span>
+                </label>
             </section>
 
             {/* 時間設定 */}
             <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-wafuu-sumi">時間設定</h3>
-                <FieldRow label="マージン (ms)">
+                <FieldRow label="マージン (ms)" htmlFor="csa-margin">
                     <Input
+                        id="csa-margin"
                         type="number"
                         value={config.time.margin_ms}
                         onChange={(e) => updateTime({ margin_ms: Number(e.target.value) })}
@@ -273,8 +286,9 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
             {/* 対局設定 */}
             <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-wafuu-sumi">対局設定</h3>
-                <FieldRow label="連続対局数">
+                <FieldRow label="連続対局数" htmlFor="csa-max-games">
                     <Input
+                        id="csa-max-games"
                         type="number"
                         value={config.game.max_games}
                         onChange={(e) => updateGame({ max_games: Number(e.target.value) })}
@@ -287,8 +301,9 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
             {/* 棋譜保存設定 */}
             <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-wafuu-sumi">棋譜保存</h3>
-                <FieldRow label="保存先ディレクトリ">
+                <FieldRow label="保存先ディレクトリ" htmlFor="csa-save-dir">
                     <Input
+                        id="csa-save-dir"
                         value={config.record.save_dir}
                         onChange={(e) => updateRecord({ save_dir: e.target.value })}
                         placeholder="空欄の場合は保存しません"
@@ -315,10 +330,20 @@ export function CsaSettingsPanel({ onStart }: CsaSettingsPanelProps): ReactEleme
 
 // ─── FieldRow ───
 
-function FieldRow({ label, children }: { label: string; children: ReactElement }): ReactElement {
+function FieldRow({
+    label,
+    htmlFor,
+    children,
+}: {
+    label: string;
+    htmlFor: string;
+    children: ReactElement;
+}): ReactElement {
     return (
         <div className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground block">{label}</span>
+            <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground block">
+                {label}
+            </label>
             {children}
         </div>
     );
