@@ -148,8 +148,8 @@ export function usePlayScreen({
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
     // biome-ignore lint/correctness/useExhaustiveDependencies: 進み具合が変わったときだけ
     useEffect(() => {
-        if (!isPlayScreen) return;
         notifyPlayPhase(playPhase);
+        if (!isPlayScreen) return;
         setSelection(null);
         setPromotionSelection(null);
         clearIllegalMoveMessage();
