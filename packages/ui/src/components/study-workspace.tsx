@@ -428,8 +428,7 @@ function StudyWorkspaceContent({
         title: string;
         turnLabel: string;
     } | null>(null);
-    // 確認を開いたボタン。閉じたときのフォーカスの戻り先に使う。
-    const playConfirmOpenerRef = useRef<HTMLElement | null>(null);
+    const playButtonRef = useRef<HTMLButtonElement>(null);
     const comments = useStudyCommentDrafts({
         initialDrafts: initialCommentDrafts,
         onDraftChange: onCommentDraftChange,
@@ -1951,11 +1950,8 @@ function StudyWorkspaceContent({
             )}
         </div>
     );
-    // 押すとページを移るので、確認を挟む。押したボタンは引数で受け取る（Safari はクリックでボタンに
-    // フォーカスを移さないので、activeElement からは取れない）。
     const requestPlayFromPosition = onPlayFromPosition
-        ? (opener?: HTMLElement) => {
-              playConfirmOpenerRef.current = opener ?? null;
+        ? () => {
               setPlayConfirm({
                   position: { sfen: tree.startSfen, moves: movesToCurrent },
                   title: moveTitle,
@@ -2056,6 +2052,7 @@ function StudyWorkspaceContent({
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
             onPlayFromPosition={requestPlayFromPosition}
+            playButtonRef={playButtonRef}
         />
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
@@ -2352,13 +2349,9 @@ function StudyWorkspaceContent({
                 open={playConfirm !== null && onPlayFromPosition !== undefined}
                 positionTitle={playConfirm?.title ?? ""}
                 turnLabel={playConfirm?.turnLabel ?? ""}
-                returnFocusTo={() => {
-                    const opener = playConfirmOpenerRef.current;
-                    // スマートフォンでは開いた項目がメニューごと消えているので、「操作」へ戻す。
-                    return opener?.isConnected
-                        ? opener
-                        : document.getElementById(mobileMenuTriggerId);
-                }}
+                returnFocusTo={() =>
+                    isMobile ? document.getElementById(mobileMenuTriggerId) : playButtonRef.current
+                }
                 onCancel={() => setPlayConfirm(null)}
                 onConfirm={() => {
                     if (playConfirm) onPlayFromPosition?.(playConfirm.position);

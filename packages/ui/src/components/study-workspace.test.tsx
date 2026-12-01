@@ -2213,6 +2213,60 @@ describe("StudyWorkspaceView", () => {
             }
         });
 
+        it.each([
+            [375, 1280],
+            [1280, 375],
+        ])(
+            "対局の確認を開いたまま幅を %i から %i に変えて取り消すと、表示中の操作へ戻る",
+            async (from, to) => {
+                const { happyDOM } = window as unknown as import("happy-dom").Window;
+                const original = { width: window.innerWidth, height: window.innerHeight };
+                happyDOM.setViewport({ width: from, height: 830 });
+                const matchMedia = window.matchMedia.bind(window);
+                const mobile = matchMedia("(max-width: 767px)");
+                const mediaQuery = vi
+                    .spyOn(window, "matchMedia")
+                    .mockImplementation((query) =>
+                        query === mobile.media ? mobile : matchMedia(query),
+                    );
+                try {
+                    const onPlayFromPosition = vi.fn();
+                    render(
+                        <Harness
+                            initialDoc={createTestStudy().doc}
+                            onPlayFromPosition={onPlayFromPosition}
+                        />,
+                    );
+                    if (from < 768)
+                        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
+                    fireEvent.click(
+                        screen.getByRole("button", {
+                            name: from < 768 ? "この局面から対局…" : "ここから対局…",
+                        }),
+                    );
+                    const dialog = screen.getByRole("alertdialog");
+                    act(() => {
+                        happyDOM.setViewport({ width: to, height: 830 });
+                        mobile.dispatchEvent(
+                            Object.assign(new Event("change"), { matches: to < 768 }),
+                        );
+                    });
+                    fireEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+                    await waitFor(() =>
+                        expect(document.activeElement).toBe(
+                            screen.getByRole("button", {
+                                name: to < 768 ? "研究ノートの操作" : "ここから対局…",
+                            }),
+                        ),
+                    );
+                    expect(onPlayFromPosition).not.toHaveBeenCalled();
+                } finally {
+                    mediaQuery.mockRestore();
+                    act(() => happyDOM.setViewport(original));
+                }
+            },
+        );
+
         it("「ここから対局」は確認のあとで、開始局面といま見ている局面までの手順を渡す。渡し先が無ければ出さない", async () => {
             const onPlayFromPosition = vi.fn();
             const view = render(
