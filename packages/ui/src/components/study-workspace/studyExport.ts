@@ -1,7 +1,7 @@
 /**
  * 研究ノートの書き出し（クリップボードへのコピー用の文字列を作る）。
  *
- * - KIF: いま表示している手順（本譜、または選んだ変化）を、表示中の解析結果の評価値と、
+ * - KIF: いま表示している手順（本譜、または選んだ変化）を、表示中の解析結果（未解析なら取込値）と、
  *   コメントつきで書き出す。変化の枝分かれは含めない（KIF の 1 本の手順として読める形にする）。
  * - CSA: KIF と同じ手順・評価値・コメントを CSA で書き出す。CSA にはパスの書き方が無いので、
  *   パスを含む手順は書き出さない。
@@ -13,9 +13,13 @@ import {
     formatCsaMove,
     formatCsaStartPosition,
     isPassMove,
+    type KifuEval,
+    type KifuNode,
     type KifuTree,
     STUDY_HIRATE_SFEN,
     type StudyDocument,
+    type StudyNode,
+    studyScoreToKifuEval,
 } from "@shogi/app-core";
 import {
     convertMovesToKif,
@@ -23,6 +27,15 @@ import {
     mateScoreSide,
     type NodeData,
 } from "../shogi-match/utils/kifFormat";
+
+/** 出典の違う値が同じ系列に混じらないよう、書き出す棋譜ごとに選ぶ。 */
+function exportEvalReader(
+    doc: StudyDocument,
+): (node: KifuNode, stored?: StudyNode) => KifuEval | undefined {
+    if (doc.layers.some((layer) => Object.keys(layer.results).length > 0))
+        return (node) => node.eval;
+    return (_node, stored) => studyScoreToKifuEval(stored?.source?.score ?? null);
+}
 
 /** 表示している手順（ルートから末端までのノード ID）を KIF の文字列にする。 */
 export function exportStudyLineToKif(
@@ -35,6 +48,7 @@ export function exportStudyLineToKif(
     const boards = [];
     const nodeData = new Map<number, NodeData>();
     const comments = new Map<number, string>();
+    const readEval = exportEvalReader(doc);
     for (let index = 0; index < line.length; index++) {
         const nodeId = line[index];
         const stored = Object.hasOwn(doc.tree.nodes, nodeId) ? doc.tree.nodes[nodeId] : undefined;
@@ -46,11 +60,12 @@ export function exportStudyLineToKif(
         moves.push(node.usiMove);
         boards.push(parent.positionAfter.board);
         const elapsedMs = stored?.source?.elapsedMs ?? undefined;
-        if (node.eval || elapsedMs !== undefined) {
+        const evaluation = readEval(node, stored);
+        if (evaluation || elapsedMs !== undefined) {
             nodeData.set(index, {
-                scoreCp: node.eval?.scoreCp,
-                scoreMate: node.eval?.scoreMate,
-                depth: node.eval?.depth,
+                scoreCp: evaluation?.scoreCp,
+                scoreMate: evaluation?.scoreMate,
+                depth: evaluation?.depth,
                 elapsedMs,
             });
         }
@@ -98,6 +113,7 @@ export function exportStudyLineToCsa(
     const root = tree.nodes.get(line[0] ?? tree.rootId);
     if (!root) throw new Error("研究ノートの開始局面が見つかりません");
     const lines = ["V2.2"];
+    const readEval = exportEvalReader(doc);
     const blackName = doc.meta.blackName?.trim();
     const whiteName = doc.meta.whiteName?.trim();
     if (blackName) lines.push(`N+${blackName}`);
@@ -114,10 +130,11 @@ export function exportStudyLineToCsa(
             lines.push(formatCsaMove(node.usiMove, before.board, before.turn));
             const elapsedMs = stored?.source?.elapsedMs;
             if (elapsedMs != null) lines.push(`T${Math.max(0, Math.round(elapsedMs / 1000))}`);
-            const mate = node.eval?.scoreMate;
+            const evaluation = readEval(node, stored);
+            const mate = evaluation?.scoreMate;
             const score =
                 mate == null
-                    ? node.eval?.scoreCp
+                    ? evaluation?.scoreCp
                     : Number.isNaN(mate)
                       ? undefined
                       : (mateScoreSide(mate) === "sente" ? 1 : -1) * CSA_MATE_EVAL_THRESHOLD;
