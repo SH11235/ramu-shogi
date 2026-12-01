@@ -26,19 +26,25 @@ export default function PublicGamesPage(): ReactElement {
     const [games, setGames] = useState(loaderData.games);
     const [nextCursor, setNextCursor] = useState(loaderData.nextCursor);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     async function handleLoadMore(): Promise<void> {
         if (isLoadingMore || !nextCursor) return;
         setIsLoadingMore(true);
+        setLoadFailed(false);
 
-        const params = new URLSearchParams({ cursor: nextCursor });
-        const response = await fetch(`/api/public/games?${params.toString()}`);
-        if (response.ok) {
+        try {
+            const params = new URLSearchParams({ cursor: nextCursor });
+            const response = await fetch(`/api/public/games?${params.toString()}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const payload = (await response.json()) as ListPublicGamesResponse;
             setGames((prev) => [...prev, ...payload.games]);
             setNextCursor(payload.nextCursor);
+        } catch {
+            setLoadFailed(true);
+        } finally {
+            setIsLoadingMore(false);
         }
-        setIsLoadingMore(false);
     }
 
     return (
@@ -95,6 +101,12 @@ export default function PublicGamesPage(): ReactElement {
                             </Link>
                         ))}
                     </div>
+                )}
+
+                {loadFailed && (
+                    <p role="alert" className="text-center text-sm text-destructive">
+                        棋譜の追加取得に失敗しました。時間をおいて再度お試しください。
+                    </p>
                 )}
 
                 {nextCursor && (

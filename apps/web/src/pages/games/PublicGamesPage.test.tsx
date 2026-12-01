@@ -1,0 +1,57 @@
+import type { GameRecordSummary } from "@shogi/api-contract";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+
+const useLoaderData = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+    getRouteApi: () => ({ useLoaderData }),
+    Link: ({ children }: { children: ReactNode }) => <a href="/public/games/test">{children}</a>,
+}));
+vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
+vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
+
+const { default: PublicGamesPage } = await import("./PublicGamesPage");
+
+function game(id: string): GameRecordSummary {
+    return {
+        id,
+        publicId: id,
+        source: "online_room",
+        roomId: null,
+        visibility: "public",
+        status: "finished",
+        result: null,
+        createdAt: "2026-07-01T00:00:00Z",
+        finishedAt: null,
+        participants: [{ seat: "b", userId: null, displayNameSnapshot: id }],
+    };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+it.each([
+    ["通信が途切れた", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["サーバーがエラーを返した", () => Promise.resolve(new Response(null, { status: 503 }))],
+] as const)("%s場合は同じカーソルで再試行して棋譜を追加できる", async (_, firstRequest) => {
+    useLoaderData.mockReturnValue({ games: [game("先の棋譜")], nextCursor: "page/2" });
+    const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementationOnce(firstRequest)
+        .mockResolvedValueOnce(Response.json({ games: [game("次の棋譜")], nextCursor: null }));
+
+    render(<PublicGamesPage />);
+    const more = screen.getByRole("button", { name: "もっと見る" });
+    fireEvent.click(more);
+    await screen.findByRole("alert");
+    expect(screen.getByRole("link", { name: /先の棋譜/ })).toBeTruthy();
+    fireEvent.click(more);
+    await screen.findByRole("link", { name: /次の棋譜/ });
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
+    expect(fetch.mock.calls).toEqual([
+        ["/api/public/games?cursor=page%2F2"],
+        ["/api/public/games?cursor=page%2F2"],
+    ]);
+});
