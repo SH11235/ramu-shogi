@@ -1,6 +1,8 @@
+import type { ReactNode } from "react";
 import type { MatchSettingsContextValue } from "../contexts/MatchSettingsContext.types";
 
 type Props = Pick<MatchSettingsContextValue, "sides" | "analysisEngineId" | "engineOptions"> & {
+    children?: ReactNode;
     onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => void;
 };
 
@@ -11,13 +13,14 @@ const targets = [
 ] as const;
 
 export function ActiveEngineSettingsButtons({
+    children,
     sides,
     analysisEngineId,
     engineOptions,
     onOpenEngineSettings,
 }: Props) {
     if (!onOpenEngineSettings) return null;
-    return targets.map(({ side, icon, label }) => {
+    const buttons = targets.map(({ side, icon, label }) => {
         const id =
             side === "analysis"
                 ? analysisEngineId
@@ -40,4 +43,11 @@ export function ActiveEngineSettingsButtons({
             </button>
         );
     });
+    if (!buttons.some(Boolean)) return null;
+    return (
+        <>
+            {buttons}
+            {children}
+        </>
+    );
 }

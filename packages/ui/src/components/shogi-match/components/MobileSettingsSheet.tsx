@@ -669,13 +669,17 @@ export function MobileSettingsSheet({
                             ? (side) => setEngineNotReady(onOpenEngineSettings(side) === false)
                             : undefined
                     }
-                />
-            )}
-
-            {engineNotReady && !viewerMode && (
-                <p role="status" className="text-xs text-muted-foreground">
-                    エンジン起動後に設定を変更できます
-                </p>
+                >
+                    <p
+                        role="status"
+                        aria-hidden={!engineNotReady}
+                        className={
+                            engineNotReady ? "text-xs text-muted-foreground" : "invisible text-xs"
+                        }
+                    >
+                        エンジン起動後に設定を変更できます
+                    </p>
+                </ActiveEngineSettingsButtons>
             )}
 
             {/* パス権設定（オプション） */}
