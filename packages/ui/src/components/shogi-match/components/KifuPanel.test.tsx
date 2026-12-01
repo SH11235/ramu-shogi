@@ -36,10 +36,15 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
         try {
             render(<KifuPanel kifMoves={MOVES} currentPly={0} onCopyKif={() => "棋譜本文"} />);
             const button = screen.getByRole("button", { name: "KIF形式でコピー" });
+            const feedback = screen.getByText(/棋譜をコピーできませんでした/);
+            expect(feedback.classList.contains("invisible")).toBe(true);
+            expect(screen.queryByRole("alert")).toBeNull();
             fireEvent.click(button);
-            expect((await screen.findByRole("alert")).textContent).toContain("クリップボード設定");
+            expect(await screen.findByRole("alert")).toBe(feedback);
+            expect(feedback.classList.contains("invisible")).toBe(false);
             fireEvent.click(button);
             await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+            expect(feedback.classList.contains("invisible")).toBe(true);
             expect(writeText).toHaveBeenLastCalledWith("棋譜本文");
             expect(button.textContent).toBe("✓");
         } finally {

@@ -40,11 +40,13 @@ export function KifCopyButton({ getKif }: { getKif: () => string }): ReactElemen
                     </div>
                 </TooltipContent>
             </Tooltip>
-            {result === "failed" && (
-                <p role="alert" className="col-span-full text-xs font-normal text-destructive">
-                    棋譜をコピーできませんでした。ブラウザーのクリップボード設定を確認して、もう一度お試しください。
-                </p>
-            )}
+            <p
+                role={result === "failed" ? "alert" : undefined}
+                aria-hidden={result !== "failed"}
+                className={`col-span-full text-xs font-normal text-destructive ${result === "failed" ? "" : "invisible"}`}
+            >
+                棋譜をコピーできませんでした。ブラウザーのクリップボード設定を確認して、もう一度お試しください。
+            </p>
         </>
     );
 }
