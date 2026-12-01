@@ -10,7 +10,7 @@ import {
     getNativeBatchParallelism,
     is_nnue_compatible,
 } from "@shogi/engine-tauri";
-import type { EngineOption, PlayFromPosition } from "@shogi/ui";
+import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
 import { EngineControlPanel, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import {
@@ -76,6 +76,7 @@ type AppMode =
 function App() {
     const [appMode, setAppMode] = useState<AppMode>("local");
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
+    const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
     // rshogi viewer の「この局面から対局」で引き継いだ局面。ローカル対局をこの局面を読み込んだ
     // 検討の状態で開く（対局は始めない）。viewer や CSA 対局へ移るときに忘れる。
     const [playHandoff, setPlayHandoff] = useState<PlayFromPosition | null>(null);
@@ -134,6 +135,7 @@ function App() {
     const handleSwitchToRshogiViewer = () => {
         setPlayHandoff(null);
         setRshogiViewerGameId(null);
+        setRshogiViewerSearch({});
         setAppMode("rshogi-viewer-list");
     };
 
@@ -254,6 +256,8 @@ function App() {
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
                 <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
                     <RshogiViewerListView
+                        search={rshogiViewerSearch}
+                        onSearchChange={setRshogiViewerSearch}
                         onBackToLocal={() => setAppMode("local")}
                         onSelectGame={handleSelectRshogiGame}
                         onSelectLiveGame={handleSelectRshogiLiveGame}
