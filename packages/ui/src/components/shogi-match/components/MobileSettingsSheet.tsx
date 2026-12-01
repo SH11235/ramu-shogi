@@ -39,6 +39,7 @@ import {
     KIFU_FILE_ACCEPT,
 } from "../utils/kifuImport";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
@@ -134,6 +135,7 @@ interface MobileSettingsSheetProps {
     onStopMatch?: () => void;
     onResetToStartpos?: () => void;
     onOpenEngineManager?: () => void;
+    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => void;
 
     // 表示設定
     displaySettings: DisplaySettings;
@@ -390,6 +392,7 @@ export function MobileSettingsSheet({
     onStopMatch,
     onResetToStartpos,
     onOpenEngineManager,
+    onOpenEngineSettings,
     displaySettings,
     onDisplaySettingsChange,
     onOpenAbout,
@@ -653,6 +656,15 @@ export function MobileSettingsSheet({
                         外部エンジンを管理
                     </button>
                 </div>
+            )}
+
+            {!viewerMode && (
+                <ActiveEngineSettingsButtons
+                    sides={sides}
+                    analysisEngineId={analysisEngineId}
+                    engineOptions={engineOptions}
+                    onOpenEngineSettings={onOpenEngineSettings}
+                />
             )}
 
             {/* パス権設定（オプション） */}
