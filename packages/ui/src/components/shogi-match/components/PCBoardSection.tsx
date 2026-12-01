@@ -148,6 +148,7 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
 
                     {/* 盤面 + 持ち駒（共通コンポーネント） */}
                     <PCBoardContent
+                        readOnly={viewerMode}
                         grid={grid}
                         flipBoard={flipBoard}
                         lastMove={lastMove}

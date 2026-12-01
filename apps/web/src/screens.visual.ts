@@ -117,6 +117,7 @@ const openPublicGame = async (page: Page): Promise<void> => {
     );
     await page.goto(`/public/games/${PUBLIC_GAME_ID}`);
     await page.getByRole("button", { name: "研究ノートで開く" }).first().waitFor();
+    await expect(page.locator("[data-square]:visible:disabled")).toHaveCount(81);
 };
 
 // 棋譜の一覧（自分の棋譜・公開棋譜）に並べる 1 局。終了日時は固定し、撮るたびに変わらないようにする。

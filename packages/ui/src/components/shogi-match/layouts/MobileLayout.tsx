@@ -278,6 +278,7 @@ export function MobileLayout({
                 )}
             >
                 <MobileBoardSection
+                    readOnly={viewerMode}
                     grid={grid}
                     position={position}
                     flipBoard={flipBoard}
