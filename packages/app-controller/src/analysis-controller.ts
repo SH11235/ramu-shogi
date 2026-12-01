@@ -135,7 +135,7 @@ export function createAnalysisController(options: InteractiveAnalysisOptions) {
         const result = await current.run.pause();
         finish(current, result);
     };
-    const reconcile = async () => {
+    const reconcile = async (): Promise<void> => {
         if (disposed) {
             await stop();
             await client?.dispose();
@@ -201,11 +201,20 @@ export function createAnalysisController(options: InteractiveAnalysisOptions) {
                 options.onInfo(copyTarget(session.target), session.sessionId, info);
             }
         };
-        const run = await (resume ? analysis.resume : analysis.start)(
-            session.sessionId,
-            budget,
-            onInfo,
-        );
+        let run: AnalysisRun;
+        try {
+            run = await (resume ? analysis.resume : analysis.start)(
+                session.sessionId,
+                budget,
+                onInfo,
+            );
+        } catch (cause) {
+            if (!resume || !(cause instanceof DOMException) || cause.name !== "InvalidStateError")
+                throw cause;
+            retained = null;
+            await reconcile();
+            return;
+        }
         const current = { run, session, preserveFollowing: false, followRequest };
         active = current;
         phase = "running";

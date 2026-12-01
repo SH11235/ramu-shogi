@@ -39,6 +39,8 @@ export type EngineOption = {
     kind?: "internal" | "external";
     /** 通常のクライアントを同時に動かせる数。Desktop の内蔵エンジンでは 1。 */
     maxParallel?: number;
+    /** 継続解析専用に通常の対局とは独立した探索器を用意する。 */
+    createDeepAnalysisClient?: () => EngineClient;
     /** 内蔵エンジンが一括解析に使う独立ワーカーと、端末の論理 CPU 数。 */
     batch?: { createClient: () => EngineClient; maxParallel: number };
     /**

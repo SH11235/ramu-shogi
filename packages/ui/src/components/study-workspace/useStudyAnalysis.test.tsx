@@ -879,52 +879,97 @@ describe("useStudyAnalysis", () => {
         consoleError.mockRestore();
     });
 
-    it("続きから読めるエンジンでは、深く解析を止めても同じ局面の続きから読め、止めるたびに結果を残す", async () => {
+    it.each(["web", "desktop"])(
+        "%s で深く解析を止めても同じ局面の続きから読め、止めるたびに結果を残す",
+        async (platform) => {
+            const { doc, ids } = createTestStudy();
+            const engine = createResumableEngineOption();
+            const option =
+                platform === "desktop"
+                    ? {
+                          ...engine.option,
+                          maxParallel: 1,
+                          createDeepAnalysisClient: engine.option.createClient,
+                          createClient: () => {
+                              throw new Error("Unexpected shared engine");
+                          },
+                      }
+                    : engine.option;
+            const { result } = renderHook(() => useHarness(doc, [option]));
+
+            await act(async () => {
+                await result.current.controller.startDeep(ids[2]);
+            });
+            await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+            expect(result.current.controller.live).toMatchObject({
+                nodeId: ids[2],
+                depth: 5,
+            });
+            expect(result.current.controller.live?.startedAt).toEqual(expect.any(Number));
+
+            // 上限（30 秒）の前に止めると、そこまでの結果を「途中まで」として残し、続きから読める。
+            await act(async () => {
+                await result.current.controller.cancel();
+            });
+            await waitFor(() =>
+                expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]),
+            );
+            const paused = result.current.doc.layers[0].results[ids[2]];
+            expect(paused.completion).toBe("aborted");
+            expect(paused.depth).toBe(5);
+            expect(result.current.controller.mode).toBeNull();
+
+            await act(async () => {
+                await result.current.controller.continueDeep();
+            });
+            await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
+            expect(engine.resumes()).toBe(1);
+            // 続きを通算 30 秒より長く読んでから止めると、深くなった結果が「済んだ」として置き換わる（読んだ時間は
+            // 通算）。区切らずに止めるまで読む。
+            await act(async () => {
+                engine.stopAfter(30_000);
+            });
+            await waitFor(() =>
+                expect(result.current.doc.layers[0].results[ids[2]].completion).toBe("completed"),
+            );
+            const reached = result.current.doc.layers[0].results[ids[2]];
+            expect(reached.depth).toBe(10);
+            expect(reached.timeMs).toBe(40_000);
+            expect(reached.candidates[0].score).toEqual({ kind: "cp", value: 110 });
+            expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]);
+            expect(engine.starts()).toBe(1);
+            expect(engine.searches()).toBe(0);
+            expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
+        },
+    );
+
+    it("評価関数の切替で保持状態が失効した後の浅い再探索は、前の深い結果を上書きしない", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createResumableEngineOption();
-        const { result } = renderHook(() => useHarness(doc, [engine.option]));
-
-        await act(async () => {
-            await result.current.controller.startDeep(ids[2]);
-        });
-        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
-        expect(result.current.controller.live).toMatchObject({
-            nodeId: ids[2],
-            depth: 5,
-        });
-        expect(result.current.controller.live?.startedAt).toEqual(expect.any(Number));
-
-        // 上限（30 秒）の前に止めると、そこまでの結果を「途中まで」として残し、続きから読める。
-        await act(async () => {
-            await result.current.controller.cancel();
-        });
-        await waitFor(() => expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]));
-        const paused = result.current.doc.layers[0].results[ids[2]];
-        expect(paused.completion).toBe("aborted");
-        expect(paused.depth).toBe(5);
-        expect(result.current.controller.mode).toBeNull();
-
-        await act(async () => {
-            await result.current.controller.continueDeep();
-        });
-        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
-        expect(engine.resumes()).toBe(1);
-        // 続きを通算 30 秒より長く読んでから止めると、深くなった結果が「済んだ」として置き換わる（読んだ時間は
-        // 通算）。区切らずに止めるまで読む。
-        await act(async () => {
-            engine.stopAfter(30_000);
-        });
-        await waitFor(() =>
-            expect(result.current.doc.layers[0].results[ids[2]].completion).toBe("completed"),
-        );
-        const reached = result.current.doc.layers[0].results[ids[2]];
-        expect(reached.depth).toBe(10);
-        expect(reached.timeMs).toBe(40_000);
-        expect(reached.candidates[0].score).toEqual({ kind: "cp", value: 110 });
-        expect(result.current.controller.continuableDeepNodeId).toBe(ids[2]);
-        expect(engine.starts()).toBe(1);
-        expect(engine.searches()).toBe(0);
-        expect(engine.budgets()).toEqual([{ type: "unlimited" }, { type: "unlimited" }]);
+        let expired = false;
+        const createDeepAnalysisClient = () => {
+            const client = engine.option.createClient();
+            if (!client.analysis) throw new Error("missing analysis");
+            const resume = client.analysis.resume.bind(client.analysis);
+            client.analysis.resume = async (...args) => {
+                if (expired) throw new DOMException("model changed", "InvalidStateError");
+                return resume(...args);
+            };
+            return client;
+        };
+        const option = { ...engine.option, maxParallel: 1, createDeepAnalysisClient };
+        const { result } = renderHook(() => useHarness(doc, [option]));
+        await act(async () => result.current.controller.startDeep(ids[2]));
+        await act(async () => result.current.controller.cancel());
+        await act(async () => result.current.controller.continueDeep());
+        await act(async () => result.current.controller.cancel());
+        const retained = result.current.doc.layers[0].results[ids[2]];
+        expect(retained.depth).toBe(10);
+        expired = true;
+        await act(async () => result.current.controller.continueDeep());
+        await act(async () => result.current.controller.cancel());
+        expect(engine.starts()).toBe(2);
+        expect(result.current.doc.layers[0].results[ids[2]]).toEqual(retained);
     });
 
     it("別の評価関数を選んだら止めた読みを再開しない", async () => {

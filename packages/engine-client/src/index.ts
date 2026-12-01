@@ -507,6 +507,7 @@ export interface AnalysisClient {
         budget: AnalysisBudget,
         onInfo: (info: EngineInfoEvent) => void,
     ): Promise<AnalysisRun>;
+    /** 保持していた探索状態を失った場合は InvalidStateError で知らせる。 */
     resume(
         sessionId: string,
         budget: AnalysisBudget,
