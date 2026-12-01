@@ -65,7 +65,7 @@ export interface MatchSettingsContextValue {
     onOpenEngineManager?: () => void;
 
     // 起動中エンジン設定パネル制御
-    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => void;
+    onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => boolean;
 
     // ダイアログ制御
     onOpenNnueManager: () => void;
