@@ -689,9 +689,9 @@ interface KifExportOptions {
     /** 手合割（デフォルト: "平手"） */
     handicap?: string;
     /** 開始日時 */
-    startTime?: Date;
+    startTime?: Date | string;
     /** 終了日時 */
-    endTime?: Date;
+    endTime?: Date | string;
     /** 対局場所 */
     place?: string;
     /** 持ち時間（秒） */
@@ -877,17 +877,10 @@ export function exportToKifString(
     // ヘッダー
     lines.push("#KIF version=2.0 encoding=UTF-8");
 
-    // 開始日時
-    if (options.startTime) {
-        const dateStr = formatDateTime(options.startTime);
-        lines.push(`開始日時：${dateStr}`);
-    }
-
-    // 終了日時
-    if (options.endTime) {
-        const dateStr = formatDateTime(options.endTime);
-        lines.push(`終了日時：${dateStr}`);
-    }
+    const startTime = kifDateHeader(options.startTime);
+    const endTime = kifDateHeader(options.endTime);
+    if (startTime) lines.push(`開始日時：${startTime}`);
+    if (endTime) lines.push(`終了日時：${endTime}`);
 
     const normalizedStartSfen = normalizeStartSfen(options.startSfen);
     const startsFromHirate = !normalizedStartSfen || normalizedStartSfen === HIRATE_SFEN;
@@ -979,6 +972,37 @@ export function exportToKifString(
     }
 
     return lines.join("\n");
+}
+
+const KIF_LOCAL_DATE =
+    /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ \t]*(?:\([日月火水木金土]\)|（[日月火水木金土]）))?(?:[ \t]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
+const ISO_INSTANT =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+function kifDateHeader(value: Date | string | undefined): string | undefined {
+    if (!value) return undefined;
+    if (value instanceof Date) {
+        return Number.isFinite(value.getTime()) ? formatDateTime(value) : undefined;
+    }
+    if (/[\r\n\u2028\u2029]/.test(value)) return undefined;
+    const local = KIF_LOCAL_DATE.exec(value);
+    const parts = local ?? ISO_INSTANT.exec(value);
+    if (!parts) return undefined;
+    const [, year, month, day, hour = "0", minute = "0", second = "0"] = parts;
+    const calendar = new Date(0);
+    calendar.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+    if (
+        calendar.getUTCMonth() !== Number(month) - 1 ||
+        calendar.getUTCDate() !== Number(day) ||
+        Number(hour) > 23 ||
+        Number(minute) > 59 ||
+        Number(second) > 59
+    )
+        return undefined;
+    // KIF の日付だけ・分までの値には、元にない精度を足さない。
+    if (local) return value;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? formatDateTime(date) : undefined;
 }
 
 /**

@@ -232,14 +232,13 @@ const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
     }
 };
 
-/** KIF の見出しのうち、表題に使うもの。 */
-const KIF_TITLE_HEADER = /^(表題|棋戦|先手|後手|下手|上手)[：:](.*)$/;
+const KIF_HEADER = /^(表題|棋戦|先手|後手|下手|上手|開始日時|終了日時)[：:](.*)$/;
 
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
 function kifHeaders(text: string): { title?: string; meta?: StudyMeta } {
     const headers = new Map<string, string>();
     for (const line of text.split(/\r?\n/)) {
-        const match = KIF_TITLE_HEADER.exec(line.trim());
+        const match = KIF_HEADER.exec(line.trim());
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
     }
@@ -250,12 +249,15 @@ function kifHeaders(text: string): { title?: string; meta?: StudyMeta } {
         headers.get("表題") ??
         (sente && gote ? `${sente} 対 ${gote}` : undefined) ??
         headers.get("棋戦");
-    return {
-        title,
-        ...(sente || gote
-            ? { meta: { ...(sente && { blackName: sente }), ...(gote && { whiteName: gote }) } }
-            : {}),
+    const playedAt = headers.get("開始日時");
+    const finishedAt = headers.get("終了日時");
+    const meta = {
+        ...(sente && { blackName: sente }),
+        ...(gote && { whiteName: gote }),
+        ...(playedAt && { playedAt }),
+        ...(finishedAt && { finishedAt }),
     };
+    return { title, ...(Object.keys(meta).length > 0 && { meta }) };
 }
 
 /** CSA の対局者名から表題を決める（両方あるときだけ）。 */

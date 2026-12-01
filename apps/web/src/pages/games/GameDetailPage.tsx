@@ -34,7 +34,7 @@ const routeApi = getRouteApi("/games/$gameId");
  */
 function useGameRecordKif(game: GameRecordDetail): string | null {
     const [generated, setGenerated] = useState<{ id: string; kif: string | null } | null>(null);
-    const { id, source, initialSfen, moves, result, participants } = game;
+    const { id, source, initialSfen, moves, result, participants, startedAt, finishedAt } = game;
     const moveElapsedMs = savedMoveElapsedMs(game.metadata);
 
     useEffect(() => {
@@ -43,7 +43,7 @@ function useGameRecordKif(game: GameRecordDetail): string | null {
             participants.find((p) => p.seat === seat)?.displayNameSnapshot ?? "";
         let cancelled = false;
         void exportGameRecordKif(
-            { initialSfen, moves, result, moveElapsedMs },
+            { initialSfen, moves, result, moveElapsedMs, startedAt, finishedAt },
             { b: nameOf("b"), w: nameOf("w") },
         ).then((kif) => {
             if (!cancelled) setGenerated({ id, kif });
@@ -51,7 +51,17 @@ function useGameRecordKif(game: GameRecordDetail): string | null {
         return () => {
             cancelled = true;
         };
-    }, [id, source, initialSfen, moves, result, participants, moveElapsedMs]);
+    }, [
+        id,
+        source,
+        initialSfen,
+        moves,
+        result,
+        participants,
+        moveElapsedMs,
+        startedAt,
+        finishedAt,
+    ]);
 
     if (source !== "online_room") return game.kifuText;
     if (generated?.id !== id) return null;

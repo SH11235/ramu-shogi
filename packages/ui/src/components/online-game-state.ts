@@ -407,6 +407,8 @@ export async function exportGameRecordKif(
         result?: KifGameResult | null;
         /** 保存時の metadata の値をそのまま渡してよい。指し手と合わなければ消費時間を書かない */
         moveElapsedMs?: unknown;
+        startedAt?: string | null;
+        finishedAt?: string | null;
     },
     playerNames: { b: string; w: string },
 ): Promise<string | null> {
@@ -424,6 +426,7 @@ export async function exportGameRecordKif(
         startSfen,
         playerNames,
         record.result,
+        { startTime: record.startedAt ?? undefined, endTime: record.finishedAt ?? undefined },
     );
 }
 
@@ -480,6 +483,7 @@ function formatKif(
     startSfen: string,
     playerNames: { b: string; w: string },
     result: KifGameResult | null | undefined,
+    dates?: { startTime?: string; endTime?: string },
 ): string {
     return exportToKifString(
         moves.map((entry, i) => ({
@@ -491,6 +495,7 @@ function formatKif(
         })),
         positionsBefore.map((p) => p.board),
         {
+            ...dates,
             senteName: playerNames.b,
             goteName: playerNames.w,
             handicap,

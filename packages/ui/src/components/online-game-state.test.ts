@@ -528,6 +528,23 @@ describe("KIF の終局", () => {
         }
     });
 
+    it("保存された対局の開始と終了を端末の時刻でKIFに書く", async () => {
+        useFakePositionService([]);
+        const start = new Date(2026, 11, 2, 3, 0, 0);
+        const end = new Date(2026, 11, 2, 3, 4, 0);
+        const kif = await exportGameRecordKif(
+            {
+                initialSfen: "startpos",
+                moves: [],
+                startedAt: start.toISOString(),
+                finishedAt: end.toISOString(),
+            },
+            NAMES,
+        );
+        expect(kif).toContain("開始日時：2026/12/02 03:00:00");
+        expect(kif).toContain("終了日時：2026/12/02 03:04:00");
+    });
+
     it("パスも 1 手として、パスの前後で指した側ごとの累計を続ける", async () => {
         useFakePositionService([]);
 
