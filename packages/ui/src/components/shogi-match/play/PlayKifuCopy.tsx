@@ -6,7 +6,7 @@
 import { movesToCsa } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
 import { BottomSheet } from "../components/BottomSheet";
@@ -29,13 +29,15 @@ const CSA_UNAVAILABLE = "CSA は、平手から指したパスの無い棋譜だ
 /** 形式ごとの棋譜の文字列を作り、クリップボードに写す。 */
 function useKifuCopy(): {
     copiedFormat: KifuFormat | null;
+    copyFailed: boolean;
     csaAvailable: boolean;
     copy: (format: KifuFormat) => void;
 } {
     const track = useUsageTracker();
     const { handleCopyKif, kifMoves, kifuTree } = useNavigation();
     const { play } = useShogiMatchConfig();
-    const [copiedFormat, setCopiedFormat] = useState<KifuFormat | null>(null);
+    const [result, setResult] = useState<KifuFormat | "failed" | null>(null);
+    const latestRequest = useRef(0);
     const startSfen = (kifuTree?.startSfen ?? "startpos").replace(/^sfen\s+/, "");
     const isHirate = isHirateStart(startSfen);
     const moves = kifMoves.map((move) => move.usiMove);
@@ -58,26 +60,40 @@ function useKifuCopy(): {
         }
     };
 
-    const copy = (format: KifuFormat) => {
-        const text = textOf(format);
-        if (text === null) return;
-        void navigator.clipboard
-            ?.writeText(text)
-            .then(() => {
-                setCopiedFormat(format);
-                track("kifu_export", { format });
-            })
-            .catch(() => setCopiedFormat(null));
+    const copy = async (format: KifuFormat) => {
+        const request = ++latestRequest.current;
+        setResult(null);
+        try {
+            const text = textOf(format);
+            if (text === null || !navigator.clipboard) {
+                setResult("failed");
+                return;
+            }
+            await navigator.clipboard.writeText(text);
+        } catch {
+            if (request === latestRequest.current) setResult("failed");
+            return;
+        }
+        if (request === latestRequest.current) setResult(format);
+        track("kifu_export", { format });
     };
-    return { copiedFormat, csaAvailable, copy };
+    return {
+        copiedFormat: result === "failed" ? null : result,
+        copyFailed: result === "failed",
+        csaAvailable,
+        copy,
+    };
 }
+
+const COPY_FAILED =
+    "棋譜をコピーできませんでした。ブラウザーのクリップボード設定を確認して、もう一度お試しください。";
 
 const labelOf = (format: KifuFormat): string =>
     FORMATS.find((candidate) => candidate.id === format)?.label ?? format;
 
 /** 「棋譜をコピー [KIF] [CSA] [USI]」の 1 行（PC の結果の欄・終局のダイアログ）。 */
 export function KifuCopyButtons({ className }: { className?: string }): ReactElement {
-    const { copiedFormat, csaAvailable, copy } = useKifuCopy();
+    const { copiedFormat, copyFailed, csaAvailable, copy } = useKifuCopy();
     return (
         <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", className)}>
             <span className="text-sm text-wafuu-sumi-light">棋譜をコピー</span>
@@ -103,7 +119,8 @@ export function KifuCopyButtons({ className }: { className?: string }): ReactEle
                 );
             })}
             <span aria-live="polite" className="text-xs text-wafuu-sumi-light">
-                {copiedFormat ? `${labelOf(copiedFormat)} をコピーしました` : ""}
+                {copyFailed && COPY_FAILED}
+                {copiedFormat && `${labelOf(copiedFormat)} をコピーしました`}
             </span>
         </div>
     );
@@ -113,7 +130,7 @@ export function KifuCopyButtons({ className }: { className?: string }): ReactEle
  * スマホの下の行の「棋譜をコピー」。押すと形式を選ぶシートを開く（行にボタンを足さない）。
  */
 export function KifuCopySheetButton({ className }: { className?: string }): ReactElement {
-    const { copiedFormat, csaAvailable, copy } = useKifuCopy();
+    const { copiedFormat, copyFailed, csaAvailable, copy } = useKifuCopy();
     const [open, setOpen] = useState(false);
     return (
         <>
@@ -149,6 +166,11 @@ export function KifuCopySheetButton({ className }: { className?: string }): Reac
                             </button>
                         );
                     })}
+                    {copyFailed && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {COPY_FAILED}
+                        </p>
+                    )}
                 </div>
             </BottomSheet>
         </>
