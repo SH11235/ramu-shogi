@@ -33,7 +33,7 @@ describe("公開ページの表", () => {
     it("トップの title は index.html と同じにする", () => {
         const title = /<title>([^<]*)<\/title>/.exec(indexHtml)?.[1];
         expect(formatDocumentTitle("ラム将棋")).toBe(title);
-        expect(formatDocumentTitle("定跡ビュアー")).toBe("定跡ビュアー | ラム将棋");
+        expect(formatDocumentTitle("研究ノート")).toBe("研究ノート | ラム将棋");
     });
 
     it("canonical は本番の origin を指す", () => {

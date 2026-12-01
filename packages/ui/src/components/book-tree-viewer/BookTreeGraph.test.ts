@@ -18,18 +18,11 @@ function treeOf(parents: (number | null)[]): BookTree {
         position,
         parent,
         children: [],
-        status: "ready",
     }));
     for (const node of nodes) if (node.parent !== null) nodes[node.parent].children.push(node.id);
     return {
         nodes,
         firstByKey: new Map(),
-        expanded: nodes.length,
-        building: false,
-        capped: false,
-        legalMovesFailed: false,
-        roots: [],
-        goal: 0,
     };
 }
 const rows = (tree: BookTree, open: (node: BookTreeNode) => boolean) =>
@@ -70,12 +63,31 @@ describe("BookTreeGraph", () => {
         vi.useRealTimers();
     });
 
+    const studyJump = {
+        kind: "forks" as const,
+        nodeIds: [],
+        onKindChange: () => {},
+        bookmarked: new Set<number>(),
+        exits: () => null,
+        positionVisible: true,
+        listVisible: false,
+        setPositionVisible: () => {},
+        setListVisible: () => {},
+    };
+
     it("手に80msマウスを置くと局面が切り替わり、欄を離れて300msで選択局面に戻る", async () => {
         const tree = treeOf([null, 0]);
         tree.nodes[1].move = "7g7f";
         tree.nodes[1].position = applyMoveWithState(position, "7g7f").next;
         render(
-            createElement(BookTreeGraph, { tree, selected: 0, explore: true, onSelect: () => {} }),
+            createElement(BookTreeGraph, {
+                tree,
+                studyJump,
+                valueFor: () => undefined,
+                selected: 0,
+                explore: true,
+                onSelect: () => {},
+            }),
         );
         const dock = screen.getByRole("complementary", { name: "局面" });
         const move = screen.getByRole("button", { name: /^☗7六歩/ });
@@ -98,18 +110,14 @@ describe("BookTreeGraph", () => {
         await advance(200);
         expect(dock.textContent).toContain("選んでいる手");
     });
-    const book = {
-        positions: new Map(),
-        warnings: [],
-        stats: { positions: 0, moves: 0, sente: 0, gote: 0, branches: 0 },
-    };
     // 0 → 1 → 2 → … → 42（1 の先に 41 手）、0 → 43
     const parents = [null, 0, ...Array.from({ length: 41 }, (_, index) => index + 1), 0];
     const draw = (selected: number) =>
         render(
             createElement(BookTreeGraph, {
                 tree: treeOf(parents),
-                book,
+                studyJump,
+                valueFor: () => undefined,
                 selected,
                 onSelect: () => {},
             }),
@@ -124,7 +132,7 @@ describe("BookTreeGraph", () => {
     });
     it("同じ局面から出る手が 2 つ以上あれば帯で囲む", () => {
         const { container } = draw(0);
-        const bands = [...container.querySelectorAll("rect")];
+        const bands = [...container.querySelectorAll("section rect")];
         expect(bands).toHaveLength(1);
         expect(Number(bands[0].getAttribute("height"))).toBeGreaterThan(26);
     });
@@ -140,7 +148,8 @@ describe("BookTreeGraph", () => {
             render(
                 createElement(BookTreeGraph, {
                     tree: treeOf(nested),
-                    book,
+                    studyJump,
+                    valueFor: () => undefined,
                     selected: 0,
                     onSelect: () => {},
                 }),

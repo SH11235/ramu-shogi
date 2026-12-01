@@ -39,7 +39,6 @@ export function studyGraphFromKifuTree(kifu: KifuTree): StudyGraph {
             parent: item.parent,
             ...(source.usiMove ? { move: source.usiMove } : {}),
             children: [],
-            status: "ready",
         });
         ids.push(item.id);
         indexOf.set(item.id, index);
@@ -51,12 +50,6 @@ export function studyGraphFromKifuTree(kifu: KifuTree): StudyGraph {
     const tree: BookTree = {
         nodes,
         firstByKey,
-        expanded: nodes.length,
-        building: false,
-        capped: false,
-        legalMovesFailed: false,
-        roots: [],
-        goal: 0,
     };
     // 棋譜の木の評価値は先手から見た値にそろえてある（手順の一覧と同じ表記で出す）。
     const valueFor: BookTreeValueOf = (node) => {

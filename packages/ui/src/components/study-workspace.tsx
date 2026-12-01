@@ -108,6 +108,7 @@ import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
+import { takeStudyImportNotice } from "./study-workspace/studyEntry";
 import {
     exportStudyLineToCsa,
     exportStudyLineToKif,
@@ -2445,6 +2446,10 @@ export function StudyWorkspace({
     ...viewProps
 }: StudyWorkspaceProps): ReactElement {
     const [message, setMessage] = useState<Message | null>(null);
+    useEffect(() => {
+        const text = takeStudyImportNotice(doc.id);
+        if (text) setMessage({ text, type: "warning" });
+    }, [doc.id]);
     // 盤面の復元（全ノードの指し手の再生）は重いので、ツリーの形が変わったときだけやり直す。
     // コメント・しおり・解析結果の更新では、復元済みのツリーに評価値を重ねるだけにする。
     const structureRef = useRef<{ key: string; value: StudyStructureTree } | null>(null);

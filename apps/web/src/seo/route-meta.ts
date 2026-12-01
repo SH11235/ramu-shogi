@@ -23,7 +23,6 @@ export interface PublicRouteMeta {
 
 const MAIN_LINKS: readonly RouteLink[] = [
     { path: "/play", label: "AI と対局" },
-    { path: "/book-viewer", label: "定跡ビュアー" },
     { path: "/rshogi-viewer", label: "観戦" },
     { path: "/public/games", label: "公開棋譜" },
     { path: "/nnue", label: "AI（評価関数）" },
@@ -62,18 +61,6 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
             "思考はサーバーではなく、お使いの端末のブラウザ内で行います。",
         ],
         links: linksExcept("/play"),
-    },
-    {
-        path: "/book-viewer",
-        label: "定跡ビュアー",
-        heading: "定跡ビュアー",
-        description:
-            "やねうら王形式の定跡ファイルを読み込み、平手からたどる木と盤で、指し手と評価値を見る。",
-        paragraphs: [
-            "やねうら王形式の定跡ファイル（.db / .txt）を読み込み、平手からたどる木と盤で見ます。",
-            "局面ごとに定跡の指し手と評価値・深さ・採択数を一覧できます。",
-        ],
-        links: linksExcept("/book-viewer"),
     },
     {
         path: "/rshogi-viewer",

@@ -398,7 +398,7 @@ const treeBytes = (tree: StudyTree): number => utf8ByteLength(JSON.stringify(tre
 const resultsBytes = (results: Record<string, StudyAnalysisResult>): number =>
     utf8ByteLength(JSON.stringify(results));
 
-const assertTreeBytes = (tree: StudyTree): void => {
+export const assertTreeBytes = (tree: StudyTree): void => {
     if (exceedsUtf8Bytes(JSON.stringify(tree), STUDY_LIMITS.treeBytes)) {
         throw new StudyLimitError("treeBytes");
     }

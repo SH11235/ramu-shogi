@@ -260,7 +260,9 @@ const rshogiViewerLiveRoute = createRoute({
 const bookViewerRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/book-viewer",
-    component: lazyRouteComponent(() => import("./pages/book-viewer/BookViewerPage")),
+    beforeLoad: () => {
+        throw redirect({ to: "/studies", replace: true });
+    },
 });
 
 const rshogiViewerRoute = createRoute({

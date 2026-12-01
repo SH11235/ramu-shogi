@@ -16,38 +16,10 @@ const K = new Uint32Array([
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-/** 文字列を UTF-8 のバイト列にする。対になっていないサロゲートは U+FFFD にする（TextEncoder と同じ）。 */
-export function utf8Encode(text: string): Uint8Array {
-    const bytes: number[] = [];
-    for (let i = 0; i < text.length; i++) {
-        let code = text.charCodeAt(i);
-        if (code >= 0xd800 && code <= 0xdbff) {
-            const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
-            if (next >= 0xdc00 && next <= 0xdfff) {
-                code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
-                i++;
-            } else {
-                code = 0xfffd;
-            }
-        } else if (code >= 0xdc00 && code <= 0xdfff) {
-            code = 0xfffd;
-        }
-        if (code < 0x80) {
-            bytes.push(code);
-        } else if (code < 0x800) {
-            bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
-        } else if (code < 0x10000) {
-            bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
-        } else {
-            bytes.push(
-                0xf0 | (code >> 18),
-                0x80 | ((code >> 12) & 0x3f),
-                0x80 | ((code >> 6) & 0x3f),
-                0x80 | (code & 0x3f),
-            );
-        }
-    }
-    return Uint8Array.from(bytes);
+const encoder = new TextEncoder();
+
+export function utf8Encode(text: string) {
+    return encoder.encode(text);
 }
 
 const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));

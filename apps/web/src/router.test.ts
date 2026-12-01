@@ -1,20 +1,24 @@
-import { createMemoryHistory } from "@tanstack/react-router";
+import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { USAGE_ROUTES } from "../worker/usage-events";
 import { readReturnPathFromSearch } from "./lib/loginReturn";
-import { router } from "./router";
+import { router as appRouter } from "./router";
+
+let router = appRouter;
 
 const load = async (url: string) => {
-    router.update({ history: createMemoryHistory({ initialEntries: [url] }) });
+    router = createRouter({
+        ...appRouter.options,
+        history: createMemoryHistory({ initialEntries: [url] }),
+    });
     await router.load();
     return router.state.location;
 };
 
-describe("router: 定跡ビュアー", () => {
-    it("定跡ビュアーは loader なしで開ける", () => {
-        expect(router.matchRoutes("/book-viewer").at(-1)?.routeId).toBe("/book-viewer");
-        expect(router.routesByPath["/book-viewer"].options.loader).toBeUndefined();
-    });
+describe("router: 旧 URL の転送", () => {
+    it("旧 URL から研究ノートへ移る", async () => {
+        expect((await load("/book-viewer")).pathname).toBe("/studies");
+    }, 15_000);
 });
 
 describe("router: rshogi viewer", () => {
@@ -126,6 +130,10 @@ describe("router: ログイン後の戻り先", () => {
 
 describe("router: 利用状況のイベント", () => {
     it("Worker が受け付けるルートの型は、router のルートと一致する", () => {
-        expect([...USAGE_ROUTES].sort()).toEqual(Object.keys(router.routesByPath).sort());
+        expect([...USAGE_ROUTES].sort()).toEqual(
+            Object.keys(router.routesByPath)
+                .filter((path) => path !== "/book-viewer")
+                .sort(),
+        );
     });
 });

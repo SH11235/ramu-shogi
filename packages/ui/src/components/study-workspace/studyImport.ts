@@ -14,11 +14,13 @@ import {
     kifuEvalToStudyScore,
     looksLikeSelfplayJsonl,
     normalizeStudyStartSfen,
+    parseBookSlice,
     parseCsaGameRecord,
     parseSelfplayJsonl,
     parseStudySfen,
     type SelfplayJsonlLog,
     type StudyImportAnnotation,
+    StudyLimitError,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import {
@@ -27,7 +29,7 @@ import {
     parseKif,
     parseSfen,
 } from "../shogi-match/utils/kifParser";
-import { detectKifuTextFormat } from "../shogi-match/utils/kifuImport";
+import { decodeKifuFileBytes, detectKifuTextFormat } from "../shogi-match/utils/kifuImport";
 
 /** 研究ノートを作る材料。`title` は棋譜の見出し・ファイル名から決めた表題（無ければ取り込む側が決める）。 */
 export type StudyKifuSource =
@@ -51,6 +53,7 @@ export type StudyKifuSource =
           moveData: KifMoveData[];
           variations: KifVariation[];
       }
+    | { kind: "book"; slice: NonNullable<ReturnType<typeof parseBookSlice>>; title: string }
     /** 連続対局の JSONL（1 局ずつ研究ノートにする）。 */
     | { kind: "selfplay_jsonl"; log: SelfplayJsonlLog; sourceName?: string };
 
@@ -264,7 +267,30 @@ function fileTitle(sourceName: string | undefined): string | undefined {
  * `sourceName`（ファイル名など）は、表題の手がかりにし、連続対局の JSONL のノートには出どころとして添える。
  * 表題は、棋譜の見出し（KIF の表題・対局者・棋戦、CSA の対局者）、ファイル名の順に決める。
  */
-export function parseKifuTextForStudy(text: string, sourceName?: string): StudyKifuSource {
+export function parseKifuTextForStudy(
+    input: string | ArrayBuffer,
+    sourceName?: string,
+): StudyKifuSource {
+    try {
+        const slice = parseBookSlice(input);
+        if (slice)
+            return {
+                kind: "book",
+                slice,
+                title: fileTitle(sourceName) ?? `定跡 ${slice.meta.bookSliceMaster}`,
+            };
+    } catch (error) {
+        throw explainImportError(error);
+    }
+    let text: string;
+    if (typeof input === "string") text = input;
+    else if (sourceName?.toLowerCase().endsWith(".json")) {
+        try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(input);
+        } catch {
+            throw new Error("ファイルを UTF-8 として読み取れませんでした");
+        }
+    } else text = decodeKifuFileBytes(input);
     const source = parseKifuSource(text, sourceName);
     if (source.kind === "selfplay_jsonl") return source;
     const format = detectKifuTextFormat(text);
@@ -272,6 +298,22 @@ export function parseKifuTextForStudy(text: string, sourceName?: string): StudyK
         (format === "kif" ? kifTitle(text) : format === "csa" ? csaTitle(text) : undefined) ??
         fileTitle(sourceName);
     return title ? { ...source, title } : source;
+}
+
+/** 上限を超えた棋譜を取り込もうとしたときの説明。 */
+export const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
+    lineLength: "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
+    nodesPerStudy: "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
+    treeBytes: "この棋譜は大きすぎます（変化やコメントが多すぎます）。",
+    commentBytes: "コメントの長すぎる手があります（1 つのコメントは約 1,300 文字までです）。",
+};
+
+export function explainImportError(error: unknown) {
+    return error instanceof StudyLimitError
+        ? new Error(
+              IMPORT_LIMIT_MESSAGE[error.limit] ?? "この棋譜は研究ノートの上限を超えています。",
+          )
+        : error;
 }
 
 function parseKifuSource(text: string, sourceName: string | undefined): StudyKifuSource {

@@ -1,24 +1,12 @@
-import {
-    type BookData,
-    type BookTree,
-    type BookTreeNode,
-    createInitialPositionState,
-} from "@shogi/app-core";
+import { type BookTree, type BookTreeNode, createInitialPositionState } from "@shogi/app-core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookTreeJump } from "./BookTreeJump";
 
 const position = createInitialPositionState();
-const book: BookData = {
-    positions: new Map(),
-    warnings: [],
-    stats: { positions: 0, moves: 0, sente: 0, gote: 0, branches: 0 },
-};
 /** 開始局面の下に、それぞれ 2 手に分かれる手を forks 個並べた木。 */
 function forkedTree(forks: number): BookTree {
-    const nodes: BookTreeNode[] = [
-        { id: 0, key: "0", position, parent: null, children: [], status: "ready" },
-    ];
+    const nodes: BookTreeNode[] = [{ id: 0, key: "0", position, parent: null, children: [] }];
     for (let index = 0; index < forks; index++) {
         const id = nodes.length;
         nodes[0].children.push(id);
@@ -29,7 +17,6 @@ function forkedTree(forks: number): BookTree {
             parent: 0,
             move: "7g7f",
             children: [id + 1, id + 2],
-            status: "ready",
         });
         for (const leaf of [id + 1, id + 2])
             nodes.push({
@@ -39,18 +26,11 @@ function forkedTree(forks: number): BookTree {
                 parent: id,
                 move: "7g7f",
                 children: [],
-                status: "ready",
             });
     }
     return {
         nodes,
         firstByKey: new Map(),
-        expanded: nodes.length,
-        building: false,
-        capped: false,
-        legalMovesFailed: false,
-        roots: [],
-        goal: 0,
     };
 }
 
@@ -63,9 +43,14 @@ describe("BookTreeJump", () => {
         render(
             <BookTreeJump
                 tree={tree}
-                book={book}
+                study={{
+                    nodeIds: tree.nodes.map((n) => n.key),
+                    kind: "forks",
+                    onKindChange: vi.fn(),
+                    bookmarked: new Set(),
+                    exits: () => null,
+                }}
                 counts={new Int32Array(tree.nodes.length)}
-                bookmarks={[]}
                 onSelect={onSelect}
                 onClose={() => {}}
             />,

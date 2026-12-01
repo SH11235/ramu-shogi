@@ -1,7 +1,7 @@
 /**
  * 棋譜を取り込んで研究ノートを作るフォーム（貼り付け・ファイルを落とす・ファイルを選ぶ）。
  *
- * 形式（CSA / KIF / SFEN、rshogi の連続対局の JSONL）は自動で判別する。読んだ内容をどう保存するかは
+ * 形式（CSA / KIF / SFEN、定跡の JSON、連続対局の JSONL）は自動で判別する。読んだ内容をどう保存するかは
  * 呼び出し側が決める。
  */
 
@@ -10,20 +10,16 @@ import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement } from "react";
 import { useRef, useState } from "react";
 import { Button } from "../button";
-import {
-    decodeKifuFileBytes,
-    KIFU_FILE_ACCEPT,
-    MAX_KIFU_FILE_BYTES,
-} from "../shogi-match/utils/kifuImport";
+import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
 
-/** 研究ノートの取り込みで受け付ける拡張子（棋譜に加えて、連続対局の JSONL）。 */
-const STUDY_FILE_ACCEPT = `${KIFU_FILE_ACCEPT},.jsonl`;
+/** 研究ノートの取り込みで受け付ける拡張子（棋譜、定跡の JSON、連続対局の JSONL）。 */
+const STUDY_FILE_ACCEPT = `${KIFU_FILE_ACCEPT},.json,.jsonl`;
 /**
  * 連続対局の JSONL の大きさの上限。1 局に 200 KB 前後の探索の記録が付き、一度に取り込めるのは
  * 50 局までなので、それに見合う大きさにする。
  */
-const MAX_JSONL_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_JSON_FILE_BYTES = 16 * 1024 * 1024;
 
 interface StudyImportFormProps {
     /** 取り込んだ棋譜で研究ノートを作る。失敗時は例外を投げると、その文言を表示する。 */
@@ -108,21 +104,19 @@ export function StudyImportForm({
 
     const readFile = (file: File, source: "pick" | "drop"): Promise<void> =>
         runExclusive(source, async () => {
-            const maxBytes = /\.jsonl$/i.test(file.name)
-                ? MAX_JSONL_FILE_BYTES
+            const maxBytes = /\.jsonl?$/i.test(file.name)
+                ? MAX_JSON_FILE_BYTES
                 : MAX_KIFU_FILE_BYTES;
             if (file.size > maxBytes) {
                 throw new Error(`ファイルが大きすぎます（上限 ${maxBytes / (1024 * 1024)}MB）`);
             }
-            let content: string;
+            let bytes: ArrayBuffer;
             try {
-                content = decodeKifuFileBytes(await file.arrayBuffer());
-            } catch (failure) {
-                throw new Error(
-                    `ファイルを読み込めませんでした: ${failure instanceof Error ? failure.message : String(failure)}`,
-                );
+                bytes = await file.arrayBuffer();
+            } catch {
+                throw new Error("ファイルを読み込めませんでした");
             }
-            await onImport(parseKifuTextForStudy(content, file.name));
+            await onImport(parseKifuTextForStudy(bytes, file.name));
         });
 
     const dropFile = (event: DragEvent<HTMLFieldSetElement>): void => {
@@ -154,7 +148,7 @@ export function StudyImportForm({
                     }}
                     rows={5}
                     placeholder={
-                        "棋譜を貼り付けてください（CSA / KIF / SFEN）\n例: +7776FU\n例: 1 ７六歩(77)"
+                        "棋譜を貼り付けてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
                     }
                     className="w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-base text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
                 />

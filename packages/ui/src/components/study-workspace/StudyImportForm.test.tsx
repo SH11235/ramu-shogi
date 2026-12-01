@@ -110,7 +110,7 @@ describe("StudyImportForm", () => {
 
     it("受け付ける形式を枠に出し、貼り付けのボタンの文言を変えられる", () => {
         render(<StudyImportForm onImport={vi.fn()} submitLabel="ノートを作る" />);
-        expect(screen.getByText(".csa .kif .kifu .sfen .txt .jsonl")).toBeTruthy();
+        expect(screen.getByText(".csa .kif .kifu .sfen .txt .json .jsonl")).toBeTruthy();
         expect(screen.getByRole("button", { name: "ノートを作る" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
     });

@@ -195,7 +195,7 @@ function MobileGraphHeader({
                 </span>
                 {noteHasSource && (
                     <span className="flex items-baseline gap-1">
-                        対局時
+                        取込値
                         <span
                             className={cn(
                                 "inline-block min-w-[6ch] whitespace-nowrap text-right font-mono text-sm tabular-nums opacity-80",
@@ -247,7 +247,7 @@ function DesktopGraphHeader({
                         {graph.secondaryHistory && (
                             <span className="flex items-center gap-1 text-xs">
                                 <span className="w-4 border-t border-dashed border-muted-foreground" />
-                                対局時
+                                取込値
                             </span>
                         )}
                     </>
@@ -258,7 +258,7 @@ function DesktopGraphHeader({
                         <legend className="sr-only">主に描く評価値</legend>
                         {(
                             [
-                                { series: "source", label: "対局時" },
+                                { series: "source", label: "取込値" },
                                 { series: "analysis", label: analysisLabel },
                             ] as const
                         ).map(({ series, label }) => {
@@ -295,7 +295,7 @@ function DesktopGraphHeader({
                         {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                         <span className="truncate">
                             {graph.hasSourceGraph
-                                ? "対局時"
+                                ? "取込値"
                                 : hasResults
                                   ? analysisLabel
                                   : "解析すると、形勢の流れが出ます"}

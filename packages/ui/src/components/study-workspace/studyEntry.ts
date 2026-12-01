@@ -22,7 +22,6 @@ import {
     STUDY_LIMITS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
-    StudyLimitError,
     type StudyMeta,
     type StudyOrigin,
     studyLineFitsPassLimit,
@@ -31,7 +30,12 @@ import {
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
-import { type StudyKifuSource, studyStartPositionError } from "./studyImport";
+import {
+    explainImportError,
+    IMPORT_LIMIT_MESSAGE,
+    type StudyKifuSource,
+    studyStartPositionError,
+} from "./studyImport";
 
 /** 入口が使う、同期エンジンの口（`@shogi/study-client` の `StudySync` が満たす）。 */
 interface StudyEntrySync {
@@ -124,6 +128,15 @@ interface OpenOrCreateStudyOptions extends StudyEntryDeps {
     build: (studyId: string) => StudyDocument;
 }
 
+let pendingImportNotice: { studyId: string; text: string } | null = null;
+
+export function takeStudyImportNotice(studyId: string): string | null {
+    if (pendingImportNotice?.studyId !== studyId) return null;
+    const { text } = pendingImportNotice;
+    pendingImportNotice = null;
+    return text;
+}
+
 export interface OpenOrCreateStudyResult {
     studyId: string;
     /** 既にあったノートを開いた。 */
@@ -168,14 +181,6 @@ export async function openOrCreateStudy({
     return { studyId: doc.id, existing: false };
 }
 
-/** 上限を超えた棋譜を取り込もうとしたときの説明。 */
-const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
-    lineLength: "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
-    nodesPerStudy: "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
-    treeBytes: "この棋譜は大きすぎます（変化やコメントが多すぎます）。",
-    commentBytes: "コメントの長すぎる手があります（1 つのコメントは約 1,300 文字までです）。",
-};
-
 /**
  * 作る前に、上限に収まっているか確かめる。超えていれば、どの上限かを説明して作らない
  * （作っても、クラウドに保存できないノートになるため）。
@@ -184,12 +189,7 @@ function explainLimits(doc: StudyDocument): void {
     try {
         validateStudyDocument(doc);
     } catch (error) {
-        if (error instanceof StudyLimitError) {
-            throw new Error(
-                IMPORT_LIMIT_MESSAGE[error.limit] ?? "この棋譜は研究ノートの上限を超えています。",
-            );
-        }
-        throw error;
+        throw explainImportError(error);
     }
 }
 
@@ -363,6 +363,32 @@ export async function createStudyFromKifuSource(
     const origin: StudyOrigin = { kind: "paste", ref: null };
     if (source.kind === "selfplay_jsonl") {
         return createStudiesFromSelfplayLog(source, deps);
+    }
+    if (source.kind === "book") {
+        const { startSfen, tree, meta, errorCount } = source.slice;
+        const reason = studyStartPositionError(startSfen);
+        if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
+        const result = await openOrCreateStudy({
+            ...deps,
+            origin,
+            build: (id) => ({
+                ...createStudyDocumentFromMoves({
+                    id,
+                    title: source.title,
+                    origin,
+                    startSfen,
+                    moves: [],
+                    meta,
+                }),
+                tree,
+            }),
+        });
+        if (errorCount)
+            pendingImportNotice = {
+                studyId: result.studyId,
+                text: `定跡の切り出しを作るときに除いた指せない手が ${errorCount} 件あります`,
+            };
+        return result;
     }
     if (source.kind === "kif") {
         const reason = studyStartPositionError(source.startSfen);

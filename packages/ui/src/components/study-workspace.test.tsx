@@ -1425,7 +1425,7 @@ describe("StudyWorkspaceView", () => {
         expect(screen.getByText("RAMU・全体の解析（深さ 15）")).toBeTruthy();
     });
 
-    describe("評価値グラフ: 対局時の評価値と解析", () => {
+    describe("評価値グラフ: 取込値と解析", () => {
         const withSource = (doc: StudyDocument, ids: string[]): StudyDocument =>
             applyStudyOps(
                 doc,
@@ -1438,24 +1438,24 @@ describe("StudyWorkspaceView", () => {
         const graph = () => screen.getByRole("region", { name: "評価値グラフ" });
         const dashedLines = () => graph().querySelectorAll('polyline[data-series="secondary"]');
 
-        it("解析前は対局時の評価値だけを描き、切り替えは出さない", () => {
+        it("解析前は取込値だけを描き、切り替えは出さない", () => {
             const { doc, ids } = createTestStudy();
             render(<Harness initialDoc={withSource(doc, ids)} />);
 
-            expect(within(graph()).getByText("対局時")).toBeTruthy();
-            expect(within(graph()).queryByRole("button", { name: /対局時/ })).toBeNull();
+            expect(within(graph()).getByText("取込値")).toBeTruthy();
+            expect(within(graph()).queryByRole("button", { name: /取込値/ })).toBeNull();
             expect(dashedLines()).toHaveLength(0);
         });
 
-        it("解析後も対局時の線を残して重ね、主に描く線を切り替えられる。悪手の印は解析の線に載せる", () => {
+        it("解析後も取込値の線を残して重ね、主に描く線を切り替えられる。悪手の印は解析の線に載せる", () => {
             const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);
             render(<Harness initialDoc={withSource(doc, ids)} />);
 
-            const sourceButton = within(graph()).getByRole("button", { name: "対局時" });
+            const sourceButton = within(graph()).getByRole("button", { name: "取込値" });
             const analysisButton = within(graph()).getByRole("button", {
                 name: "解析（RAMU）",
             });
-            // 既定は対局時が主の線で、解析の線は破線で重ねる。
+            // 既定は取込値が主の線で、解析の線は破線で重ねる。
             expect(sourceButton.getAttribute("aria-pressed")).toBe("true");
             expect(analysisButton.getAttribute("aria-pressed")).toBe("false");
             expect(dashedLines().length).toBeGreaterThan(0);
@@ -1504,6 +1504,7 @@ describe("StudyWorkspaceView", () => {
                 />,
             );
 
+            expect(within(graph()).getByRole("button", { name: "取込値" })).toBeTruthy();
             const analysis = within(graph()).getByRole("button", { name: /解析（/ });
             expect(graph().querySelector('[data-isolated-point="secondary"]')).toBeTruthy();
             fireEvent.click(analysis);
@@ -2723,7 +2724,7 @@ describe("StudyWorkspaceView", () => {
         for (const name of [
             "候補 1 の読み筋を盤で見る",
             "候補 1 の読み筋を変化として追加",
-            "対局時の読み筋を見る",
+            "取り込んだ読み筋を見る",
         ]) {
             const description = `${name}（${reason}）`;
             const button = screen.getByRole("button", {

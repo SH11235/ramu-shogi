@@ -199,24 +199,11 @@ export { generateNnueId } from "./nnue/utils";
 // book モジュール
 // ============================================================
 
-export type { BookData, BookMove, BookWarning } from "./book/book";
-export {
-    normalizeBookKey,
-    parseBook,
-    parseBookAsync,
-    parseBookExplore,
-    positionToBookKey,
-    serializeBookExplore,
-} from "./book/book";
+export { positionToBookKey } from "./book/book";
 export type { BookTree, BookTreeNode } from "./book/tree";
-export {
-    bookKeyFromPositionText,
-    bookTreePath,
-    bookTreeRow,
-    createBookTreeBuilder,
-} from "./book/tree";
+export { bookKeyFromPositionText } from "./book/tree";
 export { applyUsiMoveStrict } from "./book/usi-move";
-export { yieldTask } from "./book/yieldTask";
+export { parseBookSlice } from "./study/book-slice";
 
 // ============================================================
 // engine モジュール

@@ -15,7 +15,6 @@ const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/
 export const USAGE_ROUTES: readonly string[] = [
     "/",
     "/auth",
-    "/book-viewer",
     "/dog-sounds",
     "/games",
     "/games/$gameId",

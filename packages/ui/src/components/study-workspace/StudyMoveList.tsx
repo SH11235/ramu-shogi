@@ -249,7 +249,7 @@ export function StudyMoveList({
                 ) : (
                     <span className="text-right">解析</span>
                 )}
-                {hasSource && <span className="text-right">対局時</span>}
+                {hasSource && <span className="text-right">取込値</span>}
             </div>
 
             <ol
