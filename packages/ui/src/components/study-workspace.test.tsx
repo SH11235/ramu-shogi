@@ -2716,7 +2716,7 @@ describe("StudyWorkspaceView", () => {
         if (!disabled) {
             fireEvent.click(preview);
             const dialog = within(screen.getByRole("dialog", { name: /開始局面からの読み筋/ }));
-            fireEvent.click(dialog.getByRole("button", { name: ">|" }));
+            fireEvent.click(dialog.getByRole("button", { name: "読み筋の最後へ" }));
             expect(dialog.getByText("1/1手")).toBeTruthy();
             fireEvent.click(dialog.getByRole("button", { name: "閉じる" }));
         }

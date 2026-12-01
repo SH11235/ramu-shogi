@@ -72,20 +72,27 @@ function createDefaultConfig(): CsaConfig {
 
 export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps): ReactElement {
     const [config, setConfig] = useState<CsaConfig>(() => lastConfig ?? createDefaultConfig());
+    const [loadingConfig, setLoadingConfig] = useState(!lastConfig);
     const [externalEngines, setExternalEngines] = useState<ExternalEngine[]>([]);
     const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
     // 設定読み込み + エンジンリスト取得（マウント時）
     useEffect(() => {
+        let active = true;
         if (!lastConfig) {
             invoke<unknown>("csa_load_config")
                 .then((loaded) => {
-                    if (loaded && typeof loaded === "object") {
+                    if (active && loaded && typeof loaded === "object") {
                         setConfig(mergeConfig(createDefaultConfig(), loaded as Partial<CsaConfig>));
                     }
                 })
                 .catch((e) => {
+                    if (!active) return;
                     console.error("CSA設定の読み込みに失敗:", e);
+                    setSaveMessage("保存済みの設定を読み込めませんでした。手入力で接続できます。");
+                })
+                .finally(() => {
+                    if (active) setLoadingConfig(false);
                 });
         }
 
@@ -94,6 +101,9 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
             .catch((e) => {
                 console.error("エンジンリスト取得に失敗:", e);
             });
+        return () => {
+            active = false;
+        };
     }, [lastConfig]);
 
     const updateServer = (patch: Partial<CsaConfig["server"]>) => {
@@ -147,7 +157,12 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
         (config.engine.type !== "external" || (config.engine.registration_id ?? "").length > 0);
 
     return (
-        <div className="space-y-5">
+        <fieldset
+            disabled={loadingConfig}
+            aria-busy={loadingConfig}
+            aria-label="CSA接続設定"
+            className="min-w-0 space-y-5"
+        >
             {/* サーバー設定 */}
             <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-wafuu-sumi">サーバー設定</h3>
@@ -323,11 +338,11 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                 <Button variant="outline" onClick={handleSave}>
                     設定を保存
                 </Button>
-                {saveMessage && (
-                    <span className="text-xs text-muted-foreground">{saveMessage}</span>
-                )}
+                <span role="status" className="text-xs text-muted-foreground">
+                    {loadingConfig ? "接続設定を読み込み中…" : saveMessage}
+                </span>
             </div>
-        </div>
+        </fieldset>
     );
 }
 

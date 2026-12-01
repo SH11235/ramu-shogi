@@ -822,7 +822,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         }
     });
 
-    it("満席 close は専用メッセージを表示し、reconnect しない", async () => {
+    it("満席で切断した場合は待機を終え、手動で再接続すると同じ対局を開く", async () => {
         vi.useFakeTimers();
         try {
             render(
@@ -842,6 +842,16 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
 
             expect(screen.getByText(/観戦者数が上限/)).toBeTruthy();
             expect(MockWebSocket.instances.length).toBe(1);
+            expect(screen.queryByText(/局面を待っています/)).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "再接続" }));
+            expect(MockWebSocket.instances.length).toBe(2);
+            expect(MockWebSocket.instances[1].url).toBe(MockWebSocket.instances[0].url);
+            act(() => {
+                MockWebSocket.instances[1].fireOpen();
+                MockWebSocket.instances[1].fireLines(buildLiveSnapshot(["+7776FU,T1"]));
+            });
+            expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("1");
+            expect(screen.queryByText(/観戦者数が上限/)).toBeNull();
         } finally {
             vi.useRealTimers();
         }

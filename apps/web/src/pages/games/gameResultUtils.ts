@@ -4,6 +4,8 @@ import type {
     GameRecordSummary,
     GameRecordVisibility,
 } from "@shogi/api-contract";
+import { formatKifEnding } from "@shogi/ui/components/shogi-match/utils/kifEnding";
+import type { KifEnding } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 
 /** 公開設定の表示名（API の値をそのまま見せない）。 */
 export const VISIBILITY_LABELS: Record<GameRecordVisibility, string> = {
@@ -28,6 +30,15 @@ const RESULT_REASON_LABELS: Record<string, string> = {
     disconnect: "切断",
     checkmate: "詰み",
     illegal_move: "反則",
+};
+
+const CSA_REASON_CODES: Record<string, string> = {
+    ...Object.fromEntries(
+        Object.entries(RESULT_REASON_LABELS).map(([code, label]) => [label, code]),
+    ),
+    切れ負け: "timeout",
+    反則負け: "illegal_move",
+    反則勝ち: "illegal_move",
 };
 
 type GameResultRecord = GameRecordSummary & Partial<Pick<GameRecordDetail, "metadata">>;
@@ -58,4 +69,29 @@ export function formatGameResult(game: GameResultRecord): string {
         (participant) => participant.seat === game.result?.winner,
     );
     return `${winner?.displayNameSnapshot ?? (game.result.winner === "b" ? "先手" : "後手")} 勝ち (${reason})`;
+}
+
+export function publicGameKifEnding(
+    game: GameResultRecord,
+    startSfen: string,
+    moveCount: number,
+): KifEnding | undefined {
+    const result = game.result;
+    if (!result) return;
+    if (isCsaNoContest(game)) {
+        if (result.reason === "中断") return { specialMove: "中断", summary: "無勝負" };
+        return result.reason === "no_contest"
+            ? { summary: "無勝負" }
+            : { summary: "無勝負", comment: result.reason };
+    }
+    const reason =
+        game.source === "csa_relay"
+            ? (CSA_REASON_CODES[result.reason] ?? result.reason)
+            : result.reason;
+    if (result.winner || reason === "sennichite") {
+        return formatKifEnding({ winner: result.winner, reason }, startSfen, moveCount);
+    }
+    return result.reason === "draw"
+        ? { summary: "引き分け" }
+        : { summary: "引き分け", comment: result.reason };
 }

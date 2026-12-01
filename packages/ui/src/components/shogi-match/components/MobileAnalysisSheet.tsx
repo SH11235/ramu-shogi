@@ -19,6 +19,7 @@ interface MobileAnalysisSheetProps {
     open: boolean;
     /** 開閉状態変更時のコールバック */
     onOpenChange: (open: boolean) => void;
+    onCloseAutoFocus: (event: Event) => void;
     /** 評価値の履歴（グラフ用） */
     evalHistory: EvalHistory[];
     /** いま見ている手数 */
@@ -127,7 +128,6 @@ function MobilePvCandidateItem({
                         <button
                             type="button"
                             onClick={() => {
-                                onClose(); // BottomSheetを閉じてからプレビュー
                                 onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate);
                             }}
                             className="
@@ -188,6 +188,7 @@ function collectPvList(move: KifMove | null): PvEvalInfo[] {
 export function MobileAnalysisSheet({
     open,
     onOpenChange,
+    onCloseAutoFocus,
     evalHistory,
     currentPly,
     totalPly,
@@ -214,6 +215,7 @@ export function MobileAnalysisSheet({
         <BottomSheet
             open={open}
             onOpenChange={onOpenChange}
+            onCloseAutoFocus={onCloseAutoFocus}
             title="グラフ・読み筋"
             height="auto"
             // 盤を見ながらグラフをなぞれるよう、背後を暗くしない。
