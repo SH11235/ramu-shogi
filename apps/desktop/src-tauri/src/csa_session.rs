@@ -139,7 +139,7 @@ fn connect_for_game(
         .map_err(|e| CsaError::Session(format!("再接続ログイン失敗: {e}")))?;
     } else {
         conn.login(&oss_config.server.id, &oss_config.server.password)
-            .map_err(|e| CsaError::Session(format!("ログイン失敗: {e}")))?;
+            .map_err(|e| CsaError::Login(e.to_string()))?;
     }
 
     Ok(conn)
@@ -270,6 +270,20 @@ pub(crate) fn convert_engine_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_error_explains_invalid_credentials_and_keeps_server_details() {
+        let login = |detail: &str| CsaError::Login(detail.to_owned()).to_string();
+        assert_eq!(
+            login("ログイン失敗: LOGIN:incorrect"),
+            "ログインできませんでした。ユーザーIDとパスワードを確認してください。"
+        );
+        assert_eq!(
+            login("ログイン失敗: LOGIN:incorrect rate_limited retry_after=5"),
+            "ログインできませんでした。LOGIN:incorrect rate_limited retry_after=5"
+        );
+        assert!(login("connection reset").contains("connection reset"));
+    }
 
     #[test]
     fn convert_engine_options_accepts_scalars() {
