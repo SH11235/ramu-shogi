@@ -41,6 +41,7 @@ export interface EngineRegistryService {
 }
 
 export function createEngineRegistryService(): EngineRegistryService {
+    const pendingWrites = new Map<string, Promise<void>>();
     return {
         async probe(path: string): Promise<ProbeResult> {
             return tauriInvoke<ProbeResult>("usi_engine_probe", { path });
@@ -51,6 +52,7 @@ export function createEngineRegistryService(): EngineRegistryService {
         },
 
         async delete(id: string): Promise<void> {
+            await pendingWrites.get(id)?.catch(() => undefined);
             await tauriInvoke("usi_engine_delete", { registrationId: id });
         },
 
@@ -59,13 +61,21 @@ export function createEngineRegistryService(): EngineRegistryService {
         },
 
         async saveOptions(registrationId: string, options: OptionValue[]): Promise<void> {
-            await tauriInvoke("usi_engine_save_options", {
-                registrationId,
-                options,
-            });
+            const save = () =>
+                tauriInvoke<void>("usi_engine_save_options", { registrationId, options });
+            const previous = pendingWrites.get(registrationId);
+            const writing = previous ? previous.then(save, save) : save();
+            pendingWrites.set(registrationId, writing);
+            try {
+                await writing;
+            } finally {
+                if (pendingWrites.get(registrationId) === writing)
+                    pendingWrites.delete(registrationId);
+            }
         },
 
         async loadOptions(registrationId: string): Promise<OptionValue[]> {
+            await pendingWrites.get(registrationId)?.catch(() => undefined);
             return tauriInvoke<OptionValue[]>("usi_engine_load_options", {
                 registrationId,
             });
