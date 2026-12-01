@@ -119,6 +119,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("NnueLibrary", () => {
+    it("保存した AI がなければ使用量は 0 B になる", () => {
+        render(<NnueLibrary />);
+        expect(screen.getByText(/に保存している AI: 0 B/)).toBeTruthy();
+    });
+
     it("端末に無い配布 AI を測るときは、ダウンロードを確かめてから落とす", async () => {
         presetState.presets = [preset({ status: "not-downloaded", localMetas: [] })];
         render(
