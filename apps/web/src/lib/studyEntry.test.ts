@@ -247,6 +247,19 @@ describe("自分の対局からの入口", () => {
     it("パスを含む対局（変則ルールのパス権）も研究ノートにできる。指し手の無い棋譜・読めない手のある棋譜では入口を出さない", () => {
         expect(canOpenGameRecordAsStudy(game)).toBe(true);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "pass"] })).toBe(true);
+        expect(canOpenGameRecordAsStudy({ ...game, status: "finished", moves: [] })).toBe(true);
+        expect(canOpenGameRecordAsStudy({ ...game, status: "playing", moves: [] })).toBe(false);
+        expect(
+            canOpenGameRecordAsStudy({ ...game, status: "finished", result: null, moves: [] }),
+        ).toBe(false);
+        expect(
+            canOpenGameRecordAsStudy({
+                ...game,
+                status: "finished",
+                initialSfen: "broken",
+                moves: [],
+            }),
+        ).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, moves: [] })).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "resign"] })).toBe(false);
         // 片方が 15 回パスした対局は、解析できないので入口を出さない（14 回までは出す）。

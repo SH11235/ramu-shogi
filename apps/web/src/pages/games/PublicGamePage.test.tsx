@@ -119,6 +119,21 @@ describe("公開棋譜の開始局面と指し手", () => {
         errorSpy.mockRestore();
     });
 
+    test("0手の公開CSAは明示された局面を使い、未知の本文を平手の終局にしない", () => {
+        const withText = (kifuText: string) =>
+            resolvePublicReview(
+                makeGame({
+                    source: "csa_relay",
+                    kifuText,
+                    result: { winner: "b", reason: "timeout" },
+                }),
+            );
+        expect(withText("")).toMatchObject({ moves: [], invalidCsa: true });
+        expect(withText("garbage")).toMatchObject({ moves: [], invalidCsa: true });
+        expect(withText("V2.2\nPI22KA\n-\n%TIME_UP")).not.toHaveProperty("invalidCsa");
+        expect(withText("V2.2\nPI22KA\n-\n%TIME_UP").sfen.split(" ")[1]).toBe("w");
+    });
+
     test("元のCSAから角落ちの後手番と初手の消費時間を復元する", () => {
         const review = resolvePublicReview(
             makeGame({

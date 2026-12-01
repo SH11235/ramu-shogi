@@ -166,7 +166,7 @@ export default function GameDetailPage(): ReactElement {
                     </div>
                 </Section>
 
-                {/* 盤で見直す入口。研究ノートにできない棋譜（指し手が無い、パスが多すぎるなど）では出さない。 */}
+                {/* 盤で見直す入口。研究ノートにできない棋譜（パスが多すぎるなど）では出さない。 */}
                 {canOpenGameRecordAsStudy(game) && (
                     <Section>
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

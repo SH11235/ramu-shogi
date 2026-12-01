@@ -139,7 +139,7 @@ const CSA_NON_MOVE_STATEMENT =
  * それ以外の文がある（指し手らしい行があるのに読めなかった・終局の指示のあとに指し手が続く、
  * など）棋譜は、局面だけの入力としては扱わない（指し手を黙って捨てない）。
  */
-const isCsaPositionOnly = (text: string): boolean => {
+export const isCsaPositionOnly = (text: string): boolean => {
     const statements: string[] = [];
     for (const line of text.split(/\r?\n/)) {
         // カンマで文を区切るのは、指し手・手番・消費時間・指示の行だけ（CSA の解析と同じ）。

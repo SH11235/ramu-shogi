@@ -292,16 +292,20 @@ export interface GameRecordForStudy {
     result: { winner: "b" | "w" | null; reason: string } | null;
 }
 
-/**
- * 自分の対局の棋譜が研究ノートにできるか。
- * 指し手があり、どの手も研究ノートに入れられる書式で（変則ルールのパスも入れられる）、パスの
- * 回数が解析できる範囲に収まっていること（対局の設定は、パス権の回数に上限を設けていない）。
- */
 export function canOpenGameRecordAsStudy(
-    game: Pick<GameRecordForStudy, "moves" | "initialSfen">,
+    game: Pick<GameRecordForStudy, "moves" | "initialSfen"> & {
+        status?: string;
+        result?: GameRecordForStudy["result"];
+    },
 ): boolean {
+    if (!game.moves.length) {
+        return (
+            game.status === "finished" &&
+            !!game.result &&
+            !studyStartPositionError(game.initialSfen)
+        );
+    }
     return (
-        game.moves.length > 0 &&
         game.moves.every((move) => isStudyUsiMove(move)) &&
         studyLineFitsPassLimit(game.initialSfen, game.moves)
     );
