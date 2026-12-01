@@ -133,11 +133,11 @@ export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
     const review = resolvePublicReview(game);
     const { moves } = review;
-    const canOpenStudy =
+    const hasReviewRecord =
         moves.length > 0 ||
         (!("invalidCsa" in review) &&
             canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
-    const openStudy = canOpenStudy ? <OpenAsStudy game={game} moves={moves} /> : null;
+    const openStudy = hasReviewRecord ? <OpenAsStudy game={game} moves={moves} /> : null;
     // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
     // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
     const isMobile = useIsMobile();
@@ -180,7 +180,7 @@ export default function PublicGamePage(): ReactElement {
                     mobileReviewActions={
                         <MobileGameInfo>
                             <GameInfoPanel game={game} />
-                            <MobileGameKifCopy />
+                            {hasReviewRecord && <MobileGameKifCopy />}
                         </MobileGameInfo>
                     }
                 />

@@ -16,9 +16,10 @@ const game = {
     finishedAt: "2025-02-03T05:06:07Z",
     result: { winner: "b", reason: "resign" },
 };
+const loadGame = vi.fn((): typeof game & { kifuText?: string } => game);
 
 vi.mock("@tanstack/react-router", () => ({
-    getRouteApi: () => ({ useLoaderData: () => game }),
+    getRouteApi: () => ({ useLoaderData: loadGame }),
 }));
 vi.mock("@shogi/ui/components/shogi-match/contexts/NavigationContext", () => ({
     useNavigation: () => ({ handleCopyKif: () => "先手：先手太郎" }),
@@ -76,3 +77,23 @@ it("スマホの棋譜に対局者名を表示し、対局情報で勝者と日�
     }
     expect(sheet.queryByRole("button", { name: "研究ノートで開く" })).toBeNull();
 });
+
+it.each([
+    ["garbage", false],
+    ["V2.2\nPI22KA\n-\n%TIME_UP", true],
+] as const)(
+    "0手のCSAをコピーできるのは開始局面が確定した場合だけ (%s)",
+    async (kifuText, available) => {
+        loadGame.mockReturnValue({ ...game, source: "csa_relay", moves: [], kifuText });
+        try {
+            render(<PublicGamePage />);
+            fireEvent.click(screen.getByRole("button", { name: "対局情報" }));
+            const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
+            expect(Boolean(sheet.queryByRole("button", { name: "KIF形式でコピー" }))).toBe(
+                available,
+            );
+        } finally {
+            loadGame.mockReturnValue(game);
+        }
+    },
+);
