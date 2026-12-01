@@ -1,5 +1,5 @@
 import { createInitialPositionState } from "@shogi/app-core";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PvPreviewDialog } from "./PvPreviewDialog";
 
@@ -69,5 +69,33 @@ describe("PvPreviewDialog の盤の向き", () => {
         expect(cells).toHaveLength(81);
         expect(cells.every((cell) => cell.matches(":disabled"))).toBe(true);
         expect(cells[0]?.getAttribute("aria-label")).toContain("先手の香");
+    });
+});
+
+describe("読み筋の送り", () => {
+    it("端まで送ったボタンはフォーカスを保持して次の Tab の候補から外れる", () => {
+        render(
+            <PvPreviewDialog
+                onClose={() => {}}
+                pv={["7g7f"]}
+                startPosition={createInitialPositionState()}
+                ply={0}
+            />,
+        );
+
+        const start = screen.getByRole("button", { name: "|<" });
+        const end = screen.getByRole("button", { name: ">|" });
+        for (const [target, reverse] of [
+            [end, start],
+            [start, end],
+        ] as const) {
+            target.focus();
+            fireEvent.click(target);
+            expect(target.matches(":disabled")).toBe(false);
+            expect(target.getAttribute("aria-disabled")).toBe("true");
+            expect(document.activeElement).toBe(target);
+            expect(target.tabIndex).toBe(-1);
+            expect(reverse.tabIndex).toBe(0);
+        }
     });
 });

@@ -240,16 +240,18 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex(0)}
-                            disabled={previewIndex === 0}
-                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            aria-disabled={previewIndex === 0}
+                            tabIndex={previewIndex === 0 ? -1 : undefined}
+                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
                         >
                             |&lt;
                         </button>
                         <button
                             type="button"
                             onClick={() => setPreviewIndex((prev) => Math.max(0, prev - 1))}
-                            disabled={previewIndex === 0}
-                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            aria-disabled={previewIndex === 0}
+                            tabIndex={previewIndex === 0 ? -1 : undefined}
+                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
                         >
                             &lt;
                         </button>
@@ -263,16 +265,18 @@ export function PvPreviewDialog({
                             onClick={() =>
                                 setPreviewIndex((prev) => Math.min(positions.length - 1, prev + 1))
                             }
-                            disabled={previewIndex >= positions.length - 1}
-                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            aria-disabled={previewIndex >= positions.length - 1}
+                            tabIndex={previewIndex >= positions.length - 1 ? -1 : undefined}
+                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
                         >
                             &gt;
                         </button>
                         <button
                             type="button"
                             onClick={() => setPreviewIndex(positions.length - 1)}
-                            disabled={previewIndex >= positions.length - 1}
-                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            aria-disabled={previewIndex >= positions.length - 1}
+                            tabIndex={previewIndex >= positions.length - 1 ? -1 : undefined}
+                            className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
                         >
                             &gt;|
                         </button>
