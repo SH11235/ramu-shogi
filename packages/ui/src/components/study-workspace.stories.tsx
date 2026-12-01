@@ -2,6 +2,7 @@ import {
     applyStudyOps,
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
+    createStudyLayerRef,
     type StudyAnalysisResult,
     type StudyDocument,
     type StudyLayerSpec,
@@ -1045,5 +1046,68 @@ export const AI比較_変化を表示中: Story = {
         // 表示中の手順の帯は本譜でも同じ高さで出ているので、変化へ移っても一覧は動かない。
         await expect(scroller()).toBe(before);
         await expectAlignedColumns(list);
+    },
+};
+
+export const 読む_途中の値で悪手が付く: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: analyzed.doc,
+        initialPly: 3,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[3], {
+                preview: preview(cp(-600), 24, ["8c8d", "2f2e", "8d8e"]),
+            }),
+        }),
+    },
+    play: async ({ canvasElement }) => {
+        const list = within(canvasElement).getByRole("region", { name: "棋譜と変化" });
+        const thirdMove = within(list).getByRole("button", { name: /^3\s/ });
+        await expect(within(thirdMove).getByRole("img", { name: "悪手" })).toBeVisible();
+    },
+};
+
+export const 読む_浅い途中の値では印が付かない: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: analyzed.doc,
+        initialPly: 3,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[3], {
+                depth: 8,
+                preview: preview(cp(-600), 8, ["8c8d", "2f2e", "8d8e"]),
+            }),
+        }),
+    },
+    play: async ({ canvasElement }) => {
+        const list = within(canvasElement).getByRole("region", { name: "棋譜と変化" });
+        const thirdMove = within(list).getByRole("button", { name: /^3\s/ });
+        await expect(
+            within(thirdMove).queryByRole("img", { name: "悪手" }),
+        ).not.toBeInTheDocument();
+    },
+};
+
+export const 読む_別のAIの途中の値では印が付かない: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: analyzed.doc,
+        initialPly: 3,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[3], {
+                layer: createStudyLayerRef(materialRead, { label: "簡易AI（駒得）・30 秒" }),
+                preview: preview(cp(-600), 24, ["8c8d", "2f2e", "8d8e"]),
+            }),
+        }),
+    },
+    play: async ({ canvasElement }) => {
+        const list = within(canvasElement).getByRole("region", { name: "棋譜と変化" });
+        const thirdMove = within(list).getByRole("button", { name: /^3\s/ });
+        await expect(
+            within(thirdMove).queryByRole("img", { name: "悪手" }),
+        ).not.toBeInTheDocument();
     },
 };
