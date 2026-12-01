@@ -300,6 +300,11 @@ function ErrorView({
                 <p className="text-xs text-destructive/80 text-center max-w-md">
                     {state.error ?? "不明なエラー"}
                 </p>
+                {state.result && (
+                    <p className="text-xs text-muted-foreground">
+                        直前の対局結果　{formatResult(state.result)}
+                    </p>
+                )}
             </div>
             <div className="flex justify-center gap-3">
                 <Button onClick={onReset}>再試行</Button>

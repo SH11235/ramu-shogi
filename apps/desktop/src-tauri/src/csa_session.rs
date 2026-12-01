@@ -19,7 +19,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use rshogi_csa_client::config::{
@@ -28,7 +28,9 @@ use rshogi_csa_client::config::{
     ServerConfig as OssServerConfig, TimeConfig as OssTimeConfig,
 };
 use rshogi_csa_client::engine::{SpawnOptions, UsiEngine, UsiEngineDriver};
-use rshogi_csa_client::events::{SearchInfoEmitPolicy, SessionError};
+use rshogi_csa_client::events::{
+    DisconnectReason, SearchInfoEmitPolicy, SessionError, SessionEventSink, SessionProgress,
+};
 use rshogi_csa_client::protocol::CsaConnection;
 use rshogi_csa_client::session::{run_game_session_with_events, run_resumed_session_with_events};
 
@@ -68,6 +70,56 @@ fn run_csa_session_blocking(
         .validate()
         .map_err(|e| CsaError::ConfigInvalid(format!("CsaClientConfig 検証失敗: {e}")))?;
 
+    let game_count = config.game.max_games.max(1);
+    let mut reconnect = config.reconnect.as_ref();
+    let mut engine: Option<Box<dyn UsiEngineDriver>> = None;
+    for number in 1..=game_count {
+        if shutdown.load(Ordering::SeqCst) {
+            let _ = sink.on_event(SessionProgress::Disconnected {
+                reason: DisconnectReason::Shutdown,
+            });
+            break;
+        }
+        let mut conn = connect_for_game(&oss_config, reconnect)?;
+        if config.game.restart_engine_every_game {
+            drop(engine.take());
+        }
+        let driver = match engine.as_mut() {
+            Some(existing) => existing,
+            None => engine.insert(create_engine(&config, &oss_config, &engine_state)?),
+        }
+        .as_mut();
+        sink.continue_after_game = number < game_count;
+        let outcome = if reconnect.take().is_some() {
+            run_resumed_session_with_events(
+                &oss_config,
+                &mut conn,
+                driver,
+                Arc::clone(&shutdown),
+                &mut sink,
+            )
+        } else {
+            run_game_session_with_events(
+                &oss_config,
+                &mut conn,
+                driver,
+                Arc::clone(&shutdown),
+                &mut sink,
+            )
+        };
+        match outcome {
+            Ok(_) if sink.continue_after_game => {}
+            Ok(_) | Err(SessionError::Shutdown) => break,
+            Err(err) => return Err(CsaError::Session(err.to_string())),
+        }
+    }
+    Ok(())
+}
+
+fn connect_for_game(
+    oss_config: &CsaClientConfig,
+    reconnect: Option<&crate::csa_types::CsaReconnectConfig>,
+) -> Result<CsaConnection, CsaError> {
     // CSA サーバ接続
     let mut conn = CsaConnection::connect(
         &oss_config.server.host,
@@ -77,7 +129,7 @@ fn run_csa_session_blocking(
     .map_err(|e| CsaError::Session(format!("接続失敗: {e}")))?;
 
     // ログイン (新規 or resume)
-    if let Some(reconnect) = config.reconnect.as_ref() {
+    if let Some(reconnect) = reconnect {
         conn.login_reconnect(
             &oss_config.server.id,
             &oss_config.server.password,
@@ -90,8 +142,16 @@ fn run_csa_session_blocking(
             .map_err(|e| CsaError::Session(format!("ログイン失敗: {e}")))?;
     }
 
+    Ok(conn)
+}
+
+fn create_engine(
+    config: &CsaConfig,
+    oss_config: &CsaClientConfig,
+    engine_state: &Arc<EngineState>,
+) -> Result<Box<dyn UsiEngineDriver>, CsaError> {
     // engine 構築 (Builtin / External で分岐、共通に Box<dyn UsiEngineDriver>)
-    let mut engine: Box<dyn UsiEngineDriver> = match config.engine.engine_type {
+    let engine: Box<dyn UsiEngineDriver> = match config.engine.engine_type {
         CsaEngineType::External => {
             let timeout = Duration::from_secs(oss_config.engine.startup_timeout_sec);
             let usi_engine = UsiEngine::spawn(
@@ -106,26 +166,10 @@ fn run_csa_session_blocking(
             .map_err(|e| CsaError::EngineError(format!("外部エンジン起動失敗: {e}")))?;
             Box::new(usi_engine)
         }
-        CsaEngineType::Builtin => Box::new(BuiltinEngineDriver::new(Arc::clone(&engine_state))),
+        CsaEngineType::Builtin => Box::new(BuiltinEngineDriver::new(Arc::clone(engine_state))),
     };
 
-    // 対局ループを駆動
-    let outcome = if config.reconnect.is_some() {
-        run_resumed_session_with_events(
-            &oss_config,
-            &mut conn,
-            engine.as_mut(),
-            shutdown,
-            &mut sink,
-        )
-    } else {
-        run_game_session_with_events(&oss_config, &mut conn, engine.as_mut(), shutdown, &mut sink)
-    };
-
-    match outcome {
-        Ok(_) | Err(SessionError::Shutdown) => Ok(()),
-        Err(err) => Err(CsaError::Session(err.to_string())),
-    }
+    Ok(engine)
 }
 
 /// Tauri 側 `CsaConfig` を OSS の `CsaClientConfig` に変換する。

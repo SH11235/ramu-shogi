@@ -26,6 +26,7 @@ pub struct TauriEventSink {
     tx: UnboundedSender<CsaSessionEvent>,
     receiver_closed: Arc<AtomicBool>,
     builtin_engine: bool,
+    pub(crate) continue_after_game: bool,
 }
 
 impl TauriEventSink {
@@ -35,6 +36,7 @@ impl TauriEventSink {
             tx,
             receiver_closed: Arc::new(AtomicBool::new(false)),
             builtin_engine: false,
+            continue_after_game: false,
         }
     }
 
@@ -56,7 +58,20 @@ fn show_builtin_mate(search: &mut CsaSearchInfo) {
 
 impl SessionEventSink for TauriEventSink {
     fn on_event(&mut self, event: SessionProgress) -> Result<(), SinkError> {
-        let mut csa_event = CsaSessionEvent::from_session_progress(event);
+        let mut csa_event = match event {
+            SessionProgress::GameEnded(ref end) if self.continue_after_game => {
+                use rshogi_csa_client::protocol::GameResult;
+                self.continue_after_game = matches!(
+                    end.result,
+                    GameResult::Win | GameResult::Lose | GameResult::Draw
+                );
+                CsaSessionEvent::from_session_progress(event)
+            }
+            SessionProgress::Disconnected {
+                reason: rshogi_csa_client::events::DisconnectReason::GameOver,
+            } if self.continue_after_game => CsaSessionEvent::Connected,
+            _ => CsaSessionEvent::from_session_progress(event),
+        };
         if self.builtin_engine {
             match &mut csa_event {
                 CsaSessionEvent::SearchInfo { info }
@@ -110,6 +125,51 @@ mod tests {
             matches!(rx.try_recv(), Ok(CsaSessionEvent::Disconnected { reason }) if reason == "shutdown")
         );
         assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn series_keeps_connecting_only_after_an_intermediate_completed_game() {
+        use rshogi_csa_client::events::{DisconnectReason, GameEndEvent, GameEndReason};
+        use rshogi_csa_client::protocol::GameResult;
+
+        for (remaining, result, continuing) in [
+            (true, GameResult::Win, true),
+            (true, GameResult::Draw, true),
+            (true, GameResult::Lose, true),
+            (true, GameResult::Interrupted, false),
+            (true, GameResult::Censored, false),
+            (false, GameResult::Win, false),
+        ] {
+            let (tx, mut rx) = unbounded_channel();
+            let mut sink = TauriEventSink::new(tx);
+            sink.continue_after_game = remaining;
+            sink.on_event(SessionProgress::GameEnded(GameEndEvent {
+                result,
+                reason: GameEndReason::Resign,
+                winner: None,
+                raw_result_line: None,
+                raw_reason_line: None,
+            }))
+            .unwrap();
+            sink.on_event(SessionProgress::Disconnected {
+                reason: DisconnectReason::GameOver,
+            })
+            .unwrap();
+            assert_eq!(sink.continue_after_game, continuing);
+            assert!(matches!(
+                rx.try_recv(),
+                Ok(CsaSessionEvent::GameEnded { .. })
+            ));
+            if continuing {
+                assert!(matches!(rx.try_recv(), Ok(CsaSessionEvent::Connected)));
+            } else {
+                assert!(matches!(
+                    rx.try_recv(),
+                    Ok(CsaSessionEvent::Disconnected { .. })
+                ));
+            }
+            assert!(rx.try_recv().is_err());
+        }
     }
 
     #[test]
