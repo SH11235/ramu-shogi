@@ -12,6 +12,7 @@ import {
     CSA_MATE_EVAL_THRESHOLD,
     formatCsaMove,
     formatCsaStartPosition,
+    formatCsaTextComment,
     isPassMove,
     type KifuEval,
     type KifuNode,
@@ -90,18 +91,8 @@ export function studyLineHasPass(tree: KifuTree, line: readonly string[]): boole
     });
 }
 
-/**
- * 読み込む側が特別に扱うコメント（`'*`・`'**` は評価値、`'summary:` などは終局後の記録）。
- * 本文がこの形に見えるときは、頭に「※」を付けて普通のコメントとして読まれるようにする。
- */
-const CSA_RESERVED_COMMENT = /^(?:\s*\*|summary:|ILLEGAL_MOVE|\$END_TIME|black_rate:|white_rate:)/;
-
 const csaCommentLines = (comment: string | undefined): string[] =>
-    comment
-        ? comment
-              .split(/\r?\n/)
-              .map((text) => (CSA_RESERVED_COMMENT.test(text) ? `'※${text}` : `'${text}`))
-        : [];
+    comment ? comment.split(/\r?\n/).map(formatCsaTextComment) : [];
 
 /**
  * 表示している手順を CSA の文字列にする。評価値は先手視点の `'** <評価値>` の行（詰みは

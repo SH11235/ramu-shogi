@@ -41,15 +41,16 @@ import {
 } from "@shogi/match-client";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
+import { Button } from "./button";
 import { cardVariants } from "./card";
-import { resolveDisplayedResult } from "./rshogi-csa-result";
+import { MobileGameInfo } from "./mobile-game-info";
+import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import {
     type PlayFromPosition,
     PlayFromPositionButton,
     useShownPosition,
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import type { EngineOption } from "./shogi-match/types";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
@@ -902,30 +903,18 @@ export function RshogiLiveMetaPanel({
     );
 }
 
-function MobileGameInfo({ children }: { children: ReactNode }): ReactElement {
-    const [open, setOpen] = useState(false);
+export function RshogiCsaLiveViewer(props: RshogiCsaLiveViewerProps): ReactElement {
+    const [attempt, setAttempt] = useState(0);
     return (
-        <BottomSheet
-            open={open}
-            onOpenChange={setOpen}
-            title="対局情報"
-            height="auto"
-            autoFocus
-            trigger={
-                <button
-                    type="button"
-                    className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
-                >
-                    対局情報
-                </button>
-            }
-        >
-            {children}
-        </BottomSheet>
+        <LiveViewerSession
+            key={attempt}
+            {...props}
+            onRetry={() => setAttempt((value) => value + 1)}
+        />
     );
 }
 
-export function RshogiCsaLiveViewer({
+function LiveViewerSession({
     gameId,
     engineOptions,
     manifestUrl,
@@ -937,7 +926,8 @@ export function RshogiCsaLiveViewer({
     onRequestNnueFilePath,
     isDevMode,
     onPlayFromPosition,
-}: RshogiCsaLiveViewerProps): ReactElement {
+    onRetry,
+}: RshogiCsaLiveViewerProps & { onRetry: () => void }): ReactElement {
     const [state, setState] = useState<LiveState>(initialLiveState);
     // 「この局面から対局」で引き継ぐ、いま盤に出ている局面。
     const shownPosition = useShownPosition();
@@ -1305,7 +1295,12 @@ export function RshogiCsaLiveViewer({
                         gote: { role: "human" },
                     }}
                     // 保存済み棋譜に切り替えても評価値・消費時間を落とさない。
-                    initialReview={{ sfen: startSfen, moves, moveData, record: game.meta }}
+                    initialReview={{
+                        sfen: startSfen,
+                        moves,
+                        moveData,
+                        record: rshogiReviewRecord(game.meta, startSfen, moves.length),
+                    }}
                     reviewMode={true}
                     spectateMode={true}
                     // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
@@ -1355,7 +1350,9 @@ export function RshogiCsaLiveViewer({
                     </span>
                     <span>対局 ID: {gameId}</span>
                 </div>
-                <p>初期 snapshot を待機中...</p>
+                {state.connectionState !== "closed" && !state.staticFallback && (
+                    <p>対局の局面を待っています…</p>
+                )}
                 {state.staticFallback?.status === "loading" && <p>終局済み棋譜を読み込み中...</p>}
                 {staticFallbackNotFoundText !== undefined && (
                     <p className="text-destructive">{staticFallbackNotFoundText}</p>
@@ -1364,6 +1361,19 @@ export function RshogiCsaLiveViewer({
                     <p className="text-destructive">{state.staticFallback.errorMessage}</p>
                 )}
                 {state.lastError && <p className="text-destructive">エラー: {state.lastError}</p>}
+                {apiBaseUrl &&
+                    state.connectionState === "closed" &&
+                    state.lastError &&
+                    !state.staticFallback && (
+                        <Button
+                            className="self-start"
+                            variant="outline"
+                            size="sm"
+                            onClick={onRetry}
+                        >
+                            再接続
+                        </Button>
+                    )}
             </div>
         );
     }
@@ -1413,7 +1423,12 @@ export function RshogiCsaLiveViewer({
                 initialReview={{
                     // 後手番開始・駒落ち・途中局面からの対局では、平手ではない。
                     sfen: liveStartSfen,
-                    record: meta,
+                    record: rshogiReviewRecord(
+                        meta,
+                        liveStartSfen,
+                        state.moves.length,
+                        state.result,
+                    ),
                     moves: state.moves,
                     // 各手の評価値・消費秒。棋譜評価値カラム・評価値グラフを点灯させる。
                     moveData: state.moveEvals,

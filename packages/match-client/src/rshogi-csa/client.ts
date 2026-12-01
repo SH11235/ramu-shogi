@@ -25,6 +25,7 @@ export type {
     RshogiGame,
     RshogiGameEventMeta,
     RshogiGameEventSummary,
+    RshogiGameListPage,
     RshogiGameMeta,
     RshogiGameResult,
     RshogiGameResultKind,

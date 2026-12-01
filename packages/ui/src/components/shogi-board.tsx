@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
 import type { SquareNotation } from "./shogi-match/types";
-import { getPieceImagePath, PIECE_LABELS } from "./shogi-match/utils/constants";
+import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
 import { formatSquare, getBoardLabels } from "./shogi-match/utils/coordinateFormat";
 
 type ShogiBoardOwner = "sente" | "gote";
@@ -197,6 +197,13 @@ export function ShogiBoard({
                             const isLastMoveFrom =
                                 cell.id === lastMove?.from && lastMove?.from !== null;
                             const isPromotionSquare = promotionSquare === cell.id;
+                            const promotionHint =
+                                !readOnly &&
+                                cell.piece &&
+                                !cell.piece.promoted &&
+                                isPromotable(cell.piece.type)
+                                    ? "。Shift+クリックで成って移動"
+                                    : "";
                             const isShadowTarget = shadow?.targets.has(cell.id) ?? false;
                             const isHintTo = hintMove?.to === cell.id;
                             const isHintFrom = hintMove?.from === cell.id;
@@ -271,7 +278,7 @@ export function ShogiBoard({
                                         }}
                                         aria-label={
                                             cell.piece
-                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}${readOnly ? "" : "。Shift+クリックで成って移動"}`
+                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}${promotionHint}`
                                                 : `${cell.id} 空マス`
                                         }
                                         className={cn(

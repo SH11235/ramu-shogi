@@ -1,4 +1,9 @@
-import { applyStudyOps, createStudyDocumentFromMoves, parseCsaGameRecord } from "@shogi/app-core";
+import {
+    applyStudyOps,
+    createStudyDocumentFromCsa,
+    createStudyDocumentFromMoves,
+    parseCsaGameRecord,
+} from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, createTwoLayerTestStudy, TEST_LAYER_ID } from "./study-test-support";
 import {
@@ -70,6 +75,25 @@ describe("exportStudyLineToKif", () => {
                 (item) => item?.evalCp,
             ),
         ).toEqual([-20, 45, undefined, undefined]);
+    });
+
+    it("0手で時間切れになった棋譜の対局日時と終局を同時に取り込む", () => {
+        const text = [
+            "開始日時：2026/12/02",
+            "終了日時：2026/12/02 03:04",
+            "手合割：平手",
+            "手数----指手---------消費時間--",
+            "1 切れ負け",
+            "まで0手で時間切れにより後手の勝ち",
+        ].join("\n");
+        expect(parseKifuTextForStudy(text)).toMatchObject({
+            meta: {
+                playedAt: "2026/12/02",
+                finishedAt: "2026/12/02 03:04",
+                result: "WIN_WHITE",
+                termination: "時間切れ",
+            },
+        });
     });
 
     it("KIFの年月日と分までの終了日時を、精度を変えずに往復する", () => {
@@ -279,6 +303,31 @@ describe("exportStudyLineToCsa", () => {
 
         expect(record.moves).toEqual(["7g7f", "3c3d", "2g2f", "8c8d"]);
         expect(record.annotations[0]?.evalCp).toBe(30);
+        expect(record.positionComments).toEqual({ 0: "* 9999", 1: "summary: 研究メモ" });
+    });
+
+    it("CSAを再取り込みすると、開始局面と各手のコメントが空行・字下げを含めて元に戻る", () => {
+        const base = createTestStudy();
+        const comments = ["開始\n\n※*注記", "  初手の読み  \n2行目", "rating: 研究メモ"];
+        const doc = applyStudyOps(
+            base.doc,
+            comments.map((value, index) => ({
+                type: "setComment",
+                nodeId: base.ids[index],
+                value,
+            })),
+        );
+        const { tree } = buildStudyViewTree(doc, null);
+        const csa = exportStudyLineToCsa(doc, tree, resolveStudyLine(tree, tree.rootId));
+        const imported = createStudyDocumentFromCsa({ id: doc.id, origin: doc.origin, csa });
+        expect(base.ids.slice(0, 3).map((id) => imported.tree.nodes[id].comment)).toEqual(comments);
+        expect(
+            parseKifuTextForStudy("V2.2\nN+下手\nN-上手\nPI82HI\n-\n'局面だけの注記"),
+        ).toMatchObject({
+            moves: [],
+            meta: { blackName: "下手", whiteName: "上手" },
+            rootComment: "局面だけの注記",
+        });
     });
 
     it("平手でない開始局面・後手番からも書き出し、読み直すと同じ局面から始まる", () => {

@@ -2,17 +2,23 @@ import type { GameRecordDetail } from "@shogi/api-contract";
 import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
+import { MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import { matchingMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import { gameRecordStudyDetails } from "@shogi/ui/components/study-workspace/studyEntry";
 import { getRouteApi } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import { formatGameResult, isCsaNoContest, savedMoveElapsedMs } from "./gameResultUtils";
+import {
+    formatGameResult,
+    isCsaNoContest,
+    publicGameKifEnding,
+    savedMoveElapsedMs,
+} from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -44,12 +50,20 @@ export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
     };
 }
 
-function GameInfoPanel({ game, moves }: { game: GameRecordDetail; moves: string[] }): ReactElement {
+function playerNames(game: GameRecordDetail): string {
+    return game.participants.map((player) => player.displayNameSnapshot).join(" vs ");
+}
+
+function GameInfoPanel({
+    game,
+    children,
+}: {
+    game: GameRecordDetail;
+    children?: ReactNode;
+}): ReactElement {
     return (
         <div className="flex flex-col gap-3">
-            <div className="text-sm font-semibold text-wafuu-sumi">
-                {game.participants.map((p) => p.displayNameSnapshot).join(" vs ")}
-            </div>
+            <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
             <div className="text-sm text-muted-foreground">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
                 <span>
@@ -61,7 +75,7 @@ function GameInfoPanel({ game, moves }: { game: GameRecordDetail; moves: string[
                     {game.finishedAt ? new Date(game.finishedAt).toLocaleString("ja-JP") : "不明"}
                 </span>
             </div>
-            <OpenAsStudy game={game} moves={moves} />
+            {children}
         </div>
     );
 }
@@ -143,12 +157,27 @@ export default function PublicGamePage(): ReactElement {
                                 ?.displayNameSnapshot,
                             startedAtMs: game.startedAt ? Date.parse(game.startedAt) : undefined,
                             endedAtMs: game.finishedAt ? Date.parse(game.finishedAt) : undefined,
+                            ending: publicGameKifEnding(game, review.sfen, moves.length),
                         },
                     }}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
-                    reviewLeftContent={<GameInfoPanel game={game} moves={moves} />}
+                    reviewLeftContent={
+                        <GameInfoPanel game={game}>
+                            <OpenAsStudy game={game} moves={moves} />
+                        </GameInfoPanel>
+                    }
+                    mobileHeaderContent={
+                        <span className="block truncate text-xs font-semibold">
+                            {playerNames(game)}
+                        </span>
+                    }
+                    mobileReviewActions={
+                        <MobileGameInfo>
+                            <GameInfoPanel game={game} />
+                        </MobileGameInfo>
+                    }
                 />
                 {isMobile && (
                     <div className="px-2 pb-4">

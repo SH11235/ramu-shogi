@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
+    useLocation: () => undefined,
     getRouteApi: () => ({ useLoaderData }),
     Link: ({ children }: { children: ReactNode }) => <a href="/public/games/test">{children}</a>,
 }));
@@ -51,7 +52,13 @@ it.each([
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
     expect(fetch.mock.calls).toEqual([
-        ["/api/public/games?cursor=page%2F2"],
-        ["/api/public/games?cursor=page%2F2"],
+        [
+            "/api/public/games?cursor=page%2F2",
+            { credentials: "same-origin", signal: expect.any(AbortSignal) },
+        ],
+        [
+            "/api/public/games?cursor=page%2F2",
+            { credentials: "same-origin", signal: expect.any(AbortSignal) },
+        ],
     ]);
 });
