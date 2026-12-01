@@ -86,8 +86,6 @@ export function parseBookSlice(text: string) {
     for (let current = stack.pop(); current; current = stack.pop()) {
         const { position, id, depth } = current;
         const key = positionToBookKey(position);
-        if (visited.has(key)) throw new Error("定跡の木に同じ局面が 2 回あります");
-        visited.add(key);
         if (depth === rootMoves.length && key !== header.root_key)
             throw new Error("根までの手順と根の局面が一致しません");
         const entry = positions[key];
@@ -108,6 +106,11 @@ export function parseBookSlice(text: string) {
             edges = [{ move, row }];
         } else {
             edges = rankedMoves(moves);
+        }
+        // 出口の局面は別の手順から何度着いてもよい。合流で外すのは、先に辿る手のある局面だけ。
+        if (edges.length > 0) {
+            if (visited.has(key)) throw new Error("定跡の木に同じ局面が 2 回あります");
+            visited.add(key);
         }
         const children: { position: PositionState; id: string; depth: number }[] = [];
         for (const { move, row } of edges) {

@@ -76,7 +76,7 @@ describe("定跡の切り出し", () => {
         if (invalid === "key") slice.header.root_key = key();
         expect(() => parseBookSlice(signed(slice))).toThrow();
     });
-    it("別の手順で同じ葉に着いたときも断る", () => {
+    function transposed(extraLeaf: boolean) {
         const slice = fixture();
         slice.header.root_moves = [];
         slice.header.root_key = key();
@@ -92,7 +92,16 @@ describe("定跡の切り出し", () => {
                 position.moves[move] = row(Object.keys(position.moves).length, null);
             });
         }
-        expect(() => parseBookSlice(signed(slice))).toThrow("同じ局面");
+        if (extraLeaf)
+            slice.positions[key("7g7f", "3c3d", "2g2f")] = { moves: { "8c8d": row(0, 5) } };
+        return slice;
+    }
+    it("別の手順で同じ出口の局面に着くのは受け付ける", () => {
+        const result = parseBookSlice(signed(transposed(false)));
+        expect(Object.keys(result?.tree.nodes ?? {})).toHaveLength(7);
+    });
+    it("先に辿る手のある局面に別の手順で着いたら断る", () => {
+        expect(() => parseBookSlice(signed(transposed(true)))).toThrow("同じ局面");
     });
     it.each(["nodesPerStudy", "lineLength", "treeBytes"] as const)("%s の上限を守る", (limit) => {
         const original = STUDY_LIMITS[limit];
