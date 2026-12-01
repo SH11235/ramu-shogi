@@ -10,6 +10,7 @@
 import type {
     FetchRshogiGameSearchOptions,
     RshogiGameEventSummary,
+    RshogiGameListPage,
     RshogiGameResultKind,
     RshogiGameSearchPage,
     RshogiGameSummary,
@@ -176,6 +177,8 @@ const describeError = (error: unknown, fallback: string): string =>
     error instanceof Error ? error.message : `${fallback}: ${String(error)}`;
 
 interface RshogiCsaGameBrowserProps {
+    initialRecentGames?: RshogiGameListPage;
+    onExpandRecentGames?: (page: RshogiGameListPage) => void;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
     apiBaseUrl?: string;
     /** 現在の絞り込み条件。 */
@@ -197,14 +200,16 @@ function countDetailConditions(search: RshogiGameBrowserSearch): number {
 
 export function RshogiCsaGameBrowser({
     apiBaseUrl,
+    initialRecentGames,
+    onExpandRecentGames,
     search,
     onSearchChange,
     onSelectGame,
     onSelectLiveGame,
 }: RshogiCsaGameBrowserProps): ReactElement {
-    const [games, setGames] = useState<RshogiGameSummary[]>([]);
-    const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
-    const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [games, setGames] = useState<RshogiGameSummary[]>(initialRecentGames?.games ?? []);
+    const [nextCursor, setNextCursor] = useState(initialRecentGames?.nextCursor);
+    const [isLoading, setIsLoading] = useState(!initialRecentGames);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [searchForm, setSearchForm] = useState<SearchFormValues>(() => toFormValues(search));
     const [searchPage, setSearchPage] = useState<RshogiGameSearchPage | null>(null);
@@ -231,8 +236,8 @@ export function RshogiCsaGameBrowser({
     const loadMoreControllerRef = useRef<AbortController | null>(null);
     /** 新着順の一覧をどの接続先について取得済みか。 */
     const recentListRef = useRef<{ baseUrl: string | undefined; done: boolean }>({
-        baseUrl: undefined,
-        done: false,
+        baseUrl: apiBaseUrl,
+        done: !!initialRecentGames,
     });
 
     // 条件の中身が同じなら、呼び出し側がオブジェクトを作り直しても検索し直さない。
@@ -266,8 +271,15 @@ export function RshogiCsaGameBrowser({
     // 走った新着一覧の取得失敗が出ることも無くなる)。検索をやめたときに未取得なら取得する。
     useEffect(() => {
         if (isSearchMode) return;
+        const abortLoadMore = (): void => {
+            loadMoreControllerRef.current?.abort();
+            loadMoreControllerRef.current = null;
+        };
         const loaded = recentListRef.current;
-        if (loaded.done && loaded.baseUrl === apiBaseUrl) return;
+        if (loaded.done && loaded.baseUrl === apiBaseUrl) {
+            setIsLoading(false);
+            return abortLoadMore;
+        }
         const controller = new AbortController();
         setIsLoading(true);
         void (async () => {
@@ -292,8 +304,7 @@ export function RshogiCsaGameBrowser({
             // 検索モードに入った・接続先が変わった・画面を離れたときは、進行中の取得
             // (追加読み込みを含む) を捨てて、後から届いた結果やエラーで状態を上書きしない。
             controller.abort();
-            loadMoreControllerRef.current?.abort();
-            loadMoreControllerRef.current = null;
+            abortLoadMore();
         };
     }, [apiBaseUrl, isSearchMode]);
 
@@ -430,9 +441,10 @@ export function RshogiCsaGameBrowser({
                 signal: controller.signal,
             });
             if (controller.signal.aborted) return;
-            // append (新→旧で連結)
-            setGames((prev) => [...prev, ...page.games]);
+            const expanded = [...games, ...page.games];
+            setGames(expanded);
             setNextCursor(page.nextCursor);
+            onExpandRecentGames?.({ games: expanded, nextCursor: page.nextCursor });
         } catch (error) {
             if (controller.signal.aborted) return;
             setErrorMessage(describeError(error, "棋譜一覧の取得に失敗しました"));

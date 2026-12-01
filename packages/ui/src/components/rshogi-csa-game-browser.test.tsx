@@ -888,6 +888,34 @@ describe("RshogiCsaGameBrowser", () => {
             expect(gameIds()).toEqual(["recent-1"]);
         });
 
+        it("復帰した一覧の追加取得中に検索を開いて閉じても同じカーソルで再試行できる", async () => {
+            const props = {
+                initialRecentGames: { games: [game("restored")], nextCursor: "cursor-3" },
+                onSearchChange,
+                onSelectGame,
+            };
+            let finishPending: (value: unknown) => void = () => {};
+            const pending = new Promise<unknown>((resolve) => {
+                finishPending = resolve;
+            });
+            fetchRshogiGameList
+                .mockReturnValueOnce(pending)
+                .mockResolvedValueOnce({ games: [game("more")] });
+            const view = render(<RshogiCsaGameBrowser {...props} search={{}} />);
+            fireEvent.click(await screen.findByText("もっと読み込む"));
+            const signal: AbortSignal = fetchRshogiGameList.mock.calls[0][0].signal;
+            view.rerender(<RshogiCsaGameBrowser {...props} search={{ name: "RAMU" }} />);
+            expect(signal.aborted).toBe(true);
+            await act(async () => finishPending({ games: [game("stale")] }));
+            view.rerender(<RshogiCsaGameBrowser {...props} search={{}} />);
+            fireEvent.click(await screen.findByText("もっと読み込む"));
+            await waitFor(() => expect(gameIds()).toEqual(["restored", "more"]));
+            expect(fetchRshogiGameList.mock.calls.map(([options]) => options.cursor)).toEqual([
+                "cursor-3",
+                "cursor-3",
+            ]);
+        });
+
         it("もっと読み込むで次のカーソルを取得して末尾に足す", async () => {
             render(<Harness />);
             expect(screen.getByRole("group", { name: "棋譜一覧" })).toBeTruthy();
