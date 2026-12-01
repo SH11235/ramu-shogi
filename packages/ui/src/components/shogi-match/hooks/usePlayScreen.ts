@@ -278,11 +278,11 @@ export function usePlayScreen({
               phase: playPhase,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
-              busy: isPlayResetting || pendingRematch || isPlayStarting,
+              busy: !positionReady || isPlayResetting || pendingRematch || isPlayStarting,
               startNotice: playPhase === "playing" && moves.length < 2 ? playStartNotice : null,
               startPly: playStartPly,
               startMatch: (notice?: string) => {
-                  if (isPlayResetting || isPlayStarting) return;
+                  if (!positionReady || isPlayResetting || isPlayStarting) return;
                   setPositionEditOpen(false);
                   if (!isPaused) {
                       // 新しい対局の始まり。始まりの局面は、実際に始まった時点で控える
@@ -301,7 +301,7 @@ export function usePlayScreen({
               },
               closePositionEditor: () => setPositionEditOpen(false),
               resetToStartpos: () => {
-                  if (isPlayResetting || isPlayStarting) return;
+                  if (!positionReady || isPlayResetting || isPlayStarting) return;
                   void (async () => {
                       setIsPlayResetting(true);
                       try {
@@ -313,7 +313,7 @@ export function usePlayScreen({
               },
               startSfen,
               loadStartPosition: (sfen: string) => {
-                  if (isPlayResetting || isPlayStarting) return;
+                  if (!positionReady || isPlayResetting || isPlayStarting) return;
                   void (async () => {
                       // 読み込みが済むまで、対局を始めさせない（読み込みがあとから完了すると、
                       // 始まった対局の局面を置き換えて止めてしまう）。

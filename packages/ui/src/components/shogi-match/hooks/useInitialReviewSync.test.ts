@@ -1,6 +1,6 @@
 import { applyMoveWithState, createInitialPositionState } from "@shogi/app-core";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     applyReviewMoveDataDiff,
     getInitialReviewSyncMode,
@@ -94,7 +94,10 @@ const setupInitialReviewSyncHarness = (
         moveData?: (ReviewMoveEval | undefined)[];
         openAt?: "start";
     },
-    harnessOptions?: { beforeImportApply?: () => Promise<void> },
+    harnessOptions?: {
+        beforeImportApply?: () => Promise<void>;
+        onImportError?: (error: unknown) => void;
+    },
 ) => {
     const importCalls: Array<{
         sfen: string;
@@ -151,14 +154,15 @@ const setupInitialReviewSyncHarness = (
                 }
             };
 
-            useInitialReviewSync({
+            const positionReady = useInitialReviewSync({
                 positionReady: true,
+                onImportError: harnessOptions?.onImportError,
                 initialReview: review,
                 navigation,
                 importSfen,
             });
 
-            return navigation;
+            return { ...navigation, positionReady };
         },
         { initialProps: { review: initialReview } },
     );
@@ -193,6 +197,7 @@ describe("useInitialReviewSync", () => {
         });
 
         expect(result.current.kifMoves).toHaveLength(0);
+        expect(result.current.positionReady).toBe(false);
         await act(async () => {
             resolveImport?.();
             await importGate;
@@ -200,9 +205,24 @@ describe("useInitialReviewSync", () => {
 
         await waitFor(() => expect(result.current.kifMoves[0]?.evalCp).toBe(321));
         expect(result.current.kifMoves[0]?.elapsedMs).toBe(1500);
+        expect(result.current.positionReady).toBe(true);
         expect(importCalls).toHaveLength(1);
     });
 
+    it("引き継ぎが失敗したら通知し、開始局面を選び直せるようにする", async () => {
+        const error = new Error("invalid SFEN");
+        const onImportError = vi.fn();
+        const { result } = setupInitialReviewSyncHarness(
+            { sfen: "invalid", moves: [] },
+            {
+                beforeImportApply: () => Promise.reject(error),
+                onImportError,
+            },
+        );
+        await waitFor(() => expect(onImportError).toHaveBeenCalledWith(error));
+        expect(result.current.positionReady).toBe(true);
+        expect(result.current.kifMoves).toHaveLength(0);
+    });
     it("コメントのみが到着した場合は import せず diff 経路で実ナビゲーションへ反映する", async () => {
         const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
             sfen: "startpos",
@@ -224,6 +244,7 @@ describe("useInitialReviewSync", () => {
 
         await waitFor(() => expect(result.current.kifMoves[0]?.evalCp).toBe(321));
         expect(result.current.kifMoves[0]?.elapsedMs).toBe(1500);
+        expect(result.current.positionReady).toBe(true);
         expect(importCalls).toHaveLength(1);
     });
 
