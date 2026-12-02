@@ -82,6 +82,22 @@ describe("公開棋譜を研究ノートに引き継ぐ", () => {
 });
 
 describe("公開棋譜の開始局面と指し手", () => {
+    test("保存された各手の消費時間を公開棋譜の盤とKIFへ渡す", () => {
+        const game = makeGame({
+            source: "online_room",
+            moves: ["7g7f", "3c3d", "2g2f", "8c8d"],
+            metadata: { moveElapsedMs: [1030, 203, 210, 1737] },
+        });
+
+        expect(resolvePublicReview(game).moveData).toEqual([
+            { elapsedMs: 1030 },
+            { elapsedMs: 203 },
+            { elapsedMs: 210 },
+            { elapsedMs: 1737 },
+        ]);
+        expect(resolvePublicReview({ ...game, metadata: {} }).moveData).toBeUndefined();
+    });
+
     test("既存 moves があればそのまま返す", () => {
         const moves = ["7g7f", "3c3d"];
         expect(resolvePublicReview(makeGame({ moves })).moves).toBe(moves);
