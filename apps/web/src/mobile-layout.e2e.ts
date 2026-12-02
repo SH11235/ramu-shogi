@@ -279,6 +279,14 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
     ).toBeInViewport();
     expect((await square.boundingBox())?.y).toBe(boardTop);
 
+    const hand = await page.locator('[data-zone="hand-sente"]:visible').boundingBox();
+    const firstMove = page.getByRole("button", { name: /^1.*7六歩/ });
+    const move = await firstMove.boundingBox();
+    if (!hand || !move) throw new Error("持ち駒または棋譜が画面にありません");
+    expect(hand.y + hand.height).toBeLessThanOrEqual(move.y);
+    await firstMove.tap();
+    await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+
     // もう一局は、同じ設定ですぐ始まる。
     await page.getByRole("button", { name: "もう一局", exact: true }).click();
     await expect(page.getByText("あなたの番です")).toBeVisible();
