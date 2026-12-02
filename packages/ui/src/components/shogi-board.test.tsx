@@ -46,7 +46,7 @@ const shadowSquares = (container: HTMLElement): string[] =>
         .sort();
 
 it("矢印で盤の表示順に移動し、次のTabでは盤を出られる", () => {
-    const rotated = grid.toReversed().map((row) => row.toReversed());
+    const rotated = [...grid].reverse().map((row) => [...row].reverse());
     const onSelect = vi.fn();
     const { container } = render(<ShogiBoard grid={rotated} flipBoard onSelect={onSelect} />);
     const corner = square(container, "1i");
