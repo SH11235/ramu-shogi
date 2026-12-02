@@ -45,6 +45,7 @@ export {
     fetchRshogiPlayerDetail,
     fetchRshogiPlayerList,
     RshogiGameNotFoundError,
+    RshogiPlayerNotFoundError,
 } from "./rshogi-csa/client";
 export type {
     RshogiLiveCallbacks,
