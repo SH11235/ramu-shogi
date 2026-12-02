@@ -59,7 +59,7 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
             await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
             expect(feedback.classList.contains("invisible")).toBe(true);
             expect(writeText).toHaveBeenLastCalledWith("棋譜本文");
-            expect(button.textContent).toBe("✓");
+            expect(button.classList.contains("bg-status-success")).toBe(true);
         } finally {
             writeText.mockRestore();
         }

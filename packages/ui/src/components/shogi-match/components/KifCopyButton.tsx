@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
+import { CheckIcon, CopyIcon } from "../../line-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 
 export function KifCopyButton({
@@ -52,7 +53,7 @@ export function KifCopyButton({
                             disabled={disabled}
                             aria-label="KIF形式でコピー"
                         >
-                            {copySuccess ? "✓" : "📋"}
+                            {copySuccess ? <CheckIcon /> : <CopyIcon />}
                         </button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">

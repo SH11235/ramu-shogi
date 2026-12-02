@@ -119,9 +119,7 @@ export function MobileKifuBar({
                         className={cn(
                             "shrink-0 px-1.5 py-1 rounded text-sm whitespace-nowrap transition-colors",
                             isCurrent
-                                ? isWafuu
-                                    ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi"
-                                    : "bg-primary text-primary-foreground font-semibold"
+                                ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi"
                                 : isWafuu
                                   ? "text-wafuu-sumi"
                                   : "text-foreground",

@@ -87,15 +87,15 @@ export function KifuMoveRow({
     const evalText = showEval ? formatEval(move.evalCp, move.evalMate, move.ply) : "";
     const detailToggleLabel = `${move.ply}手目の読み筋を${isDetailExpanded ? "閉じる" : "開く"}`;
     const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-[13px] font-mono tabular-nums rounded ${
-        isCurrent ? "bg-accent" : ""
-    } ${isDetailExpanded ? "bg-accent/70" : ""}`;
+        isCurrent ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi" : ""
+    } ${isDetailExpanded ? "bg-wafuu-kin/20" : ""}`;
 
     return (
         <div
             ref={rowRef}
             role="option"
             aria-selected={isCurrent}
-            className={`${rowClassName} w-full text-left cursor-pointer hover:bg-accent/50`}
+            className={`${rowClassName} w-full text-left cursor-pointer hover:bg-muted`}
             onClick={onSelect}
             onKeyDown={(e) => {
                 // 行の中のボタン（▾・分岐）での操作は、そのボタンに任せる。

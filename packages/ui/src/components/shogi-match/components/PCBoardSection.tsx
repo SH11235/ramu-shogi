@@ -6,6 +6,7 @@
  */
 
 import type { ReactElement } from "react";
+import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
@@ -143,7 +144,7 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                             }`}
                             title="盤面を反転"
                         >
-                            <span>🔄</span>
+                            <FlipBoardIcon />
                             <span>反転</span>
                         </button>
                         <SoundToggle />
