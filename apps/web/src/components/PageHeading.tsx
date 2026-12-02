@@ -10,10 +10,7 @@ interface PageHeadingProps {
     className?: string;
 }
 
-/**
- * ページ見出し (h1) の文字の型。対局・研究ノートの見出しと同じく明朝にして、画面を移っても見出しの声色を変えない。
- * PageHeading を使えない画面の h1 もこれを使う。
- */
+/** ページ見出し (h1) の文字の型。対局の見出し (PLAY_HEADING) と同じ明朝にして、画面を移っても見出しの声色を変えない。 */
 export const PAGE_TITLE_CLASS = "font-display text-2xl font-semibold text-wafuu-sumi";
 
 /** ページ見出し (h1) と任意の説明文。全ページで h1 の見た目を揃える。 */
