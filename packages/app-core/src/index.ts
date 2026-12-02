@@ -125,6 +125,7 @@ export {
 } from "./game/position-service-registry";
 // game/position-sfen
 export { positionToSfen } from "./game/position-sfen";
+export { repetitionResult } from "./game/repetition";
 // game/result
 export type { GameResult } from "./game/result";
 export {

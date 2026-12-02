@@ -618,6 +618,7 @@ export function ShogiMatch({
     };
 
     const { endMatch, handleResign } = useMatchEnd({
+        tree: navigation.tree,
         matchEndedRef,
         endMatchRef,
         stopAllEnginesRef,

@@ -49,6 +49,10 @@ export function useReasonText(result: GameResult): string {
             return `${nameOf(reason.loser)}が詰み`;
         case "win_declaration":
             return `${nameOf(reason.winner)}の入玉宣言`;
+        case "repetition":
+            return "千日手";
+        case "perpetual_check":
+            return `${nameOf(reason.loser)}の連続王手の千日手`;
         default: {
             // 終局の理由が増えたら、ここで型エラーにして書き足し漏れに気づけるようにする。
             const unhandled: never = reason;
