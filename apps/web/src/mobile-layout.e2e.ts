@@ -2,6 +2,34 @@ import { expect, test } from "@playwright/test";
 
 test.use({ isMobile: true, hasTouch: true });
 
+test("800×600の研究ノートで棋譜を選んでも盤と操作欄が画面に残る", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.goto("/studies");
+    await page.locator("input[type=file]").setInputFiles({
+        name: "game.kif",
+        mimeType: "text/plain",
+        buffer: Buffer.from(
+            "開始日時：2026/11/15 04:08:26\n終了日時：2026/11/15 04:13:34\n場所：東京\n手合割：平手\n先手：先手\n後手：後手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)\n",
+        ),
+    });
+    await page.locator("summary:visible").filter({ hasText: "対局情報" }).click();
+    const moves = page.getByRole("region", { name: "棋譜と変化" });
+    const first = moves.getByRole("button", { name: /^1 .*7六歩/ });
+    await first.click();
+    await expect(first).toHaveAttribute("aria-current", "true");
+    await expect(page.locator('[data-square="3c"]:visible')).toHaveAccessibleName(/後手の歩/);
+    for (const control of [
+        first,
+        page.locator('[data-square="9a"]:visible'),
+        page.locator('[data-square="1i"]:visible'),
+        page.getByRole("button", { name: "最後の局面へ" }),
+        page.getByRole("button", { name: "棋譜をファイルに保存（KIF）" }),
+    ]) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test("760pxの研究ノートで盤と棋譜を見ながら指し手を選べる", async ({ page }) => {
     await page.setViewportSize({ width: 760, height: 900 });
     await page.goto("/");
