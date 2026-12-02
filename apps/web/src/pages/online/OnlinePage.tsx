@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -69,6 +69,16 @@ export default function OnlinePage(): ReactElement {
                         </button>
                     </div>
                 </div>
+                <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+                    ログインして参加した対局は、
+                    <Link
+                        to="/games"
+                        className="font-medium text-wafuu-ai underline underline-offset-2"
+                    >
+                        マイ棋譜
+                    </Link>
+                    で見返せます。
+                </p>
             </PageContainer>
         </>
     );

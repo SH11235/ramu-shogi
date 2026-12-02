@@ -41,7 +41,7 @@ const gotoAndWait =
 const openStudyAtLastPosition = async (page: Page, kifu: string): Promise<void> => {
     await page.goto("/studies");
     await page.getByRole("textbox", { name: "棋譜のテキスト" }).fill(kifu);
-    await page.getByRole("button", { name: "研究ノートにする" }).click();
+    await page.getByRole("button", { name: "研究ノートを作る", exact: true }).click();
     await page.waitForURL(/\/studies\/[^/]+$/);
     if ((page.viewportSize()?.width ?? 0) < 768) {
         await page.getByRole("tab", { name: "棋譜", exact: true }).click();
@@ -198,7 +198,7 @@ const SCENES: Scene[] = [
     {
         name: "studies",
         open: gotoAndWait("/studies", (p) =>
-            p.getByRole("button", { name: "研究ノートにする" }).waitFor(),
+            p.getByRole("button", { name: "研究ノートを作る", exact: true }).waitFor(),
         ),
     },
     // 研究ノートは 768〜1023px で盤を小さくした 2 列の配置になる。

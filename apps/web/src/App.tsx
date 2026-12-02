@@ -65,7 +65,7 @@ function App() {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "AI と対局" }]}
+                items={[{ label: "ラム将棋", to: "/" }, { label: "AI対局" }]}
                 right={<HeaderNav />}
             />
             {/* 対局レイアウトは 3 カラム (サイドバー+盤+棋譜 ≈ 1260px) で幅が広い。

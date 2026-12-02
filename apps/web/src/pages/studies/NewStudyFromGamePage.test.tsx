@@ -67,7 +67,7 @@ describe("NewStudyFromGamePage", () => {
         openStudyFromGameRecord.mockReset();
     });
 
-    it("観戦・公開の棋譜は、選ぶと棋譜を読んでそのまま研究ノートで開く（進行中の対局は出さない）", async () => {
+    it("観戦の棋譜は、選ぶと棋譜を読んでそのまま研究ノートで開く（進行中の対局は出さない）", async () => {
         const game = { meta: { gameId: "wdoor-1" }, csa: "V2" };
         fetchRshogiGame.mockResolvedValue(game);
         openStudyFromRshogiGame.mockResolvedValue({ studyId: "study-1" });
@@ -86,7 +86,7 @@ describe("NewStudyFromGamePage", () => {
         expect(openStudyFromRshogiGame).toHaveBeenCalledWith(game);
     });
 
-    it("自分の対局は、選ぶと対局の詳細を読んでそのまま研究ノートで開く", async () => {
+    it("マイ棋譜は、選ぶと対局の詳細を読んでそのまま研究ノートで開く", async () => {
         search = { from: "games" };
         const detail = { id: "g-1", moves: ["7g7f"], initialSfen: "startpos" };
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
@@ -126,7 +126,7 @@ describe("NewStudyFromGamePage", () => {
         expect(openStudyFromGameRecord).toHaveBeenCalledWith(detail);
     });
 
-    it("自分の対局の続きを読めなかったときは、表示済みの対局を残して押し直せるようにする", async () => {
+    it("マイ棋譜の続きを読めなかったときは、表示済みの対局を残して押し直せるようにする", async () => {
         search = { from: "games" };
         const summary = {
             id: "g-1",
@@ -158,7 +158,7 @@ describe("NewStudyFromGamePage", () => {
         expect(screen.getByRole("button", { name: "もっと見る" })).toBeTruthy();
     });
 
-    it("自分の対局は、ログインしていなければログインを案内し、戻り先をこの画面にする", async () => {
+    it("マイ棋譜は、ログインしていなければログインを案内し、戻り先をこの画面にする", async () => {
         search = { from: "games" };
         vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, {}));
         render(<NewStudyFromGamePage />);
@@ -171,7 +171,7 @@ describe("NewStudyFromGamePage", () => {
         vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, {}));
         render(<NewStudyFromGamePage />);
 
-        fireEvent.click(screen.getByRole("tab", { name: "自分の対局" }));
+        fireEvent.click(screen.getByRole("tab", { name: "マイ棋譜" }));
         expect(navigate).toHaveBeenCalledWith({
             to: "/studies/new",
             search: { from: "games" },

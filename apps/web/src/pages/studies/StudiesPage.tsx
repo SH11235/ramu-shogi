@@ -147,10 +147,10 @@ function ImportSection({
                 <p className="text-sm text-muted-foreground">ほかの棋譜から作る</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                     <Link to="/studies/new" className={linkClass}>
-                        観戦・棋譜一覧から選ぶ
+                        観戦の棋譜から選ぶ
                     </Link>
                     <Link to="/studies/new" search={{ from: "games" }} className={linkClass}>
-                        自分の対局から選ぶ
+                        マイ棋譜から選ぶ
                         {!isAuthenticated && <AuthBadge />}
                     </Link>
                 </div>
@@ -345,7 +345,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         setImportOperation(operation);
     };
     const [importError, setImportError] = useState<string | null>(null);
-    // ファイルを読んでいる間に「平手の盤から始める」を押すと、読み終えた棋譜の取り込みが黙って捨てられる。
+    // ファイルを読んでいる間に「平手から研究ノートを作る」を押すと、読み終えた棋譜の取り込みが黙って捨てられる。
     const startFromHirate = (source: StudyKifuSource): Promise<void> =>
         readingFileRef.current
             ? Promise.reject(
@@ -439,8 +439,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             <PageContainer>
                 <PageHeading
                     headingRef={headingRef}
-                    // 「（整備中）」は、研究ノートの本格実装が済んだら外す。
-                    title="研究ノート（整備中）"
+                    title="研究ノート"
                     description="棋譜を AI で解析して、悪手の見直しや変化の研究を残しておけます。"
                 >
                     {!isLoading && !isAuthenticated && items.length > 0 && (
@@ -467,7 +466,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
 
                 {!isLoading && items.length === 0 && (
                     <>
-                        <Section title="盤で検討する">
+                        <Section title="平手の開始局面">
                             <p className="text-sm text-muted-foreground">
                                 平手の開始局面から、盤で手を指して変化を研究できます。指した局面は
                                 AI の読みと一緒に保存されます。

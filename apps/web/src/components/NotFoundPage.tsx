@@ -33,7 +33,7 @@ export function NotFoundPage({ title = "ページが見つかりません", dest
                     {!destination && (
                         <>
                             <Button asChild>
-                                <Link to="/play">対局する</Link>
+                                <Link to="/play">AI対局</Link>
                             </Button>
                             <Button asChild variant="outline">
                                 <Link to="/rshogi-viewer" search={{}}>

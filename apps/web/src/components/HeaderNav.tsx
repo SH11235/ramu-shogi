@@ -30,16 +30,10 @@ const PRIMARY_LINK_CLASS =
 function PrimaryLinks(): ReactElement {
     const { pathname } = useLocation();
     const items = [
-        { to: "/play", label: "対局", active: pathname.startsWith("/play") },
+        { to: "/play", label: "AI対局", active: pathname.startsWith("/play") },
         { to: "/studies", label: "研究ノート", active: pathname.startsWith("/studies") },
         { to: "/rshogi-viewer", label: "観戦", active: pathname.startsWith("/rshogi-viewer") },
-        // 768〜1023px ではパンくずとユーザー名に幅を残すため、短い名前にする。
-        {
-            to: "/nnue",
-            label: "AI（評価関数）",
-            shortLabel: "AI",
-            active: pathname === "/nnue",
-        },
+        { to: "/nnue", label: "AI（評価関数）", active: pathname === "/nnue" },
     ] as const;
     return (
         <div className="hidden items-center gap-1 md:flex">
@@ -52,14 +46,7 @@ function PrimaryLinks(): ReactElement {
                         item.active ? "font-semibold text-wafuu-shu" : "text-wafuu-sumi"
                     }`}
                 >
-                    {"shortLabel" in item ? (
-                        <>
-                            <span className="lg:hidden">{item.shortLabel}</span>
-                            <span className="hidden lg:inline">{item.label}</span>
-                        </>
-                    ) : (
-                        item.label
-                    )}
+                    {item.label}
                 </Link>
             ))}
             <span aria-hidden className="mx-1 h-4 w-px bg-border" />

@@ -159,7 +159,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
-                    { label: "rshogi viewer", to: "/rshogi-viewer" },
+                    { label: "観戦", to: "/rshogi-viewer" },
                     { label: "レーティング", to: "/rshogi-viewer/players", search: rankingSearch },
                     { label: player?.displayName ?? "レーティング詳細" },
                 ]}

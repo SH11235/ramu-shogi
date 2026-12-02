@@ -196,7 +196,7 @@ interface ShogiMatchProps {
     }) => void;
     /**
      * 読み込んだ棋譜を研究ノートにするコールバック。指定すると、棋譜読込の欄の下に
-     * 「この棋譜を研究ノートにする」を出す（指し手があり、変則ルールでない棋譜のときだけ）。
+     * 「棋譜から研究ノートを作る」を出す（指し手があり、変則ルールでない棋譜のときだけ）。
      */
     onOpenAsStudy?: (
         tree: KifuTree,
@@ -1422,8 +1422,8 @@ export function ShogiMatch({
                 }}
             >
                 {navigation.tree.nodes.size > 1
-                    ? "この棋譜を研究ノートにする"
-                    : "この局面を研究ノートにする"}
+                    ? "棋譜から研究ノートを作る"
+                    : "局面から研究ノートを作る"}
             </button>
             <p className="text-xs text-muted-foreground">
                 {navigation.tree.nodes.size > 1

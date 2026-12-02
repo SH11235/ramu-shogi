@@ -60,7 +60,7 @@ export function StudyImportForm({
     busy = false,
     error: errorProp,
     onErrorChange,
-    submitLabel = "研究ノートにする",
+    submitLabel = "研究ノートを作る",
     sideBySide = false,
     className,
 }: StudyImportFormProps): ReactElement {
@@ -253,7 +253,7 @@ export function StudyStartFromHirateButton({
                 disabled={isBusy || busy}
                 onClick={() => void start()}
             >
-                {isBusy ? "作成中…" : "平手の盤から始める"}
+                {isBusy ? "作成中…" : "平手から研究ノートを作る"}
             </Button>
             {error && (
                 <p role="alert" className="text-sm text-destructive">

@@ -326,7 +326,7 @@ export default function RoomPage(): ReactElement {
     const nnueAccount = useAccountNnue();
 
     const navigate = useNavigate();
-    // 「棋譜を検討する」で棋譜のページを開けるか確かめている間だけ持つ
+    // 「棋譜を開く」で棋譜のページを開けるか確かめている間だけ持つ
     const openingReviewRef = useRef<{ roomId: string; controller: AbortController } | null>(null);
     const didAutofillNameRef = useRef(false);
     const [joinActionError, setJoinActionError] = useState<string | null>(null);
@@ -468,7 +468,7 @@ export default function RoomPage(): ReactElement {
         } catch (error) {
             if (!signal.aborted) {
                 void alertDialog({
-                    title: "棋譜を検討できませんでした",
+                    title: "棋譜を開けませんでした",
                     description: error instanceof Error ? error.message : String(error),
                 });
             }

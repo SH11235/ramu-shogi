@@ -69,7 +69,7 @@ interface PlayResultCardProps {
     /** スマホ向けに詰める（見出しと操作を小さくまとめる） */
     compact?: boolean;
     /**
-     * スマホの終局後: 「ノート」「もう一局」「設定を変える」「棋譜をコピー」を 1 行のボタンに並べる
+     * スマホの終局後: 「研究ノートで開く」「もう一局」「設定を変える」「棋譜をコピー」を 1 行のボタンに並べる
      * （盤と手の送りを 1 画面に収めるため、リンクの行を別に取らない）。
      */
     singleRow?: boolean;
@@ -90,9 +90,10 @@ export function PlayResultCard({
     if (!play || !result) return null;
 
     if (singleRow) {
-        const rowButton = "min-h-10 flex-1 px-1 text-[13px]";
+        const rowButton =
+            "h-auto min-h-10 min-w-0 whitespace-normal text-balance px-0.5 py-1 text-[13px] leading-tight";
         return (
-            <section className={cn("flex gap-1.5", className)}>
+            <section className={cn("grid auto-cols-fr grid-flow-col gap-1", className)}>
                 <Button
                     type="button"
                     className={cn("font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
@@ -107,7 +108,11 @@ export function PlayResultCard({
                         className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
                         onClick={() => play.openStudy?.()}
                     >
-                        ノート
+                        <span>
+                            <span className="whitespace-nowrap">研究ノート</span>
+                            <wbr />
+                            <span className="whitespace-nowrap">で開く</span>
+                        </span>
                     </Button>
                 )}
                 <Button
@@ -153,7 +158,7 @@ export function PlayResultCard({
                             className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}
                             onClick={() => play.openStudy?.()}
                         >
-                            ノート
+                            研究ノートで開く
                         </Button>
                     )}
                     <Button

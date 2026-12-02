@@ -83,12 +83,12 @@ export default function RshogiViewerListPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "rshogi viewer" }]}
+                items={[{ label: "ラム将棋", to: "/" }, { label: "観戦" }]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 {/* 一覧をすぐ見せるため、見出しは画面には出さない (現在地はパンくずにある)。 */}
-                <h1 className="sr-only">rshogi 対局一覧</h1>
+                <h1 className="sr-only">観戦</h1>
 
                 <RshogiCsaGameBrowser
                     returnFocus={

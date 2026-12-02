@@ -465,9 +465,9 @@ export function studyHighlightTitle(tree: KifuTree, highlight: StudyHighlight): 
 export function studyOriginLabel(origin: StudyDocument["origin"]): string {
     switch (origin.kind) {
         case "rshogi_csa":
-            return "観戦・棋譜一覧の棋譜";
+            return "観戦の棋譜";
         case "game_record":
-            return "自分の対局";
+            return "マイ棋譜";
         case "paste":
             return "入力・取り込み";
         default:

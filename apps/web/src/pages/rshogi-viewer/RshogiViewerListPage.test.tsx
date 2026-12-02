@@ -164,7 +164,7 @@ describe("RshogiViewerListPage", () => {
         const hrefs = screen.queryAllByRole("link").map((link) => link.getAttribute("href"));
         expect(hrefs).not.toContain("/rshogi-viewer/live");
         expect(screen.getByRole("navigation", { name: "パンくず" }).textContent).toBe(
-            "ラム将棋 / rshogi viewer",
+            "ラム将棋 / 観戦",
         );
     });
 

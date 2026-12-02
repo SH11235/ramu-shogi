@@ -564,7 +564,7 @@ export function PlaySetupPanel({
                     className={cn(PLAY_HEADING, "outline-none", rows && "text-xl")}
                 >
                     {setup.kind === "vs-ai"
-                        ? "AI と対局する"
+                        ? "AI対局"
                         : setup.kind === "humans"
                           ? "人と人で対局する"
                           : "AI 同士の対局を見る"}

@@ -249,7 +249,7 @@ function startReview(onStartReview: ReturnType<typeof vi.fn>): {
     moves: string[];
     gameRecordId: string | null;
 } {
-    fireEvent.click(screen.getByRole("button", { name: "棋譜を検討する" }));
+    fireEvent.click(screen.getByRole("button", { name: "棋譜を開く" }));
     return onStartReview.mock.lastCall?.[0];
 }
 
@@ -653,7 +653,7 @@ describe("OnlineGameView", () => {
             fireEvent.click(screen.getByRole("button", { name: "盤面を見る" }));
 
             expect(screen.queryByRole("heading", { name: "Alice の勝ち" })).toBeNull();
-            expect(screen.queryByRole("button", { name: "棋譜を検討する" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "棋譜を開く" })).toBeNull();
             expect(screen.getByText("Alice の勝ち（投了）")).toBeTruthy();
             expect(screen.getByRole("button", { name: "結果を表示" })).toBeTruthy();
 
@@ -663,7 +663,13 @@ describe("OnlineGameView", () => {
 
             expect(document.activeElement).toBe(screen.getByRole("dialog"));
             expect(screen.getByRole("heading", { name: "Alice の勝ち" })).toBeTruthy();
-            expect(screen.getByRole("button", { name: "棋譜を検討する" })).toBeTruthy();
+            expect(
+                screen.getByRole("button", {
+                    name: "棋譜を開く",
+                    description:
+                        "保存済みの棋譜を開けない場合は、この対局の研究ノートを作成します。",
+                }),
+            ).toBeTruthy();
             expect(screen.queryByRole("button", { name: "結果を表示" })).toBeNull();
         });
 
@@ -740,7 +746,7 @@ describe("OnlineGameView", () => {
             );
 
             expect(screen.queryByText("Alice の勝ち")).toBeNull();
-            expect(screen.queryByRole("button", { name: "棋譜を検討する" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "棋譜を開く" })).toBeNull();
         });
 
         it("両フィールドの無い snapshot でも game_end から従来どおり復元する", async () => {
