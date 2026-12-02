@@ -16,7 +16,7 @@ import {
     useRoomConnection,
 } from "@shogi/ui";
 import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
-import { getRouteApi, useNavigate, useParams } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { alertDialog } from "../../components/AppDialogs";
@@ -563,6 +563,7 @@ export default function RoomPage(): ReactElement {
         return displayStartSfen === "" ? `${label}（SFEN 入力待ち）` : label;
     })();
     const currentStatus = snapshot?.status ?? roomInfo.status;
+    const finished = currentStatus === "finished";
 
     return (
         <>
@@ -575,16 +576,24 @@ export default function RoomPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                <h1 className="text-xl font-bold text-foreground">対局ルーム</h1>
+                <h1 className="text-xl font-bold text-foreground">
+                    {finished ? "この対局は終了しました" : "対局ルーム"}
+                </h1>
 
-                <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
+                {finished ? (
+                    <Link to="/online" className="w-fit text-sm text-primary underline">
+                        オンライン対局へ戻る
+                    </Link>
+                ) : (
+                    <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
+                )}
 
                 <PlayersStatusSection
                     roomInfoPlayers={roomInfo.players}
                     snapshotPlayers={snapshot?.players}
                 />
 
-                {!joined && (
+                {!finished && !joined && (
                     <JoinFormSection
                         joinName={joinName}
                         onJoinNameChange={(name) => {
@@ -599,7 +608,7 @@ export default function RoomPage(): ReactElement {
                     />
                 )}
 
-                {joined && (
+                {!finished && joined && (
                     <div className="rounded-lg border border-status-success-border bg-status-success-bg p-4 text-sm text-status-success">
                         接続しました。対局開始を待っています...
                     </div>

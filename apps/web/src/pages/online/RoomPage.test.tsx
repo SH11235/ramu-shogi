@@ -239,6 +239,20 @@ describe("RoomPage", () => {
         });
     });
 
+    it("終了した対局の招待URLには終了案内とオンライン対局へのリンクを表示する", () => {
+        const previousStatus = ROOM_INFO.status;
+        ROOM_INFO.status = "finished";
+        try {
+            render(<RoomPage />);
+            expect(screen.getByRole("heading", { name: "この対局は終了しました" })).toBeTruthy();
+            expect(screen.getByRole("link", { name: "オンライン対局へ戻る" })).toBeTruthy();
+            expect(screen.queryByRole("heading", { name: "参加する" })).toBeNull();
+            expect(screen.queryByText("招待リンク")).toBeNull();
+        } finally {
+            ROOM_INFO.status = previousStatus;
+        }
+    });
+
     it("招待リンクのコピーに失敗したら手動でコピーでき、再試行の成功を表示する", async () => {
         const writeText = vi
             .fn()
