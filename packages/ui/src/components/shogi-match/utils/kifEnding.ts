@@ -36,6 +36,11 @@ export function formatKifEnding(
     switch (reason) {
         case "resign":
             return { ...onLoserTurn("投了"), summary: `${winnerLabel}の勝ち` };
+        case "win_declaration":
+            return {
+                ...(!loserToMove ? { specialMove: "入玉勝ち" } : {}),
+                summary: `${winnerLabel}の勝ち`,
+            };
         case "checkmate":
             return { ...onLoserTurn("詰み"), summary: `${winnerLabel}の勝ち` };
         case "timeout":
