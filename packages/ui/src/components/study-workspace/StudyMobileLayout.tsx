@@ -242,6 +242,7 @@ export function StudyMobileLayout({
                     この行の下に重ねる（開閉で画面が上下しない）。 */}
                 <div className="relative flex shrink-0 justify-center">
                     <MobileNavigation
+                        className="min-w-0 max-w-full [&>button]:min-w-7 [&>button]:shrink"
                         currentPly={nav.index}
                         totalPly={nav.total}
                         onToStart={nav.onToStart}
