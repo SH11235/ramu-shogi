@@ -5,6 +5,7 @@ import { useUsageTracker } from "../../../providers/UsageContext";
 import type { Message, SideSetting } from "../types";
 import { matchEndEvent } from "../usageEvents";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
+import type { FinishedMatch } from "./useBoardState";
 import type { UsePassRightsResult } from "./usePassRights";
 
 export type LegalMovesFetcher = (
@@ -44,7 +45,7 @@ export function useMatchEnd({
     /** 時計など、終局を先に作る側から呼ぶための参照。毎回のレンダーで、いまの endMatch を入れる。 */
     endMatchRef: { current: ((result: GameResult) => Promise<void>) | null };
     stopAllEnginesRef: { current: () => Promise<void> };
-    setGameResult: (result: GameResult | null) => void;
+    setGameResult: (result: FinishedMatch) => void;
     setShowResultDialog: (show: boolean) => void;
     playMatchEndSound: () => void;
     setIsMatchRunning: (running: boolean) => void;
@@ -69,7 +70,7 @@ export function useMatchEnd({
         matchEndedRef.current = true;
         // 計測は対局画面の対局だけ（開始も対局画面でだけ送る）
         if (isPlayScreen) track("match_end", matchEndEvent(result, sides));
-        setGameResult(result);
+        setGameResult({ ...result, startSfen, moves });
         setShowResultDialog(true);
         playMatchEndSound();
         setIsMatchRunning(false);

@@ -1,7 +1,6 @@
 import type { EngineOption, SideSetting } from "@shogi/app-controller";
 import {
     cloneBoard,
-    type GameResult,
     getPositionService,
     type NnueSelection,
     type PieceType,
@@ -116,7 +115,7 @@ interface UseGameControlsProps {
     /** 最後に追加された分岐情報を設定する */
     setLastAddedBranchInfo: (info: null) => void;
     /** 勝敗結果を設定する */
-    setGameResult: (result: GameResult | null) => void;
+    setGameResult: (result: null) => void;
     /** 勝敗ダイアログ表示を設定する */
     setShowResultDialog: (show: boolean) => void;
     /** 編集モードの移動元マスを設定する */

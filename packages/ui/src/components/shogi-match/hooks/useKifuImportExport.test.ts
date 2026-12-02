@@ -7,6 +7,7 @@ import { DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
 import { formatEval, MATE_WITHOUT_PLY } from "../utils/kifFormat";
 import { importKifuText } from "../utils/kifuImport";
+import type { FinishedMatch } from "./useBoardState";
 import { useImportedKifuPlayers } from "./useImportedKifuPlayers";
 import { type ReviewRecordInfo, useKifuImportExport } from "./useKifuImportExport";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
@@ -44,7 +45,11 @@ interface AddMoveCall {
     options?: { elapsedMs?: number; eval?: KifuEval };
 }
 
-const makeHarness = (record?: ReviewRecordInfo) => {
+const makeHarness = (
+    record?: ReviewRecordInfo,
+    localResult?: FinishedMatch,
+    startSfen = "startpos",
+) => {
     const addMoveCalls: AddMoveCall[] = [];
     const mutate = vi.fn();
     const loadTree = vi.fn((_tree: KifuTree) => {});
@@ -60,6 +65,7 @@ const makeHarness = (record?: ReviewRecordInfo) => {
 
     const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
         record,
+        localResult,
         navigation,
         passRightsSettings: DEFAULT_PASS_RIGHTS_SETTINGS,
         clearLegalCache: mutate,
@@ -67,7 +73,7 @@ const makeHarness = (record?: ReviewRecordInfo) => {
         kifMoves: [],
         boardHistory: [],
         sides: { sente: { role: "human" }, gote: { role: "human" } },
-        startSfen: "startpos",
+        startSfen,
         setLastMove: mutate,
         setSelection: mutate,
         setMessage: mutate,
@@ -105,6 +111,21 @@ describe("観戦のKIF出力", () => {
         expect(text).toContain("投了");
         expect(text).toContain("まで0手で後手の勝ち");
         expect(makeHarness({}).handleCopyKif()).not.toContain("まで0手");
+    });
+
+    it("後手番開始のローカル対局で後手が投了すると先手勝ちを記録する", () => {
+        const startSfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+        const result: FinishedMatch = {
+            startSfen,
+            moves: [],
+            winner: "sente",
+            reason: { kind: "resignation", loser: "gote" },
+            totalMoves: 0,
+        };
+        const text = makeHarness(undefined, result, startSfen).handleCopyKif();
+        expect(text).toContain("1 投了");
+        expect(text).toContain("まで0手で先手の勝ち");
+        expect(makeHarness(undefined, result).handleCopyKif()).not.toContain("投了");
     });
 
     it("開始時刻や対局者が不明な観戦棋譜に、操作時刻やローカル対局者を補わない", () => {
