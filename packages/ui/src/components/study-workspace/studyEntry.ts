@@ -251,16 +251,20 @@ async function assertLegalLine(
 
 const RESULT_BY_WINNER = { sente: "WIN_BLACK", gote: "WIN_WHITE" } as const;
 
+const isoTimestamp = (milliseconds: number | undefined): string | null =>
+    milliseconds === undefined ? null : new Date(milliseconds).toJSON();
+
 /** rshogi viewer の棋譜（Floodgate・大会・自己対局）のメタ情報を、研究ノートのメタにする。 */
 function rshogiGameMeta(game: RshogiGame): StudyMeta {
     const { meta } = game;
     const result = meta.result?.winner ? RESULT_BY_WINNER[meta.result.winner] : undefined;
+    const playedAt = isoTimestamp(meta.startedAtMs);
+    const finishedAt = isoTimestamp(meta.endedAtMs);
     return {
         blackName: meta.senteName,
         whiteName: meta.goteName,
-        ...(meta.startedAtMs !== undefined
-            ? { playedAt: new Date(meta.startedAtMs).toISOString() }
-            : {}),
+        ...(playedAt ? { playedAt } : {}),
+        ...(finishedAt ? { finishedAt } : {}),
         ...(meta.source ? { venue: meta.source } : {}),
         ...(meta.event ? { event: meta.event } : {}),
         ...(result ? { result } : {}),
