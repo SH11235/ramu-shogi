@@ -151,6 +151,18 @@ describe("/play (App): 対局中にページを離れるときの確認", () => 
         expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 
+    it("離脱確認中の終局は確認を閉じ、結果画面にとどまる", async () => {
+        await startMatch();
+        let pending = Promise.resolve(false);
+        await act(async () => {
+            pending = shouldBlock?.() ?? pending;
+        });
+        expect(screen.getByRole("alertdialog")).toBeTruthy();
+        act(() => capturedProps.at(-1)?.onPlayPhaseChange?.("finished"));
+        await expect(pending).resolves.toBe(true);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
     it("ページを離れたら、答えを待っている確認を閉じ、古い移動は止める", async () => {
         const view = await startMatch();
         let pending: Promise<boolean> = Promise.resolve(false);
