@@ -21,6 +21,7 @@ const isMobile = vi.fn(() => true);
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useLoaderData: loadGame }),
+    useLocation: () => "public-game-entry",
 }));
 vi.mock("@shogi/ui/components/shogi-match/contexts/NavigationContext", () => ({
     useNavigation: () => ({ handleCopyKif: () => "先手：先手太郎" }),
