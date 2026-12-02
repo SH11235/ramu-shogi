@@ -87,7 +87,7 @@ describe("StudiesPage", () => {
         fireEvent.change(await screen.findByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: CSA },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る", exact: true }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
 
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
         const local = await currentSync.listLocal();
@@ -126,7 +126,7 @@ describe("StudiesPage", () => {
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
         ).toBe(true);
-        expect(screen.getByRole("button", { name: "研究ノートを作る", exact: true })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "研究ノートを作る" })).toBeTruthy();
         finish(new TextEncoder().encode(CSA).buffer);
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     });
@@ -137,7 +137,7 @@ describe("StudiesPage", () => {
         fireEvent.change(await screen.findByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: "こんにちは" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る", exact: true }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toContain(
             "棋譜の形式を判別できませんでした",
