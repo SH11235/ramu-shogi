@@ -22,13 +22,13 @@ export default function LandingPage(): ReactElement {
                                 to={path}
                                 aria-label={label}
                                 aria-describedby={`home-${path.slice(1)}`}
-                                className="group flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3 max-[359px]:px-2.5 text-left transition-colors hover:border-wafuu-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:p-5"
+                                className="group flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-wafuu-washi p-3 max-[359px]:px-2.5 text-left transition-colors hover:border-wafuu-shu hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:p-5"
                             >
-                                <span className="flex items-center justify-between gap-1 text-base font-semibold leading-snug max-[359px]:text-[15px] text-wafuu-sumi sm:text-lg">
+                                <span className="flex items-baseline justify-between gap-2 font-display text-lg font-semibold leading-snug text-wafuu-sumi max-[359px]:text-[15px] sm:text-xl">
                                     {label}
                                     <span
                                         aria-hidden="true"
-                                        className="shrink-0 text-sm text-wafuu-shu max-[359px]:hidden"
+                                        className="hidden shrink-0 font-sans text-sm text-wafuu-shu transition-transform motion-safe:group-hover:translate-x-0.5 sm:inline"
                                     >
                                         →
                                     </span>
