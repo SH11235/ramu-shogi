@@ -19,13 +19,16 @@ import {
     type KifuTree,
     normalizeStudyStartSfen,
     parseStudySfen,
+    STANDARD_STUDY_RULES,
     STUDY_LIMITS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
     type StudyMeta,
     type StudyOrigin,
+    studyChildNodeId,
     studyLineFitsPassLimit,
     studyPassRightsForLine,
+    studyRootNodeId,
     validateStudyDocument,
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
@@ -281,6 +284,16 @@ export function openStudyFromRshogiGame(
                 meta: rshogiGameMeta(game),
             }),
     });
+}
+
+export async function openStudyFromViewerPosition(
+    game: RshogiGame,
+    position: { sfen: string; moves: readonly string[] },
+    deps: StudyEntryDeps,
+): Promise<OpenOrCreateStudyResult & { viewerNodeId: string }> {
+    const rootId = studyRootNodeId(normalizeStudyStartSfen(position.sfen), STANDARD_STUDY_RULES);
+    const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
+    return { ...(await openStudyFromRshogiGame(game, deps)), viewerNodeId };
 }
 
 export interface GameRecordForStudy {

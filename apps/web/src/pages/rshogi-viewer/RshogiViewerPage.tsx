@@ -6,7 +6,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
-import { openStudyFromRshogiGame } from "../../lib/studyEntry";
+import { openStudyFromViewerPosition } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
 
 const engineOptions: EngineOption[] = [
@@ -56,9 +56,9 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                 apiBaseUrl={apiBaseUrl}
                 // 同じ棋譜の研究ノートがあればそれを開き、無ければ対局時の評価値ごと取り込んで作る。
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
-                renderGameAction={(game, { compact }) => (
+                renderGameAction={(game, { compact, getPosition }) => (
                     <OpenStudyButton
-                        open={() => openStudyFromRshogiGame(game)}
+                        open={() => openStudyFromViewerPosition(game, getPosition())}
                         // スマホの盤の下の 1 行に収めるため、短い名前にする。
                         label={compact ? "研究ノート" : undefined}
                         size={compact ? "compact" : "default"}

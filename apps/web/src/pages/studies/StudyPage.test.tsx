@@ -663,6 +663,32 @@ describe("StudyPage", () => {
             expect(reopened?.initialView?.currentNodeId).toBe(nodeId);
         });
 
+        it("観戦で指定した局面を一度開き、別の手のコメント下書きを保持する", async () => {
+            await prepareOwnedStudy("観戦中の棋譜");
+            auth = authSignedIn("user-1");
+            const first = render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            const doc = workspaceProps?.doc;
+            if (!doc) throw new Error("ノートがありません");
+            const root = doc.tree.rootId;
+            const child = doc.tree.nodes[root].children[0];
+            workspaceProps?.onCommentDraftChange?.(child, setDraft("別の手の下書き"));
+            first.unmount();
+            window.history.replaceState(
+                { studyViewerEntry: { studyId: STUDY_ID, nodeId: root } },
+                "",
+            );
+            const viewer = render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            expect(workspaceProps?.initialView?.currentNodeId).toBe(root);
+            expect(workspaceProps?.initialCommentDrafts?.[0]?.nodeId).toBe(child);
+            expect(window.history.state.studyViewerEntry).toBeUndefined();
+            viewer.unmount();
+            render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            expect(workspaceProps?.initialView?.currentNodeId).toBe(child);
+        });
+
         it("別のアカウントでログインした場合は、ノートも下書きも出さない", async () => {
             await prepareOwnedStudy("アカウントのノート");
             auth = authSignedIn("user-1");

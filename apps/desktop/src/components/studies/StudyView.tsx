@@ -30,6 +30,7 @@ import { getDesktopStudySync } from "../../studies/desktopStudySync";
 
 interface Props {
     studyId: string;
+    viewerNodeId?: string;
     /** 解析に使えるエンジン（内蔵エンジンと、登録済みの外部エンジン）。 */
     engineOptions: EngineOption[];
     onBackToList: () => void;
@@ -87,6 +88,7 @@ function describeOpError(error: unknown): string {
 
 export function StudyView({
     studyId,
+    viewerNodeId,
     engineOptions,
     onBackToList,
     onBackToLocal,
@@ -167,7 +169,12 @@ export function StudyView({
                 // 開いている画面の更新では、表示の状態は画面が持っているものを使う。
                 if (previous.status === "ready") return { ...previous, doc };
                 if (mode === "refresh") return previous;
-                return { status: "ready", doc, view };
+                const shown = viewerNodeId && doc.tree.nodes[viewerNodeId];
+                return {
+                    status: "ready",
+                    doc,
+                    view: shown ? { currentNodeId: viewerNodeId } : view,
+                };
             });
             return true;
         }

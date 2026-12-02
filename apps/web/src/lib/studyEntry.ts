@@ -17,6 +17,7 @@ import {
     type OpenOrCreateStudyResult,
     openStudyFromGameRecord as openFromGameRecord,
     openStudyFromRshogiGame as openFromRshogiGame,
+    openStudyFromViewerPosition as openFromViewerPosition,
     openOrCreateStudy as openOrCreate,
     type StudyEntryDeps,
     type StudyImportDeps,
@@ -50,6 +51,13 @@ export function openStudyFromRshogiGame(
     return openFromRshogiGame(game, withDefaults(deps)).then(reportStudyCreated);
 }
 
+export function openStudyFromViewerPosition(
+    game: RshogiGame,
+    position: Parameters<typeof openFromViewerPosition>[1],
+) {
+    return openFromViewerPosition(game, position, withDefaults({})).then(reportStudyCreated);
+}
+
 export function openStudyFromGameRecord(
     game: GameRecordForStudy,
     deps: Partial<StudyEntryDeps> = {},
@@ -81,7 +89,7 @@ export function createStudyFromDocument(
 }
 
 // ログイン中に作ったノートはサーバーへ同期される。ログインしていなければ端末内だけ
-function reportStudyCreated(result: OpenOrCreateStudyResult): OpenOrCreateStudyResult {
+function reportStudyCreated<T extends OpenOrCreateStudyResult>(result: T): T {
     if (result.existing) return result;
     usageClient.track("study_create", { where: usageClient.isLoggedIn() ? "server" : "local" });
     return result;
