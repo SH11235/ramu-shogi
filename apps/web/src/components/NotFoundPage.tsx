@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { PageContainer } from "./PageContainer";
 import { PageHeader } from "./PageHeader";
+import { PAGE_TITLE_CLASS } from "./PageHeading";
 
 interface NotFoundPageProps {
     title?: string;
@@ -22,7 +23,7 @@ export function NotFoundPage({ title = "ページが見つかりません", dest
         <>
             <PageHeader items={[{ label: "ラム将棋", to: "/" }, { label: title }]} />
             <PageContainer width="form">
-                <h1 className="text-xl font-bold">{title}</h1>
+                <h1 className={PAGE_TITLE_CLASS}>{title}</h1>
                 <p>URL が変わったか、削除された可能性があります。</p>
                 <div className="flex flex-wrap gap-2">
                     {destination && (

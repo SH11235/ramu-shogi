@@ -11,6 +11,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
+import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import { parseApiError } from "../../hooks/useAuthSession";
@@ -139,7 +140,7 @@ export default function GameDetailPage(): ReactElement {
                         </div>
 
                         <div className="flex flex-col gap-1">
-                            <h1 className="text-2xl font-bold text-foreground">
+                            <h1 className={PAGE_TITLE_CLASS}>
                                 {game.participants
                                     .map((participant) => participant.displayNameSnapshot)
                                     .join(" vs ")}
