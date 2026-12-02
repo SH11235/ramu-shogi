@@ -571,8 +571,8 @@ function StudyWorkspaceContent({
     // コメント欄は普段は畳んでおき、盤の上のボタンで開く（開いたままにすれば、手を送っても出続ける）。
     const [isCommentOpen, setIsCommentOpen] = useState(false);
     const commentToggleId = useId();
-    // 対局時の評価値と解析の両方があるとき、評価値グラフでどちらを主の線にするか。
-    const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries>("source");
+    // 対局時の評価値と解析の両方があるとき、評価値グラフでどちらを主の線にするか（null は自動）。
+    const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries | null>(null);
     const sideColumnRef = useRef<HTMLDivElement | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     type Draft = Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId">;

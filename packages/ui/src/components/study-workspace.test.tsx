@@ -365,14 +365,17 @@ describe("StudyWorkspaceView のAI 比較", () => {
         };
     }
 
-    it("一覧の読み込みが終わると、3 つの AI のチェックを保って使う AI を先頭に移す", () => {
+    it("一覧の読み込みが終わると、比較する AI を保って使う AI を先頭に移す", () => {
         const expectOrder = (names: string[]) => {
             const boxes = within(moveList()).getAllByRole<HTMLInputElement>("checkbox");
             expect(boxes.map((box) => box.getAttribute("aria-label"))).toEqual(
-                names.map((name) => `${name} を並べる`),
+                names.slice(1).map((name) => `${name} を並べる`),
             );
             expect(boxes.every((box) => box.checked)).toBe(true);
-            expect(boxes[0].disabled).toBe(true);
+            expect(
+                within(moveList()).getByTitle("解析の設定で選んだ AI。外せず、いつも並べます")
+                    .textContent,
+            ).toContain(names[0]);
         };
         const comparisonView = createComparisonView();
         const { rerender } = render(comparisonView("c", true));
@@ -394,10 +397,10 @@ describe("StudyWorkspaceView のAI 比較", () => {
 
         fireEvent.click(check("b"));
         rerender(comparisonView("b"));
-        expect(displayed()).toEqual(["b を並べる", "c を並べる"]);
+        expect(displayed()).toEqual(["c を並べる"]);
         fireEvent.click(check("c"));
         rerender(comparisonView("a"));
-        expect(displayed()).toEqual(["RAMU を並べる"]);
+        expect(displayed()).toEqual([]);
     });
 
     it("4 つの AI から選んだ評価値を棋譜に表示する", () => {
@@ -420,20 +423,20 @@ describe("StudyWorkspaceView のAI 比較", () => {
         render(<Harness initialDoc={applyStudyOps(doc, ops)} />);
         const list = within(screen.getByRole("region", { name: "棋譜と変化" }));
         const boxes = list.getAllByRole<HTMLInputElement>("checkbox");
-        expect(boxes.map((box) => box.checked)).toEqual([true, true, true, false]);
+        expect(boxes.map((box) => box.checked)).toEqual([true, true, false]);
         const header = list.getByText("指し手").parentElement;
         expect(header?.querySelector('[title="b"]')?.textContent).toBe("2 b");
-        expect(boxes[0].disabled).toBe(true);
+        expect(list.queryByRole("checkbox", { name: "RAMU を並べる" })).toBeNull();
         expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
         expect(
-            boxes[3].parentElement
+            boxes[2].parentElement
                 ?.querySelector("[title]")
                 ?.classList.contains("text-muted-foreground"),
         ).toBe(true);
         expect(list.getByRole("button", { name: /bの評価値 -20/ })).toBeTruthy();
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
         fireEvent.click(list.getByRole("checkbox", { name: "d を並べる" }));
-        expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
+        expect(boxes.map((box) => box.checked)).toEqual([false, true, true]);
         expect(list.queryByText("-20")).toBeNull();
         expect(list.getByText("-22")).toBeTruthy();
     });
@@ -1422,17 +1425,29 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             const analysisButton = within(graph()).getByRole("button", {
                 name: "解析（RAMU）",
             });
-            // 既定は取込値が主の線で、解析の線は破線で重ねる。
+            // 解析が手順を覆っていれば、AI を並べるときと同じく解析が主の線で、取込値の線は破線で重ねる。
+            expect(analysisButton.getAttribute("aria-pressed")).toBe("true");
+            expect(sourceButton.getAttribute("aria-pressed")).toBe("false");
+            expect(dashedLines().length).toBeGreaterThan(0);
+            expect(within(graph()).getByRole("button", { name: /悪手）へ移動/ })).toBeTruthy();
+
+            fireEvent.click(sourceButton);
+
             expect(sourceButton.getAttribute("aria-pressed")).toBe("true");
             expect(analysisButton.getAttribute("aria-pressed")).toBe("false");
             expect(dashedLines().length).toBeGreaterThan(0);
             expect(within(graph()).getByRole("button", { name: /悪手）へ移動/ })).toBeTruthy();
+        });
+        it("取込値のある局面すべてに解析の値がそろうまでは、取込値を主の線にする", () => {
+            // 取込値は 1〜4 手目、解析は開始局面〜3 手目。点の数は同じでも 4 手目の解析が無い。
+            const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(10), null]);
+            render(<Harness initialDoc={withSource(doc, ids)} />);
 
-            fireEvent.click(analysisButton);
-
-            expect(analysisButton.getAttribute("aria-pressed")).toBe("true");
-            expect(sourceButton.getAttribute("aria-pressed")).toBe("false");
-            expect(dashedLines().length).toBeGreaterThan(0);
+            expect(
+                within(graph())
+                    .getByRole("button", { name: "取込値" })
+                    .getAttribute("aria-pressed"),
+            ).toBe("true");
         });
         it("解析の結果がまだ無くても、自動で読んでいる途中の値があれば解析の線を重ねる", () => {
             const { doc, ids } = createTestStudy();
@@ -1473,6 +1488,8 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
 
             expect(within(graph()).getByRole("button", { name: "取込値" })).toBeTruthy();
             const analysis = within(graph()).getByRole("button", { name: /解析（/ });
+            // 読み途中の解析は開始局面の 1 点だけなので、取込値を主の線にし、解析の点は重ねて描く。
+            expect(analysis.getAttribute("aria-pressed")).toBe("false");
             expect(graph().querySelector('[data-isolated-point="secondary"]')).toBeTruthy();
             fireEvent.click(analysis);
             expect(analysis.getAttribute("aria-pressed")).toBe("true");

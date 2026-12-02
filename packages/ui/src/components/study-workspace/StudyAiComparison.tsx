@@ -66,7 +66,7 @@ export function StudyAiBadge({ ai, includeName = false }: { ai: Ai; includeName?
     return (
         <span
             title={ai.name}
-            className={`${ai.selected ? `${ai.badgeClass} border-current` : "text-muted-foreground border-border"} inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border px-0.5 font-mono text-[11px] font-semibold tabular-nums`}
+            className={`${ai.selected ? `${ai.badgeClass} border-current` : "text-muted-foreground border-border"} inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border px-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums`}
         >
             {ai.number}
             {includeName && <span className="sr-only"> {ai.name}</span>}
