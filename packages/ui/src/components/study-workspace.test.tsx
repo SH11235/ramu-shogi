@@ -540,7 +540,8 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole("dialog")).toBeNull();
         // 候補手はまだ無い。
-        expect(screen.getByText("この局面はまだ解析していません。")).toBeTruthy();
+        expect(screen.getByText("未解析")).toBeTruthy();
+        expect(screen.queryByText("この局面はまだ解析していません。")).toBeNull();
     });
 
     it("選んだ AI の局面がすべて解析済みなら開始ボタンを出さない", () => {
@@ -1551,7 +1552,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+61");
             fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
             expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain(
-                "この局面はまだ解析していません",
+                "未解析",
             );
         });
 

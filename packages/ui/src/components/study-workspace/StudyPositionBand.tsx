@@ -127,8 +127,24 @@ export function StudyPositionBand({
     // 読んでいる間は走るラム、読み終えた知らせには止まったラム。読んでいないときは出さない。
     const ram = reading ? "running" : shownNotice !== null ? "stopped" : null;
     return (
-        <div className="flex flex-col gap-1.5">
-            <div className="flex h-14 items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm">
+        <div
+            className={cn(
+                "flex flex-col gap-1.5",
+                !hasRecord &&
+                    !reading &&
+                    !shownNotice &&
+                    "md:flex-row md:flex-wrap md:items-center md:justify-between",
+            )}
+        >
+            <div
+                className={cn(
+                    "flex h-14 items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm",
+                    !hasRecord &&
+                        !reading &&
+                        !shownNotice &&
+                        "md:h-auto md:border-0 md:bg-transparent",
+                )}
+            >
                 {ram && (
                     <RamRunningIcon
                         running={ram === "running"}

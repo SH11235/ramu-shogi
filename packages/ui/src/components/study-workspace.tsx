@@ -202,7 +202,7 @@ const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
     navigation?: ReactNode;
-    fillDesktopHeight?: boolean | "short-tablet";
+    fillDesktopHeight?: boolean | "short-tablet" | "landscape";
     bookStore?: {
         readBookSummary?(
             id: string,
@@ -543,8 +543,12 @@ function StudyWorkspaceContent({
     // Web のタブレット幅では、盤を小さくして 2 列にする。
     const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
     const shortWindow = useMediaQuery("(max-height: 640px)");
-    const fitShortTablet = fillDesktopHeight === "short-tablet" && tabletWidth && shortWindow;
-    const fitDesktop = !isMobile && (fillDesktopHeight === true || fitShortTablet);
+    const shortTablet = fillDesktopHeight && tabletWidth && shortWindow;
+    const fitDesktop =
+        !isMobile &&
+        (fillDesktopHeight === true ||
+            shortTablet ||
+            (fillDesktopHeight === "landscape" && !tabletWidth));
     const fitTablet = fitDesktop && tabletWidth;
     const isTablet = tabletWidth && !fitDesktop;
     // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
@@ -2122,14 +2126,7 @@ function StudyWorkspaceContent({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
-            <StudyGameInfo
-                meta={doc.meta}
-                originKind={doc.origin.kind}
-                className={cn(
-                    "md:open:flex md:open:max-w-full md:open:items-center md:open:gap-2",
-                    navigation && "md:max-lg:open:order-last md:max-lg:open:basis-full",
-                )}
-            />
+            <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>閲覧のみ</span>}
             {!readOnly && (
                 <StudySaveIndicator
@@ -2147,11 +2144,7 @@ function StudyWorkspaceContent({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
-            <StudyGameInfo
-                meta={doc.meta}
-                originKind={doc.origin.kind}
-                className="open:order-last open:basis-full"
-            />
+            <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>閲覧のみ</span>}
             {/* 保存の状態の帯はメニューの幕の後ろに隠れるので、帯を出している間もここに出す。 */}
             {!readOnly && (
@@ -2410,6 +2403,13 @@ function StudyWorkspaceContent({
                             actionBar={actionBar}
                             isTablet={isTablet}
                             fitTablet={fitTablet}
+                            browseLayout={
+                                !insights.positionResult &&
+                                !isReading &&
+                                !(lastLive && belongsToDisplay(lastLive.live)) &&
+                                !openBook &&
+                                comparison.ais.length <= 1
+                            }
                             isWide={isWide}
                             boardStatus={boardStatus}
                             board={sideHandBoard}

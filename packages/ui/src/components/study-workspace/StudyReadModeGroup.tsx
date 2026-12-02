@@ -77,12 +77,14 @@ export function StudyReadModeGroup({
                             if (!selected) onChange(option.mode);
                         }}
                         className={cn(
-                            "flex h-10 items-center justify-center whitespace-nowrap text-sm transition-colors",
+                            "flex h-10 items-center justify-center whitespace-nowrap px-2 text-sm transition-colors",
                             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                             "disabled:cursor-not-allowed disabled:opacity-40",
                             index > 0 && "border-l border-border",
                             selected
-                                ? "bg-wafuu-sumi font-bold text-wafuu-washi"
+                                ? option.mode === "stop"
+                                    ? "bg-muted font-semibold text-foreground ring-1 ring-inset ring-border"
+                                    : "bg-wafuu-sumi font-bold text-wafuu-washi"
                                 : "font-medium text-wafuu-sumi hover:bg-wafuu-washi-warm",
                         )}
                     >

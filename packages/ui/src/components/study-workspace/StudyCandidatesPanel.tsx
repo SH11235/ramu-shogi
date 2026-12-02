@@ -768,7 +768,8 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
-            {((!shownLive && !autoPreparing) || (mainResult && !showLiveCandidates)) && (
+            {((!shownLive && !autoPreparing && (mainResult || !band)) ||
+                (mainResult && !showLiveCandidates)) && (
                 <div className="flex flex-col gap-1">
                     {mainResult &&
                         resultHeader(
@@ -795,11 +796,11 @@ export function StudyCandidatesPanel({
                                 />
                             ))}
                         </ol>
-                    ) : (
+                    ) : !band ? (
                         <p className="px-1 text-sm text-muted-foreground">
                             この局面はまだ解析していません。
                         </p>
-                    )}
+                    ) : null}
                 </div>
             )}
 

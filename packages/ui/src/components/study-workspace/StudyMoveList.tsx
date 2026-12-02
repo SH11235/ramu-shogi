@@ -145,13 +145,24 @@ export function StudyMoveList({
         const list = listRef.current;
         const row = currentRowRef.current;
         if (!list || !row) return;
-        const listRect = list.getBoundingClientRect();
-        const rowRect = row.getBoundingClientRect();
-        if (rowRect.top < listRect.top) {
-            list.scrollTop -= listRect.top - rowRect.top + 4;
-        } else if (rowRect.bottom > listRect.bottom) {
-            list.scrollTop += rowRect.bottom - listRect.bottom + 4;
-        }
+        const reveal = () => {
+            const listRect = list.getBoundingClientRect();
+            const rowRect = row.getBoundingClientRect();
+            if (!listRect.height || !rowRect.height) return;
+            const margin = Math.max(
+                0,
+                Math.min(rowRect.height, (listRect.height - rowRect.height) / 2),
+            );
+            if (rowRect.top < listRect.top + margin) {
+                list.scrollTop -= listRect.top + margin - rowRect.top;
+            } else if (rowRect.bottom > listRect.bottom - margin) {
+                list.scrollTop += rowRect.bottom - listRect.bottom + margin;
+            }
+        };
+        reveal();
+        const observer = new ResizeObserver(reveal);
+        observer.observe(list);
+        return () => observer.disconnect();
     }, [currentNodeId]);
 
     return (
