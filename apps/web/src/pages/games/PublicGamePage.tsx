@@ -123,7 +123,11 @@ function OpenAsStudy({
 }
 
 export function resolvePublicReview(game: GameRecordDetail) {
-    const stored = { sfen: game.initialSfen, moves: game.moves };
+    const stored = {
+        sfen: game.initialSfen,
+        moves: game.moves,
+        moveData: gameRecordStudyAnnotations(game.moves, game.metadata),
+    };
     if (game.moves.length > 0 || game.source !== "csa_relay") return stored;
     if (!game.kifuText) return { ...stored, invalidCsa: true };
     try {
