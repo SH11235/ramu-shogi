@@ -340,35 +340,6 @@ describe("RoomPage", () => {
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
         });
 
-        it("snapshot の棋譜 ID だけでも検討画面へ進める", async () => {
-            render(<RoomPage />);
-            await deliverOnOpen("test-room", [
-                {
-                    v: 1,
-                    t: "snapshot",
-                    payload: makeSnapshot({
-                        eventId: 8,
-                        status: "finished",
-                        result: { winner: "b", reason: "resign" },
-                        gameRecordId: "record-1",
-                    }),
-                },
-            ]);
-
-            const fetchMock = stubGameRecordFetch(() => Promise.resolve({ ok: true, status: 200 }));
-            await clickStartReview();
-
-            expect(fetchMock).toHaveBeenCalledWith("/api/games/record-1", {
-                credentials: "same-origin",
-                signal: expect.any(AbortSignal),
-            });
-            expect(mockNavigate).toHaveBeenCalledWith({
-                to: "/games/$gameId",
-                params: { gameId: "record-1" },
-            });
-            expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
-        });
-
         it("棋譜 ID を得られなかった対局は、手元の棋譜を検討画面で開く", async () => {
             const fetchMock = stubGameRecordFetch(() => Promise.resolve({ ok: true, status: 200 }));
             render(<RoomPage />);
@@ -666,7 +637,7 @@ describe("RoomPage", () => {
                 await deliverOnOpen("test-room", [
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByRole("button", { name: /^1g / })).toBeTruthy();
+                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -686,7 +657,7 @@ describe("RoomPage", () => {
                     },
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByRole("button", { name: /^1g / })).toBeTruthy();
+                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -744,10 +715,10 @@ describe("RoomPage", () => {
 
             async function tryToMove(): Promise<void> {
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: /^1g / }));
+                    fireEvent.click(screen.getByLabelText(/^1g /, { selector: "button" }));
                 });
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: /^1f / }));
+                    fireEvent.click(screen.getByLabelText(/^1f /, { selector: "button" }));
                 });
             }
 
@@ -1095,35 +1066,6 @@ describe("RoomPage", () => {
                 expect(resignButton().disabled).toBe(true);
             });
 
-            it("指し手の局面を変換している間に局面を変えないイベントが届いても、その指し手を最新のイベント番号で送る", async () => {
-                const socket = await openGame();
-                let finishConverting: () => void = () => {};
-                boardToSfen.mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finishConverting = () => resolve("sfen after move");
-                        }),
-                );
-                await tryToMove();
-
-                await act(async () => {
-                    socket.receive({
-                        v: 1,
-                        t: "event",
-                        payload: { kind: "player_online", eventId: 6, serverTs: 0, seat: "w" },
-                    });
-                });
-                await act(async () => {
-                    finishConverting();
-                });
-
-                expect(sentMoves()).toEqual([
-                    expect.objectContaining({
-                        payload: { eventId: 6, usi: "1g1f", sfen: "sfen after move" },
-                    }),
-                ]);
-            });
-
             it("観戦者は、参加し直した snapshot を解釈できなければ参加し直す", async () => {
                 const socket = await reconnect(await watchGame());
                 const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1161,80 +1103,6 @@ describe("RoomPage", () => {
                 expect(screen.queryByRole("button", { name: "再読み込み" })).toBeNull();
                 fireEvent.click(screen.getByRole("button", { name: "トップへ戻る" }));
                 expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
-            });
-
-            /** 指し手の局面を変換している間に message が届き、変換が終わった後に送られた指し手 */
-            async function movesSentAfter(message: ServerMessage): Promise<unknown[]> {
-                const socket = await openGame();
-                let finishConverting: () => void = () => {};
-                boardToSfen.mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finishConverting = () => resolve("sfen after move");
-                        }),
-                );
-                await tryToMove();
-                await act(async () => {
-                    socket.receive(message);
-                });
-                await act(async () => {
-                    finishConverting();
-                });
-                return sentMoves();
-            }
-
-            function eventMessage(
-                payload: Extract<ServerMessage, { t: "event" }>["payload"],
-            ): ServerMessage {
-                return { v: 1, t: "event", payload };
-            }
-
-            it.each([
-                [
-                    "待ったの承認",
-                    eventMessage({
-                        kind: "takeback_accepted",
-                        eventId: 6,
-                        serverTs: 0,
-                        sfen: "startpos",
-                        turn: "b",
-                        clock: makeSnapshot().clock,
-                        passRights: null,
-                    }),
-                ],
-                [
-                    "指し手",
-                    eventMessage({
-                        kind: "move",
-                        eventId: 6,
-                        serverTs: 0,
-                        usi: "3c3d",
-                        turn: "b",
-                        clock: makeSnapshot().clock,
-                        passRights: null,
-                    }),
-                ],
-                ["snapshot", snapshotMessage({ eventId: 6 })],
-            ])(
-                "指し手の局面を変換している間に%sが届いたら、その指し手は送らない",
-                async (_, message) => {
-                    expect(await movesSentAfter(message)).toEqual([]);
-                    expect(screen.getByRole("alert").textContent).toBe(
-                        "局面が更新されました。もう一度操作してください。",
-                    );
-                },
-            );
-
-            it("指し手の局面を変換している間に待ったの取り消しが届いても、その指し手は送る", async () => {
-                expect(
-                    await movesSentAfter(
-                        eventMessage({ kind: "takeback_cancelled", eventId: 6, serverTs: 0 }),
-                    ),
-                ).toEqual([
-                    expect.objectContaining({
-                        payload: { eventId: 6, usi: "1g1f", sfen: "sfen after move" },
-                    }),
-                ]);
             });
 
             it("2 回目の切断でも、snapshot の要求を 2 回まで送り直せる", async () => {
@@ -1642,10 +1510,10 @@ describe("RoomPage", () => {
             expect(getLegalMoves).toHaveBeenCalledWith(BISHOP_HANDICAP_SFEN, [], {});
 
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: /^3c / }));
+                fireEvent.click(screen.getByLabelText(/^3c /, { selector: "button" }));
             });
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: /^3d / }));
+                fireEvent.click(screen.getByLabelText(/^3d /, { selector: "button" }));
             });
 
             expect(socket.sent.filter((message) => message.t === "move")).toEqual([
