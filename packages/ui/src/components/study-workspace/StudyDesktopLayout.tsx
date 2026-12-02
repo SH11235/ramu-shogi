@@ -65,6 +65,7 @@ export function StudyDesktopLayout({
     actionBar,
     isTablet,
     fitTablet,
+    browseLayout,
     isWide,
     boardStatus,
     board,
@@ -84,6 +85,7 @@ export function StudyDesktopLayout({
     actionBar: ReactNode;
     isTablet: boolean;
     fitTablet: boolean;
+    browseLayout: boolean;
     isWide: boolean;
     boardStatus: ReactNode;
     /** 持ち駒を盤の左右に置いた盤（PC）。 */
@@ -157,6 +159,7 @@ export function StudyDesktopLayout({
                     "min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
                 isWide &&
                     "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
+                isWide && browseLayout && "grid-rows-[auto_auto_minmax(0,1fr)]",
                 fitTablet &&
                     "h-[var(--study-grid-height)] grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
             )}
@@ -168,7 +171,7 @@ export function StudyDesktopLayout({
                     "flex w-fit flex-col items-center gap-2",
                     comparing && "w-full min-w-0",
                     fitTablet && "w-full min-w-0",
-                    isWide && "row-span-2",
+                    isWide && (browseLayout ? "row-span-3" : "row-span-2"),
                 )}
             >
                 {/* ホイールでの局面の移動は盤と局面の移動の上だけにする（書き出しの行の上で回して、
@@ -207,15 +210,28 @@ export function StudyDesktopLayout({
                         ? "min-h-0 self-stretch"
                         : "max-h-[var(--study-grid-height,calc(100dvh-9.5rem))]",
                     fitTablet && "min-h-0 self-stretch",
+                    isWide && browseLayout && "col-span-2 max-h-[35dvh]",
                     locked && "opacity-70",
                 )}
             >
                 {!isWide && <div className="shrink-0">{graphWithComment}</div>}
                 <div className="shrink-0">{candidatesPanel}</div>
-                {!isWide && <div className="shrink-0">{moveList}</div>}
+                {!isWide && (
+                    <div
+                        className={cn("shrink-0", browseLayout && "flex min-h-24 flex-1 flex-col")}
+                    >
+                        {moveList}
+                    </div>
+                )}
             </div>
             {isWide && (
-                <Lockable locked={locked} className="flex min-h-0 min-w-0 flex-col self-stretch">
+                <Lockable
+                    locked={locked}
+                    className={cn(
+                        "flex min-h-0 min-w-0 flex-col self-stretch",
+                        browseLayout && "col-span-2",
+                    )}
+                >
                     {moveList}
                 </Lockable>
             )}

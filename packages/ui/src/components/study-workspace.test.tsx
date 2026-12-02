@@ -543,6 +543,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(
             within(screen.getByRole("region", { name: "候補手" })).getByText("未解析"),
         ).toBeTruthy();
+        expect(screen.queryByText("この局面はまだ解析していません。")).toBeNull();
     });
 
     it("選んだ AI の局面がすべて解析済みなら開始ボタンを出さない", () => {

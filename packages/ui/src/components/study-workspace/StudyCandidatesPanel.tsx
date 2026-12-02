@@ -684,7 +684,7 @@ export function StudyCandidatesPanel({
         </>
     );
 
-    const hasSource = source && (sourceText !== "" || source.pv);
+    const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
     if (
         !treeRequest &&
         !band &&

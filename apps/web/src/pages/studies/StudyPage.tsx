@@ -775,7 +775,7 @@ export default function StudyPage(): ReactElement {
               : null;
 
     return (
-        <div className="flex flex-col [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
+        <div className="flex flex-col min-[1024px]:h-dvh [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
@@ -845,7 +845,7 @@ export default function StudyPage(): ReactElement {
                         key={studyId}
                         doc={state.doc}
                         readOnly
-                        fillDesktopHeight="short-tablet"
+                        fillDesktopHeight="wide-or-short-tablet"
                         newNote={newNote}
                         onApplyOps={() => Promise.resolve(false)}
                         saveStatus={saveStatus}
@@ -864,7 +864,7 @@ export default function StudyPage(): ReactElement {
                         key={studyId}
                         doc={state.doc}
                         onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
-                        fillDesktopHeight="short-tablet"
+                        fillDesktopHeight="wide-or-short-tablet"
                         onApplyOps={(ops, options) => applyOpsTo(studyId, ops, options)}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}

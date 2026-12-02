@@ -7,7 +7,7 @@ import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
 
 const HEADER_BUTTON_CLASS =
-    "flex h-10 shrink-0 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
+    "flex h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
 
 function TitleInput({
     title,
@@ -81,7 +81,7 @@ export function StudyWorkspaceHeader({
     metaRow: ReactNode;
 }): ReactElement {
     return (
-        <header className="flex flex-col gap-1">
+        <header className="flex flex-col gap-1 border-b border-border pb-2">
             <div className="flex items-center gap-2">
                 {navigation && (
                     <div className="shrink-0 border-r border-border pr-2">{navigation}</div>
@@ -103,7 +103,7 @@ export function StudyWorkspaceHeader({
                         type="button"
                         onClick={onOpenNewNote}
                         aria-haspopup="dialog"
-                        className={cn(HEADER_BUTTON_CLASS, navigation && "max-lg:px-2")}
+                        className={HEADER_BUTTON_CLASS}
                     >
                         <PlusIcon />
                         新しいノート
@@ -132,7 +132,7 @@ export function StudyWorkspaceHeader({
                         className={cn(HEADER_BUTTON_CLASS, "max-w-[45%]")}
                     >
                         <SettingsIcon />
-                        <span className="text-xs text-muted-foreground">解析の設定</span>
+                        <span className="shrink-0">解析の設定</span>
                         <StudySettingsSummary
                             summary={settingsSummary}
                             className={cn("font-medium", navigation && "max-lg:sr-only")}

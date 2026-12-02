@@ -270,7 +270,7 @@ export function StudyView({
             <Button
                 variant="ghost"
                 size="sm"
-                className="px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+                className="gap-1 px-2 text-sm font-medium text-wafuu-sumi pointer-coarse:min-h-11"
                 aria-label="← ローカル対局へ戻る"
                 onClick={onBackToLocal}
             >
@@ -279,7 +279,7 @@ export function StudyView({
             <Button
                 variant="ghost"
                 size="sm"
-                className="px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+                className="gap-1 px-2 text-sm font-medium text-wafuu-sumi pointer-coarse:min-h-11"
                 aria-label="← ノート一覧へ戻る"
                 onClick={onBackToList}
             >

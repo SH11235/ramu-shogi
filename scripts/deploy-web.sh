@@ -120,9 +120,19 @@ if [[ "$MODE" == "stg" ]]; then
   expected_hash=$(sha256_of apps/web/dist/storybook/iframe.html)
   served_hash=""
   # 配信側は `.html` 付きの URL を拡張子なしの URL へ 307 で転送するので、転送を追う。
-  if curl -sfL -A 'Mozilla/5.0' -o "$served_storybook" "$SITE_URL/storybook/iframe.html"; then
-    served_hash=$(sha256_of "$served_storybook")
-  fi
+  for attempt in 1 2 3 4 5 6; do
+    served_hash=""
+    if response=$(curl -sSL --max-time 15 -A 'Mozilla/5.0' -o "$served_storybook" \
+      -w '%{http_code} %{url_effective}' "$SITE_URL/storybook/iframe.html"); then
+      served_hash=$(sha256_of "$served_storybook")
+      if [[ "$response" == "200 "* && "$served_hash" == "$expected_hash" ]]; then
+        break
+      fi
+    fi
+    echo "Storybook 配信確認 $attempt/6: 応答=$response 期待=$expected_hash 配信=$served_hash" >&2
+    served_hash=""
+    if [[ "$attempt" != 6 ]]; then sleep 5; fi
+  done
   rm -f "$served_storybook"
   if [[ -z "$expected_hash" || "$served_hash" != "$expected_hash" ]]; then
     echo "$SITE_URL/storybook/ に、ビルドした Storybook が配信されていません。" >&2
