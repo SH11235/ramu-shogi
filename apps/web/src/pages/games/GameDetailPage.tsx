@@ -3,6 +3,7 @@ import type {
     GameRecordVisibility,
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
+import { cn } from "@shogi/design-system";
 import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -260,7 +261,8 @@ export default function GameDetailPage(): ReactElement {
 
                 <Section>
                     <div className="flex items-center justify-between gap-3">
-                        <h2 className={SECTION_TITLE_CLASS}>KIF テキスト</h2>
+                        {/* ボタンと横に並べて中央で揃えるので、下の余白を外す。 */}
+                        <h2 className={cn(SECTION_TITLE_CLASS, "mb-0")}>KIF テキスト</h2>
                         <button
                             type="button"
                             disabled={kifText === null}
