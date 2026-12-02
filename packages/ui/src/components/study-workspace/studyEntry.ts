@@ -34,6 +34,7 @@ import {
 import type { RshogiGame } from "@shogi/match-client";
 import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state";
 import { formatGameEndReason } from "../online-game-view/gameResultText";
+import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import {
     explainImportError,
@@ -260,12 +261,13 @@ function rshogiGameMeta(game: RshogiGame): StudyMeta {
     const result = meta.result?.winner ? RESULT_BY_WINNER[meta.result.winner] : undefined;
     const playedAt = isoTimestamp(meta.startedAtMs);
     const finishedAt = isoTimestamp(meta.endedAtMs);
+    const venue = resolveRshogiVenue(meta.source)?.label;
     return {
         blackName: meta.senteName,
         whiteName: meta.goteName,
         ...(playedAt ? { playedAt } : {}),
         ...(finishedAt ? { finishedAt } : {}),
-        ...(meta.source ? { venue: meta.source } : {}),
+        ...(venue ? { venue } : {}),
         ...(meta.event ? { event: meta.event } : {}),
         ...(result ? { result } : {}),
     };

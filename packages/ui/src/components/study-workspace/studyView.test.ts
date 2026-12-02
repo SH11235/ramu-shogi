@@ -266,18 +266,31 @@ it("手入力と取り込みが共有する種別は、特定の作成方法と�
 });
 
 describe("studyMetaEntries", () => {
+    it.each([
+        ["rshogi_csa", "floodgate", "rshogi サーバー"],
+        ["rshogi_csa", "wdoor", "Floodgate"],
+        ["rshogi_csa", "Floodgate", "Floodgate"],
+        ["paste", "floodgate", "floodgate"],
+    ] as const)("場所を出典に合わせて表示する (%s, %s)", (origin, venue, label) => {
+        expect(studyMetaEntries({ venue }, origin)).toEqual([
+            { key: "venue", label: "場所", value: label },
+        ]);
+    });
     it("対局者名のほかの項目を決まった順に見出し付きで並べ、知らない項目は後ろに付ける", () => {
         expect(
-            studyMetaEntries({
-                blackName: "base",
-                whiteName: "test",
-                custom: "x",
-                timeControl: "180秒",
-                result: "WIN_WHITE",
-                event: "連続対局 第1局",
-                venue: " ",
-                playedAt: "not a date",
-            }),
+            studyMetaEntries(
+                {
+                    blackName: "base",
+                    whiteName: "test",
+                    custom: "x",
+                    timeControl: "180秒",
+                    result: "WIN_WHITE",
+                    event: "連続対局 第1局",
+                    venue: " ",
+                    playedAt: "not a date",
+                },
+                "paste",
+            ),
         ).toEqual([
             { key: "event", label: "棋戦", value: "連続対局 第1局" },
             { key: "playedAt", label: "対局日時", value: "not a date" },

@@ -2119,6 +2119,7 @@ function StudyWorkspaceContent({
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
             <StudyGameInfo
                 meta={doc.meta}
+                originKind={doc.origin.kind}
                 className="md:open:flex md:open:max-w-full md:open:items-center md:open:gap-2"
             />
             {readOnly && <span>閲覧のみ</span>}
@@ -2138,7 +2139,11 @@ function StudyWorkspaceContent({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
-            <StudyGameInfo meta={doc.meta} className="open:order-last open:basis-full" />
+            <StudyGameInfo
+                meta={doc.meta}
+                originKind={doc.origin.kind}
+                className="open:order-last open:basis-full"
+            />
             {readOnly && <span>閲覧のみ</span>}
             {/* 保存の状態の帯はメニューの幕の後ろに隠れるので、帯を出している間もここに出す。 */}
             {!readOnly && (
