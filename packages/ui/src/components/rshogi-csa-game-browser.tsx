@@ -727,7 +727,7 @@ export function RshogiCsaGameBrowser({
                     <RshogiCsaGameList
                         returnFocus={returnFocus?.live ? undefined : returnFocus}
                         games={displayedGames}
-                        onSelect={onSelectGame}
+                        onSelect={(gameId) => onSelectGame(gameId)}
                         onSelectEvent={handleSelectEvent}
                         onLoadMore={isSearchMode ? undefined : () => void handleLoadMore()}
                         isLoading={isSearchMode ? isSearchLoading : isLoading}

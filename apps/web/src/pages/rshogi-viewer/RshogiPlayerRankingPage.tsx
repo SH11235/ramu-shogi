@@ -8,6 +8,7 @@ import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBanner } from "../../components/StatusBanner";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
+import { usePlayerListReturn } from "./usePlayerListReturn";
 
 const PAGE_SIZE = 50;
 const routeApi = getRouteApi("/rshogi-viewer/players");
@@ -36,6 +37,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const { page = 1 } = routeApi.useSearch();
     const navigate = routeApi.useNavigate();
+    const rankingReturn = usePlayerListReturn();
     const [ranking, setRanking] = useState<RshogiPlayerList | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
@@ -208,6 +210,26 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                                     : {}
                                             }
                                             params={{ playerId: player.playerId }}
+                                            ref={
+                                                displayedPage === page &&
+                                                rankingReturn.selectedId === player.playerId
+                                                    ? rankingReturn.restore
+                                                    : undefined
+                                            }
+                                            onClick={(event) => {
+                                                if (
+                                                    event.button === 0 &&
+                                                    !event.metaKey &&
+                                                    !event.ctrlKey &&
+                                                    !event.altKey &&
+                                                    !event.shiftKey
+                                                ) {
+                                                    rankingReturn.remember(
+                                                        player.playerId,
+                                                        event.currentTarget,
+                                                    );
+                                                }
+                                            }}
                                             className="group grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center px-3 py-3 transition-colors hover:bg-wafuu-kincha/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5 sm:py-4"
                                         >
                                             <span

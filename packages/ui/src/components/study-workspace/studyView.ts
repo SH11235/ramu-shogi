@@ -27,6 +27,7 @@ import {
     studyResultToKifuEvals,
     studyScoreToKifuEval,
 } from "@shogi/app-core";
+import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import type { ShogiBoardArrow } from "../shogi-board-arrows";
 import {
     type EvalHistory,
@@ -512,7 +513,13 @@ const formatPlayedAt = (value: string): string => {
     return `${time.getFullYear()}/${pad2(time.getMonth() + 1)}/${pad2(time.getDate())} ${pad2(time.getHours())}:${pad2(time.getMinutes())}:${pad2(time.getSeconds())}`;
 };
 
-const formatMetaValue = (key: string, value: string): string => {
+const formatMetaValue = (
+    key: string,
+    value: string,
+    originKind: StudyDocument["origin"]["kind"],
+): string => {
+    if (key === "venue" && originKind === "rshogi_csa")
+        return resolveRshogiVenue(value)?.label ?? value;
     if (key === "result") return STUDY_RESULT_LABELS[value] ?? value;
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
@@ -526,6 +533,7 @@ const formatMetaValue = (key: string, value: string): string => {
  */
 export function studyMetaEntries(
     meta: StudyDocument["meta"],
+    originKind: StudyDocument["origin"]["kind"],
 ): Array<{ key: string; label: string; value: string }> {
     const entries: Array<{ key: string; label: string; value: string }> = [];
     const known = new Set(["blackName", "whiteName", "kifEndingNodeId", "kifEndingText"]);
@@ -533,7 +541,7 @@ export function studyMetaEntries(
         known.add(key);
         const value = meta[key]?.trim();
         if (!value) continue;
-        entries.push({ key, label, value: formatMetaValue(key, value) });
+        entries.push({ key, label, value: formatMetaValue(key, value, originKind) });
     }
     for (const [key, raw] of Object.entries(meta)) {
         const value = raw.trim();
