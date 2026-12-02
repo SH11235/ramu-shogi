@@ -29,6 +29,8 @@ const localEndReasons = {
     time_expired: "timeout",
     checkmate: "checkmate",
     win_declaration: "win_declaration",
+    repetition: "sennichite",
+    perpetual_check: "oute_sennichite",
 } satisfies Record<GameResult["reason"]["kind"], string>;
 
 const validRecordDate = (epochMs: number | undefined): Date | undefined => {
@@ -215,7 +217,12 @@ export function useKifuImportExport({
                   ending: isFinishedLine
                       ? formatKifEnding(
                             {
-                                winner: localResult.winner === "sente" ? "b" : "w",
+                                winner:
+                                    localResult.winner === null
+                                        ? null
+                                        : localResult.winner === "sente"
+                                          ? "b"
+                                          : "w",
                                 reason: localEndReasons[localResult.reason.kind],
                             },
                             startSfen,

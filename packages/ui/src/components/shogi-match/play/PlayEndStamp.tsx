@@ -13,6 +13,8 @@ const STAMP_LABEL: Record<GameResult["reason"]["kind"], string> = {
     checkmate: "詰み",
     time_expired: "時間切れ",
     win_declaration: "入玉宣言",
+    repetition: "千日手",
+    perpetual_check: "反則",
 };
 
 /** 人が投了ボタンで終えた対局か（自分で終えたので、判子での知らせは要らない） */
