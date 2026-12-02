@@ -969,10 +969,10 @@ function comparisonStory(width: number): Story {
                     expect(checks.map((box) => box.checked)).toEqual([true, true, false]),
                 );
             }
-            const table = canvas.getByRole("table", { name: /の最善手$/ });
+            await expect(canvas.queryByRole("table", { name: /の最善手$/ })).toBeNull();
             for (const section of [
                 list,
-                table,
+                canvas.getByRole("region", { name: "候補手" }),
                 canvas.getByRole("region", { name: "評価値グラフ" }),
             ]) {
                 await expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth + 1);
