@@ -161,12 +161,12 @@ export function SoundToggle({ size = "md" }: { size?: "md" | "lg" }): ReactEleme
                     {mode === "dog" && (
                         <span
                             aria-hidden="true"
-                            className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border border-border bg-card text-wafuu-sumi"
+                            className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-border bg-card text-wafuu-sumi"
                         >
                             <svg
                                 viewBox="0 0 24 24"
-                                className="h-3 w-3"
-                                strokeWidth="2.4"
+                                className="h-2.5 w-2.5"
+                                strokeWidth="2.6"
                                 aria-hidden="true"
                                 {...ICON_PROPS}
                             >

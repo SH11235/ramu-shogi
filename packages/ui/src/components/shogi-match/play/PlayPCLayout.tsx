@@ -103,8 +103,7 @@ export function PlayPCLayout({
                 <div
                     className={`flex flex-col items-center gap-2 ${isDraggingPiece ? "touch-none" : ""}`}
                 >
-                    {/* 盤の操作（盤の向き・着手音）は、研究ノートやスマホと同じく盤の上の段の右端に置く。
-                        右の欄の見出しから離し、どの段階でも同じ位置にする。 */}
+                    {/* 盤の操作（盤の向き・着手音）は右の欄の見出しから離し、対局の段階が変わっても位置を保つ。 */}
                     <div className="flex w-full items-center gap-2">
                         <PlayPlayerBar position="top" enableIconZoom className="min-w-0 flex-1" />
                         <PlayBoardTools size="lg" />
@@ -277,10 +276,10 @@ export function PlayPCLayout({
         <section
             ref={rootRef}
             // 盤は画面の高さと幅に合わせる（低い画面で縦にはみ出さず、高い画面で小さく残らないように）。
-            // 幅の側の引き算は、マス以外の盤の列（持ち駒・枠・盤の横の操作）が約 190px、欄を横に並べるときは
-            // さらに欄・列の間・左右の余白の約 490px（欄が広い 1700px 以上は約 550px）。
+            // 幅の側の引き算は、マス以外の盤の列（持ち駒・枠・座標）が約 140px、欄を横に並べるときは
+            // さらに欄・列の間・左右の余白の約 510px（欄が広い 1700px 以上は約 570px）。
             // 幅 1000px 未満では欄を横に置けないので、盤の下に回す。
-            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-300px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-700px)/9)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-760px)/9)),72px)]`}
+            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/9)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-710px)/9)),72px)]`}
         >
             <div className="w-full overflow-x-auto">
                 <div className="mx-auto flex w-full flex-col items-center gap-6 px-4 py-2 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14">
