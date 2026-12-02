@@ -4305,6 +4305,26 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
         });
     });
 
+    it("観戦から開いた局面を、その後の画面更新で巻き戻さず復帰先に記録する", () => {
+        const { doc, ids } = createTestStudy();
+        const onViewChange = vi.fn();
+        const props: ComponentProps<typeof StudyWorkspace> = {
+            doc,
+            onApplyOps: vi.fn(),
+            onViewChange,
+            saveStatus: LOCAL_STATUS,
+            engineOptions: [],
+            manifestUrl: "",
+            engine: { kind: "wasm", name: "rshogi", version: null, appVersion: "1" },
+            initialView: { currentNodeId: ids[0], rememberOnOpen: true },
+        };
+        const view = render(<StudyWorkspace {...props} />);
+        expect(onViewChange).toHaveBeenLastCalledWith({ currentNodeId: ids[0] });
+        fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
+        view.rerender(<StudyWorkspace {...props} />);
+        expect(onViewChange).toHaveBeenLastCalledWith({ currentNodeId: ids[1] });
+    });
+
     describe("コメントの下書きと、あとから届く保存の結果・他の端末の変更", () => {
         const comment = () => commentTextbox() as HTMLTextAreaElement;
         const next = () =>
