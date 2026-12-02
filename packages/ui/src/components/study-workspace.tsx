@@ -538,13 +538,13 @@ function StudyWorkspaceContent({
     const track = useUsageTracker();
     const editingDisabled = locked || readOnly;
     const isMobile = useIsMobile();
-    // 768〜1023px（タブレットの縦持ち）: 盤を小さくして 2 列にする。
+    // Web のタブレット幅では、盤を小さくして 2 列にする。
     const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+    const fitDesktop = fillDesktopHeight && !isMobile;
+    const isTablet = tabletWidth && !fitDesktop;
     // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
     // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
     // 棋譜の欄を置く列が CSS のグリッドと食い違う）。
-    const fitDesktop = fillDesktopHeight && !isMobile;
-    const isTablet = tabletWidth && !fitDesktop;
     const isWide = useMediaQuery("(min-width: 80rem)");
     const [storedDisplaySettings, setStoredDisplaySettings] = useLocalStorage<DisplaySettings>(
         DISPLAY_SETTINGS_STORAGE_KEY,
@@ -2340,6 +2340,7 @@ function StudyWorkspaceContent({
                     className={cn(
                         "flex flex-col gap-3",
                         isMobile && "min-h-0 flex-1",
+                        // 盤上の操作・座標・局面移動と行間に 146px を残し、書き出し行は実測する。
                         fitDesktop &&
                             "min-h-0 flex-1 [container-type:size] [--study-grid-height:100cqh] [--study-board-space:calc(100cqh-146px)] [--study-min-cell:28px]",
                     )}
