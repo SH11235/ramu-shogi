@@ -771,7 +771,10 @@ function LibrarySection({
         <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
                 <div className="flex min-w-0 flex-col gap-1">
-                    <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+                    {/* Web のページの欄見出しと同じ明朝の型。明朝は太さを上げられないので大きさと下の余白で目立たせる。 */}
+                    <h2 className="mb-1 font-display text-xl font-semibold leading-snug text-wafuu-sumi">
+                        {title}
+                    </h2>
                     <p className="text-sm text-muted-foreground">{description}</p>
                     {note && <p className="text-xs text-muted-foreground">{note}</p>}
                 </div>

@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
 
 function PolicySection({
@@ -14,7 +14,7 @@ function PolicySection({
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-foreground">{title}</h2>
+            <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
             <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
         </section>
     );
