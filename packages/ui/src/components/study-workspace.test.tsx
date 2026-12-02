@@ -1424,17 +1424,18 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             const analysisButton = within(graph()).getByRole("button", {
                 name: "解析（RAMU）",
             });
-            // 既定は取込値が主の線で、解析の線は破線で重ねる。
+            // 既定は解析が主の線で（AI を並べるときと同じ）、取込値の線は破線で重ねる。
+            expect(analysisButton.getAttribute("aria-pressed")).toBe("true");
+            expect(sourceButton.getAttribute("aria-pressed")).toBe("false");
+            expect(dashedLines().length).toBeGreaterThan(0);
+            expect(within(graph()).getByRole("button", { name: /悪手）へ移動/ })).toBeTruthy();
+
+            fireEvent.click(sourceButton);
+
             expect(sourceButton.getAttribute("aria-pressed")).toBe("true");
             expect(analysisButton.getAttribute("aria-pressed")).toBe("false");
             expect(dashedLines().length).toBeGreaterThan(0);
             expect(within(graph()).getByRole("button", { name: /悪手）へ移動/ })).toBeTruthy();
-
-            fireEvent.click(analysisButton);
-
-            expect(analysisButton.getAttribute("aria-pressed")).toBe("true");
-            expect(sourceButton.getAttribute("aria-pressed")).toBe("false");
-            expect(dashedLines().length).toBeGreaterThan(0);
         });
         it("解析の結果がまだ無くても、自動で読んでいる途中の値があれば解析の線を重ねる", () => {
             const { doc, ids } = createTestStudy();
@@ -1473,11 +1474,18 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 />,
             );
 
-            expect(within(graph()).getByRole("button", { name: "取込値" })).toBeTruthy();
             const analysis = within(graph()).getByRole("button", { name: /解析（/ });
-            expect(graph().querySelector('[data-isolated-point="secondary"]')).toBeTruthy();
-            fireEvent.click(analysis);
             expect(analysis.getAttribute("aria-pressed")).toBe("true");
+            // 解析の値は開始局面の 1 点だけなので、主の線の点として描く。
+            expect(
+                graph().querySelector(
+                    '[data-isolated-point="sente"], [data-isolated-point="gote"]',
+                ),
+            ).toBeTruthy();
+            const source = within(graph()).getByRole("button", { name: "取込値" });
+            fireEvent.click(source);
+            expect(source.getAttribute("aria-pressed")).toBe("true");
+            expect(graph().querySelector('[data-isolated-point="secondary"]')).toBeTruthy();
         });
     });
 
