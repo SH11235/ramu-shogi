@@ -6,38 +6,31 @@
  * - 対象のノードやレイヤーが無い操作は、エラーにせず読み飛ばす。
  * - 入力として成り立たない操作（空の手順、USI の書式でない指し手、ルートの削除）は例外にする。
  * - 何も変わらなかったときは、渡された文書と同じ参照を返す。
- * - 上限（設計書 5.7）は判定しない。上限はサーバーが判定し、超えてもローカルの成果は残す。
  */
 
-import { studyChildNodeId, studyLayerId } from "./ids";
+import {
+    assertStudyAnalysisResult,
+    assertStudyLayerDisplay,
+    assertStudyLayerSpec,
+} from "./analysis-validation";
+import { canonicalJSON, studyChildNodeId, studyLayerId } from "./ids";
+import { isStudyUsiMove, StudyLimitError, StudyOpError } from "./op-input";
 import {
     STUDY_LIMITS,
+    type StudyAnalysisRequest,
     type StudyAnalysisResult,
     type StudyDocument,
     type StudyLayer,
+    type StudyLayerSpec,
+    type StudyLayerSpecV1,
+    type StudyLayerSpecV2,
     type StudyNode,
     type StudyOp,
     type StudySource,
 } from "./types";
 import { exceedsUtf8Bytes } from "./utf8";
 
-/** 入力として成り立たない操作を適用しようとした。 */
-export class StudyOpError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = "StudyOpError";
-    }
-}
-
-const USI_MOVE_PATTERN = /^(?:[1-9][a-i][1-9][a-i]\+?|[PLNSGBR]\*[1-9][a-i]|pass)$/;
-
-/**
- * 研究ノートに入れられる指し手の書式か（合法性は見ない）。
- * 盤上の移動・成り、駒打ちと、変則ルール（パス権）のパス（小文字の `pass`）。サーバーと同じ。
- */
-export function isStudyUsiMove(move: unknown): move is string {
-    return typeof move === "string" && USI_MOVE_PATTERN.test(move);
-}
+export { isStudyUsiMove, StudyLimitError, StudyOpError } from "./op-input";
 
 /**
  * 読み筋を保存できる形にする: USI の書式でない手の手前で切り、上限の手数で切る。
@@ -70,11 +63,11 @@ export function sanitizeStudyPv(
 export function compareStudyAnalysisPriority(
     a: Pick<
         StudyAnalysisResult,
-        "depth" | "nodes" | "timeMs" | "runId" | "candidates" | "execution"
+        "depth" | "nodes" | "timeMs" | "runId" | "candidates" | "execution" | "request"
     >,
     b: Pick<
         StudyAnalysisResult,
-        "depth" | "nodes" | "timeMs" | "runId" | "candidates" | "execution"
+        "depth" | "nodes" | "timeMs" | "runId" | "candidates" | "execution" | "request"
     >,
 ): number {
     if (a.depth !== b.depth) return a.depth - b.depth;
@@ -90,8 +83,10 @@ export function compareStudyAnalysisPriority(
     // 入れ替わった、など）。どちらの順で届いても同じ方を残すよう、中身でも決める。サーバーと同じ書き方。
     const keyA = contentKey(a);
     const keyB = contentKey(b);
-    if (keyA === keyB) return 0;
-    return keyA > keyB ? 1 : -1;
+    if (keyA !== keyB) return keyA > keyB ? 1 : -1;
+    const requestA = canonicalJSON(a.request ?? null);
+    const requestB = canonicalJSON(b.request ?? null);
+    return requestA === requestB ? 0 : requestA > requestB ? 1 : -1;
 }
 
 const contentKey = ({
@@ -113,21 +108,182 @@ const contentKey = ({
         [execution.threads, execution.hashMb, execution.parallelWorkers],
     ]);
 
-/**
- * 同じレイヤー・同じノードに届いた結果を 1 つにまとめる。読みは `compareStudyAnalysisPriority` で
- * 勝つ方（同じなら既存）を残し、どちらかが読み切って（`completed`）いれば読み切ったものとする
- * （「残りを解析」が、深い途中の結果のある局面を読み直し続けないように）。
- * どちらの順で届いても同じ結果になる。既存のままでよいときは `existing` をそのまま返す。
- */
-function mergeStudyAnalysisResults(
+type Coverage = StudyAnalysisResult["coverage"];
+
+function unionCoverage(a: Coverage, b: Coverage): Coverage {
+    const fullTimeMs = Math.max(a?.fullTimeMs ?? -1, b?.fullTimeMs ?? -1);
+    const read = Boolean(a?.read || b?.read);
+    if (fullTimeMs < 0 && !read) return undefined;
+    return { fullTimeMs: fullTimeMs < 0 ? null : fullTimeMs, read };
+}
+
+function withCoverage(result: StudyAnalysisResult, coverage: Coverage): StudyAnalysisResult {
+    if (!coverage && !result.coverage) return result;
+    if (
+        coverage &&
+        result.coverage?.read === coverage.read &&
+        result.coverage.fullTimeMs === coverage.fullTimeMs
+    )
+        return result;
+    if (coverage) return { ...result, coverage };
+    const { coverage: _, ...rest } = result;
+    return rest;
+}
+
+export function normalizeAnalysisResult(result: StudyAnalysisResult): StudyAnalysisResult {
+    const request = result.request;
+    // 保存済みの completed は別の読みから引き継がれるため、範囲はマージ前の読みからだけ導く。
+    if (!request || result.completion !== "completed") return result;
+    if (request.mode === "full" && request.timeMs === null) return result;
+    return withCoverage(result, {
+        fullTimeMs: request.timeMs,
+        read: request.mode === "read",
+    });
+}
+
+/** 深い中断結果が残る場合も、別の読みで完了した範囲を引き継ぐ。 */
+export function mergeStudyAnalysisResults(
     existing: StudyAnalysisResult,
     incoming: StudyAnalysisResult,
 ): StudyAnalysisResult {
     const kept = compareStudyAnalysisPriority(incoming, existing) > 0 ? incoming : existing;
     const completed = existing.completion === "completed" || incoming.completion === "completed";
-    return completed && kept.completion !== "completed"
-        ? { ...kept, completion: "completed" }
-        : kept;
+    return withCoverage(
+        completed && kept.completion !== "completed" ? { ...kept, completion: "completed" } : kept,
+        unionCoverage(existing.coverage, incoming.coverage),
+    );
+}
+
+export function buildStudyLayerSpecV2(spec: StudyLayerSpecV1): StudyLayerSpecV2 {
+    const external = spec.engine.kind === "external";
+    return {
+        version: 2,
+        engine: external ? { kind: "external", id: spec.engine.version } : { kind: "builtin" },
+        rules: spec.rules,
+        evaluation: external
+            ? { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null }
+            : spec.evaluation,
+    };
+}
+
+export function studyAiKey({ spec }: { spec: StudyLayerSpec }): string {
+    const ai = spec.version === 1 ? buildStudyLayerSpecV2(spec) : spec;
+    return canonicalJSON(
+        ai.engine.kind === "external"
+            ? ["external", ai.engine.id, ai.rules]
+            : ["builtin", ai.evaluation, ai.rules],
+    );
+}
+
+// 保存された「読む」の設定を識別する値。実際の読みは利用者が止めるまで続く。
+export const STUDY_DEEP_TIME_MS = 30_000;
+export const STUDY_DEEP_DEPTH = 64;
+
+export function legacyStudyMode({ spec }: Pick<StudyLayer, "spec">): StudyAnalysisRequest["mode"] {
+    return spec.version === 1 &&
+        spec.limits.timeMs === STUDY_DEEP_TIME_MS &&
+        spec.limits.depth === STUDY_DEEP_DEPTH
+        ? "read"
+        : "full";
+}
+
+export function studyConversionDisplay(layer: Pick<StudyLayer, "spec" | "display">) {
+    return {
+        ...layer.display,
+        label:
+            layer.spec.version === 1
+                ? (typeof layer.display.nnueName === "string" && layer.display.nnueName.trim()) ||
+                  layer.display.label.replace(/・[^・]*$/, "").trim() ||
+                  "AI"
+                : layer.display.label,
+    };
+}
+
+export function studyLegacyRequest(
+    spec: StudyLayerSpecV1,
+    mode: StudyAnalysisRequest["mode"],
+): StudyAnalysisRequest {
+    return {
+        kind: spec.engine.kind,
+        build: spec.engine.version,
+        mode,
+        timeMs: mode === "read" ? null : spec.limits.timeMs,
+    };
+}
+
+export function toStudyLayerV2(
+    layer: StudyLayer,
+    mode = legacyStudyMode(layer),
+    display = studyConversionDisplay(layer),
+): StudyLayer {
+    if (layer.spec.version === 2) return layer;
+    const spec = buildStudyLayerSpecV2(layer.spec);
+    const request = studyLegacyRequest(layer.spec, mode);
+    const results = Object.fromEntries(
+        Object.entries(layer.results).map(([nodeId, result]) => [
+            nodeId,
+            normalizeAnalysisResult({ ...result, request }),
+        ]),
+    );
+    return { id: studyLayerId(spec), spec, display, results, aliases: { [layer.id]: request } };
+}
+
+export function studyResultForWrite(result: StudyAnalysisResult): StudyAnalysisResult {
+    if (!result.request) return result;
+    const { coverage, ...write } = result;
+    const request = result.request;
+    const completed =
+        request.mode === "read"
+            ? coverage?.read
+            : request.timeMs === null || (coverage?.fullTimeMs ?? -1) >= request.timeMs;
+    return completed ? write : { ...write, completion: "aborted" };
+}
+
+function combineLayers(existing: StudyLayer, incoming: StudyLayer): StudyLayer {
+    const results = { ...existing.results };
+    for (const [id, result] of Object.entries(incoming.results)) {
+        results[id] = results[id] ? mergeStudyAnalysisResults(results[id], result) : result;
+    }
+    if (existing.spec.version !== 2) throw new StudyOpError("変換先の層が正しくありません");
+    return {
+        ...existing,
+        spec: existing.spec,
+        results,
+        aliases: { ...existing.aliases, ...incoming.aliases },
+    };
+}
+
+export function toStudyLayersV2(layers: readonly StudyLayer[]): StudyLayer[] {
+    const byId = new Map<string, StudyLayer>();
+    for (const source of layers) {
+        const layer = toStudyLayerV2(source);
+        const existing = byId.get(layer.id);
+        byId.set(
+            layer.id,
+            existing
+                ? combineLayers(
+                      source.spec.version === 2 ? layer : existing,
+                      source.spec.version === 2 ? existing : layer,
+                  )
+                : layer,
+        );
+    }
+    return [...byId.values()];
+}
+
+export function assertResultVersion(result: StudyAnalysisResult, spec: StudyLayerSpec) {
+    const request = result.request;
+    if (spec.version === 1 ? request || result.coverage : !request)
+        throw new StudyOpError("解析結果と層の版が一致しません");
+    if (
+        request &&
+        ((request.mode === "read" && request.timeMs !== null) ||
+            spec.version !== 2 ||
+            (spec.engine.kind === "external"
+                ? request.kind !== "external" || request.build !== spec.engine.id
+                : request.kind === "external"))
+    )
+        throw new StudyOpError("解析条件と層が一致しません");
 }
 
 const sameStringArray = (a: readonly string[] | null, b: readonly string[] | null): boolean => {
@@ -269,9 +425,22 @@ function applyPutAnalysis(
     if (!Array.isArray(result.candidates) || result.candidates.length === 0) {
         throw new StudyOpError("putAnalysis: 候補は 1 本以上必要です");
     }
-    const layerIndex = doc.layers.findIndex((layer) => layer.id === layerId);
-    if (layerIndex < 0 || !hasNode(doc, nodeId)) return doc;
+    if ("coverage" in result)
+        throw new StudyOpError("解析結果の送信には coverage を指定できません");
+    const layerIndex = doc.layers.findIndex(
+        (layer) => layer.id === layerId || Object.hasOwn(layer.aliases ?? {}, layerId),
+    );
     const layer = doc.layers[layerIndex];
+    if (result.request !== undefined || layer?.spec.version === 2)
+        assertStudyAnalysisResult(result);
+    if (!layer) return doc;
+    if (layer.id !== layerId) {
+        if (result.request) throw new StudyOpError("旧形式の解析結果に request は指定できません");
+        result = { ...result, request: layer.aliases?.[layerId] };
+    }
+    assertResultVersion(result, layer.spec);
+    if (!hasNode(doc, nodeId)) return doc;
+    result = normalizeAnalysisResult(result);
     const existing = Object.hasOwn(layer.results, nodeId) ? layer.results[nodeId] : undefined;
     const merged = existing ? mergeStudyAnalysisResults(existing, result) : result;
     if (merged === existing) return doc;
@@ -308,16 +477,55 @@ export function applyStudyOp(doc: StudyDocument, op: StudyOp): StudyDocument {
         case "deleteSubtree":
             return applyDeleteSubtree(doc, op.nodeId);
         case "ensureLayer": {
+            assertStudyLayerSpec(op.spec);
+            assertStudyLayerDisplay(op.display);
             const id = studyLayerId(op.spec);
             // あれば何もしない（表示名も変えない）。
-            if (doc.layers.some((layer) => layer.id === id)) return doc;
+            if (
+                doc.layers.some(
+                    (layer) => layer.id === id || Object.hasOwn(layer.aliases ?? {}, id),
+                )
+            )
+                return doc;
             return {
                 ...doc,
-                layers: [...doc.layers, { id, spec: op.spec, display: op.display, results: {} }],
+                layers: [
+                    ...doc.layers,
+                    {
+                        id,
+                        display: op.display,
+                        results: {},
+                        ...(op.spec.version === 2
+                            ? { spec: op.spec, aliases: {} }
+                            : { spec: op.spec }),
+                    },
+                ],
             };
         }
         case "putAnalysis":
             return applyPutAnalysis(doc, op.layerId, op.nodeId, op.result);
+        case "convertLayer": {
+            const source = doc.layers.find((layer) => layer.id === op.from);
+            if (!source) return doc;
+            if (source.spec.version !== 1) throw new StudyOpError("旧形式の層だけを変換できます");
+            if (op.mode !== "read" && op.mode !== "full")
+                throw new StudyOpError("解析の種類が正しくありません");
+            if (op.display) assertStudyLayerDisplay(op.display);
+            const converted = toStudyLayerV2(source, op.mode, op.display ?? source.display);
+            if (doc.layers.some((layer) => Object.hasOwn(layer.aliases ?? {}, converted.id)))
+                throw new StudyOpError("変換先と別名が重複しています");
+            const target = doc.layers.find((layer) => layer.id === converted.id);
+            const merged = target ? combineLayers(target, converted) : converted;
+            if (Object.keys(merged.aliases ?? {}).length > STUDY_LIMITS.aliasesPerLayer)
+                throw new StudyLimitError("aliasesPerLayer");
+            const layers = doc.layers.filter((layer) => layer !== source);
+            return {
+                ...doc,
+                layers: target
+                    ? layers.map((layer) => (layer === target ? merged : layer))
+                    : [...layers, merged],
+            };
+        }
         case "deleteLayer": {
             if (!doc.layers.some((layer) => layer.id === op.layerId)) return doc;
             return { ...doc, layers: doc.layers.filter((layer) => layer.id !== op.layerId) };
@@ -423,7 +631,8 @@ export function studyDocumentToOps(
         if (node.source !== null) ops.push({ type: "setSource", nodeId, value: node.source });
     }
 
-    for (const layer of doc.layers) {
+    for (const source of doc.layers) {
+        const layer = toStudyLayerV2(source);
         ops.push({ type: "ensureLayer", spec: layer.spec, display: layer.display });
         for (const nodeId of ordered) {
             if (Object.hasOwn(layer.results, nodeId)) {
@@ -431,7 +640,7 @@ export function studyDocumentToOps(
                     type: "putAnalysis",
                     layerId: layer.id,
                     nodeId,
-                    result: layer.results[nodeId],
+                    result: studyResultForWrite(layer.results[nodeId]),
                 });
             }
         }

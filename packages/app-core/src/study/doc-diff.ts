@@ -5,8 +5,10 @@
  * 送るのに使う。拒否された操作の列を引きずらずに、「いまの文書の状態」だけを送れる。
  */
 
+import { applyStudyOp, StudyLimitError, studyResultForWrite } from "./ops";
 import type { StudyAnalysisResult, StudyDocument, StudyNode, StudyOp } from "./types";
 import { utf8ByteLength } from "./utf8";
+import { applyStudyOpsStrict } from "./validation";
 
 const EMPTY_NODE: Pick<StudyNode, "comment" | "bookmarked" | "source"> = {
     comment: "",
@@ -41,6 +43,24 @@ const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON
  * `to` に無い個別の解析結果を消す操作は無いので、それは差分に含まれない。
  */
 export function diffStudyDocuments(from: StudyDocument, to: StudyDocument): StudyOp[] {
+    for (const layer of to.layers) {
+        for (const [id, request] of Object.entries(layer.aliases ?? {})) {
+            if (from.layers.some((source) => source.id === id && source.spec.version === 1)) {
+                try {
+                    from = applyStudyOpsStrict(from, [
+                        {
+                            type: "convertLayer",
+                            from: id,
+                            mode: request.mode,
+                            display: layer.display,
+                        },
+                    ]);
+                } catch (error) {
+                    if (!(error instanceof StudyLimitError)) throw error;
+                }
+            }
+        }
+    }
     const fromNodes = from.tree.nodes;
     const toNodes = to.tree.nodes;
     const has = (nodes: Record<string, StudyNode>, id: string): boolean => Object.hasOwn(nodes, id);
@@ -57,7 +77,14 @@ export function diffStudyDocuments(from: StudyDocument, to: StudyDocument): Stud
     }
     // 消えたレイヤー。
     for (const layer of from.layers) {
-        if (!to.layers.some((item) => item.id === layer.id)) {
+        if (
+            !to.layers.some(
+                (item) =>
+                    item.id === layer.id ||
+                    Object.hasOwn(item.aliases ?? {}, layer.id) ||
+                    Object.hasOwn(layer.aliases ?? {}, item.id),
+            )
+        ) {
             shrinking.push({ type: "deleteLayer", layerId: layer.id });
         }
     }
@@ -144,7 +171,9 @@ export function diffStudyDocuments(from: StudyDocument, to: StudyDocument): Stud
 
     // レイヤーと結果。置き換えで短くなる結果は先に、新しい結果・長くなる結果は後に。
     for (const layer of to.layers) {
-        const before = from.layers.find((item) => item.id === layer.id);
+        const before = from.layers.find(
+            (item) => item.id === layer.id || Object.hasOwn(item.aliases ?? {}, layer.id),
+        );
         const layerGrowth: StudyOp[] = [];
         for (const nodeId of ordered) {
             if (!Object.hasOwn(layer.results, nodeId)) continue;
@@ -152,7 +181,13 @@ export function diffStudyDocuments(from: StudyDocument, to: StudyDocument): Stud
             const previous: StudyAnalysisResult | null =
                 before && Object.hasOwn(before.results, nodeId) ? before.results[nodeId] : null;
             if (previous !== null && sameJson(previous, result)) continue;
-            const op: StudyOp = { type: "putAnalysis", layerId: layer.id, nodeId, result };
+            const op: StudyOp = {
+                type: "putAnalysis",
+                layerId: layer.id,
+                nodeId,
+                result: studyResultForWrite(result),
+            };
+            if (before && before.id !== layer.id && applyStudyOp(from, op) === from) continue;
             if (previous !== null && jsonLength(result) <= jsonLength(previous)) shrinking.push(op);
             else layerGrowth.push(op);
         }

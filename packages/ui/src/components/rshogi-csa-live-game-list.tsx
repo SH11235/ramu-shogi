@@ -11,9 +11,11 @@
 
 import type { RshogiLiveGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
+import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 interface RshogiCsaLiveGameListProps {
+    returnFocus?: RshogiGameRowFocus;
     games: RshogiLiveGameSummary[];
     /** 行クリック時に gameId を返す。 */
     onSelectGame: (gameId: string) => void;
@@ -64,6 +66,7 @@ const formatClockSummary = (clock: RshogiTimeControl | undefined): string => {
 };
 
 export function RshogiCsaLiveGameList({
+    returnFocus,
     games,
     onSelectGame,
     onLoadMore,
@@ -94,6 +97,11 @@ export function RshogiCsaLiveGameList({
                             <button
                                 type="button"
                                 onClick={() => onSelectGame(game.gameId)}
+                                ref={
+                                    returnFocus?.gameId === game.gameId
+                                        ? returnFocus.ref
+                                        : undefined
+                                }
                                 className="flex w-full flex-col gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-left transition-colors hover:bg-wafuu-kincha/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
                             >
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">

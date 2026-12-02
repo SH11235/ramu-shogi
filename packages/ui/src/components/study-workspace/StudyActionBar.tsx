@@ -7,7 +7,7 @@
  */
 
 import { cn } from "@shogi/design-system";
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
@@ -99,6 +99,7 @@ export function StudyActionBar({
     csaUnavailableReason,
     onCopySfen,
     onPlayFromPosition,
+    playButtonRef,
 }: {
     /** いまの局面の識別（ノードの ID）。 */
     positionKey: string;
@@ -111,8 +112,8 @@ export function StudyActionBar({
     /** CSA で書き出せない理由。あれば CSA を選べなくし、行の下に添える。 */
     csaUnavailableReason?: string;
     onCopySfen: () => Promise<boolean>;
-    /** 確認を出してから対局の画面へ移る。押したボタンを渡す（確認を閉じたときのフォーカスの戻り先）。 */
-    onPlayFromPosition?: (opener: HTMLElement) => void;
+    onPlayFromPosition?: () => void;
+    playButtonRef?: Ref<HTMLButtonElement>;
 }): ReactElement {
     const [storedFormat, setFormat] = useStudyKifuFormat();
     // 選んだ形式は書き換えずに覚えておき、CSA にできる手順へ戻ったら CSA に戻す。
@@ -185,10 +186,11 @@ export function StudyActionBar({
             </fieldset>
             {onPlayFromPosition && (
                 <Button
+                    ref={playButtonRef}
                     type="button"
                     variant="secondary"
                     className={BUTTON_CLASS}
-                    onClick={(event) => onPlayFromPosition(event.currentTarget)}
+                    onClick={onPlayFromPosition}
                 >
                     <PlayIcon />
                     ここから対局…

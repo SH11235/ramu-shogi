@@ -1,10 +1,11 @@
+import type { RshogiGameListPage } from "@shogi/match-client";
 import {
     normalizeRshogiGameBrowserSearch,
     RshogiCsaGameBrowser,
     type RshogiGameBrowserSearch,
 } from "@shogi/ui/components/rshogi-csa-game-browser";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { getRouteApi, useLocation, useNavigate } from "@tanstack/react-router";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -15,6 +16,17 @@ const resolveApiBaseUrl = (): string | undefined => {
 };
 
 const routeApi = getRouteApi("/rshogi-viewer");
+
+let lastOpenedGame: { entryKey: string; gameId: string; live: boolean } | undefined;
+
+// 開き直した一覧は新着を取り直し、履歴を戻ったときだけ追加取得済みの棋譜を戻す。
+let expandedRecent:
+    | {
+          entryKey: string;
+          apiBaseUrl?: string;
+          page: RshogiGameListPage;
+      }
+    | undefined;
 
 /**
  * rshogi viewer の一覧ページ。進行中の対局と終局済みの棋譜を 1 ページに出す。
@@ -27,6 +39,26 @@ export default function RshogiViewerListPage(): ReactElement {
     const navigate = useNavigate();
     const search = routeApi.useSearch();
     const apiBaseUrl = resolveApiBaseUrl();
+    const entryKey = useLocation().state.__TSR_key;
+    const [returnTo] = useState(() => lastOpenedGame);
+    useEffect(() => {
+        if (returnTo && returnTo.entryKey === entryKey && lastOpenedGame === returnTo) {
+            lastOpenedGame = undefined;
+        }
+    }, [returnTo, entryKey]);
+    const restoredFocus = useRef(false);
+    const restoreFocus = (button: HTMLButtonElement | null) => {
+        if (!button || restoredFocus.current) return;
+        restoredFocus.current = true;
+        if (document.activeElement === document.body) button.focus();
+    };
+    const openGame = (gameId: string, live: boolean) => {
+        if (entryKey) lastOpenedGame = { entryKey, gameId, live };
+        void navigate({
+            to: live ? "/rshogi-viewer/live/$gameId" : "/rshogi-viewer/$gameId",
+            params: { gameId },
+        });
+    };
 
     const handleSearchChange = (
         next: RshogiGameBrowserSearch,
@@ -59,15 +91,26 @@ export default function RshogiViewerListPage(): ReactElement {
                 <h1 className="sr-only">rshogi 対局一覧</h1>
 
                 <RshogiCsaGameBrowser
+                    returnFocus={
+                        returnTo && returnTo.entryKey === entryKey
+                            ? { ...returnTo, ref: restoreFocus }
+                            : undefined
+                    }
                     apiBaseUrl={apiBaseUrl}
+                    initialRecentGames={
+                        expandedRecent &&
+                        expandedRecent.entryKey === entryKey &&
+                        expandedRecent.apiBaseUrl === apiBaseUrl
+                            ? expandedRecent.page
+                            : undefined
+                    }
+                    onExpandRecentGames={(page) => {
+                        if (entryKey) expandedRecent = { entryKey, apiBaseUrl, page };
+                    }}
                     search={search}
                     onSearchChange={handleSearchChange}
-                    onSelectGame={(gameId) =>
-                        void navigate({ to: "/rshogi-viewer/$gameId", params: { gameId } })
-                    }
-                    onSelectLiveGame={(gameId) =>
-                        void navigate({ to: "/rshogi-viewer/live/$gameId", params: { gameId } })
-                    }
+                    onSelectGame={(gameId) => openGame(gameId, false)}
+                    onSelectLiveGame={(gameId) => openGame(gameId, true)}
                 />
             </PageContainer>
         </>

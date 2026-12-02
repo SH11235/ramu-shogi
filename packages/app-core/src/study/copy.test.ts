@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { copyStudyDocument, summarizeStudyCopy } from "./copy";
 import { studyChildNodeId, studyLayerId, studyRootNodeId } from "./ids";
 import { createStudyDocumentFromMoves } from "./import";
-import { applyStudyOps } from "./ops";
+import { applyStudyOps, toStudyLayerV2 } from "./ops";
 import type { StudyAnalysisResult, StudyDocument, StudyLayerSpec } from "./types";
 import { validateStudyDocument } from "./validation";
 
@@ -140,7 +140,9 @@ describe("copyStudyDocument", () => {
         expect(copied.tree.rootId).toBe(rootId);
         expect(Object.keys(copied.tree.nodes)).toEqual([rootId]);
         expect(copied.tree.nodes[rootId].comment).toBe("2 手目のコメント");
-        expect(copied.layers[0].results).toEqual({ [rootId]: doc.layers[0].results[main[2]] });
+        expect(copied.layers[0].results).toEqual({
+            [rootId]: toStudyLayerV2(doc.layers[0]).results[main[2]],
+        });
         expect(() => validateStudyDocument(copied)).not.toThrow();
 
         const bare = copy(doc, {

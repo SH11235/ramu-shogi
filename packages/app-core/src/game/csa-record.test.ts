@@ -455,6 +455,7 @@ describe("parseCsaGameRecord: コメントがどの指し手のものか", () =>
             ["PI", "+", "+7776FU,T3", "'rating:A+1:B+2", "'memo", "'* 30", "-3334FU,T1"].join("\n"),
         );
         expect(server.annotations).toEqual([{ elapsedMs: 3000, evalCp: 30 }, { elapsedMs: 1000 }]);
+        expect(server.positionComments).toEqual({ 1: "memo" });
 
         // 独立した T 行 (旧 csa_client 形式) → 無関係なコメント → `'*`: 次の指し手のもの。
         const client = parseCsaGameRecord(

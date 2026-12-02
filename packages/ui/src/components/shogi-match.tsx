@@ -157,7 +157,7 @@ interface ShogiMatchProps {
      * いまの局面のヒントだけにする。省略時は、対局と検討を兼ねた画面。
      */
     screen?: "play";
-    /** 対局画面（`screen="play"`）で、進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
+    /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
     playSetupFooter?: React.ReactNode;
@@ -1059,6 +1059,7 @@ export function ShogiMatch({
 
     // 棋譜インポート・エクスポート管理フック
     const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+        record: viewerMode ? (initialReview?.record ?? {}) : undefined,
         navigation,
         passRightsSettings,
         clearLegalCache,
@@ -1088,11 +1089,18 @@ export function ShogiMatch({
 
     // initialReview を取り込む。live 観戦では moves が逐次伸びた場合だけ importSfen で
     // 末尾まで再構築し、コメントだけが遅れて届いた場合は既存ノードへ差分適用する。
-    useInitialReviewSync({
+    const playPositionReady = useInitialReviewSync({
         positionReady,
         initialReview,
         navigation,
         importSfen,
+        onImportError: isPlayScreen
+            ? () =>
+                  setMessage({
+                      text: "引き継いだ局面を読み込めませんでした。開始局面を確認してから対局を始めてください。",
+                      type: "error",
+                  })
+            : undefined,
     });
 
     useInitialAnalysisEntries({
@@ -1201,9 +1209,10 @@ export function ShogiMatch({
                       engineId = setting.role === "engine" ? setting.engineId : undefined;
                       client = getClientForSide(side);
                   }
-                  if (!engineId) return;
+                  if (!engineId) return false;
                   const sessionId = client?.getSessionId?.() ?? null;
                   onOpenEngineSettings({ side, engineId, sessionId });
+                  return sessionId !== null;
               }
             : undefined,
         setIsDisplaySettingsOpen,
@@ -1437,7 +1446,7 @@ export function ShogiMatch({
         setPromotionSelection,
         position,
         positionRef,
-        positionReady,
+        positionReady: playPositionReady,
         startSfen,
         moves,
         navigation,
@@ -1480,6 +1489,7 @@ export function ShogiMatch({
                 play: playConfig,
                 kifuImportExtra,
                 viewerMode,
+                reviewReady: playPositionReady,
                 boardTopContent,
                 mobileHeaderContent,
                 mobileReviewActions,

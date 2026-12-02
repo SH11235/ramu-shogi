@@ -1,17 +1,13 @@
+import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchRshogiPlayerDetail = vi.fn();
-const navigate = vi.fn();
 
 vi.mock("@shogi/match-client", () => ({ fetchRshogiPlayerDetail }));
-let routePlayerId = "p_one";
-vi.mock("@tanstack/react-router", () => ({
-    getRouteApi: () => ({ useParams: () => ({ playerId: routePlayerId }) }),
-    Link: ({ children }: { children: ReactNode }) => <a href="/players">{children}</a>,
-    useNavigate: () => navigate,
-}));
+vi.mock("../../AppProviders", () => ({ AppProviders: () => <Outlet /> }));
+vi.mock("./RshogiViewerPage", () => ({ default: () => <h1>棋譜</h1> }));
 vi.mock("@shogi/ui/components/rshogi-csa-game-list", () => ({
     RshogiCsaGameList: ({
         games,
@@ -29,9 +25,6 @@ vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-}));
-vi.mock("../../components/StatusBanner", () => ({
-    StatusBanner: ({ children }: { children: ReactNode }) => <div role="alert">{children}</div>,
 }));
 
 const detail = {
@@ -52,7 +45,18 @@ const detail = {
     totalCount: 21,
 };
 
-const { default: RshogiPlayerDetailPage } = await import("./RshogiPlayerDetailPage");
+const { router } = await import("../../router");
+
+async function showDetails(search = "") {
+    const testRouter = createRouter({
+        ...router.options,
+        history: createMemoryHistory({ initialEntries: [`/rshogi-viewer/players/p_one${search}`] }),
+        defaultPendingMinMs: 0,
+    });
+    await testRouter.load();
+    render(<RouterProvider router={testRouter} />);
+    return testRouter;
+}
 
 describe("RshogiPlayerDetailPage", () => {
     afterEach(() => vi.unstubAllGlobals());
@@ -60,7 +64,6 @@ describe("RshogiPlayerDetailPage", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         Element.prototype.scrollIntoView = vi.fn();
-        routePlayerId = "p_one";
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404 }));
         fetchRshogiPlayerDetail.mockImplementation(
             (_playerId: string, options: { page?: number }) => {
@@ -75,7 +78,7 @@ describe("RshogiPlayerDetailPage", () => {
     });
 
     it("レーティング、対局履歴、ページ移動を表示する", async () => {
-        render(<RshogiPlayerDetailPage />);
+        await showDetails();
         expect(await screen.findByRole("heading", { name: "銀将" })).toBeTruthy();
         expect(screen.getByText("RATING RECORD")).toBeTruthy();
         expect(screen.getByRole("link", { name: "← レーティングへ戻る" })).toBeTruthy();
@@ -85,12 +88,6 @@ describe("RshogiPlayerDetailPage", () => {
             "p_one",
             expect.objectContaining({ page: 1, pageSize: 20 }),
         );
-
-        fireEvent.click(screen.getByRole("button", { name: "game-1" }));
-        expect(navigate).toHaveBeenCalledWith({
-            to: "/rshogi-viewer/$gameId",
-            params: { gameId: "game-1" },
-        });
 
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
         await waitFor(() =>
@@ -115,9 +112,24 @@ describe("RshogiPlayerDetailPage", () => {
         await waitFor(() => expect(document.activeElement).toBe(heading));
     });
 
+    it("棋譜から戻ると同じ対局記録を開き、ランキングの復帰先も保つ", async () => {
+        const testRouter = await showDetails("?rankingPage=3");
+        await screen.findByRole("button", { name: "game-1" });
+        fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
+        fireEvent.click(await screen.findByRole("button", { name: "game-2" }));
+        await screen.findByRole("heading", { name: "棋譜" });
+        expect(testRouter.state.location.pathname).toBe("/rshogi-viewer/game-2");
+        act(() => testRouter.history.back());
+        await screen.findByRole("button", { name: "game-2" });
+        expect(testRouter.state.location.search).toMatchObject({ page: "2", rankingPage: "3" });
+        expect(
+            screen.getByRole("link", { name: "← レーティングへ戻る" }).getAttribute("href"),
+        ).toBe("/rshogi-viewer/players?page=3");
+    });
+
     it("動きを減らす設定では即座にスクロールする", async () => {
         vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
-        render(<RshogiPlayerDetailPage />);
+        await showDetails();
         await screen.findByRole("button", { name: "game-1" });
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
         await screen.findByRole("button", { name: "game-2" });
@@ -130,7 +142,7 @@ describe("RshogiPlayerDetailPage", () => {
     });
 
     it("次ページの取得失敗時は成功済みページを表示して再試行できる", async () => {
-        render(<RshogiPlayerDetailPage />);
+        await showDetails();
         await screen.findByRole("button", { name: "game-1" });
 
         fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("page unavailable"));
@@ -147,12 +159,14 @@ describe("RshogiPlayerDetailPage", () => {
 
     it("取得失敗を表示する", async () => {
         fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("player unavailable"));
-        render(<RshogiPlayerDetailPage />);
+        await showDetails("?page=2");
         expect((await screen.findByRole("alert")).textContent).toContain("player unavailable");
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(await screen.findByRole("button", { name: "game-2" })).toBeTruthy();
     });
 
     it("ページ取得中に棋士を切り替えたときフォーカスを移さない", async () => {
-        const { rerender } = render(<RshogiPlayerDetailPage />);
+        const testRouter = await showDetails();
         await screen.findByRole("button", { name: "game-1" });
         fetchRshogiPlayerDetail.mockImplementationOnce(() => new Promise(() => {}));
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
@@ -162,15 +176,19 @@ describe("RshogiPlayerDetailPage", () => {
                 expect.objectContaining({ page: 2 }),
             ),
         );
-        routePlayerId = "p_two";
-        rerender(<RshogiPlayerDetailPage />);
+        await act(() =>
+            testRouter.navigate({
+                to: "/rshogi-viewer/players/$playerId",
+                params: { playerId: "p_two" },
+            }),
+        );
         await waitFor(() =>
             expect(fetchRshogiPlayerDetail).toHaveBeenLastCalledWith(
                 "p_two",
-                expect.objectContaining({ page: 2 }),
+                expect.objectContaining({ page: 1 }),
             ),
         );
-        await screen.findByRole("button", { name: "game-2" });
+        await screen.findByRole("button", { name: "game-1" });
         await act(async () => {
             await fetchRshogiPlayerDetail.mock.results.at(-1)?.value;
         });
@@ -189,7 +207,7 @@ describe("RshogiPlayerDetailPage", () => {
                 }),
         } as Response);
 
-        render(<RshogiPlayerDetailPage />);
+        await showDetails();
 
         const link = await screen.findByRole("link", { name: /nnue-lab で実験を見る/ });
         expect(link.getAttribute("href")).toBe(
@@ -201,7 +219,7 @@ describe("RshogiPlayerDetailPage", () => {
     });
 
     it("公開実験がない場合は nnue-lab の表示を追加しない", async () => {
-        render(<RshogiPlayerDetailPage />);
+        await showDetails();
 
         await waitFor(() => expect(fetch).toHaveBeenCalled());
         expect(screen.queryByRole("link", { name: /nnue-lab で実験を見る/ })).toBeNull();
@@ -218,13 +236,17 @@ describe("RshogiPlayerDetailPage", () => {
                 }),
         } as Response);
 
-        const { rerender } = render(<RshogiPlayerDetailPage />);
+        const testRouter = await showDetails();
         await screen.findByRole("link", { name: /nnue-lab で実験を見る/ });
 
         // 次 player の詳細取得を未解決のまま保留し、遷移直後の表示を検証する
         fetchRshogiPlayerDetail.mockImplementation(() => new Promise(() => {}));
-        routePlayerId = "p_two";
-        rerender(<RshogiPlayerDetailPage />);
+        await act(() =>
+            testRouter.navigate({
+                to: "/rshogi-viewer/players/$playerId",
+                params: { playerId: "p_two" },
+            }),
+        );
 
         await waitFor(() =>
             expect(screen.queryByRole("link", { name: /nnue-lab で実験を見る/ })).toBeNull(),
@@ -238,7 +260,7 @@ describe("RshogiPlayerDetailPage", () => {
             player: { ...detail.player, playerId: "canonical/player" },
         });
 
-        render(<RshogiPlayerDetailPage />);
+        await showDetails();
 
         await waitFor(() =>
             expect(fetch).toHaveBeenCalledWith(

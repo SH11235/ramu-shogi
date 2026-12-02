@@ -8,17 +8,19 @@
 import type { Player } from "../game/board";
 import type { NnueMeta, ResolvedNnue } from "../nnue/types";
 import { studyLayerId } from "./ids";
-import { sanitizeStudyPv } from "./ops";
+import { buildStudyLayerSpecV2, sanitizeStudyPv, studyLegacyRequest } from "./ops";
 import { kifuEvalToStudyScore } from "./score";
 import {
     STANDARD_STUDY_RULES,
     STUDY_LIMITS,
+    type StudyAnalysisRequest,
     type StudyAnalysisResult,
     type StudyCandidate,
     type StudyEngineKind,
     type StudyExecution,
     type StudyLayerDisplay,
-    type StudyLayerSpec,
+    type StudyLayerSpecV1,
+    type StudyLayerSpecV2,
 } from "./types";
 
 /** 探索中にエンジンから届く情報（`EngineInfoEvent` と同じ形。評価値は手番側視点）。 */
@@ -274,7 +276,7 @@ const toLimit = (value: number | null | undefined): number | null =>
  * 端末の資源（スレッド数・ハッシュ・並列数）は入れない。エンジンの版が取れないときは
  * `app-<アプリの版>` を入れる（汎用の `unknown` で別物を合流させないため）。
  */
-export function buildStudyLayerSpec(input: StudyLayerSpecInput): StudyLayerSpec {
+export function buildStudyLayerSpec(input: StudyLayerSpecInput): StudyLayerSpecV1 {
     const version =
         typeof input.engine.version === "string" && input.engine.version.trim() !== ""
             ? input.engine.version.trim()
@@ -321,7 +323,7 @@ const formatSeconds = (timeMs: number): string => {
 export function buildStudyLayerDisplay(input: {
     /** AI の表示名（NNUE の表示名や外部エンジンの名前）。 */
     name: string;
-    limits: StudyLayerSpec["limits"];
+    limits: StudyLayerSpecV1["limits"];
     presetKey?: string | null;
 }): StudyLayerDisplay {
     const { timeMs, depth, nodes } = input.limits;
@@ -343,17 +345,28 @@ export function buildStudyLayerDisplay(input: {
 
 /** 解析を始めるときに決め、その探索の結果に最後まで付けて運ぶレイヤーの情報。 */
 export interface StudyLayerRef {
+    runtime: {
+        multiPv: number;
+        request: StudyAnalysisRequest;
+    };
     layerId: string;
-    spec: StudyLayerSpec;
+    spec: StudyLayerSpecV2;
     display: StudyLayerDisplay;
 }
 
 /** `spec` と表示用の情報から、`layerId` つきのレイヤーの情報を作る。 */
 export function createStudyLayerRef(
-    spec: StudyLayerSpec,
+    source: StudyLayerSpecV1,
     display: StudyLayerDisplay,
+    mode: StudyAnalysisRequest["mode"],
 ): StudyLayerRef {
-    return { layerId: studyLayerId(spec), spec, display };
+    const spec = buildStudyLayerSpecV2(source);
+    return {
+        layerId: studyLayerId(spec),
+        spec,
+        display,
+        runtime: { multiPv: source.multiPv, request: studyLegacyRequest(source, mode) },
+    };
 }
 
 /**
@@ -366,6 +379,7 @@ export function createStudyLayerRef(
  * @param input.meta `resolved.nnueId` のメタ情報（`NnueStorage.getMeta`）。NNUE を使うなら必須
  */
 export function buildStudyLayerRefFromNnue(input: {
+    mode: StudyAnalysisRequest["mode"];
     engine: StudyLayerSpecInput["engine"];
     appVersion: string;
     resolved: ResolvedNnue | null;
@@ -406,7 +420,14 @@ export function buildStudyLayerRefFromNnue(input: {
         limits: spec.limits,
         presetKey: input.meta?.presetKey ?? null,
     });
-    return createStudyLayerRef(spec, display);
+    return createStudyLayerRef(
+        spec,
+        {
+            ...display,
+            label: display.nnueName ?? input.engine.name,
+        },
+        input.mode,
+    );
 }
 
 /** 1 局面の探索が終わったときの通知。探索の途中経過ごとには出ない。 */

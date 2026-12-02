@@ -29,6 +29,8 @@ import {
     validateStudyDocument,
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
+import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state";
+import { formatGameEndReason } from "../online-game-view/gameResultText";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import {
     explainImportError,
@@ -282,27 +284,67 @@ export function openStudyFromRshogiGame(
 }
 
 export interface GameRecordForStudy {
-    id: string;
+    id: string | null;
     initialSfen: string;
     moves: string[];
     participants: Array<{ seat: "b" | "w" | null; displayNameSnapshot: string }>;
     startedAt: string | null;
+    finishedAt?: string | null;
+    metadata?: unknown;
     result: { winner: "b" | "w" | null; reason: string } | null;
 }
 
-/**
- * 自分の対局の棋譜が研究ノートにできるか。
- * 指し手があり、どの手も研究ノートに入れられる書式で（変則ルールのパスも入れられる）、パスの
- * 回数が解析できる範囲に収まっていること（対局の設定は、パス権の回数に上限を設けていない）。
- */
 export function canOpenGameRecordAsStudy(
-    game: Pick<GameRecordForStudy, "moves" | "initialSfen">,
+    game: Pick<GameRecordForStudy, "moves" | "initialSfen"> & {
+        status?: string;
+        result?: GameRecordForStudy["result"];
+    },
 ): boolean {
+    if (!game.moves.length) {
+        return (
+            game.status === "finished" &&
+            !!game.result &&
+            !studyStartPositionError(game.initialSfen)
+        );
+    }
     return (
-        game.moves.length > 0 &&
         game.moves.every((move) => isStudyUsiMove(move)) &&
         studyLineFitsPassLimit(game.initialSfen, game.moves)
     );
+}
+
+export function gameRecordStudyAnnotations(moves: string[], metadata: unknown) {
+    return matchingMoveElapsedMs(savedMoveElapsedMs(metadata), moves)?.map((elapsedMs) => ({
+        elapsedMs,
+    }));
+}
+
+export function gameRecordStudyDetails(
+    game: Pick<GameRecordForStudy, "participants" | "startedAt" | "finishedAt" | "result">,
+): { title?: string; meta: StudyMeta } {
+    const black = game.participants.find((participant) => participant.seat === "b");
+    const white = game.participants.find((participant) => participant.seat === "w");
+    const names = [black?.displayNameSnapshot, white?.displayNameSnapshot].filter(
+        (name): name is string => typeof name === "string" && name.trim() !== "",
+    );
+    const result = game.result
+        ? game.result.winner === "b"
+            ? "WIN_BLACK"
+            : game.result.winner === "w"
+              ? "WIN_WHITE"
+              : "引き分け"
+        : undefined;
+    return {
+        title: names.length === 2 ? `${names[0]} 対 ${names[1]}` : undefined,
+        meta: {
+            ...(black ? { blackName: black.displayNameSnapshot } : {}),
+            ...(white ? { whiteName: white.displayNameSnapshot } : {}),
+            ...(game.startedAt ? { playedAt: game.startedAt } : {}),
+            ...(game.finishedAt ? { finishedAt: game.finishedAt } : {}),
+            ...(result ? { result } : {}),
+            ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
+        },
+    };
 }
 
 /** 自分の対局の詳細から研究ノートを開く。 */
@@ -310,33 +352,22 @@ export function openStudyFromGameRecord(
     game: GameRecordForStudy,
     deps: StudyEntryDeps,
 ): Promise<OpenOrCreateStudyResult> {
-    const black = game.participants.find((participant) => participant.seat === "b");
-    const white = game.participants.find((participant) => participant.seat === "w");
-    const names = [black?.displayNameSnapshot, white?.displayNameSnapshot].filter(
-        (name): name is string => typeof name === "string" && name.trim() !== "",
-    );
-    const result =
-        game.result?.winner === "b"
-            ? "WIN_BLACK"
-            : game.result?.winner === "w"
-              ? "WIN_WHITE"
-              : undefined;
+    const { title, meta } = gameRecordStudyDetails(game);
+    const origin: StudyOrigin = game.id
+        ? { kind: "game_record", ref: game.id }
+        : { kind: "paste", ref: null };
     return openOrCreateStudy({
         ...deps,
-        origin: { kind: "game_record", ref: game.id },
+        origin,
         build: (id) =>
             createStudyDocumentFromMoves({
                 id,
-                title: names.length === 2 ? `${names[0]} 対 ${names[1]}` : "自分の対局",
-                origin: { kind: "game_record", ref: game.id },
+                title: title ?? "自分の対局",
+                origin,
                 startSfen: game.initialSfen,
                 moves: game.moves,
-                meta: {
-                    ...(black ? { blackName: black.displayNameSnapshot } : {}),
-                    ...(white ? { whiteName: white.displayNameSnapshot } : {}),
-                    ...(game.startedAt ? { playedAt: game.startedAt } : {}),
-                    ...(result ? { result } : {}),
-                },
+                annotations: gameRecordStudyAnnotations(game.moves, game.metadata),
+                meta,
             }),
     });
 }
@@ -394,10 +425,16 @@ export async function createStudyFromKifuSource(
         const reason = studyStartPositionError(source.startSfen);
         if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
         const start = parseStudySfen(normalizeStudyStartSfen(source.startSfen));
-        const tree = buildKifTree(start, source.startSfen, source.moveData, source.variations);
+        const tree = buildKifTree(
+            start,
+            source.startSfen,
+            source.moveData,
+            source.variations,
+            source.rootComment,
+        );
         return createStudyFromImportedTree(
             tree,
-            { title: source.title ?? importedTitle(true), sourceKind: "kif" },
+            { title: source.title ?? importedTitle(true), sourceKind: "kif", meta: source.meta },
             deps,
         );
     }
@@ -417,6 +454,7 @@ export async function createStudyFromKifuSource(
                       csa: source.csa,
                       origin,
                       title: source.title ?? importedTitle(true),
+                      meta: source.meta,
                   })
                 : createStudyDocumentFromMoves({
                       id,
@@ -425,6 +463,9 @@ export async function createStudyFromKifuSource(
                       startSfen: source.startSfen,
                       moves: source.moves,
                       annotations: source.annotations,
+                      comments: source.comments,
+                      rootComment: source.rootComment,
+                      meta: source.meta,
                       sourceKind: source.sourceKind,
                   }),
     });

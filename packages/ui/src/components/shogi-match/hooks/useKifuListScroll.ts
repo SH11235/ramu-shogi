@@ -44,11 +44,15 @@ export function useKifuListScroll({
 
     // 現在の手数が変わったら自動スクロール（現在の手を中央に配置）
     useEffect(() => {
-        if (currentPly < 1 || currentPly > moveCount) return;
-
         const container = listRef.current;
+        if (!container || currentPly < 0 || currentPly > moveCount) return;
+        if (currentPly === 0) {
+            container.scrollTop = 0;
+            return;
+        }
+
         const row = currentRowRef.current;
-        if (!container || !row) return;
+        if (!row) return;
 
         const rowTop = row.offsetTop - container.offsetTop;
         const rowHeight = row.offsetHeight;

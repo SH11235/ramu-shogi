@@ -223,6 +223,37 @@ describe("自分の対局からの入口", () => {
         metadata: { roomSettings: { passRights: null } },
     };
 
+    it.each([
+        { saved: [0, 2500], expected: [0, 2500] },
+        { saved: [500], expected: [] },
+        { saved: [1000, -1], expected: [] },
+    ])("手順と一致する消費時間だけをノートに保存する $saved", async ({ saved, expected }) => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, metadata: { moveElapsedMs: saved } },
+            { sync, api },
+        );
+        const note = await sync.load(studyId);
+        expect(
+            Object.values(note?.doc.tree.nodes ?? {}).flatMap((node) =>
+                node.source?.elapsedMs != null ? [node.source.elapsedMs] : [],
+            ),
+        ).toEqual(expected);
+    });
+
+    it("保存棋譜のない千日手を、引き分け・終局理由を含めて取り込む", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, id: null, result: { winner: null, reason: "sennichite" } },
+            { sync, api },
+        );
+        const stored = await sync.load(studyId);
+        expect(stored?.doc.origin).toEqual({ kind: "paste", ref: null });
+        expect(stored?.doc.meta).toMatchObject({ result: "引き分け", termination: "千日手" });
+    });
+
     it("対局の ID を元棋譜として研究ノートを作る", async () => {
         const api = createApi();
         const sync = createSync(api);
@@ -236,6 +267,19 @@ describe("自分の対局からの入口", () => {
     it("パスを含む対局（変則ルールのパス権）も研究ノートにできる。指し手の無い棋譜・読めない手のある棋譜では入口を出さない", () => {
         expect(canOpenGameRecordAsStudy(game)).toBe(true);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "pass"] })).toBe(true);
+        expect(canOpenGameRecordAsStudy({ ...game, status: "finished", moves: [] })).toBe(true);
+        expect(canOpenGameRecordAsStudy({ ...game, status: "playing", moves: [] })).toBe(false);
+        expect(
+            canOpenGameRecordAsStudy({ ...game, status: "finished", result: null, moves: [] }),
+        ).toBe(false);
+        expect(
+            canOpenGameRecordAsStudy({
+                ...game,
+                status: "finished",
+                initialSfen: "broken",
+                moves: [],
+            }),
+        ).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, moves: [] })).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "resign"] })).toBe(false);
         // 片方が 15 回パスした対局は、解析できないので入口を出さない（14 回までは出す）。
@@ -313,6 +357,45 @@ describe("貼り付けた棋譜の検証", () => {
             /^取り込んだ棋譜（\d+\/\d+ \d+:\d{2}）$/,
         );
     });
+
+    it.each([false, true])(
+        "KIFの開始局面・各手の注釈と対局者を保存する（変化あり %s）",
+        async (withVariation) => {
+            const api = createApi();
+            const sync = createSync(api);
+            const source = parseKifuTextForStudy(
+                [
+                    "手合割：平手",
+                    "下手：朝",
+                    "上手：夜",
+                    "手数----指手---------消費時間--",
+                    "*開始局面を確認",
+                    "1 ７六歩(77)",
+                    "*角道を開ける",
+                    "*次は飛車先も見る",
+                    "2 ３四歩(33)",
+                    "**評価値=75",
+                    "*本譜の応手",
+                    ...(withVariation ? ["変化：2手", "2 ８四歩(83)", "*別の応手"] : []),
+                ].join("\n"),
+            );
+            const { studyId } = await createStudyFromKifuSource(source, {
+                sync,
+                api,
+                replayMovesStrict: replayStoppingAt("none"),
+            });
+            const doc = (await sync.load(studyId))?.doc;
+            expect(doc?.meta).toEqual({ blackName: "朝", whiteName: "夜" });
+            const nodes = Object.values(doc?.tree.nodes ?? {});
+            expect(nodes.find((node) => node.parentId === null)?.comment).toBe("開始局面を確認");
+            expect(nodes.find((node) => node.usiMove === "7g7f")?.comment).toBe(
+                "角道を開ける\n次は飛車先も見る",
+            );
+            expect(nodes.find((node) => node.usiMove === "3c3d")?.comment).toBe("本譜の応手");
+            if (withVariation)
+                expect(nodes.find((node) => node.usiMove === "8c8d")?.comment).toBe("別の応手");
+        },
+    );
 
     it("指せる手順はそのまま取り込む", async () => {
         const api = createApi();

@@ -1,9 +1,8 @@
-import type { GameRecordSummary, ListGamesResponse } from "@shogi/api-contract";
+import type { GameRecordSummary } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
 import { cardVariants } from "@shogi/ui/components/card";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
 import { AuthRequiredCard } from "../../components/AuthRequiredCard";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
@@ -11,6 +10,8 @@ import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
+
+import { useGameListPages } from "./useGameListPages";
 
 const routeApi = getRouteApi("/games");
 
@@ -20,81 +21,8 @@ export default function GamesPage(): ReactElement {
         games: GameRecordSummary[];
         nextCursor: string | null;
     };
-    const [needsAuth, setNeedsAuth] = useState(loaderData.needsAuth);
-    const [games, setGames] = useState(loaderData.games);
-    const [nextCursor, setNextCursor] = useState(loaderData.nextCursor);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [loadError, setLoadError] = useState<string | null>(null);
-    const loaderGenerationRef = useRef(0);
-    const requestAbortRef = useRef<AbortController | null>(null);
-
-    useEffect(() => {
-        loaderGenerationRef.current += 1;
-        requestAbortRef.current?.abort();
-        requestAbortRef.current = null;
-        setNeedsAuth(loaderData.needsAuth);
-        setGames(loaderData.games);
-        setNextCursor(loaderData.nextCursor);
-        setIsLoadingMore(false);
-        setLoadError(null);
-
-        return () => requestAbortRef.current?.abort();
-    }, [loaderData]);
-
-    async function handleLoadMore(): Promise<void> {
-        if (isLoadingMore || !nextCursor) return;
-        const loaderGeneration = loaderGenerationRef.current;
-        const abortController = new AbortController();
-        requestAbortRef.current = abortController;
-        setIsLoadingMore(true);
-        setLoadError(null);
-
-        try {
-            const params = new URLSearchParams({ cursor: nextCursor });
-            const response = await fetch(`/api/games?${params.toString()}`, {
-                credentials: "same-origin",
-                signal: abortController.signal,
-            });
-            if (response.status === 401) {
-                if (
-                    abortController.signal.aborted ||
-                    loaderGeneration !== loaderGenerationRef.current
-                ) {
-                    return;
-                }
-                setNeedsAuth(true);
-                setGames([]);
-                setNextCursor(null);
-                return;
-            }
-            if (!response.ok) throw new Error("棋譜の追加取得に失敗しました");
-
-            const payload = (await response.json()) as ListGamesResponse;
-            if (
-                abortController.signal.aborted ||
-                loaderGeneration !== loaderGenerationRef.current
-            ) {
-                return;
-            }
-            setGames((current) => [...current, ...payload.games]);
-            setNextCursor(payload.nextCursor);
-        } catch {
-            if (
-                abortController.signal.aborted ||
-                loaderGeneration !== loaderGenerationRef.current
-            ) {
-                return;
-            }
-            setLoadError("棋譜の追加取得に失敗しました。時間をおいて再度お試しください。");
-        } finally {
-            if (requestAbortRef.current === abortController) {
-                requestAbortRef.current = null;
-                if (loaderGeneration === loaderGenerationRef.current) {
-                    setIsLoadingMore(false);
-                }
-            }
-        }
-    }
+    const { needsAuth, games, nextCursor, isLoadingMore, loadFailed, handleLoadMore } =
+        useGameListPages("/api/games", loaderData);
 
     return (
         <>
@@ -151,9 +79,9 @@ export default function GamesPage(): ReactElement {
                     </div>
                 )}
 
-                {!needsAuth && loadError && (
+                {!needsAuth && loadFailed && (
                     <p role="alert" className="text-center text-sm text-destructive">
-                        {loadError}
+                        棋譜の追加取得に失敗しました。時間をおいて再度お試しください。
                     </p>
                 )}
 

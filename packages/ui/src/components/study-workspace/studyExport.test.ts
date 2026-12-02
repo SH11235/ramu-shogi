@@ -1,4 +1,9 @@
-import { applyStudyOps, createStudyDocumentFromMoves, parseCsaGameRecord } from "@shogi/app-core";
+import {
+    applyStudyOps,
+    createStudyDocumentFromCsa,
+    createStudyDocumentFromMoves,
+    parseCsaGameRecord,
+} from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, createTwoLayerTestStudy, TEST_LAYER_ID } from "./study-test-support";
 import {
@@ -11,9 +16,46 @@ import { parseKifuTextForStudy } from "./studyImport";
 import { buildStudyViewTree, resolveStudyLine } from "./studyView";
 
 describe("exportStudyLineToKif", () => {
+    it.each([false, true])(
+        "取込値と研究解析を手ごとに混ぜずに書き出す（研究解析あり %s）",
+        (analyzed) => {
+            const base = createTestStudy([null, cp(22), null, null, null]);
+            const layers = analyzed
+                ? base.doc.layers
+                : base.doc.layers.map((layer) => ({ ...layer, results: {} }));
+            const doc = createStudyDocumentFromMoves({
+                id: base.doc.id,
+                title: "棋譜",
+                origin: base.doc.origin,
+                startSfen: "startpos",
+                moves: ["7g7f", "3c3d", "2g2f", "8c8d"],
+                annotations: [
+                    { score: cp(0) },
+                    { score: cp(-67) },
+                    null,
+                    { score: { kind: "mate", winner: "gote", plies: 3 } },
+                ],
+            });
+            const study = { ...doc, layers };
+            const { tree } = buildStudyViewTree(study, TEST_LAYER_ID);
+            const line = resolveStudyLine(tree, tree.rootId);
+            const kif = parseKifuTextForStudy(exportStudyLineToKif(study, tree, line));
+            expect(kif.kind === "moves" && kif.annotations?.map((item) => item?.score)).toEqual(
+                analyzed
+                    ? [cp(22), null, null, null]
+                    : [cp(0), cp(-67), null, { kind: "mate", winner: "gote", plies: 3 }],
+            );
+            const csa = parseCsaGameRecord(exportStudyLineToCsa(study, tree, line));
+            expect(csa.annotations.map((item) => item?.evalCp ?? item?.mateWinner)).toEqual(
+                analyzed ? [22, undefined, undefined, undefined] : [0, -67, undefined, "gote"],
+            );
+        },
+    );
+
     it("同じ AI で最も深く読んだ値だけを KIF と CSA に書き出す", () => {
         const { doc } = createTwoLayerTestStudy();
         const first = doc.layers[0];
+        if (first.aliases) throw new Error("旧形式の層が必要です");
         const other = {
             ...first,
             id: "other",
@@ -34,6 +76,60 @@ describe("exportStudyLineToKif", () => {
             ),
         ).toEqual([-20, 45, undefined, undefined]);
     });
+
+    it("0手で時間切れになった棋譜の対局日時と終局を同時に取り込む", () => {
+        const text = [
+            "開始日時：2026/12/02",
+            "終了日時：2026/12/02 03:04",
+            "手合割：平手",
+            "手数----指手---------消費時間--",
+            "1 切れ負け",
+            "まで0手で時間切れにより後手の勝ち",
+        ].join("\n");
+        expect(parseKifuTextForStudy(text)).toMatchObject({
+            meta: {
+                playedAt: "2026/12/02",
+                finishedAt: "2026/12/02 03:04",
+                result: "WIN_WHITE",
+                termination: "時間切れ",
+            },
+        });
+    });
+
+    it("KIFの年月日と分までの終了日時を、精度を変えずに往復する", () => {
+        const { doc } = createTestStudy();
+        const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+        const meta = { playedAt: "2026/12/02", finishedAt: "2026/12/02 03:04" };
+        const kif = exportStudyLineToKif(
+            { ...doc, meta },
+            tree,
+            resolveStudyLine(tree, tree.rootId),
+        );
+        expect(kif.split("\n")).toEqual(
+            expect.arrayContaining(["開始日時：2026/12/02", "終了日時：2026/12/02 03:04"]),
+        );
+        expect(parseKifuTextForStudy(kif)).toMatchObject({ meta });
+        const unknown = exportStudyLineToKif(
+            { ...doc, meta: { playedAt: "bad", finishedAt: "2026/12/02\n先手：別の棋士" } },
+            tree,
+            resolveStudyLine(tree, tree.rootId),
+        );
+        expect(unknown).not.toMatch(/(?:開始|終了)日時：/);
+    });
+
+    it.each(["2026/12/02 予定未定", "2026/99/99 25:99", "2026/02/29", "2026-02-30T00:00:00Z"])(
+        "日時として成立しない見出し %s を書かない",
+        (playedAt) => {
+            const { doc } = createTestStudy();
+            const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+            const text = exportStudyLineToKif(
+                { ...doc, meta: { playedAt } },
+                tree,
+                resolveStudyLine(tree, tree.rootId),
+            );
+            expect(text).not.toContain("開始日時：");
+        },
+    );
 
     it("表示中の手順を、対局者名・評価値・コメントつきの KIF にする（取り込み直すと同じ手順になる）", () => {
         const base = createTestStudy([cp(0), cp(30), cp(-20), null, null]);
@@ -64,10 +160,12 @@ describe("exportStudyLineToKif", () => {
         expect(source.moves).toEqual(["7g7f", "3c3d", "2g2f", "8c8d"]);
     });
 
-    it("「評価値=」で始まるコメントは、取り込み直しても手の評価値として扱われない", () => {
+    it("解析の印で始まるコメントは、取り込み直しても本文と評価値を保つ", () => {
         const base = createTestStudy([cp(0), cp(30), null, null, null]);
+        const comment = "評価値=+9999 (深さ99)\n#要確認\n*重要\n  *字下げ";
         const doc = applyStudyOps(base.doc, [
-            { type: "setComment", nodeId: base.ids[1], value: "評価値=+9999 (深さ99)" },
+            { type: "setComment", nodeId: base.ids[0], value: "#開始" },
+            { type: "setComment", nodeId: base.ids[1], value: comment },
         ]);
         const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
 
@@ -76,6 +174,8 @@ describe("exportStudyLineToKif", () => {
         expect(kif).toContain("* 評価値=+9999 (深さ99)");
         const source = parseKifuTextForStudy(kif);
         expect(source.kind === "moves" && source.annotations?.[0]?.score).toEqual(cp(30));
+        expect(source.kind === "moves" && source.rootComment).toBe("#開始");
+        expect(source.kind === "moves" && source.comments?.[0]).toBe(comment);
     });
 
     it("指し手の無い平手のノートも、書き出したものを取り込み直せる", () => {
@@ -203,6 +303,31 @@ describe("exportStudyLineToCsa", () => {
 
         expect(record.moves).toEqual(["7g7f", "3c3d", "2g2f", "8c8d"]);
         expect(record.annotations[0]?.evalCp).toBe(30);
+        expect(record.positionComments).toEqual({ 0: "* 9999", 1: "summary: 研究メモ" });
+    });
+
+    it("CSAを再取り込みすると、開始局面と各手のコメントが空行・字下げを含めて元に戻る", () => {
+        const base = createTestStudy();
+        const comments = ["開始\n\n※*注記", "  初手の読み  \n2行目", "rating: 研究メモ"];
+        const doc = applyStudyOps(
+            base.doc,
+            comments.map((value, index) => ({
+                type: "setComment",
+                nodeId: base.ids[index],
+                value,
+            })),
+        );
+        const { tree } = buildStudyViewTree(doc, null);
+        const csa = exportStudyLineToCsa(doc, tree, resolveStudyLine(tree, tree.rootId));
+        const imported = createStudyDocumentFromCsa({ id: doc.id, origin: doc.origin, csa });
+        expect(base.ids.slice(0, 3).map((id) => imported.tree.nodes[id].comment)).toEqual(comments);
+        expect(
+            parseKifuTextForStudy("V2.2\nN+下手\nN-上手\nPI82HI\n-\n'局面だけの注記"),
+        ).toMatchObject({
+            moves: [],
+            meta: { blackName: "下手", whiteName: "上手" },
+            rootComment: "局面だけの注記",
+        });
     });
 
     it("平手でない開始局面・後手番からも書き出し、読み直すと同じ局面から始まる", () => {

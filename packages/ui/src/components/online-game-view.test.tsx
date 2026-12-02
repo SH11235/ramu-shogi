@@ -6,7 +6,7 @@ import type {
     SnapshotPayload,
 } from "@shogi/match-client";
 import { createRoomClient } from "@shogi/match-client";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,7 +80,7 @@ vi.mock("./shogi-board", () => ({
         lastMove?: { to?: string | null };
         promotionSquare?: string | null;
         onCancelSelection?: () => void;
-        onSelect?: (square: string) => void;
+        onSelect?: (square: string, shiftKey?: boolean) => void;
     }) => (
         <div
             data-testid="shogi-board"
@@ -92,8 +92,12 @@ vi.mock("./shogi-board", () => ({
                     成り選択を取り消す
                 </button>
             )}
-            {["7g", "7f"].map((square) => (
-                <button key={square} type="button" onClick={() => onSelect?.(square)}>
+            {["7g", "7f", "7c"].map((square) => (
+                <button
+                    key={square}
+                    type="button"
+                    onClick={(event) => onSelect?.(square, event.shiftKey)}
+                >
                     {`マス ${square}`}
                 </button>
             ))}
@@ -1009,7 +1013,10 @@ describe("OnlineGameView", () => {
         });
 
         it("snapshot の指し手から棋譜パネルと KIF の出力を復元する", async () => {
-            const writeText = vi.fn().mockResolvedValue(undefined);
+            const writeText = vi
+                .fn()
+                .mockRejectedValueOnce(new Error("denied"))
+                .mockResolvedValue(undefined);
             vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
             await act(async () => {
                 render(
@@ -1027,6 +1034,10 @@ describe("OnlineGameView", () => {
             expect(screen.queryByText("4.")).toBeNull();
 
             fireEvent.click(screen.getByRole("button", { name: "棋譜をコピー" }));
+            expect((await screen.findByRole("alert")).textContent).toContain("ダウンロード");
+            fireEvent.click(screen.getByRole("button", { name: "棋譜をコピー" }));
+            await screen.findByRole("button", { name: "コピーしました！" });
+            expect(screen.queryByRole("alert")).toBeNull();
             const kif: string = writeText.mock.lastCall?.[0];
             const numberedLines = kif.split("\n").filter((line) => /^ +\d+ /.test(line));
             expect(numberedLines).toHaveLength(4);
@@ -1317,6 +1328,7 @@ describe("OnlineGameView", () => {
                         eventId: 5,
                         sfen: SNAPSHOT_SFEN,
                         moves: FINAL_MOVES,
+                        moveElapsedMs: [0, 1500, 2000],
                         turn: "w",
                     })}
                     seat="b"
@@ -1336,7 +1348,10 @@ describe("OnlineGameView", () => {
             expect(screen.queryByText("4.")).toBeNull();
 
             await emit(gameEndMessage(8));
-            expect(startReview(onStartReview)).toMatchObject({ moves: FINAL_MOVES });
+            expect(startReview(onStartReview)).toMatchObject({
+                moves: FINAL_MOVES,
+                moveElapsedMs: [0, 1500, 2000],
+            });
         });
 
         it("snapshot の復元中に届いた指し手を、復元の後に反映する", async () => {
@@ -1440,8 +1455,8 @@ describe("OnlineGameView", () => {
     });
 
     describe("再同期後の操作", () => {
-        const clickSquare = (square: string): void => {
-            fireEvent.click(screen.getByRole("button", { name: `マス ${square}` }));
+        const clickSquare = (square: string, shiftKey = false): void => {
+            fireEvent.click(screen.getByRole("button", { name: `マス ${square}` }), { shiftKey });
         };
         const selectedSquare = (): string | undefined =>
             screen.getByTestId("shogi-board").dataset.selected;
@@ -1503,6 +1518,39 @@ describe("OnlineGameView", () => {
                 fireEvent.click(cancel);
                 expect(cancel.isConnected).toBe(false);
                 expect(client.move).not.toHaveBeenCalled();
+            },
+        );
+
+        it.each([
+            [["7g7c", "7g7c+"], "7c", "7g7c+"],
+            [["7g7f"], "7f", "7g7f"],
+        ] as const)(
+            "Shift操作では合法な成りがあれば選択なしで送る（%j）",
+            async (legal, destination, expected) => {
+                mockParseSfen.mockResolvedValue({
+                    board: { "7g": { owner: "sente", type: "R" } },
+                    hands: { sente: {}, gote: {} },
+                });
+                mockGetLegalMoves.mockResolvedValue([...legal]);
+                const { client } = makeSubscribableClient();
+                await act(async () => {
+                    render(
+                        <OnlineGameView
+                            client={client}
+                            snapshot={makeSnapshot()}
+                            seat="b"
+                            roomId="test-room"
+                        />,
+                    );
+                });
+                clickSquare("7g");
+                clickSquare(destination, true);
+                await waitFor(() =>
+                    expect(client.move).toHaveBeenCalledWith(
+                        expect.objectContaining({ usi: expected }),
+                    ),
+                );
+                expect(screen.queryByRole("button", { name: "成り選択を取り消す" })).toBeNull();
             },
         );
 

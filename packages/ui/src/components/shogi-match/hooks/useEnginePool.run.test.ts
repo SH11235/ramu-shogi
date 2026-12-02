@@ -90,13 +90,12 @@ function controlledEngine({ emitBestmove = true } = {}): ControlledEngine {
 const layer = (label: string): StudyLayerRef => ({
     layerId: `layer-${label}`,
     spec: {
-        version: 1,
-        engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+        version: 2,
+        engine: { kind: "builtin" },
         evaluation: { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null },
-        limits: { timeMs: 100, depth: 12, nodes: null },
-        multiPv: 1,
         rules: { variant: "standard" },
     },
+    runtime: { multiPv: 1, request: { kind: "wasm", build: "0.8.1", timeMs: 100, mode: "full" } },
     display: { label },
 });
 

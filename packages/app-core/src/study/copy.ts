@@ -9,6 +9,7 @@
 import { positionToSfen } from "../game/position-sfen";
 import { studyRootNodeId } from "./ids";
 import { clampStudyTitle } from "./import";
+import { toStudyLayersV2 } from "./ops";
 import { applyStudyMoveWithState } from "./pass";
 import { parseStudySfen } from "./sfen";
 import type { StudyDocument, StudyLayer, StudyNode, StudyOrigin } from "./types";
@@ -144,7 +145,7 @@ function copyLayers(
     layers: readonly StudyLayer[],
     resultIdOf: (nodeId: string) => string | null,
 ): StudyLayer[] {
-    return layers
+    return toStudyLayersV2(layers)
         .map((layer) => {
             const results: StudyLayer["results"] = {};
             for (const [nodeId, result] of Object.entries(layer.results)) {

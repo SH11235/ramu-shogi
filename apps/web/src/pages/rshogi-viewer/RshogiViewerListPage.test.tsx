@@ -8,6 +8,7 @@ const fetchRshogiGameEvents = vi.fn();
 const fetchRshogiLiveGameList = vi.fn();
 const navigate = vi.fn();
 let currentSearch: Record<string, unknown> = {};
+let entryKey = "";
 
 vi.mock("@shogi/match-client", () => ({
     fetchRshogiGameList,
@@ -19,6 +20,7 @@ vi.mock("@shogi/match-client", () => ({
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
     useNavigate: () => navigate,
+    useLocation: () => ({ state: { __TSR_key: entryKey } }),
     getRouteApi: () => ({ useSearch: () => currentSearch }),
 }));
 
@@ -53,6 +55,7 @@ describe("RshogiViewerListPage", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         currentSearch = {};
+        entryKey = crypto.randomUUID();
         fetchRshogiGameList.mockResolvedValue({
             games: [game("recent-1", { source: "upload", event: "WCSC36" })],
         });
@@ -92,6 +95,63 @@ describe("RshogiViewerListPage", () => {
             to: "/rshogi-viewer/$gameId",
             params: { gameId: "recent-1" },
         });
+    });
+
+    it("進行中の対局から戻ったとき、操作を始めた検索欄からフォーカスを奪わない", async () => {
+        const initial = render(<RshogiViewerListPage />);
+        fireEvent.click(await screen.findByRole("button", { name: /live-1-sente/ }));
+        initial.unmount();
+
+        let release: (() => void) | undefined;
+        fetchRshogiLiveGameList.mockImplementationOnce(async () => {
+            await new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            return { liveGames: [game("live-1")] };
+        });
+        render(<RshogiViewerListPage />);
+        const search = screen.getByPlaceholderText("対局者名");
+        search.focus();
+        release?.();
+        await screen.findByRole("button", { name: /live-1-sente/ });
+        expect(document.activeElement).toBe(search);
+    });
+
+    it("戻った一覧から追加分の続きを読み込め、新しく開いた一覧は新着から始まる", async () => {
+        fetchRshogiGameList
+            .mockResolvedValueOnce({ games: [game("first")], nextCursor: "c2" })
+            .mockResolvedValueOnce({ games: [game("second")], nextCursor: "c3" })
+            .mockResolvedValueOnce({ games: [game("third")] });
+        const initial = render(<RshogiViewerListPage />);
+        fireEvent.click(await screen.findByRole("button", { name: "もっと読み込む" }));
+        const second = await screen.findByRole("button", { name: /second-sente/ });
+        fireEvent.click(second);
+        expect(navigate).toHaveBeenCalledWith({
+            to: "/rshogi-viewer/$gameId",
+            params: { gameId: "second" },
+        });
+        initial.unmount();
+
+        const restored = render(<RshogiViewerListPage />);
+        const restoredSecond = await screen.findByRole("button", { name: /second-sente/ });
+        expect(document.activeElement).toBe(restoredSecond);
+        expect(fetchRshogiGameList).toHaveBeenCalledTimes(2);
+        fireEvent.click(screen.getByRole("button", { name: "もっと読み込む" }));
+        await screen.findByRole("button", { name: /third-sente/ });
+        expect(fetchRshogiGameList).toHaveBeenLastCalledWith(
+            expect.objectContaining({ cursor: "c3" }),
+        );
+        restored.unmount();
+
+        const fromAnotherPage = render(<RshogiViewerListPage />);
+        const secondAgain = await screen.findByRole("button", { name: /second-sente/ });
+        expect(document.activeElement).not.toBe(secondAgain);
+        fromAnotherPage.unmount();
+
+        entryKey = crypto.randomUUID();
+        render(<RshogiViewerListPage />);
+        await screen.findByRole("button", { name: /recent-1-sente/ });
+        expect(screen.queryByRole("button", { name: /second-sente/ })).toBeNull();
     });
 
     it("進行中一覧ページへのリンクは無く、一覧の上に説明文やレーティングへのリンクを置かない", async () => {

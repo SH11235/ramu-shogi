@@ -1,51 +1,28 @@
-import type { GameRecordSummary, ListPublicGamesResponse } from "@shogi/api-contract";
+import type { GameRecordSummary } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
 import { cardVariants } from "@shogi/ui/components/card";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
-import { formatGameResult } from "./gameResultUtils";
+import { formatGameDate, formatGameResult } from "./gameResultUtils";
+
+import { useGameListPages } from "./useGameListPages";
 
 const routeApi = getRouteApi("/public/games");
-
-function formatFinishedAt(finishedAt: string | null): string {
-    if (!finishedAt) return "未完了";
-    return new Date(finishedAt).toLocaleString("ja-JP");
-}
 
 export default function PublicGamesPage(): ReactElement {
     const loaderData = routeApi.useLoaderData() as {
         games: GameRecordSummary[];
         nextCursor: string | null;
     };
-    const [games, setGames] = useState(loaderData.games);
-    const [nextCursor, setNextCursor] = useState(loaderData.nextCursor);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [loadFailed, setLoadFailed] = useState(false);
-
-    async function handleLoadMore(): Promise<void> {
-        if (isLoadingMore || !nextCursor) return;
-        setIsLoadingMore(true);
-        setLoadFailed(false);
-
-        try {
-            const params = new URLSearchParams({ cursor: nextCursor });
-            const response = await fetch(`/api/public/games?${params.toString()}`);
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const payload = (await response.json()) as ListPublicGamesResponse;
-            setGames((prev) => [...prev, ...payload.games]);
-            setNextCursor(payload.nextCursor);
-        } catch {
-            setLoadFailed(true);
-        } finally {
-            setIsLoadingMore(false);
-        }
-    }
+    const { games, nextCursor, isLoadingMore, loadFailed, handleLoadMore } = useGameListPages(
+        "/api/public/games",
+        loaderData,
+    );
 
     return (
         <>
@@ -95,7 +72,9 @@ export default function PublicGamesPage(): ReactElement {
                                     </div>
 
                                     <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                                        <span>終了: {formatFinishedAt(game.finishedAt)}</span>
+                                        <span>
+                                            終了: {formatGameDate(game.finishedAt, "未完了")}
+                                        </span>
                                     </div>
                                 </div>
                             </Link>

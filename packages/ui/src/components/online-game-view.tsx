@@ -10,6 +10,7 @@ import {
 import type {
     AiSupportSettings,
     ErrorCode,
+    GameResult,
     RoomClient,
     Seat,
     SnapshotPayload,
@@ -20,7 +21,7 @@ import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { useShogiSound } from "../hooks/useShogiSound";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import type { NnueAccountStore } from "./nnue-library/types";
-import { exportGameKif } from "./online-game-state";
+import { exportGameKif, matchingMoveElapsedMs } from "./online-game-state";
 import { AnalysisSummaryBar } from "./online-game-view/AnalysisSummaryBar";
 import { ConnectionNotices } from "./online-game-view/ConnectionNotices";
 import { GameEndDialog } from "./online-game-view/GameEndDialog";
@@ -90,6 +91,9 @@ interface OnlineGameViewProps {
         moves: string[];
         analysisMarkers: Array<{ seat: "b" | "w"; ply: number }>;
         gameRecordId: string | null;
+        moveElapsedMs?: number[];
+        playerNames: { b: string; w: string };
+        result: GameResult;
     }) => void;
     onExit?: () => void;
     /** 参加した席のまま、サーバーが必ず snapshot を返す要求を送る。送る手段が無ければ false */
@@ -351,7 +355,7 @@ export function OnlineGameView({
 
     // ─── 盤面クリック処理 ────────────────────────────────────────────────────
 
-    function handleBoardSelect(squareId: string): void {
+    function handleBoardSelect(squareId: string, shiftKey = false): void {
         if (!canPlay || gameResult || !position) return;
 
         // 持ち駒を選択中の場合 → ドロップ
@@ -396,7 +400,7 @@ export function OnlineGameView({
 
             const promotion = determinePromotion(new Set(legalMoves), from, to);
 
-            if (promotion === "forced") {
+            if (promotion === "forced" || (promotion === "optional" && shiftKey)) {
                 void sendMove(usiPromote, squareId);
             } else if (promotion === "optional") {
                 dispatchUI({
@@ -932,8 +936,18 @@ export function OnlineGameView({
                                   onStartReview({
                                       sfen: startSfenRef.current,
                                       moves: movesRef.current,
+                                      moveElapsedMs: usiMoveLog.every(
+                                          (entry, i) => entry.usi === movesRef.current[i],
+                                      )
+                                          ? matchingMoveElapsedMs(
+                                                usiMoveLog.map((entry) => entry.elapsedMs),
+                                                movesRef.current,
+                                            )
+                                          : undefined,
                                       analysisMarkers: analysisLog,
                                       gameRecordId: gameRecordIdRef.current,
+                                      playerNames,
+                                      result: gameResult,
                                   })
                             : undefined
                     }

@@ -10,9 +10,17 @@ import {
     getNativeBatchParallelism,
     is_nnue_compatible,
 } from "@shogi/engine-tauri";
-import type { EngineOption, PlayFromPosition } from "@shogi/ui";
+import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
 import { EngineControlPanel, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@shogi/ui/components/dialog";
+
 import {
     createStudyFromKifuTree,
     openStudyFromRshogiGame,
@@ -22,6 +30,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActiveEngineSettingsPanel } from "./components/ActiveEngineSettingsPanel";
 import { CsaGameView } from "./components/csa/CsaGameView";
 import { EngineManagerPanel } from "./components/EngineManagerPanel";
+import { LocalNavigationButton } from "./components/LocalNavigationButton";
 import { RshogiViewerListView } from "./components/rshogi-viewer/RshogiViewerListView";
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
@@ -74,8 +83,10 @@ type AppMode =
     | "study";
 
 function App() {
+    const [isInLocalMatch, setIsInLocalMatch] = useState(false);
     const [appMode, setAppMode] = useState<AppMode>("local");
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
+    const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
     // rshogi viewer の「この局面から対局」で引き継いだ局面。ローカル対局をこの局面を読み込んだ
     // 検討の状態で開く（対局は始めない）。viewer や CSA 対局へ移るときに忘れる。
     const [playHandoff, setPlayHandoff] = useState<PlayFromPosition | null>(null);
@@ -134,6 +145,7 @@ function App() {
     const handleSwitchToRshogiViewer = () => {
         setPlayHandoff(null);
         setRshogiViewerGameId(null);
+        setRshogiViewerSearch({});
         setAppMode("rshogi-viewer-list");
     };
 
@@ -165,6 +177,8 @@ function App() {
     const [registrations, setRegistrations] = useState<EngineRegistration[]>([]);
     const native = engineOptions[0];
     const [isEngineManagerOpen, setIsEngineManagerOpen] = useState(false);
+    const engineManagerTrigger = useRef<HTMLElement | null>(null);
+    const engineManagerTitle = useRef<HTMLHeadingElement>(null);
     const [engineSettingsTarget, setEngineSettingsTarget] = useState<EngineSettingsTarget | null>(
         null,
     );
@@ -254,6 +268,8 @@ function App() {
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
                 <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
                     <RshogiViewerListView
+                        search={rshogiViewerSearch}
+                        onSearchChange={setRshogiViewerSearch}
                         onBackToLocal={() => setAppMode("local")}
                         onSelectGame={handleSelectRshogiGame}
                         onSelectLiveGame={handleSelectRshogiLiveGame}
@@ -340,17 +356,26 @@ function App() {
         <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
             <main className="mx-auto flex max-w-[1100px] flex-col gap-3 md:px-5">
                 <div className="flex justify-end gap-2 pt-2 px-1">
-                    <Button variant="outline" size="sm" onClick={handleOpenStudies}>
-                        研究ノート
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleSwitchToRshogiViewer}>
-                        rshogi viewer
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleSwitchToCsa}>
-                        CSA対局
-                    </Button>
+                    <LocalNavigationButton
+                        label="研究ノート"
+                        confirmLeave={isInLocalMatch}
+                        onNavigate={handleOpenStudies}
+                    />
+                    <LocalNavigationButton
+                        label="rshogi viewer"
+                        confirmLeave={isInLocalMatch}
+                        onNavigate={handleSwitchToRshogiViewer}
+                    />
+                    <LocalNavigationButton
+                        label="CSA対局"
+                        confirmLeave={isInLocalMatch}
+                        onNavigate={handleSwitchToCsa}
+                    />
                 </div>
                 <ShogiMatch
+                    onPlayPhaseChange={(phase) =>
+                        setIsInLocalMatch(phase === "playing" || phase === "paused")
+                    }
                     engineOptions={engineOptions}
                     fetchLegalMoves={(sfen, moves, options) =>
                         getLegalMoves({ sfen, moves, passRights: options?.passRights })
@@ -369,7 +394,13 @@ function App() {
                             createStudyFromKifuTree(tree, info, { sync: getDesktopStudySync() }),
                         )
                     }
-                    onOpenEngineManager={() => setIsEngineManagerOpen(true)}
+                    onOpenEngineManager={() => {
+                        engineManagerTrigger.current =
+                            document.activeElement instanceof HTMLElement
+                                ? document.activeElement
+                                : null;
+                        setIsEngineManagerOpen(true);
+                    }}
                     onOpenEngineSettings={handleOpenEngineSettings}
                 />
                 {studyError && (
@@ -389,28 +420,38 @@ function App() {
                 )}
                 <EngineControlPanel engine={panelEngine} position={panelPosition} />
 
-                {/* エンジン管理パネル（シンプルな折りたたみ表示） */}
-                {isEngineManagerOpen && (
-                    <div className="bg-wafuu-washi-warm border border-border rounded-xl p-4">
-                        <div className="flex items-center justify-between mb-3">
-                            <span className="text-sm font-semibold text-wafuu-sumi">
+                <Dialog open={isEngineManagerOpen} onOpenChange={setIsEngineManagerOpen}>
+                    <DialogContent
+                        className="flex max-w-xl flex-col"
+                        onOpenAutoFocus={(event) => {
+                            event.preventDefault();
+                            engineManagerTitle.current?.focus();
+                        }}
+                        onCloseAutoFocus={(event) => {
+                            const trigger = engineManagerTrigger.current;
+                            if (trigger?.isConnected) {
+                                event.preventDefault();
+                                trigger.focus();
+                            }
+                        }}
+                    >
+                        <DialogHeader className="flex-row items-center justify-between gap-3">
+                            <DialogTitle ref={engineManagerTitle} tabIndex={-1}>
                                 外部エンジン管理
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setIsEngineManagerOpen(false)}
-                                className="text-xs text-muted-foreground hover:text-foreground"
-                            >
-                                閉じる
-                            </button>
-                        </div>
+                            </DialogTitle>
+                            <DialogClose asChild>
+                                <Button variant="outline" size="sm">
+                                    閉じる
+                                </Button>
+                            </DialogClose>
+                        </DialogHeader>
                         <EngineManagerPanel
                             registryService={registryService}
                             previewSessionService={previewSessionService}
                             onEnginesChange={handleEnginesChange}
                         />
-                    </div>
-                )}
+                    </DialogContent>
+                </Dialog>
             </main>
 
             {/* 起動中エンジン設定drawer */}

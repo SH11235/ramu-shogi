@@ -168,7 +168,7 @@ export interface StudyReadingSnapshot {
     preview: StudyAnalysisResult | null;
     status?: StudyReadingStatus | null;
     /** 結果を保存する設定（読んでいる本の数を見るのに使う）。 */
-    layer?: { spec: { multiPv: number } } | null;
+    layer?: { runtime: { multiPv: number } } | null;
 }
 
 /**
@@ -184,7 +184,7 @@ export function studyReadingDepth(
     const { preview } = live;
     if (preview === null) return reported ?? (live.depth === null ? null : live.depth + 1);
     const lines = Math.min(
-        live.layer?.spec.multiPv ?? 1,
+        live.layer?.runtime.multiPv ?? 1,
         rootMoveCount ?? Number.POSITIVE_INFINITY,
     );
     const settled =
