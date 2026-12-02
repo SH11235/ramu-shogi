@@ -269,7 +269,7 @@ export function StudyView({
         <div className="flex flex-col min-[768px]:h-dvh">
             <nav
                 aria-label="研究ノートのナビゲーション"
-                className="mx-auto flex w-full max-w-[1320px] shrink-0 flex-wrap items-center gap-2 px-3 pt-2 md:px-4 xl:max-w-[1600px]"
+                className="mx-auto flex w-full max-w-[1320px] shrink-0 flex-wrap items-center gap-2 px-3 pt-2 md:px-4 xl:max-w-[1600px] [@media(max-height:640px)]:pt-0"
             >
                 <Button variant="ghost" size="sm" onClick={onBackToLocal}>
                     ← ローカル対局へ戻る
