@@ -103,6 +103,19 @@ it.each(["成る", "成らない"])(
     },
 );
 
+it.each([
+    ["成る", "Enter", true],
+    ["成らない", " ", false],
+] as const)("%sをキーで確定すると移動先の升にフォーカスが残る", (name, key, promote) => {
+    const choose = vi.fn();
+    const view = render(<ShogiBoard grid={grid} promotionSquare="5d" onPromotionChoice={choose} />);
+    const choice = view.getByRole("button", { name });
+    choice.focus();
+    fireEvent.keyDown(choice, { key });
+    expect(choose).toHaveBeenCalledWith(promote);
+    expect(document.activeElement).toBe(square(view.container, "5d"));
+});
+
 it("対局盤の移動先で Escape を押すと成り選択中だけ元のマスで取り消す", () => {
     const select = vi.fn();
     const board = (promotionSquare: string | null) => (

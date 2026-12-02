@@ -138,6 +138,10 @@ export function ShogiBoard({
     const [focusedSquare, setFocusedSquare] = useState<string>();
     const tabStop = focusedSquare ?? grid[0]?.[0]?.id;
 
+    function focusSquare(id: string) {
+        boardRef.current?.querySelector<HTMLButtonElement>(`[data-square="${id}"]`)?.focus();
+    }
+
     function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         switch (event.key) {
@@ -159,10 +163,7 @@ export function ShogiBoard({
         event.preventDefault();
         event.stopPropagation();
         const target = grid[row]?.[column];
-        if (target)
-            boardRef.current
-                ?.querySelector<HTMLButtonElement>(`[data-square="${target.id}"]`)
-                ?.focus();
+        if (target) focusSquare(target.id);
     }
     function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
         if (event.key !== "Escape") return;
@@ -180,11 +181,7 @@ export function ShogiBoard({
         event.preventDefault();
         event.stopPropagation();
         if (promotionSquare && !event.currentTarget.dataset.square) {
-            boardRef.current
-                ?.querySelector<HTMLButtonElement>(
-                    `[data-square="${selectedSquare ?? promotionSquare}"]`,
-                )
-                ?.focus();
+            focusSquare(selectedSquare ?? promotionSquare);
         }
     }
 
@@ -398,6 +395,7 @@ export function ShogiBoard({
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
                                                         e.stopPropagation();
+                                                        focusSquare(cell.id);
                                                         onPromotionChoice(true);
                                                     } else {
                                                         cancelOnEscape(e);
@@ -418,6 +416,7 @@ export function ShogiBoard({
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
                                                         e.stopPropagation();
+                                                        focusSquare(cell.id);
                                                         onPromotionChoice(false);
                                                     } else {
                                                         cancelOnEscape(e);
