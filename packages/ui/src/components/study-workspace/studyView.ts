@@ -528,7 +528,7 @@ export function studyMetaEntries(
     meta: StudyDocument["meta"],
 ): Array<{ key: string; label: string; value: string }> {
     const entries: Array<{ key: string; label: string; value: string }> = [];
-    const known = new Set(["blackName", "whiteName"]);
+    const known = new Set(["blackName", "whiteName", "kifEndingNodeId", "kifEndingText"]);
     for (const [key, label] of STUDY_META_LABELS) {
         known.add(key);
         const value = meta[key]?.trim();

@@ -509,6 +509,9 @@ function stripKifMoveDecoration(line: string): string {
         .trimEnd();
 }
 
+export const KIF_SUMMARY =
+    /^まで(\d+)手で(?:(?:(時間切れ|連続王手の千日手|切断)により)?(先手|後手|下手|上手)の(勝ち|反則負け)|(千日手|持将棋|中断))$/;
+
 export function numberedKifEnding(line: string, ply: number): string | undefined {
     const number = /^(\d+)\s+/.exec(line);
     if (!number || Number(number[1]) !== ply) return undefined;

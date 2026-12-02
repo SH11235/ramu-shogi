@@ -718,7 +718,7 @@ interface KifExportOptions {
  */
 export interface KifEnding {
     specialMove?: string;
-    summary: string;
+    summary?: string;
     comment?: string;
 }
 
@@ -963,7 +963,7 @@ export function exportToKifString(
                 `${(lastPly + 1).toString().padStart(4, " ")} ${options.ending.specialMove}`,
             );
         }
-        lines.push(`まで${lastPly}手で${options.ending.summary}`);
+        if (options.ending.summary) lines.push(`まで${lastPly}手で${options.ending.summary}`);
         lines.push(...formatCommentLines(options.ending.comment));
     }
 
