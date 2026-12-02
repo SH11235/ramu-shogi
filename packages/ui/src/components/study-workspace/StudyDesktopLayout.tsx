@@ -64,7 +64,7 @@ export function StudyDesktopLayout({
     locked,
     actionBar,
     isTablet,
-    shortTablet,
+    fitTablet,
     isWide,
     boardStatus,
     board,
@@ -83,7 +83,7 @@ export function StudyDesktopLayout({
     /** 盤の下（局面の移動の下）に置く、棋譜と、いまの局面の操作。 */
     actionBar: ReactNode;
     isTablet: boolean;
-    shortTablet: boolean;
+    fitTablet: boolean;
     isWide: boolean;
     boardStatus: ReactNode;
     /** 持ち駒を盤の左右に置いた盤（PC）。 */
@@ -157,7 +157,7 @@ export function StudyDesktopLayout({
                     "min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
                 isWide &&
                     "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
-                shortTablet &&
+                fitTablet &&
                     "h-[var(--study-grid-height)] grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
             )}
             style={{ "--study-action-bar-height": `${actionBarHeight}px` } as CSSProperties}
@@ -167,7 +167,7 @@ export function StudyDesktopLayout({
                 className={cn(
                     "flex w-fit flex-col items-center gap-2",
                     comparing && "w-full min-w-0",
-                    shortTablet && "w-full min-w-0",
+                    fitTablet && "w-full min-w-0",
                     isWide && "row-span-2",
                 )}
             >
@@ -183,7 +183,7 @@ export function StudyDesktopLayout({
                     {navBar}
                 </Lockable>
                 {/* 盤の下の行は、局面の移動に寄せて置く（盤の高さを 1px でも多く残す）。 */}
-                {!shortTablet && (
+                {!fitTablet && (
                     <div ref={observeActionBar} className="-mt-1.5 w-full">
                         {actionBar}
                     </div>
@@ -206,7 +206,7 @@ export function StudyDesktopLayout({
                     isWide
                         ? "min-h-0 self-stretch"
                         : "max-h-[var(--study-grid-height,calc(100dvh-9.5rem))]",
-                    shortTablet && "min-h-0 self-stretch",
+                    fitTablet && "min-h-0 self-stretch",
                     locked && "opacity-70",
                 )}
             >
@@ -219,7 +219,7 @@ export function StudyDesktopLayout({
                     {moveList}
                 </Lockable>
             )}
-            {shortTablet && (
+            {fitTablet && (
                 <div ref={observeActionBar} className="col-span-2">
                     {actionBar}
                 </div>
