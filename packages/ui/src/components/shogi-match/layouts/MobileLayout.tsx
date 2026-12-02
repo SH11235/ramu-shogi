@@ -370,6 +370,7 @@ export function MobileLayout({
                                 moves={kifMoves}
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
+                                arrowNavigation
                             />
                         )}
                         <div className="flex justify-center gap-2 py-1">
@@ -406,6 +407,7 @@ export function MobileLayout({
                                 moves={kifMoves}
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
+                                arrowNavigation
                             />
                         )}
                         {/* 現在の評価値（コンパクト表示） */}
