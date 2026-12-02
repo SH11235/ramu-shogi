@@ -57,7 +57,7 @@ describe("StudyImportForm", () => {
             screen.getByRole<HTMLButtonElement>("button", { name: "ファイルを選ぶ" }).disabled,
         ).toBe(true);
         expect(
-            screen.getByRole<HTMLButtonElement>("button", { name: "研究ノートにする" }).disabled,
+            screen.getByRole<HTMLButtonElement>("button", { name: "研究ノートを作る" }).disabled,
         ).toBe(true);
         expect(screen.queryByText("取り込み中…")).toBeNull();
     });
@@ -74,7 +74,7 @@ describe("StudyImportForm", () => {
         fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: "V2.2\nPI\n+\n+7776FU\n" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートにする" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
         ).toBe(true);
@@ -83,7 +83,7 @@ describe("StudyImportForm", () => {
         ).toBe(true);
         finish();
         expect(
-            (await screen.findByRole<HTMLButtonElement>("button", { name: "研究ノートにする" }))
+            (await screen.findByRole<HTMLButtonElement>("button", { name: "研究ノートを作る" }))
                 .disabled,
         ).toBe(false);
     });
@@ -122,7 +122,7 @@ describe("StudyStartFromHirateButton", () => {
         const onImport = vi.fn();
         render(<StudyStartFromHirateButton onImport={onImport} busy />);
         const button = screen.getByRole<HTMLButtonElement>("button", {
-            name: "平手の盤から始める",
+            name: "平手から研究ノートを作る",
         });
         expect(button.disabled).toBe(true);
         fireEvent.click(button);
@@ -132,7 +132,7 @@ describe("StudyStartFromHirateButton", () => {
     it("平手の開始局面で、指し手の無いノートを作る", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyStartFromHirateButton onImport={onImport} />);
-        fireEvent.click(screen.getByRole("button", { name: "平手の盤から始める" }));
+        fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
         expect(onImport).toHaveBeenCalledWith({
             kind: "moves",
@@ -150,14 +150,14 @@ describe("StudyStartFromHirateButton", () => {
                 }),
         );
         render(<StudyStartFromHirateButton onImport={onImport} />);
-        fireEvent.click(screen.getByRole("button", { name: "平手の盤から始める" }));
+        fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         const busy = await screen.findByRole<HTMLButtonElement>("button", { name: "作成中…" });
         expect(busy.disabled).toBe(true);
         fireEvent.click(busy);
         expect(onImport).toHaveBeenCalledTimes(1);
         finish();
         const ready = await screen.findByRole<HTMLButtonElement>("button", {
-            name: "平手の盤から始める",
+            name: "平手から研究ノートを作る",
         });
         expect(ready.disabled).toBe(false);
     });
@@ -165,7 +165,7 @@ describe("StudyStartFromHirateButton", () => {
     it("作れなかったときは理由を出す", async () => {
         const onImport = vi.fn().mockRejectedValue(new Error("上限を超えています"));
         render(<StudyStartFromHirateButton onImport={onImport} />);
-        fireEvent.click(screen.getByRole("button", { name: "平手の盤から始める" }));
+        fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         expect((await screen.findByRole("alert")).textContent).toBe("上限を超えています");
     });
 });

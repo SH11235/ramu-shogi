@@ -693,7 +693,7 @@ test.describe("オンライン対局", () => {
         for (const page of [match.b, match.w]) {
             await expect(resultDialogHeading(page, "w")).toBeVisible();
             await expect(page.getByText("投了", { exact: true })).toBeVisible();
-            await expect(page.getByRole("button", { name: "棋譜を検討する" })).toBeVisible();
+            await expect(page.getByRole("button", { name: "棋譜を開く" })).toBeVisible();
             await expect(page.getByRole("button", { name: "投了" })).toHaveCount(0);
         }
         // 棋譜保存の完了通知など、終局後に届くメッセージでダイアログが増えないこと
@@ -721,7 +721,7 @@ test.describe("オンライン対局", () => {
         await expectPly(match.w, 4, 4);
         await expect(resultDialogHeading(match.w, "w")).toHaveCount(1);
         await expect(match.w.getByText("投了", { exact: true })).toBeVisible();
-        await match.w.getByRole("button", { name: "棋譜を検討する" }).click();
+        await match.w.getByRole("button", { name: "棋譜を開く" }).click();
         if (useDevLogin) {
             await expect(match.w).toHaveURL(/\/games\/[^/]+$/);
         } else {

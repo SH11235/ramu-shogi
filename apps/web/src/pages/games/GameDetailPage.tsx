@@ -117,7 +117,7 @@ export default function GameDetailPage(): ReactElement {
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
-                    { label: "棋譜一覧", to: "/games" },
+                    { label: "マイ棋譜", to: "/games" },
                     { label: "棋譜詳細" },
                 ]}
                 right={<HeaderNav />}

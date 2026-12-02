@@ -73,10 +73,10 @@ describe("StudiesPage", () => {
         ).toBeTruthy();
         expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
-        expect(
-            screen.getByRole("link", { name: "観戦・棋譜一覧から選ぶ" }).getAttribute("href"),
-        ).toBe("/studies/new");
-        expect(screen.getByRole("link", { name: /自分の対局から選ぶ/ }).getAttribute("href")).toBe(
+        expect(screen.getByRole("link", { name: "観戦の棋譜から選ぶ" }).getAttribute("href")).toBe(
+            "/studies/new",
+        );
+        expect(screen.getByRole("link", { name: /マイ棋譜から選ぶ/ }).getAttribute("href")).toBe(
             "/studies/new?from=games",
         );
     });
@@ -87,7 +87,7 @@ describe("StudiesPage", () => {
         fireEvent.change(await screen.findByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: CSA },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートにする" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る", exact: true }));
 
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
         const local = await currentSync.listLocal();
@@ -126,7 +126,7 @@ describe("StudiesPage", () => {
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
         ).toBe(true);
-        expect(screen.getByRole("button", { name: "研究ノートにする" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "研究ノートを作る", exact: true })).toBeTruthy();
         finish(new TextEncoder().encode(CSA).buffer);
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     });
@@ -137,7 +137,7 @@ describe("StudiesPage", () => {
         fireEvent.change(await screen.findByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: "こんにちは" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートにする" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る", exact: true }));
 
         expect((await screen.findByRole("alert")).textContent).toContain(
             "棋譜の形式を判別できませんでした",
@@ -242,7 +242,7 @@ describe("StudiesPage", () => {
         const cloud = await screen.findByRole("link", { name: /クラウドのノート/ });
         expect(cloud.getAttribute("href")).toBe(`/studies/${CLOUD_ID}`);
         expect(cloud.textContent).toContain("☗RAMU 対 ☖Panda");
-        expect(cloud.textContent).toContain("観戦・棋譜一覧の棋譜");
+        expect(cloud.textContent).toContain("観戦の棋譜");
         expect(cloud.textContent).toContain("解析済み");
         expect(cloud.textContent).toContain("クラウドに保存済み");
         const local = screen.getByRole("link", { name: /ブラウザのノート/ });

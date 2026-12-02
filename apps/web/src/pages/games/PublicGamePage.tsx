@@ -114,9 +114,8 @@ function OpenAsStudy({
                     };
                 }}
             />
-            {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
             <p className="text-xs text-muted-foreground">
-                解析や変化の検討は、研究ノート（整備中）でできます。
+                解析や変化の検討は、研究ノートでできます。
             </p>
         </div>
     );

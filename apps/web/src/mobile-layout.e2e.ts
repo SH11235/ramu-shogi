@@ -33,7 +33,11 @@ test("800×600の研究ノートで棋譜を選んでも盤と操作欄が画面
 test("760pxの研究ノートで盤と棋譜を見ながら指し手を選べる", async ({ page }) => {
     await page.setViewportSize({ width: 760, height: 900 });
     await page.goto("/");
-    await page.getByRole("button", { name: "盤で検討する" }).tap();
+    await page
+        .getByRole("navigation", { name: "主な機能" })
+        .getByRole("link", { name: "研究ノート" })
+        .tap();
+    await page.getByRole("button", { name: "平手から研究ノートを作る" }).tap();
     await page.getByRole("tab", { name: "棋譜", exact: true }).tap();
     await page.locator('[data-square="7g"]:visible').tap();
     await page.locator('[data-square="7f"]:visible').tap();
@@ -261,14 +265,18 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
     await page.getByRole("button", { name: "投了する", exact: true }).click();
     const result = page.getByRole("dialog", { name: "あなたの負け" });
     await expect(result).toBeVisible();
-    await expect(result.getByRole("button", { name: "ノート", exact: true })).toBeInViewport();
+    await expect(
+        result.getByRole("button", { name: "研究ノートで開く", exact: true }),
+    ).toBeInViewport();
     expect((await square.boundingBox())?.y).toBe(boardTop);
 
     // 閉じると、結果は盤の上の行と下端の操作に残る。
     await result.getByRole("button", { name: "盤を見る" }).click();
     await expect(result).toBeHidden();
     await expect(page.getByRole("heading", { name: "あなたの負け" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "ノート", exact: true })).toBeInViewport();
+    await expect(
+        page.getByRole("button", { name: "研究ノートで開く", exact: true }),
+    ).toBeInViewport();
     expect((await square.boundingBox())?.y).toBe(boardTop);
 
     // もう一局は、同じ設定ですぐ始まる。
@@ -281,7 +289,7 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
 for (const [path, settled] of [
     ["/online", "ルームID を入力して参加"],
     ["/online/create", "部屋を作成する"],
-    ["/studies", "研究ノートにする"],
+    ["/studies", "研究ノートを作る"],
     // 節の番号は改訂で変わるので、見出しの言葉だけで待つ。
     ["/privacy", /^\d+\. ポリシーの変更$/],
 ] as const) {

@@ -27,13 +27,13 @@ export default function GamesPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "棋譜一覧" }]}
+                items={[{ label: "ラム将棋", to: "/" }, { label: "マイ棋譜" }]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 <PageHeading
-                    title="棋譜一覧"
-                    description="保存済みのオンライン対局を確認できます。"
+                    title="マイ棋譜"
+                    description="自分が保存した棋譜や、参加したオンライン対局の棋譜を見返せます。"
                 >
                     {!needsAuth && (
                         <p className="text-xs text-muted-foreground">{games.length}件を表示中</p>
@@ -44,7 +44,7 @@ export default function GamesPage(): ReactElement {
                     <AuthRequiredCard
                         title="ログインすると棋譜を保存して確認できます"
                         details={[
-                            "保存済みのオンライン対局を一覧で見返せます。",
+                            "オンライン対局で保存した棋譜もここに並びます。",
                             "別の端末から同じアカウントでログインしても棋譜を参照できます。",
                             "公開設定を切り替えて共有リンクを管理できます。",
                         ]}

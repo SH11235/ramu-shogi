@@ -187,7 +187,7 @@ function ResultDialogBody({
                         )}
                         onClick={closeThen(openStudy)}
                     >
-                        ノート
+                        研究ノートで開く
                     </Button>
                 )}
                 <Button

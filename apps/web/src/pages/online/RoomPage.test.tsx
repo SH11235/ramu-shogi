@@ -292,7 +292,7 @@ describe("RoomPage", () => {
 
         async function clickStartReview(): Promise<void> {
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: "棋譜を検討する" }));
+                fireEvent.click(screen.getByRole("button", { name: "棋譜を開く" }));
             });
         }
 
@@ -550,7 +550,7 @@ describe("RoomPage", () => {
             await clickStartReview();
 
             expect(
-                await screen.findByRole("alertdialog", { name: "棋譜を検討できませんでした" }),
+                await screen.findByRole("alertdialog", { name: "棋譜を開けませんでした" }),
             ).toBeTruthy();
             expect(mockNavigate).not.toHaveBeenCalled();
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBe("token-test-room");
@@ -569,7 +569,7 @@ describe("RoomPage", () => {
 
             expect(screen.getAllByText(/Alice/).length).toBeGreaterThan(0);
             expect(screen.queryByText("Alice の勝ち")).toBeNull();
-            expect(screen.queryByRole("button", { name: "棋譜を検討する" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "棋譜を開く" })).toBeNull();
         });
 
         it("別のルームへ移ると前のルームの結果を持ち越さず、移動先の結果を表示する", async () => {

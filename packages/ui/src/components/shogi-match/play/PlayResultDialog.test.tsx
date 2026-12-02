@@ -79,7 +79,7 @@ describe("PlayResultDialog", () => {
         expect(screen.getByRole("dialog", { name: "あなたの勝ち" })).toBeTruthy();
         expect(screen.getByText("先手・10分 切れ負け")).toBeTruthy();
         expect(screen.getByRole("button", { name: "設定を変える" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "ノート" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "研究ノートで開く" })).toBeTruthy();
     });
 
     it("opens at once when the screen is pressed during the wait", () => {
@@ -148,7 +148,7 @@ describe("PlayResultDialog", () => {
     it("closes the dialog before starting the next game", () => {
         const play = renderDialog(CHECKMATE, { openStudy: null });
         act(() => vi.advanceTimersByTime(700));
-        expect(screen.queryByRole("button", { name: "ノート" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "研究ノートで開く" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "もう一局" }));
         expect(play.closeResultDialog).toHaveBeenCalledTimes(1);
         expect(play.rematch).toHaveBeenCalledTimes(1);

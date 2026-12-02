@@ -53,7 +53,7 @@ describe("/play (App): 引き継がれた局面", () => {
 
     it("対局画面のタイトルを指定する", () => {
         render(<App />);
-        expect(document.title).toBe("AI と対局 | ラム将棋");
+        expect(document.title).toBe("AI対局 | ラム将棋");
     });
 
     it("引き継がれた局面があれば、その開始局面と手順を読み込んで開く", async () => {

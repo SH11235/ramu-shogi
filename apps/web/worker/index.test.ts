@@ -589,7 +589,7 @@ describe("公開ページの初期 HTML", () => {
 
         expect(response.status).toBe(200);
         const html = await response.text();
-        expect(html).toContain("<title>AI と対局 | ラム将棋</title>");
+        expect(html).toContain("<title>AI対局 | ラム将棋</title>");
         expect(html).toContain('href="https://ramu-shogi.sh11235.com/play"');
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(response.headers.get("etag")).toBeNull();
