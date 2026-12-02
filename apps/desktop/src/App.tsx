@@ -359,7 +359,7 @@ function App() {
 
     return (
         <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-            <main className="mx-auto flex max-w-[1100px] flex-col gap-3 md:px-5">
+            <main className="mx-auto flex max-w-[1600px] flex-col gap-3 md:px-5">
                 <div className="flex justify-end gap-2 pt-2 px-1">
                     <LocalNavigationButton
                         label="研究ノート"
