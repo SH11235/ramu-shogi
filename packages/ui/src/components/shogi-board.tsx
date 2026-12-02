@@ -1,7 +1,7 @@
 import type { PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
 import type { SquareNotation } from "./shogi-match/types";
@@ -135,6 +135,35 @@ export function ShogiBoard({
         : false;
 
     const boardRef = useRef<HTMLDivElement>(null);
+    const [focusedSquare, setFocusedSquare] = useState<string>();
+    const tabStop = focusedSquare ?? grid[0]?.[0]?.id;
+
+    function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        switch (event.key) {
+            case "ArrowUp":
+                row--;
+                break;
+            case "ArrowDown":
+                row++;
+                break;
+            case "ArrowLeft":
+                column--;
+                break;
+            case "ArrowRight":
+                column++;
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const target = grid[row]?.[column];
+        if (target)
+            boardRef.current
+                ?.querySelector<HTMLButtonElement>(`[data-square="${target.id}"]`)
+                ?.focus();
+    }
     function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
         if (event.key !== "Escape") return;
         if (onCancelSelection) {
@@ -241,6 +270,8 @@ export function ShogiBoard({
                                         type="button"
                                         disabled={readOnly}
                                         data-square={cell.id}
+                                        tabIndex={cell.id === tabStop ? 0 : -1}
+                                        onFocus={() => setFocusedSquare(cell.id)}
                                         data-move-shadow={isShadowTarget ? "" : undefined}
                                         onPointerDown={(e) => {
                                             lastPointerTypeRef.current = e.pointerType;
@@ -273,6 +304,7 @@ export function ShogiBoard({
                                                 e.preventDefault();
                                                 onSelect?.(cell.id, true);
                                             } else {
+                                                moveFocus(e, rowIndex, columnIndex);
                                                 cancelOnEscape(e);
                                             }
                                         }}
