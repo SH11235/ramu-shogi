@@ -7,7 +7,7 @@ import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
 
 const HEADER_BUTTON_CLASS =
-    "flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
+    "flex h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
 
 function TitleInput({
     title,
@@ -135,7 +135,7 @@ export function StudyWorkspaceHeader({
                         <span className="shrink-0">解析の設定</span>
                         <StudySettingsSummary
                             summary={settingsSummary}
-                            className="font-medium max-lg:sr-only"
+                            className={cn("font-medium", navigation && "max-lg:sr-only")}
                         />
                     </button>
                 )}

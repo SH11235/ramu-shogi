@@ -790,7 +790,7 @@ export default function StudyPage(): ReactElement {
                         key={studyId}
                         doc={state.doc}
                         readOnly
-                        fillDesktopHeight="landscape"
+                        fillDesktopHeight="wide-or-short-tablet"
                         newNote={newNote}
                         onApplyOps={() => Promise.resolve(false)}
                         saveStatus={saveStatus}
@@ -809,7 +809,7 @@ export default function StudyPage(): ReactElement {
                         key={studyId}
                         doc={state.doc}
                         onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
-                        fillDesktopHeight="landscape"
+                        fillDesktopHeight="wide-or-short-tablet"
                         onApplyOps={(ops, options) => applyOpsTo(studyId, ops, options)}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}

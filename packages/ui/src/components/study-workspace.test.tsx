@@ -1551,9 +1551,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(within(graphRegion()).getByRole("button", { name: "全体を解析" })).toBeTruthy();
             expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+61");
             fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
-            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain(
-                "未解析",
-            );
+            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("未解析");
         });
 
         it("同じ AI で深く読んだ値は、印にせず線に入れる", () => {

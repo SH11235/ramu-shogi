@@ -202,7 +202,7 @@ const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
     navigation?: ReactNode;
-    fillDesktopHeight?: boolean | "short-tablet" | "landscape";
+    fillDesktopHeight?: boolean | "short-tablet" | "wide-or-short-tablet";
     bookStore?: {
         readBookSummary?(
             id: string,
@@ -548,7 +548,7 @@ function StudyWorkspaceContent({
         !isMobile &&
         (fillDesktopHeight === true ||
             shortTablet ||
-            (fillDesktopHeight === "landscape" && !tabletWidth));
+            (fillDesktopHeight === "wide-or-short-tablet" && !tabletWidth));
     const fitTablet = fitDesktop && tabletWidth;
     const isTablet = tabletWidth && !fitDesktop;
     // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
