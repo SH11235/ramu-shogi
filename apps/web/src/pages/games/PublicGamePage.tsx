@@ -22,8 +22,8 @@ import {
     gameRecordStudyDetails,
 } from "@shogi/ui/components/study-workspace/studyEntry";
 import { isCsaPositionOnly } from "@shogi/ui/components/study-workspace/studyImport";
-import { getRouteApi } from "@tanstack/react-router";
-import type { ReactElement, ReactNode } from "react";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
@@ -149,10 +149,26 @@ export function resolvePublicReview(game: GameRecordDetail) {
 
 export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
-    return <PublicGameReview key={game.id} game={game} />;
+    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const storageKey = `ramu-public-game-ply:${game.id}:${entryKey}`;
+    return <PublicGameReview key={storageKey} game={game} storageKey={storageKey} />;
 }
 
-function PublicGameReview({ game }: { game: GameRecordDetail }): ReactElement {
+function PublicGameReview({
+    game,
+    storageKey,
+}: {
+    game: GameRecordDetail;
+    storageKey: string;
+}): ReactElement {
+    const [openAt] = useState(() => {
+        try {
+            const saved = window.sessionStorage.getItem(storageKey);
+            return saved !== null && /^\d+$/.test(saved) ? Number(saved) : undefined;
+        } catch {
+            return undefined;
+        }
+    });
     const shownPosition = useShownPosition();
     const review = resolvePublicReview(game);
     const { moves } = review;
@@ -187,6 +203,7 @@ function PublicGameReview({ game }: { game: GameRecordDetail }): ReactElement {
                     }}
                     initialReview={{
                         ...review,
+                        openAt,
                         record: {
                             senteName: game.participants.find((player) => player.seat === "b")
                                 ?.displayNameSnapshot,
@@ -197,7 +214,18 @@ function PublicGameReview({ game }: { game: GameRecordDetail }): ReactElement {
                             ending: publicGameKifEnding(game, review.sfen, moves.length),
                         },
                     }}
-                    onPositionSnapshot={shownPosition.handlePositionSnapshot}
+                    onPositionSnapshot={(position) => {
+                        shownPosition.handlePositionSnapshot(position);
+                        if (position.sfen !== review.sfen) return;
+                        try {
+                            window.sessionStorage.setItem(
+                                storageKey,
+                                String(position.moves.length),
+                            );
+                        } catch {
+                            // 履歴を保存できない環境でも、盤の操作と研究ノートへの引き継ぎは続ける。
+                        }
+                    }}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
