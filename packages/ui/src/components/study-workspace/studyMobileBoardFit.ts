@@ -2,10 +2,11 @@
 // 高さ 9c + 44px（枠と段ラベル）、左右の駒台は幅 0.8c + 20px で間が 8px ずつ（全体の幅 10.6c + 89px）。
 // 駒台は 7 種類の駒（1 つ 0.8c + 8px、間 4px）と先後の印・余白（70px）で 5.6c + 126px あり、小さい
 // マスでは盤より高い。持ち駒が増えても移動の行が動かないよう、高い方を常に確保する。
-// 盤はその下に MOBILE_LOWER_MIN_HEIGHT を残して、幅に収まるいちばん大きいマスで描く。
+// 盤の下の操作に場所を残し、幅と高さに収まるいちばん大きいマスで描く。
 const MOBILE_MAX_CELL_SIZE = 52;
 const MOBILE_MIN_CELL_SIZE = 20;
-// 盤の下（移動の行のさらに下）に残す高さ。盤の表示では棋譜の帯とグラフ、一覧の表示では一覧を置く。
+// 局面の帯・解析操作・棋譜の見出しと、タップできる指し手を 3 行分確保する。
+const MOBILE_MOVES_HEIGHT = 320;
 const MOBILE_LOWER_MIN_HEIGHT = 150;
 // 低い画面で残す下限は、局面の帯（2 段で 56px）と間の分。
 const MOBILE_LOWER_SHORT_HEIGHT = 64;
@@ -35,7 +36,7 @@ export const fitMobileBoard = (
     const widthCell = Math.min(MOBILE_MAX_CELL_SIZE, Math.floor((width - 89) / 10.6));
     // 低い画面では、盤を縮める前に下の欄を棋譜の帯 1 行ぶんまで削る。
     const fullHeight = mobileBoardBlockHeight(MOBILE_MIN_CELL_SIZE);
-    for (const lower of [MOBILE_LOWER_MIN_HEIGHT, MOBILE_LOWER_SHORT_HEIGHT]) {
+    for (const lower of [MOBILE_MOVES_HEIGHT, MOBILE_LOWER_MIN_HEIGHT, MOBILE_LOWER_SHORT_HEIGHT]) {
         const space = height - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP - lower;
         for (let cell = widthCell; cell >= MOBILE_MIN_CELL_SIZE; cell--) {
             const boardHeight = mobileBoardBlockHeight(cell);

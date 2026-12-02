@@ -262,7 +262,7 @@ export function StudyMoveList({
 
             <ol
                 ref={listRef}
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+                className="flex min-h-10 flex-1 flex-col overflow-y-auto overscroll-contain md:min-h-0"
             >
                 {line.map((nodeId, index) => {
                     const node = tree.nodes.get(nodeId);
