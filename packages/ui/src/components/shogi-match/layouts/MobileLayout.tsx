@@ -228,6 +228,7 @@ export function MobileLayout({
             <button
                 type="button"
                 onClick={handleFlipBoard}
+                aria-pressed={flipBoard}
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     flipBoard ? "bg-wafuu-kin/20" : "bg-card"
                 }`}

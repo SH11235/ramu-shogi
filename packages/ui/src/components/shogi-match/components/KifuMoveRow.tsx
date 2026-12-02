@@ -87,7 +87,9 @@ export function KifuMoveRow({
     const evalText = showEval ? formatEval(move.evalCp, move.evalMate, move.ply) : "";
     const detailToggleLabel = `${move.ply}手目の読み筋を${isDetailExpanded ? "閉じる" : "開く"}`;
     const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-[13px] font-mono tabular-nums rounded ${
-        isCurrent ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi" : ""
+        isCurrent
+            ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi ring-1 ring-inset ring-wafuu-kin"
+            : ""
     } ${isDetailExpanded ? "bg-wafuu-kin/20" : ""}`;
 
     return (
@@ -147,7 +149,9 @@ export function KifuMoveRow({
                     )}
                 </span>
             )}
-            <span className={`font-medium ${isPastCurrent ? "text-muted-foreground/50" : ""}`}>
+            <span
+                className={`${isCurrent ? "font-semibold" : "font-medium"} ${isPastCurrent ? "text-muted-foreground/50" : ""}`}
+            >
                 {move.displayText}
             </span>
             {showEval && evalText && (

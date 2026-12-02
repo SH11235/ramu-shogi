@@ -61,6 +61,10 @@ export function KifCopyButton({
                             {copySuccess ? "コピー完了!" : "KIF形式でコピー"}
                         </div>
                     </TooltipContent>
+                    {/* アイコンだけのボタンは名前が変わらないので、成功は別の欄で読み上げる。 */}
+                    <span role="status" className="sr-only">
+                        {copySuccess ? "コピーしました" : ""}
+                    </span>
                 </Tooltip>
             )}
             <p

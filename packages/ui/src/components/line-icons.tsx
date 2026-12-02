@@ -48,7 +48,6 @@ export function CheckIcon({ className }: { className?: string }): ReactElement {
     );
 }
 
-/** 評価値の推移（グラフと読み筋の欄を開く）。 */
 export function EvalChartIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>
