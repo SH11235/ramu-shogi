@@ -113,8 +113,14 @@ const hasExactKeys = (value: unknown, keys: readonly string[]): boolean => {
 };
 
 /** 解析結果の検証（backend の zod スキーマと `assertAnalysisResult` に相当する部分）。 */
-function validateResult(result: StudyAnalysisResult, limits: Record<StudyLimitName, number>) {
+function validateResult(
+    result: StudyAnalysisResult,
+    limits: Record<StudyLimitName, number>,
+    creating = false,
+) {
     const keys = ["runId", "completion", "depth", "nodes", "timeMs", "execution", "candidates"];
+    if (result.request) keys.push("request");
+    if (creating && result.coverage) keys.push("coverage");
     if (!hasExactKeys(result, keys) || !UUID_V4.test(result.runId)) return invalidRequest;
     if (!Array.isArray(result.candidates) || result.candidates.length === 0) return invalidRequest;
     if (result.candidates.length > limits.multiPv) return limitExceeded("multiPv");
@@ -148,7 +154,9 @@ function validateOp(op: StudyOp, limits: Record<StudyLimitName, number>): Reject
             if (utf8Bytes(JSON.stringify(op.display)) > limits.layerDisplayBytes) {
                 return limitExceeded("layerDisplayBytes");
             }
-            return op.spec.multiPv > limits.multiPv ? limitExceeded("multiPv") : null;
+            return op.spec.version === 1 && op.spec.multiPv > limits.multiPv
+                ? limitExceeded("multiPv")
+                : null;
         case "putAnalysis":
             return validateResult(op.result, limits);
         default:
@@ -176,6 +184,19 @@ function documentLimit(
 }
 
 /** 作成リクエストの検証。 */
+function createdLayer(
+    layer: NonNullable<CreateStudyRequest["layers"]>[number],
+): StudyDocument["layers"][number] {
+    return {
+        id: studyLayerId(layer.spec),
+        results: layer.results,
+        display: layer.display,
+        ...(layer.spec.version === 2
+            ? { spec: layer.spec, aliases: layer.aliases ?? {} }
+            : { spec: layer.spec }),
+    };
+}
+
 function validateCreate(body: CreateStudyRequest, limits: Record<StudyLimitName, number>) {
     if (Array.from(body.title).length > limits.titleLength) return limitExceeded("titleLength");
     if (body.startSfen.split(" ").length !== 4) return invalidRequest;
@@ -184,10 +205,7 @@ function validateCreate(body: CreateStudyRequest, limits: Record<StudyLimitName,
     }
     if (body.origin.ref !== null && body.origin.ref.length > 256) return invalidRequest;
     const layers = body.layers ?? [];
-    const over = documentLimit(
-        { tree: body.tree, layers: layers.map((l) => ({ ...l, id: "" })) },
-        limits,
-    );
+    const over = documentLimit({ tree: body.tree, layers: layers.map(createdLayer) }, limits);
     if (over) return limitExceeded(over);
     for (const node of Object.values(body.tree.nodes)) {
         if (utf8Bytes(node.comment) > limits.commentBytes) return limitExceeded("commentBytes");
@@ -203,7 +221,7 @@ function validateCreate(body: CreateStudyRequest, limits: Record<StudyLimitName,
         for (const [nodeId, result] of Object.entries(layer.results)) {
             // ツリーに無いノードの結果は入力不正。
             if (!Object.hasOwn(body.tree.nodes, nodeId)) return invalidRequest;
-            const rejected = validateResult(result, limits);
+            const rejected = validateResult(result, limits, layer.spec.version === 2);
             if (rejected) return rejected;
         }
     }
@@ -429,11 +447,7 @@ export function createFakeStudyServer(): FakeStudyServer {
                                 meta: body.meta,
                                 tree: structuredClone(body.tree),
                                 layers: (body.layers ?? [])
-                                    .map((layer) => ({
-                                        // layerId はサーバーが spec から計算する。
-                                        id: studyLayerId(layer.spec),
-                                        ...structuredClone(layer),
-                                    }))
+                                    .map((layer) => createdLayer(structuredClone(layer)))
                                     // レイヤーの並びは作成時刻・ID の順（一緒に作ると ID 順）。
                                     .sort((a, b) => (a.id < b.id ? -1 : 1)),
                                 revision: 1,

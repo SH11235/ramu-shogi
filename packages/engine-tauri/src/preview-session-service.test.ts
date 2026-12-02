@@ -31,7 +31,7 @@ describe("createPreviewSessionService", () => {
                 sessionId: "session-1",
             });
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_start", {
-                registration_id: "reg-1",
+                registrationId: "reg-1",
             });
         });
 
@@ -58,7 +58,7 @@ describe("createPreviewSessionService", () => {
             await svc.start("reg-2");
 
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_quit", {
-                session_id: "session-1",
+                sessionId: "session-1",
             });
             expect(svc.getStatus()).toEqual({
                 state: "ready",
@@ -93,7 +93,7 @@ describe("createPreviewSessionService", () => {
             await expect(p1).rejects.toThrow("Start request superseded");
 
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_quit", {
-                session_id: "session-orphan",
+                sessionId: "session-orphan",
             });
         });
 
@@ -124,7 +124,7 @@ describe("createPreviewSessionService", () => {
             await expect(p).rejects.toThrow("Start request superseded");
 
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_quit", {
-                session_id: "session-orphan",
+                sessionId: "session-orphan",
             });
         });
     });
@@ -140,7 +140,7 @@ describe("createPreviewSessionService", () => {
             await svc.setOption("Threads", 4);
 
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_setoption", {
-                session_id: "session-1",
+                sessionId: "session-1",
                 name: "Threads",
                 value: "4",
             });
@@ -156,7 +156,7 @@ describe("createPreviewSessionService", () => {
             await svc.sendButton("Clear Hash");
 
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_send_button", {
-                session_id: "session-1",
+                sessionId: "session-1",
                 name: "Clear Hash",
             });
         });
@@ -211,7 +211,7 @@ describe("createPreviewSessionService", () => {
 
             expect(svc.getStatus()).toEqual({ state: "idle" });
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_quit", {
-                session_id: "session-1",
+                sessionId: "session-1",
             });
         });
 
@@ -235,7 +235,7 @@ describe("createPreviewSessionService", () => {
 
             expect(svc.getStatus()).toEqual({ state: "idle" });
             expect(mockInvoke).toHaveBeenCalledWith("usi_engine_quit", {
-                session_id: "session-1",
+                sessionId: "session-1",
             });
         });
     });

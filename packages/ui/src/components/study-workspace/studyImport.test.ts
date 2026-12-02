@@ -63,6 +63,7 @@ describe("parseKifuTextForStudy", () => {
             startSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
             moves: [],
             title: "a 対 b",
+            meta: { blackName: "a", whiteName: "b" },
         });
         // 局面の行は、字下げやカンマ区切りでも読む（CSA の解析と同じ）。
         for (const csa of [
@@ -95,12 +96,42 @@ describe("parseKifuTextForStudy", () => {
             `開始局面：${sfen}`,
             `#KIF version=2.0\n開始日時：2026/10/12 10:00\n手合割：その他\n開始局面：${sfen}\n*1 手目が大事\n手数----指手---------消費時間--\nまで0手で中断`,
         ]) {
-            expect(parseKifuTextForStudy(kif)).toEqual({
+            expect(parseKifuTextForStudy(kif)).toMatchObject({
                 kind: "moves",
                 startSfen: sfen,
                 moves: [],
             });
         }
+    });
+
+    it.each([
+        ["角落ち", "1r7"],
+        ["飛車落ち", "7b1"],
+        ["飛車角落ち", "9"],
+        ["二枚落ち", "9"],
+    ])("手合割の%sから上手番の盤を復元し、局面だけでも取り込む", (name, secondRank) => {
+        const header = `手合割：${name}`;
+        const startSfen = `lnsgkgsnl/${secondRank}/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1`;
+        expect(parseKifuTextForStudy(header)).toMatchObject({
+            kind: "moves",
+            startSfen,
+            moves: [],
+        });
+        expect(parseKifuTextForStudy(`${header}\n1 ３四歩(33)\n2 ７六歩(77)`)).toMatchObject({
+            kind: "moves",
+            startSfen,
+            moves: ["3c3d", "7g7f"],
+        });
+    });
+
+    it("駒落ちの手合割を添えても明示の開始局面を優先する", () => {
+        const sfen = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
+        const text = `手合割：角落ち\n開始局面：${sfen}`;
+        expect(parseKifuTextForStudy(text)).toMatchObject({ startSfen: sfen, moves: [] });
+        expect(parseKifuTextForStudy(`${text}\n1 ６九玉(59)`)).toMatchObject({
+            startSfen: sfen,
+            moves: ["5i6i"],
+        });
     });
 
     it("「手合割：平手」だけの KIF（このアプリが書き出す、指し手の無い平手の棋譜）は、平手の局面にする", () => {
@@ -113,6 +144,46 @@ describe("parseKifuTextForStudy", () => {
             startSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
             moves: [],
             title: "a 対 b",
+            meta: { blackName: "a", whiteName: "b" },
+            rootComment: "開始局面のメモ",
+        });
+    });
+
+    it("開始直後に時間切れになった対局のKIFから、初形と対局者・勝敗を取り込む", () => {
+        const kif = [
+            "手合割：平手",
+            "先手：山",
+            "後手：海",
+            "手数----指手---------消費時間--",
+            "   1 切れ負け",
+            "まで0手で時間切れにより後手の勝ち",
+        ].join("\n");
+        expect(parseKifuTextForStudy(kif)).toMatchObject({
+            kind: "moves",
+            title: "山 対 海",
+            moves: [],
+            meta: {
+                blackName: "山",
+                whiteName: "海",
+                result: "WIN_WHITE",
+                termination: "時間切れ",
+            },
+        });
+        for (const invalid of [
+            kif.replace("1 切れ負け", "2 切れ負け"),
+            kif.replace("まで0手", "まで1手"),
+            kif.replace("1 切れ負け", "1 ７六歩\n2 切れ負け"),
+        ]) {
+            expect(() => parseKifuTextForStudy(invalid)).toThrow();
+        }
+    });
+
+    it("本譜と変化で終局が違う棋譜は、本譜の勝敗を読み取る", () => {
+        const kif =
+            "手合割：平手\n1 ７六歩(77)\n2 投了\nまで1手で先手の勝ち\n変化：1手\n1 ２六歩(27)\n2 中断\nまで1手で中断";
+        expect(parseKifuTextForStudy(kif)).toMatchObject({
+            kind: "kif",
+            meta: { result: "WIN_BLACK", termination: "投了" },
         });
     });
 

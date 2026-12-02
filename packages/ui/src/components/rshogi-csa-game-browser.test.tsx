@@ -3,12 +3,6 @@ import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RshogiGameBrowserSearch } from "./rshogi-csa-game-browser";
 
-/** 取得結果の反映後に走る effect まで進める（「起きないこと」を確かめる前に呼ぶ）。 */
-const flushEffects = (): Promise<void> =>
-    act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
 const fetchRshogiGameList = vi.fn();
 const fetchRshogiGameSearch = vi.fn();
 const fetchRshogiGameEvents = vi.fn();
@@ -661,7 +655,9 @@ describe("RshogiCsaGameBrowser", () => {
                 ),
             );
             await screen.findByText("23件中 21-23件");
-            await flushEffects();
+            await act(async () => {
+                await fetchRshogiGameSearch.mock.results.at(-1)?.value;
+            });
             expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
             expect(document.activeElement).not.toBe(
                 screen.getByRole("group", { name: "検索結果" }),
@@ -718,15 +714,14 @@ describe("RshogiCsaGameBrowser", () => {
                 });
             render(<Harness initial={{ name: "RAMU", page: 999 }} />);
             await screen.findByText("23件中 21-23件");
-            await act(async () => {
-                await Promise.resolve();
-            });
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU", page: 2 },
                 { replace: true },
             );
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
-            await flushEffects();
+            await act(async () => {
+                await fetchRshogiGameSearch.mock.results.at(-1)?.value;
+            });
             expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
         });
 
@@ -745,7 +740,9 @@ describe("RshogiCsaGameBrowser", () => {
                     { replace: true },
                 ),
             );
-            await flushEffects();
+            await act(async () => {
+                await fetchRshogiGameSearch.mock.results.at(-1)?.value;
+            });
             expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
         });
 
@@ -769,7 +766,6 @@ describe("RshogiCsaGameBrowser", () => {
             await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3));
-            await flushEffects();
             expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
             expect(document.activeElement).not.toBe(
                 screen.getByRole("group", { name: "検索結果" }),
@@ -822,7 +818,9 @@ describe("RshogiCsaGameBrowser", () => {
             });
             rerender(<RshogiCsaGameBrowser {...props} search={{ name: "RAMU", page: 2 }} />);
             await screen.findByText("23件中 21-23件");
-            await flushEffects();
+            await act(async () => {
+                await fetchRshogiGameSearch.mock.results.at(-1)?.value;
+            });
             expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
             expect(document.activeElement).not.toBe(
                 screen.getByRole("group", { name: "検索結果" }),
@@ -886,6 +884,34 @@ describe("RshogiCsaGameBrowser", () => {
             expect(screen.queryByText("23件中 1-20件")).toBeNull();
             expect(screen.getByText("もっと読み込む")).toBeTruthy();
             expect(gameIds()).toEqual(["recent-1"]);
+        });
+
+        it("復帰した一覧の追加取得中に検索を開いて閉じても同じカーソルで再試行できる", async () => {
+            const props = {
+                initialRecentGames: { games: [game("restored")], nextCursor: "cursor-3" },
+                onSearchChange,
+                onSelectGame,
+            };
+            let finishPending: (value: unknown) => void = () => {};
+            const pending = new Promise<unknown>((resolve) => {
+                finishPending = resolve;
+            });
+            fetchRshogiGameList
+                .mockReturnValueOnce(pending)
+                .mockResolvedValueOnce({ games: [game("more")] });
+            const view = render(<RshogiCsaGameBrowser {...props} search={{}} />);
+            fireEvent.click(await screen.findByText("もっと読み込む"));
+            const signal: AbortSignal = fetchRshogiGameList.mock.calls[0][0].signal;
+            view.rerender(<RshogiCsaGameBrowser {...props} search={{ name: "RAMU" }} />);
+            expect(signal.aborted).toBe(true);
+            await act(async () => finishPending({ games: [game("stale")] }));
+            view.rerender(<RshogiCsaGameBrowser {...props} search={{}} />);
+            fireEvent.click(await screen.findByText("もっと読み込む"));
+            await waitFor(() => expect(gameIds()).toEqual(["restored", "more"]));
+            expect(fetchRshogiGameList.mock.calls.map(([options]) => options.cursor)).toEqual([
+                "cursor-3",
+                "cursor-3",
+            ]);
         });
 
         it("もっと読み込むで次のカーソルを取得して末尾に足す", async () => {

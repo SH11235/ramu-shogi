@@ -3,11 +3,13 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     type NnueMeta,
+    STUDY_DEEP_TIME_MS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyBookReading,
     type StudyDocument,
     type StudyOp,
     studyLayerId,
+    toStudyLayersV2,
 } from "@shogi/app-core";
 import type {
     AnalysisBudget,
@@ -28,9 +30,9 @@ import { buildStudyViewTree } from "./studyView";
 import {
     hasStudyLiveStarted,
     isStudyLayerOfSelectedAi,
-    STUDY_DEEP_TIME_MS,
     type StudyApplyOpsOptions,
     type StudyLiveSearch,
+    studyLayerAiName,
     useStudyAnalysis,
 } from "./useStudyAnalysis";
 
@@ -293,6 +295,7 @@ function useHarness(
         passEnabled?: boolean;
         saveBookReading?: (reading: StudyBookReading, runId: string) => Promise<void>;
         manifestUrl?: string;
+        onConvertLayers?: (ai: string | null) => Promise<StudyDocument | null>;
         rejectAnalysis?: boolean;
         /** この局面の解析結果だけ保存できなかったことにする。 */
         rejectAnalysisOf?: string;
@@ -333,12 +336,13 @@ function useHarness(
             setDoc((previous) => applyStudyOps(previous, next));
             return undefined;
         },
+        onConvertLayers: options.onConvertLayers,
         onFlush: () => setFlushCount((count) => count + 1),
         setMessage: (message) => options.onMessage?.(message),
         locked: options.locked,
         saveBookReading: options.saveBookReading,
     });
-    return { controller, doc, ops, flushCount };
+    return { controller, doc, ops, flushCount, setDoc };
 }
 
 function EngineSwitchWorkspace({
@@ -389,6 +393,63 @@ describe("useStudyAnalysis", () => {
                 multiPv: 1,
             }),
         );
+    });
+
+    it("旧形式の表示名は nnueName が数値ならラベルから読む", () => {
+        const { layers } = createTestStudy([]).doc;
+        const display = JSON.parse('{"label":"駒得・1 秒","nnueName":42}');
+        const layer = { ...layers[0], display };
+        expect(studyLayerAiName(layer)).toBe("駒得");
+        expect(toStudyLayersV2([layer])[0].display.label).toBe("駒得");
+    });
+
+    it("変換後に層が増減しても最新の層数で解析開始を判定する", async () => {
+        const { doc } = createTestStudy([]);
+        const full = {
+            ...doc,
+            layers: Array.from({ length: 8 }, (_, i) => {
+                const legacy = {
+                    ...TEST_LAYER_SPEC,
+                    evaluation: { ...TEST_LAYER_SPEC.evaluation, fvScale: i + 1 },
+                };
+                return {
+                    display: doc.layers[0].display,
+                    results: {},
+                    spec: legacy,
+                    id: studyLayerId(legacy),
+                };
+            }),
+        };
+        const converted = { ...full, layers: toStudyLayersV2(full.layers.slice(1)) };
+        const onConvertLayers = vi.fn(async () => converted);
+        const engine = createEngineOption();
+        const onMessage = vi.fn();
+        const { result } = renderHook(() =>
+            useHarness({ ...full, layers: toStudyLayersV2(full.layers) }, [engine.option], {
+                onConvertLayers,
+                onMessage,
+            }),
+        );
+        await act(() => result.current.controller.startDeep(doc.tree.rootId));
+        expect(onMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ text: expect.stringContaining("8 種類まで") }),
+        );
+        await act(() => result.current.setDoc(full));
+        await act(() => result.current.controller.startDeep(doc.tree.rootId));
+        expect(engine.searches()).toBeGreaterThan(0);
+    });
+
+    it("開いたときの変換が失敗したら次の解析開始で再試行する", async () => {
+        const { doc } = createTestStudy([]);
+        const onConvertLayers = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValue(doc);
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option], { onConvertLayers }));
+        await act(() => result.current.controller.startDeep(doc.tree.rootId));
+        expect(onConvertLayers).toHaveBeenCalledTimes(2);
+        expect(engine.searches()).toBeGreaterThan(0);
     });
 
     it("内蔵エンジンのパス上限を超えた枝は件数にもジョブにも含めない", async () => {
@@ -478,7 +539,7 @@ describe("useStudyAnalysis", () => {
         });
         await waitFor(() => expect(result.current.flushCount).toBe(1));
         expect(result.current.controller.form.settings.batchAnalysisTimeMs).toBe(3000);
-        expect(result.current.doc.layers[0].spec.limits.timeMs).toBe(3000);
+        expect(Object.values(result.current.doc.layers[0].results)[0].request?.timeMs).toBe(3000);
         const onNotStarted = vi.fn();
         await act(async () => {
             await result.current.controller.startFull({
@@ -570,9 +631,14 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.flushCount).toBe(1));
 
         const layer = result.current.doc.layers[0];
-        expect(layer.display.label).toBe("簡易AI（駒得）・0.5 秒");
-        expect(layer.spec.limits).toEqual({ timeMs: 500, depth: 15, nodes: null });
-        expect(layer.spec.engine).toEqual({ kind: "wasm", name: "rshogi", version: "0.8.1" });
+        expect(layer.display.label).toBe("簡易AI（駒得）");
+        expect(layer.results[ids[0]].request).toEqual({
+            kind: "wasm",
+            build: "0.8.1",
+            timeMs: 500,
+            mode: "full",
+        });
+        expect(layer.spec.engine).toEqual({ kind: "builtin" });
         expect(Object.keys(layer.results).sort()).toEqual([...ids].sort());
         // 解析した局面の手番で、評価値が先手視点に直っている（1 手目のあとは後手番）。
         expect(layer.results[ids[0]].candidates[0].score).toEqual({ kind: "cp", value: 80 });
@@ -668,12 +734,12 @@ describe("useStudyAnalysis", () => {
         act(() => form.onSettingsChange({ ...form.settings, deepMultiPv }));
         await act(() => result.current.controller.startDeep(ids[2]));
         await waitFor(() => expect(engine.searches()).toBe(2));
-        expect(result.current.doc.layers[0].spec.multiPv).toBe(form.settings.deepMultiPv);
+        expect(result.current.doc.layers[0].spec.version).toBe(2);
         expect(result.current.doc.layers[0].results[ids[2]]).toMatchObject({
             depth: 9,
             completion: "aborted",
         });
-        expect(result.current.controller.live?.layer?.spec.multiPv).toBe(deepMultiPv);
+        expect(result.current.controller.live?.layer?.runtime?.multiPv).toBe(deepMultiPv);
     });
 
     it("続きから読めないエンジンでは、深さだけの info でも読み始めたことにし、深さの無い info では深さを残す", async () => {
@@ -845,9 +911,9 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.flushCount).toBe(1));
 
         const layer = result.current.doc.layers[0];
-        expect(layer.spec.limits.timeMs).toBe(STUDY_DEEP_TIME_MS);
-        expect(layer.spec.multiPv).toBe(3);
-        expect(layer.display.label).toBe("簡易AI（駒得）・30 秒");
+        expect(layer.results[ids[2]].request).toMatchObject({ mode: "read", timeMs: null });
+        expect(layer.spec.version).toBe(2);
+        expect(layer.display.label).toBe("簡易AI（駒得）");
         expect(Object.keys(layer.results)).toEqual([ids[2]]);
         expect(engine.searches()).toBe(1);
     });
@@ -875,7 +941,7 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.startDeep(ids[2]);
         });
         await waitFor(() => expect(result.current.flushCount).toBe(1));
-        expect(result.current.doc.layers[0].spec.multiPv).toBe(expected);
+        expect(result.current.doc.layers[0].spec.version).toBe(2);
     });
 
     it("エンジンの準備に失敗した深い読みは、結果を書いたと知らせない", async () => {
@@ -1719,54 +1785,56 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.fullTargetCount).toBe(5);
     });
 
-    it("同じ AI の版・時間・読むを局面ごとにまとめ、不足した局面だけを現在の設定に書く", async () => {
-        localStorage.setItem(
-            "shogi-analysis-settings",
-            JSON.stringify({ batchAnalysisTimeMs: 3000 }),
-        );
-        const base = createTestStudy();
-        const specOf = (timeMs: number, depth: number) =>
-            buildStudyLayerSpec({
-                engine: { kind: "native", name: "rshogi", version: "0.8.0" },
-                appVersion: "0.0.0",
-                nnue: null,
-                limits: { timeMs, depth },
-                multiPv: depth === 64 ? 3 : 1,
+    it.each([false, true])(
+        "不足した局面の件数とジョブが一致する（旧層の変換済み %s）",
+        async (converted) => {
+            localStorage.setItem(
+                "shogi-analysis-settings",
+                JSON.stringify({ batchAnalysisTimeMs: 3000 }),
+            );
+            const base = createTestStudy();
+            const specOf = (timeMs: number, depth: number) =>
+                buildStudyLayerSpec({
+                    engine: { kind: "native", name: "rshogi", version: "0.8.0" },
+                    appVersion: "0.0.0",
+                    nnue: null,
+                    limits: { timeMs, depth },
+                    multiPv: depth === 64 ? 3 : 1,
+                });
+            const short = specOf(1000, 15);
+            const long = specOf(3000, 15);
+            const read = specOf(30000, 64);
+            const aborted = putScoreOp(base.ids[3], cp(20), { layerId: studyLayerId(read) });
+            if (aborted.type !== "putAnalysis") throw new Error("解析結果が必要です");
+            const legacy = applyStudyOps(base.doc, [
+                ...[short, long, read].map((spec) => ({
+                    type: "ensureLayer" as const,
+                    spec,
+                    display: { label: "簡易AI" },
+                })),
+                putScoreOp(base.ids[0], cp(10), { layerId: studyLayerId(short), depth: 9 }),
+                putScoreOp(base.ids[1], cp(10), { layerId: studyLayerId(long) }),
+                putScoreOp(base.ids[2], cp(10), { layerId: studyLayerId(read) }),
+                putScoreOp(base.ids[1], cp(20), { layerId: studyLayerId(short), depth: 22 }),
+                { ...aborted, result: { ...aborted.result, completion: "aborted" } },
+            ]);
+            const doc = converted ? { ...legacy, layers: toStudyLayersV2(legacy.layers) } : legacy;
+            const engine = createEngineOption();
+            const { result } = renderHook(() => useHarness(doc, [engine.option]));
+            expect(result.current.controller.fullTargetCount).toBe(3);
+            await act(async () => {
+                await result.current.controller.startFull();
             });
-        const short = specOf(1000, 15);
-        const long = specOf(3000, 15);
-        const read = specOf(30000, 64);
-        const aborted = putScoreOp(base.ids[3], cp(20), { layerId: studyLayerId(read) });
-        if (aborted.type !== "putAnalysis") throw new Error("解析結果が必要です");
-        const doc = applyStudyOps(base.doc, [
-            ...[short, long, read].map((spec) => ({
-                type: "ensureLayer" as const,
-                spec,
-                display: { label: "簡易AI" },
-            })),
-            putScoreOp(base.ids[0], cp(10), { layerId: studyLayerId(short), depth: 9 }),
-            putScoreOp(base.ids[1], cp(10), { layerId: studyLayerId(long) }),
-            putScoreOp(base.ids[2], cp(10), { layerId: studyLayerId(read) }),
-            putScoreOp(base.ids[1], cp(20), { layerId: studyLayerId(short), depth: 22 }),
-            { ...aborted, result: { ...aborted.result, completion: "aborted" } },
-        ]);
-        const engine = createEngineOption();
-        const { result } = renderHook(() => useHarness(doc, [engine.option]));
-        expect(result.current.controller.fullTargetCount).toBe(3);
-        await act(async () => {
-            await result.current.controller.startFull();
-        });
-        await waitFor(() => expect(result.current.flushCount).toBe(1));
-        expect(engine.searches()).toBe(3);
-        expect(result.current.controller.fullTargetCount).toBe(0);
-        const layer = result.current.doc.layers.find(
-            (item) => item.spec.engine.version === "0.8.1",
-        );
-        expect(layer?.spec.limits.timeMs).toBe(3000);
-        expect(Object.keys(layer?.results ?? {}).sort()).toEqual(
-            [base.ids[0], base.ids[3], base.ids[4]].sort(),
-        );
-    });
+            await waitFor(() => expect(result.current.flushCount).toBe(1));
+            expect(engine.searches()).toBe(3);
+            expect(result.current.controller.fullTargetCount).toBe(0);
+            const layer = result.current.doc.layers.find((item) => item.spec.version === 2);
+            expect(layer?.results[base.ids[4]].request?.timeMs).toBe(3000);
+            expect(Object.keys(layer?.results ?? {}).sort()).toEqual(
+                (converted ? [...base.ids] : [base.ids[0], base.ids[3], base.ids[4]]).sort(),
+            );
+        },
+    );
 
     it("再現できない変化の局面は解析件数にもジョブにも含めない", async () => {
         const { doc, ids } = createTestStudy();
@@ -1916,9 +1984,9 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.flushCount).toBe(1));
 
         const layer = result.current.doc.layers[0];
-        expect(layer.display.label).toBe("MyEngine・0.5 秒");
+        expect(layer.display.label).toBe("MyEngine");
         // 外部エンジンは、表示名が同じ別のエンジンと混ざらないよう、登録の ID で見分ける。
-        expect(layer.spec.engine).toEqual({ kind: "external", name: "MyEngine", version: "ext-1" });
+        expect(layer.spec.engine).toEqual({ kind: "external", id: "ext-1" });
         expect(layer.spec.evaluation.nnueSha256).toBeNull();
         expect(Object.keys(layer.results).sort()).toEqual([...ids].sort());
         // 探索したのは外部エンジンだけ。
@@ -1976,10 +2044,14 @@ describe("useStudyAnalysis", () => {
         });
         await waitFor(() => expect(result.current.flushCount).toBe(2));
 
-        expect(result.current.doc.layers.map((layer) => layer.spec.engine.version)).toEqual([
-            "ext-1",
-            "ext-2",
-        ]);
+        expect(
+            result.current.doc.layers.map(
+                (layer) =>
+                    layer.spec.version === 2 &&
+                    layer.spec.engine.kind === "external" &&
+                    layer.spec.engine.id,
+            ),
+        ).toEqual(["ext-1", "ext-2"]);
         expect(first.searches()).toBe(5);
         expect(second.searches()).toBe(5);
     });

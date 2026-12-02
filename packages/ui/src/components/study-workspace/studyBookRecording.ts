@@ -53,7 +53,7 @@ export function studyBookRecorder(
 ): StartBookRun {
     return (client, layer, node, sideToMove, time) => {
         if (!save || !readStoredValue(STUDY_BOOK_ENABLED, false)) return;
-        const spec = layer.spec;
+        const { spec, runtime } = layer;
         const runId = crypto.randomUUID();
         const collect = createStudyAnalysisCollector({
             runId,
@@ -66,9 +66,9 @@ export function studyBookRecorder(
             const meta = await client.getBookEngineInfo?.();
             if (!meta) throw new Error("エンジンの識別情報を取得できません");
             const options = { ...sent, ...meta.options };
-            if (spec.engine.kind === "wasm" && actualThreads)
+            if (runtime.request.kind === "wasm" && actualThreads)
                 options.Threads = String(actualThreads);
-            if (spec.engine.kind === "external" && !meta.evalSha256)
+            if (runtime.request.kind === "external" && !meta.evalSha256)
                 throw new Error("外部エンジンの評価関数を特定できません");
             const values = { ...meta.defaults, ...options };
             const number = (name: string) => {
@@ -79,17 +79,17 @@ export function studyBookRecorder(
             };
             return {
                 engine: {
-                    ...spec.engine,
-                    name: meta.name ?? spec.engine.name,
-                    version: meta.version ?? spec.engine.version,
+                    kind: runtime.request.kind,
+                    name: meta.name ?? runtime.engineName,
+                    version: meta.version ?? runtime.request.build,
                     sha256: meta.sha256,
                 },
                 eval_sha256: meta.evalSha256 ?? spec.evaluation.nnueSha256,
                 usi_options: options,
-                stop: spec.limits.nodes === null ? "time" : "nodes",
-                nodes_limit: spec.limits.nodes,
-                time_limit_ms: spec.limits.nodes === null ? time : null,
-                multipv: spec.engine.kind === "external" ? 0 : number("MultiPV"),
+                stop: runtime.nodesLimit === null ? "time" : "nodes",
+                nodes_limit: runtime.nodesLimit,
+                time_limit_ms: runtime.nodesLimit === null ? time : null,
+                multipv: runtime.request.kind === "external" ? 0 : number("MultiPV"),
                 threads: number("Threads"),
                 hash_mb: number("USI_Hash"),
                 draw_value_black: number("DrawValueBlack"),
@@ -127,7 +127,8 @@ export function studyBookRecorder(
                 if (terminal || !readStoredValue(STUDY_BOOK_ENABLED, false)) return;
                 const result = collect.finish(completion);
                 const readAt = new Date().toISOString();
-                const externalMultiPv = spec.engine.kind === "external" ? observedMultiPv : null;
+                const externalMultiPv =
+                    runtime.request.kind === "external" ? observedMultiPv : null;
                 if (externalMultiPv === 0) return;
                 const measured = {
                     nodes: totals?.nodes ?? nodes,

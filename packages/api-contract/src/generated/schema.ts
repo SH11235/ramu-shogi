@@ -676,13 +676,57 @@ export interface components {
                   plies: number | null;
               }
             | null;
-        StudyLayer: {
+        StudyLayer: components["schemas"]["StudyLayerV1"] | components["schemas"]["StudyLayerV2"];
+        StudyLayerV1: {
             id: string;
-            spec: components["schemas"]["StudyLayerSpec"];
             display: components["schemas"]["StudyLayerDisplay"];
             results: components["schemas"]["StudyLayerResults"];
+            spec: components["schemas"]["StudyLayerSpecV1"];
         };
-        StudyLayerSpec: {
+        StudyLayerDisplay: {
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        StudyLayerResults: {
+            [key: string]: components["schemas"]["StudyAnalysisResult"];
+        };
+        /** @description Version 2 layers require request. Create preserves the supplied coverage, including its absence. Only completed results may have coverage. Version 1 layers omit both fields. */
+        StudyAnalysisResult: {
+            request?: components["schemas"]["StudyAnalysisRequest"];
+            runId: string;
+            /** @enum {string} */
+            completion: "completed" | "aborted";
+            depth: number;
+            nodes: number | null;
+            timeMs: number | null;
+            execution: {
+                threads: number | null;
+                hashMb: number | null;
+                parallelWorkers: number | null;
+            };
+            candidates: components["schemas"]["StudyAnalysisCandidate"][];
+            coverage?: {
+                fullTimeMs: number | null;
+                read: boolean;
+            };
+        };
+        StudyAnalysisRequest: {
+            /** @enum {string} */
+            kind: "wasm" | "native" | "external";
+            build: string;
+            timeMs: number | null;
+            /** @enum {string} */
+            mode: "full" | "read";
+        };
+        StudyAnalysisCandidate: {
+            rank: number;
+            score: components["schemas"]["StudyScore"];
+            depth: number;
+            seldepth: number | null;
+            pv: string[];
+        };
+        StudyLayerSpecV1: {
             /** @enum {number} */
             version: 1;
             engine: {
@@ -705,34 +749,44 @@ export interface components {
             multiPv: number;
             rules: components["schemas"]["StudyRules"];
         };
-        StudyLayerDisplay: {
-            label: string;
-        } & {
-            [key: string]: unknown;
-        };
-        StudyLayerResults: {
-            [key: string]: components["schemas"]["StudyAnalysisResult"];
-        };
-        StudyAnalysisResult: {
-            runId: string;
-            /** @enum {string} */
-            completion: "completed" | "aborted";
-            depth: number;
-            nodes: number | null;
-            timeMs: number | null;
-            execution: {
-                threads: number | null;
-                hashMb: number | null;
-                parallelWorkers: number | null;
+        StudyLayerV2: {
+            id: string;
+            display: components["schemas"]["StudyLayerDisplay"];
+            results: components["schemas"]["StudyLayerResults"];
+            spec: components["schemas"]["StudyLayerSpecV2"];
+            /** @description Each alias request is limited to layerSpecBytes UTF-8 bytes of canonical JSON. */
+            aliases: {
+                [key: string]: {
+                    /** @enum {string} */
+                    kind: "wasm" | "native" | "external";
+                    build: string;
+                    timeMs: number | null;
+                    /** @enum {string} */
+                    mode: "full" | "read";
+                };
             };
-            candidates: components["schemas"]["StudyAnalysisCandidate"][];
         };
-        StudyAnalysisCandidate: {
-            rank: number;
-            score: components["schemas"]["StudyScore"];
-            depth: number;
-            seldepth: number | null;
-            pv: string[];
+        /** @description External engines require every evaluation field to be null. */
+        StudyLayerSpecV2: {
+            /** @enum {number} */
+            version: 2;
+            engine:
+                | {
+                      /** @enum {string} */
+                      kind: "builtin";
+                  }
+                | {
+                      /** @enum {string} */
+                      kind: "external";
+                      id: string;
+                  };
+            evaluation: {
+                nnueSha256: string | null;
+                fvScale: number | null;
+                progressSha256: string | null;
+                layerStacks: unknown;
+            };
+            rules: components["schemas"]["StudyRules"];
         };
         ListUserSettingsResponse: {
             documents: components["schemas"]["UserSettingsDocument"][];
@@ -847,6 +901,7 @@ export interface components {
             lineLength: number;
             layersPerStudy: number;
             treeBytes: number;
+            aliasesPerLayer: number;
             layerResultsBytes: number;
             layerSpecBytes: number;
             layerDisplayBytes: number;
@@ -885,6 +940,7 @@ export interface components {
             | "lineLength"
             | "layersPerStudy"
             | "treeBytes"
+            | "aliasesPerLayer"
             | "layerResultsBytes"
             | "layerSpecBytes"
             | "layerDisplayBytes"
@@ -911,8 +967,22 @@ export interface components {
         StudyLayerInput: {
             spec: components["schemas"]["StudyLayerSpec"];
             display: components["schemas"]["StudyLayerDisplay"];
+            /** @description Each alias request is limited to layerSpecBytes UTF-8 bytes of canonical JSON. */
+            aliases?: {
+                [key: string]: {
+                    /** @enum {string} */
+                    kind: "wasm" | "native" | "external";
+                    build: string;
+                    timeMs: number | null;
+                    /** @enum {string} */
+                    mode: "full" | "read";
+                };
+            };
             results: components["schemas"]["StudyLayerResults"];
         };
+        StudyLayerSpec:
+            | components["schemas"]["StudyLayerSpecV1"]
+            | components["schemas"]["StudyLayerSpecV2"];
         GetStudyResponse: {
             study: components["schemas"]["StudyDetail"];
         };
@@ -973,7 +1043,15 @@ export interface components {
                   type: "putAnalysis";
                   layerId: string;
                   nodeId: string;
-                  result: components["schemas"]["StudyAnalysisResult"];
+                  result: components["schemas"]["StudyWriteAnalysisResult"];
+              }
+            | {
+                  /** @enum {string} */
+                  type: "convertLayer";
+                  from: string;
+                  /** @enum {string} */
+                  mode: "full" | "read";
+                  display?: components["schemas"]["StudyLayerDisplay"];
               }
             | {
                   /** @enum {string} */
@@ -985,6 +1063,21 @@ export interface components {
                   type: "setTitle";
                   value: string;
               };
+        StudyWriteAnalysisResult: {
+            request?: components["schemas"]["StudyAnalysisRequest"];
+            runId: string;
+            /** @enum {string} */
+            completion: "completed" | "aborted";
+            depth: number;
+            nodes: number | null;
+            timeMs: number | null;
+            execution: {
+                threads: number | null;
+                hashMb: number | null;
+                parallelWorkers: number | null;
+            };
+            candidates: components["schemas"]["StudyAnalysisCandidate"][];
+        };
         SetStudyVisibilityRequest: {
             visibility: components["schemas"]["StudyVisibility"];
         };

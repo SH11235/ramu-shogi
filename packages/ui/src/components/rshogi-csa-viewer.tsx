@@ -24,8 +24,9 @@ import {
 } from "@shogi/match-client";
 import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Button } from "./button";
+import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
-import { resolveDisplayedResult } from "./rshogi-csa-result";
+import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,
@@ -33,7 +34,6 @@ import {
     useShownPosition,
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
@@ -71,7 +71,7 @@ interface RshogiCsaViewerProps {
 
 interface LoadState {
     checkmatedSide?: Player;
-    status: "loading" | "ready" | "not-found" | "error";
+    status: "loading" | "ready" | "not-found" | "error" | "parse-error";
     game?: RshogiGame;
     /** 開始局面の SFEN。平手なら `"startpos"`。 */
     startSfen?: string;
@@ -342,8 +342,9 @@ export function RshogiCsaViewer({
     onPlayFromPosition,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
+    const [request, setRequest] = useState({ gameId });
+    if (request.gameId !== gameId) setRequest({ gameId });
     const isMobile = useIsMobile();
-    const [isMetaSheetOpen, setIsMetaSheetOpen] = useState(false);
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     const shownPosition = useShownPosition();
     const resetShownPosition = useEffectEvent(shownPosition.reset);
@@ -355,7 +356,7 @@ export function RshogiCsaViewer({
         resetShownPosition();
         void (async () => {
             try {
-                const game = await fetchRshogiGame(gameId, {
+                const game = await fetchRshogiGame(request.gameId, {
                     baseUrl: apiBaseUrl,
                     fetchImpl: fetchOverride,
                     signal: controller.signal,
@@ -366,7 +367,7 @@ export function RshogiCsaViewer({
                     record = parseCsaGameRecord(game.csa);
                 } catch (parseError) {
                     setState({
-                        status: "error",
+                        status: "parse-error",
                         errorMessage: `CSA の解析に失敗しました: ${
                             parseError instanceof Error ? parseError.message : String(parseError)
                         }`,
@@ -401,7 +402,7 @@ export function RshogiCsaViewer({
         return () => {
             controller.abort();
         };
-    }, [gameId, apiBaseUrl, fetchOverride]);
+    }, [request, apiBaseUrl, fetchOverride]);
 
     // イベントのメタデータ（大会の正式名称・公式ページなど）。棋譜とは別のリクエストで、
     // 取れなくても棋譜の表示は妨げない（イベントのタグだけを出す）。
@@ -446,11 +447,23 @@ export function RshogiCsaViewer({
         );
     }
 
-    if (state.status === "error") {
+    if (state.status === "error" || state.status === "parse-error") {
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                <p className="text-destructive">{state.errorMessage}</p>
+                {state.status === "error" && <p>棋譜を読み込めませんでした。</p>}
+                <p role="alert" className="text-destructive">
+                    {state.errorMessage}
+                </p>
+                {state.status === "error" && (
+                    <Button
+                        className="self-start"
+                        variant="outline"
+                        onClick={() => setRequest({ gameId })}
+                    >
+                        再試行
+                    </Button>
+                )}
             </div>
         );
     }
@@ -520,7 +533,13 @@ export function RshogiCsaViewer({
                     gote: { role: "human" },
                 }}
                 // 棋譜は最初から並べて見るので、開始局面から開く（最終手ではなく）。
-                initialReview={{ sfen: startSfen, moves, moveData, openAt: "start" }}
+                initialReview={{
+                    sfen: startSfen,
+                    moves,
+                    moveData,
+                    openAt: "start",
+                    record: rshogiReviewRecord(game.meta, startSfen, moves.length),
+                }}
                 reviewMode={true}
                 // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
@@ -540,34 +559,17 @@ export function RshogiCsaViewer({
                     isMobile ? (
                         <>
                             {renderGameAction?.(game, { compact: true })}
-                            <button
-                                type="button"
-                                onClick={() => setIsMetaSheetOpen(true)}
-                                aria-haspopup="dialog"
-                                className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
-                            >
-                                対局情報
-                            </button>
+                            <MobileGameInfo>
+                                <div className="flex flex-col gap-3">
+                                    <RshogiVenueBadge source={game.meta.source} />
+                                    {playersBar}
+                                    {metaContent}
+                                </div>
+                            </MobileGameInfo>
                         </>
                     ) : undefined
                 }
             />
-            {/* 対局者の全文・対局場所・レート・元棋譜へのリンク・CSA ダウンロードなどは、
-                スマホではシートで開く。 */}
-            {isMobile && (
-                <BottomSheet
-                    open={isMetaSheetOpen}
-                    onOpenChange={setIsMetaSheetOpen}
-                    title="対局情報"
-                    height="auto"
-                >
-                    <div className="flex flex-col gap-3">
-                        <RshogiVenueBadge source={game.meta.source} />
-                        {playersBar}
-                        {metaContent}
-                    </div>
-                </BottomSheet>
-            )}
         </div>
     );
 }

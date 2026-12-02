@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { resolveStartSfen } from "./online-game-state";
 import { onlineStartSfenProblem, PositionPresetSelector } from "./PositionPresetSelector";
 
 const SFEN = "4k4/9/4p4/9/9/9/4P4/9/4K4 w - 1";
@@ -30,6 +31,17 @@ function choose(label: string): void {
     });
     fireEvent.keyDown(screen.getByRole("option", { name: label }), { key: "Enter" });
 }
+
+describe("駒落ちの開始手番", () => {
+    it.each(["handicap:bishop", "handicap:rook", "handicap:rook-bishop"])(
+        "%s は上手から指すと案内し、対局の開始局面も後手番になる",
+        (value) => {
+            render(<PositionPresetSelector value={value} onChange={vi.fn()} />);
+            expect(screen.getByText(/後手（上手）が.*最初に指します/)).toBeTruthy();
+            expect(resolveStartSfen(value).split(" ")[1]).toBe("w");
+        },
+    );
+});
 
 describe("PositionPresetSelector の SFEN 直接入力", () => {
     it("前後の空白を除き、フィールドの間を 1 つの空白にそろえて通知する", () => {

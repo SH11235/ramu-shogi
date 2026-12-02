@@ -22,17 +22,17 @@ export const POSITION_PRESETS: PositionPreset[] = [
     {
         value: "handicap:bishop",
         label: "角落ち",
-        description: "後手（上手）の角行なし。先手（下手）が先に指します。",
+        description: "後手（上手）が角行を落とし、最初に指します。",
     },
     {
         value: "handicap:rook",
         label: "飛車落ち",
-        description: "後手（上手）の飛車なし。先手（下手）が先に指します。",
+        description: "後手（上手）が飛車を落とし、最初に指します。",
     },
     {
         value: "handicap:rook-bishop",
         label: "飛車角落ち",
-        description: "後手（上手）の飛車・角なし。先手（下手）が先に指します。",
+        description: "後手（上手）が飛車と角行を落とし、最初に指します。",
     },
     { value: "custom", label: "SFEN 直接入力" },
 ];

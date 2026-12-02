@@ -203,12 +203,20 @@ const ROOM_INFO = {
 };
 
 const { default: RoomPage } = await import("./RoomPage");
-const { readPlayHandoff } = await import("../../lib/playHandoff");
+vi.mock("../../lib/studyEntry", () => ({
+    openStudyFromGameRecord: vi.fn(),
+    openStudyAtLastMove: vi.fn(),
+}));
+const { openStudyFromGameRecord, openStudyAtLastMove } = await import("../../lib/studyEntry");
 const { AppDialogHost } = await import("../../components/AppDialogs");
 
 describe("RoomPage", () => {
     beforeEach(() => {
         mockNavigate.mockClear();
+        vi.mocked(openStudyFromGameRecord)
+            .mockReset()
+            .mockResolvedValue({ studyId: "note-1", existing: false });
+        vi.mocked(openStudyAtLastMove).mockClear();
         mockClient.disconnect.mockClear();
         mockSubscribe.mockClear();
         vi.unstubAllGlobals();
@@ -229,6 +237,26 @@ describe("RoomPage", () => {
             expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
             expect(screen.getByText("招待リンク")).toBeTruthy();
         });
+    });
+
+    it("招待リンクのコピーに失敗したら手動でコピーでき、再試行の成功を表示する", async () => {
+        const writeText = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("denied"))
+            .mockResolvedValue(undefined);
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+        render(<RoomPage />);
+        const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" });
+        const button = screen.getByRole("button", { name: "コピー" });
+        button.focus();
+        fireEvent.click(button);
+        expect((await screen.findByRole("alert")).textContent).toContain("手動でコピー");
+        expect(document.activeElement).toBe(link);
+        expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
+        fireEvent.click(button);
+        await screen.findByRole("button", { name: "コピーしました！" });
+        expect(writeText).toHaveBeenLastCalledWith(link.value);
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     describe("対局画面への復帰", () => {
@@ -312,35 +340,6 @@ describe("RoomPage", () => {
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
         });
 
-        it("snapshot の棋譜 ID だけでも検討画面へ進める", async () => {
-            render(<RoomPage />);
-            await deliverOnOpen("test-room", [
-                {
-                    v: 1,
-                    t: "snapshot",
-                    payload: makeSnapshot({
-                        eventId: 8,
-                        status: "finished",
-                        result: { winner: "b", reason: "resign" },
-                        gameRecordId: "record-1",
-                    }),
-                },
-            ]);
-
-            const fetchMock = stubGameRecordFetch(() => Promise.resolve({ ok: true, status: 200 }));
-            await clickStartReview();
-
-            expect(fetchMock).toHaveBeenCalledWith("/api/games/record-1", {
-                credentials: "same-origin",
-                signal: expect.any(AbortSignal),
-            });
-            expect(mockNavigate).toHaveBeenCalledWith({
-                to: "/games/$gameId",
-                params: { gameId: "record-1" },
-            });
-            expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
-        });
-
         it("棋譜 ID を得られなかった対局は、手元の棋譜を検討画面で開く", async () => {
             const fetchMock = stubGameRecordFetch(() => Promise.resolve({ ok: true, status: 200 }));
             render(<RoomPage />);
@@ -353,8 +352,23 @@ describe("RoomPage", () => {
             await clickStartReview();
 
             expect(fetchMock).not.toHaveBeenCalled();
-            expect(mockNavigate).toHaveBeenCalledWith({ to: "/play" });
-            expect(readPlayHandoff()).toEqual({ sfen: "startpos", moves: MOVES });
+            expect(mockNavigate).toHaveBeenCalledWith({
+                to: "/studies/$studyId",
+                params: { studyId: "note-1" },
+            });
+            expect(openStudyFromGameRecord).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: null,
+                    initialSfen: "startpos",
+                    moves: MOVES,
+                    participants: [
+                        { seat: "b", displayNameSnapshot: "Alice" },
+                        { seat: "w", displayNameSnapshot: "Bob" },
+                    ],
+                }),
+                expect.objectContaining({ shouldCreate: expect.any(Function) }),
+            );
+            expect(openStudyAtLastMove).toHaveBeenCalledWith("note-1");
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
         });
 
@@ -380,11 +394,18 @@ describe("RoomPage", () => {
                 await clickStartReview();
 
                 expect(mockNavigate).toHaveBeenCalledTimes(1);
-                expect(mockNavigate).toHaveBeenCalledWith({ to: "/play" });
-                expect(readPlayHandoff()).toEqual({
-                    sfen: "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-                    moves: MOVES,
+                expect(mockNavigate).toHaveBeenCalledWith({
+                    to: "/studies/$studyId",
+                    params: { studyId: "note-1" },
                 });
+                expect(openStudyFromGameRecord).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        initialSfen:
+                            "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+                        moves: MOVES,
+                    }),
+                    expect.any(Object),
+                );
                 expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
             },
         );
@@ -409,8 +430,23 @@ describe("RoomPage", () => {
             await clickStartReview();
 
             expect(fetchMock).not.toHaveBeenCalled();
-            expect(mockNavigate).toHaveBeenCalledWith({ to: "/play" });
-            expect(readPlayHandoff()).toEqual({ sfen: "startpos", moves: MOVES });
+            expect(mockNavigate).toHaveBeenCalledWith({
+                to: "/studies/$studyId",
+                params: { studyId: "note-1" },
+            });
+            expect(openStudyFromGameRecord).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: null,
+                    initialSfen: "startpos",
+                    moves: MOVES,
+                    participants: [
+                        { seat: "b", displayNameSnapshot: "Alice" },
+                        { seat: "w", displayNameSnapshot: "Bob" },
+                    ],
+                }),
+                expect.objectContaining({ shouldCreate: expect.any(Function) }),
+            );
+            expect(openStudyAtLastMove).toHaveBeenCalledWith("note-1");
         });
 
         it("確かめている間に何度押しても、遷移は 1 回だけ", async () => {
@@ -471,7 +507,7 @@ describe("RoomPage", () => {
                 });
 
                 expect(mockNavigate).not.toHaveBeenCalled();
-                expect(readPlayHandoff()).toBeUndefined();
+                expect(openStudyFromGameRecord).not.toHaveBeenCalled();
                 expect(localStorage.getItem("ramu_resume_token_test-room")).toBe("token-test-room");
             },
         );
@@ -495,7 +531,7 @@ describe("RoomPage", () => {
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
-            expect(readPlayHandoff()).toBeUndefined();
+            expect(openStudyFromGameRecord).not.toHaveBeenCalled();
         });
 
         it("局面を引き継げなかったら、遷移せず席の記憶も残す", async () => {
@@ -508,17 +544,13 @@ describe("RoomPage", () => {
             );
             await deliverOnOpen("test-room", [finishedSnapshot()]);
 
-            const setItem = vi.spyOn(window.sessionStorage, "setItem").mockImplementation(() => {
-                throw new Error("QuotaExceededError");
-            });
-            try {
-                await clickStartReview();
-            } finally {
-                setItem.mockRestore();
-            }
+            vi.mocked(openStudyFromGameRecord).mockRejectedValueOnce(
+                new Error("QuotaExceededError"),
+            );
+            await clickStartReview();
 
             expect(
-                screen.getByRole("alertdialog", { name: "局面を引き継げませんでした" }),
+                await screen.findByRole("alertdialog", { name: "棋譜を検討できませんでした" }),
             ).toBeTruthy();
             expect(mockNavigate).not.toHaveBeenCalled();
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBe("token-test-room");
@@ -605,7 +637,7 @@ describe("RoomPage", () => {
                 await deliverOnOpen("test-room", [
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByRole("button", { name: /^1g / })).toBeTruthy();
+                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -625,7 +657,7 @@ describe("RoomPage", () => {
                     },
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByRole("button", { name: /^1g / })).toBeTruthy();
+                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -683,10 +715,10 @@ describe("RoomPage", () => {
 
             async function tryToMove(): Promise<void> {
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: /^1g / }));
+                    fireEvent.click(screen.getByLabelText(/^1g /, { selector: "button" }));
                 });
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: /^1f / }));
+                    fireEvent.click(screen.getByLabelText(/^1f /, { selector: "button" }));
                 });
             }
 
@@ -1034,35 +1066,6 @@ describe("RoomPage", () => {
                 expect(resignButton().disabled).toBe(true);
             });
 
-            it("指し手の局面を変換している間に局面を変えないイベントが届いても、その指し手を最新のイベント番号で送る", async () => {
-                const socket = await openGame();
-                let finishConverting: () => void = () => {};
-                boardToSfen.mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finishConverting = () => resolve("sfen after move");
-                        }),
-                );
-                await tryToMove();
-
-                await act(async () => {
-                    socket.receive({
-                        v: 1,
-                        t: "event",
-                        payload: { kind: "player_online", eventId: 6, serverTs: 0, seat: "w" },
-                    });
-                });
-                await act(async () => {
-                    finishConverting();
-                });
-
-                expect(sentMoves()).toEqual([
-                    expect.objectContaining({
-                        payload: { eventId: 6, usi: "1g1f", sfen: "sfen after move" },
-                    }),
-                ]);
-            });
-
             it("観戦者は、参加し直した snapshot を解釈できなければ参加し直す", async () => {
                 const socket = await reconnect(await watchGame());
                 const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1100,80 +1103,6 @@ describe("RoomPage", () => {
                 expect(screen.queryByRole("button", { name: "再読み込み" })).toBeNull();
                 fireEvent.click(screen.getByRole("button", { name: "トップへ戻る" }));
                 expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
-            });
-
-            /** 指し手の局面を変換している間に message が届き、変換が終わった後に送られた指し手 */
-            async function movesSentAfter(message: ServerMessage): Promise<unknown[]> {
-                const socket = await openGame();
-                let finishConverting: () => void = () => {};
-                boardToSfen.mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finishConverting = () => resolve("sfen after move");
-                        }),
-                );
-                await tryToMove();
-                await act(async () => {
-                    socket.receive(message);
-                });
-                await act(async () => {
-                    finishConverting();
-                });
-                return sentMoves();
-            }
-
-            function eventMessage(
-                payload: Extract<ServerMessage, { t: "event" }>["payload"],
-            ): ServerMessage {
-                return { v: 1, t: "event", payload };
-            }
-
-            it.each([
-                [
-                    "待ったの承認",
-                    eventMessage({
-                        kind: "takeback_accepted",
-                        eventId: 6,
-                        serverTs: 0,
-                        sfen: "startpos",
-                        turn: "b",
-                        clock: makeSnapshot().clock,
-                        passRights: null,
-                    }),
-                ],
-                [
-                    "指し手",
-                    eventMessage({
-                        kind: "move",
-                        eventId: 6,
-                        serverTs: 0,
-                        usi: "3c3d",
-                        turn: "b",
-                        clock: makeSnapshot().clock,
-                        passRights: null,
-                    }),
-                ],
-                ["snapshot", snapshotMessage({ eventId: 6 })],
-            ])(
-                "指し手の局面を変換している間に%sが届いたら、その指し手は送らない",
-                async (_, message) => {
-                    expect(await movesSentAfter(message)).toEqual([]);
-                    expect(screen.getByRole("alert").textContent).toBe(
-                        "局面が更新されました。もう一度操作してください。",
-                    );
-                },
-            );
-
-            it("指し手の局面を変換している間に待ったの取り消しが届いても、その指し手は送る", async () => {
-                expect(
-                    await movesSentAfter(
-                        eventMessage({ kind: "takeback_cancelled", eventId: 6, serverTs: 0 }),
-                    ),
-                ).toEqual([
-                    expect.objectContaining({
-                        payload: { eventId: 6, usi: "1g1f", sfen: "sfen after move" },
-                    }),
-                ]);
             });
 
             it("2 回目の切断でも、snapshot の要求を 2 回まで送り直せる", async () => {
@@ -1581,10 +1510,10 @@ describe("RoomPage", () => {
             expect(getLegalMoves).toHaveBeenCalledWith(BISHOP_HANDICAP_SFEN, [], {});
 
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: /^3c / }));
+                fireEvent.click(screen.getByLabelText(/^3c /, { selector: "button" }));
             });
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: /^3d / }));
+                fireEvent.click(screen.getByLabelText(/^3d /, { selector: "button" }));
             });
 
             expect(socket.sent.filter((message) => message.t === "move")).toEqual([

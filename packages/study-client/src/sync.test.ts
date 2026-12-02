@@ -1,12 +1,16 @@
 import "fake-indexeddb/auto";
 import {
     applyStudyOps,
+    buildStudyLayerSpecV2,
+    STUDY_LIMITS,
     type StudyDocument,
     type StudyLayerSpec,
     StudyLimitError,
     type StudyOp,
+    studyAiKey,
     studyChildNodeId,
     studyLayerId,
+    toStudyLayersV2,
 } from "@shogi/app-core";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -156,6 +160,33 @@ const analysisOps = (nodeId: string, value: number): StudyOp[] => [
         },
     },
 ];
+
+const fullAndReadOps = (nodeId: string): StudyOp[] => {
+    const put = analysisOps(nodeId, 100)[1];
+    if (put.type !== "putAnalysis") throw new Error("解析結果がありません");
+    const target = buildStudyLayerSpecV2(spec);
+    const layerId = studyLayerId(target);
+    return [
+        { type: "ensureLayer", spec: target, display: { label: "RAMU" } },
+        {
+            ...put,
+            layerId,
+            result: {
+                ...put.result,
+                request: { kind: "wasm", build: "v1", timeMs: 1000, mode: "full" },
+            },
+        },
+        {
+            ...put,
+            layerId,
+            result: {
+                ...put.result,
+                depth: 20,
+                request: { kind: "wasm", build: "v1", timeMs: null, mode: "read" },
+            },
+        },
+    ];
+};
 
 /** ログイン済みで、サーバーに作成済みのノートを 1 件持つ状態にする。 */
 const createSyncedHarness = async (): Promise<Harness> => {
@@ -1275,13 +1306,16 @@ describe("同期エンジン", () => {
                     tree: local.tree,
                     layers: local.layers,
                 });
-                // 作成ではツリーだけを送り（コメントはツリーに含まれる）、レイヤーと結果は操作バッチで送る。
                 const creates = harness.server.calls.filter((call) => call.method === "create");
                 expect(creates).toHaveLength(1);
-                expect((creates[0].body as { layers?: unknown[] }).layers ?? []).toEqual([]);
+                expect(creates[0].body).toMatchObject({
+                    layers: [
+                        { spec: { version: 2 }, results: {}, aliases: local.layers[0].aliases },
+                    ],
+                });
                 expect(
                     harness.postOpsCalls().map((call) => call.body.ops.map((op) => op.type)),
-                ).toEqual([["ensureLayer", "putAnalysis"]]);
+                ).toEqual([["putAnalysis"]]);
                 expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject({
                     state: "synced",
                     pendingCount: 0,
@@ -1305,7 +1339,17 @@ describe("同期エンジン", () => {
                     USER_A,
                     applyStudyOps(
                         createTestDocument({ id: existingId, origin, title: "既存のノート" }),
-                        [comment("既存のコメント", rootId)],
+                        [
+                            comment("既存のコメント", rootId),
+                            ...Array.from(
+                                { length: 8 },
+                                (_, i): StudyOp => ({
+                                    type: "ensureLayer",
+                                    spec: { ...spec, limits: { ...spec.limits, timeMs: i + 1 } },
+                                    display: { label: "RAMU" },
+                                }),
+                            ),
+                        ],
                     ),
                 );
 
@@ -1333,6 +1377,13 @@ describe("同期エンジン", () => {
                 });
                 // 成果は捨てず、既存のノートに操作バッチとして入る。
                 const merged = harness.server.study(existingId);
+                expect(
+                    harness
+                        .postOpsCalls()
+                        .slice(0, 8)
+                        .map((call) => call.body.ops.map((op) => op.type)),
+                ).toEqual(Array.from({ length: 8 }, () => ["convertLayer"]));
+                expect(merged?.layers).toHaveLength(1);
                 expect(merged?.title).toBe("既存のノート");
                 expect(merged?.tree.nodes[rootId].comment).toBe("既存のコメント");
                 expect(merged?.tree.nodes[firstId].comment).toBe("未ログイン中のコメント");
@@ -1755,6 +1806,72 @@ describe("同期エンジン", () => {
             expect((await harness.sync.load(TEST_STUDY_ID))?.mergePending).toBe(false);
         });
 
+        it("一層の変換が拒否されてもほかの層を変換し、枝とコメントと再現できる完了範囲を統合する", async () => {
+            const harness = createHarness();
+            const targetId = "0d9f5c3a-2b7e-4c1d-9a55-1f2e3d4c5b6a";
+            const origin = { kind: "rshogi_csa", ref: "wdoor-20261009000001-93ef4d36a6" } as const;
+            const other = { ...spec, evaluation: { ...spec.evaluation, fvScale: 42 } };
+            harness.server.seed(
+                USER_A,
+                applyStudyOps(createTestDocument({ id: targetId, origin }), [
+                    ...analysisOps(firstId, 1),
+                    { type: "ensureLayer", spec: other, display: { label: "AI" } },
+                ]),
+            );
+            const [ensure, full, read] = fullAndReadOps(rootId);
+            await harness.sync.createStudy(
+                applyStudyOps(createTestDocument({ origin }), [ensure, read]),
+            );
+            const branch = studyChildNodeId(firstId, "8c8d");
+            await harness.sync.applyOps(doc.id, [
+                full,
+                { type: "addMoves", parentId: firstId, moves: ["8c8d"] },
+                comment("枝のコメント", branch),
+            ]);
+            harness.server.interceptOnce("postOps", { status: 422 });
+            harness.login(USER_A);
+            await harness.sync.adoptAnonymousStudies();
+            await harness.sync.flush(doc.id);
+            await harness.sync.flush(targetId);
+            const target = serverDoc(harness, targetId);
+            expect(target.tree.nodes[branch].comment).toBe("枝のコメント");
+            expect(target.layers.filter((layer) => layer.spec.version === 1)).toHaveLength(1);
+            expect(target.layers.some((layer) => layer.aliases?.[studyLayerId(other)])).toBe(true);
+            expect(
+                target.layers.find((layer) => layer.spec.version === 2 && layer.results[rootId])
+                    ?.results[rootId].coverage,
+            ).toEqual({ fullTimeMs: 1000, read: true });
+            expect((await harness.sync.load(doc.id))?.mergePending).toBe(false);
+        });
+        it("統合先に収まらない解析は元のノートに残し、コメントを送って層数の上限を表示する", async () => {
+            const harness = createHarness();
+            const targetLayers = Array.from({ length: STUDY_LIMITS.layersPerStudy }, (_, index) => {
+                const ai = { ...spec, evaluation: { ...spec.evaluation, fvScale: index + 1 } };
+                return { spec: ai, display: { label: "AI" }, id: studyLayerId(ai), results: {} };
+            });
+            harness.server.seed(USER_A, {
+                ...createTestDocument({ id: existingId, origin }),
+                layers: targetLayers,
+            });
+            await harness.sync.createStudy(
+                applyStudyOps(createTestDocument({ origin }), analysisOps(rootId, 20)),
+            );
+            await harness.sync.applyOps(doc.id, [comment("元のコメント")]);
+            harness.server.interceptOnce("postOps", { status: 422 });
+            harness.login(USER_A);
+            await harness.sync.adoptAnonymousStudies();
+            await harness.sync.flush(doc.id);
+            await harness.sync.flush(existingId);
+            expect(serverDoc(harness, existingId).tree.nodes[firstId].comment).toBe("元のコメント");
+            const source = await harness.sync.load(doc.id);
+            expect(source?.doc.layers[0].results[rootId]).toBeDefined();
+            expect(source?.mergedInto).toBeNull();
+            expect(source?.mergePending).toBe(false);
+            expect(harness.sync.getStatus(doc.id)).toMatchObject({
+                state: "limit_exceeded",
+                limit: "layersPerStudy",
+            });
+        });
         it("統合: 同じノードの両方にコメントがあれば、既存側の後ろに匿名側をつなぐ", async () => {
             const harness = createHarness();
             harness.server.seed(
@@ -2005,11 +2122,379 @@ describe("同期エンジン", () => {
     });
 
     describe("解析レイヤーの送信", () => {
+        it("作成応答を待つ間に深い読みが届いても複製元の完了範囲を保つ", async () => {
+            const server = createFakeStudyServer();
+            let proceed = () => {};
+            const gate = new Promise<void>((resolve) => {
+                proceed = resolve;
+            });
+            let sending = false;
+            const harness = createHarness({
+                server: {
+                    ...server,
+                    apiFor(owner) {
+                        const api = server.apiFor(owner);
+                        return {
+                            ...api,
+                            async create(body) {
+                                sending = true;
+                                await gate;
+                                return api.create(body);
+                            },
+                        };
+                    },
+                },
+            });
+            harness.login(USER_A);
+            const source = applyStudyOps(doc, analysisOps(rootId, 1));
+            const layers = toStudyLayersV2(source.layers);
+            await harness.sync.createStudy({ ...source, layers });
+            const flush = harness.sync.flush(doc.id);
+            await waitUntil(() => sending);
+            const { coverage, ...reading } = layers[0].results[rootId];
+            expect(coverage?.fullTimeMs).toBe(1000);
+            await harness.sync.applyOps(doc.id, [
+                {
+                    type: "putAnalysis",
+                    nodeId: rootId,
+                    layerId: layers[0].id,
+                    result: {
+                        ...reading,
+                        depth: 24,
+                        completion: "aborted",
+                        request: { kind: "native", build: "new", timeMs: null, mode: "read" },
+                    },
+                },
+            ]);
+            proceed();
+            await flush;
+            expect(serverDoc(harness).layers[0].results[rootId]).toMatchObject({
+                depth: 24,
+                completion: "completed",
+                request: { mode: "read" },
+                coverage: { read: false, fullTimeMs: 1000 },
+            });
+        });
+        it.each([false, true])(
+            "作成中に削除した旧レイヤーの結果を同じ AI の層に戻さない（応答消失 %s）",
+            async (lost) => {
+                const server = createFakeStudyServer();
+                const harness = createHarness({ server });
+                harness.login(USER_A);
+                const other = { ...spec, limits: { ...spec.limits, timeMs: 2000 } };
+                const old = applyStudyOps(doc, [
+                    ...analysisOps(firstId, 1),
+                    { type: "ensureLayer", spec: other, display: { label: "RAMU" } },
+                    ...analysisOps(rootId, 2).flatMap((op): StudyOp[] =>
+                        op.type === "putAnalysis" ? [{ ...op, layerId: studyLayerId(other) }] : [],
+                    ),
+                ]);
+                await harness.sync.createStudy(old);
+                if (lost) server.interceptOnce("create", "drop-response");
+                server.beforeHandle = async ({ method }) => {
+                    if (method === "create")
+                        await harness.sync.applyOps(doc.id, [
+                            { type: "deleteLayer", layerId: studyLayerId(spec) },
+                        ]);
+                };
+                await harness.sync.flush(doc.id);
+                if (lost) {
+                    server.beforeHandle = null;
+                    server.applyFromOtherDevice(doc.id, [comment("他の端末の追記")]);
+                    await harness.sync.flush(doc.id);
+                    expect(serverDoc(harness).tree.nodes[firstId].comment).toBe("他の端末の追記");
+                }
+                const layers = serverDoc(harness).layers;
+                expect(layers).toHaveLength(1);
+                expect(Object.keys(layers[0].results)).toEqual([rootId]);
+                expect(layers[0].aliases?.[studyLayerId(other)]).toBeDefined();
+                await harness.sync.applyOps(
+                    doc.id,
+                    analysisOps(firstId, 3).flatMap((op): StudyOp[] =>
+                        op.type === "putAnalysis" ? [{ ...op, layerId: studyLayerId(other) }] : [],
+                    ),
+                );
+                await harness.sync.flush(doc.id);
+                expect(serverDoc(harness).layers[0].results[firstId].request?.timeMs).toBe(2000);
+                expect(layers[0].results[rootId].coverage?.fullTimeMs).toBe(2000);
+            },
+        );
+        itWithStores(
+            "作成応答を失っても、作成中に削除した唯一の旧層を消し、他端末の枝を残す",
+            async () => {
+                const harness = createHarness();
+                harness.login(USER_A);
+                harness.server.interceptOnce("create", "drop-response");
+                await harness.sync.createStudy(applyStudyOps(doc, analysisOps(rootId, 1)));
+                harness.server.beforeHandle = async ({ method }) => {
+                    if (method === "create") {
+                        await harness.sync.applyOps(doc.id, [
+                            { type: "deleteLayer", layerId: studyLayerId(spec) },
+                        ]);
+                    }
+                };
+                await harness.sync.flush(doc.id);
+                expect(serverDoc(harness).layers).toHaveLength(1);
+                harness.server.beforeHandle = null;
+                harness.server.applyFromOtherDevice(doc.id, [
+                    { type: "addMoves", parentId: firstId, moves: ["8c8d"] },
+                ]);
+                await harness.sync.flush(doc.id);
+                expect(serverDoc(harness).layers).toHaveLength(0);
+                expect(
+                    serverDoc(harness).tree.nodes[studyChildNodeId(firstId, "8c8d")],
+                ).toBeDefined();
+            },
+        );
+        it("元の読みがあれば作成後に分割して両方の完了範囲を復元する", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            await harness.sync.createStudy(doc);
+            await harness.sync.applyOps(doc.id, fullAndReadOps(rootId));
+            await harness.sync.flush(doc.id);
+            expect(
+                harness.server.calls.find((call) => call.method === "create")?.body,
+            ).toMatchObject({ layers: [] });
+            expect(serverDoc(harness).layers[0].results[rootId].coverage).toEqual({
+                fullTimeMs: 1000,
+                read: true,
+            });
+        });
+        it.each([0, 1])(
+            "結果一件が収まる UTF-8 バイト数から %i 引いた上限で複製する",
+            async (shortBy) => {
+                const harness = createHarness();
+                harness.login(USER_A);
+                const source = applyStudyOps(doc, [
+                    ...fullAndReadOps(rootId),
+                    ...fullAndReadOps(firstId),
+                ]);
+                const layer = source.layers[0];
+                const { id: _id, ...input } = layer;
+                const { layers: _layers, ...fields } = source;
+                const one = {
+                    ...fields,
+                    expectedOwnerUserId: USER_A,
+                    layers: [{ ...input, results: { [rootId]: layer.results[rootId] } }],
+                };
+                const budget = new TextEncoder().encode(JSON.stringify(one)).length - shortBy;
+                const prev = STUDY_LIMITS.createBodyBytes;
+                try {
+                    Object.assign(STUDY_LIMITS, { createBodyBytes: budget });
+                    await harness.sync.createStudy(source);
+                    await harness.sync.flush(doc.id);
+                    const creates = harness.server.calls.filter((call) => call.method === "create");
+                    expect(creates).toHaveLength(1);
+                    const actual = new TextEncoder().encode(JSON.stringify(creates[0].body)).length;
+                    expect(actual).toBeLessThanOrEqual(budget);
+                    if (shortBy === 0) expect(actual).toBe(budget);
+                    const results = serverDoc(harness).layers[0].results;
+                    expect(results[rootId].coverage).toEqual({
+                        read: true,
+                        fullTimeMs: shortBy ? null : 1000,
+                    });
+                    expect(results[firstId].coverage).toEqual({ read: true, fullTimeMs: null });
+                } finally {
+                    Object.assign(STUDY_LIMITS, { createBodyBytes: prev });
+                }
+            },
+        );
+        it("同じ AI の結果が一層に収まらないときは旧層を残して編集を同期する", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            const other = { ...spec, limits: { ...spec.limits, timeMs: 2000 } };
+            const old = applyStudyOps(doc, [
+                ...analysisOps(firstId, 1),
+                { type: "ensureLayer", spec: other, display: { label: "RAMU" } },
+                ...analysisOps(rootId, 2).flatMap((op): StudyOp[] =>
+                    op.type === "putAnalysis" ? [{ ...op, layerId: studyLayerId(other) }] : [],
+                ),
+            ]);
+            const previous = STUDY_LIMITS.layerResultsBytes;
+            try {
+                const sizes = old.layers.map(
+                    (layer) =>
+                        new TextEncoder().encode(
+                            JSON.stringify(toStudyLayersV2([layer])[0].results),
+                        ).length,
+                );
+                Object.assign(STUDY_LIMITS, { layerResultsBytes: Math.max(...sizes) });
+                await harness.sync.createStudy(old);
+                await harness.sync.flush(doc.id);
+                expect(
+                    harness.server.calls.find((call) => call.method === "create")?.body,
+                ).toMatchObject({
+                    layers: expect.arrayContaining([
+                        expect.objectContaining({ spec: other, results: old.layers[1].results }),
+                    ]),
+                });
+                const layers = serverDoc(harness).layers;
+                expect(layers).toHaveLength(2);
+                expect(layers.find((layer) => layer.id === studyLayerId(other))?.results).toEqual(
+                    old.layers[1].results,
+                );
+                expect(
+                    layers.find((layer) => layer.spec.version === 2)?.results[firstId],
+                ).toBeDefined();
+                await harness.sync.applyOps(doc.id, [comment("追記")]);
+                await harness.sync.flush(doc.id);
+                expect(serverDoc(harness).tree.nodes[firstId].comment).toBe("追記");
+            } finally {
+                Object.assign(STUDY_LIMITS, { layerResultsBytes: previous });
+            }
+        });
+        it("作成中に枝を削除したら 413 の後に縮小した本文を送る", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            await harness.sync.createStudy(doc);
+            harness.server.interceptOnce("create", { status: 413 });
+            harness.server.beforeHandle = async ({ method }) => {
+                if (method !== "create") return;
+                harness.server.beforeHandle = null;
+                await harness.sync.applyOps(doc.id, [{ type: "deleteSubtree", nodeId: firstId }]);
+            };
+            await harness.sync.flush(doc.id);
+            await harness.advance(5000);
+            expect(
+                harness.server.calls
+                    .filter((call) => call.method === "create")
+                    .map((call) => call.status),
+            ).toEqual([413, 201]);
+            expect(serverDoc(harness).tree.nodes[firstId]).toBeUndefined();
+        });
+        it("統合先で再送を待っている編集は予定時刻に送る", async () => {
+            const harness = createHarness();
+            const origin = { kind: "rshogi_csa", ref: "wdoor-20261009000001-93ef4d36a6" } as const;
+            const target = createTestDocument({ id: batchUuid(20), origin });
+            harness.login(USER_A);
+            harness.server.seed(USER_A, target);
+            await harness.sync.open(target.id);
+            await harness.sync.applyOps(target.id, [comment("送信待ち")]);
+            const recover = harness.server.intercept("postOps", { status: 503 });
+            for (let i = 0; i < 5; i++) await harness.sync.flush(target.id);
+            recover();
+            await harness.sync.createStudy(createTestDocument({ origin }));
+            await harness.sync.flush(doc.id);
+            await harness.advance(599_999);
+            expect(harness.postOpsCalls()).toHaveLength(5);
+            await harness.advance(1);
+            expect(harness.server.study(target.id)?.tree.nodes[firstId].comment).toBe("送信待ち");
+        });
+        it("作成が 413 なら時間が経っても同じ本文を自動再送しない", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            harness.server.interceptOnce("create", { status: 413 });
+            await harness.sync.createStudy(doc);
+            await harness.advance(0);
+            await harness.advance(24 * 60 * 60 * 1000);
+            await harness.sync.flush(doc.id);
+            expect(harness.server.calls.filter((call) => call.method === "create")).toHaveLength(1);
+            await harness.sync.applyOps(doc.id, [comment("追記")]);
+            await harness.sync.flush(doc.id);
+            expect(harness.sync.getStatus(doc.id).state).toBe("synced");
+        });
+        itWithStores("選択中の AI を先に一層ずつ変換し、送信待ちを作らない", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            const other = { ...spec, evaluation: { ...spec.evaluation, fvScale: 42 } };
+            const seed = applyStudyOps(doc, [
+                ...analysisOps(rootId, 1),
+                { type: "ensureLayer", spec: other, display: { label: "別の AI" } },
+            ]);
+            harness.server.seed(USER_A, seed);
+            await harness.sync.open(doc.id);
+            await harness.sync.convertLayers(doc.id, studyAiKey({ spec: other }));
+            expect(harness.postOpsCalls().map((call) => call.body.ops)).toEqual([
+                [expect.objectContaining({ type: "convertLayer", from: studyLayerId(other) })],
+                [expect.objectContaining({ type: "convertLayer", from: studyLayerId(spec) })],
+            ]);
+            expect(
+                (await localDoc(harness)).layers.every((layer) => layer.spec.version === 2),
+            ).toBe(true);
+            expect(harness.sync.getStatus(doc.id).pendingCount).toBe(0);
+        });
+        it.each([false, true])(
+            "変換の競合は最新版で一度だけ再試行する（再競合 %s）",
+            async (again) => {
+                const harness = createHarness();
+                harness.login(USER_A);
+                harness.server.seed(USER_A, applyStudyOps(doc, analysisOps(rootId, 1)));
+                await harness.sync.open(doc.id);
+                harness.server.applyFromOtherDevice(doc.id, [comment("他端末")]);
+                if (again) harness.server.intercept("postOps", { status: 409 });
+                await harness.sync.convertLayers(doc.id, null);
+                expect(harness.postOpsCalls().map((call) => call.body.expectedRevision)).toEqual([
+                    1, 2,
+                ]);
+                const local = await localDoc(harness);
+                expect(local.tree.nodes[firstId].comment).toBe("他端末");
+                expect(local.layers[0].spec.version).toBe(again ? 1 : 2);
+                expect(harness.sync.getStatus(doc.id).pendingCount).toBe(0);
+            },
+        );
+        it("変換が 422 なら取り直しや送信待ちへの追加をしない", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            harness.server.seed(USER_A, applyStudyOps(doc, analysisOps(rootId, 1)));
+            await harness.sync.open(doc.id);
+            harness.server.interceptOnce("postOps", { status: 422 });
+            await harness.sync.convertLayers(doc.id, null);
+            expect(harness.postOpsCalls()).toHaveLength(1);
+            expect((await localDoc(harness)).layers[0].spec.version).toBe(1);
+            expect(harness.sync.getStatus(doc.id).pendingCount).toBe(0);
+        });
+        it("層の変換が繰り返し失敗しても編集の再送間隔を保つ", async () => {
+            const harness = createHarness();
+            harness.login(USER_A);
+            harness.server.seed(USER_A, applyStudyOps(doc, analysisOps(rootId, 1)));
+            await harness.sync.open(doc.id);
+            const recover = harness.server.intercept("postOps", { status: 503 });
+            for (let attempt = 0; attempt < 5; attempt++) {
+                await harness.sync.convertLayers(doc.id, null);
+            }
+            await harness.sync.applyOps(doc.id, [comment("追記")]);
+            await harness.sync.flush(doc.id);
+            await harness.sync.convertLayers(doc.id, null);
+            expect(harness.postOpsCalls()).toHaveLength(6);
+            expect(harness.sync.getStatus(doc.id)).toMatchObject({
+                stalled: false,
+                retrying: true,
+            });
+            expect(harness.scheduler.pendingDelays()).toEqual([2000]);
+            recover();
+            await harness.advance(2000);
+            expect(harness.sync.getStatus(doc.id).state).toBe("synced");
+        });
+        it("匿名の層を選択中の AI から変換しても比較順を保つ", async () => {
+            const harness = createHarness();
+            const layers = [1, 2, 3].map((fvScale) => {
+                const ai = { ...spec, evaluation: { ...spec.evaluation, fvScale } };
+                return { spec: ai, id: studyLayerId(ai), display: { label: "AI" }, results: {} };
+            });
+            await harness.sync.createStudy({ ...doc, layers });
+            await harness.sync.open(doc.id);
+            await harness.sync.convertLayers(doc.id, studyAiKey(layers[1]));
+            expect((await localDoc(harness)).layers.map(studyAiKey)).toEqual(
+                layers.map(studyAiKey),
+            );
+        });
+        itWithStores("匿名の層は端末で変換し、旧 ID への書き込みを引き継ぐ", async () => {
+            const harness = createHarness();
+            await harness.sync.createStudy(applyStudyOps(doc, analysisOps(rootId, 1)));
+            await harness.sync.open(doc.id);
+            await harness.sync.convertLayers(doc.id, null);
+            await harness.sync.applyOps(doc.id, analysisOps(firstId, 2));
+            const [layer] = (await localDoc(harness)).layers;
+            expect(layer.spec.version).toBe(2);
+            expect(layer.results[firstId].coverage).toEqual({ read: false, fullTimeMs: 1000 });
+            expect(harness.server.calls).toEqual([]);
+        });
         it("レイヤーの並びはサーバー（作成時刻・ID 順）と揃い、取り込みの前後で変わらない", async () => {
             const harness = createHarness();
             harness.login(USER_A);
-            // レイヤーは作成では送らず、操作バッチで 1 つずつ作るので、足した順に並ぶ。
-            const specs = [specOf(3000), specOf(1000), specOf(2000), specOf(9000), specOf(8000)];
+            const specs = [3, 1, 2, 9, 8].map((fvScale) =>
+                buildStudyLayerSpecV2({ ...spec, evaluation: { ...spec.evaluation, fvScale } }),
+            );
             await harness.sync.createStudy(doc);
             await harness.sync.applyOps(
                 TEST_STUDY_ID,
@@ -2065,7 +2550,7 @@ describe("同期エンジン", () => {
         });
 
         itWithStores(
-            "引き継ぎ: 作成はツリーだけ、レイヤーと結果は 20 件ずつ送り、途中で失敗しても最後は一致する",
+            "引き継ぎは旧層をまとめ、結果を 20 件ずつ送り、通信が途切れても最後は一致する",
             async () => {
                 const harness = createHarness();
                 await harness.sync.createStudy(doc);
@@ -2112,7 +2597,7 @@ describe("同期エンジン", () => {
                 });
                 expect(states).toEqual(new Set(["pending", "synced"]));
                 const local = await localDoc(harness);
-                expect(local).toEqual(before);
+                expect(local).toEqual({ ...before, layers: toStudyLayersV2(before.layers) });
                 expect(serverDoc(harness)).toEqual({
                     tree: local.tree,
                     layers: local.layers,
@@ -2122,11 +2607,13 @@ describe("同期エンジン", () => {
                 for (const call of harness.server.calls.filter(
                     (item) => item.method === "create",
                 )) {
-                    expect((call.body as { layers?: unknown[] }).layers ?? []).toEqual([]);
+                    expect(call.body).toMatchObject({
+                        layers: [{ spec: { version: 2 }, results: {} }],
+                    });
                 }
                 // 受理された操作バッチは、どれも解析結果 20 件以下・レイヤーの作成 1 つ以下。
                 const accepted = harness.postOpsCalls().filter((call) => call.status === 200);
-                expect(accepted.length).toBeGreaterThanOrEqual(2);
+                expect(accepted.length).toBeGreaterThanOrEqual(1);
                 for (const call of harness.postOpsCalls()) {
                     const types = call.body.ops.map((op) => op.type);
                     expect(
@@ -2161,9 +2648,9 @@ describe("同期エンジン", () => {
                 title: local.title,
             });
             const creates = harness.server.calls.filter((call) => call.method === "create");
-            expect(
-                (creates[creates.length - 1].body as { layers?: unknown[] }).layers ?? [],
-            ).toEqual([]);
+            expect(creates.at(-1)?.body).toMatchObject({
+                layers: [{ spec: { version: 2 }, results: {} }],
+            });
             expect(harness.sync.getStatus(TEST_STUDY_ID).state).toBe("synced");
         });
     });
@@ -2377,6 +2864,34 @@ describe("同期エンジン", () => {
             expect(local.tree.nodes[firstId].comment).toBe("新しいコメント");
             expect(local.tree.nodes[secondId]).toMatchObject({ comment: "", bookmarked: false });
             expect(local.layers[0].results).toEqual({});
+        });
+
+        it("枝の再作成後は子孫の古い読みを捨て、新しい読みだけで完了範囲を復元する", async () => {
+            const harness = await createSyncedHarness();
+            await enterRejectedState(harness);
+            const reads = fullAndReadOps(secondId);
+            const stale = reads[1];
+            if (stale.type !== "putAnalysis" || !stale.result.request)
+                throw new Error("解析条件がありません");
+            await harness.sync.applyOps(doc.id, [
+                reads[0],
+                {
+                    ...stale,
+                    result: {
+                        ...stale.result,
+                        depth: 55,
+                        request: { ...stale.result.request, timeMs: 9999 },
+                    },
+                },
+                { type: "deleteSubtree", nodeId: firstId },
+                { type: "addMoves", parentId: rootId, moves: ["7g7f", "3c3d"] },
+                ...reads,
+                comment("短い", rootId),
+            ]);
+            await harness.advance(5000);
+            const saved = serverDoc(harness).layers[0].results[secondId];
+            expect(saved.depth).toBe(20);
+            expect(saved.coverage).toEqual({ read: true, fullTimeMs: 1000 });
         });
 
         it("拒否からの復帰で、消して作り直したレイヤーの優先度の低い結果が、旧い結果に負けない", async () => {
@@ -3062,12 +3577,16 @@ describe("同期エンジン", () => {
                 await harness.sync.applyOps(TEST_STUDY_ID, [
                     { type: "addMoves", parentId: firstId, moves: ["8c8d"] },
                 ]);
+                await harness.sync.applyOps(TEST_STUDY_ID, fullAndReadOps(branch).slice(0, 2));
                 // 統合済みになった直後（取り込みの途中）に、その枝の解析結果が届く。
                 let late: Promise<unknown> | null = null;
                 harness.sync.subscribeEvents((event) => {
                     if (event.type === "merged" && late === null) {
                         beforeMergeRead = () => {
-                            late = harness.sync.applyOps(TEST_STUDY_ID, analysisOps(branch, 77));
+                            late = harness.sync.applyOps(
+                                TEST_STUDY_ID,
+                                fullAndReadOps(branch).slice(2),
+                            );
                             return late;
                         };
                     }
@@ -3083,7 +3602,10 @@ describe("同期エンジン", () => {
                 expect(
                     (await localDoc(harness, existingId)).layers[0]?.results[branch],
                 ).toBeDefined();
-                expect(harness.server.study(existingId)?.layers[0]?.results[branch]).toBeDefined();
+                expect(
+                    harness.server.study(existingId)?.layers[0]?.results[branch].coverage,
+                ).toEqual({ fullTimeMs: 1000, read: true });
+                expect((await inner.read(TEST_STUDY_ID)).pending).toEqual([]);
             },
         );
 

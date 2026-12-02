@@ -117,6 +117,7 @@ const openPublicGame = async (page: Page): Promise<void> => {
     );
     await page.goto(`/public/games/${PUBLIC_GAME_ID}`);
     await page.getByRole("button", { name: "研究ノートで開く" }).first().waitFor();
+    await expect(page.locator("[data-square]:visible:disabled")).toHaveCount(81);
 };
 
 // 棋譜の一覧（自分の棋譜・公開棋譜）に並べる 1 局。終了日時は固定し、撮るたびに変わらないようにする。
@@ -219,8 +220,8 @@ const SCENES: Scene[] = [
         name: "study-analysis-settings",
         open: async (page) => {
             await openStudyAtEnd(page);
-            // スマホでは「メニュー」の中にある。
-            const menu = page.getByTitle("メニュー", { exact: true });
+            // スマホでは「操作」の中にある。
+            const menu = page.getByTitle("研究ノートの操作", { exact: true });
             if ((page.viewportSize()?.width ?? 0) < 768) await menu.click();
             await page.getByRole("button", { name: /^解析の設定/ }).click();
             await page.getByRole("dialog").waitFor();

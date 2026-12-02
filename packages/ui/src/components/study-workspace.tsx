@@ -27,7 +27,7 @@ import {
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
@@ -198,6 +198,7 @@ export type { StudyCommentDraft };
 
 /** 通知を出しておく時間（ミリ秒）。エラーは読む時間を長めに取る。 */
 const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as const;
+const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
     bookStore?: {
@@ -304,7 +305,7 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     analysis: StudyAnalysisController;
     /** 画面の上に重ねて出す通知（操作の結果・エラー）。 */
     message: Message | null;
-    onMessageChange: (message: Message | null) => void;
+    onMessageChange: Dispatch<SetStateAction<Message | null>>;
     /** 最初に開く局面（前回見ていた局面）。 */
     initialNodeId?: string | null;
     /** 見ている局面が変わった。 */
@@ -567,7 +568,7 @@ function StudyWorkspaceContent({
     const [ownTitleDialogOpen, setOwnTitleDialogOpen] = useState(false);
     const isTitleDialogOpen = titleDialog?.open ?? ownTitleDialogOpen;
     const setIsTitleDialogOpen = titleDialog?.onOpenChange ?? setOwnTitleDialogOpen;
-    // スマートフォンの「メニュー」を開いている間は、矢印キーで局面を動かさない（コピー・対局に渡す局面が、
+    // スマートフォンの「操作」を開いている間は、矢印キーで局面を動かさない（コピー・対局に渡す局面が、
     // メニューの中でのキー操作で変わってしまうため）。
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
@@ -580,7 +581,7 @@ function StudyWorkspaceContent({
         if (!isMobile) setIsMobileMenuOpen(false);
     }, [isMobile]);
     const [isTreeOpen, setIsTreeOpen] = useState(false);
-    const treeOpener = useRef<HTMLElement | null>(null);
+    const treeOpener = useRef<HTMLButtonElement | null>(null);
     const deleteOpener = useRef<HTMLButtonElement | null>(null);
     const currentMoveButton = useRef<HTMLButtonElement | null>(null);
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -590,8 +591,7 @@ function StudyWorkspaceContent({
         title: string;
         turnLabel: string;
     } | null>(null);
-    // 確認を開いたボタン。閉じたときのフォーカスの戻り先に使う。
-    const playConfirmOpenerRef = useRef<HTMLElement | null>(null);
+    const playButtonRef = useRef<HTMLButtonElement>(null);
     const comments = useStudyCommentDrafts({
         initialDrafts: initialCommentDrafts,
         onDraftChange: onCommentDraftChange,
@@ -811,12 +811,20 @@ function StudyWorkspaceContent({
         onCopied?: () => void,
     ): Promise<boolean> => {
         const failed = (): boolean => {
-            onMessageChange({ text: "コピーできませんでした。", type: "error" });
+            onMessageChange({ text: COPY_FAILED_MESSAGE, type: "error" });
             return false;
         };
         try {
             return navigator.clipboard.writeText(text).then(() => {
-                if (notify) onMessageChange({ text: done, type: "success" });
+                if (notify) {
+                    onMessageChange({ text: done, type: "success" });
+                } else {
+                    onMessageChange((current) =>
+                        current?.type === "error" && current.text === COPY_FAILED_MESSAGE
+                            ? null
+                            : current,
+                    );
+                }
                 onCopied?.();
                 return true;
             }, failed);
@@ -875,7 +883,7 @@ function StudyWorkspaceContent({
         if (!target || target.parentId === null) return;
         // 消す変化の中を見ていたら、枝分かれの手前へ戻ってから消す。
         if (studyPathTo(tree, currentNodeId).includes(targetId)) {
-            navigateTo(target.parentId, { resetLine: true });
+            navigateTo(target.parentId, []);
         } else if (line.includes(targetId)) {
             nav.resetLine();
         }
@@ -1661,7 +1669,7 @@ function StudyWorkspaceContent({
                       nodeId: currentNodeId,
                       layer: liveHere.layer,
                       depth: liveHere.preview?.depth ?? null,
-                      multiPv: liveHere.layer.spec.multiPv,
+                      multiPv: liveHere.layer.runtime.multiPv,
                       threads: liveHere.threads,
                   }
                 : preparingReading?.nodeId === currentNodeId
@@ -1925,10 +1933,8 @@ function StudyWorkspaceContent({
                           setDeleteTargetId(targetId);
                       }
             }
-            onOpenTree={(opener) => {
-                treeOpener.current = opener;
-                setIsTreeOpen(true);
-            }}
+            treeButtonRef={treeOpener}
+            onOpenTree={() => setIsTreeOpen(true)}
             // スマートフォンでは一覧の場所いっぱいに広げ、中で送る（手が少なくても下が空かないように）。
             className={isMobile ? "min-h-0 flex-1" : isWide ? "max-h-full" : "max-h-[26rem]"}
         />
@@ -2093,7 +2099,7 @@ function StudyWorkspaceContent({
             onDone={() => {
                 setIsCommentOpen(false);
                 // 閉じると入力欄ごと消えるので、開いたボタンへ戻す（キーボード操作の続きのため）。
-                // スマートフォンにはコメントのボタンが無いので、開いた「メニュー」へ戻す。
+                // スマートフォンにはコメントのボタンが無いので、開いた「操作」へ戻す。
                 requestAnimationFrame(() =>
                     (
                         document.getElementById(commentToggleId) ??
@@ -2134,11 +2140,8 @@ function StudyWorkspaceContent({
             )}
         </div>
     );
-    // 押すとページを移るので、確認を挟む。押したボタンは引数で受け取る（Safari はクリックでボタンに
-    // フォーカスを移さないので、activeElement からは取れない）。
     const requestPlayFromPosition = onPlayFromPosition
-        ? (opener?: HTMLElement) => {
-              playConfirmOpenerRef.current = opener ?? null;
+        ? () => {
               setPlayConfirm({
                   position: { sfen: tree.startSfen, moves: movesToCurrent },
                   title: moveTitle,
@@ -2234,6 +2237,7 @@ function StudyWorkspaceContent({
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
             onPlayFromPosition={requestPlayFromPosition}
+            playButtonRef={playButtonRef}
         />
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
@@ -2268,7 +2272,7 @@ function StudyWorkspaceContent({
                     />
                 )}
                 {/* スマートフォンでは表題をパンくずに任せ、表題の行は出さない（狭い行に大きな表題を置くと
-                    ほとんど読めない）。操作は、表示の切り替えの行の「メニュー」に置く。 */}
+                    ほとんど読めない）。操作は、表示の切り替えの行の「操作」に置く。 */}
                 {!isMobile && (
                     <StudyWorkspaceHeader
                         title={doc.title}
@@ -2323,7 +2327,7 @@ function StudyWorkspaceContent({
                 )}
 
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
-                    スマートフォンは「メニュー」）は止めない（編集できない間も中身を持ち出せるように）。
+                    スマートフォンは「操作」）は止めない（編集できない間も中身を持ち出せるように）。
                     止める範囲は、それぞれの画面の組み立てで決める。 */}
                 <div className={cn("flex flex-col gap-3", isMobile && "min-h-0 flex-1")}>
                     {isMobile ? (
@@ -2436,7 +2440,7 @@ function StudyWorkspaceContent({
                             });
                             return;
                         }
-                        navigateTo(id, { resetLine: true });
+                        navigateTo(id, []);
                         if (read) setBookReadTarget(id);
                     }}
                     save={async () => {
@@ -2534,7 +2538,10 @@ function StudyWorkspaceContent({
 
             <StudyTreeDialog
                 open={isTreeOpen}
-                onOpenChange={setIsTreeOpen}
+                onOpenChange={(open) => {
+                    if (!open && isMobile) setMobileTab("moves");
+                    setIsTreeOpen(open);
+                }}
                 tree={tree}
                 currentNodeId={currentNodeId}
                 onSelect={(nodeId) => navigateTo(nodeId)}
@@ -2582,12 +2589,9 @@ function StudyWorkspaceContent({
                 open={playConfirm !== null && onPlayFromPosition !== undefined}
                 positionTitle={playConfirm?.title ?? ""}
                 turnLabel={playConfirm?.turnLabel ?? ""}
-                returnFocusTo={() => {
-                    const opener = playConfirmOpenerRef.current;
-                    return opener?.isConnected
-                        ? opener
-                        : document.getElementById(mobileCopyTriggerId);
-                }}
+                returnFocusTo={() =>
+                    isMobile ? document.getElementById(mobileCopyTriggerId) : playButtonRef.current
+                }
                 onCancel={() => setPlayConfirm(null)}
                 onConfirm={() => {
                     if (playConfirm) onPlayFromPosition?.(playConfirm.position);
@@ -2636,6 +2640,7 @@ export interface StudyWorkspaceViewState {
 }
 
 export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
+    onConvertLayers?: (selectedAi: string | null) => Promise<StudyDocument | null>;
     /** 解析に使えるエンジン（Web は内蔵の Wasm エンジン）。 */
     engineOptions: EngineOption[];
     /** NNUE プリセット manifest.json の URL。 */
@@ -2688,6 +2693,7 @@ function useLayerTree(tree: KifuTree, doc: StudyDocument, layerId: string | null
  */
 export function StudyWorkspace({
     doc,
+    onConvertLayers,
     onApplyOps,
     engineOptions,
     manifestUrl,
@@ -2735,6 +2741,7 @@ export function StudyWorkspace({
                 : undefined,
         doc,
         tree: visibility.tree,
+        onConvertLayers,
         engineOptions,
         manifestUrl,
         engine,

@@ -18,7 +18,7 @@ export function createEngineSessionService(): EngineSessionService {
             value: string | number | boolean,
         ): Promise<void> {
             await tauriInvoke("usi_engine_setoption", {
-                session_id: sessionId,
+                sessionId,
                 name,
                 value: String(value),
             });
@@ -26,7 +26,7 @@ export function createEngineSessionService(): EngineSessionService {
 
         async sendButton(sessionId: string, name: string): Promise<void> {
             await tauriInvoke("usi_engine_send_button", {
-                session_id: sessionId,
+                sessionId,
                 name,
             });
         },

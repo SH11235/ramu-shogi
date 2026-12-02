@@ -1740,17 +1740,26 @@ describe("createEngineController", () => {
         const layer = {
             layerId: "layer-1",
             spec: {
-                version: 1 as const,
-                engine: { kind: "wasm" as const, name: "rshogi", version: "0.8.1" },
+                version: 2 as const,
+                engine: { kind: "builtin" as const },
                 evaluation: {
                     nnueSha256: null,
                     fvScale: null,
                     progressSha256: null,
                     layerStacks: null,
                 },
-                limits: { timeMs: 1000, depth: 15, nodes: null },
-                multiPv: 2,
                 rules: { variant: "standard" as const },
+            },
+            runtime: {
+                engineName: "rshogi",
+                nodesLimit: null,
+                multiPv: 2,
+                request: {
+                    kind: "wasm" as const,
+                    build: "0.8.1",
+                    timeMs: 1000,
+                    mode: "full" as const,
+                },
             },
             display: { label: "RAMU・1 秒" },
         };

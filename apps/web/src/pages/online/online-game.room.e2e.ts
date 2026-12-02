@@ -170,7 +170,7 @@ async function expectBoard(page: Page): Promise<void> {
 /** マスに指定の駒がある（piece が null なら空マス）ことを確かめる */
 async function expectSquare(page: Page, id: string, piece: string | null): Promise<void> {
     await expect(square(page, id)).toHaveAccessibleName(
-        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}。`),
+        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}(?:。|$)`),
     );
 }
 
@@ -186,7 +186,7 @@ async function playMove(page: Page, from: string, to: string, piece: string): Pr
     await expect(async () => {
         await square(page, from).click();
         await square(page, to).click();
-        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}。`), {
+        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}(?:。|$)`), {
             timeout: 1_000,
         });
     }).toPass({ timeout: 20_000 });
@@ -717,14 +717,22 @@ test.describe("オンライン対局", () => {
 
         await match.w.reload();
         await expectBoard(match.w);
-        await expectSquare(match.w, "8d", "後手の歩");
+        await expect(square(match.w, "8d")).toHaveAttribute("aria-label", /^8d 後手の歩。/);
         await expectPly(match.w, 4, 4);
-
         await expect(resultDialogHeading(match.w, "w")).toHaveCount(1);
         await expect(match.w.getByText("投了", { exact: true })).toBeVisible();
         await match.w.getByRole("button", { name: "棋譜を検討する" }).click();
-        // 棋譜が保存されるのはログイン中の対局者がいる対局だけ
-        await expect(match.w).toHaveURL(useDevLogin ? /\/games\/[^/]+$/ : /\/play$/);
+        if (useDevLogin) {
+            await expect(match.w).toHaveURL(/\/games\/[^/]+$/);
+        } else {
+            await expect(match.w).toHaveURL(/\/studies\/[^/]+$/);
+            await expectSquare(match.w, "8d", "後手の歩");
+            await match.w.getByRole("button", { name: "木で見る" }).click();
+            const tree = match.w.getByRole("dialog");
+            await expect(tree.locator("output").first()).toContainText("4手目 ☖8四歩");
+            await match.w.keyboard.press("ArrowLeft");
+            await expect(tree.locator("output").first()).toContainText("3手目 ☗2六歩");
+        }
 
         await closeAll(match.contexts.b, match.contexts.w);
     });

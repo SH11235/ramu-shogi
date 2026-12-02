@@ -54,6 +54,7 @@ interface LegalMovesParams {
 }
 
 interface TauriEngineClientOptions extends EngineInitOptions {
+    defaultMaterialLevel?: number;
     /**
      * IPC 実装を差し替える場合に指定 (テスト用)。
      */
@@ -89,6 +90,7 @@ export async function getNativeBatchParallelism(): Promise<number> {
 
 function createTauriClient(options: TauriEngineClientOptions, workerId?: string): EngineClient {
     const {
+        defaultMaterialLevel,
         ipc: ipcOverrides,
         useMockOnError = true,
         eventName = DEFAULT_EVENT_NAME,
@@ -293,7 +295,12 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                 }
                 await ensureEventSubscription();
                 const evaluator =
-                    selection?.kind === "nnue" ? { ...selection, fvScale } : selection;
+                    selection?.kind === "nnue"
+                        ? { ...selection, fvScale }
+                        : (selection ??
+                          (defaultMaterialLevel === undefined
+                              ? null
+                              : { kind: "material", level: defaultMaterialLevel }));
                 await invoke("search", { params, evaluator });
                 return {
                     cancel: async () => {

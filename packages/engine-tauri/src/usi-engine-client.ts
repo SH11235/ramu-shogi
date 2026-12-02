@@ -109,7 +109,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
         finishSearch();
         staleSearches = 0;
         if (sessionId) {
-            const quit = tauriInvoke("usi_engine_quit", { session_id: sessionId });
+            const quit = tauriInvoke("usi_engine_quit", { sessionId });
             if (bestEffort) {
                 await quit.catch(() => undefined);
             } else {
@@ -134,7 +134,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
                 await closeSession(false);
 
                 const newSessionId = await tauriInvoke<string>("usi_engine_start", {
-                    registration_id: registrationId,
+                    registrationId,
                     ...(opts?.usiThreads !== undefined ? { threads: opts.usiThreads } : {}),
                 });
 
@@ -148,7 +148,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
                     // 購読に失敗したまま session を持つと誰もイベントを受け取れない。
                     // 起動済みプロセスを残さないよう片付けてから失敗させる
                     try {
-                        await tauriInvoke("usi_engine_quit", { session_id: newSessionId });
+                        await tauriInvoke("usi_engine_quit", { sessionId: newSessionId });
                     } catch {
                         // quit まで失敗したら識別子を保持し、後続の dispose / 再 init で回収する
                         sessionId = newSessionId;
@@ -166,7 +166,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
         ): Promise<void> {
             const sid = assertSession();
             await tauriInvoke("usi_engine_position", {
-                session_id: sid,
+                sessionId: sid,
                 sfen,
                 moves: moves ?? [],
             });
@@ -187,7 +187,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
             searching = current;
             try {
                 await tauriInvoke("usi_engine_go", {
-                    session_id: sid,
+                    sessionId: sid,
                     params: {
                         maxDepth: params.limits?.maxDepth,
                         nodes: params.limits?.nodes,
@@ -208,9 +208,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
                 cancel: async () => {
                     // 読み終えた探索の stop は、同じセッションで後から始めた探索を止めてしまう。
                     if (searching !== current) return;
-                    await tauriInvoke("usi_engine_stop", { session_id: sid }).catch(
-                        () => undefined,
-                    );
+                    await tauriInvoke("usi_engine_stop", { sessionId: sid }).catch(() => undefined);
                     // bestmove を返さないエンジンでも、止める操作を待たせ続けない。
                     let timedOut = false;
                     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -234,13 +232,13 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
 
         async stop(): Promise<void> {
             const sid = assertSession();
-            await tauriInvoke("usi_engine_stop", { session_id: sid });
+            await tauriInvoke("usi_engine_stop", { sessionId: sid });
         },
 
         async setOption(name: string, value: string | number | boolean): Promise<void> {
             const sid = assertSession();
             await tauriInvoke("usi_engine_setoption", {
-                session_id: sid,
+                sessionId: sid,
                 name,
                 value: String(value),
             });
@@ -249,7 +247,7 @@ export function createUsiEngineClient(options: UsiEngineClientOptions): EngineCl
         async sendButton(name: string): Promise<void> {
             const sid = assertSession();
             await tauriInvoke("usi_engine_send_button", {
-                session_id: sid,
+                sessionId: sid,
                 name,
             });
         },

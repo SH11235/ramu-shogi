@@ -7,10 +7,10 @@
  */
 
 import {
-    canonicalJSON,
     compareStudyAnalysisPriority,
     type KifuNode,
     type KifuTree,
+    legacyStudyMode,
     type PieceType,
     type Player,
     type Square,
@@ -21,7 +21,9 @@ import {
     type StudyLayer,
     type StudyLayerRef,
     type StudyScore,
+    studyAiKey,
     studyDocumentToKifuTree,
+    studyLegacyRequest,
     studyResultToKifuEvals,
     studyScoreToKifuEval,
 } from "@shogi/app-core";
@@ -329,13 +331,6 @@ export function studyVariationLength(tree: KifuTree, nodeId: string): number {
     return length;
 }
 
-// 外部エンジンは同名でも登録ごとに設定が異なるため、engine.version に保存した登録 ID で区別する。
-function studyAiKey({ spec }: Pick<StudyLayer, "spec">): string {
-    return spec.engine.kind === "external"
-        ? canonicalJSON(["external", spec.engine.version, spec.rules])
-        : canonicalJSON(["builtin", spec.evaluation, spec.rules]);
-}
-
 export function isSameStudyAi(a: Pick<StudyLayer, "spec">, b: Pick<StudyLayer, "spec">): boolean {
     return studyAiKey(a) === studyAiKey(b);
 }
@@ -354,7 +349,8 @@ function studyAiGroups(doc: StudyDocument): StudyAiGroup[] {
     for (const layer of doc.layers) {
         const key = studyAiKey(layer);
         const group = groups.get(key) ?? { layers: [], nodeIds: new Set<string>() };
-        group.layers.push(layer);
+        if (layer.spec.version === 2) group.layers.unshift(layer);
+        else group.layers.push(layer);
         for (const id of Object.keys(layer.results)) {
             if (Object.hasOwn(doc.tree.nodes, id)) group.nodeIds.add(id);
         }
@@ -430,11 +426,18 @@ export function studyDisplayResults(
     const cached = groups.get(key);
     if (cached) return cached;
     const results = new Map<string, StudyPositionResult>();
+    const priorities = new Map<string, StudyAnalysisResult>();
     for (const layer of doc.layers) {
         if (studyAiKey(layer) !== key) continue;
+        const request =
+            layer.spec.version === 1
+                ? studyLegacyRequest(layer.spec, legacyStudyMode(layer))
+                : null;
         for (const [nodeId, result] of Object.entries(layer.results)) {
-            const current = results.get(nodeId);
-            if (!current || compareStudyAnalysisPriority(result, current.result) > 0) {
+            const priority = request ? { ...result, request } : result;
+            const current = priorities.get(nodeId);
+            if (!current || compareStudyAnalysisPriority(priority, current) > 0) {
+                priorities.set(nodeId, priority);
                 results.set(nodeId, { layer, result });
             }
         }
@@ -483,6 +486,7 @@ export function studyPlayersLabel(meta: StudyDocument["meta"]): string | null {
 const STUDY_META_LABELS: ReadonlyArray<readonly [string, string]> = [
     ["event", "棋戦"],
     ["playedAt", "対局日時"],
+    ["finishedAt", "終了日時"],
     ["venue", "場所"],
     ["result", "結果"],
     ["termination", "終局"],
@@ -510,7 +514,9 @@ const formatPlayedAt = (value: string): string => {
 
 const formatMetaValue = (key: string, value: string): string => {
     if (key === "result") return STUDY_RESULT_LABELS[value] ?? value;
-    if (key === "playedAt") return formatPlayedAt(value);
+    if (key === "playedAt" || key === "finishedAt") {
+        return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
+    }
     return value;
 };
 

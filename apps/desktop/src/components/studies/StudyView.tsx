@@ -297,6 +297,7 @@ export function StudyView({
                         }
                         key={studyId}
                         doc={state.doc}
+                        onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
                         onApplyOps={applyOps}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}

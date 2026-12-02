@@ -179,7 +179,13 @@ const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
 
 function resultNote({ layer, result }: StudyPositionResult): string {
-    const source = isStudyAutoReadLayer(layer) ? "読む" : "全体の解析";
+    const source = (
+        layer.spec.version === 2
+            ? result.request?.mode === "read"
+            : isStudyAutoReadLayer(layer)
+    )
+        ? "読む"
+        : "全体の解析";
     return [
         studyLayerAiName(layer),
         `${source}（深さ ${result.depth}）`,

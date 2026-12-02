@@ -26,7 +26,11 @@ it.each(["1", undefined])(
         const error = vi.fn();
         const writes: Promise<void>[] = [];
         const start = studyBookRecorder(save, error, (write) => writes.push(write));
-        const layer = createStudyLayerRef({ ...TEST_LAYER_SPEC, multiPv: 3 }, { label: "試験" });
+        const layer = createStudyLayerRef(
+            { ...TEST_LAYER_SPEC, multiPv: 3 },
+            { label: "試験" },
+            "read",
+        );
         await expect(client.setOption("MultiPV", 3)).rejects.toThrow("unsupported");
         start(client, layer, "n", "sente", null)?.finish("completed", "2g2f");
         await Promise.all(writes);
@@ -58,7 +62,7 @@ it.each(["off", "mate0", "mate-0"])("%s の読み全体を保存しない", asyn
     const save = vi.fn(async () => {});
     const writes: Promise<void>[] = [];
     const start = studyBookRecorder(save, vi.fn(), (write) => writes.push(write));
-    const layer = createStudyLayerRef(TEST_LAYER_SPEC, { label: "試験" });
+    const layer = createStudyLayerRef(TEST_LAYER_SPEC, { label: "試験" }, "read");
     const run = start(client, layer, "n", "sente", null);
     run?.push({ type: "info", depth: 1, pv: ["2g2f"], scoreCp: 100 });
     if (reason === "off") localStorage.setItem(STUDY_BOOK_ENABLED, "false");
@@ -81,7 +85,7 @@ it("識別情報を取得できないエンジンの通知をまとめる", asyn
     const save = vi.fn(async () => {});
     const writes: Promise<void>[] = [];
     const start = studyBookRecorder(save, error, (write) => writes.push(write));
-    const layer = createStudyLayerRef(TEST_LAYER_SPEC, { label: "試験" });
+    const layer = createStudyLayerRef(TEST_LAYER_SPEC, { label: "試験" }, "read");
     for (const node of ["a", "b"])
         start(createMockEngineClient(), layer, node, "sente", null)?.finish("aborted");
     await Promise.all(writes);
@@ -99,7 +103,11 @@ it("読んだ時の条件、最後の計測値、全候補の先手視点の値�
     const save = vi.fn(async (_reading: StudyBookReading) => {});
     const error = vi.fn();
     const start = studyBookRecorder(save, error);
-    const layer = createStudyLayerRef({ ...TEST_LAYER_SPEC, multiPv: 2 }, { label: "試験" });
+    const layer = createStudyLayerRef(
+        { ...TEST_LAYER_SPEC, multiPv: 2 },
+        { label: "試験" },
+        "read",
+    );
     expect(start(client, layer, "n", "gote", null)).toBeUndefined();
     expect(getBookEngineInfo).not.toHaveBeenCalled();
     localStorage.setItem(STUDY_BOOK_ENABLED, "true");
@@ -134,6 +142,11 @@ it("読んだ時の条件、最後の計測値、全候補の先手視点の値�
     expect(save.mock.calls[0][0]).toMatchObject({
         node: "n",
         condition: {
+            engine: {
+                kind: "wasm",
+                name: TEST_LAYER_SPEC.engine.name,
+                version: TEST_LAYER_SPEC.engine.version,
+            },
             usi_options: { MultiPV: "2", Threads: "2" },
             time_limit_ms: null,
             draw_value_black: -2,
@@ -175,6 +188,7 @@ it.each([undefined, 2, 3])("records observed external MultiPV %s", async (multip
             multiPv: 3,
         },
         { label: "USI" },
+        "full",
     );
     await client.setOption("MultiPV", 3);
     const run = record(client, layer, "n", "sente", 86_400_000);

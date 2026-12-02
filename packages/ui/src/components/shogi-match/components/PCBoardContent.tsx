@@ -12,6 +12,7 @@ import { PassRightsDisplay } from "./PassRightsDisplay";
 type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: PieceType };
 
 interface PCBoardContentProps {
+    readOnly?: boolean;
     // === 盤面データ ===
     grid: ShogiBoardCell[][];
     flipBoard: boolean;
@@ -89,6 +90,7 @@ interface PCBoardContentProps {
  * オフライン（PCBoardSection）・オンライン（online-game-view）で共用する。
  */
 export function PCBoardContent({
+    readOnly,
     grid,
     flipBoard,
     lastMove,
@@ -182,6 +184,7 @@ export function PCBoardContent({
 
     const board = (
         <ShogiBoard
+            readOnly={readOnly}
             grid={grid}
             selectedSquare={
                 isEditModeActive && editFromSquare

@@ -14,16 +14,25 @@
 
 import {
     applyStudyOp,
+    applyStudyOps,
     applyStudyOpsStrict,
+    canonicalJSON,
     diffStudyDocuments,
     isStudyUuid,
+    legacyStudyMode,
     mergeStudyComments,
+    STUDY_LIMITS,
     type StudyDocument,
+    type StudyLayer,
+    StudyLimitError,
     type StudyLimitName,
     type StudyOp,
+    studyAiKey,
+    studyConversionDisplay,
     studyDocumentToOps,
     studyLayerId,
     studyOriginKey,
+    toStudyLayersV2,
     validateStudyDocument,
 } from "@shogi/app-core";
 import type {
@@ -221,6 +230,7 @@ export interface StudySync {
     open(studyId: string): Promise<StudyOpenResult>;
     /** 開いているノートの印を外す（`refreshOpen` の対象から外れる）。 */
     close(studyId: string): void;
+    convertLayers(studyId: string, selectedAi: string | null): Promise<StudyDocument | null>;
     /**
      * ローカルのノートを読む（変更通知のあとの読み直し用）。無ければ null。
      * いまのアカウントのノートと匿名のノートだけを返す（それ以外は、あっても null）。
@@ -352,11 +362,13 @@ const isTransient = (status: number): boolean =>
 const describeError = (status: number, error: StudyApiErrorBody): string =>
     error.message ?? error.error ?? `HTTP ${status}`;
 
-/**
- * 作成リクエスト。ツリー（と対局時の評価値、メタ情報）だけを送り、解析レイヤーと結果は送らない
- * （結果つきの作成はサーバーの 1 リクエストの処理時間が長くなるため）。レイヤーと結果は、
- * 作成のあとに操作バッチ（`ensureLayer` + `putAnalysis` を少しずつ）で送る。
- */
+const toCreateLayer = ({ spec, display, aliases, results }: StudyLayer) => ({
+    spec,
+    display,
+    aliases,
+    results,
+});
+
 const toCreateRequest = (doc: StudyDocument, owner: string | null): CreateStudyRequest => ({
     ...(owner !== null ? { expectedOwnerUserId: owner } : {}),
     id: doc.id,
@@ -366,8 +378,79 @@ const toCreateRequest = (doc: StudyDocument, owner: string | null): CreateStudyR
     rules: doc.rules,
     meta: doc.meta,
     tree: doc.tree,
-    layers: [],
+    layers: doc.layers.map(toCreateLayer),
 });
+
+// 変換できない旧層と、操作履歴で完了範囲を再現できない結果を作成本文に含める。
+// 本文に収まらず作成後に putAnalysis で送る結果は、合成された完了範囲を失う。
+function createSeedDocument(
+    doc: StudyDocument,
+    inlineResults: ReadonlySet<string>,
+    owner: string | null,
+): StudyDocument | null {
+    const layers: StudyLayer[] = doc.layers
+        .filter((layer) => layer.spec.version === 1 || Object.keys(layer.aliases ?? {}).length > 0)
+        .map((layer) => ({ ...layer, results: {} }));
+    const seed = { ...doc, layers };
+    const encoder = new TextEncoder();
+    const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
+    let size = bytes(toCreateRequest(seed, owner));
+    if (size > STUDY_LIMITS.createBodyBytes) return null;
+    for (const layer of doc.layers) {
+        let hasResults = false;
+        let inline = layers.find((item) => item.id === layer.id);
+        for (const [nodeId, result] of Object.entries(layer.results)) {
+            if (layer.spec.version !== 1 && !inlineResults.has(layer.id + nodeId)) continue;
+            // 結果ごとに本文全体を直列化せず、外側の括弧と区切りの差分だけを数える。
+            const entryBytes = bytes({ [nodeId]: result }) - 2;
+            const extra = inline
+                ? Number(hasResults)
+                : bytes(toCreateLayer({ ...layer, results: {} })) + (layers.length ? 1 : 0);
+            if (size + extra + entryBytes > STUDY_LIMITS.createBodyBytes) continue;
+            size += extra + entryBytes;
+            if (!inline) {
+                inline = { ...layer, results: {} };
+                layers.push(inline);
+            }
+            inline.results[nodeId] = result;
+            hasResults = true;
+        }
+    }
+    return seed;
+}
+
+function preserveAiOrder(doc: StudyDocument, previous: StudyDocument): StudyDocument {
+    const keys = [...new Set(previous.layers.map(studyAiKey))];
+    const order = new Map(keys.map((key, index) => [key, index]));
+    return {
+        ...doc,
+        layers: [...doc.layers].sort(
+            (a, b) =>
+                (order.get(studyAiKey(a)) ?? Infinity) - (order.get(studyAiKey(b)) ?? Infinity),
+        ),
+    };
+}
+
+function convertCreateDocument(doc: StudyDocument, keepLegacy: readonly StudyLayer[] = []) {
+    let converted = doc;
+    for (const layer of doc.layers) {
+        if (layer.spec.version !== 1 || keepLegacy.some((source) => source.id === layer.id))
+            continue;
+        try {
+            converted = applyStudyOpsStrict(converted, [
+                {
+                    type: "convertLayer",
+                    from: layer.id,
+                    mode: legacyStudyMode(layer),
+                    display: studyConversionDisplay(layer),
+                },
+            ]);
+        } catch (error) {
+            if (!(error instanceof StudyLimitError)) throw error;
+        }
+    }
+    return preserveAiOrder(converted, doc);
+}
 
 /** 文書が、ローカルの検証（作成 API と同じ規則）を通るか。 */
 const isLocallyValid = (doc: StudyDocument): boolean => {
@@ -488,9 +571,14 @@ const attachCommentLocals = (
 /** `doc` に無い（または違う）解析結果を足す操作か。 */
 const isNewAnalysis = (doc: StudyDocument, op: StudyOp): boolean => {
     if (op.type !== "putAnalysis") return false;
-    const layer = doc.layers.find((item) => item.id === op.layerId);
-    if (!layer || !Object.hasOwn(layer.results, op.nodeId)) return true;
-    return JSON.stringify(layer.results[op.nodeId]) !== JSON.stringify(op.result);
+    if (
+        !doc.layers.some(
+            (layer) => layer.id === op.layerId || Object.hasOwn(layer.aliases ?? {}, op.layerId),
+        ) ||
+        !Object.hasOwn(doc.tree.nodes, op.nodeId)
+    )
+        return true;
+    return applyStudyOp(doc, op) !== doc;
 };
 
 /**
@@ -510,6 +598,96 @@ const newAnalysisOps = (doc: StudyDocument, ops: readonly StudyOp[]): StudyOp[] 
             results.includes(op),
     );
 };
+
+function documentMergeOps(
+    source: StudyDocument,
+    target: StudyDocument,
+    pending: readonly PendingStudyOp[],
+): StudyOp[] {
+    const converted = { ...source, layers: toStudyLayersV2(source.layers) };
+    return diffWithAnalysisHistory(
+        { ...source, layers: [] },
+        converted,
+        pending.map((item) => item.op),
+        studyDocumentToOps(source, { mergeInto: target }),
+    );
+}
+
+function diffWithAnalysisHistory(
+    from: StudyDocument,
+    to: StudyDocument,
+    history: readonly StudyOp[],
+    operations = diffStudyDocuments(from, to),
+    unreproduced?: Set<string>,
+): StudyOp[] {
+    const owners = new Map<string, StudyDocument["layers"][number]>();
+    for (const layer of to.layers) {
+        owners.set(layer.id, layer);
+        for (const alias of Object.keys(layer.aliases ?? {})) owners.set(alias, layer);
+    }
+    const writes = new Map<string, Map<string, StudyOp[]>>();
+    for (const op of history) {
+        if (op.type === "deleteLayer") writes.delete(owners.get(op.layerId)?.id ?? op.layerId);
+        if (op.type === "deleteSubtree") {
+            const removed = [op.nodeId];
+            while (removed.length) {
+                const id = removed.pop() as string;
+                for (const nodes of writes.values()) nodes.delete(id);
+                // 削除後に同じ手順を作り直すとノード ID も同じになる。
+                const children = new Set(from.tree.nodes[id]?.children);
+                for (const child of to.tree.nodes[id]?.children ?? []) children.add(child);
+                removed.push(...children);
+            }
+        }
+        if (op.type !== "putAnalysis") continue;
+        const layer = owners.get(op.layerId);
+        if (layer?.spec.version !== 2) continue;
+        const nodes = writes.get(layer.id) ?? new Map<string, StudyOp[]>();
+        const inputs = nodes.get(op.nodeId) ?? [];
+        inputs.push(
+            op.layerId === layer.id
+                ? op
+                : {
+                      ...op,
+                      layerId: layer.id,
+                      result: { ...op.result, request: layer.aliases?.[op.layerId] },
+                  },
+        );
+        nodes.set(op.nodeId, inputs);
+        writes.set(layer.id, nodes);
+    }
+    // 完了範囲は各読みの送信時に決まるため、まとめた結果から逆算できない。
+    return operations.flatMap((op): StudyOp[] => {
+        if (op.type !== "putAnalysis") return [op];
+        const inputs = writes.get(op.layerId)?.get(op.nodeId);
+        const layer = owners.get(op.layerId);
+        if (!layer || (!inputs && !unreproduced)) return [op];
+        const before = from.layers.find((item) => item.id === layer.id)?.results[op.nodeId];
+        const start = {
+            ...to,
+            layers: [{ ...layer, results: before ? { [op.nodeId]: before } : {} }],
+        };
+        const expected = canonicalJSON(layer.results[op.nodeId]);
+        if (
+            canonicalJSON(applyStudyOp(start, op).layers[0].results[op.nodeId] ?? null) === expected
+        )
+            return [op];
+        if (inputs) {
+            const replay = applyStudyOps(start, inputs);
+            if (canonicalJSON(replay.layers[0].results[op.nodeId] ?? null) === expected)
+                return inputs;
+            const combined = [op, ...inputs];
+            if (
+                canonicalJSON(
+                    applyStudyOps(start, combined).layers[0].results[op.nodeId] ?? null,
+                ) === expected
+            )
+                return combined;
+        }
+        unreproduced?.add(layer.id + op.nodeId);
+        return [op];
+    });
+}
 
 /** ロック中・統合済みでも受け付ける、解析結果の操作か（何度当てても同じ結果になる）。 */
 export const isStudyAnalysisOp = (op: StudyOp): boolean =>
@@ -821,6 +999,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         studyId: string,
         failure: { status: number; error: StudyApiErrorBody },
         bodyLimit: StudyLimitName = "opsBatchBytes",
+        sentSeq?: number,
     ): Promise<StepOutcome> => {
         const { status, error } = failure;
         const entry = entryOf(studyId);
@@ -836,7 +1015,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             await setRemote(studyId, (atSeq, study) => ({
                 state: "limit_exceeded",
                 limit: bodyLimit,
-                atSeq,
+                atSeq: sentSeq ?? atSeq,
                 locallyValid: isLocallyValid(study.doc),
                 rejectedAt: now(),
             }));
@@ -909,22 +1088,26 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             // 手元より古い内容（遅れて届いた応答など）の上に当て直すと、受理済みの変更が巻き戻る。
             const known = snapshot.study.serverRevision;
             if (known !== null && detail.revision < known) return { result: "stale" };
-            const rebased = applyEffectiveOps(toStudyDocument(detail), snapshot.pending, {
+            const pending = keepLocalDocument
+                ? snapshot.pending.filter((item) => !isStudyAnalysisOp(item.op))
+                : snapshot.pending;
+            const rebased = applyEffectiveOps(toStudyDocument(detail), pending, {
                 rebase: true,
             });
             const extra = keepLocalDocument
                 ? applyEffectiveOps(
                       rebased.doc,
-                      studyDocumentToOps(snapshot.study.doc, { mergeInto: rebased.doc }),
+                      documentMergeOps(snapshot.study.doc, rebased.doc, snapshot.pending),
                   )
                 : { doc: rebased.doc, effective: [] };
-            const doc = extra.doc;
+            const doc = preserveAiOrder(extra.doc, snapshot.study.doc);
             const effective = [...rebased.effective, ...extra.effective];
             return {
                 study: {
                     ...snapshot.study,
                     doc,
                     serverRevision: detail.revision,
+                    createBoundary: undefined,
                     inflight: null,
                     updatedAt: now(),
                     lastSyncedAt: effective.length === 0 ? now() : snapshot.study.lastSyncedAt,
@@ -936,6 +1119,124 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         });
         if (changed === true) emit({ type: "document", studyId, origin: "remote" });
         return changed;
+    };
+
+    const convertLayers = async (
+        studyId: string,
+        selectedAi: string | null,
+        requireOpen: boolean,
+    ): Promise<boolean> => {
+        const skipped = new Set<string>();
+        const conflicts = new Set<string>();
+        let retry = false;
+        try {
+            const initial = await store.read(studyId);
+            if (
+                initial.study &&
+                canSend(initial.study) &&
+                !entryOf(studyId).retrying &&
+                (initial.pending.length || initial.study.serverRevision === null)
+            )
+                await runSync(studyId, false);
+            await locks.request(lockName(studyId), async () => {
+                for (;;) {
+                    const { study, pending } = await store.read(studyId);
+                    if (
+                        (requireOpen && !entryOf(studyId).open) ||
+                        !study ||
+                        study.deleting ||
+                        study.mergedInto ||
+                        !isVisible(study)
+                    )
+                        return;
+                    const sources = study.doc.layers.filter(
+                        (layer) => layer.spec.version === 1 && !skipped.has(layer.id),
+                    );
+                    const source =
+                        sources.find((layer) => studyAiKey(layer) === selectedAi) ?? sources[0];
+                    if (!source) return;
+                    const op: StudyOp = {
+                        type: "convertLayer",
+                        from: source.id,
+                        mode: legacyStudyMode(source),
+                        display: studyConversionDisplay(source),
+                    };
+                    if (study.owner === null && study.serverRevision === null) {
+                        const changed = await mutate(studyId, (snapshot) => {
+                            const local = snapshot.study;
+                            if (
+                                !local ||
+                                local.owner !== null ||
+                                local.deleting ||
+                                local.mergedInto
+                            )
+                                return { result: false };
+                            const doc = preserveAiOrder(
+                                applyStudyOpsStrict(local.doc, [op]),
+                                local.doc,
+                            );
+                            return {
+                                study: {
+                                    ...local,
+                                    doc,
+                                    updatedAt: Math.max(local.updatedAt + 1, now()),
+                                },
+                                result: true,
+                            };
+                        });
+                        if (!changed) return;
+                        emit({ type: "document", studyId, origin: "local" });
+                        continue;
+                    }
+                    if (
+                        !canSend(study) ||
+                        study.serverRevision === null ||
+                        study.inflight ||
+                        pending.length ||
+                        study.remote.state !== "ok"
+                    ) {
+                        retry = canSend(study) && study.remote.state === "ok";
+                        return;
+                    }
+                    const response = await api.postOps(studyId, {
+                        batchId: randomId(),
+                        expectedRevision: study.serverRevision,
+                        ops: [op],
+                    });
+                    if (!response.ok && response.status === 409 && !conflicts.has(source.id)) {
+                        conflicts.add(source.id);
+                    } else if (!response.ok) {
+                        if (
+                            response.status >= 400 &&
+                            response.status < 500 &&
+                            response.status !== 409
+                        ) {
+                            skipped.add(source.id);
+                            continue;
+                        }
+                        retry = true;
+                        return;
+                    }
+                    const fetched = await api.get(studyId);
+                    if (!fetched.ok) {
+                        retry = fetched.status === 409 || isTransient(fetched.status);
+                        return;
+                    }
+                    if (!canSend(study)) return;
+                    if (
+                        (response.ok &&
+                            fetched.data.study.layers.some((layer) => layer.id === source.id)) ||
+                        (await rebaseOnto(studyId, fetched.data.study)) !== true
+                    ) {
+                        retry = true;
+                        return;
+                    }
+                }
+            });
+        } catch {
+            retry = true;
+        }
+        return retry;
     };
 
     /** 同じ元棋譜の既存ノートに、手元の成果を操作として統合する（設計書 7.2 の 4）。 */
@@ -981,7 +1282,6 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     inflight: null,
                     updatedAt: now(),
                 },
-                removeOpsUpTo: lastSeqOf(snapshot.pending),
                 result: undefined,
             };
         });
@@ -1004,31 +1304,70 @@ export function createStudySync(options: StudySyncOptions): StudySync {
          */
         imported: StudyDocument | null = null,
     ): Promise<StepOutcome> => {
-        const source = (await store.read(studyId)).study;
+        const { study: source, pending: sourceHistory } = await store.read(studyId);
         if (!source) return "done";
         let target = fetchedTarget;
-        if (target === null && (await store.read(targetId)).study === null) {
+        const cached = (await store.read(targetId)).study;
+        const localLegacy = cached?.doc.layers.some((layer) => layer.spec.version === 1);
+        if (target === null && (!cached || localLegacy)) {
             const fetched = await api.get(targetId);
             if (!fetched.ok) {
                 if (fetched.status === 401) {
                     markUnauthorized();
                     return "done";
                 }
-                entryOf(studyId).message = describeError(fetched.status, fetched.error);
-                return "retry";
+                if (fetched.status === 409) return "retry";
+                return handleFailure(studyId, fetched);
             }
             target = fetched.data.study;
         }
+        let retryConversion = false;
+        if (localLegacy || target?.layers.some((layer) => layer.spec.version === 1)) {
+            if (target) {
+                const detail = target;
+                await locks.request(lockName(targetId), async () => {
+                    const seeded = await mutate(targetId, (snapshot) =>
+                        snapshot.study
+                            ? { result: false }
+                            : {
+                                  study: newStoredStudy(
+                                      toStudyDocument(detail),
+                                      source.owner,
+                                      detail.revision,
+                                  ),
+                                  result: true,
+                              },
+                    );
+                    if (!seeded) await rebaseOnto(targetId, detail);
+                });
+            }
+            retryConversion = await convertLayers(targetId, null, false);
+        }
         const seed = target;
-        const applied = await mutate(targetId, (snapshot) => {
+        const applied = await mutate<boolean | "limit">(targetId, (snapshot) => {
             const base =
                 snapshot.study ??
                 (seed ? newStoredStudy(toStudyDocument(seed), source.owner, seed.revision) : null);
             if (!base) return { result: false };
             // 同じノードの両方にコメントがあれば、統合先のコメントを消さずにつなぐ。
-            const all = studyDocumentToOps(source.doc, { mergeInto: base.doc });
-            const ops = imported ? newAnalysisOps(imported, all) : all;
-            const { doc, effective } = applyEffectiveOps(base.doc, ops);
+            const all = documentMergeOps(source.doc, base.doc, sourceHistory);
+            const ops = imported
+                ? newAnalysisOps({ ...imported, layers: toStudyLayersV2(imported.layers) }, all)
+                : all;
+            const ids = new Set(base.doc.layers.map((layer) => layer.id));
+            const blocked = new Set<string>();
+            const fitting = ops.filter((op) => {
+                if (op.type === "ensureLayer") {
+                    const id = studyLayerId(op.spec);
+                    if (!ids.has(id) && ids.size >= STUDY_LIMITS.layersPerStudy) {
+                        blocked.add(id);
+                        return false;
+                    }
+                    ids.add(id);
+                }
+                return op.type !== "putAnalysis" || !blocked.has(op.layerId);
+            });
+            const { doc, effective } = applyEffectiveOps(base.doc, fitting);
             const sourceNodes = source.doc.tree.nodes;
             return {
                 study: { ...base, doc, updatedAt: now() },
@@ -1040,24 +1379,44 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                         ? { ...split, commentAppend: sourceNodes[nodeId].comment }
                         : item;
                 }),
-                result: true,
+                result: blocked.size ? "limit" : true,
             };
         });
         if (!applied) return "retry";
+        emit({ type: "document", studyId: targetId, origin: "local" });
+        if (!entryOf(targetId).retrying) schedule(targetId, 0);
+        if (retryConversion) return "retry";
         // 読んだあとに元のノートへ解析結果が届いていたら（`applyOps` を参照）、取り込み直す。
         const settled = await mutate(studyId, (snapshot) => {
             if (!snapshot.study) return { result: true };
             if (snapshot.study.updatedAt !== source.updatedAt) return { result: false };
-            return { study: { ...snapshot.study, mergePending: false }, result: true };
+            return {
+                study: {
+                    ...snapshot.study,
+                    mergePending: false,
+                    ...(applied === "limit"
+                        ? {
+                              mergedInto: null,
+                              remote: {
+                                  state: "limit_exceeded" as const,
+                                  limit: "layersPerStudy",
+                                  atSeq: lastSeqOf(snapshot.pending),
+                              },
+                          }
+                        : {}),
+                },
+                removeOpsUpTo: applied === "limit" ? undefined : lastSeqOf(snapshot.pending),
+                result: true,
+            };
         });
-        if (!settled) return finishMerge(studyId, targetId, null, source.doc);
-        emit({ type: "document", studyId: targetId, origin: "local" });
-        schedule(targetId, 0);
+        if (!settled)
+            return finishMerge(studyId, targetId, null, applied === "limit" ? null : source.doc);
         return "done";
     };
 
     const createRemote = async (
         study: StoredStudy,
+        pending: readonly PendingStudyOp[],
         run: { conflicts: number; recreated: boolean },
     ): Promise<StepOutcome> => {
         if (options.verifySession) {
@@ -1072,35 +1431,110 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             // 持ち主でなければ送らない。
             if (!isVerifiedOwner(verified, study.owner)) return "done";
         }
-        const sentDoc = study.doc;
+        const boundary = study.createBoundary ?? { doc: study.doc, lastSeq: lastSeqOf(pending) };
+        const initial = convertCreateDocument(boundary.doc);
+        const empty = { ...initial, layers: [] };
+        const unreproduced = new Set<string>();
+        const initialHistory = pending
+            .filter((item) => item.seq <= boundary.lastSeq)
+            .map((item) => item.op);
+        // 統合する旧層は作成中に個別に削除できるよう、作成後に残った層から結果を送る。
+        const nativeLayers = boundary.doc.layers.filter((layer) => layer.spec.version === 2);
+        const native = { ...initial, layers: nativeLayers };
+        diffWithAnalysisHistory(
+            empty,
+            native,
+            initialHistory,
+            diffStudyDocuments(empty, native),
+            unreproduced,
+        );
+        const sentDoc = createSeedDocument(
+            {
+                ...initial,
+                layers: initial.layers.map((layer) => ({
+                    ...layer,
+                    results:
+                        layer.spec.version === 1
+                            ? layer.results
+                            : (nativeLayers.find((item) => item.id === layer.id)?.results ?? {}),
+                })),
+            },
+            unreproduced,
+            study.owner,
+        );
+        if (!sentDoc)
+            return handleFailure(
+                study.id,
+                { status: 413, error: { error: "PAYLOAD_TOO_LARGE" } },
+                "createBodyBytes",
+                boundary.lastSeq,
+            );
         // 確かめてから作成が届くまでの間の切り替えは、サーバーが持ち主を照合して断る（OWNER_MISMATCH）。
+        if (!study.createBoundary) {
+            await mutate(study.id, (snapshot) => ({
+                ...(snapshot.study && { study: { ...snapshot.study, createBoundary: boundary } }),
+                result: undefined,
+            }));
+        }
         const response = await api.create(toCreateRequest(sentDoc, study.owner));
         noteWriteResponse(study.id, response);
+        let existing: StudyDetail | undefined;
         if (response.ok && response.data.existing) {
             // 同じ ID のノートが既にある（作成の応答が届かなかった再送など）。サーバーの中身は
             // 分からない（他の端末が変えているかもしれない）ので、最新の文書を取得し、
             // 未送信の操作をその上に再適用してから続ける（409 のときと同じ）。
             const fetched = await api.get(study.id);
             if (!fetched.ok) return handleGetFailure(study.id, fetched, run);
-            await rebaseOnto(study.id, fetched.data.study, true);
-            return "continue";
+            if (!study.createBoundary) {
+                await rebaseOnto(study.id, fetched.data.study, true);
+                return "continue";
+            }
+            existing = fetched.data.study;
         }
         if (response.ok) {
             const { revision } = response.data;
             await mutate(study.id, (snapshot) => {
                 if (!snapshot.study) return { result: undefined };
-                // サーバーにできたのは、送ったツリーだけのノート（レイヤーなし）。そこから
-                // いまのローカルの文書までの差分（レイヤーと結果、送信後の編集）を送信待ちにする。
-                // これが全部受理されるまで、保存の状態は「送信待ち」のまま。
-                const created: StudyDocument = { ...sentDoc, layers: [] };
-                const { effective } = applyEffectiveOps(
-                    created,
-                    diffStudyDocuments(created, snapshot.study.doc),
-                );
+                // 作成中に届いた読みも完了範囲を失わないよう、元の操作から当て直す。
+                const changes = snapshot.pending.filter((item) => item.seq > boundary.lastSeq);
+                const final = snapshot.study.doc;
+                const desired = convertCreateDocument(final, sentDoc.layers);
+                const structural = changes.flatMap((item): StudyPendingOpInput[] => {
+                    const { op } = item;
+                    if (op.type === "deleteLayer") {
+                        const layer = sentDoc.layers.find(
+                            (item) =>
+                                item.id === op.layerId ||
+                                Object.hasOwn(item.aliases ?? {}, op.layerId),
+                        );
+                        if (
+                            !layer ||
+                            (layer.id !== op.layerId &&
+                                desired.layers.some((other) => other.id === layer.id))
+                        )
+                            return [];
+                        return [{ ...op, layerId: layer.id }];
+                    }
+                    return isStudyAnalysisOp(op) ? [] : [item];
+                });
+                const base = applyEffectiveOps(sentDoc, structural);
+                const history = [
+                    ...studyDocumentToOps(boundary.doc).filter(isStudyAnalysisOp),
+                    ...studyDocumentToOps(final).filter(isStudyAnalysisOp),
+                    ...snapshot.pending.map((item) => item.op),
+                ];
+                const remaining = diffWithAnalysisHistory(base.doc, desired, history);
+                const rebased = applyEffectiveOps(base.doc, remaining);
+                const writes = [...base.effective, ...rebased.effective];
+                const { doc, effective } = existing
+                    ? applyEffectiveOps(toStudyDocument(existing), writes, { rebase: true })
+                    : { doc: rebased.doc, effective: writes };
                 return {
                     study: {
                         ...snapshot.study,
-                        serverRevision: revision,
+                        createBoundary: undefined,
+                        doc,
+                        serverRevision: existing?.revision ?? revision,
                         inflight: null,
                         remote: { state: "ok" },
                         lastSyncedAt: effective.length === 0 ? now() : snapshot.study.lastSyncedAt,
@@ -1111,6 +1545,12 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 };
             });
             return "continue";
+        }
+        if (response.status >= 400 && response.status < 500) {
+            await mutate(study.id, (snapshot) => ({
+                ...(snapshot.study && { study: { ...snapshot.study, createBoundary: undefined } }),
+                result: undefined,
+            }));
         }
         if (response.status === 409 && response.error.error === "OWNER_MISMATCH") {
             // 直前の確認のあとでアカウントが切り替わっていた。確かめ直して画面に取り直しを促し、
@@ -1140,7 +1580,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             entryOf(study.id).message = describeError(response.status, response.error);
             return "retry";
         }
-        return handleFailure(study.id, response, "createBodyBytes");
+        return handleFailure(study.id, response, "createBodyBytes", boundary.lastSeq);
     };
 
     const sendBatch = async (
@@ -1288,7 +1728,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             // 残りは「サーバーの文書にその削除を適用した文書 → 再適用後の文書」の差分。
             const { doc, effective: folded } = applyEffectiveOps(serverDoc, [
                 ...explicitDeletes.effective,
-                ...diffStudyDocuments(explicitDeletes.doc, rebased.doc),
+                ...diffWithAnalysisHistory(explicitDeletes.doc, rebased.doc, pendingOps),
             ]);
             // 差分に畳むと、当て直しでつないだコメントの手元の原文が落ちるので、付け直す。
             const locals = new Map<string, string>();
@@ -1304,6 +1744,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     ...snapshot.study,
                     doc,
                     serverRevision: detail.revision,
+                    createBoundary: undefined,
                     inflight: null,
                     remote: { state: "ok" },
                     updatedAt: now(),
@@ -1354,9 +1795,11 @@ export function createStudySync(options: StudySyncOptions): StudySync {
      * - ローカルでは判定できない上限（ノートの件数など）の場合: 一定の間隔を空けてから。
      * - それ以外（ローカルの検証は通るのに入力不正で拒否された）: 明示の再試行だけ。
      */
-    const shouldRetryCreate = (study: StoredStudy): boolean => {
+    const shouldRetryCreate = (study: StoredStudy, lastSeq: number): boolean => {
         const { remote } = study;
         if (remote.state !== "limit_exceeded" && remote.state !== "rejected") return true;
+        if (remote.state === "limit_exceeded" && remote.limit === "createBodyBytes")
+            return lastSeq > remote.atSeq;
         if (remote.locallyValid === false) return isLocallyValid(study.doc);
         if (remote.state === "limit_exceeded" && remote.rejectedAt !== undefined) {
             return now() - remote.rejectedAt >= CREATE_RETRY_INTERVAL_MS;
@@ -1393,7 +1836,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 // 同じ内容を送り直しても通らない。新しい操作が積まれるか、明示の再試行まで待つ。
                 if (study.serverRevision === null) {
                     // 作成が拒否されたノートは、編集のたびに作成（ツリーの全体）を送り直さない。
-                    if (!forced && !shouldRetryCreate(study)) return "done";
+                    if (!forced && !shouldRetryCreate(study, lastSeqOf(pending))) return "done";
                 } else {
                     if (!forced && lastSeqOf(pending) <= study.remote.atSeq) return "done";
                     // 拒否された操作の列は引きずらない。サーバーの最新の文書といまのローカルの
@@ -1408,7 +1851,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
 
             let outcome: StepOutcome;
             if (study.serverRevision === null) {
-                outcome = await createRemote(study, run);
+                outcome = await createRemote(study, pending, run);
             } else if (pending.length === 0) {
                 return "done";
             } else {
@@ -1666,6 +2109,8 @@ export function createStudySync(options: StudySyncOptions): StudySync {
 
     const applyOps: StudySync["applyOps"] = (studyId, ops, applyOptions) =>
         enqueueWrite(studyId, async () => {
+            if (ops.some((op) => op.type === "convertLayer"))
+                throw new Error("層の変換は個別に送信します");
             const outcome = await mutate(
                 studyId,
                 (
@@ -1692,6 +2137,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                                         doc: applied.doc,
                                         updatedAt: Math.max(now(), snapshot.study.updatedAt + 1),
                                     },
+                                    appendOps: applied.effective,
                                     result: { doc: applied.doc, changed: false, redirect: null },
                                 };
                             }
@@ -1896,6 +2342,13 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             });
         },
 
+        async convertLayers(studyId, selectedAi) {
+            await convertLayers(studyId, selectedAi, true);
+            return store
+                .read(studyId)
+                .then(({ study }) => (study && isVisible(study) ? study.doc : null))
+                .catch(() => null);
+        },
         close(studyId) {
             const entry = entries.get(studyId);
             if (entry) entry.open = false;

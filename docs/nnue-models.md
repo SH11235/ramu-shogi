@@ -38,11 +38,13 @@ Web の WASM、Desktop の core と CSA クライアントは同じ rshogi Git r
 更新時は `packages/rust-core/crates/engine-wasm/Cargo.toml` と
 `apps/desktop/src-tauri/Cargo.toml` の3つの依存、および両 `Cargo.lock` を揃えてください。
 
-どちらの build も、任意の寸法を読む汎用の実装 (`edition-universal`) に加えて、
+Web と Desktop の既定 build は、任意の寸法を読む汎用の実装 (`edition-universal`) に加えて、
 配布の RAMU の構成 (LayerStacks 1536-15-64、HalfKA_hm、拡張なし) の静的な実装を含みます。
 この構成のモデルは静的な実装で読み、それ以外は汎用の実装で読みます。
 配布の RAMU の寸法を変えるときは、両 `Cargo.toml` の `layerstacks-<寸法>` も揃えて変えてください。
 この feature 名は表示と同じ数え方で、出力に足す近道を含めずに書きます (表示の 1536-15-64 は `layerstacks-1536x15x64`)。
+
+Desktop では、内蔵エンジンを配布 RAMU の構成に固定した個人用ビルドも選べます。手順は [Desktop 版のビルド](../apps/desktop/README.md) を参照してください。
 
 ## LayerStacks の設定
 

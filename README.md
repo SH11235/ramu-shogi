@@ -140,6 +140,14 @@ graph LR
 
 backend と共有する型の更新・リリース前の確認は [HTTP / WebSocket 契約の確認](docs/backend-contracts.md) を参照してください。
 
+## Web 版の本番リリース
+
+main に入った Web の変更は staging へ自動配備されます。本番へ進めるときは、現在の本番から候補までの全変更を確認し、候補と同じ SHA の staging で動作を確認してください。
+
+GitHub Actions の **Deploy Web → Run workflow** を使う場合はブランチを main、target を production にします。 `reviewed_sha` には確認した候補の40桁のコミット SHA、`production_base` には現在の本番 SHA、`release_request` にはこの依頼に固有の32桁の小文字16進数（ハイフンを除いた UUID v4）を入力します。本番 SHA は [本番サイトの版情報](https://ramu-shogi.sh11235.com/ramu-release.json) の `sha` で確認できます。本番版が変わったときは新しい差分を確認してください。
+
+版情報を含まない旧版は、Actions の production 環境で最後に成功した従来の Web 配備から確認します。配信処理後の失敗などで版を特定できない場合、ワークフローは対象の deployment ID を表示します。管理者は Cloudflare の稼働中の配備とビルド成果物を突き合わせ、実際のコミットを確認した上で、リポジトリ変数 `RAMU_LEGACY_PRODUCTION_VERSION` に `<deployment ID>:<40桁の実配信SHA>` を設定して再実行できます。この指定は対象の deployment ID にだけ適用されます。新しい版情報を配信した後は値を削除できます。
+
 ## 📄 ライセンス
 
 GPL-3.0-or-later License

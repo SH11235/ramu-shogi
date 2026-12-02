@@ -401,71 +401,84 @@ describe("IndexedDB の保存層", () => {
         db.close();
     });
 
-    it.each([1, 2])("版 %i のデータベースを、中身を保ったまま現在の版に上げる", async (version) => {
-        const indexedDB = new IDBFactory();
+    it.each([1, 2, 3])(
+        "版 %i のデータベースを、中身を保ったまま現在の版に上げる",
+        async (version) => {
+            const indexedDB = new IDBFactory();
 
-        await new Promise<void>((resolve, reject) => {
-            const request = indexedDB.open(STUDY_DB_NAME, version);
-            request.onupgradeneeded = () => {
-                const db = request.result;
-                if (version === 2) db.createObjectStore("viewStates", { keyPath: "id" });
-                db.createObjectStore("studies", { keyPath: "id" }).createIndex(
-                    "originKey",
-                    "originKey",
-                    { unique: false },
-                );
-                db.createObjectStore("docs", { keyPath: "id" });
-                db.createObjectStore("pendingOps", {
-                    keyPath: "seq",
-                    autoIncrement: true,
-                }).createIndex("studyId", "studyId", { unique: false });
+            const study = stored({ owner: "user-1" });
+            const boundary =
+                version === 3 ? { createBoundary: { doc: study.doc, lastSeq: 1 } } : {};
+            const pending = {
+                op: comment("a"),
+                ...(version === 3 ? { commentBase: "", commentLocal: "a" } : {}),
             };
-            request.onsuccess = () => {
-                const db = request.result;
-                const { doc, ...rest } = stored({ owner: "user-1" });
-                const transaction = db.transaction([...db.objectStoreNames], "readwrite");
-                if (version === 2)
-                    transaction
-                        .objectStore("viewStates")
-                        .put({ id: doc.id, state: { selectedLayerId: "old-layer" } });
-                transaction.objectStore("studies").put({
-                    ...rest,
-                    summary: {
-                        title: doc.title,
-                        origin: doc.origin,
-                        meta: doc.meta,
-                        nodeCount: 3,
-                        layerCount: 0,
-                        resultCount: 0,
-                    },
-                });
-                transaction.objectStore("docs").put({ id: doc.id, doc });
-                transaction.objectStore("pendingOps").add({ studyId: doc.id, op: comment("a") });
-                transaction.oncomplete = () => {
-                    db.close();
-                    resolve();
+
+            await new Promise<void>((resolve, reject) => {
+                const request = indexedDB.open(STUDY_DB_NAME, version);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (version >= 2) db.createObjectStore("viewStates", { keyPath: "id" });
+                    db.createObjectStore("studies", { keyPath: "id" }).createIndex(
+                        "originKey",
+                        "originKey",
+                        { unique: false },
+                    );
+                    db.createObjectStore("docs", { keyPath: "id" });
+                    db.createObjectStore("pendingOps", {
+                        keyPath: "seq",
+                        autoIncrement: true,
+                    }).createIndex("studyId", "studyId", { unique: false });
                 };
-                transaction.onerror = () => reject(transaction.error);
-            };
-            request.onerror = () => reject(request.error);
-        });
-
-        const store = createIndexedDbStudyStore({ indexedDB });
-        const snapshot = await store.read(TEST_STUDY_ID);
-        expect(snapshot.study).toEqual(stored({ owner: "user-1" }));
-        expect(snapshot.pending.map((item) => item.op)).toEqual([comment("a")]);
-        if (version === 2)
-            expect(await store.readViewState?.(TEST_STUDY_ID)).toEqual({
-                selectedLayerId: "old-layer",
+                request.onsuccess = () => {
+                    const db = request.result;
+                    const { doc, ...rest } = study;
+                    const transaction = db.transaction([...db.objectStoreNames], "readwrite");
+                    if (version >= 2)
+                        transaction
+                            .objectStore("viewStates")
+                            .put({ id: doc.id, state: { selectedLayerId: "old-layer" } });
+                    transaction.objectStore("studies").put({
+                        ...rest,
+                        summary: {
+                            title: doc.title,
+                            origin: doc.origin,
+                            meta: doc.meta,
+                            nodeCount: 3,
+                            layerCount: 0,
+                            resultCount: 0,
+                        },
+                    });
+                    transaction.objectStore("docs").put({ id: doc.id, doc, ...boundary });
+                    transaction.objectStore("pendingOps").add({ studyId: doc.id, ...pending });
+                    transaction.oncomplete = () => {
+                        db.close();
+                        resolve();
+                    };
+                    transaction.onerror = () => reject(transaction.error);
+                };
+                request.onerror = () => reject(request.error);
             });
-        expect(await store.readBookRecords?.(TEST_STUDY_ID)).toEqual({
-            readings: [],
-            human_ok: [],
-            tree_requests: [],
-        });
-        await store.writeViewState?.(TEST_STUDY_ID, { selectedLayerId: "layer-1" });
-        expect(await store.readViewState?.(TEST_STUDY_ID)).toEqual({ selectedLayerId: "layer-1" });
-    });
+
+            const store = createIndexedDbStudyStore({ indexedDB });
+            const snapshot = await store.read(TEST_STUDY_ID);
+            expect(snapshot.study).toEqual({ ...study, ...boundary });
+            expect(snapshot.pending).toEqual([{ seq: 1, ...pending }]);
+            if (version >= 2)
+                expect(await store.readViewState?.(TEST_STUDY_ID)).toEqual({
+                    selectedLayerId: "old-layer",
+                });
+            expect(await store.readBookRecords?.(TEST_STUDY_ID)).toEqual({
+                readings: [],
+                human_ok: [],
+                tree_requests: [],
+            });
+            await store.writeViewState?.(TEST_STUDY_ID, { selectedLayerId: "layer-1" });
+            expect(await store.readViewState?.(TEST_STUDY_ID)).toEqual({
+                selectedLayerId: "layer-1",
+            });
+        },
+    );
 
     it("mutate が投げた例外は、保存の失敗に包まずにそのまま返す", async () => {
         const store = createIndexedDbStudyStore({ indexedDB: new IDBFactory() });
