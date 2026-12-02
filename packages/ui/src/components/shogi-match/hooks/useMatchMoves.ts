@@ -101,6 +101,11 @@ export function useMatchMoves({
 
             // エンジンの思考を停止（旧局面のbestmoveが適用されるのを防ぐ）
             await stopAllEnginesRef.current();
+            if (matchEndedRef.current) return;
+
+            // 戻した盤が見えた時点で次の着手を受け取れるよう、エンジンの準備を先に終える。
+            const enginesReady = await prepareEnginesRef.current();
+            if (matchEndedRef.current) return;
 
             // 2手戻す（自分の前の手まで戻る）
             // ただし、1手しかない場合は1手だけ戻す
@@ -136,9 +141,7 @@ export function useMatchMoves({
             // 対局画面では、取り消した手を棋譜から消す（終局後の棋譜や研究ノートに残さない）。
             if (isPlayScreen) navigation.truncate();
 
-            // 停止で破棄したエンジンを時計再開前に初期化し直す
-            // （初期化時間が秒読みから差し引かれるのを防ぐ）
-            if (!(await prepareEnginesRef.current())) {
+            if (!enginesReady) {
                 // 一時停止扱いにして再開操作からやり直せるようにする。
                 // 秒読みは undo 後の手番用にリセットするが、isMatchRunning=false の
                 // 間は時計の interval が動かないため実時間は消費されない
