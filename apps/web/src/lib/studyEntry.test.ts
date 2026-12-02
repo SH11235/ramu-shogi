@@ -335,6 +335,17 @@ describe("自分の対局からの入口", () => {
         expect(canOpenGameRecordAsStudy(game)).toBe(true);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "pass"] })).toBe(true);
         expect(canOpenGameRecordAsStudy({ ...game, status: "finished", moves: [] })).toBe(true);
+        expect(
+            canOpenGameRecordAsStudy({
+                ...game,
+                status: "aborted",
+                moves: [],
+                result: { winner: "w", reason: "disconnect" },
+            }),
+        ).toBe(true);
+        expect(
+            canOpenGameRecordAsStudy({ ...game, status: "aborted", result: null, moves: [] }),
+        ).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, status: "playing", moves: [] })).toBe(false);
         expect(
             canOpenGameRecordAsStudy({ ...game, status: "finished", result: null, moves: [] }),
