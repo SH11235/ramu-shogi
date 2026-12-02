@@ -11,7 +11,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
+import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import { parseApiError } from "../../hooks/useAuthSession";
@@ -162,9 +162,7 @@ export default function GameDetailPage(): ReactElement {
                     <Section>
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                                <h2 className="text-lg font-semibold text-foreground">
-                                    研究ノート
-                                </h2>
+                                <h2 className={SECTION_TITLE_CLASS}>研究ノート</h2>
                                 <p className="text-sm text-muted-foreground">
                                     この対局を AI
                                     で解析して、見直すべき手を調べます。解析結果・変化・コメントは自動で保存されます。
@@ -177,7 +175,7 @@ export default function GameDetailPage(): ReactElement {
 
                 <Section>
                     <div>
-                        <h2 className="text-lg font-semibold text-foreground">公開設定</h2>
+                        <h2 className={SECTION_TITLE_CLASS}>公開設定</h2>
                         <p className="text-sm text-muted-foreground">
                             限定公開・公開への変更はメール確認済みアカウントのみできます。
                         </p>
@@ -222,7 +220,7 @@ export default function GameDetailPage(): ReactElement {
                 {publicUrl && game.publicId && (
                     <Section>
                         <div>
-                            <h2 className="text-lg font-semibold text-foreground">共有リンク</h2>
+                            <h2 className={SECTION_TITLE_CLASS}>共有リンク</h2>
                             <p className="text-sm text-muted-foreground">
                                 このリンクを知っている人は棋譜を閲覧できます。
                             </p>
@@ -262,7 +260,7 @@ export default function GameDetailPage(): ReactElement {
 
                 <Section>
                     <div className="flex items-center justify-between gap-3">
-                        <h2 className="text-lg font-semibold text-foreground">KIF テキスト</h2>
+                        <h2 className={SECTION_TITLE_CLASS}>KIF テキスト</h2>
                         <button
                             type="button"
                             disabled={kifText === null}
