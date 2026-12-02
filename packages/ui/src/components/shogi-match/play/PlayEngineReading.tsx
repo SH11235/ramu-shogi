@@ -230,16 +230,24 @@ export function PlayBarReading({ owner }: { owner: Player }): ReactElement | nul
  * スマホの終局後の棋譜の帯。いまの手が AI の手なら評価値を添え、もう一度押すとその手の読みを
  * 下から出すシートで詳しく出す（ほかの手を押すと、その局面へ移る）。
  */
-export function PlayKifuStrip({
+export function PlayKifuStrip(props: { showReading: boolean; className?: string }): ReactElement {
+    const [readingOpen, setReadingOpen] = useState(false);
+    return <KifuStrip {...props} readingOpen={readingOpen} onReadingOpenChange={setReadingOpen} />;
+}
+
+function KifuStrip({
     showReading,
     className,
+    readingOpen,
+    onReadingOpenChange,
 }: {
     showReading: boolean;
     className?: string;
+    readingOpen: boolean;
+    onReadingOpenChange: (open: boolean) => void;
 }): ReactElement {
     const { kifMoves, navigationState, positionHistory, handlePlySelect } = useNavigation();
     const reveal = useRevealEval();
-    const [open, setOpen] = useState(false);
     const readingTriggerRef = useRef<HTMLButtonElement>(null);
     const move = kifMoves.find((candidate) => candidate.ply === navigationState.currentPly);
     const reading =
@@ -276,15 +284,15 @@ export function PlayKifuStrip({
                     reading
                         ? (event) => {
                               readingTriggerRef.current = event.currentTarget;
-                              setOpen(true);
+                              onReadingOpenChange(true);
                           }
                         : undefined
                 }
             />
             {move && reading && (
                 <BottomSheet
-                    open={open}
-                    onOpenChange={setOpen}
+                    open={readingOpen}
+                    onOpenChange={onReadingOpenChange}
                     title={readingTitle(move)}
                     height="auto"
                     autoFocus
@@ -304,12 +312,15 @@ export function PlayKifuStrip({
 
 export function PlayKifuSheetButton({ showReading }: { showReading: boolean }): ReactElement {
     const { navigationState } = useNavigation();
-    const [open, setOpen] = useState(false);
+    const [sheet, setSheet] = useState<"closed" | "moves" | "reading">("closed");
     const count = `${navigationState.currentPly}/${navigationState.totalPly}`;
     return (
         <BottomSheet
-            open={open}
-            onOpenChange={setOpen}
+            open={sheet !== "closed"}
+            onOpenChange={(open) => {
+                if (open || sheet === "reading") setSheet("moves");
+                else setSheet("closed");
+            }}
             title="棋譜"
             autoFocus
             trigger={
@@ -322,7 +333,11 @@ export function PlayKifuSheetButton({ showReading }: { showReading: boolean }): 
                 </button>
             }
         >
-            <PlayKifuStrip showReading={showReading} />
+            <KifuStrip
+                showReading={showReading}
+                readingOpen={sheet === "reading"}
+                onReadingOpenChange={(open) => setSheet(open ? "reading" : "moves")}
+            />
         </BottomSheet>
     );
 }
