@@ -34,4 +34,10 @@ test("公開棋譜で戻した局面から、残りの手を含む研究ノー�
     await expect(square("3d")).toHaveAccessibleName(/後手の歩/);
     await page.getByRole("button", { name: /^(最後へ|最後の局面へ)$/ }).click();
     await expect(square("8d")).toHaveAccessibleName(/後手の歩/);
+    await page.goBack();
+    await expect(square("3d")).toHaveAccessibleName(/後手の歩/);
+    await expect(square("2g")).toHaveAccessibleName(/先手の歩/);
+    await page.goto("/");
+    await page.goto("/public/games/example");
+    await expect(square("8d")).toHaveAccessibleName(/後手の歩/);
 });
