@@ -214,7 +214,7 @@ export function StudyImportForm({
                     {error}
                 </p>
             )}
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
                 <Button
                     type="submit"
                     disabled={isBusy || !text.trim()}
@@ -227,10 +227,10 @@ export function StudyImportForm({
                     id={emptyHintId}
                     className={cn("text-xs text-muted-foreground", !needsText && "invisible")}
                 >
-                    棋譜を貼り付けると押せます（ファイルは選ぶとそのまま取り込みます）
+                    棋譜を貼り付けると押せます
                 </p>
             </div>
-            <p className="text-xs text-muted-foreground">{storageNote}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{storageNote}</p>
         </form>
     );
 }

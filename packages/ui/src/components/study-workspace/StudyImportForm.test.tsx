@@ -21,6 +21,10 @@ describe("StudyImportForm", () => {
             target: { value: "+7776FU" },
         });
         expect(button.getAttribute("aria-describedby")).toBeNull();
+        // 押せるようになっても場所は残す（下の行を動かさない）。
+        expect(screen.getByText("棋譜を貼り付けると押せます").classList.contains("invisible")).toBe(
+            true,
+        );
     });
 
     it("ファイルを枠に落とすと、その時点で読み込む", async () => {
