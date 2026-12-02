@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
+import { CheckIcon, CopyIcon } from "../../line-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 
 export function KifCopyButton({
@@ -52,7 +53,7 @@ export function KifCopyButton({
                             disabled={disabled}
                             aria-label="KIF形式でコピー"
                         >
-                            {copySuccess ? "✓" : "📋"}
+                            {copySuccess ? <CheckIcon /> : <CopyIcon />}
                         </button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">
@@ -60,6 +61,10 @@ export function KifCopyButton({
                             {copySuccess ? "コピー完了!" : "KIF形式でコピー"}
                         </div>
                     </TooltipContent>
+                    {/* アイコンだけのボタンは名前が変わらないので、成功は別の欄で読み上げる。 */}
+                    <span role="status" className="sr-only">
+                        {copySuccess ? "コピーしました" : ""}
+                    </span>
                 </Tooltip>
             )}
             <p
