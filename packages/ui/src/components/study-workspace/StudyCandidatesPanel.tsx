@@ -689,7 +689,7 @@ export function StudyCandidatesPanel({
             aria-label="候補手"
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-3 p-3",
+                "flex flex-col gap-3 p-3 has-[>h2:only-child]:hidden",
                 className,
             )}
         >
@@ -768,43 +768,35 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
-            {((!shownLive && !autoPreparing && (mainResult || !band)) ||
-                (mainResult && !showLiveCandidates)) && (
+            {mainResult && ((!shownLive && !autoPreparing) || !showLiveCandidates) && (
                 <div className="flex flex-col gap-1">
-                    {mainResult &&
-                        resultHeader(
-                            // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
-                            <p className="truncate" title={mainNote ?? undefined}>
-                                {mainNote}
-                            </p>,
-                            true,
-                        )}
-                    {mainResult ? (
-                        <ol className="flex flex-col">
-                            {mainResult.result.candidates.map((candidate) => (
-                                <CandidateRow
-                                    key={candidate.rank}
-                                    node={node}
-                                    candidate={candidate}
-                                    visibleMainLine={visibleMainLine}
-                                    stale={isStudyCandidateStale(mainResult.result, candidate)}
-                                    groupLabel=""
-                                    arrowEmphasis={arrowEmphasisOf(candidate.rank)}
-                                    onDisabledReason={onDisabledReason}
-                                    onPreviewPv={onPreviewPv}
-                                    onAddPvAsVariation={onAddPvAsVariation}
-                                />
-                            ))}
-                        </ol>
-                    ) : !band ? (
-                        <p className="px-1 text-sm text-muted-foreground">
-                            この局面はまだ解析していません。
-                        </p>
-                    ) : null}
+                    {resultHeader(
+                        // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
+                        <p className="truncate" title={mainNote ?? undefined}>
+                            {mainNote}
+                        </p>,
+                        true,
+                    )}
+                    <ol className="flex flex-col">
+                        {mainResult.result.candidates.map((candidate) => (
+                            <CandidateRow
+                                key={candidate.rank}
+                                node={node}
+                                candidate={candidate}
+                                visibleMainLine={visibleMainLine}
+                                stale={isStudyCandidateStale(mainResult.result, candidate)}
+                                groupLabel=""
+                                arrowEmphasis={arrowEmphasisOf(candidate.rank)}
+                                onDisabledReason={onDisabledReason}
+                                onPreviewPv={onPreviewPv}
+                                onAddPvAsVariation={onAddPvAsVariation}
+                            />
+                        ))}
+                    </ol>
                 </div>
             )}
 
-            {source && (sourceText !== "" || source.pv) && (
+            {source && (sourceText !== "" || (source.pv?.length ?? 0) > 0) && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
                     <span>取込値</span>
                     {sourceText !== "" && (
@@ -833,7 +825,7 @@ export function StudyCandidatesPanel({
                     )}
                 </div>
             )}
-            {controlsLast && (
+            {controlsLast && (elsewhere || (mate?.state && onAddPvAsVariation)) && (
                 <div className="flex flex-col gap-3 border-t border-border pt-3">{controls}</div>
             )}
         </section>
