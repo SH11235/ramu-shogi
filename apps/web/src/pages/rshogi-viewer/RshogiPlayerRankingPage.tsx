@@ -37,7 +37,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const { page = 1 } = routeApi.useSearch();
     const navigate = routeApi.useNavigate();
-    const rankingReturn = usePlayerListReturn("ranking");
+    const rankingReturn = usePlayerListReturn();
     const [ranking, setRanking] = useState<RshogiPlayerList | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
@@ -211,6 +211,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                             }
                                             params={{ playerId: player.playerId }}
                                             ref={
+                                                displayedPage === page &&
                                                 rankingReturn.selectedId === player.playerId
                                                     ? rankingReturn.restore
                                                     : undefined

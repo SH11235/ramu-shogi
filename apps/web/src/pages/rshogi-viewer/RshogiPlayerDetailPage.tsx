@@ -29,7 +29,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const navigatePage = routeApi.useNavigate();
     const rankingSearch = rankingPage ? { page: rankingPage } : undefined;
     const navigate = useNavigate();
-    const archiveReturn = usePlayerListReturn("archive");
+    const archiveReturn = usePlayerListReturn();
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const nnueLabBaseUrl = resolveNnueLabBaseUrl();
     const archiveRef = useRef<HTMLHeadingElement>(null);
@@ -293,7 +293,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                             <RshogiCsaGameList
                                 games={detail.games}
                                 returnFocus={
-                                    archiveReturn.selectedId
+                                    displayedPage === page && archiveReturn.selectedId
                                         ? {
                                               gameId: archiveReturn.selectedId,
                                               ref: archiveReturn.restore,
