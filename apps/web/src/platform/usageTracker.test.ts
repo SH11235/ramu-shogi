@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { UsageEvents } from "@shogi/ui/providers/UsageContext";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { parseUsageEvent, type UsageEventProps } from "../../worker/usage-events";

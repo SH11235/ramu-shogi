@@ -1,4 +1,3 @@
-// @vitest-environment node
 // サーバーの合法手判定 (shogi-rules-wasm) と同じ fixture を、クライアントの棋譜再生
 // (engine-wasm の wasm_replay_moves_strict) でも同じ合法/反則と判定することを確かめる。
 // Wasm のビルド成果物 (packages/engine-wasm/pkg) を使うので、先にビルドしておく必要がある。

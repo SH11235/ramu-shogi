@@ -251,6 +251,8 @@ function startReview(onStartReview: ReturnType<typeof vi.fn>): {
 const { OnlineGameView } = await import("./online-game-view");
 const { applyMoveWithState } = await import("@shogi/app-core");
 
+afterEach(() => vi.useRealTimers());
+
 describe("OnlineGameView", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -680,6 +682,7 @@ describe("OnlineGameView", () => {
         });
 
         it("結果ダイアログは外側を押しても閉じない", async () => {
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
             render(
                 <OnlineGameView
                     client={makeMockClient()}
@@ -689,9 +692,14 @@ describe("OnlineGameView", () => {
                 />,
             );
             // 外側の押下は、開いた次のタスクから受け付けられる
-            await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+            await act(() => vi.advanceTimersByTimeAsync(0));
 
-            fireEvent.pointerDown(document.body);
+            const pointer = { button: 0, pointerType: "mouse", isPrimary: true };
+            await act(async () => {
+                fireEvent.pointerDown(document.body, { ...pointer, buttons: 1 });
+                fireEvent.pointerUp(document.body, pointer);
+                fireEvent.click(document.body, { button: 0 });
+            });
 
             expect(screen.getByRole("dialog", { name: "Alice の勝ち" })).toBeTruthy();
         });

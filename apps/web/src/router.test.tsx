@@ -2,6 +2,11 @@ import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tans
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// lazyRouteComponent が重いページまで先読みすると、エラー画面の検証がタイムアウトする。
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    lazyRouteComponent: () => () => null,
+}));
 vi.mock("./AppProviders", () => ({ AppProviders: () => <Outlet /> }));
 vi.mock("./components/NavDrawer", () => ({ NavDrawer: () => <nav>メニュー</nav> }));
 

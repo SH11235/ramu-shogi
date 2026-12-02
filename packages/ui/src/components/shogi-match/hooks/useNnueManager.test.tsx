@@ -33,13 +33,7 @@ describe("useNnueManager: 解析用の AI の選択", () => {
         const { result } = renderManager();
         expect(result.current.analysisNnueSelection).toEqual({ presetKey: "ramu", nnueId: null });
 
-        act(() => result.current.setAnalysisNnueSelection(MATERIAL));
-
-        // 自動修正の効果が走っても、選んだまま。
-        await waitFor(() => expect(result.current.analysisNnueSelection).toEqual(MATERIAL));
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-        });
+        await act(() => result.current.setAnalysisNnueSelection(MATERIAL));
         expect(result.current.analysisNnueSelection).toEqual(MATERIAL);
         expect(JSON.parse(localStorage.getItem("shogi:analysisNnueSelection") ?? "null")).toEqual(
             MATERIAL,

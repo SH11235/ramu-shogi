@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { StudyLayerRef } from "@shogi/app-core";
 import type { EngineClient, EngineEventHandler } from "@shogi/engine-client";
 import { act, renderHook, waitFor } from "@testing-library/react";

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DragOrigin, DragPayload } from "./types";
@@ -38,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.replaceChildren();
 });
@@ -85,12 +87,13 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
     });
 
     it("click が pointerup とは別のタスクで届いても捨てる", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
         const t = setup();
         t.startDrag();
         t.endDrag();
 
         // タスクを 1 つまたぎ、少し時間も進める（タッチの長押しドラッグの後の click を想定）。
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await vi.advanceTimersByTimeAsync(50);
         now += 50;
 
         // 駒（ボタンの中の要素）に届いた click も、ドラッグ元のボタンへの click として扱う。

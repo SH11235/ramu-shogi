@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { createInitialPositionState } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";

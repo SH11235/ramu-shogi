@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { isNotFound } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import { RATE_LIMITED_MESSAGE } from "./lib/rateLimitMessage";

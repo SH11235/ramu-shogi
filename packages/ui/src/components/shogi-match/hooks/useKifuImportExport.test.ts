@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { KifuEval, KifuTree, PositionService, StudyDocument } from "@shogi/app-core";
 import { createInitialPositionState, setPositionServiceFactory } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";

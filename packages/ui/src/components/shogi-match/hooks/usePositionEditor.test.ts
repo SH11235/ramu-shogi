@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { BoardState, Piece, PositionState, Square } from "@shogi/app-core";
 import { cloneBoard, createEmptyHands, getAllSquares } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";

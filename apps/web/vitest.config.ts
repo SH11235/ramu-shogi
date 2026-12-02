@@ -3,7 +3,16 @@ import { wasmTestAliases, workspaceAliases } from "../../tooling/workspace-alias
 
 export default defineConfig({
     test: {
-        environment: "happy-dom",
+        projects: [
+            {
+                extends: true,
+                test: { name: "web-ts", include: ["**/*.test.ts"], environment: "node" },
+            },
+            {
+                extends: true,
+                test: { name: "web-tsx", include: ["**/*.test.tsx"], environment: "happy-dom" },
+            },
+        ],
         globals: true,
         env: {
             VITE_NNUE_MANIFEST_URL: "https://example.test/nnue/manifest.json",
