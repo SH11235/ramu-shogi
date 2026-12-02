@@ -243,6 +243,8 @@ export {
     createStudyLayerRef,
     STUDY_ALTERNATIVE_PV_LENGTH,
 } from "./study/analysis";
+export type { BookScore, StudyBookReading, StudyBookRecords } from "./study/book-export";
+export { createStudyBookExport, studyBookScore } from "./study/book-export";
 // study/copy
 export type {
     StudyCopyOptions,

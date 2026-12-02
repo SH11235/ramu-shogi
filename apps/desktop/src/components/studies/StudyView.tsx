@@ -21,6 +21,7 @@ import {
     createStudyFromDocument,
     createStudyFromKifuSource,
 } from "@shogi/ui/components/study-workspace/studyEntry";
+import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { desktopSpeedSupport } from "../../platform/engineClient";
@@ -290,6 +291,10 @@ export function StudyView({
             {state.status === "ready" && (
                 <div className="flex flex-col">
                     <StudyWorkspace
+                        bookStore={sync.bookStore}
+                        onSaveKifuFile={({ fileName, text }) =>
+                            invoke<boolean>("save_study_file", { fileName, text })
+                        }
                         key={studyId}
                         doc={state.doc}
                         onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}

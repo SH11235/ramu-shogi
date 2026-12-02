@@ -654,7 +654,7 @@ export const スマートフォンのメニュー: Story = {
 export const スマートフォンのコピー保存: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
     globals: { viewport: { value: "phone", isRotated: false } },
-    play: openPhoneSheet("コピー・保存"),
+    play: openPhoneSheet("コピー・保存・対局"),
 };
 
 export const 別のAIに替えた直後: Story = {

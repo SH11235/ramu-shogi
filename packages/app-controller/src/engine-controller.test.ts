@@ -1751,6 +1751,8 @@ describe("createEngineController", () => {
                 rules: { variant: "standard" as const },
             },
             runtime: {
+                engineName: "rshogi",
+                nodesLimit: null,
                 multiPv: 2,
                 request: {
                     kind: "wasm" as const,

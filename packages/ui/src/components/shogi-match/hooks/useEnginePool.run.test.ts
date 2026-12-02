@@ -94,7 +94,12 @@ const layer = (label: string): StudyLayerRef => ({
         evaluation: { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null },
         rules: { variant: "standard" },
     },
-    runtime: { multiPv: 1, request: { kind: "wasm", build: "0.8.1", timeMs: 100, mode: "full" } },
+    runtime: {
+        engineName: "rshogi",
+        nodesLimit: null,
+        multiPv: 1,
+        request: { kind: "wasm", build: "0.8.1", timeMs: 100, mode: "full" },
+    },
     display: { label },
 });
 
@@ -109,40 +114,46 @@ const job = (nodeId: string, moves: string[]) => ({
 });
 
 describe("useEnginePool: 中止とやり直し", () => {
-    it("局面読込の待機中に中止したら、読込が終わっても探索を始めず、結果も通知しない", async () => {
-        const engine = controlledEngine();
-        const analyzed: StudyAnalysisCompletion[] = [];
-        const onComplete = vi.fn();
-        const { result } = renderHook(() =>
-            useEnginePool({
-                createClient: engine.createClient,
-                workerCount: 1,
-                onPositionAnalyzed: (completion) => analyzed.push(completion),
-                onComplete,
-            }),
-        );
+    it.each([true, false])(
+        "局面読込を待たずに中止し、読込後も探索しない（ワーカー解放 %s）",
+        async (releaseWorkersAfterRun) => {
+            const engine = controlledEngine();
+            const analyzed: StudyAnalysisCompletion[] = [];
+            const onComplete = vi.fn();
+            const { result } = renderHook(() =>
+                useEnginePool({
+                    createClient: engine.createClient,
+                    releaseWorkersAfterRun,
+                    workerCount: 1,
+                    onPositionAnalyzed: (completion) => analyzed.push(completion),
+                    onComplete,
+                }),
+            );
 
-        const gate = createGate();
-        engine.holdLoad = gate;
-        act(() => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
-        await waitFor(() => expect(engine.clients[0]?.loadPosition).toHaveBeenCalledTimes(1));
+            const gate = createGate();
+            engine.holdLoad = gate;
+            act(() => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
+            await waitFor(() => expect(engine.clients[0]?.loadPosition).toHaveBeenCalledTimes(1));
 
-        // 読込を待っている間に中止する（この時点では、止める探索がまだ無い）。
-        await act(async () => {
-            await result.current.cancel();
-        });
-        expect(result.current.isRunning).toBe(false);
+            // 読込を待っている間に中止する（この時点では、止める探索がまだ無い）。
+            await act(async () => {
+                await result.current.cancel();
+            });
+            expect(result.current.isRunning).toBe(false);
+            expect(engine.clients[0].dispose).not.toHaveBeenCalled();
 
-        // 読込が終わっても、探索は始まらない。
-        await act(async () => {
-            gate.open();
-            await vi.mocked(engine.clients[0].loadPosition).mock.results[0].value;
-        });
-        expect(engine.searches).toEqual([]);
-        expect(analyzed).toEqual([]);
-        expect(onComplete).not.toHaveBeenCalled();
-        expect(result.current.isRunning).toBe(false);
-    });
+            // 読込が終わっても、探索は始まらない。
+            await act(async () => {
+                gate.open();
+                await vi.mocked(engine.clients[0].loadPosition).mock.results[0].value;
+            });
+            expect(engine.searches).toEqual([]);
+            expect(engine.clients[0].dispose).toHaveBeenCalledTimes(releaseWorkersAfterRun ? 1 : 0);
+            expect(analyzed).toEqual([]);
+            expect(onComplete).not.toHaveBeenCalled();
+            expect(result.current.isRunning).toBe(false);
+        },
+    );
 
     it("中止の直後に別の解析を始めても、前の実行の探索・結果が混ざらない", async () => {
         const engine = controlledEngine();

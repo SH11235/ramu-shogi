@@ -106,6 +106,7 @@ export type StudyElsewhereActivity =
 
 /** ある局面の候補手のまとまり。 */
 interface StudyCandidatesPanelProps {
+    treeRequest?: { enabled: boolean; toggle: () => void };
     visibleMainLine?: ReadonlySet<string> | null;
     /** いま見ている局面のノード。 */
     node: KifuNode;
@@ -547,6 +548,7 @@ function CandidateRow({
 }
 
 export function StudyCandidatesPanel({
+    treeRequest,
     node,
     visibleMainLine = null,
     positionResult,
@@ -691,8 +693,24 @@ export function StudyCandidatesPanel({
                 className,
             )}
         >
-            {/* 欄の名前は見出しとして画面に出さない（PC は欄の並び、スマートフォンはタブで分かる）。 */}
-            <h2 className="sr-only">候補手</h2>
+            {treeRequest ? (
+                <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-medium">読み</h2>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-pressed={treeRequest.enabled}
+                        aria-label={treeRequest.enabled ? "✓ この先を木で読む" : "この先を木で読む"}
+                        onClick={treeRequest.toggle}
+                    >
+                        <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
+                        この先を木で読む
+                    </Button>
+                </div>
+            ) : (
+                <h2 className="sr-only">候補手</h2>
+            )}
             {band}
             {!controlsLast && controls}
             {/* 読んでいる途中の候補。満足したら「止める」で、その時点の結果を残せる。止めたあとは、止めた

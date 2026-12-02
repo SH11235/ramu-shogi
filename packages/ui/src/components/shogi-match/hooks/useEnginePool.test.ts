@@ -67,6 +67,8 @@ const createLayer = (multiPv: number): StudyLayerRef => ({
         rules: { variant: "standard" },
     },
     runtime: {
+        engineName: "rshogi",
+        nodesLimit: null,
         multiPv: multiPv,
         request: { kind: "wasm", build: "0.8.1", timeMs: 100, mode: "full" },
     },
@@ -74,7 +76,7 @@ const createLayer = (multiPv: number): StudyLayerRef => ({
 });
 
 /** 探索のたびに info を 3 回流してから bestmove を返すエンジン。 */
-function infoEngineFactory(options: { finish?: boolean } = {}) {
+function infoEngineFactory(options: { finish?: boolean; stopBestmove?: boolean } = {}) {
     let infoCount = 0;
     const createClient = (): EngineClient => {
         const listeners = new Set<EngineEventHandler>();
@@ -111,6 +113,17 @@ function infoEngineFactory(options: { finish?: boolean } = {}) {
                 return {
                     async cancel() {
                         clearTimeout(timer);
+                        if (options.stopBestmove) {
+                            await Promise.resolve();
+                            emit({
+                                type: "info",
+                                nodes: 6000,
+                                depth: 14,
+                                scoreCp: 120,
+                                pv: ["2g2f"],
+                            });
+                            emit({ type: "bestmove", move: "2g2f" });
+                        }
                     },
                 };
             },
@@ -120,6 +133,84 @@ function infoEngineFactory(options: { finish?: boolean } = {}) {
 }
 
 describe("useEnginePool", () => {
+    it("停止応答の最後の info と bestmove を元の局面に一度だけ記録する", async () => {
+        const engine = infoEngineFactory({ finish: false, stopBestmove: true });
+        const book = { push: vi.fn(), finish: vi.fn() };
+        const startBookRun = vi.fn(() => book);
+        const onPositionAnalyzed = vi.fn();
+        const { result } = renderHook(() =>
+            useEnginePool({
+                createClient: engine.createClient,
+                workerCount: 1,
+                startBookRun,
+                onPositionAnalyzed,
+            }),
+        );
+        act(() =>
+            result.current.start([{ ...jobs[0], nodeId: "old", sideToMove: "sente" }], {
+                layer: createLayer(1),
+            }),
+        );
+        await waitFor(() => expect(engine.getInfoCount()).toBe(3));
+        await act(() => result.current.cancel());
+        expect(startBookRun.mock.calls[0]).toContain("old");
+        expect(book.push).toHaveBeenLastCalledWith(expect.objectContaining({ nodes: 6000 }));
+        expect(book.finish.mock.calls).toEqual([["aborted", "2g2f"]]);
+        expect(onPositionAnalyzed.mock.calls).toMatchObject([
+            [{ runtimeNodeId: "old", result: { nodes: 6000 } }],
+        ]);
+    });
+    it.each([true, false])(
+        "探索の開始応答を待つ間に中止した局面の途中結果を通知する（記録 %s）",
+        async (recording) => {
+            const engine = infoEngineFactory({ finish: false, stopBestmove: true });
+            const client = engine.createClient();
+            const search = client.search.bind(client);
+            let releaseSearch!: () => void;
+            const pendingSearch = new Promise<void>((resolve) => {
+                releaseSearch = resolve;
+            });
+            client.search = async (options) => {
+                const handle = await search(options);
+                await pendingSearch;
+                return handle;
+            };
+            const book = { push: vi.fn(), finish: vi.fn() };
+            const onPositionAnalyzed = vi.fn();
+            const onComplete = vi.fn();
+            const { result } = renderHook(() =>
+                useEnginePool({
+                    createClient: () => client,
+                    workerCount: 1,
+                    startBookRun: recording ? () => book : undefined,
+                    onPositionAnalyzed,
+                    onComplete,
+                }),
+            );
+            act(() =>
+                result.current.start([{ ...jobs[0], nodeId: "old", sideToMove: "sente" }], {
+                    layer: createLayer(1),
+                }),
+            );
+            await waitFor(() => expect(engine.getInfoCount()).toBe(3));
+            await act(() => result.current.cancel());
+            expect(onPositionAnalyzed.mock.calls).toMatchObject([
+                [{ runtimeNodeId: "old", result: { nodes: 5000 } }],
+            ]);
+            act(() => result.current.start([]));
+            expect(book.finish).not.toHaveBeenCalled();
+            releaseSearch();
+            await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+            if (recording) {
+                expect(book.push).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ nodes: 6000 }),
+                );
+                expect(book.finish.mock.calls).toEqual([["aborted", "2g2f"]]);
+            }
+            expect(onPositionAnalyzed).toHaveBeenCalledTimes(1);
+        },
+    );
+
     it("同じモデルでも並列数を1→4→1へ変更した次回解析でプールを作り直す", async () => {
         const factory = engineFactory();
         const onComplete = vi.fn();

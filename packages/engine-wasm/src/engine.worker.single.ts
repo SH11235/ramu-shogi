@@ -32,5 +32,5 @@ createEngineWorker({
     setEventHandler,
     setOption,
     stopEngine,
-    defaultWasmModuleUrl: new URL("../pkg/engine_wasm_bg.wasm", import.meta.url),
+    defaultWasmModule: new URL("../pkg/engine_wasm_bg.wasm", import.meta.url),
 });

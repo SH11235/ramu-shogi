@@ -11,6 +11,7 @@
 
 import {
     compareStudyAnalysisPriority,
+    createStudyBookExport,
     isStudyPassMove,
     type KifuTree,
     type LastMove,
@@ -19,6 +20,8 @@ import {
     type PositionState,
     type Square,
     type StudyAnalysisResult,
+    type StudyBookReading,
+    type StudyBookRecords,
     type StudyDocument,
     type StudyOp,
     studyScoreToKifuEval,
@@ -55,6 +58,7 @@ import {
     StudyAnalysisSettings,
     type StudyFullAnalysisStart,
 } from "./study-workspace/StudyAnalysisSettings";
+import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
 import {
     STUDY_AUTO_ANALYZE_FINISHED,
     STUDY_AUTO_ANALYZE_FINISHED_SHORT,
@@ -80,7 +84,6 @@ import {
     CommentIcon,
     FlipIcon,
     PencilIcon,
-    PlayIcon,
     PlusIcon,
     ShareIcon,
 } from "./study-workspace/StudyIcons";
@@ -108,6 +111,7 @@ import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
+import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
 import { takeStudyImportNotice } from "./study-workspace/studyEntry";
 import {
     exportStudyLineToCsa,
@@ -197,6 +201,22 @@ const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as cons
 const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
+    bookStore?: {
+        readBookSummary?(
+            id: string,
+        ): Promise<Omit<StudyBookRecords, "readings"> & { count: number }>;
+        readBookRecords?(
+            id: string,
+            includeRunIds?: boolean,
+        ): Promise<StudyBookRecords & { runIds?: (string | undefined)[] }>;
+        appendBookReading?(id: string, reading: StudyBookReading, runId?: string): Promise<void>;
+        setBookMark?(
+            id: string,
+            node: string,
+            kind: "tree_requests" | "human_ok",
+            enabled: boolean,
+        ): Promise<void>;
+    };
     /** 研究ノートの文書（画面の唯一の元データ）。 */
     doc: StudyDocument;
     /**
@@ -229,7 +249,7 @@ interface StudyWorkspaceCommonProps {
      * 棋譜をファイルに保存する（保存のしかたは呼び出し側が決める。Web はブラウザのダウンロード）。
      * 渡さなければ「ファイルに保存」を出さない。
      */
-    onSaveKifuFile?: (file: StudyKifuFile) => void;
+    onSaveKifuFile?: ((file: StudyKifuFile) => void) | ((file: StudyKifuFile) => Promise<boolean>);
     /**
      * 表題を変えるダイアログの開閉を、呼び出し側で持つ（ページの見出しの表題からも開けるように）。
      * 省略時は画面の中で持つ。
@@ -275,6 +295,7 @@ interface StudyWorkspaceCommonProps {
 }
 
 interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
+    waitForBookWrites?: () => Promise<unknown>;
     /** 文書から作った棋譜ツリー（`buildStudyViewTree(doc, displayLayerId)` の結果）。 */
     tree: KifuTree;
     /** 開始局面から再生できず、表示できなかった枝の数。 */
@@ -331,6 +352,8 @@ function StudyWorkspaceContent({
     originLink,
     localOnly = false,
     onPlayFromPosition,
+    bookStore,
+    waitForBookWrites,
     onSaveKifuFile,
     titleDialog,
     fetchLegalMoves,
@@ -350,6 +373,145 @@ function StudyWorkspaceContent({
     mate,
 }: StudyWorkspaceViewProps & { visibility: ReturnType<typeof useVisibleStudyTree> }): ReactElement {
     const { tree, hidden, passEnabled, setPassEnabled, visibleMainLine } = visibility;
+    const [bookEnabled, setBookEnabled] = useLocalStorage(STUDY_BOOK_ENABLED, false);
+    const [exclude, setExclude] = useLocalStorage("shogi:studyBookExcludePass", true);
+    const [min, setMin] = useLocalStorage("shogi:studyBookMinNodes", 100_000_000);
+    const [bookOpen, setBookOpen] = useState(false);
+    const [records, setRecords] = useState<StudyBookRecords>({
+        readings: [],
+        human_ok: [],
+        tree_requests: [],
+    });
+    const bookError = (error: unknown) =>
+        onMessageChange({
+            type: "error",
+            text: error instanceof Error ? error.message : "定跡用の記録を保存できませんでした",
+        });
+    const reportBookError = useEffectEvent(bookError);
+    const markWrites = useRef(new Set<Promise<void>>());
+    const waitForPendingWrites = () => Promise.all([waitForBookWrites?.(), ...markWrites.current]);
+    const waitForWrites = useEffectEvent(waitForPendingWrites);
+    const latestRecords = useRef<StudyBookRecords | null>(null);
+    const [bookCount, setBookCount] = useState(0);
+    useEffect(() => {
+        if (!bookEnabled || !bookStore) return;
+        let active = true;
+        let summaryVersion = 0;
+        const refreshSummary = async () => {
+            const version = ++summaryVersion;
+            const summary = await bookStore.readBookSummary?.(doc.id);
+            if (active && version === summaryVersion && summary) {
+                setBookCount(summary.count);
+                setRecords({
+                    readings: [],
+                    human_ok: summary.human_ok,
+                    tree_requests: summary.tree_requests,
+                });
+            }
+        };
+        type Change =
+            | { reading: StudyBookReading; runId: string }
+            | {
+                  kind: "human_ok" | "tree_requests";
+                  id: string;
+                  enabled: boolean;
+              };
+        const pending: Change[] = [];
+        const indices = new Map<string, number>();
+        const update = (previous: StudyBookRecords, change: Change): StudyBookRecords => {
+            if ("reading" in change) {
+                const readings = previous.readings.slice();
+                const index = indices.get(change.runId) ?? readings.length;
+                indices.set(change.runId, index);
+                readings[index] = change.reading;
+                return { ...previous, readings };
+            }
+            const ids = new Set(previous[change.kind]);
+            if (change.enabled) ids.add(change.id);
+            else ids.delete(change.id);
+            return { ...previous, [change.kind]: [...ids] };
+        };
+        const publish = (next: StudyBookRecords) => {
+            latestRecords.current = next;
+            setRecords(next);
+            setBookCount(next.readings.length);
+        };
+        const load = async () => {
+            if (!bookOpen) return refreshSummary();
+            await waitForWrites();
+            if (!active) return;
+            const snapshot = await bookStore.readBookRecords?.(doc.id, true);
+            if (!active || !snapshot) return;
+            snapshot.runIds?.forEach((key, i) => {
+                if (key) indices.set(key, i);
+            });
+            publish(pending.reduce(update, snapshot));
+            pending.length = 0;
+        };
+        const onChange = (event: Event) => {
+            const { studyId, change } = (event as CustomEvent<{ studyId: string; change: Change }>)
+                .detail;
+            if (studyId !== doc.id) return;
+            if (bookOpen) {
+                if (latestRecords.current) publish(update(latestRecords.current, change));
+                else pending.push(change);
+            } else if (bookStore.readBookSummary) {
+                void refreshSummary().catch(reportBookError);
+            } else if (!("reading" in change)) {
+                setRecords((previous) => update(previous, change));
+            }
+        };
+        window.addEventListener("study-book-reading", onChange);
+        void load().catch((error) => {
+            if (active) {
+                setBookOpen(false);
+                reportBookError(error);
+            }
+        });
+        return () => {
+            active = false;
+            latestRecords.current = null;
+            window.removeEventListener("study-book-reading", onChange);
+        };
+    }, [bookEnabled, bookOpen, bookStore, doc.id]);
+    const [bookReadTarget, setBookReadTarget] = useState<string | null>(null);
+    const makeBook = (records: StudyBookRecords) =>
+        createStudyBookExport({
+            doc,
+            records,
+            version: analysis.form.builtinEngine.appVersion,
+            platform: analysis.form.builtinEngine.kind === "wasm" ? "web" : "desktop",
+            exportedAt: new Date().toISOString(),
+            excludePassLines: exclude,
+            minNodes: min,
+        });
+    const markBook = (id: string, kind: "tree_requests" | "human_ok", enabled: boolean) => {
+        const write = bookStore?.setBookMark?.(doc.id, id, kind, enabled);
+        if (!write) return;
+        markWrites.current.add(write);
+        const notify = () =>
+            window.dispatchEvent(
+                new CustomEvent("study-book-reading", {
+                    detail: { studyId: doc.id, change: { id, kind, enabled } },
+                }),
+            );
+        if (bookOpen) notify();
+        void write.then(
+            () => {
+                markWrites.current.delete(write);
+                if (!bookOpen) notify();
+            },
+            (error) => {
+                markWrites.current.delete(write);
+                bookError(error);
+                if (bookOpen) setBookOpen(false);
+            },
+        );
+    };
+    const openBook =
+        bookEnabled && bookStore?.readBookRecords && !readOnly
+            ? () => setBookOpen(true)
+            : undefined;
     const noticeKey = `shogi:studyHiddenPassNotice:${doc.id}`;
     const seenNotice = useRef<{ key: string; message: Message } | null>(null);
     const notifyOnOpen = useEffectEvent((key: string) => {
@@ -411,6 +573,7 @@ function StudyWorkspaceContent({
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
     const mobileMenuTriggerId = useId();
+    const mobileCopyTriggerId = useId();
     const treeSettingsId = useId();
     const startButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
@@ -691,12 +854,13 @@ function StudyWorkspaceContent({
         );
     };
     const saveKifu = onSaveKifuFile
-        ? (format: StudyKifuFormat): void => {
+        ? async (format: StudyKifuFormat): Promise<void> => {
               try {
-                  onSaveKifuFile({
+                  const saved = await onSaveKifuFile({
                       fileName: studyKifuFileName(doc.title, format),
                       text: exportKifu(format),
                   });
+                  if (saved === false) return;
                   onMessageChange({ text: `${kifuLabel(format)}保存しました。`, type: "success" });
                   track("kifu_export", { format });
               } catch {
@@ -1098,6 +1262,18 @@ function StudyWorkspaceContent({
         }
     });
     const [restartNodeId, setRestartNodeId] = useState<string | null>(null);
+    const readBookTarget = useEffectEvent(() => {
+        if (!editingDisabled && !fullAnalysisActive) {
+            setAutoFinishedNodeId(null);
+            startDeep(true);
+        }
+    });
+    useEffect(() => {
+        if (bookReadTarget !== null && bookReadTarget === currentNodeId) {
+            setBookReadTarget(null);
+            readBookTarget();
+        }
+    }, [bookReadTarget, currentNodeId]);
     const onRestartReading = useEffectEvent((nodeId: string) => {
         if (
             nodeId !== currentNodeId ||
@@ -1735,6 +1911,7 @@ function StudyWorkspaceContent({
     );
     const moveList = (
         <StudyMoveList
+            treeRequests={openBook ? records.tree_requests : undefined}
             comparison={comparison}
             live={liveScore}
             mainLineIds={mainLine}
@@ -1849,6 +2026,19 @@ function StudyWorkspaceContent({
     );
     const candidatesPanel = (
         <StudyCandidatesPanel
+            treeRequest={
+                openBook
+                    ? {
+                          enabled: records.tree_requests.includes(currentNodeId),
+                          toggle: () =>
+                              markBook(
+                                  currentNodeId,
+                                  "tree_requests",
+                                  !records.tree_requests.includes(currentNodeId),
+                              ),
+                      }
+                    : undefined
+            }
             visibleMainLine={visibleMainLine}
             node={currentNode}
             positionResult={insights.positionResult}
@@ -1975,15 +2165,6 @@ function StudyWorkspaceContent({
                     : { summary: analysis.settingsSummary, run: () => setIsSettingsOpen(true) }
             }
             positionItems={[
-                ...(requestPlayFromPosition
-                    ? [
-                          {
-                              label: "この局面から対局…",
-                              icon: <PlayIcon />,
-                              run: () => requestPlayFromPosition(),
-                          },
-                      ]
-                    : []),
                 // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
                 // （コメントのある手は、棋譜の一覧の印で分かる）。
                 {
@@ -2036,6 +2217,9 @@ function StudyWorkspaceContent({
     );
     const mobileCopyMenu = (
         <StudyMobileCopyMenu
+            triggerId={mobileCopyTriggerId}
+            onPlayFromPosition={requestPlayFromPosition}
+            onBookExport={openBook}
             onOpenChange={setIsMobileMenuOpen}
             onCopyKifu={(format) => void copyKifu(format, true)}
             onSaveKifu={saveKifu}
@@ -2045,6 +2229,7 @@ function StudyWorkspaceContent({
     );
     const actionBar = (
         <StudyActionBar
+            onBookExport={openBook}
             positionKey={currentNodeId}
             lineKey={line[line.length - 1] ?? currentNodeId}
             onCopyKifu={(format) => copyKifu(format, false)}
@@ -2228,6 +2413,52 @@ function StudyWorkspaceContent({
                 </div>
             </div>
 
+            {bookOpen && latestRecords.current && (
+                <StudyBookExportDialog
+                    book={makeBook(records)}
+                    open={bookOpen}
+                    setOpen={setBookOpen}
+                    setMin={setMin}
+                    setExclude={setExclude}
+                    mark={markBook}
+                    position={(id) => {
+                        const node = fullTree.nodes.get(id);
+                        const ply = node?.ply ?? 0;
+                        const black = (doc.startSfen.split(" ")[1] === "b") === (ply % 2 === 0);
+                        return {
+                            label: ply ? `${ply}手目 ${studyMoveLabel(fullTree, id)}` : "開始局面",
+                            ply,
+                            turn: black ? "先手" : "後手",
+                        };
+                    }}
+                    visit={(id, read) => {
+                        setBookOpen(false);
+                        if (hidden.ancestors.has(id)) {
+                            onMessageChange({
+                                type: "warning",
+                                text: "「パスを使う」がオフのため、この局面は開けません。",
+                            });
+                            return;
+                        }
+                        navigateTo(id, []);
+                        if (read) setBookReadTarget(id);
+                    }}
+                    save={async () => {
+                        try {
+                            await waitForPendingWrites();
+                            const latest = await bookStore?.readBookRecords?.(doc.id);
+                            if (!latest || !onSaveKifuFile) throw new Error("記録を読み込めません");
+                            const saved = await onSaveKifuFile({
+                                fileName: `${doc.title}.book-export.json`,
+                                text: JSON.stringify(makeBook(latest), null, 2),
+                            });
+                            if (saved !== false) setBookOpen(false);
+                        } catch (error) {
+                            bookError(error);
+                        }
+                    }}
+                />
+            )}
             <StudyNotice message={message} onDismiss={() => onMessageChange(null)} />
 
             {newNote && !locked && (
@@ -2254,6 +2485,15 @@ function StudyWorkspaceContent({
             />
 
             <StudyAnalysisSettings
+                bookSetting={
+                    bookStore && !readOnly
+                        ? {
+                              enabled: bookEnabled,
+                              count: bookCount,
+                              onChange: setBookEnabled,
+                          }
+                        : undefined
+                }
                 passSetting={{
                     enabled: passEnabled,
                     onChange: setPassEnabled,
@@ -2350,7 +2590,7 @@ function StudyWorkspaceContent({
                 positionTitle={playConfirm?.title ?? ""}
                 turnLabel={playConfirm?.turnLabel ?? ""}
                 returnFocusTo={() =>
-                    isMobile ? document.getElementById(mobileMenuTriggerId) : playButtonRef.current
+                    isMobile ? document.getElementById(mobileCopyTriggerId) : playButtonRef.current
                 }
                 onCancel={() => setPlayConfirm(null)}
                 onConfirm={() => {
@@ -2481,7 +2721,24 @@ export function StudyWorkspace({
     }
     const structure = structureRef.current.value;
     const visibility = useVisibleStudyTree(structure.tree, doc.tree, locked || readOnly);
+    const bookWrites = useRef(new Set<Promise<void>>());
     const { controller, download, switchToSimpleAi } = useStudyAnalysis({
+        onBookWrite: (write) => {
+            const writes = bookWrites.current;
+            writes.add(write);
+            void write.then(() => writes.delete(write));
+        },
+        saveBookReading:
+            !readOnly && viewProps.bookStore?.appendBookReading
+                ? async (reading, runId) => {
+                      await viewProps.bookStore?.appendBookReading?.(doc.id, reading, runId);
+                      window.dispatchEvent(
+                          new CustomEvent("study-book-reading", {
+                              detail: { studyId: doc.id, change: { reading, runId } },
+                          }),
+                      );
+                  }
+                : undefined,
         doc,
         tree: visibility.tree,
         onConvertLayers,
@@ -2532,6 +2789,7 @@ export function StudyWorkspace({
         <>
             <StudyWorkspaceContent
                 {...viewProps}
+                waitForBookWrites={() => Promise.all(bookWrites.current)}
                 locked={locked}
                 readOnly={readOnly}
                 doc={doc}

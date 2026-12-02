@@ -15,6 +15,7 @@ import type {
     SearchHandle,
 } from "@shogi/engine-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { BookRun, StartBookRun } from "../../study-workspace/studyBookRecording";
 
 /** 評価関数を使わないときの、駒得の評価の強さ（Wasm のエンジンが自分で選ぶ値と同じ）。 */
 export const MATERIAL_FALLBACK_LEVEL = 9;
@@ -50,6 +51,7 @@ interface BatchAnalysisProgress {
  * エンジンプールの設定
  */
 interface UseEnginePoolOptions {
+    startBookRun?: StartBookRun;
     /** エンジンクライアントを生成するファクトリ関数 */
     createClient: () => EngineClient;
     /** エンジン切り替え検知用のキー */
@@ -140,6 +142,9 @@ interface QueuedJob extends AnalysisJob {
 
 /** 進行中の 1 局面の探索。結果をまとめ、終わったら 1 回だけ通知する。 */
 interface ActiveRun {
+    book?: BookRun;
+    stopping?: boolean;
+    bestmove?: string;
     job: QueuedJob;
     collector: StudyAnalysisCollector;
 }
@@ -195,6 +200,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         onInfo,
         onComplete,
         onError,
+        startBookRun,
         onPositionAnalyzed,
         nnueId,
         supportsPassRights = true,
@@ -270,10 +276,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
     }, [onProgress, onResult, onInfo, onComplete, onPositionAnalyzed]);
 
     // 進行中の探索の結果をまとめて通知する（1 回の探索につき 1 回だけ）
-    const finishRun = (worker: EngineWorker, completion: "completed" | "aborted") => {
-        const run = worker.run;
-        worker.run = null;
-        if (!run) return;
+    const notifyPositionAnalyzed = (run: ActiveRun, completion: "completed" | "aborted") => {
         const result = run.collector.finish(completion);
         if (!result) return;
         callbacksRef.current.onPositionAnalyzed?.({
@@ -282,6 +285,18 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
             layer: run.job.layer,
             result,
         });
+    };
+
+    const finishRun = (
+        worker: EngineWorker,
+        completion: "completed" | "aborted",
+        bestmove?: string,
+    ) => {
+        const run = worker.run;
+        worker.run = null;
+        if (!run) return;
+        run.book?.finish(completion, bestmove);
+        notifyPositionAnalyzed(run, completion);
     };
 
     // 進捗を更新する
@@ -395,6 +410,16 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
             const run: ActiveRun | null = job.sideToMove
                 ? {
                       job,
+                      book:
+                          job.layer && job.nodeId
+                              ? startBookRun?.(
+                                    worker.client,
+                                    job.layer,
+                                    job.nodeId,
+                                    job.sideToMove,
+                                    job.timeMs ?? null,
+                                )
+                              : undefined,
                       collector: createStudyAnalysisCollector({
                           runId: crypto.randomUUID(),
                           sideToMove: job.sideToMove,
@@ -413,10 +438,15 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
             // イベントを購読
             const unsubscribe = worker.client.subscribe((event) => {
                 // 古い実行のイベントは、結果にも進捗にも使わない
-                if (!isCurrent() || finished) return;
+                const stopping = run?.stopping && worker.run === run;
+                if ((!isCurrent() && !stopping) || finished) return;
 
                 if (event.type === "info") {
-                    if (run && worker.run === run) run.collector.push(event);
+                    if (run && worker.run === run) {
+                        run.collector.push(event);
+                        run.book?.push(event);
+                    }
+                    if (stopping) return;
                     callbacksRef.current.onInfo?.(job.ply, event, job.nodeId);
                     // 評価値が含まれている場合のみコールバック
                     if (event.scoreCp !== undefined || event.scoreMate !== undefined) {
@@ -436,7 +466,14 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
                                 pv: event.pv,
                             });
                         }
-                        finishRun(worker, "completed");
+                        if (event.scoreCp !== undefined || event.scoreMate !== undefined)
+                            run.book?.push({ ...event, type: "info" });
+                        if (stopping) {
+                            run.bestmove = event.move;
+                            finished = true;
+                            return;
+                        }
+                        finishRun(worker, "completed", event.move);
                     }
                     finished = true;
                     worker.handle = null;
@@ -450,8 +487,12 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
                 }
 
                 if (event.type === "error") {
+                    if (stopping) return;
                     onError?.(job.ply, new Error(event.message));
-                    if (worker.run === run) worker.run = null;
+                    if (worker.run === run) {
+                        worker.run?.book?.finish("aborted");
+                        worker.run = null;
+                    }
                     finished = true;
                     worker.handle = null;
                     worker.currentPly = null;
@@ -495,6 +536,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
             worker.subscription?.();
             worker.subscription = null;
             onError?.(job.ply, error instanceof Error ? error : new Error(String(error)));
+            worker.run?.book?.finish("aborted");
             worker.run = null;
             worker.handle = null;
             worker.currentPly = null;
@@ -660,10 +702,12 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         state.inProgress.clear();
         // 前の実行が持っていたワーカーの状態を外す（前の実行は、もう触らない）
         for (const worker of state.workers) {
+            if (worker.run?.stopping) continue;
             if (worker.subscription) {
                 worker.subscription();
                 worker.subscription = null;
             }
+            worker.run?.book?.finish("aborted");
             worker.run = null;
             worker.currentPly = null;
             // 前の実行の探索が残っていれば止める（この実行の探索を始める前に済ませる）
@@ -755,23 +799,39 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
 
         // 全ワーカーを停止
         const stopPromises = state.workers.map(async (worker) => {
-            // 途中で止めた探索も、そこまでの結果を「中断」として通知する（アンマウント後は捨てる）
-            if (mountedRef.current) finishRun(worker, "aborted");
-            else worker.run = null;
+            const run = worker.run;
+            if (run?.stopping) return;
+            if (run) run.stopping = true;
             const handle = worker.handle;
             worker.handle = null;
-            if (worker.subscription) {
-                worker.subscription();
+
+            const finishStoppedRun = () => {
+                if (worker.run !== run) return;
+                if (handle && mountedRef.current && state.runId === runId) {
+                    finishRun(worker, "aborted", run?.bestmove);
+                } else {
+                    run?.book?.finish("aborted", run.bestmove);
+                    worker.run = null;
+                }
+                worker.subscription?.();
                 worker.subscription = null;
+                worker.currentPly = null;
+            };
+
+            if (handle) {
+                await enqueueStop(worker, handle);
+            } else if (run) {
+                if (mountedRef.current) notifyPositionAnalyzed(run, "aborted");
+                // search() の応答待ちでは、中止を先に返し、遅れて届くハンドルの停止後に記録する。
+                void worker.chain.then(finishStoppedRun);
+                return;
             }
-            worker.currentPly = null;
-            // 停止は、このワーカーの列に積む（直後に次の実行を始めても、その探索より前に済む）。
-            if (handle) await enqueueStop(worker, handle);
+            finishStoppedRun();
         });
 
         if (dispose || state.releaseWorkersAfterRun) {
             state.initChain = state.initChain.then(disposeWorkers, disposeWorkers);
-            stopPromises.push(state.initChain);
+            if (dispose) stopPromises.push(state.initChain);
         } else {
             releasePendingStaleWorkers();
         }

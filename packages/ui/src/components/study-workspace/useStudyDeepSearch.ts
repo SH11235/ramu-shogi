@@ -25,6 +25,7 @@ import type {
 } from "@shogi/engine-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MATERIAL_FALLBACK_LEVEL } from "../shogi-match/hooks/useEnginePool";
+import type { BookRun, StartBookRun } from "./studyBookRecording";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -83,6 +84,7 @@ export const PREVIEW_INTERVAL_MS = 500;
 export const PROGRESS_INTERVAL_MS = 3_000;
 
 interface Options {
+    startBookRun?: StartBookRun;
     createClient: (() => EngineClient) | null;
     /** エンジンを見分ける値。変わったら、持っている読みを手放す。 */
     clientKey: string | undefined;
@@ -106,6 +108,8 @@ const IDLE: StudyDeepState = {
 };
 
 interface Session {
+    book?: BookRun | null;
+    bookCheckpointed?: boolean;
     /** 解析の部品に渡す ID。同じ局面でも、新しく始めるたびに別の ID にする。 */
     key: string;
     request: StudyDeepRequest;
@@ -171,7 +175,12 @@ export function useStudyDeepSearch(options: Options): {
     const onControllerState = useEffectEvent((controllerState: InteractiveAnalysisState) => {
         const session = sessionRef.current;
         if (controllerState.phase === "error") {
-            sessionRef.current?.throttle.cancel();
+            if (session && !session.bookCheckpointed)
+                session.book?.finish("aborted", undefined, {
+                    nodes: session.nodesBefore + session.segmentNodes,
+                    timeMs: session.timeBefore + session.segmentTimeMs,
+                });
+            session?.throttle.cancel();
             sessionRef.current = null;
             setState(IDLE);
             options.onError(controllerState.error ?? "解析に失敗しました");
@@ -241,9 +250,16 @@ export function useStudyDeepSearch(options: Options): {
         );
     };
 
+    const startBook = useEffectEvent((client: EngineClient, key: string) => {
+        const session = sessionRef.current;
+        if (!session || session.key !== key || session.book !== undefined) return;
+        const { layer, nodeId, sideToMove } = session.request;
+        session.book = options.startBookRun?.(client, layer, nodeId, sideToMove, null) ?? null;
+    });
     const onControllerInfo = useEffectEvent((key: string, info: EngineInfoEvent) => {
         const session = sessionRef.current;
         if (!session || session.key !== key) return;
+        session.book?.push(info);
         session.collector.push(info);
         const now = Date.now();
         session.tracker.push(info, now);
@@ -267,7 +283,15 @@ export function useStudyDeepSearch(options: Options): {
     });
 
     const onControllerFinished = useEffectEvent(
-        (key: string, finished: { reason: string; totalNodes: number; totalTimeMs: number }) => {
+        (
+            key: string,
+            finished: {
+                reason: string;
+                totalNodes: number;
+                totalTimeMs: number;
+                bestmove?: string | null;
+            },
+        ) => {
             const session = sessionRef.current;
             if (!session || session.key !== key) return;
             // 通算で `completedAfterMs` より長く読んでから止めた結果は「済んだ」、それより前に止めた結果は
@@ -291,6 +315,12 @@ export function useStudyDeepSearch(options: Options): {
                 session.timeBefore +
                 Math.max(finished.totalTimeMs - session.engineTimeBefore, session.segmentTimeMs);
             session.engineNodesBefore = finished.totalNodes;
+            session.book?.finish(
+                finished.reason === "paused" ? "aborted" : "completed",
+                finished.bestmove ?? undefined,
+                { nodes: totalNodes, timeMs: totalTimeMs },
+            );
+            session.bookCheckpointed = true;
             session.engineTimeBefore = finished.totalTimeMs;
             session.nodesBefore = totalNodes;
             session.segmentNodes = 0;
@@ -336,6 +366,7 @@ export function useStudyDeepSearch(options: Options): {
         if (!createClient) return null;
         const controller = createAnalysisController({
             createClient,
+            onBeforeStart: (client, target) => startBook(client, target.nodeId),
             prepare: async (client) => {
                 await client.init({ threads: setup.threads });
                 if (setup.nnueId && client.loadNnue) {
@@ -426,6 +457,7 @@ export function useStudyDeepSearch(options: Options): {
         const controller = controllerRef.current?.controller;
         // 続きから読めるかは、画面の状態ではなく解析の部品の状態で確かめる。
         if (!controller || !sessionRef.current || !controller.getState().canResume) return false;
+        sessionRef.current.bookCheckpointed = false;
         sessionRef.current.stopping = false;
         // 前の区切りの時間・局面数の知らせを、続きの区切りの値と混ぜない。
         sessionRef.current.tracker = createStudyReadingTracker();
