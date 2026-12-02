@@ -297,7 +297,8 @@ function SettingsBody({
                             定跡に渡す記録をとる
                         </label>
                         <p className="text-xs text-muted-foreground">
-                            読むたびに、読みの条件 (エンジン・評価関数・スレッド数など)
+                            rshogi の定跡ツールに渡すため、読むたびに読みの条件
+                            (エンジン・評価関数・スレッド数など)
                             と結果を、この端末に別に残します。研究ノートの解析の結果は今までどおりです。記録はサーバーに送りません。
                         </p>
                         {bookSetting.enabled && (

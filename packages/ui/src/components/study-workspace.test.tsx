@@ -2075,7 +2075,7 @@ describe("StudyWorkspaceView", () => {
         expect(dialog.getByText("4 回・3 局面")).toBeDefined();
         expect(dialog.getByText("下限に届かない局面 1 (通す 0)")).toBeDefined();
         expect(dialog.getByText("1,234")).toBeDefined();
-        expect(dialog.getByText(/通していない 1 局面/)).toBeDefined();
+        expect(dialog.getByText(/「通す」を付けていない 1 局面/)).toBeDefined();
         const added = { ...aborted, node: ids[1] };
         for (const runId of ["third", "fifth", "fifth"]) {
             fireEvent(
@@ -2241,7 +2241,7 @@ describe("StudyWorkspaceView", () => {
                     <Harness initialDoc={createTestStudy().doc} onSaveKifuFile={onSaveKifuFile} />,
                 );
                 // 「保存」だけだと、ノートの保存（クラウドに保存済み）と紛れる。
-                expect(within(kifuGroup()).getByText("ファイルに保存")).toBeTruthy();
+                expect(within(kifuGroup()).getByText("ファイル保存")).toBeTruthy();
                 fireEvent.click(
                     within(kifuGroup()).getByRole("button", {
                         name: "棋譜をファイルに保存（KIF）",
@@ -4933,9 +4933,8 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const items = within(sheet)
             .getAllByRole("button")
             .map((button) => button.textContent);
-        expect(items.slice(0, 4)).toEqual([
+        expect(items.slice(0, 3)).toEqual([
             "解析の設定RAMU・4 スレッド",
-            "この局面から対局…",
             "コメントを開く",
             "公開設定・共有リンク",
         ]);
@@ -4961,19 +4960,38 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const writeText = vi.fn(async (_text: string) => {});
         vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
         try {
-            render(<Harness initialDoc={createTestStudy().doc} />);
-            const copyButton = screen.getByRole("button", { name: "コピー・保存" });
+            localStorage.setItem("shogi:studyBookRecording", "true");
+            render(
+                <Harness
+                    initialDoc={createTestStudy().doc}
+                    bookStore={{ readBookRecords: vi.fn() }}
+                    onSaveKifuFile={() => {}}
+                    onPlayFromPosition={() => {}}
+                />,
+            );
+            const copyButton = screen.getByRole("button", { name: "コピー・保存・対局" });
             copyButton.focus();
             fireEvent.click(copyButton);
-            const sheet = screen.getByRole("dialog", { name: "コピー・保存" });
+            const sheet = screen.getByRole("dialog", { name: "コピー・保存・対局" });
             expect(
-                within(sheet).getByRole("button", { name: "局面をコピー（SFEN）" }),
-            ).toBeTruthy();
+                within(sheet)
+                    .getAllByRole("button")
+                    .map((item) => item.getAttribute("aria-label") ?? item.textContent),
+            ).toEqual([
+                "棋譜をコピー（KIF）",
+                "棋譜をコピー（CSA）",
+                "局面をコピー（SFEN）",
+                "棋譜をファイルに保存（KIF）",
+                "棋譜をファイルに保存（CSA）",
+                "定跡用に書き出す",
+                "ここから対局…",
+                "閉じる",
+            ]);
             await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
             fireEvent.click(within(sheet).getByRole("button", { name: "棋譜をコピー（KIF）" }));
             await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
             expect(await screen.findByText(/を KIF でコピーしました/)).toBeTruthy();
-            expect(screen.queryByRole("dialog", { name: "コピー・保存" })).toBeNull();
+            expect(screen.queryByRole("dialog", { name: "コピー・保存・対局" })).toBeNull();
             // 閉じたらフォーカスを開いたボタンに戻す。
             await waitFor(() => expect(document.activeElement).toBe(copyButton));
         } finally {

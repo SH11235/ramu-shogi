@@ -84,7 +84,6 @@ import {
     CommentIcon,
     FlipIcon,
     PencilIcon,
-    PlayIcon,
     PlusIcon,
     ShareIcon,
 } from "./study-workspace/StudyIcons";
@@ -573,6 +572,7 @@ function StudyWorkspaceContent({
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
     const mobileMenuTriggerId = useId();
+    const mobileCopyTriggerId = useId();
     const treeSettingsId = useId();
     const startButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
@@ -2162,15 +2162,6 @@ function StudyWorkspaceContent({
                     : { summary: analysis.settingsSummary, run: () => setIsSettingsOpen(true) }
             }
             positionItems={[
-                ...(requestPlayFromPosition
-                    ? [
-                          {
-                              label: "この局面から対局…",
-                              icon: <PlayIcon />,
-                              run: () => requestPlayFromPosition(),
-                          },
-                      ]
-                    : []),
                 // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
                 // （コメントのある手は、棋譜の一覧の印で分かる）。
                 {
@@ -2223,6 +2214,8 @@ function StudyWorkspaceContent({
     );
     const mobileCopyMenu = (
         <StudyMobileCopyMenu
+            triggerId={mobileCopyTriggerId}
+            onPlayFromPosition={requestPlayFromPosition}
             onBookExport={openBook}
             onOpenChange={setIsMobileMenuOpen}
             onCopyKifu={(format) => void copyKifu(format, true)}
@@ -2591,10 +2584,9 @@ function StudyWorkspaceContent({
                 turnLabel={playConfirm?.turnLabel ?? ""}
                 returnFocusTo={() => {
                     const opener = playConfirmOpenerRef.current;
-                    // スマートフォンでは開いた項目がメニューごと消えているので、「メニュー」へ戻す。
                     return opener?.isConnected
                         ? opener
-                        : document.getElementById(mobileMenuTriggerId);
+                        : document.getElementById(mobileCopyTriggerId);
                 }}
                 onCancel={() => setPlayConfirm(null)}
                 onConfirm={() => {

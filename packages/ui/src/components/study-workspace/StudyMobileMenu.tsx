@@ -11,7 +11,14 @@ import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
-import { ChevronDownIcon, CopyIcon, DownloadIcon, MenuIcon, SettingsIcon } from "./StudyIcons";
+import {
+    ChevronDownIcon,
+    CopyIcon,
+    DownloadIcon,
+    MenuIcon,
+    PlayIcon,
+    SettingsIcon,
+} from "./StudyIcons";
 import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyKifuFormat } from "./studyFile";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
@@ -162,6 +169,8 @@ function renderItem(
 }
 
 interface StudyMobileCopyMenuProps {
+    triggerId?: string;
+    onPlayFromPosition?: () => void;
     /** 表示している手順を、表示中の解析の評価値とコメントつきでコピーする。 */
     onCopyKifu: (format: StudyKifuFormat) => void;
     /** 表示している手順をファイルに保存する。渡さなければ項目を出さない（保存できない環境）。 */
@@ -180,6 +189,8 @@ interface StudyMobileCopyMenuProps {
  * どの行も「名前＋形式のボタン」の形にそろえ、形式のボタンを 1 回押せば書き出して閉じる。
  */
 export function StudyMobileCopyMenu({
+    triggerId,
+    onPlayFromPosition,
     onCopyKifu,
     onBookExport,
     onSaveKifu,
@@ -187,10 +198,12 @@ export function StudyMobileCopyMenu({
     onCopySfen,
     onOpenChange,
 }: StudyMobileCopyMenuProps): ReactElement {
+    const title = onPlayFromPosition ? "コピー・保存・対局" : "コピー・保存";
     return (
         <MobileSheet
-            title="コピー・保存"
-            triggerLabel="コピー・保存"
+            title={title}
+            triggerId={triggerId}
+            triggerLabel={title}
             triggerIcon={<CopyIcon />}
             triggerTrailingIcon={<ChevronDownIcon className="h-3.5 w-3.5 text-muted-foreground" />}
             onOpenChange={onOpenChange}
@@ -249,6 +262,18 @@ export function StudyMobileCopyMenu({
                                 <DownloadIcon />
                                 定跡用に書き出す
                             </button>
+                        )}
+                        {onPlayFromPosition && (
+                            <div className={DIVIDER_CLASS}>
+                                {renderItem(
+                                    {
+                                        label: "ここから対局…",
+                                        icon: <PlayIcon />,
+                                        run: onPlayFromPosition,
+                                    },
+                                    close,
+                                )}
+                            </div>
                         )}
                         {csaUnavailableReason && (
                             <p className="px-3 pt-1 pb-1 pl-[2.375rem] text-xs text-muted-foreground">

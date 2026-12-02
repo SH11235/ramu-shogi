@@ -1,7 +1,14 @@
 import type { createStudyBookExport } from "@shogi/app-core";
 import { useState } from "react";
 import { Button } from "../button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../dialog";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "../dialog";
 import { NativeSelect } from "../native-select";
 import { Switch } from "../switch";
 
@@ -53,6 +60,10 @@ export function StudyBookExportDialog({
             <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-y-auto p-3 sm:max-w-3xl sm:gap-4 sm:p-6">
                 <DialogHeader>
                     <DialogTitle>定跡用に書き出す</DialogTitle>
+                    <DialogDescription>
+                        このファイルは、rshogi の定跡ツール book_mine の master app-import
+                        で研究ノートの記録を定跡の元データに取り込むためのものです。
+                    </DialogDescription>
                 </DialogHeader>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                     <dt>基にした定跡の切り出し</dt>
@@ -81,7 +92,8 @@ export function StudyBookExportDialog({
                     />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                    パスの手から先の線を書き出しません。除かずに書き出したパスの手は、合流の道具が止めて一覧にします。
+                    パスの手から先の線を書き出しません。パスの手を含めると、book_mine
+                    は取り込みを止め、その手を一覧に表示します。
                 </p>
                 <label className="flex items-center justify-between gap-2">
                     読みの下限 (合計ノード数)
@@ -174,7 +186,8 @@ export function StudyBookExportDialog({
                         role="status"
                         className={missing ? "text-xs text-status-warning" : "invisible text-xs"}
                     >
-                        通していない {missing} 局面は、合流の道具が一覧に出して止めます
+                        「通す」を付けていない {missing} 局面があるため、book_mine
+                        は取り込みを止め、その局面を一覧に表示します
                         (除く指定を付ければ、その局面の読みを除いて進められます)。
                     </p>
                 </section>
