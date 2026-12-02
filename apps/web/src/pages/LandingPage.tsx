@@ -11,12 +11,10 @@ export default function LandingPage(): ReactElement {
             <PageHeader items={[{ label: "ラム将棋" }]} right={<HeaderNav />} />
             <main className="mx-auto grid w-full max-w-[1100px] items-center gap-12 px-4 py-8 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:py-16">
                 <div className="min-w-0">
-                    <h1 className="font-display text-3xl font-semibold leading-tight max-[359px]:text-[1.625rem] text-wafuu-sumi sm:text-4xl">
-                        将棋を指す・研究する
-                    </h1>
+                    <h1 className="sr-only">ラム将棋</h1>
                     <nav
                         aria-label="主な機能"
-                        className="mt-5 grid auto-rows-fr grid-cols-2 gap-2.5 sm:mt-7 sm:gap-3"
+                        className="grid auto-rows-fr grid-cols-2 gap-2.5 sm:gap-3"
                     >
                         {HOME_FEATURES.map(({ path, label, description }) => (
                             <Link

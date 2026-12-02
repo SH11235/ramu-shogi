@@ -54,7 +54,7 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
     {
         path: "/",
         label: SITE_NAME,
-        heading: "将棋を指す・研究する",
+        heading: SITE_NAME,
         description:
             "ブラウザでAIや人と将棋を指し、研究ノートに読み筋や変化を残せます。NNUEファイルを追加して、対局や解析に使うAIを選べます。",
         paragraphs: [...HOME_FEATURES, ...HOME_RECORDS].map(
