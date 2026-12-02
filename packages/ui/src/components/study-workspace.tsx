@@ -201,6 +201,7 @@ const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as cons
 const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
+    fillDesktopHeight?: boolean;
     bookStore?: {
         readBookSummary?(
             id: string,
@@ -351,6 +352,7 @@ function StudyWorkspaceContent({
     onDiscard,
     originLink,
     localOnly = false,
+    fillDesktopHeight = false,
     onPlayFromPosition,
     bookStore,
     waitForBookWrites,
@@ -537,10 +539,12 @@ function StudyWorkspaceContent({
     const editingDisabled = locked || readOnly;
     const isMobile = useIsMobile();
     // 768〜1023px（タブレットの縦持ち）: 盤を小さくして 2 列にする。
-    const isTablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+    const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
     // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
     // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
     // 棋譜の欄を置く列が CSS のグリッドと食い違う）。
+    const fitDesktop = fillDesktopHeight && !isMobile;
+    const isTablet = tabletWidth && !fitDesktop;
     const isWide = useMediaQuery("(min-width: 80rem)");
     const [storedDisplaySettings, setStoredDisplaySettings] = useLocalStorage<DisplaySettings>(
         DISPLAY_SETTINGS_STORAGE_KEY,
@@ -2113,8 +2117,10 @@ function StudyWorkspaceContent({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
-            {/* 畳んでいる間は出典と同じ行に置く（行を足すと、盤の高さの式に見込んだ表題の行の高さを超える）。 */}
-            <StudyGameInfo meta={doc.meta} className="open:order-last open:basis-full" />
+            <StudyGameInfo
+                meta={doc.meta}
+                className="md:open:flex md:open:max-w-full md:open:items-center md:open:gap-2"
+            />
             {readOnly && <span>閲覧のみ</span>}
             {!readOnly && (
                 <StudySaveIndicator
@@ -2251,6 +2257,7 @@ function StudyWorkspaceContent({
                 className={cn(
                     "flex w-full max-w-[1320px] xl:max-w-[1600px] flex-col gap-2 self-center px-3 py-1.5 md:gap-3 md:px-4 md:py-3",
                     // 下で切れた欄の中の絶対配置の要素（読み上げ用の見出しなど）も、ここで切る。
+                    fitDesktop && "min-h-0 flex-1",
                     isMobile && "relative overflow-hidden",
                     // 高さはいまの画面（dvh）に合わせ、帯が縮んでも画面の下に空きを残さない。盤の大きさは
                     // barsSlack を引いた高さから決めるので、帯の出入りで盤は変わらない。
@@ -2329,7 +2336,14 @@ function StudyWorkspaceContent({
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
                     スマートフォンは「操作」）は止めない（編集できない間も中身を持ち出せるように）。
                     止める範囲は、それぞれの画面の組み立てで決める。 */}
-                <div className={cn("flex flex-col gap-3", isMobile && "min-h-0 flex-1")}>
+                <div
+                    className={cn(
+                        "flex flex-col gap-3",
+                        isMobile && "min-h-0 flex-1",
+                        fitDesktop &&
+                            "min-h-0 flex-1 [container-type:size] [--study-grid-height:100cqh] [--study-board-space:calc(100cqh-146px)] [--study-min-cell:28px]",
+                    )}
+                >
                     {isMobile ? (
                         <StudyMobileLayout
                             tab={mobileTab}

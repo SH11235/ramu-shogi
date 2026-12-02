@@ -150,10 +150,11 @@ export function StudyDesktopLayout({
     return (
         <div
             className={cn(
-                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
+                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
                 comparing &&
-                    "grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
-                isWide && "h-[calc(100dvh-9.75rem)] grid-rows-[auto_minmax(0,1fr)]",
+                    "lg:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
+                isWide &&
+                    "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
             )}
             style={{ "--study-action-bar-height": `${actionBarHeight}px` } as CSSProperties}
         >
@@ -195,7 +196,9 @@ export function StudyDesktopLayout({
                 inert={locked}
                 className={cn(
                     "-m-1 flex min-w-0 flex-col gap-3 overflow-y-auto p-1",
-                    isWide ? "min-h-0 self-stretch" : "max-h-[calc(100dvh-9.5rem)]",
+                    isWide
+                        ? "min-h-0 self-stretch"
+                        : "max-h-[var(--study-grid-height,calc(100dvh-9.5rem))]",
                     locked && "opacity-70",
                 )}
             >
