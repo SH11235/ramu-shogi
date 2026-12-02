@@ -87,7 +87,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     const showReading = hasEngine && displaySettings.showEngineReading;
 
-    const boardMaxWidth = useStableBoardMaxWidth(299, 267);
+    const boardMaxWidth = useStableBoardMaxWidth();
 
     const board = (
         // 設定中と終局後は盤を操作できない。フォーカスや読み上げの対象からも外す。
@@ -100,7 +100,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             // ブラウザのバー込みで高さ 553px の端末（iPhone SE など）でも縦にはみ出さない大きさ。
             // CSS の上限は、測れない環境での代わり。
             // 設定中は隠すだけにして、対局を始めたときに盤を作り直さない。
-            className={`relative mx-auto w-full ${isEditing ? "max-w-[max(260px,calc(100svh-430px))]" : "max-w-[max(267px,calc(100svh-307px))]"} justify-center ${phase === "setup" ? "hidden" : "flex"}`}
+            className={`relative mx-auto w-full ${isEditing ? "max-w-[max(260px,calc(100svh-430px))]" : "max-w-[max(267px,calc(100svh-339px))] [@media(max-height:600px)]:max-w-[max(267px,calc(100svh-307px))]"} justify-center ${phase === "setup" ? "hidden" : "flex"}`}
             style={isEditing ? undefined : { maxWidth: boardMaxWidth }}
         >
             <MobileBoardSection
@@ -225,7 +225,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             {phase === "finished" && (
                 <>
                     <div
-                        className={`sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background ${compactResult ? "" : "pb-1"}`}
+                        className={`mt-auto flex flex-col gap-1 bg-background ${compactResult ? "" : "pb-1"}`}
                     >
                         {!compactResult && (
                             <PlayKifuStrip showReading={showReading} className="h-8" />
