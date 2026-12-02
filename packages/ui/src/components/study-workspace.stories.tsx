@@ -1023,7 +1023,7 @@ const variationDoc = applyStudyOps(comparisonDoc, [
 
 /** 列見出しの右端と、各行の値の右端が同じ位置に並ぶ（スクロールバーや行の枠で列がずれない）。 */
 async function expectAlignedColumns(list: HTMLElement) {
-    const header = list.querySelector<HTMLElement>(".sticky");
+    const header = list.querySelector<HTMLElement>("[data-move-list-header]");
     const rows = [...list.querySelectorAll<HTMLElement>("ol > li > button")];
     if (!header || rows.length === 0) throw new Error("棋譜の見出しか行が見つかりません");
     const rights = (row: HTMLElement) =>

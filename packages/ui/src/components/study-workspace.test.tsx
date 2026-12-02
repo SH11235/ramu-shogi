@@ -373,7 +373,8 @@ describe("StudyWorkspaceView のAI 比較", () => {
             );
             expect(boxes.every((box) => box.checked)).toBe(true);
             expect(
-                within(moveList()).getByTitle("解析の設定で選んだ AI。いつも並べます").textContent,
+                within(moveList()).getByTitle("解析の設定で選んだ AI。外せず、いつも並べます")
+                    .textContent,
             ).toContain(names[0]);
         };
         const comparisonView = createComparisonView();
@@ -1424,7 +1425,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             const analysisButton = within(graph()).getByRole("button", {
                 name: "解析（RAMU）",
             });
-            // 既定は解析が主の線で（AI を並べるときと同じ）、取込値の線は破線で重ねる。
+            // 解析が手順を覆っていれば、AI を並べるときと同じく解析が主の線で、取込値の線は破線で重ねる。
             expect(analysisButton.getAttribute("aria-pressed")).toBe("true");
             expect(sourceButton.getAttribute("aria-pressed")).toBe("false");
             expect(dashedLines().length).toBeGreaterThan(0);
@@ -1474,18 +1475,13 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 />,
             );
 
+            expect(within(graph()).getByRole("button", { name: "取込値" })).toBeTruthy();
             const analysis = within(graph()).getByRole("button", { name: /解析（/ });
-            expect(analysis.getAttribute("aria-pressed")).toBe("true");
-            // 解析の値は開始局面の 1 点だけなので、主の線の点として描く。
-            expect(
-                graph().querySelector(
-                    '[data-isolated-point="sente"], [data-isolated-point="gote"]',
-                ),
-            ).toBeTruthy();
-            const source = within(graph()).getByRole("button", { name: "取込値" });
-            fireEvent.click(source);
-            expect(source.getAttribute("aria-pressed")).toBe("true");
+            // 読み途中の解析は開始局面の 1 点だけなので、取込値を主の線にし、解析の点は重ねて描く。
+            expect(analysis.getAttribute("aria-pressed")).toBe("false");
             expect(graph().querySelector('[data-isolated-point="secondary"]')).toBeTruthy();
+            fireEvent.click(analysis);
+            expect(analysis.getAttribute("aria-pressed")).toBe("true");
         });
     });
 

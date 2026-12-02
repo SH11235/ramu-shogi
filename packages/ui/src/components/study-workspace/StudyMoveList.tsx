@@ -71,10 +71,17 @@ const ROW_GRIDS = {
 } as const;
 
 const actionClass =
-    "inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2 text-xs font-medium text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2 text-xs font-medium text-wafuu-sumi hover:bg-muted md:h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const chipClass =
     "inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-full border px-2 text-xs";
-const missingScore = <span className="text-muted-foreground/60">—</span>;
+const missingScore = (
+    <>
+        <span aria-hidden="true" className="text-muted-foreground/60">
+            —
+        </span>
+        <span className="sr-only">値なし</span>
+    </>
+);
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
@@ -150,7 +157,8 @@ export function StudyMoveList({
     useEffect(() => {
         // `scrollIntoView` はページ全体まで動かしてしまうので、一覧の中だけを送る。
         const list = listRef.current;
-        const row = currentRowRef.current;
+        // 行の下に分岐が並ぶと <li> は一覧より高くなるので、手そのもののボタンを見える範囲に入れる。
+        const row = currentRowRef.current?.querySelector(":scope > button");
         if (!list || !row) return;
         const reveal = () => {
             const listRect = list.getBoundingClientRect();
@@ -202,7 +210,7 @@ export function StudyMoveList({
             </div>
             <div
                 className={cn(
-                    "flex h-9 shrink-0 items-center justify-between gap-1 rounded px-1.5 text-xs",
+                    "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
                     onMainLine
                         ? "bg-wafuu-washi text-muted-foreground"
                         : "bg-wafuu-washi-warm text-wafuu-sumi",
@@ -221,6 +229,7 @@ export function StudyMoveList({
                             <button
                                 type="button"
                                 onClick={onPromoteToMainLine}
+                                title="いま見ている手順を本譜にします。元の本譜は変化として残ります"
                                 className={actionClass}
                             >
                                 本譜にする
@@ -228,7 +237,7 @@ export function StudyMoveList({
                         )}
                         {deletableHeadId && onRequestDeleteVariation && (
                             <StudyIconButton
-                                className="h-8 w-8 border-border bg-background"
+                                className="border-border bg-background md:h-8 md:w-8"
                                 label="いま見ている変化を削除"
                                 onClick={(event) =>
                                     onRequestDeleteVariation(deletableHeadId, event.currentTarget)
@@ -246,13 +255,17 @@ export function StudyMoveList({
                         ai.number === 1 ? (
                             <span
                                 key={ai.key}
-                                className={cn(chipClass, "border-dashed border-border")}
-                                title="解析の設定で選んだ AI。いつも並べます"
+                                className={cn(
+                                    chipClass,
+                                    ai.badgeClass,
+                                    "border-current bg-wafuu-washi",
+                                )}
+                                title="解析の設定で選んだ AI。外せず、いつも並べます"
                             >
                                 <StudyAiBadge ai={ai} />
-                                <span className="truncate">{ai.name}</span>
+                                <span className="truncate text-wafuu-sumi">{ai.name}</span>
                                 <span className="shrink-0 text-[10px] text-muted-foreground">
-                                    解析の設定
+                                    固定
                                 </span>
                             </span>
                         ) : (
@@ -260,7 +273,7 @@ export function StudyMoveList({
                                 key={ai.key}
                                 className={cn(
                                     chipClass,
-                                    "relative cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+                                    "relative cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                                     ai.selected
                                         ? [ai.badgeClass, "border-current bg-wafuu-washi"]
                                         : "border-border text-muted-foreground",
@@ -295,10 +308,11 @@ export function StudyMoveList({
             >
                 <div
                     ref={headerRef}
+                    data-move-list-header=""
                     style={style}
                     className={cn(
                         rowGrid,
-                        "sticky top-0 z-10 border border-transparent border-b-border bg-background px-2 pb-1 text-[11px] text-muted-foreground",
+                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-2 pb-1 text-[11px] text-muted-foreground",
                     )}
                     aria-hidden={comparing ? undefined : true}
                 >
@@ -466,8 +480,9 @@ export function StudyMoveList({
                                     )}
                                 </button>
                                 {siblings.length > 0 && (
-                                    <div className="pl-5 pr-1">
-                                        <ul className="flex flex-col gap-0.5 border-l-2 border-border py-0.5 pl-1">
+                                    // 分岐は同じ手数の別の手なので、親子に見える線は引かず、同じ手数を薄く添えて並べる。
+                                    <div>
+                                        <ul className="flex flex-col gap-0.5 py-0.5">
                                             {siblings.map((siblingId) => {
                                                 // 「本譜」と呼ぶのは対局の本譜だけ。変化の中の枝は、どれも変化。
                                                 const isMain = mainLineIds.has(siblingId);
@@ -482,8 +497,17 @@ export function StudyMoveList({
                                                 return (
                                                     <li
                                                         key={siblingId}
-                                                        className="flex items-center gap-1 text-xs"
+                                                        className="flex items-center gap-1 border border-transparent pl-2 text-xs"
                                                     >
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className={cn(
+                                                                "shrink-0 text-right font-mono text-[11px] tabular-nums text-muted-foreground/60",
+                                                                comparing ? "w-5" : "w-7",
+                                                            )}
+                                                        >
+                                                            {index}
+                                                        </span>
                                                         <button
                                                             type="button"
                                                             onClick={() => onSelect(siblingId)}
