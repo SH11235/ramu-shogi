@@ -115,6 +115,22 @@ describe("RshogiPlayerRankingPage", () => {
                 screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start"),
             ).toBe("51"),
         );
+        expect(screen.getByRole("link", { name: /51.*銀将/ })).toBe(document.activeElement);
+    });
+
+    it("複数のランキング履歴にそれぞれ選んだ選手を戻す", async () => {
+        const testRouter = await showRanking();
+        fireEvent.click(await screen.findByRole("link", { name: /01.*銀将/ }));
+        await screen.findByRole("heading", { name: "選手詳細" });
+        await act(() => testRouter.navigate({ to: "/rshogi-viewer/players", search: { page: 2 } }));
+        const second = await screen.findByRole("link", { name: /52.*桂馬/ });
+        expect(document.activeElement).not.toBe(second);
+        fireEvent.click(second);
+        await screen.findByRole("heading", { name: "選手詳細" });
+        act(() => testRouter.history.back());
+        expect(await screen.findByRole("link", { name: /52.*桂馬/ })).toBe(document.activeElement);
+        act(() => testRouter.history.go(-2));
+        expect(await screen.findByRole("link", { name: /01.*銀将/ })).toBe(document.activeElement);
     });
 
     it("下位ページの取得失敗時は成功済みページを表示して再試行できる", async () => {
