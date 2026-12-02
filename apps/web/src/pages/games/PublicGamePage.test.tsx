@@ -69,6 +69,8 @@ describe("公開棋譜を研究ノートに引き継ぐ", () => {
                 playedAt: game.startedAt,
                 result: "WIN_BLACK",
                 termination: "投了",
+                kifEndingNodeId: expect.any(String),
+                kifEndingText: "   4 投了\nまで3手で先手の勝ち",
             },
             startSfen: game.initialSfen,
             moves: game.moves,

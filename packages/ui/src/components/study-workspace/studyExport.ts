@@ -38,13 +38,16 @@ function importedKifEnding(
 ): KifEnding | undefined {
     if (!lastNodeId || doc.meta.kifEndingNodeId !== lastNodeId || !doc.meta.kifEndingText) return;
     const ending: KifEnding = {};
+    const comments: string[] = [];
     for (const line of doc.meta.kifEndingText.split("\n")) {
-        const move = numberedKifEnding(line, ply + 1);
+        const move = numberedKifEnding(line.trimStart(), ply + 1);
         if (move) ending.specialMove = move;
         const summary = KIF_SUMMARY.exec(line);
         if (summary && Number(summary[1]) === ply)
             ending.summary = summary[0].slice(`まで${summary[1]}手で`.length);
+        if (line.startsWith("*")) comments.push(line.slice(1));
     }
+    if (comments.length) ending.comment = comments.join("\n");
     return ending.specialMove || ending.summary ? ending : undefined;
 }
 
