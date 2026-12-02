@@ -201,6 +201,7 @@ const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as cons
 const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
+    navigation?: ReactNode;
     fillDesktopHeight?: boolean;
     bookStore?: {
         readBookSummary?(
@@ -353,6 +354,7 @@ function StudyWorkspaceContent({
     originLink,
     localOnly = false,
     fillDesktopHeight = false,
+    navigation,
     onPlayFromPosition,
     bookStore,
     waitForBookWrites,
@@ -2120,7 +2122,10 @@ function StudyWorkspaceContent({
             <StudyGameInfo
                 meta={doc.meta}
                 originKind={doc.origin.kind}
-                className="md:open:flex md:open:max-w-full md:open:items-center md:open:gap-2"
+                className={cn(
+                    "md:open:flex md:open:max-w-full md:open:items-center md:open:gap-2",
+                    navigation && "md:max-lg:open:order-last md:max-lg:open:basis-full",
+                )}
             />
             {readOnly && <span>閲覧のみ</span>}
             {!readOnly && (
@@ -2256,6 +2261,7 @@ function StudyWorkspaceContent({
 
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
+            {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
             <div
                 data-study-workspace=""
                 ref={mobileMeasure.rootRef}
@@ -2288,6 +2294,7 @@ function StudyWorkspaceContent({
                     ほとんど読めない）。操作は、表示の切り替えの行の「操作」に置く。 */}
                 {!isMobile && (
                     <StudyWorkspaceHeader
+                        navigation={navigation}
                         title={doc.title}
                         locked={locked}
                         readOnly={readOnly}

@@ -265,19 +265,32 @@ export function StudyView({
         );
     };
 
+    const navigation = (
+        <nav aria-label="研究ノートのナビゲーション" className="flex shrink-0 items-center">
+            <Button
+                variant="ghost"
+                size="sm"
+                className="px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+                aria-label="← ローカル対局へ戻る"
+                onClick={onBackToLocal}
+            >
+                ← ローカル対局
+            </Button>
+            <Button
+                variant="ghost"
+                size="sm"
+                className="px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+                aria-label="← ノート一覧へ戻る"
+                onClick={onBackToList}
+            >
+                ← ノート一覧
+            </Button>
+        </nav>
+    );
+
     return (
         <div className="flex flex-col min-[768px]:h-dvh">
-            <nav
-                aria-label="研究ノートのナビゲーション"
-                className="mx-auto flex w-full max-w-[1320px] shrink-0 flex-wrap items-center gap-2 px-3 pt-2 md:px-4 xl:max-w-[1600px] [@media(max-height:640px)]:pt-0"
-            >
-                <Button variant="ghost" size="sm" onClick={onBackToLocal}>
-                    ← ローカル対局へ戻る
-                </Button>
-                <Button variant="ghost" size="sm" onClick={onBackToList}>
-                    ← 研究ノートの一覧へ戻る
-                </Button>
-            </nav>
+            {state.status !== "ready" && <div className="px-3 py-1">{navigation}</div>}
             {state.status === "loading" && (
                 <p aria-live="polite" className="px-4 text-sm text-muted-foreground">
                     研究ノートを読み込み中...
@@ -301,6 +314,7 @@ export function StudyView({
             {state.status === "ready" && (
                 <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
+                        navigation={navigation}
                         fillDesktopHeight
                         bookStore={sync.bookStore}
                         onSaveKifuFile={({ fileName, text }) =>

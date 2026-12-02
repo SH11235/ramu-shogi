@@ -56,6 +56,7 @@ function TitleInput({
 
 /** PC・タブレットの表題の行（表題・共有・解析の設定）と、出典・保存先の行。 */
 export function StudyWorkspaceHeader({
+    navigation,
     title,
     locked,
     readOnly,
@@ -66,6 +67,7 @@ export function StudyWorkspaceHeader({
     onOpenSettings,
     metaRow,
 }: {
+    navigation?: ReactNode;
     title: string;
     locked: boolean;
     readOnly: boolean;
@@ -81,6 +83,9 @@ export function StudyWorkspaceHeader({
     return (
         <header className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
+                {navigation && (
+                    <div className="shrink-0 border-r border-border pr-2">{navigation}</div>
+                )}
                 {readOnly ? (
                     <h1 className="min-w-0 flex-1 truncate font-display text-lg font-bold text-wafuu-sumi md:text-xl">
                         {title}
@@ -98,7 +103,7 @@ export function StudyWorkspaceHeader({
                         type="button"
                         onClick={onOpenNewNote}
                         aria-haspopup="dialog"
-                        className={HEADER_BUTTON_CLASS}
+                        className={cn(HEADER_BUTTON_CLASS, navigation && "max-lg:px-2")}
                     >
                         <PlusIcon />
                         新しいノート
@@ -123,11 +128,15 @@ export function StudyWorkspaceHeader({
                         onClick={onOpenSettings}
                         aria-haspopup="dialog"
                         disabled={locked}
+                        title={`${settingsSummary.aiName}・${settingsSummary.threads} スレッド`}
                         className={cn(HEADER_BUTTON_CLASS, "max-w-[45%]")}
                     >
                         <SettingsIcon />
                         <span className="text-xs text-muted-foreground">解析の設定</span>
-                        <StudySettingsSummary summary={settingsSummary} className="font-medium" />
+                        <StudySettingsSummary
+                            summary={settingsSummary}
+                            className={cn("font-medium", navigation && "max-lg:sr-only")}
+                        />
                     </button>
                 )}
             </div>
