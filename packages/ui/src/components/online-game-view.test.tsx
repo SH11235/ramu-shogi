@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockBoardToSfen = vi.fn<() => Promise<string>>().mockResolvedValue("startpos");
 const mockUseIsMobile = vi.fn(() => false);
 const mockGetLegalMoves = vi.fn<(sfen: string, moves?: string[]) => Promise<string[]>>();
 
@@ -59,7 +60,7 @@ vi.mock("@shogi/app-core", async () => {
         getPositionService: () => ({
             parseSfen: mockParseSfen,
             getLegalMoves: mockGetLegalMoves,
-            boardToSfen: vi.fn().mockResolvedValue("startpos"),
+            boardToSfen: mockBoardToSfen,
         }),
         applyMoveWithState: vi.fn().mockReturnValue({
             ok: true,
@@ -1472,6 +1473,64 @@ describe("OnlineGameView", () => {
                 passRights: null,
             });
         }
+
+        it.each<[string, "送る" | "送らない", ServerMessage]>([
+            [
+                "相手のオンライン通知",
+                "送る",
+                eventMessage({ kind: "player_online", eventId: 6, serverTs: 0, seat: "w" }),
+            ],
+            ["待ったの承認", "送らない", takebackAccepted(6)],
+            ["指し手", "送らない", moveMessage(6, "3c3d", "b")],
+            [
+                "snapshot",
+                "送らない",
+                { v: 1, t: "snapshot", payload: makeSnapshot({ eventId: 6 }) },
+            ],
+            [
+                "待ったの取り消し",
+                "送る",
+                eventMessage({ kind: "takeback_cancelled", eventId: 6, serverTs: 0 }),
+            ],
+        ])("局面の変換中に%sが届くと、指し手を%s", async (_, result, message) => {
+            mockGetLegalMoves.mockResolvedValue(["7g7f"]);
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        seat="b"
+                        roomId="test-room"
+                        snapshot={makeSnapshot({ eventId: 5 })}
+                    />,
+                );
+            });
+            let finish = (): void => {};
+            const converting = new Promise<string>((resolve) => {
+                finish = () => resolve("sfen after move");
+            });
+            mockBoardToSfen.mockClear().mockReturnValueOnce(converting);
+            clickSquare("7g");
+            clickSquare("7f");
+            expect(mockBoardToSfen).toHaveBeenCalledOnce();
+            await emit(message);
+            await act(async () => {
+                finish();
+                await converting;
+            });
+            if (result === "送る") {
+                expect(client.move).toHaveBeenCalledExactlyOnceWith({
+                    eventId: 6,
+                    usi: "7g7f",
+                    sfen: "sfen after move",
+                });
+            } else {
+                expect(client.move).not.toHaveBeenCalled();
+                expect(screen.getByRole("alert").textContent).toBe(
+                    "局面が更新されました。もう一度操作してください。",
+                );
+            }
+        });
 
         it("合法手はパス権の残り回数ではなく部屋の初期値から棋譜を再生して求める", async () => {
             const settings = { ...makeSnapshot().settings, passRights: { initialCount: 2 } };
