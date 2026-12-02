@@ -356,7 +356,7 @@ export default function StudyPage(): ReactElement {
                     studyId: targetId,
                     doc,
                     view: viewerNodeId
-                        ? { currentNodeId: viewerNodeId }
+                        ? { currentNodeId: viewerNodeId, rememberOnOpen: true }
                         : resumable
                           ? {
                                 currentNodeId: resumable.nodeId,

@@ -2637,6 +2637,8 @@ function StudyWorkspaceContent({
 export interface StudyWorkspaceViewState {
     /** 見ていた局面（保存用の `nodeId`）。 */
     currentNodeId: string | null;
+    /** 観戦から指定された局面は、盤を表示してから通常の復帰先にする。 */
+    rememberOnOpen?: boolean;
 }
 
 export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
@@ -2721,6 +2723,13 @@ export function StudyWorkspace({
     }
     const structure = structureRef.current.value;
     const visibility = useVisibleStudyTree(structure.tree, doc.tree, locked || readOnly);
+    const entryNodeId = initialView?.rememberOnOpen ? initialView.currentNodeId : null;
+    const rememberEntryNode = useEffectEvent((nodeId: string) => {
+        if (visibility.tree.nodes.has(nodeId)) onViewChange?.({ currentNodeId: nodeId });
+    });
+    useEffect(() => {
+        if (entryNodeId) rememberEntryNode(entryNodeId);
+    }, [entryNodeId]);
     const bookWrites = useRef(new Set<Promise<void>>());
     const { controller, download, switchToSimpleAi } = useStudyAnalysis({
         onBookWrite: (write) => {

@@ -173,7 +173,7 @@ export function StudyView({
                 return {
                     status: "ready",
                     doc,
-                    view: shown ? { currentNodeId: viewerNodeId } : view,
+                    view: shown ? { currentNodeId: viewerNodeId, rememberOnOpen: true } : view,
                 };
             });
             return true;
