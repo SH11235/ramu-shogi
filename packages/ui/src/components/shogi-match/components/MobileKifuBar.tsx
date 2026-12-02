@@ -18,6 +18,8 @@ interface MobileKifuBarProps {
     currentPly: number;
     /** 手数選択時のコールバック */
     onPlySelect?: (ply: number) => void;
+    /** 親が矢印キーで局面を送るとき、棋譜全体を1つのTab停止点にする。 */
+    arrowNavigation?: boolean;
     /** 見た目。`"wafuu"` は和の配色（地は和紙、いまの手は金の淡塗り）。省略時は既定の配色 */
     tone?: "default" | "wafuu";
     /** いまの手に添えるもの（評価値など） */
@@ -35,6 +37,7 @@ export function MobileKifuBar({
     moves,
     currentPly,
     onPlySelect,
+    arrowNavigation = false,
     tone = "default",
     currentExtra,
     onCurrentSelect,
@@ -45,6 +48,7 @@ export function MobileKifuBar({
 
     const currentRef = useRef<HTMLButtonElement | null>(null);
     const hasScrolledRef = useRef(false);
+    const tabPly = moves.find((move) => move.ply === currentPly)?.ply ?? moves[0]?.ply;
 
     // 現在の手を中央にスクロールする。ref の付く順（子が先）に左右されないよう、描画のあとで行う。
     // 最初に出すときは途中の手から開いても一瞬で合わせ、そのあとの移動は滑らかに送る。
@@ -54,6 +58,9 @@ export function MobileKifuBar({
         const behavior: ScrollBehavior = hasScrolledRef.current ? "smooth" : "auto";
         hasScrolledRef.current = true;
         const node = currentRef.current;
+        if (arrowNavigation && container.contains(document.activeElement)) {
+            node?.focus({ preventScroll: true });
+        }
         // 0手目は未選択扱いなので、先頭まで戻す
         if (currentPly === 0 || !node) {
             container.scrollTo({ left: 0, behavior });
@@ -65,7 +72,7 @@ export function MobileKifuBar({
         const scrollLeft =
             container.scrollLeft + offset - container.clientWidth / 2 + node.clientWidth / 2;
         container.scrollTo({ left: scrollLeft, behavior });
-    }, [currentPly]);
+    }, [arrowNavigation, currentPly]);
 
     if (moves.length === 0) {
         return (
@@ -103,8 +110,10 @@ export function MobileKifuBar({
                 return (
                     <button
                         key={move.ply}
-                        ref={isCurrent ? currentRef : undefined}
+                        ref={move.ply === tabPly ? currentRef : undefined}
                         type="button"
+                        aria-current={isCurrent ? "step" : undefined}
+                        tabIndex={arrowNavigation && move.ply !== tabPly ? -1 : undefined}
                         onClick={onClick}
                         disabled={!onClick}
                         className={cn(
