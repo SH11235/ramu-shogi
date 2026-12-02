@@ -100,12 +100,14 @@ export function PlayPCLayout({
     const boardColumn = (
         <div key="board" className="flex shrink-0 flex-col items-center gap-2">
             <div ref={boardSectionRef} className="relative flex w-fit flex-col gap-2">
-                {/* 盤の横の操作（盤の向き・着手音）は、盤の右上の角に固定する（どの段階でも同じ位置）。 */}
-                <PlayBoardTools size="lg" className="absolute left-full top-0 ml-2 flex-col" />
                 <div
                     className={`flex flex-col items-center gap-2 ${isDraggingPiece ? "touch-none" : ""}`}
                 >
-                    <PlayPlayerBar position="top" enableIconZoom />
+                    {/* 盤の操作（盤の向き・着手音）は右の欄の見出しから離し、対局の段階が変わっても位置を保つ。 */}
+                    <div className="flex w-full items-center gap-2">
+                        <PlayPlayerBar position="top" enableIconZoom className="min-w-0 flex-1" />
+                        <PlayBoardTools size="lg" />
+                    </div>
 
                     <div inert={boardInert} className="contents">
                         <PCBoardContent
@@ -147,7 +149,17 @@ export function PlayPCLayout({
                         />
                     </div>
 
-                    <PlayPlayerBar position="bottom" enableIconZoom />
+                    {/* 上の帯と右端（時計の位置）を揃えるため、盤の操作と同じ幅を空けておく。 */}
+                    <div className="flex w-full items-center gap-2">
+                        <PlayPlayerBar
+                            position="bottom"
+                            enableIconZoom
+                            className="min-w-0 flex-1"
+                        />
+                        <div aria-hidden="true" inert className="invisible">
+                            <PlayBoardTools size="lg" />
+                        </div>
+                    </div>
 
                     {/* 盤の下。操作の有無で列の高さが変わらないよう、高さを確保する。 */}
                     <div className="flex min-h-10 w-full flex-col items-center gap-2">
@@ -264,10 +276,10 @@ export function PlayPCLayout({
         <section
             ref={rootRef}
             // 盤は画面の高さと幅に合わせる（低い画面で縦にはみ出さず、高い画面で小さく残らないように）。
-            // 幅の側の引き算は、マス以外の盤の列（持ち駒・枠・盤の横の操作）が約 190px、欄を横に並べるときは
-            // さらに欄・列の間・左右の余白の約 490px（欄が広い 1700px 以上は約 550px）。
+            // 幅の側の引き算は、マス以外の盤の列（持ち駒・枠・座標）が約 140px、欄を横に並べるときは
+            // さらに欄・列の間・左右の余白の約 510px（欄が広い 1700px 以上は約 570px）。
             // 幅 1000px 未満では欄を横に置けないので、盤の下に回す。
-            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-300px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-700px)/9)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-760px)/9)),72px)]`}
+            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/9)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-710px)/9)),72px)]`}
         >
             <div className="w-full overflow-x-auto">
                 <div className="mx-auto flex w-full flex-col items-center gap-6 px-4 py-2 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14">
