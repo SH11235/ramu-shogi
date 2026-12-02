@@ -324,7 +324,7 @@ export function canOpenGameRecordAsStudy(
 ): boolean {
     if (!game.moves.length) {
         return (
-            game.status === "finished" &&
+            (game.status === "finished" || game.status === "aborted") &&
             !!game.result &&
             !studyStartPositionError(game.initialSfen)
         );
