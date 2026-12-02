@@ -87,8 +87,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     const showReading = hasEngine && displaySettings.showEngineReading;
 
-    // 終局後に棋譜を独立した行で出す画面では、その高さも対局開始時から確保する。
-    const boardMaxWidth = useStableBoardMaxWidth(299 + (compactResult ? 0 : 32), 267);
+    const boardMaxWidth = useStableBoardMaxWidth();
 
     const board = (
         // 設定中と終局後は盤を操作できない。フォーカスや読み上げの対象からも外す。
