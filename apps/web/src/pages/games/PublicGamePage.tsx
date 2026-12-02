@@ -1,8 +1,19 @@
 import type { GameRecordDetail } from "@shogi/api-contract";
-import { parseCsaGameRecord, parseCsaMoves } from "@shogi/app-core";
+import {
+    normalizeStudyStartSfen,
+    parseCsaGameRecord,
+    parseCsaMoves,
+    STANDARD_STUDY_RULES,
+    studyChildNodeId,
+    studyRootNodeId,
+} from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
+import {
+    type PlayFromPosition,
+    useShownPosition,
+} from "@shogi/ui/components/rshogi-play-from-position";
 import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
 import {
@@ -81,14 +92,27 @@ function GameInfoPanel({
 function OpenAsStudy({
     game,
     moves,
+    getPosition,
 }: {
     game: GameRecordDetail;
     moves: string[];
+    getPosition: () => PlayFromPosition;
 }): ReactElement | null {
     return (
         <div className="flex flex-col gap-1">
             <OpenStudyButton
-                open={() => createStudyFromKifuSource(publicGameStudySource(game, moves))}
+                open={async () => {
+                    const position = getPosition();
+                    const rootId = studyRootNodeId(
+                        normalizeStudyStartSfen(position.sfen),
+                        STANDARD_STUDY_RULES,
+                    );
+                    const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
+                    return {
+                        ...(await createStudyFromKifuSource(publicGameStudySource(game, moves))),
+                        viewerNodeId,
+                    };
+                }}
             />
             {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
             <p className="text-xs text-muted-foreground">
@@ -125,13 +149,24 @@ export function resolvePublicReview(game: GameRecordDetail) {
 
 export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
+    return <PublicGameReview key={game.id} game={game} />;
+}
+
+function PublicGameReview({ game }: { game: GameRecordDetail }): ReactElement {
+    const shownPosition = useShownPosition();
     const review = resolvePublicReview(game);
     const { moves } = review;
     const hasReviewRecord =
         moves.length > 0 ||
         (!("invalidCsa" in review) &&
             canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
-    const openStudy = hasReviewRecord ? <OpenAsStudy game={game} moves={moves} /> : null;
+    const openStudy = hasReviewRecord ? (
+        <OpenAsStudy
+            game={game}
+            moves={moves}
+            getPosition={() => shownPosition.getShownPosition(review.sfen)}
+        />
+    ) : null;
     // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
     // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
     const isMobile = useIsMobile();
@@ -162,6 +197,7 @@ export default function PublicGamePage(): ReactElement {
                             ending: publicGameKifEnding(game, review.sfen, moves.length),
                         },
                     }}
+                    onPositionSnapshot={shownPosition.handlePositionSnapshot}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
