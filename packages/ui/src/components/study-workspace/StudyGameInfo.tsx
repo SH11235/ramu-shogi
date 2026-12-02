@@ -3,17 +3,23 @@
  * 項目が無ければ何も出さない。長い値（USI オプションの一覧など）があるので、畳んで置く。
  */
 
+import type { StudyOrigin } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { studyMetaEntries } from "./studyView";
 
 interface StudyGameInfoProps {
     meta: Record<string, string>;
+    originKind: StudyOrigin["kind"];
     className?: string;
 }
 
-export function StudyGameInfo({ meta, className }: StudyGameInfoProps): ReactElement | null {
-    const entries = studyMetaEntries(meta);
+export function StudyGameInfo({
+    meta,
+    originKind,
+    className,
+}: StudyGameInfoProps): ReactElement | null {
+    const entries = studyMetaEntries(meta, originKind);
     if (entries.length === 0) return null;
     return (
         <details className={cn("min-w-0", className)}>

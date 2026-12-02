@@ -89,7 +89,10 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
 
     return (
         <div className="flex flex-col gap-2 items-center shrink-0">
-            <div ref={boardSectionRef} className="w-fit relative flex flex-col gap-2">
+            <div
+                ref={boardSectionRef}
+                className="w-[var(--local-board-width,fit-content)] relative flex flex-col gap-2"
+            >
                 <div
                     className={`flex flex-col gap-2 items-center ${isDraggingPiece ? "touch-none" : ""}`}
                 >

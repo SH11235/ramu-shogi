@@ -12,11 +12,17 @@ vi.mock("@shogi/ui/components/rshogi-csa-game-list", () => ({
     RshogiCsaGameList: ({
         games,
         onSelect,
+        returnFocus,
     }: {
         games: { gameId: string }[];
-        onSelect: (gameId: string) => void;
+        onSelect: (gameId: string, element: HTMLButtonElement) => void;
+        returnFocus?: { gameId: string; ref: (element: HTMLButtonElement | null) => void };
     }) => (
-        <button type="button" onClick={() => onSelect(games[0].gameId)}>
+        <button
+            type="button"
+            ref={returnFocus?.gameId === games[0].gameId ? returnFocus.ref : undefined}
+            onClick={(event) => onSelect(games[0].gameId, event.currentTarget)}
+        >
             {games[0].gameId}
         </button>
     ),
@@ -113,14 +119,19 @@ describe("RshogiPlayerDetailPage", () => {
     });
 
     it("棋譜から戻ると同じ対局記録を開き、ランキングの復帰先も保つ", async () => {
+        const scrollBy = vi.fn();
+        vi.stubGlobal("scrollBy", scrollBy);
         const testRouter = await showDetails("?rankingPage=3");
         await screen.findByRole("button", { name: "game-1" });
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
-        fireEvent.click(await screen.findByRole("button", { name: "game-2" }));
+        const selected = await screen.findByRole("button", { name: "game-2" });
+        vi.spyOn(selected, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 404, 300, 90));
+        fireEvent.click(selected);
         await screen.findByRole("heading", { name: "棋譜" });
         expect(testRouter.state.location.pathname).toBe("/rshogi-viewer/game-2");
         act(() => testRouter.history.back());
-        await screen.findByRole("button", { name: "game-2" });
+        expect(await screen.findByRole("button", { name: "game-2" })).toBe(document.activeElement);
+        expect(scrollBy).toHaveBeenCalledWith({ top: -404, behavior: "instant" });
         expect(testRouter.state.location.search).toMatchObject({ page: "2", rankingPage: "3" });
         expect(
             screen.getByRole("link", { name: "← レーティングへ戻る" }).getAttribute("href"),

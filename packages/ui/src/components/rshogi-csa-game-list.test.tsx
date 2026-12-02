@@ -99,7 +99,7 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         // カード本体は従来どおり単局ページへ進む。
         const row = screen.getByText("☗ A vs ☖ B").closest("button");
         if (row) fireEvent.click(row);
-        expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa");
+        expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa", row);
     });
 
     it("onSelectEvent が無ければタグは押せないラベルとして出す", () => {
@@ -145,7 +145,7 @@ describe("RshogiCsaGameList", () => {
         const button = screen.getByText("☗ alice vs ☖ bob").closest("button");
         expect(button).toBeDefined();
         if (button) fireEvent.click(button);
-        expect(onSelect).toHaveBeenCalledWith("room-1-1234");
+        expect(onSelect).toHaveBeenCalledWith("room-1-1234", expect.any(HTMLButtonElement));
     });
 
     it("shows empty message when there are no games and not loading", () => {

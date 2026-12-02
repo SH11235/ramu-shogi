@@ -49,7 +49,13 @@ const CSA = ["V2.2", "N+RAMU", "N-Panda", "PI", "+", "+7776FU,T4", "'** 45", "-3
     "\n",
 );
 const GAME = {
-    meta: { gameId: "wdoor-20261009000001", senteName: "RAMU", goteName: "Panda", event: "f300" },
+    meta: {
+        gameId: "wdoor-20261009000001",
+        senteName: "RAMU",
+        goteName: "Panda",
+        event: "f300",
+        source: "wdoor",
+    },
     csa: CSA,
 };
 
@@ -100,7 +106,11 @@ describe("openOrCreateStudy", () => {
         const stored = await sync.load(first.studyId);
         expect(stored?.doc.origin).toEqual({ kind: "rshogi_csa", ref: "wdoor-20261009000001" });
         expect(stored?.doc.title).toBe("RAMU 対 Panda");
-        expect(stored?.doc.meta).toMatchObject({ blackName: "RAMU", whiteName: "Panda" });
+        expect(stored?.doc.meta).toMatchObject({
+            blackName: "RAMU",
+            whiteName: "Panda",
+            venue: "Floodgate",
+        });
         // 対局時の評価値は、解析結果ではなく棋譜の来歴（source）として入る。
         const nodes = Object.values(stored?.doc.tree.nodes ?? {});
         expect(nodes.some((node) => node.source?.score?.kind === "cp")).toBe(true);

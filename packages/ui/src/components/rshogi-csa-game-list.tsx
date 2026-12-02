@@ -21,8 +21,7 @@ export interface RshogiGameRowFocus {
 interface RshogiCsaGameListProps {
     returnFocus?: RshogiGameRowFocus;
     games: RshogiGameSummary[];
-    /** 行クリック時に gameId を返す。 */
-    onSelect: (gameId: string) => void;
+    onSelect: (gameId: string, button: HTMLButtonElement) => void;
     /**
      * イベントタグ押下時にイベント名を返す。渡すとタグがボタンになり、
      * 渡さなければ押せないラベルとして表示する。
@@ -156,7 +155,7 @@ export function RshogiCsaGameList({
                                 イベントタグは別のボタンとして手前 (z-10) に置き、入れ子にしない。 */}
                             <button
                                 type="button"
-                                onClick={() => onSelect(game.gameId)}
+                                onClick={(event) => onSelect(game.gameId, event.currentTarget)}
                                 ref={
                                     returnFocus?.gameId === game.gameId
                                         ? returnFocus.ref
