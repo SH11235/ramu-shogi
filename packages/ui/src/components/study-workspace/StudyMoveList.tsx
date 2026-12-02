@@ -229,10 +229,9 @@ export function StudyMoveList({
                             <button
                                 type="button"
                                 onClick={onPromoteToMainLine}
-                                title="いま見ている手順を本譜にします。元の本譜は変化として残ります"
                                 className={actionClass}
                             >
-                                本譜にする
+                                本譜と入れ替える
                             </button>
                         )}
                         {deletableHeadId && onRequestDeleteVariation && (
@@ -465,6 +464,7 @@ export function StudyMoveList({
                                                 sideClass(mover),
                                             )}
                                         >
+                                            <span className="sr-only">解析の評価値 </span>
                                             {analysisText || missingScore}
                                         </span>
                                     )}
@@ -475,6 +475,7 @@ export function StudyMoveList({
                                                 sideClass(mover),
                                             )}
                                         >
+                                            <span className="sr-only">取り込んだ評価値 </span>
                                             {formatStudyScore(sourceScore) || missingScore}
                                         </span>
                                     )}

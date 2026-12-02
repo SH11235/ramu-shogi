@@ -92,11 +92,14 @@ export function buildStudyEvalGraph({
     const hasAnalysis =
         hasResults ||
         analysisHistory.some((entry) => entry.evalCp !== null || entry.evalMate !== null);
-    const pointCount = (entries: EvalHistory[]) =>
-        entries.filter((entry) => entry.evalCp !== null || entry.evalMate !== null).length;
-    // 読み途中の解析は点がまばらなので、取込値と同じだけ点がそろうまでは取込値を主の線にする。
-    const automatic: StudyGraphSeries =
-        pointCount(analysisHistory) >= pointCount(sourceHistory) ? "analysis" : "source";
+    const hasPoint = (entry: EvalHistory | undefined) =>
+        entry !== undefined && (entry.evalCp !== null || entry.evalMate !== null);
+    // 読み途中の解析は点がまばらなので、取込値のある局面すべてに解析の値がそろうまでは取込値を主の線にする。
+    const automatic: StudyGraphSeries = sourceHistory.every(
+        (entry, index) => !hasPoint(entry) || hasPoint(analysisHistory[index]),
+    )
+        ? "analysis"
+        : "source";
     const primary: StudyGraphSeries = !hasSourceGraph
         ? "analysis"
         : !hasAnalysis

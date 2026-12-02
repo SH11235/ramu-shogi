@@ -1438,6 +1438,17 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(dashedLines().length).toBeGreaterThan(0);
             expect(within(graph()).getByRole("button", { name: /悪手）へ移動/ })).toBeTruthy();
         });
+        it("取込値のある局面すべてに解析の値がそろうまでは、取込値を主の線にする", () => {
+            // 取込値は 1〜4 手目、解析は開始局面〜3 手目。点の数は同じでも 4 手目の解析が無い。
+            const { doc, ids } = createTestStudy([cp(30), cp(40), cp(20), cp(10), null]);
+            render(<Harness initialDoc={withSource(doc, ids)} />);
+
+            expect(
+                within(graph())
+                    .getByRole("button", { name: "取込値" })
+                    .getAttribute("aria-pressed"),
+            ).toBe("true");
+        });
         it("解析の結果がまだ無くても、自動で読んでいる途中の値があれば解析の線を重ねる", () => {
             const { doc, ids } = createTestStudy();
             const preview = {
@@ -1738,7 +1749,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(currentMove()).toContain("☗7六歩");
         fireEvent.click(within(moveList()).getByRole("button", { name: /変化\s*☗5六歩/ }));
         expect(within(moveList()).getByText("変化を表示中")).toBeTruthy();
-        expect(within(moveList()).queryByRole("button", { name: "本譜にする" })).toBeNull();
+        expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
         expect(within(moveList()).queryByRole("button", { name: /削除/ })).toBeNull();
 
         expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
@@ -1982,7 +1993,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const fetchLegalMoves = vi.fn(async () => ["7g7f", "2g2f", "5g5f"]);
         render(<Harness initialDoc={doc} onOps={onOps} fetchLegalMoves={fetchLegalMoves} />);
         // 本譜の上では出さない。
-        expect(within(moveList()).queryByRole("button", { name: "本譜にする" })).toBeNull();
+        expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
 
         fireEvent.click(screen.getByLabelText(/^5g 先手の歩/, { selector: "button" }));
         await act(async () => {
@@ -1991,7 +2002,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         await waitFor(() => expect(within(moveList()).getByText("変化を表示中")).toBeTruthy());
         onOps.mockClear();
 
-        fireEvent.click(within(moveList()).getByRole("button", { name: "本譜にする" }));
+        fireEvent.click(within(moveList()).getByRole("button", { name: "本譜と入れ替える" }));
 
         expect(onOps).toHaveBeenCalledWith([
             {
@@ -2858,7 +2869,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(currentMove()).toContain("7六歩");
         const list = within(moveList());
         expect(list.queryByText("変化を表示中")).toBeNull();
-        expect(list.queryByRole("button", { name: "本譜にする" })).toBeNull();
+        expect(list.queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
         expect(list.queryByRole("button", { name: "いま見ている変化を削除" })).toBeNull();
     });
 

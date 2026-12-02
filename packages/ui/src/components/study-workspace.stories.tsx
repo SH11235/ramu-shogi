@@ -1041,7 +1041,7 @@ export const AI比較_変化を表示中: Story = {
         const before = scroller();
         await userEvent.click(within(list).getByRole("button", { name: /^変化 .*8四歩.* 手$/ }));
         await expect(within(list).getByText("変化を表示中")).toBeVisible();
-        await expect(within(list).getByRole("button", { name: "本譜にする" })).toBeVisible();
+        await expect(within(list).getByRole("button", { name: "本譜と入れ替える" })).toBeVisible();
         // 表示中の手順の帯は本譜でも同じ高さで出ているので、変化へ移っても一覧は動かない。
         await expect(scroller()).toBe(before);
         await expectAlignedColumns(list);
