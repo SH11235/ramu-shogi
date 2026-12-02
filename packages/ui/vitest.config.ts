@@ -10,16 +10,7 @@ export default defineConfig({
     ],
     test: {
         pool: "threads",
-        projects: [
-            {
-                extends: true,
-                test: { name: "ui-ts", include: ["**/*.test.ts"], environment: "node" },
-            },
-            {
-                extends: true,
-                test: { name: "ui-tsx", include: ["**/*.test.tsx"], environment: "happy-dom" },
-            },
-        ],
+        environment: "happy-dom",
         globals: true,
     },
     resolve: {

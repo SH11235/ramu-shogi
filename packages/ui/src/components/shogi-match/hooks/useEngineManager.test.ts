@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import type { EngineControllerEvent } from "@shogi/app-controller";
 import type { GameResult, NnueSelection, Player } from "@shogi/app-core";
 import type { EngineEvent } from "@shogi/engine-client";

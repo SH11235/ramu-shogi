@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createStudyDocumentFromMoves, type StudyDocument } from "@shogi/app-core";
 import {
     createMemoryStudyStore,

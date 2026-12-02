@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import worker from "./index";
 

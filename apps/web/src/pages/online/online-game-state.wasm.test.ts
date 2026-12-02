@@ -1,3 +1,4 @@
+// @vitest-environment node
 // 実物の Wasm 局面サービスで、snapshot からの復元・待った・KIF 出力を確認する。
 // Wasm のビルド成果物 (packages/engine-wasm/pkg) を使うので、先にビルドしておく必要がある。
 

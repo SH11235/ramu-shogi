@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import {
     applyMoveWithState,
     type BookTree,

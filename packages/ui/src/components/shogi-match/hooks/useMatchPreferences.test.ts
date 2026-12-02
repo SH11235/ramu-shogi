@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DISPLAY_SETTINGS_STORAGE_KEY } from "./useBoardPattern";

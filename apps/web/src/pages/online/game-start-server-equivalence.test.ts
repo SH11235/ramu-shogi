@@ -1,3 +1,4 @@
+// @vitest-environment node
 // 対局画面を開くときに game_start から組み立てる snapshot が、backend の RoomDO が対局開始直後に送る
 // snapshot と一致することを、起動した backend から記録した fixtures/backend-game-start.json と
 // 突き合わせて確かめる。backendCommit は記録元の commit を示すだけで、いまの backend と一致することは
