@@ -421,6 +421,17 @@ export const 読む_記録より浅い読み直し: Story = {
     },
 };
 
+export const 読む_記録を超えて読んでいる: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: analyzed.doc,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[0], { preview: preview(cp(45), 22, ["2g2f", "8c8d"]) }),
+        }),
+    },
+};
+
 export const 読む_読み終えた: Story = {
     beforeEach: withAutoAnalyze(true),
     args: {
