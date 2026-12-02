@@ -318,6 +318,40 @@ describe("exportStudyLineToKif", () => {
 });
 
 describe("exportStudyLineToCsa", () => {
+    it("日付だけの値に時刻を足さず、ISO日時を棋譜に表示する時刻に直す", () => {
+        const { doc } = createTestStudy();
+        const iso = "2026-11-14T19:13:34.000Z";
+        const local = new Date(iso);
+        const time = [local.getHours(), local.getMinutes(), local.getSeconds()]
+            .map((n) => String(n).padStart(2, "0"))
+            .join(":");
+        const dated = { ...doc, meta: { playedAt: "2026-2-3", finishedAt: iso } };
+        const { tree } = buildStudyViewTree(dated, null);
+        const csa = exportStudyLineToCsa(dated, tree, resolveStudyLine(tree, tree.rootId));
+        expect(csa.split("\n")).toContain("$START_TIME:2026/02/03");
+        const ending = csa.split("\n").find((line) => line.startsWith("$END_TIME:"));
+        expect(ending?.endsWith(` ${time}`)).toBe(true);
+    });
+
+    it("対局の開始・終了日時をCSAの書き出しと研究ノートの再取り込みで保つ", () => {
+        const base = createTestStudy();
+        const doc = {
+            ...base.doc,
+            meta: { playedAt: "2026/11/15 04:08:26", finishedAt: "2026/11/15 04:13:34" },
+        };
+        const { tree } = buildStudyViewTree(doc, null);
+        const csa = exportStudyLineToCsa(doc, tree, resolveStudyLine(tree, tree.rootId));
+        expect(csa).toContain("$START_TIME:2026/11/15 04:08:26");
+        expect(csa).toContain("$END_TIME:2026/11/15 04:13:34");
+        const reopened = createStudyDocumentFromCsa({
+            id: doc.id,
+            title: doc.title,
+            origin: doc.origin,
+            csa,
+        });
+        expect(reopened.meta).toMatchObject(doc.meta);
+    });
+
     it.each([
         ["sente", 100_000],
         ["gote", -100_000],

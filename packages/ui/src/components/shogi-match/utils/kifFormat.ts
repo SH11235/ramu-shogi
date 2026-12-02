@@ -1019,6 +1019,16 @@ function kifDateHeader(value: Date | string | undefined): string | undefined {
     return date && formatDateTime(date);
 }
 
+export function csaDateHeader(value: string | undefined): string | undefined {
+    const header = kifDateHeader(value);
+    const parts = header && KIF_LOCAL_DATE.exec(header);
+    if (!parts) return undefined;
+    const [, year, month, day, hour, minute, second] = parts;
+    const date = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("/");
+    // CSA V2.2 の時刻は秒まで必要。精度が分までの棋譜は日付だけを渡す。
+    return second ? `${date} ${hour.padStart(2, "0")}:${minute}:${second}` : date;
+}
+
 /**
  * 日時をKIF形式でフォーマット
  */

@@ -19,6 +19,16 @@ describe("parseCsaGameRecord: 最終局面の詰み", () => {
     });
 });
 
+describe("CSA の対局日時", () => {
+    it("不正な月日と時刻を対局日時として扱わない", () => {
+        const record = parseCsaGameRecord(
+            "$START_TIME:2025/02/29\n$END_TIME:2025/03/01 24:00:00\nPI\n+",
+        );
+        expect(record.playedAt).toBeUndefined();
+        expect(record.finishedAt).toBeUndefined();
+    });
+});
+
 const HIRATE_POSITION = [
     "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY",
     "P2 * -HI *  *  *  *  * -KA * ",

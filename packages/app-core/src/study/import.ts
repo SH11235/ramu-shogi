@@ -208,6 +208,8 @@ export function createStudyDocumentFromCsa(input: StudyCsaImportInput): StudyDoc
         meta: {
             ...(record.senteName ? { blackName: record.senteName } : {}),
             ...(record.goteName ? { whiteName: record.goteName } : {}),
+            ...(record.playedAt && { playedAt: record.playedAt }),
+            ...(record.finishedAt && { finishedAt: record.finishedAt }),
             ...input.meta,
         },
     });
