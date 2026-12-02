@@ -26,6 +26,7 @@ describe("createUsiEngineClient", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.clearAllMocks();
     });
 
@@ -215,13 +216,16 @@ describe("createUsiEngineClient", () => {
         await client.init();
         const handle = await client.search({ limits: { movetimeMs: 86_400_000 } });
         let stopped = false;
+        vi.useFakeTimers();
         const stopping = handle.cancel().then(() => {
             stopped = true;
         });
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(invokeMock).toHaveBeenCalledWith("usi_engine_stop", { sessionId: "session-1" });
-        expect(stopped).toBe(false);
-        deliver({ type: "bestmove", move: "7g7f" });
+        setTimeout(() => {
+            expect(invokeMock).toHaveBeenCalledWith("usi_engine_stop", { sessionId: "session-1" });
+            expect(stopped).toBe(false);
+            deliver({ type: "bestmove", move: "7g7f" });
+        }, 1);
+        await vi.advanceTimersByTimeAsync(1);
         await stopping;
         expect(stopped).toBe(true);
     });
