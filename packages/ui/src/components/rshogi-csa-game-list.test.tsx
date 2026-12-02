@@ -121,6 +121,16 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
 });
 
 describe("RshogiCsaGameList", () => {
+    it.each([
+        [{ kind: "abort", winner: "sente", endReason: "ILLEGAL" }, "☗勝 (反則)"],
+        [{ kind: "abort", winner: "gote", endReason: "ILLEGAL" }, "☖勝 (反則)"],
+        [{ kind: "abort" }, "勝敗なし (中断)"],
+        [{ kind: "abnormal" }, "勝敗なし (異常終了)"],
+    ] as const)("終局の理由と勝者を分けて表示する (%s)", (result, expected) => {
+        render(<RshogiCsaGameList games={[{ ...SAMPLE_GAMES[0], result }]} onSelect={vi.fn()} />);
+        expect(screen.getByText(expected)).toBeDefined();
+    });
+
     it("renders one row per game with sente/gote names and result label", () => {
         render(<RshogiCsaGameList games={SAMPLE_GAMES} onSelect={vi.fn()} />);
         expect(screen.getByText("☗ alice vs ☖ bob")).toBeDefined();

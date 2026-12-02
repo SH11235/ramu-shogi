@@ -10,6 +10,7 @@
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 export interface RshogiGameRowFocus {
@@ -72,25 +73,18 @@ const formatClockSummary = (clock: RshogiTimeControl | undefined): string => {
     return tail.length > 0 ? `${kindLabel} ${tail}` : kindLabel;
 };
 
-const RESULT_KIND_LABEL: Record<string, string> = {
-    resignation: "投了",
-    checkmate: "詰み",
-    time_expired: "時間切れ",
-    draw: "千日手",
-    jishogi: "入玉勝ち",
-    oute_sennichite: "連続王手千日手",
-    abort: "中断",
-    max_moves: "最大手数",
-    abnormal: "異常終了",
-};
-
 const formatResultSummary = (game: RshogiGameSummary): string => {
     const result = game.result;
     if (!result) return "結果: 未確定";
     const winnerLabel =
-        result.winner === "sente" ? "☗勝" : result.winner === "gote" ? "☖勝" : "引分";
-    const reason = RESULT_KIND_LABEL[result.kind] ?? "終局";
-    return `${winnerLabel} (${reason})`;
+        result.winner === "sente"
+            ? "☗勝"
+            : result.winner === "gote"
+              ? "☖勝"
+              : isRshogiDraw(result)
+                ? "引分"
+                : "勝敗なし";
+    return `${winnerLabel} (${rshogiResultReason(result)})`;
 };
 
 const EVENT_TAG_CLASS =

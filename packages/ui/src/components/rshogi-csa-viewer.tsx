@@ -27,6 +27,7 @@ import { Button } from "./button";
 import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,
@@ -126,18 +127,6 @@ const formatTimeControl = (value: RshogiGame["meta"]["timeControl"]): string => 
     return `持ち時間: ${main}${byoyomi}${inc}`;
 };
 
-const RESULT_KIND_LABEL: Record<NonNullable<RshogiGame["meta"]["result"]>["kind"], string> = {
-    resignation: "投了",
-    checkmate: "詰み",
-    time_expired: "時間切れ",
-    draw: "千日手",
-    jishogi: "入玉勝ち",
-    oute_sennichite: "連続王手千日手",
-    abort: "中断",
-    max_moves: "最大手数",
-    abnormal: "異常終了",
-};
-
 const formatResult = (meta: RshogiGame["meta"]): string => {
     const result = meta.result;
     if (!result) return "結果: 不明";
@@ -147,12 +136,10 @@ const formatResult = (meta: RshogiGame["meta"]): string => {
             ? `先手 (${meta.senteName}) 勝ち`
             : result.winner === "gote"
               ? `後手 (${meta.goteName}) 勝ち`
-              : result.kind === "draw" || result.kind === "max_moves"
+              : isRshogiDraw(result)
                 ? "引き分け"
                 : "勝敗なし";
-    const reason =
-        result.endReason === "ILLEGAL" ? "反則" : (RESULT_KIND_LABEL[result.kind] ?? "終局");
-    return `結果: ${winnerLabel} (${reason})`;
+    return `結果: ${winnerLabel} (${rshogiResultReason(result)})`;
 };
 
 /**

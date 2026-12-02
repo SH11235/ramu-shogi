@@ -52,6 +52,7 @@ import { Button } from "./button";
 import { cardVariants } from "./card";
 import { MobileGameInfo } from "./mobile-game-info";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     type PlayFromPosition,
     PlayFromPositionButton,
@@ -496,30 +497,16 @@ const CONNECTION_BADGE_CLASS: Record<RshogiLiveConnectionState, string> = {
     closed: "bg-muted text-muted-foreground",
 };
 
-const RESULT_KIND_LABEL: Record<RshogiGameResult["kind"], string> = {
-    resignation: "投了",
-    checkmate: "詰み",
-    time_expired: "時間切れ",
-    draw: "千日手",
-    jishogi: "入玉勝ち",
-    oute_sennichite: "連続王手千日手",
-    abort: "中断",
-    max_moves: "最大手数",
-    abnormal: "異常終了",
-};
-
 const formatResultText = (meta: RshogiGameMeta | undefined, result: RshogiGameResult): string => {
-    const isDrawishResult = result.kind === "draw" || result.kind === "max_moves";
     const winnerLabel =
         result.winner === "sente"
             ? `先手${meta?.senteName ? ` (${meta.senteName})` : ""} 勝ち`
             : result.winner === "gote"
               ? `後手${meta?.goteName ? ` (${meta.goteName})` : ""} 勝ち`
-              : isDrawishResult
+              : isRshogiDraw(result)
                 ? "引き分け"
                 : "終局";
-    const reason = RESULT_KIND_LABEL[result.kind] ?? "終局";
-    return `${winnerLabel} (${reason})`;
+    return `${winnerLabel} (${rshogiResultReason(result)})`;
 };
 
 const formatTerminalSnapshotNotFoundText = (
