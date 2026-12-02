@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import type { RshogiPlayerDetail } from "@shogi/match-client";
-import { fetchRshogiPlayerDetail } from "@shogi/match-client";
+import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
 import { Card, cardVariants } from "@shogi/ui/components/card";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -38,7 +38,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const [nnueLabExperiment, setNnueLabExperiment] = useState<NnueLabExperiment | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<Error | null>(null);
 
     // route の playerId が変わったら旧 player の詳細と nnue-lab カードを即座に
     // 破棄する (新詳細の取得が失敗しても旧 player の情報が残らないように)。
@@ -56,7 +56,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     useEffect(() => {
         const controller = new AbortController();
         setIsLoading(true);
-        setErrorMessage(null);
+        setLoadError(null);
         void fetchRshogiPlayerDetail(playerId, {
             baseUrl: apiBaseUrl,
             page,
@@ -79,10 +79,11 @@ export default function RshogiPlayerDetailPage(): ReactElement {
             .catch((error: unknown) => {
                 if (!controller.signal.aborted) {
                     pendingPageFocusRef.current = null;
-                    setErrorMessage(
+                    if (error instanceof RshogiPlayerNotFoundError) setDetail(null);
+                    setLoadError(
                         error instanceof Error
-                            ? error.message
-                            : `レーティング情報の取得に失敗しました: ${String(error)}`,
+                            ? error
+                            : new Error(`レーティング情報の取得に失敗しました: ${String(error)}`),
                     );
                 }
             })
@@ -165,10 +166,25 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer width="wide" className="gap-5">
-                {errorMessage && (
-                    <StatusBanner variant="error" onRetry={() => requestPage(page)}>
-                        {errorMessage}
+                {loadError instanceof RshogiPlayerNotFoundError ? (
+                    <StatusBanner variant="error" className="flex flex-col items-start gap-2">
+                        <span className="break-all">
+                            選手 ID「{playerId}」が見つかりませんでした。
+                        </span>
+                        <Link
+                            to="/rshogi-viewer/players"
+                            search={rankingSearch}
+                            className="inline-flex min-h-9 items-center rounded-md border border-current px-3 font-medium"
+                        >
+                            レーティング一覧へ戻る
+                        </Link>
                     </StatusBanner>
+                ) : (
+                    loadError && (
+                        <StatusBanner variant="error" onRetry={() => requestPage(page)}>
+                            {loadError.message}
+                        </StatusBanner>
+                    )
                 )}
                 {isLoading && !detail && (
                     <div

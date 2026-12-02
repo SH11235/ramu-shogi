@@ -1,11 +1,15 @@
+import { RshogiPlayerNotFoundError } from "@shogi/match-client";
 import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fetchRshogiPlayerDetail = vi.fn();
+const fetchRshogiPlayerDetail = vi.hoisted(() => vi.fn());
 
-vi.mock("@shogi/match-client", () => ({ fetchRshogiPlayerDetail }));
+vi.mock("@shogi/match-client", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@shogi/match-client")>()),
+    fetchRshogiPlayerDetail,
+}));
 vi.mock("../../AppProviders", () => ({ AppProviders: () => <Outlet /> }));
 vi.mock("./RshogiViewerPage", () => ({ default: () => <h1>棋譜</h1> }));
 vi.mock("@shogi/ui/components/rshogi-csa-game-list", () => ({
@@ -81,6 +85,18 @@ describe("RshogiPlayerDetailPage", () => {
                 });
             },
         );
+    });
+
+    it("見つからない選手の ID を伝え、元の順位表のページへ案内する", async () => {
+        fetchRshogiPlayerDetail.mockRejectedValueOnce(new RshogiPlayerNotFoundError("p_one"));
+        await showDetails("?rankingPage=3");
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "選手 ID「p_one」が見つかりませんでした。",
+        );
+        expect(
+            screen.getByRole("link", { name: "レーティング一覧へ戻る" }).getAttribute("href"),
+        ).toBe("/rshogi-viewer/players?page=3");
+        expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
     });
 
     it("レーティング、対局履歴、ページ移動を表示する", async () => {
