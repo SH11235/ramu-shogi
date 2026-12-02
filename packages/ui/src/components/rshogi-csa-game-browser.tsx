@@ -38,7 +38,7 @@ const RESULT_OPTIONS: { value: RshogiGameResultKind; label: string }[] = [
     { value: "draw", label: "千日手" },
     { value: "jishogi", label: "入玉勝ち" },
     { value: "oute_sennichite", label: "連続王手千日手" },
-    { value: "abort", label: "中断" },
+    { value: "abort", label: "反則・中断" },
     { value: "max_moves", label: "最大手数" },
     { value: "abnormal", label: "異常終了" },
 ];

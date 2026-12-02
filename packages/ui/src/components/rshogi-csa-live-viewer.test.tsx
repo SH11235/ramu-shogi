@@ -1491,4 +1491,11 @@ describe("RshogiLiveMetaPanel: 読み筋の表示", () => {
         );
         expect(screen.getByText("引き分け (最大手数)")).toBeDefined();
     });
+
+    it("終局直後に勝者が届いていない反則を中断と区別する", () => {
+        render(
+            <RshogiLiveMetaPanel meta={META} result={{ kind: "abort", endReason: "ILLEGAL" }} />,
+        );
+        expect(screen.getByText("終局 (反則)")).toBeDefined();
+    });
 });
