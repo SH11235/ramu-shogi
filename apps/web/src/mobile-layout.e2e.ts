@@ -2,6 +2,32 @@ import { expect, test } from "@playwright/test";
 
 test.use({ isMobile: true, hasTouch: true });
 
+test("320pxの研究ノートで両端の手送りをすべて表示する", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/studies");
+    await page.locator("input[type=file]").setInputFiles({
+        name: "game.kif",
+        mimeType: "text/plain",
+        buffer: Buffer.from(
+            "手合割：平手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)\n",
+        ),
+    });
+    await page.getByRole("tab", { name: "棋譜", exact: true }).tap();
+    await page.addStyleTag({
+        content: 'div:has(> nav[aria-label="局面の移動"]) { max-width: 266px; }',
+    });
+    const navigation = page.getByRole("navigation", { name: "局面の移動" });
+    expect((await navigation.boundingBox())?.width).toBeLessThanOrEqual(266);
+    const start = navigation.getByRole("button", { name: "最初へ" });
+    const end = navigation.getByRole("button", { name: "最後へ" });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(end).toBeInViewport({ ratio: 1 });
+    await end.tap();
+    await expect(navigation.getByRole("status")).toHaveText("2/2");
+    await start.tap();
+    await expect(navigation.getByRole("status")).toHaveText("0/2");
+});
+
 test("800×600の研究ノートで棋譜を選んでも盤と操作欄が画面に残る", async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 600 });
     await page.goto("/studies");
