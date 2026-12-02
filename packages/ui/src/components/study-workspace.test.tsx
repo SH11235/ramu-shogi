@@ -540,7 +540,9 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(analysis.startFull).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole("dialog")).toBeNull();
         // 候補手はまだ無い。
-        expect(screen.getByText("この局面はまだ解析していません。")).toBeTruthy();
+        expect(
+            within(screen.getByRole("region", { name: "候補手" })).getByText("未解析"),
+        ).toBeTruthy();
     });
 
     it("選んだ AI の局面がすべて解析済みなら開始ボタンを出さない", () => {
@@ -1550,9 +1552,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(within(graphRegion()).getByRole("button", { name: "全体を解析" })).toBeTruthy();
             expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("+61");
             fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
-            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain(
-                "この局面はまだ解析していません",
-            );
+            expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("未解析");
         });
 
         it("同じ AI で深く読んだ値は、印にせず線に入れる", () => {
@@ -4566,7 +4566,10 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             "グラフ",
         ]);
         expect(tab("候補手").getAttribute("aria-selected")).toBe("true");
-        expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
+        expect(screen.getByRole("status", { name: "この局面の最善手" }).textContent).toContain(
+            "未解析",
+        );
+        expect(screen.queryByRole("region", { name: "候補手" })).toBeNull();
         expect(screen.queryByRole("region", { name: "評価値グラフ" })).toBeNull();
 
         fireEvent.click(tab("棋譜"));
