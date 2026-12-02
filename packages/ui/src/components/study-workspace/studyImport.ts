@@ -19,12 +19,16 @@ import {
     parseSelfplayJsonl,
     parseStudySfen,
     type SelfplayJsonlLog,
+    STANDARD_STUDY_RULES,
     type StudyImportAnnotation,
     StudyLimitError,
     type StudyMeta,
+    studyChildNodeId,
+    studyRootNodeId,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import {
+    KIF_SUMMARY,
     type KifMoveData,
     type KifVariation,
     namedKifHandicapSfen,
@@ -171,9 +175,6 @@ const KIF_START_POSITION_LINE =
 const KIF_HEADER_LINE =
     /^(?:手合割[：:]\s*その他\s*$|(?:先手|後手|下手|上手|開始日時|終了日時|棋戦|場所|持ち時間|加算時間|消費時間|戦型|表題)[：:])/;
 
-const KIF_SUMMARY =
-    /^まで(\d+)手で(?:(?:(時間切れ|連続王手の千日手|切断)により)?(先手|後手|下手|上手)の(勝ち|反則負け)|(千日手|持将棋|中断))$/;
-
 /** KIF の、指し手ではない行（空行・コメント・決まった見出し・手数の区切り）か。 */
 const isKifNonMoveLine = (line: string): boolean => {
     const trimmed = line.trim();
@@ -240,9 +241,17 @@ const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
 const KIF_HEADER = /^(表題|棋戦|先手|後手|下手|上手|開始日時|終了日時)[：:](.*)$/;
 
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
-function kifHeaders(text: string, moveCount: number): { title?: string; meta?: StudyMeta } {
+function kifHeaders(
+    text: string,
+    source: Extract<StudyKifuSource, { kind: "moves" | "kif" }>,
+): { title?: string; meta?: StudyMeta } {
     const headers = new Map<string, string>();
     const meta: StudyMeta = {};
+    const moves =
+        source.kind === "moves" ? source.moves : source.moveData.map((move) => move.usiMove);
+    const moveCount = moves.length;
+    let endingMove: string | undefined;
+    let summaryLine: string | undefined;
     for (const line of text.split(/\r?\n/)) {
         const trimmed = line.trim();
         if (/^変化[:：]/.test(trimmed)) break;
@@ -250,9 +259,13 @@ function kifHeaders(text: string, moveCount: number): { title?: string; meta?: S
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
         const ending = numberedKifEnding(trimmed, moveCount + 1);
-        if (ending) meta.termination = ending;
+        if (ending) {
+            meta.termination = ending;
+            endingMove = `${moveCount + 1} ${ending}`;
+        }
         const summary = KIF_SUMMARY.exec(trimmed);
         if (!summary || Number(summary[1]) !== moveCount) continue;
+        summaryLine = trimmed;
         const [, , reason, side, outcome, draw] = summary;
         if (side) {
             const black = side === "先手" || side === "下手";
@@ -275,6 +288,14 @@ function kifHeaders(text: string, moveCount: number): { title?: string; meta?: S
     const finishedAt = headers.get("終了日時");
     if (playedAt) meta.playedAt = playedAt;
     if (finishedAt) meta.finishedAt = finishedAt;
+    if (endingMove || summaryLine) {
+        const root = studyRootNodeId(
+            normalizeStudyStartSfen(source.startSfen),
+            STANDARD_STUDY_RULES,
+        );
+        meta.kifEndingNodeId = moves.reduce(studyChildNodeId, root);
+        meta.kifEndingText = [endingMove, summaryLine].filter(Boolean).join("\n");
+    }
     return { title, ...(Object.keys(meta).length > 0 && { meta }) };
 }
 
@@ -329,10 +350,7 @@ export function parseKifuTextForStudy(
     const format = detectKifuTextFormat(text);
     const headers =
         format === "kif" && (source.kind === "moves" || source.kind === "kif")
-            ? kifHeaders(
-                  text,
-                  source.kind === "moves" ? source.moves.length : source.moveData.length,
-              )
+            ? kifHeaders(text, source)
             : undefined;
     const title = (format === "csa" ? csaTitle(text) : headers?.title) ?? fileTitle(sourceName);
     return { ...source, ...(title && { title }), ...(headers?.meta && { meta: headers.meta }) };

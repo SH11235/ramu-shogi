@@ -3,6 +3,7 @@ import {
     createStudyDocumentFromCsa,
     createStudyDocumentFromMoves,
     parseCsaGameRecord,
+    studyChildNodeId,
 } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, createTwoLayerTestStudy, TEST_LAYER_ID } from "./study-test-support";
@@ -16,6 +17,71 @@ import { parseKifuTextForStudy } from "./studyImport";
 import { buildStudyViewTree, resolveStudyLine } from "./studyView";
 
 describe("exportStudyLineToKif", () => {
+    it("後手番開始の投了と勝敗を元の手順だけに書き、同手数の変化に本譜を入れ替えても混ぜない", () => {
+        const source = parseKifuTextForStudy(
+            [
+                "手合割：その他",
+                "開始局面：lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+                "1 ３四歩(33)",
+                "2 ７六歩(77)",
+                "3 投了",
+                "まで2手で先手の勝ち",
+            ].join("\n"),
+        );
+        if (source.kind !== "moves") throw new Error("KIFを読み込めません");
+        const doc = createStudyDocumentFromMoves({
+            ...source,
+            id: createTestStudy().doc.id,
+            title: "投了",
+            origin: { kind: "paste", ref: null },
+        });
+        const root = doc.tree.rootId;
+        const first = studyChildNodeId(root, "3c3d");
+        const terminal = studyChildNodeId(first, "7g7f");
+        const variation = studyChildNodeId(first, "2g2f");
+        const edited = applyStudyOps(doc, [
+            { type: "addMoves", parentId: first, moves: ["2g2f"] },
+            { type: "reorderChildren", parentId: first, value: [variation, terminal] },
+        ]);
+        const { tree } = buildStudyViewTree(edited, null);
+        const original = exportStudyLineToKif(edited, tree, resolveStudyLine(tree, terminal));
+        expect(original).toMatch(/3 投了\nまで2手で先手の勝ち/);
+        expect(exportStudyLineToKif(edited, tree, resolveStudyLine(tree, root))).not.toMatch(
+            /投了|まで2手/,
+        );
+        expect(exportStudyLineToKif(edited, tree, [root, first])).not.toMatch(/投了|まで1手/);
+        expect(
+            exportStudyLineToKif(
+                { ...edited, meta: { result: "WIN_BLACK", termination: "投了" } },
+                tree,
+                resolveStudyLine(tree, terminal),
+            ),
+        ).not.toContain("投了");
+    });
+
+    it.each(["1 切れ負け", "まで0手で時間切れにより後手の勝ち", "1 中断\nまで0手で中断"])(
+        "初形の終局記録に無かった行を補わない (%s)",
+        (ending) => {
+            const source = parseKifuTextForStudy(`手合割：平手\n${ending}`);
+            if (source.kind !== "moves") throw new Error("KIFを読み込めません");
+            const doc = createStudyDocumentFromMoves({
+                ...source,
+                id: createTestStudy().doc.id,
+                title: "終局",
+                origin: { kind: "paste", ref: null },
+            });
+            const { tree } = buildStudyViewTree(doc, null);
+            const kif = exportStudyLineToKif(doc, tree, [tree.rootId]);
+            expect(
+                kif
+                    .split("\n")
+                    .map((line) => line.trim())
+                    .filter((line) => /^1 |^まで/.test(line))
+                    .join("\n"),
+            ).toBe(ending);
+        },
+    );
+
     it.each([false, true])(
         "取込値と研究解析を手ごとに混ぜずに書き出す（研究解析あり %s）",
         (analyzed) => {
