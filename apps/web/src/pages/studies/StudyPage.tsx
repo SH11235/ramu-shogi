@@ -1,4 +1,11 @@
-import { applyStudyOps, STUDY_LIMITS, type StudyDocument, type StudyOp } from "@shogi/app-core";
+import type { GetGameResponse } from "@shogi/api-contract";
+import {
+    applyStudyOps,
+    STUDY_LIMITS,
+    type StudyDocument,
+    type StudyMeta,
+    type StudyOp,
+} from "@shogi/app-core";
 import {
     createStudyApiClient,
     isStudyAnalysisOp,
@@ -13,6 +20,7 @@ import type {
     StudyWorkspaceViewState,
 } from "@shogi/ui";
 import { downloadTextFile, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
+import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
@@ -247,6 +255,11 @@ export default function StudyPage(): ReactElement {
     // ノートを開いたときに戻した書きかけの内容（ノート → 手 → 内容）。この画面が引き継いだ
     // 書きかけとして、置き換え・破棄のときに一緒に片付ける（別のタブの書きかけと区別する）。
     const restoredDraftsRef = useRef(new Map<string, Map<string, string>>());
+    const savedGameEndingRef = useRef<{
+        id: string;
+        owner: string;
+        meta: Promise<StudyMeta>;
+    } | null>(null);
 
     // 非同期の処理から、いまの画面の状態を見るための写し。
     const stateRef = useRef(state);
@@ -317,7 +330,49 @@ export default function StudyPage(): ReactElement {
                 });
                 return true;
             }
-            const { doc, owner } = stored;
+            const { owner } = stored;
+            let doc = stored.doc;
+            if (
+                owner &&
+                sync.getSession()?.userId === owner &&
+                !sync.isUnauthorized() &&
+                doc.origin.kind === "game_record" &&
+                doc.origin.ref &&
+                doc.meta.termination &&
+                !doc.meta.kifEndingNodeId
+            ) {
+                const gameId = doc.origin.ref;
+                let cached = savedGameEndingRef.current;
+                if (cached?.id !== gameId || cached.owner !== owner) {
+                    const meta: Promise<StudyMeta> = fetch(
+                        `/api/games/${encodeURIComponent(gameId)}`,
+                        {
+                            credentials: "same-origin",
+                            signal: AbortSignal.timeout(3000),
+                        },
+                    )
+                        .then(async (response) => {
+                            if (response.status === 404) return {};
+                            if (!response.ok) throw new Error("元の対局を読み込めませんでした");
+                            const { game } = (await response.json()) as GetGameResponse;
+                            return game.id === gameId ? gameRecordStudyEndingMeta(game) : {};
+                        })
+                        .catch(() => {
+                            if (savedGameEndingRef.current?.meta === meta) {
+                                savedGameEndingRef.current = null;
+                            }
+                            return {};
+                        });
+                    cached = { id: gameId, owner, meta };
+                    savedGameEndingRef.current = cached;
+                }
+                const metadata = await cached.meta;
+                if (isCancelled()) return true;
+                if (writes.seq !== seq) continue;
+                if (sync.getSession()?.userId === owner && !sync.isUnauthorized()) {
+                    doc = { ...doc, meta: { ...doc.meta, ...metadata } };
+                }
+            }
             // サーバーが 401 を返してから、ログイン状態を確かめ直せるまで（同期エンジンに
             // 伝え直されるまで）は、アカウントのノートの編集を止めたままにする。確かめ直しに
             // 失敗すると、認証の状態には前のユーザーが残るので、ノートは読めてしまう。

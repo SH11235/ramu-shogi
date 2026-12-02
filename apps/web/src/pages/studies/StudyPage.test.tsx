@@ -146,6 +146,36 @@ const prepareOwnedStudy = async (title: string): Promise<void> => {
 };
 
 describe("StudyPage", () => {
+    it("旧ノートは元の対局から終局を照合し、保存済みの文書は保つ", async () => {
+        const gameId = "33333333-3333-4333-8333-333333333333";
+        auth = authSignedIn("user-1");
+        currentSync = createTestSync(createOfflineApi());
+        currentSync.setSession({ userId: "user-1" });
+        await currentSync.createStudy({
+            ...createTestDoc(STUDY_ID, "履歴の対局"),
+            origin: { kind: "game_record", ref: gameId },
+            meta: { termination: "投了" },
+        });
+        const fetchGame = vi.fn(async () =>
+            Response.json({
+                game: {
+                    id: gameId,
+                    source: "online_room",
+                    initialSfen: "startpos",
+                    moves: [],
+                    result: { winner: "w", reason: "resign" },
+                },
+            }),
+        );
+        vi.stubGlobal("fetch", fetchGame);
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.doc.meta.kifEndingNodeId).toBe(workspaceProps?.doc.tree.rootId);
+        expect(workspaceProps?.doc.meta.kifEndingText).toContain("投了");
+        expect(fetchGame).toHaveBeenCalledTimes(1);
+        expect((await currentSync.load(STUDY_ID))?.doc.meta.kifEndingNodeId).toBeUndefined();
+    });
+
     afterEach(() => {
         vi.unstubAllGlobals();
     });
