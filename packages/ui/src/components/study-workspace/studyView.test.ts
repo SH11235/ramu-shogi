@@ -29,6 +29,7 @@ import {
     studyMainLineIds,
     studyMetaEntries,
     studyMoveLabel,
+    studyOriginLabel,
     studyPlayersLabel,
 } from "./studyView";
 
@@ -258,6 +259,10 @@ describe("変化の削除の対象", () => {
         expect(studyDeletableBranchHead(nested.tree, firstNext)).toBe(first);
         expect(studyDeletableBranchHead(nested.tree, second)).toBe(second);
     });
+});
+
+it("手入力と取り込みが共有する種別は、特定の作成方法として表示しない", () => {
+    expect(studyOriginLabel({ kind: "paste", ref: null })).toBe("入力・取り込み");
 });
 
 describe("studyMetaEntries", () => {

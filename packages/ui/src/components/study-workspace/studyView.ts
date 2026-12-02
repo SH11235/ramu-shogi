@@ -468,7 +468,7 @@ export function studyOriginLabel(origin: StudyDocument["origin"]): string {
         case "game_record":
             return "自分の対局";
         case "paste":
-            return "貼り付けた棋譜";
+            return "入力・取り込み";
         default:
             return "棋譜";
     }

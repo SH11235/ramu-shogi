@@ -5033,7 +5033,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(within(sheet).queryByRole("button", { name: /棋譜をコピー/ })).toBeNull();
         expect(within(sheet).queryByRole("button", { name: /パスを指す/ })).toBeNull();
         // 取り込んだ経路の名前（貼り付けた棋譜など）は出さない。
-        expect(within(sheet).queryByText("貼り付けた棋譜")).toBeNull();
+        expect(within(sheet).queryByText("入力・取り込み")).toBeNull();
         // 開いたらフォーカスを中へ移す。
         await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
         fireEvent.click(within(sheet).getByRole("button", { name: /^解析の設定/ }));
