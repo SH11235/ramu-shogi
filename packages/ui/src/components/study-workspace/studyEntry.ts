@@ -24,6 +24,7 @@ import {
     type StudyDocument,
     type StudyMeta,
     type StudyOrigin,
+    studyChildNodeId,
     studyLineFitsPassLimit,
     studyPassRightsForLine,
     validateStudyDocument,
@@ -281,6 +282,40 @@ export function openStudyFromRshogiGame(
                 meta: rshogiGameMeta(game),
             }),
     });
+}
+
+interface ViewerStudySync extends StudyEntrySync {
+    load(id: string): Promise<{ doc: StudyDocument } | null>;
+    open(
+        id: string,
+    ): Promise<
+        | { status: "ok"; study: { doc: StudyDocument } }
+        | { status: "merged" | "not_found" | "unavailable" }
+    >;
+    close(id: string): void;
+    setViewState(id: string, patch: { currentNodeId: string }): Promise<unknown>;
+}
+
+export async function openStudyFromViewerPosition(
+    game: RshogiGame,
+    moves: readonly string[],
+    deps: StudyEntryDeps & { sync: ViewerStudySync },
+): Promise<OpenOrCreateStudyResult> {
+    const result = await openStudyFromRshogiGame(game, deps);
+    const { sync } = deps;
+    const { studyId } = result;
+    let stored = await sync.load(studyId);
+    if (!stored) {
+        // 同じ元棋譜のノートがクラウドだけにある場合、表示位置もそのノートに保存する。
+        const opened = await sync.open(studyId);
+        if (opened.status !== "ok") return result;
+        stored = opened.study;
+        sync.close(studyId);
+    }
+    const { tree } = stored.doc;
+    const currentNodeId = moves.reduce(studyChildNodeId, tree.rootId);
+    if (tree.nodes[currentNodeId]) await sync.setViewState(studyId, { currentNodeId });
+    return result;
 }
 
 export interface GameRecordForStudy {

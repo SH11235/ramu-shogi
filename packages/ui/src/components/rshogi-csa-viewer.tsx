@@ -58,7 +58,10 @@ interface RshogiCsaViewerProps {
      * PC では左の対局情報の下に出す。スマホでは盤の下の評価値の行に `compact: true` で出す
      * （最初の画面で見えるように）。対局情報のシートの中にも出す。
      */
-    renderGameAction?: (game: RshogiGame, options: { compact: boolean }) => ReactNode;
+    renderGameAction?: (
+        game: RshogiGame,
+        options: { compact: boolean; getPosition: () => PlayFromPosition },
+    ) => ReactNode;
     /** 棋譜の読み込みに成功したときに 1 回呼ぶ（ページの題名を対局者名にするのに使う）。 */
     onGameLoaded?: (game: RshogiGame) => void;
     /**
@@ -500,7 +503,10 @@ export function RshogiCsaViewer({
                 eventMeta={findRshogiEventMeta(events, game.meta.event, game.meta.source)}
             />
             {/* 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。 */}
-            {renderGameAction?.(game, { compact: false })}
+            {renderGameAction?.(game, {
+                compact: false,
+                getPosition: () => shownPosition.getShownPosition(startSfen),
+            })}
             {renderGameAction && (
                 // この画面は棋譜を見るだけ。「（整備中）」は、研究ノートの本格実装が済んだら外す。
                 <p className="text-xs text-muted-foreground">
@@ -558,7 +564,10 @@ export function RshogiCsaViewer({
                 mobileReviewActions={
                     isMobile ? (
                         <>
-                            {renderGameAction?.(game, { compact: true })}
+                            {renderGameAction?.(game, {
+                                compact: true,
+                                getPosition: () => shownPosition.getShownPosition(startSfen),
+                            })}
                             <MobileGameInfo>
                                 <div className="flex flex-col gap-3">
                                     <RshogiVenueBadge source={game.meta.source} />

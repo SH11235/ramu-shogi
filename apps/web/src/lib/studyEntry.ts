@@ -17,6 +17,7 @@ import {
     type OpenOrCreateStudyResult,
     openStudyFromGameRecord as openFromGameRecord,
     openStudyFromRshogiGame as openFromRshogiGame,
+    openStudyFromViewerPosition as openFromViewerPosition,
     openOrCreateStudy as openOrCreate,
     type StudyEntryDeps,
     type StudyImportDeps,
@@ -48,6 +49,14 @@ export function openStudyFromRshogiGame(
     deps: Partial<StudyEntryDeps> = {},
 ): Promise<OpenOrCreateStudyResult> {
     return openFromRshogiGame(game, withDefaults(deps)).then(reportStudyCreated);
+}
+
+export function openStudyFromViewerPosition(
+    game: RshogiGame,
+    moves: readonly string[],
+    sync = getStudySync(),
+): Promise<OpenOrCreateStudyResult> {
+    return openFromViewerPosition(game, moves, withDefaults({ sync })).then(reportStudyCreated);
 }
 
 export function openStudyFromGameRecord(

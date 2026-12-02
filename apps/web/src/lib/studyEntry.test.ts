@@ -13,7 +13,10 @@ import {
     type StudyApi,
     type StudySync,
 } from "@shogi/study-client";
-import { StudyCreationCancelledError } from "@shogi/ui/components/study-workspace/studyEntry";
+import {
+    openStudyFromViewerPosition,
+    StudyCreationCancelledError,
+} from "@shogi/ui/components/study-workspace/studyEntry";
 import { parseKifuTextForStudy } from "@shogi/ui/components/study-workspace/studyImport";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -51,6 +54,21 @@ const GAME = {
 };
 
 describe("openOrCreateStudy", () => {
+    it("観戦で選んだ手を新規・既存の同じノートに引き継ぐ", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const opened = await openStudyFromViewerPosition(GAME, ["7g7f"], { sync, api });
+        const stored = await sync.load(opened.studyId);
+        if (!stored) throw new Error("ノートがありません");
+        const { doc } = stored;
+        expect((await sync.getViewState(opened.studyId)).currentNodeId).toBe(
+            doc.tree.nodes[doc.tree.rootId].children[0],
+        );
+        await openStudyFromViewerPosition(GAME, [], { sync, api });
+        expect((await sync.getViewState(opened.studyId)).currentNodeId).toBe(doc.tree.rootId);
+        await openStudyFromViewerPosition(GAME, ["2g2f"], { sync, api });
+        expect((await sync.getViewState(opened.studyId)).currentNodeId).toBe(doc.tree.rootId);
+    });
     it("同じ元棋譜のノートが無ければ作り、次からはそれを開く", async () => {
         const api = createApi();
         const sync = createSync(api);

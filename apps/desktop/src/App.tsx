@@ -23,7 +23,7 @@ import {
 
 import {
     createStudyFromKifuTree,
-    openStudyFromRshogiGame,
+    openStudyFromViewerPosition,
 } from "@shogi/ui/components/study-workspace/studyEntry";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
@@ -289,9 +289,11 @@ function App() {
                         onBackToList={handleBackToRshogiList}
                         onBackToLocal={() => setAppMode("local")}
                         onPlayFromPosition={handlePlayFromPosition}
-                        onOpenAsStudy={(game) =>
+                        onOpenAsStudy={(game, moves) =>
                             openCreatedStudy(
-                                openStudyFromRshogiGame(game, { sync: getDesktopStudySync() }),
+                                openStudyFromViewerPosition(game, moves, {
+                                    sync: getDesktopStudySync(),
+                                }),
                             )
                         }
                     />
