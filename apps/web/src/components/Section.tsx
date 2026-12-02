@@ -1,6 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { cardVariants } from "@shogi/ui/components/card";
 import type { ReactElement, ReactNode } from "react";
+import { SECTION_TITLE_CLASS } from "./PageHeading";
 
 interface SectionProps {
     title?: ReactNode;
@@ -18,7 +19,7 @@ export function Section({ title, className, children }: SectionProps): ReactElem
                 className,
             )}
         >
-            {title && <h2 className="text-lg font-semibold text-foreground">{title}</h2>}
+            {title && <h2 className={SECTION_TITLE_CLASS}>{title}</h2>}
             {children}
         </section>
     );

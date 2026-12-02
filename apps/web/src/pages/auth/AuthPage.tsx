@@ -4,7 +4,7 @@ import { useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import {
@@ -36,7 +36,7 @@ function AuthenticatedProfileSection({
         <Section>
             <div className="flex items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-lg font-semibold text-foreground">ユーザー名設定</h2>
+                    <h2 className={SECTION_TITLE_CLASS}>ユーザー名設定</h2>
                     <p className="text-sm text-muted-foreground">
                         ログイン後のオンライン対局で自動入力される名前です。
                     </p>
@@ -239,9 +239,7 @@ export default function AuthPage(): ReactElement {
                 {!session?.authenticated && (
                     <Section className="gap-4">
                         <div className="space-y-1">
-                            <h2 className="text-lg font-semibold text-foreground">
-                                Google でログイン
-                            </h2>
+                            <h2 className={SECTION_TITLE_CLASS}>Google でログイン</h2>
                             <p className="text-sm text-muted-foreground">
                                 {returnPath === null
                                     ? "Google アカウントでログインすると、トップページに移動します。"
