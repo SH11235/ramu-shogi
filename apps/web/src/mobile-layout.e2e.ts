@@ -2,6 +2,23 @@ import { expect, test } from "@playwright/test";
 
 test.use({ isMobile: true, hasTouch: true });
 
+test("760pxの研究ノートで盤と棋譜を見ながら指し手を選べる", async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "盤で検討する" }).tap();
+    await page.getByRole("tab", { name: "棋譜", exact: true }).tap();
+    await page.locator('[data-square="7g"]:visible').tap();
+    await page.locator('[data-square="7f"]:visible').tap();
+    await page.locator('[data-square="3c"]:visible').tap();
+    await page.locator('[data-square="3d"]:visible').tap();
+
+    const moves = page.getByRole("region", { name: "棋譜と変化" });
+    const first = moves.getByRole("button", { name: /^1 .*7六歩/ });
+    await first.tap();
+    await expect(first).toHaveAttribute("aria-current", "true");
+    await expect(page.locator('[data-square="3c"]:visible')).toHaveAccessibleName(/後手の歩/);
+});
+
 for (const viewport of [
     { width: 320, height: 568 },
     { width: 375, height: 667 },

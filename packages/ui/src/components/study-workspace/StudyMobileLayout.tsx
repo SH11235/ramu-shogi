@@ -299,7 +299,12 @@ export function StudyMobileLayout({
                         </div>
                     </div>
                 ) : (
-                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
+                    <div
+                        className={cn(
+                            "flex flex-1 flex-col gap-2 overflow-y-auto overscroll-contain",
+                            tab === "moves" ? "min-h-48" : "min-h-0",
+                        )}
+                    >
                         {tab === "moves" && moveList}
                         {tab === "candidates" && candidatesPanel}
                     </div>
