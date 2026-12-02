@@ -51,12 +51,8 @@ import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { Button } from "./button";
 import { cardVariants } from "./card";
 import { MobileGameInfo } from "./mobile-game-info";
-import {
-    isRshogiDraw,
-    resolveDisplayedResult,
-    rshogiResultReason,
-    rshogiReviewRecord,
-} from "./rshogi-csa-result";
+import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     type PlayFromPosition,
     PlayFromPositionButton,

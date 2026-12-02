@@ -26,12 +26,8 @@ import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState 
 import { Button } from "./button";
 import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
-import {
-    isRshogiDraw,
-    resolveDisplayedResult,
-    rshogiResultReason,
-    rshogiReviewRecord,
-} from "./rshogi-csa-result";
+import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,

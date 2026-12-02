@@ -10,7 +10,7 @@
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
-import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 export interface RshogiGameRowFocus {
