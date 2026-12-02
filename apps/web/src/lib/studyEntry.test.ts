@@ -54,20 +54,22 @@ const GAME = {
 };
 
 describe("openOrCreateStudy", () => {
-    it("観戦で選んだ手を新規・既存の同じノートに引き継ぐ", async () => {
+    it("観戦から開くときだけ、保存済みの表示位置を変えずに指し手に対応するノードを渡す", async () => {
         const api = createApi();
         const sync = createSync(api);
-        const opened = await openStudyFromViewerPosition(GAME, ["7g7f"], { sync, api });
-        const stored = await sync.load(opened.studyId);
+        const position = { sfen: "startpos", moves: ["7g7f"] };
+        const first = await openStudyFromViewerPosition(GAME, position, { sync, api });
+        const stored = await sync.load(first.studyId);
         if (!stored) throw new Error("ノートがありません");
-        const { doc } = stored;
-        expect((await sync.getViewState(opened.studyId)).currentNodeId).toBe(
-            doc.tree.nodes[doc.tree.rootId].children[0],
+        const { tree } = stored.doc;
+        expect(first.viewerNodeId).toBe(tree.nodes[tree.rootId].children[0]);
+        await sync.setViewState(first.studyId, { currentNodeId: tree.rootId });
+        const existing = await openStudyFromViewerPosition(GAME, position, { sync, api });
+        expect(existing).toEqual({ ...first, existing: true });
+        expect((await sync.getViewState(first.studyId)).currentNodeId).toBe(tree.rootId);
+        expect(await openStudyFromRshogiGame(GAME, { sync, api })).not.toHaveProperty(
+            "viewerNodeId",
         );
-        await openStudyFromViewerPosition(GAME, [], { sync, api });
-        expect((await sync.getViewState(opened.studyId)).currentNodeId).toBe(doc.tree.rootId);
-        await openStudyFromViewerPosition(GAME, ["2g2f"], { sync, api });
-        expect((await sync.getViewState(opened.studyId)).currentNodeId).toBe(doc.tree.rootId);
     });
     it("同じ元棋譜のノートが無ければ作り、次からはそれを開く", async () => {
         const api = createApi();

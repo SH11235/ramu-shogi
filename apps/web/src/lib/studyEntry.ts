@@ -53,10 +53,9 @@ export function openStudyFromRshogiGame(
 
 export function openStudyFromViewerPosition(
     game: RshogiGame,
-    moves: readonly string[],
-    sync = getStudySync(),
-): Promise<OpenOrCreateStudyResult> {
-    return openFromViewerPosition(game, moves, withDefaults({ sync })).then(reportStudyCreated);
+    position: Parameters<typeof openFromViewerPosition>[1],
+) {
+    return openFromViewerPosition(game, position, withDefaults({})).then(reportStudyCreated);
 }
 
 export function openStudyFromGameRecord(
@@ -90,7 +89,7 @@ export function createStudyFromDocument(
 }
 
 // ログイン中に作ったノートはサーバーへ同期される。ログインしていなければ端末内だけ
-function reportStudyCreated(result: OpenOrCreateStudyResult): OpenOrCreateStudyResult {
+function reportStudyCreated<T extends OpenOrCreateStudyResult>(result: T): T {
     if (result.existing) return result;
     usageClient.track("study_create", { where: usageClient.isLoggedIn() ? "server" : "local" });
     return result;

@@ -58,7 +58,7 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
                 renderGameAction={(game, { compact, getPosition }) => (
                     <OpenStudyButton
-                        open={() => openStudyFromViewerPosition(game, getPosition().moves)}
+                        open={() => openStudyFromViewerPosition(game, getPosition())}
                         // スマホの盤の下の 1 行に収めるため、短い名前にする。
                         label={compact ? "研究ノート" : undefined}
                         size={compact ? "compact" : "default"}

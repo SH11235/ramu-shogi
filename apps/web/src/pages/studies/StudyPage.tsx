@@ -326,6 +326,14 @@ export default function StudyPage(): ReactElement {
             const locked =
                 owner !== null &&
                 (sync.isUnauthorized() || (sync.getSession()?.userId ?? null) !== owner);
+            let viewerNodeId: string | null = null;
+            const entry = window.history?.state?.studyViewerEntry;
+            if (mode === "open" && entry?.studyId === targetId) {
+                if (Object.hasOwn(doc.tree.nodes, entry.nodeId)) viewerNodeId = entry.nodeId;
+                const nextState = { ...window.history.state };
+                delete nextState.studyViewerEntry;
+                window.history.replaceState(nextState, "");
+            }
             setState((previous) => {
                 if (previous.status === "ready" && previous.studyId === targetId) {
                     // 開いている画面の更新。表示の状態と書きかけは、画面が持っているものを使う。
@@ -347,11 +355,13 @@ export default function StudyPage(): ReactElement {
                     status: "ready",
                     studyId: targetId,
                     doc,
-                    view: resumable
-                        ? {
-                              currentNodeId: resumable.nodeId,
-                          }
-                        : view,
+                    view: viewerNodeId
+                        ? { currentNodeId: viewerNodeId }
+                        : resumable
+                          ? {
+                                currentNodeId: resumable.nodeId,
+                            }
+                          : view,
                     ownerId: owner,
                     locked,
                     drafts,

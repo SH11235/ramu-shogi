@@ -19,6 +19,7 @@ import {
     type KifuTree,
     normalizeStudyStartSfen,
     parseStudySfen,
+    STANDARD_STUDY_RULES,
     STUDY_LIMITS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
@@ -27,6 +28,7 @@ import {
     studyChildNodeId,
     studyLineFitsPassLimit,
     studyPassRightsForLine,
+    studyRootNodeId,
     validateStudyDocument,
 } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
@@ -284,38 +286,14 @@ export function openStudyFromRshogiGame(
     });
 }
 
-interface ViewerStudySync extends StudyEntrySync {
-    load(id: string): Promise<{ doc: StudyDocument } | null>;
-    open(
-        id: string,
-    ): Promise<
-        | { status: "ok"; study: { doc: StudyDocument } }
-        | { status: "merged" | "not_found" | "unavailable" }
-    >;
-    close(id: string): void;
-    setViewState(id: string, patch: { currentNodeId: string }): Promise<unknown>;
-}
-
 export async function openStudyFromViewerPosition(
     game: RshogiGame,
-    moves: readonly string[],
-    deps: StudyEntryDeps & { sync: ViewerStudySync },
-): Promise<OpenOrCreateStudyResult> {
-    const result = await openStudyFromRshogiGame(game, deps);
-    const { sync } = deps;
-    const { studyId } = result;
-    let stored = await sync.load(studyId);
-    if (!stored) {
-        // 同じ元棋譜のノートがクラウドだけにある場合、表示位置もそのノートに保存する。
-        const opened = await sync.open(studyId);
-        if (opened.status !== "ok") return result;
-        stored = opened.study;
-        sync.close(studyId);
-    }
-    const { tree } = stored.doc;
-    const currentNodeId = moves.reduce(studyChildNodeId, tree.rootId);
-    if (tree.nodes[currentNodeId]) await sync.setViewState(studyId, { currentNodeId });
-    return result;
+    position: { sfen: string; moves: readonly string[] },
+    deps: StudyEntryDeps,
+): Promise<OpenOrCreateStudyResult & { viewerNodeId: string }> {
+    const rootId = studyRootNodeId(normalizeStudyStartSfen(position.sfen), STANDARD_STUDY_RULES);
+    const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
+    return { ...(await openStudyFromRshogiGame(game, deps)), viewerNodeId };
 }
 
 export interface GameRecordForStudy {

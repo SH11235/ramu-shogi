@@ -3,13 +3,21 @@ import { useState } from "react";
 import { ensureStudySession } from "../lib/studySync";
 import { useAuthSession } from "./useAuthSession";
 
+declare module "@tanstack/react-router" {
+    interface HistoryState {
+        studyViewerEntry?: { studyId: string; nodeId: string };
+    }
+}
+
+type StudyDestination = { studyId: string; viewerNodeId?: string };
+
 interface UseOpenStudyResult {
     /**
      * 研究ノートを用意して（同じ棋譜のノートがあればそれを、無ければ作って）、その画面へ移る。
      * `prepare` には `lib/studyEntry` の関数（と、必要なら棋譜の取得）を渡す。用意している間に
      * 呼ばれたら何もしない。
      */
-    openStudy: (prepare: () => Promise<{ studyId: string }>) => Promise<void>;
+    openStudy: (prepare: () => Promise<StudyDestination>) => Promise<void>;
     isBusy: boolean;
     error: string | null;
 }
@@ -21,7 +29,7 @@ export function useOpenStudy(): UseOpenStudyResult {
     const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const openStudy = async (prepare: () => Promise<{ studyId: string }>): Promise<void> => {
+    const openStudy = async (prepare: () => Promise<StudyDestination>): Promise<void> => {
         if (isBusy) return;
         setIsBusy(true);
         setError(null);
@@ -32,8 +40,14 @@ export function useOpenStudy(): UseOpenStudyResult {
                     confirmed: sessionError === null,
                 });
             }
-            const { studyId } = await prepare();
-            await navigate({ to: "/studies/$studyId", params: { studyId } });
+            const { studyId, viewerNodeId } = await prepare();
+            await navigate({
+                to: "/studies/$studyId",
+                params: { studyId },
+                ...(viewerNodeId
+                    ? { state: { studyViewerEntry: { studyId, nodeId: viewerNodeId } } }
+                    : {}),
+            });
         } catch (failure) {
             setError(
                 `研究ノートを開けませんでした: ${

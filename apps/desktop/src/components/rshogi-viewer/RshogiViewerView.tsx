@@ -19,7 +19,7 @@ interface Props {
     /** 「この局面から対局」。いま表示している局面を受け取り、ローカル対局へ引き継ぐ。 */
     onPlayFromPosition: (position: PlayFromPosition) => void;
     /** 「研究ノートで開く」。同じ棋譜のノートがあればそれを開き、無ければ作る。 */
-    onOpenAsStudy: (game: ViewerGame, moves: readonly string[]) => void;
+    onOpenAsStudy: (game: ViewerGame, position: PlayFromPosition) => void;
 }
 
 export function RshogiViewerView({
@@ -52,7 +52,7 @@ export function RshogiViewerView({
                 apiBaseUrl={apiBaseUrl}
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
                 renderGameAction={(game, { getPosition }) => (
-                    <Button type="button" onClick={() => onOpenAsStudy(game, getPosition().moves)}>
+                    <Button type="button" onClick={() => onOpenAsStudy(game, getPosition())}>
                         研究ノートで開く
                     </Button>
                 )}

@@ -93,6 +93,7 @@ function App() {
 
     // 開いている研究ノート。
     const [studyId, setStudyId] = useState<string | null>(null);
+    const [viewerNodeId, setViewerNodeId] = useState<string | undefined>();
     const [studyError, setStudyError] = useState<string | null>(null);
 
     const handleOpenStudies = () => {
@@ -102,7 +103,8 @@ function App() {
         setAppMode("studies");
     };
 
-    const handleOpenStudy = (id: string) => {
+    const handleOpenStudy = (id: string, nodeId?: string) => {
+        setViewerNodeId(nodeId);
         setPlayHandoff(null);
         setStudyError(null);
         setStudyId(id);
@@ -110,10 +112,10 @@ function App() {
     };
 
     /** 研究ノートを作って開く。作れなかったら、理由を出す（画面はそのまま）。 */
-    const openCreatedStudy = (creating: Promise<{ studyId: string }>) => {
+    const openCreatedStudy = (creating: Promise<{ studyId: string; viewerNodeId?: string }>) => {
         setStudyError(null);
         creating.then(
-            (created) => handleOpenStudy(created.studyId),
+            (created) => handleOpenStudy(created.studyId, created.viewerNodeId),
             (error: unknown) => {
                 console.error("[study] 研究ノートを作れませんでした", error);
                 setStudyError(
@@ -289,9 +291,9 @@ function App() {
                         onBackToList={handleBackToRshogiList}
                         onBackToLocal={() => setAppMode("local")}
                         onPlayFromPosition={handlePlayFromPosition}
-                        onOpenAsStudy={(game, moves) =>
+                        onOpenAsStudy={(game, position) =>
                             openCreatedStudy(
-                                openStudyFromViewerPosition(game, moves, {
+                                openStudyFromViewerPosition(game, position, {
                                     sync: getDesktopStudySync(),
                                 }),
                             )
@@ -327,6 +329,7 @@ function App() {
                 <main className="flex flex-col">
                     <StudyView
                         studyId={studyId}
+                        viewerNodeId={viewerNodeId}
                         engineOptions={engineOptions}
                         onBackToList={handleOpenStudies}
                         onBackToLocal={() => setAppMode("local")}
