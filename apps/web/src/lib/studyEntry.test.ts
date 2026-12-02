@@ -300,7 +300,25 @@ describe("自分の対局からの入口", () => {
         );
         const stored = await sync.load(studyId);
         expect(stored?.doc.origin).toEqual({ kind: "paste", ref: null });
-        expect(stored?.doc.meta).toMatchObject({ result: "引き分け", termination: "千日手" });
+        expect(stored?.doc.meta).toMatchObject({
+            result: "引き分け",
+            termination: "千日手",
+            kifEndingText: "   3 千日手\nまで2手で千日手",
+        });
+    });
+
+    it("初手の時間切れを研究ノートの開始局面に結び付ける", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, moves: [], result: { winner: "w", reason: "timeout" } },
+            { sync, api },
+        );
+        const note = await sync.load(studyId);
+        expect(note?.doc.meta.kifEndingNodeId).toBe(note?.doc.tree.rootId);
+        expect(note?.doc.meta.kifEndingText).toBe(
+            "   1 切れ負け\nまで0手で時間切れにより後手の勝ち",
+        );
     });
 
     it("対局の ID を元棋譜として研究ノートを作る", async () => {

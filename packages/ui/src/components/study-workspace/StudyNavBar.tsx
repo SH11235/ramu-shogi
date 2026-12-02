@@ -22,9 +22,12 @@ export function StudyNavBar({
     onBackTen: () => void;
     onForwardTen: () => void;
 }): ReactElement {
-    const buttonClass = "w-12 border-border bg-background text-wafuu-sumi";
+    const buttonClass = "w-12 min-w-10 shrink border-border bg-background text-wafuu-sumi";
     return (
-        <nav aria-label="局面の移動" className="flex items-center justify-center gap-1.5">
+        <nav
+            aria-label="局面の移動"
+            className="flex w-full max-w-max items-center justify-center gap-1.5"
+        >
             <StudyIconButton
                 label="最初の局面へ"
                 className={buttonClass}

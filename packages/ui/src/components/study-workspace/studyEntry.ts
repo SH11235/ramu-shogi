@@ -35,6 +35,8 @@ import type { RshogiGame } from "@shogi/match-client";
 import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state";
 import { formatGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
+import { formatKifEnding } from "../shogi-match/utils/kifEnding";
+import { formatKifEndingLines } from "../shogi-match/utils/kifFormat";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import {
     explainImportError,
@@ -304,6 +306,7 @@ export async function openStudyFromViewerPosition(
 
 export interface GameRecordForStudy {
     id: string | null;
+    source?: string;
     initialSfen: string;
     moves: string[];
     participants: Array<{ seat: "b" | "w" | null; displayNameSnapshot: string }>;
@@ -338,9 +341,22 @@ export function gameRecordStudyAnnotations(moves: string[], metadata: unknown) {
     }));
 }
 
-export function gameRecordStudyDetails(
-    game: Pick<GameRecordForStudy, "participants" | "startedAt" | "finishedAt" | "result">,
-): { title?: string; meta: StudyMeta } {
+export function gameRecordStudyEndingMeta(
+    game: Pick<GameRecordForStudy, "initialSfen" | "moves" | "source" | "result">,
+): StudyMeta {
+    if (!game.result || (game.source && game.source !== "online_room")) return {};
+    const root = studyRootNodeId(normalizeStudyStartSfen(game.initialSfen), STANDARD_STUDY_RULES);
+    const ending = formatKifEnding(game.result, game.initialSfen, game.moves.length);
+    return {
+        kifEndingNodeId: game.moves.reduce(studyChildNodeId, root),
+        kifEndingText: formatKifEndingLines(ending, game.moves.length).join("\n"),
+    };
+}
+
+export function gameRecordStudyDetails(game: GameRecordForStudy): {
+    title?: string;
+    meta: StudyMeta;
+} {
     const black = game.participants.find((participant) => participant.seat === "b");
     const white = game.participants.find((participant) => participant.seat === "w");
     const names = [black?.displayNameSnapshot, white?.displayNameSnapshot].filter(
@@ -362,6 +378,7 @@ export function gameRecordStudyDetails(
             ...(game.finishedAt ? { finishedAt: game.finishedAt } : {}),
             ...(result ? { result } : {}),
             ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
+            ...gameRecordStudyEndingMeta(game),
         },
     };
 }

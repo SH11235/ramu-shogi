@@ -722,6 +722,15 @@ export interface KifEnding {
     comment?: string;
 }
 
+export function formatKifEndingLines(ending: KifEnding, lastPly: number): string[] {
+    const lines: string[] = [];
+    if (ending.specialMove) {
+        lines.push(`${(lastPly + 1).toString().padStart(4, " ")} ${ending.specialMove}`);
+    }
+    if (ending.summary) lines.push(`まで${lastPly}手で${ending.summary}`);
+    return [...lines, ...formatCommentLines(ending.comment)];
+}
+
 /**
  * コメントを KIF のコメント行（1 行ごとに `*` を付ける）にする。
  *
@@ -958,13 +967,7 @@ export function exportToKifString(
 
     if (options.ending) {
         const lastPly = kifMoves.at(-1)?.ply ?? 0;
-        if (options.ending.specialMove) {
-            lines.push(
-                `${(lastPly + 1).toString().padStart(4, " ")} ${options.ending.specialMove}`,
-            );
-        }
-        if (options.ending.summary) lines.push(`まで${lastPly}手で${options.ending.summary}`);
-        lines.push(...formatCommentLines(options.ending.comment));
+        lines.push(...formatKifEndingLines(options.ending, lastPly));
     }
 
     if (kifMoves.length > 0 || options.ending) {

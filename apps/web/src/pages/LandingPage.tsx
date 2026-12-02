@@ -86,17 +86,17 @@ export default function LandingPage(): ReactElement {
                                 インストールも GUI の設定も不要です。
                             </span>
                         </p>
-                        <div className="flex flex-wrap gap-3">
+                        <div className="grid w-full max-w-sm auto-rows-fr grid-cols-2 gap-2 sm:gap-3">
                             <Link
                                 to="/play"
-                                className="inline-flex items-center gap-2 rounded-lg bg-wafuu-shu px-5 py-3 text-sm font-semibold text-wafuu-shu-fg shadow-md transition-colors hover:bg-wafuu-shu-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-wafuu-shu px-2 py-2 text-sm font-semibold text-wafuu-shu-fg shadow-md transition-colors hover:bg-wafuu-shu-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                             >
                                 <span aria-hidden>▲</span>
                                 AI と対局する
                             </Link>
                             <Link
                                 to="/studies"
-                                className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-5 py-3 text-sm font-semibold text-wafuu-sumi transition-colors hover:border-wafuu-ai/50 hover:text-wafuu-ai focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-2 py-2 text-sm font-semibold text-wafuu-sumi transition-colors hover:border-wafuu-ai/50 hover:text-wafuu-ai focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                             >
                                 棋譜を調べる
                             </Link>
@@ -104,10 +104,16 @@ export default function LandingPage(): ReactElement {
                                 type="button"
                                 onClick={handleStartClick}
                                 disabled={isPreparing}
-                                className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-5 py-3 text-sm font-semibold text-wafuu-sumi transition-colors enabled:hover:border-wafuu-ai/50 enabled:hover:text-wafuu-ai disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-2 py-2 text-sm font-semibold text-wafuu-sumi transition-colors enabled:hover:border-wafuu-ai/50 enabled:hover:text-wafuu-ai disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                             >
                                 {isPreparing ? "用意しています…" : "盤で検討する"}
                             </button>
+                            <Link
+                                to="/rshogi-viewer"
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-2 py-2 text-sm font-semibold text-wafuu-sumi transition-colors hover:border-wafuu-ai/50 hover:text-wafuu-ai focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                            >
+                                対局を観戦する
+                            </Link>
                         </div>
                         {error && (
                             <p role="alert" className="text-sm text-destructive">

@@ -572,7 +572,7 @@ export function StudyCandidatesPanel({
     elsewhere,
     controlsLast = false,
     className,
-}: StudyCandidatesPanelProps): ReactElement {
+}: StudyCandidatesPanelProps): ReactElement | null {
     const arrowSwitchId = useId();
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
@@ -665,7 +665,7 @@ export function StudyCandidatesPanel({
         </div>
     );
 
-    const controls = (
+    const controls = (elsewhere || (mate?.state && onAddPvAsVariation)) && (
         <>
             {elsewhere && <ElsewhereActivityLine activity={elsewhere} />}
 
@@ -684,12 +684,24 @@ export function StudyCandidatesPanel({
         </>
     );
 
+    const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
+    if (
+        !treeRequest &&
+        !band &&
+        !controls &&
+        !shownLive &&
+        !autoPreparing &&
+        !mainResult &&
+        !hasSource
+    ) {
+        return null;
+    }
     return (
         <section
             aria-label="候補手"
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-3 p-3 has-[>h2:only-child]:hidden",
+                "flex flex-col gap-3 p-3",
                 className,
             )}
         >
@@ -796,7 +808,7 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
-            {source && (sourceText !== "" || (source.pv?.length ?? 0) > 0) && (
+            {hasSource && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
                     <span>取込値</span>
                     {sourceText !== "" && (
@@ -825,7 +837,7 @@ export function StudyCandidatesPanel({
                     )}
                 </div>
             )}
-            {controlsLast && (elsewhere || (mate?.state && onAddPvAsVariation)) && (
+            {controlsLast && controls && (
                 <div className="flex flex-col gap-3 border-t border-border pt-3">{controls}</div>
             )}
         </section>

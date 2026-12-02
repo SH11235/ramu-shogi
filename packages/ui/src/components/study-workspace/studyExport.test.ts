@@ -7,6 +7,7 @@ import {
 } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, createTwoLayerTestStudy, TEST_LAYER_ID } from "./study-test-support";
+import { gameRecordStudyEndingMeta } from "./studyEntry";
 import {
     exportStudyLineToCsa,
     exportStudyLineToKif,
@@ -17,6 +18,25 @@ import { parseKifuTextForStudy } from "./studyImport";
 import { buildStudyViewTree, resolveStudyLine } from "./studyView";
 
 describe("exportStudyLineToKif", () => {
+    it("オンライン対局の投了を元の終端から書き出す", () => {
+        const moves = ["7g7f", "3c3d"];
+        const doc = createStudyDocumentFromMoves({
+            id: createTestStudy().doc.id,
+            title: "対局",
+            origin: { kind: "game_record", ref: "saved-game" },
+            startSfen: "startpos",
+            moves,
+            meta: gameRecordStudyEndingMeta({
+                initialSfen: "startpos",
+                moves,
+                result: { winner: "w", reason: "resign" },
+            }),
+        });
+        const { tree } = buildStudyViewTree(doc, null);
+        const line = resolveStudyLine(tree, doc.meta.kifEndingNodeId);
+        expect(exportStudyLineToKif(doc, tree, line)).toMatch(/\s3 投了\nまで2手で後手の勝ち/);
+    });
+
     it("後手番開始の投了と勝敗を元の手順だけに書き、同手数の変化に本譜を入れ替えても混ぜない", () => {
         const source = parseKifuTextForStudy(
             [
