@@ -52,7 +52,7 @@ import {
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
-import { StudyBestMoves, useStudyAiComparison } from "./study-workspace/StudyAiComparison";
+import { useStudyAiComparison } from "./study-workspace/StudyAiComparison";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import {
     StudyAnalysisSettings,
@@ -2395,18 +2395,7 @@ function StudyWorkspaceContent({
                             graphPanel={graphPanel}
                             commentBox={commentBox}
                             showsComment={showsComment}
-                            candidatesPanel={
-                                <div className="flex min-w-0 flex-col gap-2">
-                                    <StudyBestMoves
-                                        currentResult={currentResult}
-                                        selected={comparison.selected}
-                                        node={currentNode}
-                                        title={moveTitle}
-                                        visibleMainLine={visibleMainLine}
-                                    />
-                                    {candidatesPanel}
-                                </div>
-                            }
+                            candidatesPanel={candidatesPanel}
                             moveList={moveList}
                         />
                     )}
