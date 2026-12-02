@@ -17,12 +17,14 @@ export function StudyGameInfo({ meta, className }: StudyGameInfoProps): ReactEle
     if (entries.length === 0) return null;
     return (
         <details className={cn("min-w-0", className)}>
-            <summary className="cursor-pointer select-none hover:text-foreground">対局情報</summary>
-            <dl className="mt-1 grid max-h-64 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 overflow-y-auto rounded-md border border-border bg-background p-2 text-foreground">
+            <summary className="shrink-0 cursor-pointer select-none hover:text-foreground">
+                対局情報
+            </summary>
+            <dl className="flex max-h-40 w-fit max-w-full flex-wrap gap-x-5 gap-y-1.5 overflow-y-auto rounded-md border border-border bg-background px-3 py-2 text-foreground">
                 {entries.map((entry) => (
-                    <div key={entry.key} className="contents">
+                    <div key={entry.key} className="flex min-w-0 max-w-full items-baseline gap-2">
                         <dt className="whitespace-nowrap text-muted-foreground">{entry.label}</dt>
-                        <dd className="break-all">{entry.value}</dd>
+                        <dd className="min-w-0 [overflow-wrap:anywhere]">{entry.value}</dd>
                     </div>
                 ))}
             </dl>
