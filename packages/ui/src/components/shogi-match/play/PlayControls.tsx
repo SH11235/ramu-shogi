@@ -297,7 +297,7 @@ export function PlayMatchActions({
 
 const FLIP_SIZE_CLASS = {
     md: { button: "h-8 w-8", icon: "h-[18px] w-[18px]" },
-    lg: { button: "h-11 w-11", icon: "h-[26px] w-[26px]" },
+    lg: { button: "h-9 w-9", icon: "h-[22px] w-[22px]" },
 } as const;
 
 /**

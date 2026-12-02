@@ -100,12 +100,15 @@ export function PlayPCLayout({
     const boardColumn = (
         <div key="board" className="flex shrink-0 flex-col items-center gap-2">
             <div ref={boardSectionRef} className="relative flex w-fit flex-col gap-2">
-                {/* 盤の横の操作（盤の向き・着手音）は、盤の右上の角に固定する（どの段階でも同じ位置）。 */}
-                <PlayBoardTools size="lg" className="absolute left-full top-0 ml-2 flex-col" />
                 <div
                     className={`flex flex-col items-center gap-2 ${isDraggingPiece ? "touch-none" : ""}`}
                 >
-                    <PlayPlayerBar position="top" enableIconZoom />
+                    {/* 盤の操作（盤の向き・着手音）は、研究ノートやスマホと同じく盤の上の段の右端に置く。
+                        右の欄の見出しから離し、どの段階でも同じ位置にする。 */}
+                    <div className="flex w-full items-center gap-2">
+                        <PlayPlayerBar position="top" enableIconZoom className="min-w-0 flex-1" />
+                        <PlayBoardTools size="lg" />
+                    </div>
 
                     <div inert={boardInert} className="contents">
                         <PCBoardContent
@@ -147,7 +150,17 @@ export function PlayPCLayout({
                         />
                     </div>
 
-                    <PlayPlayerBar position="bottom" enableIconZoom />
+                    {/* 上の帯と右端（時計の位置）を揃えるため、盤の操作と同じ幅を空けておく。 */}
+                    <div className="flex w-full items-center gap-2">
+                        <PlayPlayerBar
+                            position="bottom"
+                            enableIconZoom
+                            className="min-w-0 flex-1"
+                        />
+                        <div aria-hidden="true" inert className="invisible">
+                            <PlayBoardTools size="lg" />
+                        </div>
+                    </div>
 
                     {/* 盤の下。操作の有無で列の高さが変わらないよう、高さを確保する。 */}
                     <div className="flex min-h-10 w-full flex-col items-center gap-2">
