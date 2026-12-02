@@ -32,6 +32,7 @@ describe("createWasmEngineClient", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.clearAllMocks();
         vi.unstubAllGlobals();
     });
@@ -95,8 +96,7 @@ describe("createWasmEngineClient", () => {
             } as MessageEvent);
             await initPromise;
 
-            client.setOption("Threads", 4);
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await client.setOption("Threads", 4);
 
             expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
         });
@@ -142,10 +142,9 @@ describe("createWasmEngineClient", () => {
             await initPromise;
 
             // loadPosition - trigger the call but don't await yet
-            client.loadPosition("startpos", ["7g7f"]);
+            const loading = client.loadPosition("startpos", ["7g7f"]);
 
-            // Wait for microtask to process
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(2));
 
             const loadCall = mockWorker.postMessage.mock.calls[1][0];
 
@@ -160,6 +159,7 @@ describe("createWasmEngineClient", () => {
             mockWorker.onmessage?.({
                 data: { type: "ack", requestId: loadCall.requestId },
             } as MessageEvent);
+            await loading;
         });
 
         it("同一 SFEN の追加入力は applyMoves で差分だけ送信する", async () => {
@@ -173,7 +173,7 @@ describe("createWasmEngineClient", () => {
             await initPromise;
 
             const firstPromise = client.loadPosition("startpos", ["7g7f"]);
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(2));
 
             const firstCall = mockWorker.postMessage.mock.calls[1][0];
             expect(firstCall).toMatchObject({
@@ -188,7 +188,7 @@ describe("createWasmEngineClient", () => {
             await firstPromise;
 
             const secondPromise = client.loadPosition("startpos", ["7g7f", "3c3d"]);
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(3));
 
             const secondCall = mockWorker.postMessage.mock.calls[2][0];
             expect(secondCall).toMatchObject({
@@ -237,10 +237,9 @@ describe("createWasmEngineClient", () => {
             await initPromise;
 
             // setOption - trigger the call but don't await yet
-            client.setOption("USI_Hash", 256);
+            const setting = client.setOption("USI_Hash", 256);
 
-            // Wait for microtask to process
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(2));
 
             const optionCall = mockWorker.postMessage.mock.calls[1][0];
 
@@ -255,6 +254,7 @@ describe("createWasmEngineClient", () => {
             mockWorker.onmessage?.({
                 data: { type: "ack", requestId: optionCall.requestId },
             } as MessageEvent);
+            await setting;
         });
 
         it("init 中の setOption は applyPendingOptions のみに反映する", async () => {
@@ -263,17 +263,17 @@ describe("createWasmEngineClient", () => {
             const initPromise = client.init();
             const initCall = mockWorker.postMessage.mock.calls[0][0];
 
+            vi.useFakeTimers();
             const setPromise = client.setOption("USI_Hash", 256);
+            setTimeout(() => {
+                expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
+                mockWorker.onmessage?.({
+                    data: { type: "ack", requestId: initCall.requestId },
+                } as MessageEvent);
+            }, 1);
+            await vi.advanceTimersByTimeAsync(1);
 
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
-
-            mockWorker.onmessage?.({
-                data: { type: "ack", requestId: initCall.requestId },
-            } as MessageEvent);
-
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            expect(mockWorker.postMessage).toHaveBeenCalledTimes(2);
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(2));
 
             const optionCall = mockWorker.postMessage.mock.calls[1][0];
             mockWorker.onmessage?.({
@@ -281,6 +281,7 @@ describe("createWasmEngineClient", () => {
             } as MessageEvent);
 
             await Promise.all([initPromise, setPromise]);
+            expect(mockWorker.postMessage).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -491,7 +492,7 @@ describe("createWasmEngineClient", () => {
 
             // リトライで復帰
             const retryPromise = client.init();
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(1));
             const initCall = mockWorker.postMessage.mock.calls[0][0];
             mockWorker.onmessage?.({
                 data: { type: "ack", requestId: initCall.requestId },
@@ -568,7 +569,7 @@ describe("createWasmEngineClient", () => {
                 data: { type: "ack", requestId: threadedInit.requestId, error: "Init failed" },
             } as MessageEvent);
 
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(workers[1]?.worker.postMessage).toHaveBeenCalled());
 
             expect(workerFactory).toHaveBeenCalledTimes(2);
             expect(workerFactory).toHaveBeenNthCalledWith(1, "threaded");
@@ -811,11 +812,10 @@ describe("createWasmEngineClient", () => {
             await initPromise;
 
             // 2つの並列リクエスト
-            client.loadPosition("startpos");
-            client.setOption("USI_Hash", 256);
+            const loading = client.loadPosition("startpos");
+            const setting = client.setOption("USI_Hash", 256);
 
-            // Wait for microtasks to process
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(3));
 
             const call1 = mockWorker.postMessage.mock.calls[1][0];
             const call2 = mockWorker.postMessage.mock.calls[2][0];
@@ -827,6 +827,7 @@ describe("createWasmEngineClient", () => {
             mockWorker.onmessage?.({
                 data: { type: "ack", requestId: call1.requestId },
             } as MessageEvent);
+            await Promise.all([loading, setting]);
         });
     });
 
@@ -906,8 +907,6 @@ describe("createWasmEngineClient", () => {
     });
 
     describe("panic 復旧", () => {
-        const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
         const ack = (worker: MockWorker, call: { requestId: string }) => {
             worker.onmessage?.({
                 data: { type: "ack", requestId: call.requestId },
@@ -951,7 +950,11 @@ describe("createWasmEngineClient", () => {
                 workers[0].onmessage?.({
                     data: { type: "ack", requestId: command.requestId, error: "init failed" },
                 } as MessageEvent);
-                await tick();
+                await vi.waitFor(() =>
+                    expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                        expect.objectContaining({ type: "init" }),
+                    ),
+                );
             }
             const failedWorker = workers[workers.length - 1];
             const command = lastCallOfType(failedWorker, "init");
@@ -963,7 +966,11 @@ describe("createWasmEngineClient", () => {
                 },
             } as MessageEvent);
             await rejected;
-            await tick();
+            await vi.waitFor(() =>
+                expect(workers[fallback ? 2 : 1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "init" }),
+                ),
+            );
 
             const replacement = workers[workers.length - 1];
             expect(replacement).not.toBe(failedWorker);
@@ -972,7 +979,9 @@ describe("createWasmEngineClient", () => {
             const load = client.loadPosition("startpos");
             expect(replacement.postMessage).toHaveBeenCalledTimes(1);
             ack(replacement, lastCallOfType(replacement, "init"));
-            await tick();
+            await vi.waitFor(() =>
+                expect(lastCallOfType(replacement, "loadPosition")).toBeDefined(),
+            );
             ack(replacement, lastCallOfType(replacement, "loadPosition"));
             await load;
             expect(workers).toHaveLength(fallback ? 3 : 2);
@@ -999,7 +1008,11 @@ describe("createWasmEngineClient", () => {
                     payload: [{ type: "error", message: "RuntimeError: unreachable executed" }],
                 },
             } as MessageEvent);
-            await tick();
+            await vi.waitFor(() =>
+                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "init" }),
+                ),
+            );
 
             expect(workers[0].terminate).toHaveBeenCalled();
             expect(workerFactory).toHaveBeenCalledTimes(2);
@@ -1007,11 +1020,12 @@ describe("createWasmEngineClient", () => {
             const reinitCall = lastCallOfType(workers[1], "init");
             expect(reinitCall).toBeDefined();
             ack(workers[1], reinitCall);
-            await tick();
 
             // 復旧後は新 worker で loadPosition が成功する
             const loadPromise = client.loadPosition("startpos", ["7g7f"]);
-            await tick();
+            await vi.waitFor(() =>
+                expect(lastCallOfType(workers[1], "loadPosition")).toBeDefined(),
+            );
             const loadCall = lastCallOfType(workers[1], "loadPosition");
             expect(loadCall).toBeDefined();
             ack(workers[1], loadCall);
@@ -1034,7 +1048,7 @@ describe("createWasmEngineClient", () => {
                 progressCoeffBase64: "coefficients",
             };
             const nnuePromise = client.loadNnue?.("nnue-1", layerStacks);
-            await tick();
+            await vi.waitFor(() => expect(lastCallOfType(workers[0], "loadNnue")).toBeDefined());
             const nnueCall = lastCallOfType(workers[0], "loadNnue");
             expect(nnueCall.layerStacks).toEqual(layerStacks);
             ack(workers[0], nnueCall);
@@ -1046,11 +1060,15 @@ describe("createWasmEngineClient", () => {
                     payload: { type: "error", message: "RuntimeError: unreachable" },
                 },
             } as MessageEvent);
-            await tick();
+            await vi.waitFor(() =>
+                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "init" }),
+                ),
+            );
 
             const reinitCall = lastCallOfType(workers[1], "init");
             ack(workers[1], reinitCall);
-            await tick();
+            await vi.waitFor(() => expect(lastCallOfType(workers[1], "loadNnue")).toBeDefined());
 
             // 再初期化パスで NNUE が再ロードされる
             const restoredNnue = lastCallOfType(workers[1], "loadNnue");
@@ -1069,7 +1087,9 @@ describe("createWasmEngineClient", () => {
             await initPromise;
 
             const loadPromise = client.loadPosition("startpos", ["7c8c+"]);
-            await tick();
+            await vi.waitFor(() =>
+                expect(lastCallOfType(workers[0], "loadPosition")).toBeDefined(),
+            );
             const loadCall = lastCallOfType(workers[0], "loadPosition");
             workers[0].onmessage?.({
                 data: {
@@ -1080,7 +1100,11 @@ describe("createWasmEngineClient", () => {
             } as MessageEvent);
 
             await expect(loadPromise).rejects.toThrow("unreachable");
-            await tick();
+            await vi.waitFor(() =>
+                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "init" }),
+                ),
+            );
 
             expect(workers[0].terminate).toHaveBeenCalled();
             expect(workerFactory).toHaveBeenCalledTimes(2);
@@ -1088,10 +1112,11 @@ describe("createWasmEngineClient", () => {
             const reinitCall = lastCallOfType(workers[1], "init");
             expect(reinitCall).toBeDefined();
             ack(workers[1], reinitCall);
-            await tick();
 
             const nextLoadPromise = client.loadPosition("startpos", ["7g7f"]);
-            await tick();
+            await vi.waitFor(() =>
+                expect(lastCallOfType(workers[1], "loadPosition")).toBeDefined(),
+            );
             const nextLoadCall = lastCallOfType(workers[1], "loadPosition");
             expect(nextLoadCall).toBeDefined();
             ack(workers[1], nextLoadCall);
@@ -1115,18 +1140,23 @@ describe("createWasmEngineClient", () => {
                     payload: { type: "error", message: "RuntimeError: unreachable" },
                 },
             } as MessageEvent);
-            await tick();
+            await vi.waitFor(() =>
+                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "init" }),
+                ),
+            );
 
             const reinitCall = lastCallOfType(workers[1], "init");
             ack(workers[1], reinitCall);
-            await tick();
 
-            expect(events).toContainEqual(
-                expect.objectContaining({
-                    type: "error",
-                    severity: "warning",
-                    code: "WASM_WORKER_FAILED",
-                }),
+            await vi.waitFor(() =>
+                expect(events).toContainEqual(
+                    expect.objectContaining({
+                        type: "error",
+                        severity: "warning",
+                        code: "WASM_WORKER_FAILED",
+                    }),
+                ),
             );
         });
 
@@ -1138,14 +1168,18 @@ describe("createWasmEngineClient", () => {
             ack(workers[0], workers[0].postMessage.mock.calls[0][0]);
             await initPromise;
 
+            const received = vi.fn();
+            client.subscribe(received);
             workers[0].onmessage?.({
                 data: {
                     type: "event",
                     payload: { type: "error", message: "no legal moves" },
                 },
             } as MessageEvent);
-            await tick();
 
+            expect(received).toHaveBeenCalledWith(
+                expect.objectContaining({ message: "no legal moves" }),
+            );
             expect(workers[0].terminate).not.toHaveBeenCalled();
             expect(workerFactory).toHaveBeenCalledTimes(1);
         });
@@ -1216,6 +1250,7 @@ describe("詰み探索 (mate.solve)", () => {
         worker.onmessage?.({ data } as MessageEvent);
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.clearAllMocks();
         vi.unstubAllGlobals();
     });
@@ -1350,7 +1385,6 @@ describe("詰み探索 (mate.solve)", () => {
         const solving = client.mate?.solve({});
         await client.stop();
         await expect(solving).rejects.toThrow();
-        await new Promise((resolve) => setTimeout(resolve, 0));
         expect(workers.flatMap((w) => solveCalls(w))).toHaveLength(0);
     });
 
@@ -1460,7 +1494,7 @@ describe("詰み探索 (mate.solve)", () => {
         const second = client.search({});
         second.catch(() => {});
         // 取り消した 1 つめの準備が終わっても、2 つめの準備中の印は残る
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await expect(first).rejects.toThrow();
         await expect(client.mate?.solve({})).rejects.toThrow("通常探索");
     });
 
@@ -1553,11 +1587,17 @@ describe("詰み探索 (mate.solve)", () => {
         await vi.waitFor(() => expect(restore.release).toBeDefined());
         const solving = client.mate?.solve({});
         solving?.catch(() => {});
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(order).not.toContain("solveMate");
-        restore.release?.();
+        vi.useFakeTimers();
+        setTimeout(() => {
+            order.push("restoreAck");
+            restore.release?.();
+        }, 1);
+        await vi.advanceTimersToNextTimerAsync();
         await vi.waitFor(() => expect(order).toContain("solveMate"));
-        expect(order.indexOf("loadPosition")).toBeLessThan(order.indexOf("solveMate"));
+        expect(order.filter((event) => event === "restoreAck" || event === "solveMate")).toEqual([
+            "restoreAck",
+            "solveMate",
+        ]);
     });
 
     it("worker のエラーから single に作り直す途中も、局面を戻し終えてから solveMate を送る", async () => {
@@ -1597,11 +1637,17 @@ describe("詰み探索 (mate.solve)", () => {
         await vi.waitFor(() => expect(restore.release).toBeDefined());
         const solving = client.mate?.solve({});
         solving?.catch(() => {});
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(order).not.toContain("solveMate");
-        restore.release?.();
+        vi.useFakeTimers();
+        setTimeout(() => {
+            order.push("restoreAck");
+            restore.release?.();
+        }, 1);
+        await vi.advanceTimersToNextTimerAsync();
         await vi.waitFor(() => expect(order).toContain("solveMate"));
-        expect(order.indexOf("loadPosition")).toBeLessThan(order.indexOf("solveMate"));
+        expect(order.filter((event) => event === "restoreAck" || event === "solveMate")).toEqual([
+            "restoreAck",
+            "solveMate",
+        ]);
     });
 
     /** スレッド版で初期化して局面を読み込んだ後、worker のエラーで single への作り直しを始める */

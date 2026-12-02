@@ -281,13 +281,17 @@ describe("CreateRoomPage", () => {
     it("確認を待つあいだに画面を離れたら、ルームを作らない", async () => {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         let rendered = false;
-        const removed: string[] = [];
+        let widgetRemoved!: (id: string) => void;
+        const removed = new Promise<string>((resolve) => {
+            widgetRemoved = resolve;
+        });
+        const remove = vi.fn(widgetRemoved);
         window.turnstile = {
             render: () => {
                 rendered = true;
                 return "widget-1";
             },
-            remove: (id) => removed.push(id),
+            remove,
         };
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
@@ -298,12 +302,13 @@ describe("CreateRoomPage", () => {
         fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
         await waitFor(() => expect(rendered).toBe(true));
 
-        unmount();
         await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            unmount();
+            await removed;
         });
 
+        expect(remove).toHaveBeenCalledWith("widget-1");
+        expect(remove).toHaveBeenCalledTimes(1);
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(removed).toEqual(["widget-1"]);
     });
 });

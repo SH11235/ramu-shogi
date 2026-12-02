@@ -4,8 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
 
 describe("StudyImportForm", () => {
-    const dropFile = (name: string, text: string): void => {
-        const file = new File([text], name, { type: "text/plain" });
+    const dropFile = (file: File): void => {
         const zone = screen.getByRole("group", { name: "棋譜のファイル" });
         fireEvent.dragEnter(zone, { dataTransfer: { files: [file] } });
         fireEvent.drop(zone, { dataTransfer: { files: [file] } });
@@ -14,7 +13,7 @@ describe("StudyImportForm", () => {
     it("ファイルを枠に落とすと、その時点で読み込む", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
-        dropFile("game.csa", "V2.2\nPI\n+\n+7776FU\n-3334FU\n");
+        dropFile(new File(["V2.2\nPI\n+\n+7776FU\n-3334FU\n"], "game.csa"));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
         expect(onImport.mock.calls[0][0]).toMatchObject({ kind: "csa" });
     });
@@ -29,10 +28,10 @@ describe("StudyImportForm", () => {
         );
         render(<StudyImportForm onImport={onImport} />);
         const csa = "V2.2\nPI\n+\n+7776FU\n";
-        dropFile("a.csa", csa);
-        dropFile("b.csa", csa);
+        dropFile(new File([csa], "a.csa"));
+        dropFile(new File([csa], "b.csa"));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
-        dropFile("c.csa", csa);
+        dropFile(new File([csa], "c.csa"));
         finish();
         await waitFor(() =>
             expect(
@@ -42,15 +41,17 @@ describe("StudyImportForm", () => {
         expect(onImport).toHaveBeenCalledTimes(1);
     });
 
-    it("呼び出し側で保存が進んでいる間は、落としても取り込まない", async () => {
+    it("呼び出し側で保存が進んでいる間は、落としても取り込まない", () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} busy />);
         const csa = "V2.2\nPI\n+\n+7776FU\n";
         fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: csa },
         });
-        dropFile("a.csa", csa);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        const file = new File([csa], "a.csa");
+        const read = vi.spyOn(file, "arrayBuffer");
+        dropFile(file);
+        expect(read).not.toHaveBeenCalled();
         expect(onImport).not.toHaveBeenCalled();
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "ファイルを選ぶ" }).disabled,
@@ -103,7 +104,7 @@ describe("StudyImportForm", () => {
     it("読めないファイルを落としたら理由を出す", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
-        dropFile("memo.txt", "これは棋譜ではありません");
+        dropFile(new File(["これは棋譜ではありません"], "memo.txt"));
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(onImport).not.toHaveBeenCalled();
     });
