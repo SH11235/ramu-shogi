@@ -2257,7 +2257,8 @@ function StudyWorkspaceContent({
                 className={cn(
                     "flex w-full max-w-[1320px] xl:max-w-[1600px] flex-col gap-2 self-center px-3 py-1.5 md:gap-3 md:px-4 md:py-3",
                     // 下で切れた欄の中の絶対配置の要素（読み上げ用の見出しなど）も、ここで切る。
-                    fitDesktop && "min-h-0 flex-1",
+                    fitDesktop &&
+                        "min-h-0 flex-1 [@media(max-height:640px)]:gap-1 [@media(max-height:640px)]:py-1",
                     isMobile && "relative overflow-hidden",
                     // 高さはいまの画面（dvh）に合わせ、帯が縮んでも画面の下に空きを残さない。盤の大きさは
                     // barsSlack を引いた高さから決めるので、帯の出入りで盤は変わらない。
