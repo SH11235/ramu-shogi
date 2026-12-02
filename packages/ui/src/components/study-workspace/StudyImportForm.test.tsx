@@ -10,6 +10,19 @@ describe("StudyImportForm", () => {
         fireEvent.drop(zone, { dataTransfer: { files: [file] } });
     };
 
+    it("棋譜が空で押せない間は、作るボタンに押せる条件を説明として結び付ける", () => {
+        render(<StudyImportForm onImport={vi.fn()} />);
+        const button = screen.getByRole("button", { name: "研究ノートを作る" });
+        expect(button.getAttribute("aria-describedby")).not.toBeNull();
+        expect(
+            document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+        ).toMatch(/棋譜を貼り付けると押せます/);
+        fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
+            target: { value: "+7776FU" },
+        });
+        expect(button.getAttribute("aria-describedby")).toBeNull();
+    });
+
     it("ファイルを枠に落とすと、その時点で読み込む", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);

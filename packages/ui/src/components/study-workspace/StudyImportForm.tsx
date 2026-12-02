@@ -8,7 +8,7 @@
 import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement } from "react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
@@ -130,6 +130,9 @@ export function StudyImportForm({
         if (file) void readFile(file, "drop");
     };
 
+    const emptyHintId = useId();
+    const needsText = !isBusy && !text.trim();
+
     return (
         <form
             className={cn("flex flex-col gap-3", className)}
@@ -211,9 +214,22 @@ export function StudyImportForm({
                     {error}
                 </p>
             )}
-            <Button type="submit" disabled={isBusy || !text.trim()} className="sm:self-start">
-                {operation === "paste" ? "取り込み中…" : submitLabel}
-            </Button>
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <Button
+                    type="submit"
+                    disabled={isBusy || !text.trim()}
+                    aria-describedby={needsText ? emptyHintId : undefined}
+                >
+                    {operation === "paste" ? "取り込み中…" : submitLabel}
+                </Button>
+                {/* 押せない理由を、押せるようになっても場所ごと残し、下の行が上下に動かないようにする。 */}
+                <p
+                    id={emptyHintId}
+                    className={cn("text-xs text-muted-foreground", !needsText && "invisible")}
+                >
+                    棋譜を貼り付けると押せます（ファイルは選ぶとそのまま取り込みます）
+                </p>
+            </div>
             <p className="text-xs text-muted-foreground">{storageNote}</p>
         </form>
     );
