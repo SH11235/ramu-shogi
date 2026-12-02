@@ -115,6 +115,7 @@ describe("RshogiPlayerRankingPage", () => {
                 screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start"),
             ).toBe("51"),
         );
+        expect(screen.getByRole("link", { name: /51.*銀将/ })).toBe(document.activeElement);
     });
 
     it("下位ページの取得失敗時は成功済みページを表示して再試行できる", async () => {

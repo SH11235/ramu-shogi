@@ -12,6 +12,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { StatusBanner } from "../../components/StatusBanner";
 import { resolveNnueLabBaseUrl } from "../../lib/nnueLabBaseUrl";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
+import { usePlayerListReturn } from "./usePlayerListReturn";
 
 const PAGE_SIZE = 20;
 const routeApi = getRouteApi("/rshogi-viewer/players/$playerId");
@@ -28,6 +29,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const navigatePage = routeApi.useNavigate();
     const rankingSearch = rankingPage ? { page: rankingPage } : undefined;
     const navigate = useNavigate();
+    const archiveReturn = usePlayerListReturn("archive");
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const nnueLabBaseUrl = resolveNnueLabBaseUrl();
     const archiveRef = useRef<HTMLHeadingElement>(null);
@@ -290,12 +292,21 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                             </div>
                             <RshogiCsaGameList
                                 games={detail.games}
-                                onSelect={(gameId) =>
+                                returnFocus={
+                                    archiveReturn.selectedId
+                                        ? {
+                                              gameId: archiveReturn.selectedId,
+                                              ref: archiveReturn.restore,
+                                          }
+                                        : undefined
+                                }
+                                onSelect={(gameId, button) => {
+                                    archiveReturn.remember(gameId, button);
                                     void navigate({
                                         to: "/rshogi-viewer/$gameId",
                                         params: { gameId },
-                                    })
-                                }
+                                    });
+                                }}
                                 isLoading={isLoading}
                                 emptyMessage="該当する棋譜はありません。"
                             />
