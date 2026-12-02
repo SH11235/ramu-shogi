@@ -543,8 +543,9 @@ function StudyWorkspaceContent({
     // Web のタブレット幅では、盤を小さくして 2 列にする。
     const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
     const shortWindow = useMediaQuery("(max-height: 640px)");
-    const shortTablet = fillDesktopHeight === "short-tablet" && tabletWidth && shortWindow;
-    const fitDesktop = !isMobile && (fillDesktopHeight === true || shortTablet);
+    const fitShortTablet = fillDesktopHeight === "short-tablet" && tabletWidth && shortWindow;
+    const fitDesktop = !isMobile && (fillDesktopHeight === true || fitShortTablet);
+    const fitTablet = fitDesktop && tabletWidth;
     const isTablet = tabletWidth && !fitDesktop;
     // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
     // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
@@ -2358,7 +2359,7 @@ function StudyWorkspaceContent({
                         // 盤上の操作・座標・局面移動と行間に 146px を残し、書き出し行は実測する。
                         fitDesktop &&
                             "min-h-0 flex-1 [container-type:size] [--study-grid-height:100cqh] [--study-board-space:calc(100cqh-146px)] [--study-min-cell:28px]",
-                        shortTablet && "[--study-min-cell:24px]",
+                        fitTablet && shortWindow && "[--study-min-cell:24px]",
                     )}
                 >
                     {isMobile ? (
@@ -2408,7 +2409,7 @@ function StudyWorkspaceContent({
                             locked={locked}
                             actionBar={actionBar}
                             isTablet={isTablet}
-                            shortTablet={shortTablet}
+                            fitTablet={fitTablet}
                             isWide={isWide}
                             boardStatus={boardStatus}
                             board={sideHandBoard}
