@@ -25,9 +25,28 @@ import {
 import {
     convertMovesToKif,
     exportToKifString,
+    type KifEnding,
     mateScoreSide,
     type NodeData,
 } from "../shogi-match/utils/kifFormat";
+import { KIF_SUMMARY, numberedKifEnding } from "../shogi-match/utils/kifParser";
+
+function importedKifEnding(
+    doc: StudyDocument,
+    lastNodeId: string | undefined,
+    ply: number,
+): KifEnding | undefined {
+    if (!lastNodeId || doc.meta.kifEndingNodeId !== lastNodeId || !doc.meta.kifEndingText) return;
+    const ending: KifEnding = {};
+    for (const line of doc.meta.kifEndingText.split("\n")) {
+        const move = numberedKifEnding(line, ply + 1);
+        if (move) ending.specialMove = move;
+        const summary = KIF_SUMMARY.exec(line);
+        if (summary && Number(summary[1]) === ply)
+            ending.summary = summary[0].slice(`まで${summary[1]}手で`.length);
+    }
+    return ending.specialMove || ending.summary ? ending : undefined;
+}
 
 /** 出典の違う値が同じ系列に混じらないよう、書き出す棋譜ごとに選ぶ。 */
 function exportEvalReader(
@@ -80,6 +99,7 @@ export function exportStudyLineToKif(
         includeEval: true,
         startSfen: tree.startSfen,
         comments,
+        ending: importedKifEnding(doc, line[moves.length], moves.length),
     });
 }
 

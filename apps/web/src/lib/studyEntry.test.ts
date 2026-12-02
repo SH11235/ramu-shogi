@@ -54,6 +54,26 @@ const GAME = {
 };
 
 describe("openOrCreateStudy", () => {
+    it.each([
+        [Date.UTC(2026, 10, 14, 19, 13, 34), "2026-11-14T19:13:34.000Z"],
+        [undefined, undefined],
+        [Number.MAX_VALUE, undefined],
+    ] as const)(
+        "観戦棋譜の有効な終了日時だけを研究ノートに保存する (%s)",
+        async (endedAtMs, expected) => {
+            const api = createApi();
+            const sync = createSync(api);
+            const game = {
+                ...GAME,
+                meta: { ...GAME.meta, startedAtMs: Date.UTC(2026, 10, 14, 19, 8, 26), endedAtMs },
+            };
+            const { studyId } = await openStudyFromRshogiGame(game, { sync, api });
+            const stored = await sync.load(studyId);
+            expect(stored?.doc.meta.playedAt).toBe("2026-11-14T19:08:26.000Z");
+            expect(stored?.doc.meta.finishedAt).toBe(expected);
+        },
+    );
+
     it("観戦から開くときだけ、保存済みの表示位置を変えずに指し手に対応するノードを渡す", async () => {
         const api = createApi();
         const sync = createSync(api);

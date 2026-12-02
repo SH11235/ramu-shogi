@@ -1060,6 +1060,7 @@ export function ShogiMatch({
     // 棋譜インポート・エクスポート管理フック
     const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
         record: viewerMode ? (initialReview?.record ?? {}) : undefined,
+        localResult: gameResult,
         navigation,
         passRightsSettings,
         clearLegalCache,

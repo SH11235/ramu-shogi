@@ -266,15 +266,18 @@ export function StudyView({
     };
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2 px-3 pt-2 md:px-4">
-                <Button variant="outline" size="sm" onClick={onBackToLocal}>
+        <div className="flex flex-col min-[768px]:h-dvh">
+            <nav
+                aria-label="研究ノートのナビゲーション"
+                className="mx-auto flex w-full max-w-[1320px] shrink-0 flex-wrap items-center gap-2 px-3 pt-2 md:px-4 xl:max-w-[1600px] [@media(max-height:640px)]:pt-0"
+            >
+                <Button variant="ghost" size="sm" onClick={onBackToLocal}>
                     ← ローカル対局へ戻る
                 </Button>
-                <Button variant="outline" size="sm" onClick={onBackToList}>
+                <Button variant="ghost" size="sm" onClick={onBackToList}>
                     ← 研究ノートの一覧へ戻る
                 </Button>
-            </div>
+            </nav>
             {state.status === "loading" && (
                 <p aria-live="polite" className="px-4 text-sm text-muted-foreground">
                     研究ノートを読み込み中...
@@ -296,8 +299,9 @@ export function StudyView({
                 </p>
             )}
             {state.status === "ready" && (
-                <div className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
+                        fillDesktopHeight
                         bookStore={sync.bookStore}
                         onSaveKifuFile={({ fileName, text }) =>
                             invoke<boolean>("save_study_file", { fileName, text })

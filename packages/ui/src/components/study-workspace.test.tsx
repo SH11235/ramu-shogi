@@ -373,11 +373,6 @@ describe("StudyWorkspaceView のAI 比較", () => {
             );
             expect(boxes.every((box) => box.checked)).toBe(true);
             expect(boxes[0].disabled).toBe(true);
-            expect(
-                within(screen.getByRole("table", { name: "開始局面の最善手" })).getAllByRole(
-                    "rowheader",
-                ),
-            ).toHaveLength(3);
         };
         const comparisonView = createComparisonView();
         const { rerender } = render(comparisonView("c", true));
@@ -392,19 +387,20 @@ describe("StudyWorkspaceView のAI 比較", () => {
         const check = (name: string) =>
             within(moveList()).getByRole("checkbox", { name: `${name} を並べる` });
         const displayed = () =>
-            within(screen.getByRole("table", { name: "開始局面の最善手" }))
-                .getAllByRole("rowheader")
-                .map((cell) => cell.textContent);
+            within(moveList())
+                .getAllByRole<HTMLInputElement>("checkbox")
+                .filter((box) => box.checked)
+                .map((box) => box.getAttribute("aria-label"));
 
         fireEvent.click(check("b"));
         rerender(comparisonView("b"));
-        expect(displayed()).toEqual(["1 b", "3 c"]);
+        expect(displayed()).toEqual(["b を並べる", "c を並べる"]);
         fireEvent.click(check("c"));
         rerender(comparisonView("a"));
-        expect(displayed()).toEqual(["1 RAMU"]);
+        expect(displayed()).toEqual(["RAMU を並べる"]);
     });
 
-    it("4 つの AI の選択を棋譜・線・最善手で揃える", () => {
+    it("4 つの AI から選んだ評価値を棋譜に表示する", () => {
         const { doc, ids } = createTestStudy([cp(40), cp(10)]);
         const ops: StudyOp[] = [putScoreOp(ids[0], cp(41), { depth: 20, pv: ["7g7f"] })];
         for (const [i, hash] of ["b", "c", "d"].entries()) {
@@ -428,41 +424,18 @@ describe("StudyWorkspaceView のAI 比較", () => {
         const header = list.getByText("指し手").parentElement;
         expect(header?.querySelector('[title="b"]')?.textContent).toBe("2 b");
         expect(boxes[0].disabled).toBe(true);
-        const table = () => within(screen.getByRole("table", { name: "開始局面の最善手" }));
+        expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
         expect(
             boxes[3].parentElement
                 ?.querySelector("[title]")
                 ?.classList.contains("text-muted-foreground"),
         ).toBe(true);
         expect(list.getByRole("button", { name: /bの評価値 -20/ })).toBeTruthy();
-        expect(table().getAllByRole("row")).toHaveLength(4);
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
         fireEvent.click(list.getByRole("checkbox", { name: "d を並べる" }));
         expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
         expect(list.queryByText("-20")).toBeNull();
         expect(list.getByText("-22")).toBeTruthy();
-        expect(table().getByTitle("d")).toBeTruthy();
-        selectMove("7六歩");
-        const rows = (ply: number) =>
-            within(screen.getByRole("table", { name: new RegExp(`^${ply}手目 .*の最善手$`) }))
-                .getAllByRole("row")
-                .slice(1)
-                .map((row) =>
-                    within(row)
-                        .getAllByRole("cell")
-                        .map((cell) => cell.textContent),
-                );
-        expect(rows(1)).toEqual([
-            ["－", "深さ 15", ""],
-            ["－", "－", "－"],
-            ["－", "－", "－"],
-        ]);
-        selectMove("3四歩");
-        expect(screen.getAllByText("未解析").length).toBeGreaterThanOrEqual(3);
-        expect(rows(2)).toEqual(Array(3).fill(["－", "－", "－"]));
-        fireEvent.click(boxes[2]);
-        fireEvent.click(boxes[3]);
-        expect(rows(2)).toEqual([["－", "－", "－"]]);
     });
 
     it("まだ結果のない AI で読み始めると、比較を保ったまま途中の最善手を反映する", () => {
@@ -482,9 +455,6 @@ describe("StudyWorkspaceView のAI 比較", () => {
             form: { ...base.form, nnueSelection: { presetKey: null, nnueId: null } },
         };
         const view = render(<Harness initialDoc={note} analysis={analysis} />);
-        const table = screen.getByRole("table", { name: "開始局面の最善手" });
-        const first = within(table).getAllByRole("row")[1];
-        expect(within(first).getByRole("rowheader").textContent).toContain("1 駒得未解析");
         const saved = doc.layers[0].results[ids[0]];
         const live = {
             nodeId: ids[0],
@@ -499,13 +469,7 @@ describe("StudyWorkspaceView のAI 比較", () => {
             },
         };
         view.rerender(<Harness initialDoc={note} analysis={{ ...analysis, mode: "deep", live }} />);
-        expect(screen.getByRole("table", { name: "開始局面の最善手" })).toBe(table);
-        expect(
-            within(first)
-                .getAllByRole("cell")
-                .map((cell) => cell.textContent),
-        ).toEqual(["☗7六歩", "深さ 28", "☖3四歩"]);
-        expect(within(table).getByText("☗2六歩").classList.contains("text-wafuu-shu")).toBe(true);
+        expect(screen.getByRole("region", { name: "候補手" }).textContent).toContain("☗7六歩");
         expect(within(moveList()).getByRole("button", { name: /駒得の評価値 \+90/ })).toBeTruthy();
     });
 
