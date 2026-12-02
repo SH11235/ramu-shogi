@@ -397,6 +397,8 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             const meta = {
                 ...(record.senteName && { blackName: record.senteName }),
                 ...(record.goteName && { whiteName: record.goteName }),
+                ...(record.playedAt && { playedAt: record.playedAt }),
+                ...(record.finishedAt && { finishedAt: record.finishedAt }),
             };
             return {
                 ...positionOnlySource(record.startSfen),

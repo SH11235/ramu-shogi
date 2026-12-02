@@ -93,6 +93,8 @@ interface CsaGameRecord {
     /** 通常コメントを局面の手数で引く。0 は開始局面。 */
     positionComments?: Record<number, string>;
     senteName?: string;
+    playedAt?: string;
+    finishedAt?: string;
     goteName?: string;
     /** `'black_rate:` 行のレート。 */
     senteRate?: number;
@@ -185,6 +187,16 @@ const isPostGameComment = (statement: string): boolean =>
     statement.startsWith("'ILLEGAL_MOVE") ||
     statement.startsWith("'$END_TIME");
 
+function readCsaDate(value: string): string | undefined {
+    if (!/^\d{4}\/\d{2}\/\d{2}(?: \d{2}:\d{2}:\d{2})?$/.test(value)) return undefined;
+    const date = value.slice(0, 10).replaceAll("/", "-");
+    const instant = `${date}T${value.slice(11) || "00:00:00"}.000Z`;
+    const parsed = new Date(instant);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString() === instant
+        ? value
+        : undefined;
+}
+
 const CSA_RESERVED_COMMENT =
     /^(?:※|\s*\*|summary:|ILLEGAL_MOVE|\$END_TIME|(?:black_rate|white_rate|rating):)/;
 
@@ -236,6 +248,9 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
         for (const statement of statements) {
             if (statement === "/") break outer;
             if (statement.startsWith("'")) {
+                if (statement.startsWith("'$END_TIME:") && !record.finishedAt) {
+                    record.finishedAt = readCsaDate(statement.slice("'$END_TIME:".length));
+                }
                 const senteRate = parseRate(statement, "'black_rate:");
                 if (senteRate !== undefined) record.senteRate = senteRate;
                 const goteRate = parseRate(statement, "'white_rate:");
@@ -316,6 +331,10 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
                 record.senteName = statement.slice(2);
             } else if (statement.startsWith("N-")) {
                 record.goteName = statement.slice(2);
+            } else if (statement.startsWith("$START_TIME:")) {
+                record.playedAt = readCsaDate(statement.slice("$START_TIME:".length));
+            } else if (statement.startsWith("$END_TIME:")) {
+                record.finishedAt = readCsaDate(statement.slice("$END_TIME:".length));
             } else if (statement.startsWith("P")) {
                 setupLines.push(statement);
             }

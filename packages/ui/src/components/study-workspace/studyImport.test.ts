@@ -58,6 +58,15 @@ describe("parseKifuTextForStudy", () => {
     });
 
     it("指し手の無い CSA・開始局面だけの KIF も、局面だけの材料にする", () => {
+        expect(
+            parseKifuTextForStudy(
+                "V2.2\n$START_TIME:2024/02/29\nPI\n+\n%TORYO\n'$END_TIME:2024/02/29 10:00:17",
+            ),
+        ).toMatchObject({
+            kind: "moves",
+            moves: [],
+            meta: { playedAt: "2024/02/29", finishedAt: "2024/02/29 10:00:17" },
+        });
         expect(parseKifuTextForStudy("V2.2\nN+a\nN-b\nPI\n+")).toEqual({
             kind: "moves",
             startSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",

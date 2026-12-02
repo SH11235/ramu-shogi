@@ -24,6 +24,7 @@ import {
 } from "@shogi/app-core";
 import {
     convertMovesToKif,
+    csaDateHeader,
     exportToKifString,
     type KifEnding,
     mateScoreSide,
@@ -134,6 +135,10 @@ export function exportStudyLineToCsa(
     const whiteName = doc.meta.whiteName?.trim();
     if (blackName) lines.push(`N+${blackName}`);
     if (whiteName) lines.push(`N-${whiteName}`);
+    const playedAt = csaDateHeader(doc.meta.playedAt);
+    const finishedAt = csaDateHeader(doc.meta.finishedAt);
+    if (playedAt) lines.push(`$START_TIME:${playedAt}`);
+    if (finishedAt) lines.push(`$END_TIME:${finishedAt}`);
     lines.push(...formatCsaStartPosition(root.positionAfter));
     for (let index = 0; index < line.length; index++) {
         const nodeId = line[index];
