@@ -365,14 +365,16 @@ describe("StudyWorkspaceView のAI 比較", () => {
         };
     }
 
-    it("一覧の読み込みが終わると、3 つの AI のチェックを保って使う AI を先頭に移す", () => {
+    it("一覧の読み込みが終わると、比較する AI を保って使う AI を先頭に移す", () => {
         const expectOrder = (names: string[]) => {
             const boxes = within(moveList()).getAllByRole<HTMLInputElement>("checkbox");
             expect(boxes.map((box) => box.getAttribute("aria-label"))).toEqual(
-                names.map((name) => `${name} を並べる`),
+                names.slice(1).map((name) => `${name} を並べる`),
             );
             expect(boxes.every((box) => box.checked)).toBe(true);
-            expect(boxes[0].disabled).toBe(true);
+            expect(
+                within(moveList()).getByTitle("解析の設定で選んだ AI。いつも並べます").textContent,
+            ).toContain(names[0]);
         };
         const comparisonView = createComparisonView();
         const { rerender } = render(comparisonView("c", true));
@@ -394,10 +396,10 @@ describe("StudyWorkspaceView のAI 比較", () => {
 
         fireEvent.click(check("b"));
         rerender(comparisonView("b"));
-        expect(displayed()).toEqual(["b を並べる", "c を並べる"]);
+        expect(displayed()).toEqual(["c を並べる"]);
         fireEvent.click(check("c"));
         rerender(comparisonView("a"));
-        expect(displayed()).toEqual(["RAMU を並べる"]);
+        expect(displayed()).toEqual([]);
     });
 
     it("4 つの AI から選んだ評価値を棋譜に表示する", () => {
@@ -420,20 +422,20 @@ describe("StudyWorkspaceView のAI 比較", () => {
         render(<Harness initialDoc={applyStudyOps(doc, ops)} />);
         const list = within(screen.getByRole("region", { name: "棋譜と変化" }));
         const boxes = list.getAllByRole<HTMLInputElement>("checkbox");
-        expect(boxes.map((box) => box.checked)).toEqual([true, true, true, false]);
+        expect(boxes.map((box) => box.checked)).toEqual([true, true, false]);
         const header = list.getByText("指し手").parentElement;
         expect(header?.querySelector('[title="b"]')?.textContent).toBe("2 b");
-        expect(boxes[0].disabled).toBe(true);
+        expect(list.queryByRole("checkbox", { name: "RAMU を並べる" })).toBeNull();
         expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
         expect(
-            boxes[3].parentElement
+            boxes[2].parentElement
                 ?.querySelector("[title]")
                 ?.classList.contains("text-muted-foreground"),
         ).toBe(true);
         expect(list.getByRole("button", { name: /bの評価値 -20/ })).toBeTruthy();
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
         fireEvent.click(list.getByRole("checkbox", { name: "d を並べる" }));
-        expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
+        expect(boxes.map((box) => box.checked)).toEqual([false, true, true]);
         expect(list.queryByText("-20")).toBeNull();
         expect(list.getByText("-22")).toBeTruthy();
     });
@@ -1732,7 +1734,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(currentMove()).toContain("☗7六歩");
         fireEvent.click(within(moveList()).getByRole("button", { name: /変化\s*☗5六歩/ }));
         expect(within(moveList()).getByText("変化を表示中")).toBeTruthy();
-        expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
+        expect(within(moveList()).queryByRole("button", { name: "本譜にする" })).toBeNull();
         expect(within(moveList()).queryByRole("button", { name: /削除/ })).toBeNull();
 
         expect(screen.queryByRole("combobox", { name: "表示する解析" })).toBeNull();
@@ -1976,7 +1978,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const fetchLegalMoves = vi.fn(async () => ["7g7f", "2g2f", "5g5f"]);
         render(<Harness initialDoc={doc} onOps={onOps} fetchLegalMoves={fetchLegalMoves} />);
         // 本譜の上では出さない。
-        expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
+        expect(within(moveList()).queryByRole("button", { name: "本譜にする" })).toBeNull();
 
         fireEvent.click(screen.getByLabelText(/^5g 先手の歩/, { selector: "button" }));
         await act(async () => {
@@ -1985,7 +1987,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         await waitFor(() => expect(within(moveList()).getByText("変化を表示中")).toBeTruthy());
         onOps.mockClear();
 
-        fireEvent.click(within(moveList()).getByRole("button", { name: "本譜と入れ替える" }));
+        fireEvent.click(within(moveList()).getByRole("button", { name: "本譜にする" }));
 
         expect(onOps).toHaveBeenCalledWith([
             {
@@ -2852,7 +2854,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(currentMove()).toContain("7六歩");
         const list = within(moveList());
         expect(list.queryByText("変化を表示中")).toBeNull();
-        expect(list.queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
+        expect(list.queryByRole("button", { name: "本譜にする" })).toBeNull();
         expect(list.queryByRole("button", { name: "いま見ている変化を削除" })).toBeNull();
     });
 

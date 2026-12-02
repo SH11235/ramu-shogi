@@ -238,6 +238,13 @@ function DesktopGraphHeader({
                                 key={ai.key}
                                 className="flex min-w-0 max-w-full items-center gap-1 text-xs"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        "w-4 shrink-0 border-t-2 border-current",
+                                        ai.badgeClass,
+                                    )}
+                                />
                                 <StudyAiBadge ai={ai} />
                                 <span title={ai.name} className="max-w-28 truncate">
                                     {ai.name}
@@ -258,8 +265,8 @@ function DesktopGraphHeader({
                         <legend className="sr-only">主に描く評価値</legend>
                         {(
                             [
-                                { series: "source", label: "取込値" },
                                 { series: "analysis", label: analysisLabel },
+                                { series: "source", label: "取込値" },
                             ] as const
                         ).map(({ series, label }) => {
                             const isPrimary = graph.primary === series;

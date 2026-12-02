@@ -614,6 +614,20 @@ const withVariations = applyStudyOps(analyzed.doc, [
     { type: "addMoves", parentId: analyzedIds[3], moves: ["4c4d"] },
 ]);
 
+export const 棋譜の変化_スマホ: Story = {
+    args: { doc: withVariations, initialPly: 2 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await userEvent.click(canvas.getByRole("tab", { name: "棋譜" }));
+        const panel = within(canvas.getByRole("region", { name: "棋譜と変化" }));
+        const headingTop = panel.getByText("指し手").getBoundingClientRect().top;
+        await userEvent.click(panel.getAllByRole("button", { name: /^変化 .*手$/ })[0]);
+        await expect(panel.getByText("変化を表示中")).toBeVisible();
+        await expect(panel.getByText("指し手").getBoundingClientRect().top).toBe(headingTop);
+    },
+};
+
 // モーダルとメニューは body に描かれるので、中の操作は文書全体から探す。
 const inDialog = () => within(document.body);
 /** PC は表題の行の「新しいノート」、スマートフォンは「操作」の中の「新しいノート」から開く。 */
@@ -942,24 +956,24 @@ function comparisonStory(width: number): Story {
             const canvas = within(canvasElement);
             const list = canvas.getByRole("region", { name: "棋譜と変化" });
             const checks = within(list).getAllByRole<HTMLInputElement>("checkbox");
-            await expect(checks).toHaveLength(3);
-            await expect(checks.filter((box) => box.checked)).toHaveLength(width === 800 ? 2 : 3);
+            await expect(checks).toHaveLength(2);
+            await expect(checks.filter((box) => box.checked)).toHaveLength(width === 800 ? 1 : 2);
             await expect(within(list).getByText(/角不成\(88\)/)).toBeVisible();
             if (width === 800) {
                 const other = checks.find((box) => !box.checked);
                 if (!other) throw new Error("比較に追加できる AI がありません");
                 await userEvent.click(other);
                 await expect(other).toBeChecked();
-                await expect(checks.filter((box) => box.checked)).toHaveLength(2);
+                await expect(checks.filter((box) => box.checked)).toHaveLength(1);
             }
             if (width === 1024) {
-                await userEvent.click(checks[1]);
-                await userEvent.click(checks[1]);
+                await userEvent.click(checks[0]);
+                await userEvent.click(checks[0]);
                 const originalWidth = list.style.width;
                 try {
                     list.style.width = "24rem";
                     await waitFor(() =>
-                        expect(checks.map((box) => box.checked)).toEqual([true, false, true]),
+                        expect(checks.map((box) => box.checked)).toEqual([false, true]),
                     );
                 } finally {
                     list.style.width = originalWidth;
@@ -967,17 +981,17 @@ function comparisonStory(width: number): Story {
                 await waitFor(() =>
                     expect(list.getBoundingClientRect().width).toBeGreaterThan(384),
                 );
-                await waitFor(() => expect(checks[1]).toBeChecked());
-                await expect(checks.filter((box) => box.checked)).toHaveLength(3);
+                await waitFor(() => expect(checks[0]).toBeChecked());
+                await expect(checks.filter((box) => box.checked)).toHaveLength(2);
                 try {
                     list.style.width = "24rem";
-                    await waitFor(() => expect(checks[1]).not.toBeChecked());
-                    await userEvent.click(checks[2]);
+                    await waitFor(() => expect(checks[0]).not.toBeChecked());
+                    await userEvent.click(checks[1]);
                 } finally {
                     list.style.width = originalWidth;
                 }
                 await waitFor(() =>
-                    expect(checks.map((box) => box.checked)).toEqual([true, true, false]),
+                    expect(checks.map((box) => box.checked)).toEqual([true, false]),
                 );
             }
             await expect(canvas.queryByRole("table", { name: /の最善手$/ })).toBeNull();
