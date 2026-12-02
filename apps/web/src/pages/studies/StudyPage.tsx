@@ -720,7 +720,7 @@ export default function StudyPage(): ReactElement {
               : null;
 
     return (
-        <>
+        <div className="flex flex-col [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
@@ -785,11 +785,12 @@ export default function StudyPage(): ReactElement {
                 </StudyStateCard>
             )}
             {state.status === "public" && state.studyId === studyId && (
-                <div className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
                         key={studyId}
                         doc={state.doc}
                         readOnly
+                        fillDesktopHeight="short-tablet"
                         newNote={newNote}
                         onApplyOps={() => Promise.resolve(false)}
                         saveStatus={saveStatus}
@@ -803,11 +804,12 @@ export default function StudyPage(): ReactElement {
             )}
             {state.status === "ready" && state.studyId === studyId && (
                 // 画面の中央寄せは、ここ（親）で行う。
-                <div className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
                         key={studyId}
                         doc={state.doc}
                         onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
+                        fillDesktopHeight="short-tablet"
                         onApplyOps={(ops, options) => applyOpsTo(studyId, ops, options)}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}
@@ -866,6 +868,6 @@ export default function StudyPage(): ReactElement {
                 fallbackIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}
                 account={nnueAccount}
             />
-        </>
+        </div>
     );
 }
