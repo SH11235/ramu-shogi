@@ -302,7 +302,8 @@ export function usePlayScreen({
                         : null,
               startNotice: playPhase === "playing" && moves.length < 2 ? playStartNotice : null,
               startPly: playStartPly,
-              startMatch: (notice?: string) => {
+              // 開始の試みが決着したら（始まった・始められなかった）解決する。
+              startMatch: async (notice?: string) => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
                   setPositionEditOpen(false);
                   if (!isPaused) {
@@ -314,7 +315,7 @@ export function usePlayScreen({
                       setHintCount(0);
                       playHint.reset();
                   }
-                  void startPlayMatch();
+                  await startPlayMatch();
               },
               openPositionEditor: () => {
                   setPositionEditOpen(true);

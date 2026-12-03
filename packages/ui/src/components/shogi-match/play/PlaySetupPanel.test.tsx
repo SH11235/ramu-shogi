@@ -1,6 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import type { NnueSelection, PresetWithStatus } from "@shogi/app-core";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
+import type { ClockSettings } from "../hooks/useClockManager";
 import { type PlayScreenConfig, ShogiMatchProvider } from "../ShogiMatchContext";
 import type { SideSetting } from "../types";
 import { DEFAULT_DISPLAY_SETTINGS, DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
@@ -14,27 +18,41 @@ const HUMAN: SideSetting = { role: "human" };
 const AI: SideSetting = { role: "engine", engineId: "wasm" };
 const CLOCK = { mainMs: 0, byoyomiMs: 30_000, incrementMs: 0, enabled: true };
 
-function renderPanel(
-    busyReason: PlayScreenConfig["busyReason"],
-    sides: { sente: SideSetting; gote: SideSetting } = { sente: HUMAN, gote: AI },
-) {
-    const play = {
-        phase: "setup",
-        busy: busyReason !== null,
-        busyReason,
-        isCustomStart: false,
-        startSfen: "startpos",
-        startMatch: vi.fn(),
-        playerNames: { sente: "あなた", gote: "AI" },
-        editTurn: "sente",
-    } as unknown as PlayScreenConfig;
-    render(
+const RAMU_PRESET = {
+    config: {
+        presetKey: "ramu",
+        displayName: "RAMU",
+        description: "",
+        url: "https://example.com/ramu",
+        size: 119_000_000,
+        sha256: "hash",
+        license: "MIT",
+        releasedAt: "2026-10-11",
+    },
+    status: "not-downloaded",
+    localMetas: [],
+} as unknown as PresetWithStatus;
+
+function Harness({
+    play,
+    initialSides,
+    initialGote,
+}: {
+    play: PlayScreenConfig;
+    initialSides: { sente: SideSetting; gote: SideSetting };
+    initialGote: NnueSelection;
+}): ReactElement {
+    const [sides, setSides] = useState(initialSides);
+    const [time, setTime] = useState<ClockSettings>({ sente: CLOCK, gote: CLOCK });
+    const [gote, setGote] = useState(initialGote);
+    const [sente, setSente] = useState<NnueSelection>({ presetKey: null, nnueId: null });
+    return (
         <ShogiMatchProvider config={{ play }}>
             <MatchSettingsProvider
                 sides={sides}
-                onSidesChange={() => {}}
-                timeSettings={{ sente: CLOCK, gote: CLOCK }}
-                onTimeSettingsChange={() => {}}
+                onSidesChange={setSides}
+                timeSettings={time}
+                onTimeSettingsChange={setTime}
                 passRightsSettings={DEFAULT_PASS_RIGHTS_SETTINGS}
                 onPassRightsSettingsChange={() => {}}
                 settingsLocked={false}
@@ -43,12 +61,12 @@ function renderPanel(
                 onEngineThreadsChange={() => {}}
                 engineSearchLimits={{ sente: { kind: "clock" }, gote: { kind: "clock" } }}
                 onEngineSearchLimitsChange={() => {}}
-                senteNnueSelection={{ presetKey: null, nnueId: null }}
-                onSenteNnueSelectionChange={() => {}}
-                goteNnueSelection={{ presetKey: null, nnueId: null }}
-                onGoteNnueSelectionChange={() => {}}
+                senteNnueSelection={sente}
+                onSenteNnueSelectionChange={setSente}
+                goteNnueSelection={gote}
+                onGoteNnueSelectionChange={setGote}
                 nnueList={[]}
-                presets={[]}
+                presets={[RAMU_PRESET]}
                 internalEngineId="wasm"
                 engineOptions={[
                     {
@@ -66,9 +84,33 @@ function renderPanel(
             >
                 <PlaySetupPanel renderAdvancedSettings={(button) => button} />
             </MatchSettingsProvider>
-        </ShogiMatchProvider>,
+        </ShogiMatchProvider>
     );
 }
+
+function renderPanel(
+    busyReason: PlayScreenConfig["busyReason"],
+    sides: { sente: SideSetting; gote: SideSetting } = { sente: HUMAN, gote: AI },
+    {
+        startMatch = vi.fn(async () => {}),
+        gote = { presetKey: null, nnueId: null },
+    }: { startMatch?: () => Promise<void>; gote?: NnueSelection } = {},
+) {
+    const play = {
+        phase: "setup",
+        busy: busyReason !== null,
+        busyReason,
+        isCustomStart: false,
+        startSfen: "startpos",
+        startMatch,
+        playerNames: { sente: "あなた", gote: "AI" },
+        editTurn: "sente",
+    } as unknown as PlayScreenConfig;
+    render(<Harness play={play} initialSides={sides} initialGote={gote} />);
+}
+
+const downloadNote = () =>
+    [...document.querySelectorAll("p")].find((node) => /初回だけ/.test(node.textContent ?? ""));
 
 describe("PlaySetupPanel の開始ボタン", () => {
     it("押せるときは「対局開始」", () => {
@@ -95,5 +137,42 @@ describe("PlaySetupPanel の開始ボタン", () => {
     it("人どうしの対局では AI と書かない", () => {
         renderPanel("starting", { sente: HUMAN, gote: HUMAN });
         expect(screen.getByRole("button", { name: "対局を準備しています…" })).toBeTruthy();
+    });
+
+    describe("「ダウンロードせずに簡易AI と指す」の注記", () => {
+        const RAMU: NnueSelection = { presetKey: "ramu", nnueId: null };
+
+        it("始めるのを待つ間は、消えずに高さを空けたままにする", async () => {
+            let settle: () => void = () => {};
+            const startMatch = vi.fn(
+                () =>
+                    new Promise<void>((resolve) => {
+                        settle = resolve;
+                    }),
+            );
+            renderPanel(null, undefined, { startMatch, gote: RAMU });
+            expect(downloadNote()?.getAttribute("aria-hidden")).toBeNull();
+            fireEvent.click(
+                screen.getByRole("button", { name: "ダウンロードせずに簡易AI と指す" }),
+            );
+            await act(async () => {});
+            expect(startMatch).toHaveBeenCalledOnce();
+            expect(downloadNote()?.getAttribute("aria-hidden")).toBe("true");
+            expect(downloadNote()?.className).toContain("invisible");
+
+            await act(async () => settle());
+            expect(downloadNote()).toBeUndefined();
+        });
+
+        it("始められずにすぐ終わったときも、空けた高さを残さない", async () => {
+            const startMatch = vi.fn(async () => {});
+            renderPanel(null, undefined, { startMatch, gote: RAMU });
+            fireEvent.click(
+                screen.getByRole("button", { name: "ダウンロードせずに簡易AI と指す" }),
+            );
+            await act(async () => {});
+            expect(startMatch).toHaveBeenCalledOnce();
+            expect(downloadNote()).toBeUndefined();
+        });
     });
 });

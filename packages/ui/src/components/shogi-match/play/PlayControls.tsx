@@ -234,7 +234,7 @@ export function PlayMatchActions({
                     data-usage-action="play.resume"
                     type="button"
                     className={cn("min-h-10", PLAY_PRIMARY_BUTTON, itemClass)}
-                    onClick={() => play.startMatch()}
+                    onClick={() => void play.startMatch()}
                 >
                     対局を再開
                 </Button>
