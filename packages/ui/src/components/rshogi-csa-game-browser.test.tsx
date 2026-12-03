@@ -1058,6 +1058,70 @@ describe("RshogiCsaGameBrowser", () => {
             await waitFor(() => expect(status.textContent).toBe("検索結果は 0 件です。"));
         });
 
+        it("適用済みのイベントのタグを押しても、取得は走らず読み上げも変えない", async () => {
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [game("search-1", { source: "upload", event: "WCSC36" })],
+                page: 1,
+                pageSize: 20,
+                totalCount: 1,
+            });
+            render(<Harness initial={{ event: "WCSC36" }} />);
+            const status = screen.getByRole("status");
+            fireEvent.click(
+                await screen.findByRole("button", { name: "イベント「WCSC36」で絞り込む" }),
+            );
+
+            expect(onSearchChange).toHaveBeenLastCalledWith({ event: "WCSC36" });
+            expect(status.textContent).toBe("");
+            await act(async () => {});
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
+            expect(status.textContent).toBe("");
+        });
+
+        it("検索の応答を待つあいだに戻る・進むと、中断した操作の結果を読み上げない", async () => {
+            const pending: ((page: unknown) => void)[] = [];
+            fetchRshogiGameSearch.mockImplementation(
+                () =>
+                    new Promise((resolve) => {
+                        pending.push(resolve);
+                    }),
+            );
+            const navigate = vi.fn();
+            const view = (search: RshogiGameBrowserSearch) => (
+                <RshogiCsaGameBrowser
+                    apiBaseUrl="https://example.test/rshogi"
+                    search={search}
+                    onSearchChange={navigate}
+                    onSelectGame={onSelectGame}
+                    onSelectLiveGame={onSelectLiveGame}
+                />
+            );
+            const { rerender } = render(view({}));
+            const status = screen.getByRole("status");
+            await screen.findByText("もっと読み込む");
+
+            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            expect(navigate).toHaveBeenLastCalledWith({ name: "RAMU" });
+            rerender(view({ name: "RAMU" }));
+            await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
+            expect(status.textContent).toBe("検索しています。");
+
+            // ブラウザーの「戻る」
+            rerender(view({}));
+            expect(status.textContent).toBe("");
+            // 「進む」で同じ条件に戻ると、取得はし直すが利用者の操作ではないので読み上げない。
+            rerender(view({ name: "RAMU" }));
+            await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2));
+            await act(async () => {
+                for (const resolve of pending) {
+                    resolve({ games: [], page: 1, pageSize: 20, totalCount: 0 });
+                }
+            });
+            await screen.findByRole("list", { name: "効いている条件" });
+            expect(status.textContent).toBe("");
+        });
+
         it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],

@@ -126,7 +126,8 @@ const toFormValues = (search: RshogiGameBrowserSearch): SearchFormValues => ({
     event: search.event ?? "",
 });
 
-type StatusOperation = { id: number; kind: "search" | "recent" };
+/** `key` は操作の行き先の正規化した条件。今の条件と違えば、その操作の結果は届かない。 */
+type StatusOperation = { id: number; kind: "search" | "recent"; key: string };
 
 /** 取得を始める時点で、どの操作に対する取得かを控える。 */
 const statusOperationFor = (
@@ -360,11 +361,24 @@ export function RshogiCsaGameBrowser({
     const conditionsKey = JSON.stringify(appliedConditions);
     const isSearchMode = hasSearchCondition(appliedSearch);
 
-    const startStatusOperation = (kind: "search" | "recent"): void => {
+    /** 行き先が今の条件と同じなら取得は走らないので、`rerun` (同じ条件で取り直す) 以外は始めない。 */
+    const startStatusOperation = (destination: RshogiGameBrowserSearch, rerun = false): void => {
+        const key = JSON.stringify(normalizeRshogiGameBrowserSearch({ ...destination }));
+        if (key === searchKey && !rerun) return;
+        const kind = hasSearchCondition(destination) ? "search" : "recent";
         statusOperationCountRef.current += 1;
-        statusOperationRef.current = { id: statusOperationCountRef.current, kind };
+        statusOperationRef.current = { id: statusOperationCountRef.current, kind, key };
         setStatus(kind === "search" ? "検索しています。" : "新着の棋譜を読み込んでいます。");
     };
+
+    // 履歴の移動などで操作の行き先と違う条件になったら、その操作の読み上げをやめる。
+    // 取得の effect より先に置き、中断した操作の番号を後の取得が拾わないようにする。
+    useEffect(() => {
+        const operation = statusOperationRef.current;
+        if (!operation || operation.key === searchKey) return;
+        statusOperationRef.current = null;
+        setStatus("");
+    }, [searchKey]);
 
     // 要求した行き先の取得結果かどうかは参照の一致で見る。runSearch は setSearchPage に渡す値と
     // 同じオブジェクトを pendingPageFocusRef に入れる。
@@ -627,12 +641,13 @@ export function RshogiCsaGameBrowser({
             return;
         }
         if (!formHasCondition) return;
-        startStatusOperation("search");
         if (JSON.stringify(formSearch) === searchKey) {
             // 条件が同じままの再検索 (エラー後のやり直しなど)。
+            startStatusOperation(formSearch, true);
             void runSearch(formSearch, 1);
             return;
         }
+        startStatusOperation(formSearch);
         onSearchChange(formSearch);
     };
 
@@ -644,7 +659,7 @@ export function RshogiCsaGameBrowser({
         setShowDateRangeError(false);
         setErrorMessage(null);
         if (isSearchMode) {
-            startStatusOperation("recent");
+            startStatusOperation({});
             onSearchChange({}, options);
         }
     };
@@ -653,7 +668,7 @@ export function RshogiCsaGameBrowser({
         // タグは「そのイベントの一覧へ飛ぶ」操作。入力中・適用中の他の条件 (対局場所・名前・
         // 結果・日付) は引き継がず、イベントだけの絞り込みにする。条件を重ねたいときは
         // フォームでイベントを選んで検索する。
-        startStatusOperation("search");
+        startStatusOperation({ event });
         onSearchChange({ event });
     };
 
@@ -918,9 +933,7 @@ export function RshogiCsaGameBrowser({
                                             resultsRef.current?.focus({ preventScroll: true });
                                             removedConditionRef.current = key;
                                             const { [key]: _removed, ...rest } = appliedConditions;
-                                            startStatusOperation(
-                                                hasSearchCondition(rest) ? "search" : "recent",
-                                            );
+                                            startStatusOperation(rest);
                                             onSearchChange(rest, { keepScroll: true });
                                         }}
                                         onClear={() => {
