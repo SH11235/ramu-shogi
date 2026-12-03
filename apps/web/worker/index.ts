@@ -442,8 +442,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return withStandardHeaders(response, resolveRobotsTag(hostname, pathname));
     }
 
-    // /assets/* は名前にハッシュを含むので、欠けていれば古いデプロイの画面からの要求。
-    // デプロイ後の古い画面の自動再読み込みはこの 404 を見ている
+    // /assets/* は run_worker_first で外しているので通常はここに来ない。外し忘れたときも、欠けた
+    // ハッシュ付きファイルに index.html を返さない（デプロイ後の古い画面の自動再読み込みが 404 を見ている）
     if (pathname.startsWith("/assets/")) {
         return new Response("Not Found", {
             status: 404,
@@ -461,7 +461,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         );
         return withStandardHeaders(shell, resolveRobotsTag(hostname, pathname));
     }
-    return withStandardHeaders(response, resolveRobotsTag(hostname, pathname));
+    return new Response("Method Not Allowed", {
+        status: 405,
+        headers: { allow: "GET, HEAD", "cache-control": "no-store" },
+    });
 }
 
 export default {

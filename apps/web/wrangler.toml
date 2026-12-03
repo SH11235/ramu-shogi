@@ -30,11 +30,11 @@ invocation_logs = false
 directory = "./dist"
 binding = "ASSETS"
 # 画面のパスへの SPA の index.html は Worker が返す。"single-page-application" にすると、欠けた
-# /assets/* にも index.html が 200 で返り、デプロイ後の古い画面の自動再読み込みが 404 を受け取れない。
-# "none" なら、静的ファイルに無いパスは run_worker_first に掛からなくても Worker に届く
+# /assets/* にも index.html が 200 で返り、デプロイ後の古い画面の自動再読み込みが 404 を受け取れない
 not_found_handling = "none"
 # /api/* や HTML のページは Worker を先に通す。Worker を通るリクエストは無料枠の 1 日の上限に
-# 数えられるので、JS・CSS・WASM・画像・音声は静的配信に任せる（ヘッダーは public/_headers で付ける）
+# 数えられるので、JS・CSS・WASM・画像・音声は静的配信に任せる（ヘッダーは public/_headers で付ける）。
+# "!" で外したパスは、ファイルが無くても Worker に届かず静的配信が 404 を返す
 run_worker_first = [
     "/*",
     "!/assets/*",

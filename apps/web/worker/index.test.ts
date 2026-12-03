@@ -635,9 +635,12 @@ describe("静的ファイルに無いパス", () => {
                 fetch: async (request: Request) => {
                     assetRequests.push(request);
                     if (new URL(request.url).pathname === "/") {
-                        return new Response("<html>shell</html>", {
-                            headers: { "content-type": "text/html", etag: '"shell"' },
-                        });
+                        const headers = { "content-type": "text/html", etag: '"shell"' };
+                        if (request.headers.get("If-None-Match") === '"shell"') {
+                            return new Response(null, { status: 304, headers });
+                        }
+                        const body = request.method === "HEAD" ? null : "<html>shell</html>";
+                        return new Response(body, { headers });
                     }
                     return new Response("Not Found", { status: 404 });
                 },
@@ -646,28 +649,37 @@ describe("静的ファイルに無いパス", () => {
         return { env, assetRequests };
     }
 
-    it("画面のパスには index.html を返し、条件付きヘッダーも渡す", async () => {
+    it("画面のパスには index.html を返す", async () => {
         const { env, assetRequests } = createAssetsEnv();
-        const response = await worker.fetch(
-            new Request(`${ORIGIN}/studies/abc`, { headers: { "If-None-Match": '"shell"' } }),
-            env,
-        );
+        const response = await worker.fetch(new Request(`${ORIGIN}/studies/abc?x=1`), env);
         expect(response.status).toBe(200);
         expect(await response.text()).toBe("<html>shell</html>");
         expect(response.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
         expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
         expect(assetRequests).toHaveLength(2);
         expect(assetRequests[1].url).toBe(`${ORIGIN}/`);
-        expect(assetRequests[1].headers.get("If-None-Match")).toBe('"shell"');
     });
 
-    it("HEAD にも index.html のヘッダーを返す", async () => {
+    it("index.html の ETag が一致すれば 304 を返す", async () => {
+        const { env } = createAssetsEnv();
+        const response = await worker.fetch(
+            new Request(`${ORIGIN}/studies/abc`, { headers: { "If-None-Match": '"shell"' } }),
+            env,
+        );
+        expect(response.status).toBe(304);
+        expect(response.body).toBeNull();
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+    });
+
+    it("HEAD は本文なしで index.html のヘッダーを返す", async () => {
         const { env, assetRequests } = createAssetsEnv();
         const response = await worker.fetch(
             new Request(`${ORIGIN}/studies/abc`, { method: "HEAD" }),
             env,
         );
         expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe("text/html");
+        expect(await response.text()).toBe("");
         expect(assetRequests[1].method).toBe("HEAD");
     });
 
@@ -679,13 +691,14 @@ describe("静的ファイルに無いパス", () => {
         expect(assetRequests).toHaveLength(1);
     });
 
-    it("GET・HEAD 以外は index.html にしない", async () => {
+    it("GET・HEAD 以外は index.html にせず 405 を返す", async () => {
         const { env, assetRequests } = createAssetsEnv();
         const response = await worker.fetch(
             new Request(`${ORIGIN}/studies/abc`, { method: "POST" }),
             env,
         );
-        expect(response.status).toBe(404);
+        expect(response.status).toBe(405);
+        expect(response.headers.get("allow")).toBe("GET, HEAD");
         expect(assetRequests).toHaveLength(1);
     });
 });
