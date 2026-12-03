@@ -5,6 +5,8 @@
  * 背景付きの欄（`Card` の washi）は「脇に置く補足情報」（棋譜・ヒント）だけに使う。
  */
 
+import { PAGE_TITLE_CLASS } from "../../heading-styles";
+
 /** 主ボタン（その画面で 1 つだけ）。 */
 export const PLAY_PRIMARY_BUTTON =
     "bg-wafuu-shu text-wafuu-shu-fg shadow-none hover:bg-wafuu-shu-light";
@@ -14,7 +16,7 @@ export const PLAY_OUTLINE_BUTTON =
     "min-h-10 border-border bg-background text-wafuu-sumi hover:bg-wafuu-washi-warm hover:text-wafuu-sumi";
 
 /** 画面の見出し（設定・局面編集・終局の結果）。 */
-export const PLAY_HEADING = "font-display text-2xl font-semibold text-wafuu-sumi";
+export const PLAY_HEADING = PAGE_TITLE_CLASS;
 
 /** 文中のリンク。 */
 export const PLAY_TEXT_LINK =

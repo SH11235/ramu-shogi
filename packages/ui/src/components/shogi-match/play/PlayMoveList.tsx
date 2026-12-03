@@ -84,7 +84,7 @@ export function PlayMoveList({
             <div
                 className={cn(
                     rowGrid,
-                    "sticky top-0 z-10 border-b border-border bg-wafuu-washi-warm px-1 pb-1 text-[11px] text-wafuu-sumi-light",
+                    "sticky top-0 z-10 border-b border-border bg-wafuu-washi-warm px-1 pb-1 text-xs text-wafuu-sumi-light",
                 )}
                 aria-hidden="true"
             >
@@ -107,7 +107,7 @@ export function PlayMoveList({
                     const search = showSearch ? move.engineSearch : undefined;
                     const content = (
                         <>
-                            <span className="text-right font-mono text-[11px] tabular-nums text-wafuu-sumi-light">
+                            <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
                                 {move.ply}
                             </span>
                             <span className="truncate">{move.displayText}</span>

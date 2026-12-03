@@ -33,7 +33,7 @@ interface FloatingWindowProps {
 const EDGE_HANDLE_SIZE = 6;
 
 const FLOATING_CLOSE_BUTTON_CLASS =
-    "cursor-pointer rounded p-0 px-1.5 py-0.5 hover:bg-accent hover:text-muted-foreground transition-none";
+    "cursor-pointer rounded p-0 px-1.5 py-0.5 hover:bg-accent hover:text-wafuu-sumi-light transition-none";
 
 /**
  * 盤の上に重ねて置く、動かせて大きさも変えられる小窓。
@@ -139,28 +139,28 @@ export function FloatingWindow({
                 onMouseDown={createResizeHandler("resize-nw")}
                 aria-hidden="true"
             >
-                <div className="absolute left-1 top-1 h-2 w-2 border-l-2 border-t-2 border-muted-foreground opacity-50" />
+                <div className="absolute left-1 top-1 h-2 w-2 border-l-2 border-t-2 border-wafuu-sumi-light opacity-50" />
             </div>
             <div
                 className="absolute right-0 top-0 h-3 w-3 cursor-nesw-resize"
                 onMouseDown={createResizeHandler("resize-ne")}
                 aria-hidden="true"
             >
-                <div className="absolute right-1 top-1 h-2 w-2 border-r-2 border-t-2 border-muted-foreground opacity-50" />
+                <div className="absolute right-1 top-1 h-2 w-2 border-r-2 border-t-2 border-wafuu-sumi-light opacity-50" />
             </div>
             <div
                 className="absolute left-0 bottom-0 h-3 w-3 cursor-nesw-resize"
                 onMouseDown={createResizeHandler("resize-sw")}
                 aria-hidden="true"
             >
-                <div className="absolute left-1 bottom-1 h-2 w-2 border-l-2 border-b-2 border-muted-foreground opacity-50" />
+                <div className="absolute left-1 bottom-1 h-2 w-2 border-l-2 border-b-2 border-wafuu-sumi-light opacity-50" />
             </div>
             <div
                 className="absolute right-0 bottom-0 h-3 w-3 cursor-nwse-resize"
                 onMouseDown={createResizeHandler("resize-se")}
                 aria-hidden="true"
             >
-                <div className="absolute right-1 bottom-1 h-2 w-2 border-r-2 border-b-2 border-muted-foreground opacity-50" />
+                <div className="absolute right-1 bottom-1 h-2 w-2 border-r-2 border-b-2 border-wafuu-sumi-light opacity-50" />
             </div>
         </div>
     );

@@ -192,7 +192,7 @@ function PlayingView({
                     {state.myColor === "black" ? "* " : ""}
                     {state.senteName ?? "先手"}
                 </span>
-                <span className="text-muted-foreground">vs</span>
+                <span className="text-wafuu-sumi-light">vs</span>
                 <span className="text-wafuu-sumi font-medium">
                     {state.myColor === "white" ? "* " : ""}
                     {state.goteName ?? "後手"}
@@ -202,14 +202,14 @@ function PlayingView({
             {/* resume 表示 (resumeState non-null 時) */}
             {state.resumeState && (
                 <div className="bg-muted/20 rounded-lg p-3 text-xs space-y-1">
-                    <p className="text-muted-foreground font-medium">再開対局</p>
+                    <p className="text-wafuu-sumi-light font-medium">再開対局</p>
                     <ResumeInfo resume={state.resumeState} />
                 </div>
             )}
 
             {/* 盤面（visual 表示）— resume 時は last_sfen が起点 */}
             <div className="bg-muted/20 rounded-lg p-3">
-                <p className="text-xs text-muted-foreground mb-1">
+                <p className="text-xs text-wafuu-sumi-light mb-1">
                     局面 (手数: {state.moves.length})
                 </p>
                 <CsaBoardDisplay
@@ -222,7 +222,7 @@ function PlayingView({
             {/* 指し手履歴（直近5手） */}
             {state.moves.length > 0 && (
                 <div className="bg-muted/20 rounded-lg p-3">
-                    <p className="text-xs text-muted-foreground mb-1">直近の指し手</p>
+                    <p className="text-xs text-wafuu-sumi-light mb-1">直近の指し手</p>
                     <div className="flex gap-1 flex-wrap">
                         {recentMoves(state.moves, 5).map(({ moveNum, usi }) => (
                             <span
@@ -264,7 +264,7 @@ function FinishedView({
         <div className="space-y-4 py-6">
             <div className="flex flex-col items-center gap-2">
                 <p className="text-lg font-bold text-wafuu-sumi">{resultLabel}</p>
-                <p className="text-xs text-muted-foreground">手数: {state.moves.length}</p>
+                <p className="text-xs text-wafuu-sumi-light">手数: {state.moves.length}</p>
             </div>
 
             {/* 対局情報 */}
@@ -301,7 +301,7 @@ function ErrorView({
                     {state.error ?? "不明なエラー"}
                 </p>
                 {state.result && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-wafuu-sumi-light">
                         直前の対局結果　{formatResult(state.result)}
                     </p>
                 )}
@@ -323,7 +323,7 @@ function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
 
     return (
         <div className="bg-muted/20 rounded-lg p-3 text-xs space-y-1">
-            <p className="text-muted-foreground font-medium">探索情報</p>
+            <p className="text-wafuu-sumi-light font-medium">探索情報</p>
             <div className="grid grid-cols-3 gap-2">
                 <span>
                     深さ: <strong>{info.depth ?? "-"}</strong>
@@ -336,7 +336,7 @@ function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
                 </span>
             </div>
             {info.pv.length > 0 && (
-                <p className="font-mono text-[10px] text-muted-foreground truncate">
+                <p className="font-mono text-xs text-wafuu-sumi-light truncate">
                     PV: {info.pv.join(" ")}
                 </p>
             )}
@@ -349,7 +349,7 @@ function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
 function InfoRow({ label, value }: { label: string; value: string }): ReactElement {
     return (
         <div className="flex gap-2">
-            <span className="text-muted-foreground w-24 shrink-0">{label}:</span>
+            <span className="text-wafuu-sumi-light w-24 shrink-0">{label}:</span>
             <span className="text-wafuu-sumi break-all">{value}</span>
         </div>
     );

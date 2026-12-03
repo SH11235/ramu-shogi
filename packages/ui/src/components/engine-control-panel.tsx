@@ -111,9 +111,9 @@ const OPTION_DEFAULTS: Record<string, string> = Object.fromEntries(
 );
 const THREAD_OPTIONS = buildThreadOptions();
 
-const surfaceClassName = cn(cardVariants({ elevation: "floating" }), "p-4 text-foreground");
+const surfaceClassName = cn(cardVariants({ elevation: "floating" }), "p-4 text-wafuu-sumi");
 const gridClassName = "grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))]";
-const labelClassName = "text-xs text-muted-foreground";
+const labelClassName = "text-xs text-wafuu-sumi-light";
 const inputClassName = "bg-background";
 
 const parseMovesText = (text: string): string[] =>
@@ -512,7 +512,7 @@ export function EngineControlPanel({
             <div className={cn(surfaceClassName, "flex items-center justify-between gap-3")}>
                 <div>
                     <div className="mb-1 font-semibold">エンジン操作</div>
-                    <div className="text-[13px] text-muted-foreground">
+                    <div className="text-sm text-wafuu-sumi-light">
                         状態: {statusLabel} {bestmove ? `| 最終 bestmove: ${bestmove}` : ""}
                     </div>
                 </div>
@@ -539,10 +539,10 @@ export function EngineControlPanel({
                                 <div className="flex justify-between gap-3">
                                     <div>
                                         <div className="font-semibold">接続・初期化</div>
-                                        <div className="text-[13px] text-muted-foreground">
+                                        <div className="text-sm text-wafuu-sumi-light">
                                             状態: {statusLabel}
                                         </div>
-                                        <div className="text-xs text-muted-foreground">
+                                        <div className="text-xs text-wafuu-sumi-light">
                                             局面: {position.label ?? position.sfen}
                                         </div>
                                     </div>
@@ -650,12 +650,12 @@ export function EngineControlPanel({
                                     >
                                         現在局面をセット
                                     </Button>
-                                    <span className="text-[11px] text-muted-foreground">
+                                    <span className="text-xs text-wafuu-sumi-light">
                                         スレッド変更は init
                                         で反映されます（探索開始時に差分があれば自動で init します）
                                     </span>
                                 </div>
-                                <div className="mt-2 text-[11px] text-muted-foreground">
+                                <div className="mt-2 text-xs text-wafuu-sumi-light">
                                     選択中: {threadSetting > 0 ? threadSetting : "自動"} / 適用中:{" "}
                                     {threadInfo?.activeThreads ?? "-"}
                                 </div>
@@ -671,7 +671,7 @@ export function EngineControlPanel({
                                                 "text-base font-semibold",
                                                 threadInfo && threadInfo.activeThreads > 1
                                                     ? "text-status-success"
-                                                    : "text-foreground",
+                                                    : "text-wafuu-sumi",
                                             )}
                                         >
                                             {threadInfo?.activeThreads ?? "-"}
@@ -727,7 +727,7 @@ export function EngineControlPanel({
                                         </div>
                                     </Card>
                                 </div>
-                                <div className="mt-2 text-[11px] text-muted-foreground">
+                                <div className="mt-2 text-xs text-wafuu-sumi-light">
                                     スレッド利用には crossOriginIsolated=true と SharedArrayBuffer
                                     が必要です
                                 </div>
@@ -835,7 +835,7 @@ export function EngineControlPanel({
                                             })
                                         }
                                     />
-                                    <span className="text-[13px]">ponder を有効化</span>
+                                    <span className="text-sm">ponder を有効化</span>
                                 </label>
                             </section>
 
@@ -846,7 +846,7 @@ export function EngineControlPanel({
                                         <div key={opt.name} className="flex flex-col gap-1">
                                             <label
                                                 htmlFor={normalizeOptionId(opt.name)}
-                                                className="text-[13px] font-semibold"
+                                                className="text-sm font-semibold"
                                             >
                                                 {opt.name}
                                             </label>
@@ -870,7 +870,7 @@ export function EngineControlPanel({
                                                             })
                                                         }
                                                     />
-                                                    <span className="text-[13px]">ON / OFF</span>
+                                                    <span className="text-sm">ON / OFF</span>
                                                 </div>
                                             ) : (
                                                 <Input
@@ -919,7 +919,7 @@ export function EngineControlPanel({
                                         className={inputClassName}
                                     />
                                 </div>
-                                <div className="mt-1 text-xs text-muted-foreground">
+                                <div className="mt-1 text-xs text-wafuu-sumi-light">
                                     追加の USI オプションを送る場合に使用します（型は自動推定）。
                                 </div>
                             </section>
@@ -949,7 +949,7 @@ export function EngineControlPanel({
                             >
                                 <div className="flex items-center justify-between">
                                     <div className="font-semibold">ログ (最新が上)</div>
-                                    <span className="text-xs text-muted-foreground">
+                                    <span className="text-xs text-wafuu-sumi-light">
                                         最大 {maxLogs} 件を保持
                                     </span>
                                 </div>
@@ -959,10 +959,10 @@ export function EngineControlPanel({
                                             key={log.id}
                                             className="rounded-md border border-border bg-muted px-2.5 py-2"
                                         >
-                                            <div className="mb-0.5 text-[11px] text-muted-foreground">
+                                            <div className="mb-0.5 text-xs text-wafuu-sumi-light">
                                                 {log.timestamp.toLocaleTimeString()}
                                             </div>
-                                            <div className="font-mono text-[13px]">{log.text}</div>
+                                            <div className="font-mono text-sm">{log.text}</div>
                                         </li>
                                     ))}
                                 </ul>

@@ -22,7 +22,7 @@ export function GameResultStrip({
             aria-hidden={!shown}
             className={`flex w-full max-w-md items-center justify-between gap-3 self-center rounded-lg border border-border bg-card px-3 py-2 ${shown ? "" : "invisible"}`}
         >
-            <p className="text-sm font-semibold text-foreground">{text}</p>
+            <p className="text-sm font-semibold text-wafuu-sumi">{text}</p>
             <button
                 ref={buttonRef}
                 type="button"

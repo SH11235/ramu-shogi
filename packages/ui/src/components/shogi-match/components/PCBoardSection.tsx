@@ -18,8 +18,8 @@ import { SoundToggle } from "./SoundToggle";
 
 // テキストスタイル用Tailwindクラス定数
 const TEXT_CLASSES = {
-    mutedSecondary: "text-xs text-muted-foreground",
-    moveCount: "text-center text-sm font-semibold text-foreground my-2",
+    mutedSecondary: "text-xs text-wafuu-sumi-light",
+    moveCount: "text-center text-sm font-semibold text-wafuu-sumi my-2",
 } as const;
 
 /**
@@ -140,7 +140,7 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                             type="button"
                             onClick={() => onFlipBoardChange(!flipBoard)}
                             aria-pressed={flipBoard}
-                            className={`flex items-center gap-1 px-2 py-1 rounded-md border border-border cursor-pointer text-[13px] whitespace-nowrap ${
+                            className={`flex items-center gap-1 px-2 py-1 rounded-md border border-border cursor-pointer text-sm whitespace-nowrap ${
                                 flipBoard ? "bg-wafuu-kin/20" : "bg-card"
                             }`}
                             title="盤面を反転"

@@ -10,6 +10,7 @@
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import { Fragment, type ReactElement, type ReactNode } from "react";
+import { ListRow, ListRows } from "./list-row";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     formatRshogiEventLabel,
@@ -28,7 +29,7 @@ interface RshogiCsaGameListProps {
     games: RshogiGameSummary[];
     onSelect: (gameId: string, element: HTMLElement) => void;
     /**
-     * 対局の URL。渡すとカードをリンクにし、新しいタブで開く・リンクをコピーできるようにする
+     * 対局の URL。渡すと行をリンクにし、新しいタブで開く・リンクをコピーできるようにする
      * （修飾キーなしの左クリックは `onSelect` に任せる）。
      */
     getGameHref?: (gameId: string) => string;
@@ -96,7 +97,7 @@ const shortenName = (name: string, budget: number): string => {
     return `${chars.slice(0, kept).join("")}…`;
 };
 
-/** 結果の行に出す勝者名の幅 (半角の文字数)。全文は同じカードの見出しにある。 */
+/** 結果の行に出す勝者名の幅 (半角の文字数)。全文は同じ行の主題にある。 */
 const WINNER_NAME_BUDGET = 16;
 
 function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElement {
@@ -157,8 +158,7 @@ function BreakableName({ name }: { name: string }): ReactElement {
     );
 }
 
-const EVENT_TAG_CLASS =
-    "inline-flex min-h-7 max-w-full items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-wafuu-sumi";
+const EVENT_TAG_CLASS = "inline-flex min-w-0 max-w-full items-center text-xs text-wafuu-sumi";
 
 /** イベントタグ。`onSelect` があれば押して絞り込めるボタンにする。 */
 function RshogiEventTag({
@@ -179,7 +179,7 @@ function RshogiEventTag({
                 type="button"
                 onClick={() => onSelect(event)}
                 aria-label={`${text}（${formatRshogiEventLabel(event)}）`}
-                className="relative z-10 min-h-7 rounded text-xs text-wafuu-sumi underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
+                className="relative z-10 rounded-sm text-xs text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 {text}
             </button>
@@ -198,35 +198,29 @@ function RshogiEventTag({
             type="button"
             onClick={() => onSelect(event)}
             aria-label={`イベント「${formatRshogiEventLabel(event)}」で絞り込む`}
-            className={`${EVENT_TAG_CLASS} relative z-10 transition-colors hover:border-wafuu-shu hover:text-wafuu-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu`}
+            className={`${EVENT_TAG_CLASS} relative z-10 rounded-sm text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
         >
             <span className="truncate">{formatRshogiEventLabel(event)}</span>
         </button>
     );
 }
 
-const CARD_TARGET_CLASS =
-    "flex w-full flex-col gap-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-wafuu-shu";
+// 行全体を押せるよう、リンク（ボタン）の ::after を行いっぱいに広げる。
+// イベントで絞り込むボタンは別のボタンとして手前 (z-10) に置き、入れ子にしない。
+const ROW_TARGET_CLASS =
+    "flex w-full min-w-0 items-baseline gap-3 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring";
 
-function RshogiGameCardBody({ game }: { game: RshogiGameSummary }): ReactElement {
+function RshogiGameRowTitle({ game }: { game: RshogiGameSummary }): ReactElement {
     return (
         <>
-            <span className="flex flex-wrap items-baseline justify-between gap-2">
-                {/* 空白の無い長いエンジン名も途中で折り返す。手番の印だけが行に残らないよう、名前とは改行しない空白でつなぐ。 */}
-                <span className="min-w-0 text-sm font-semibold text-wafuu-sumi [overflow-wrap:anywhere]">
-                    ☗{"\u00a0"}
-                    <BreakableName name={game.senteName} /> vs ☖{"\u00a0"}
-                    <BreakableName name={game.goteName} />
-                </span>
-                <span className="text-xs text-muted-foreground">
-                    {formatStartedAt(game.startedAtMs)}
-                </span>
+            {/* 空白の無い長いエンジン名も途中で折り返す。手番の印だけが行に残らないよう、名前とは改行しない空白でつなぐ。 */}
+            <span className="min-w-0 flex-1 text-base font-medium text-wafuu-sumi [overflow-wrap:anywhere]">
+                ☗{"\u00a0"}
+                <BreakableName name={game.senteName} /> vs ☖{"\u00a0"}
+                <BreakableName name={game.goteName} />
             </span>
-            <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                <RshogiVenueBadge source={game.source} />
-                <RshogiResultSummary game={game} />
-                <span>{formatClockSummary(game.timeControl)}</span>
-                {game.movesCount !== undefined && <span>{game.movesCount}手</span>}
+            <span className="hidden shrink-0 text-xs text-wafuu-sumi-light tabular-nums sm:inline">
+                {formatStartedAt(game.startedAtMs)}
             </span>
         </>
     );
@@ -249,27 +243,22 @@ export function RshogiCsaGameList({
     return (
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
-                <div className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
+                <div className="flex flex-col gap-3 text-sm text-wafuu-sumi-light">
                     <p>{emptyMessage ?? "棋譜がまだありません。"}</p>
                     {emptyActions}
                 </div>
             )}
 
-            {empty && isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
-                    読み込み中...
-                </div>
-            )}
+            {empty && isLoading && <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>}
 
             {!empty && (
-                <ul className="flex flex-col gap-2" aria-label="棋譜一覧">
+                <ListRows aria-label="棋譜一覧">
                     {games.map((game) => (
-                        <li
+                        <ListRow
                             key={game.gameId}
-                            className="relative flex flex-col gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-3 transition-colors hover:bg-wafuu-kincha/10"
+                            data-game-id={game.gameId}
+                            className="relative flex-col justify-center gap-0.5 px-2 py-2 transition-colors hover:bg-wafuu-washi-warm/60"
                         >
-                            {/* カード全体を押せるよう、リンク（ボタン）の ::after をカードいっぱいに広げる。
-                                イベントタグは別のボタンとして手前 (z-10) に置き、入れ子にしない。 */}
                             {getGameHref ? (
                                 <a
                                     href={getGameHref(game.gameId)}
@@ -291,9 +280,9 @@ export function RshogiCsaGameList({
                                             ? returnFocus.ref
                                             : undefined
                                     }
-                                    className={CARD_TARGET_CLASS}
+                                    className={ROW_TARGET_CLASS}
                                 >
-                                    <RshogiGameCardBody game={game} />
+                                    <RshogiGameRowTitle game={game} />
                                 </a>
                             ) : (
                                 <button
@@ -304,32 +293,36 @@ export function RshogiCsaGameList({
                                             ? returnFocus.ref
                                             : undefined
                                     }
-                                    className={CARD_TARGET_CLASS}
+                                    className={ROW_TARGET_CLASS}
                                 >
-                                    <RshogiGameCardBody game={game} />
+                                    <RshogiGameRowTitle game={game} />
                                 </button>
                             )}
-                            {game.event &&
-                                (onSelectEvent ||
-                                    !rshogiEventRepeatsVenueAndClock(
-                                        game.event,
-                                        game.source,
-                                        game.timeControl,
-                                    )) && (
-                                    <div className="flex flex-wrap gap-2">
+                            {/* meta は折り返さず 1 行で切る。狭い幅では主題の幅を空けるため、日時を meta の先頭に移す。 */}
+                            <span className="truncate text-xs text-wafuu-sumi-light *:mr-3 *:last:mr-0">
+                                <span className="tabular-nums sm:hidden">
+                                    {formatStartedAt(game.startedAtMs)}
+                                </span>
+                                <RshogiResultSummary game={game} />
+                                <RshogiVenueBadge source={game.source} />
+                                <span>{formatClockSummary(game.timeControl)}</span>
+                                {game.movesCount !== undefined && <span>{game.movesCount}手</span>}
+                                {game.event &&
+                                    (onSelectEvent ||
+                                        !rshogiEventRepeatsVenueAndClock(
+                                            game.event,
+                                            game.source,
+                                            game.timeControl,
+                                        )) && (
                                         <RshogiEventTag
                                             game={{ ...game, event: game.event }}
                                             onSelect={onSelectEvent}
                                         />
-                                    </div>
-                                )}
-                            {/* 対局 ID はスマホの幅では出さない（一覧が縦に長くなるだけで、押す先でも分かる）。 */}
-                            <div className="hidden text-[11px] font-mono text-muted-foreground/80 sm:block">
-                                {game.gameId}
-                            </div>
-                        </li>
+                                    )}
+                            </span>
+                        </ListRow>
                     ))}
-                </ul>
+                </ListRows>
             )}
 
             {hasMore && onLoadMore && (

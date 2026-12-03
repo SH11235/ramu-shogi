@@ -174,7 +174,7 @@ export function NnueFvScaleInputDialog({
                             onKeyDown={handleKeyDown}
                             placeholder="例: 16, 24"
                         />
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="mt-1 text-xs text-wafuu-sumi-light">
                             FV_SCALE は NNUE ファイルの開発者が公開している値を入力してください
                         </p>
                     </div>

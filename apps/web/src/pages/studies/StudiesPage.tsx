@@ -1,5 +1,4 @@
 import type { StudyMeta, StudyOrigin } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
 import {
     createSessionVerifier,
     createStudyApiClient,
@@ -18,7 +17,12 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
-import { cardVariants } from "@shogi/ui/components/card";
+import {
+    ListRow,
+    ListRows,
+    ListRowText,
+    listRowTargetClassName,
+} from "@shogi/ui/components/list-row";
 import {
     StudyImportForm,
     type StudyImportOperation,
@@ -128,12 +132,9 @@ function ImportSection({
     onErrorChange: (error: string | null) => void;
 }): ReactElement {
     const linkClass =
-        "inline-flex h-10 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+        "inline-flex h-10 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
     return (
         <Section title="棋譜を取り込んで、研究ノートを作る">
-            <p className="text-sm text-muted-foreground">
-                棋譜を取り込んで全体を解析すると、見直すべき手が自動で並びます。解析結果・変化・コメントは自動で保存されます。
-            </p>
             <StudyImportForm
                 onImport={onImport}
                 busy={busy}
@@ -141,10 +142,9 @@ function ImportSection({
                 onOperationChange={onOperationChange}
                 error={error}
                 onErrorChange={onErrorChange}
-                sideBySide
             />
             <div className="flex flex-col gap-2 border-t border-border pt-3">
-                <p className="text-sm text-muted-foreground">ほかの棋譜から作る</p>
+                <p className="text-sm text-wafuu-sumi-light">ほかの棋譜から作る</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                     <Link
                         data-usage-action="studies.from_viewer"
@@ -446,13 +446,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 right={<HeaderNav />}
             />
             <PageContainer>
-                <PageHeading
-                    headingRef={headingRef}
-                    title="研究ノート"
-                    description="棋譜を AI で解析して、悪手の見直しや変化の研究を残しておけます。"
-                >
+                <PageHeading headingRef={headingRef} title="研究ノート">
                     {!isLoading && !isAuthenticated && items.length > 0 && (
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-wafuu-sumi-light">
                             いまはこのブラウザの中にだけ保存されています。
                             <a
                                 href={buildLoginHref("/studies")}
@@ -468,24 +464,18 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 {remoteError && <StatusBanner variant="error">{remoteError}</StatusBanner>}
 
                 {isLoading && (
-                    <p aria-live="polite" className="text-sm text-muted-foreground">
+                    <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
                         読み込み中...
                     </p>
                 )}
 
                 {!isLoading && items.length === 0 && (
                     <>
-                        <Section title="平手の開始局面">
-                            <p className="text-sm text-muted-foreground">
-                                平手の開始局面から、盤で手を指して変化を研究できます。指した局面は
-                                AI の読みと一緒に保存されます。
-                            </p>
-                            <StudyStartFromHirateButton
-                                onImport={startFromHirate}
-                                busy={isImporting || isReadingFile}
-                                className="sm:self-start"
-                            />
-                        </Section>
+                        <StudyStartFromHirateButton
+                            onImport={startFromHirate}
+                            busy={isImporting || isReadingFile}
+                            className="sm:self-start"
+                        />
                         <ImportSection
                             onImport={handleImport}
                             isAuthenticated={isAuthenticated}
@@ -501,7 +491,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 {!isLoading && items.length > 0 && (
                     <>
                         <div className="flex items-center justify-between gap-3">
-                            <p className="text-xs text-muted-foreground">{items.length} 件</p>
+                            <p className="text-xs text-wafuu-sumi-light">{items.length} 件</p>
                             <div className="flex flex-wrap items-start justify-end gap-2">
                                 <StudyStartFromHirateButton
                                     onImport={startFromHirate}
@@ -512,7 +502,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     type="button"
                                     aria-expanded={isImportOpen}
                                     onClick={() => setIsImportOpen(!isImportOpen)}
-                                    className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                    className="inline-flex h-10 items-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                 >
                                     棋譜を取り込む
                                 </button>
@@ -529,79 +519,72 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                 onErrorChange={setImportError}
                             />
                         )}
-                        <ul className="grid gap-3">
+                        <ListRows>
                             {items.map((item) => {
                                 const players = studyPlayersLabel(item.meta);
                                 const save = saveLabel(item.status);
                                 return (
-                                    <li
+                                    <ListRow
                                         key={item.id}
-                                        className={cn(
-                                            cardVariants({
-                                                elevation: "raised",
-                                                interactive: true,
-                                            }),
-                                            "flex items-stretch gap-2 pr-2",
-                                        )}
+                                        trailing={
+                                            <button
+                                                type="button"
+                                                onClick={(event) => {
+                                                    deleteReturnFocus.current = event.currentTarget;
+                                                    setDeleteTarget({
+                                                        item,
+                                                        listOwnerId: remoteOwnerIdRef.current,
+                                                    });
+                                                }}
+                                                aria-label={`「${item.title}」を削除`}
+                                                className="min-h-10 rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            >
+                                                削除
+                                            </button>
+                                        }
                                     >
                                         <Link
                                             to="/studies/$studyId"
                                             params={{ studyId: item.id }}
-                                            className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            className={listRowTargetClassName}
                                         >
-                                            <h2 className="truncate text-base font-semibold text-foreground">
-                                                {item.title}
-                                            </h2>
-                                            {players && (
-                                                <p className="truncate text-sm text-muted-foreground">
-                                                    {players}
-                                                </p>
-                                            )}
-                                            <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                                <span>{studyOriginLabel(item.origin)}</span>
-                                                <span>{progressLabel(item)}</span>
-                                                <span>
-                                                    更新{" "}
-                                                    {new Date(item.updatedAt).toLocaleString(
-                                                        "ja-JP",
-                                                    )}
-                                                </span>
-                                                <span
-                                                    className={
-                                                        save.attention
-                                                            ? "text-destructive"
-                                                            : undefined
-                                                    }
-                                                >
-                                                    {save.text}
-                                                </span>
-                                            </p>
+                                            <ListRowText
+                                                title={item.title}
+                                                meta={
+                                                    <>
+                                                        {/* 行の末尾は狭い幅で切れるので、保存できていない知らせは先頭に出す。 */}
+                                                        {save.attention && (
+                                                            <span className="text-destructive">
+                                                                {save.text}
+                                                            </span>
+                                                        )}
+                                                        {players && <span>{players}</span>}
+                                                        <span>{studyOriginLabel(item.origin)}</span>
+                                                        <span>{progressLabel(item)}</span>
+                                                        <span>
+                                                            更新{" "}
+                                                            {new Date(
+                                                                item.updatedAt,
+                                                            ).toLocaleString("ja-JP")}
+                                                        </span>
+                                                        {!save.attention && (
+                                                            <span>{save.text}</span>
+                                                        )}
+                                                    </>
+                                                }
+                                            />
                                         </Link>
-                                        <button
-                                            type="button"
-                                            onClick={(event) => {
-                                                deleteReturnFocus.current = event.currentTarget;
-                                                setDeleteTarget({
-                                                    item,
-                                                    listOwnerId: remoteOwnerIdRef.current,
-                                                });
-                                            }}
-                                            aria-label={`「${item.title}」を削除`}
-                                            className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                        >
-                                            削除
-                                        </button>
-                                    </li>
+                                    </ListRow>
                                 );
                             })}
-                        </ul>
+                        </ListRows>
                         {nextCursor !== null && (
                             <div className="flex justify-center">
                                 <button
                                     type="button"
                                     onClick={() => void handleLoadMore()}
                                     disabled={isLoadingMore}
-                                    className="rounded-md border border-input px-6 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                                    className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                                 >
                                     {isLoadingMore ? "読み込み中..." : "もっと見る"}
                                 </button>

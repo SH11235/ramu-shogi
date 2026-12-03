@@ -45,10 +45,10 @@ function ErrorDetailSection({
             <div className="mb-2 flex items-center gap-2">
                 <span
                     className={cn(
-                        "rounded px-2 py-0.5 text-[11px] font-semibold",
+                        "rounded px-2 py-0.5 text-xs font-semibold",
                         side === "sente"
                             ? "bg-foreground text-background"
-                            : "bg-muted text-foreground",
+                            : "bg-muted text-wafuu-sumi",
                     )}
                 >
                     {side === "sente" ? "先手" : "後手"}
@@ -58,7 +58,7 @@ function ErrorDetailSection({
 
             {/* 考えられる原因 */}
             <div className="mb-2">
-                <div className="mb-1 text-xs text-muted-foreground">考えられる原因:</div>
+                <div className="mb-1 text-xs text-wafuu-sumi-light">考えられる原因:</div>
                 <ul className="list-disc pl-4 text-xs">
                     {errorInfo.possibleCauses.map((cause) => (
                         <li key={cause} className="mb-0.5">
@@ -70,7 +70,7 @@ function ErrorDetailSection({
 
             {/* 対処法 */}
             <div className="mb-3">
-                <div className="mb-1 text-xs text-muted-foreground">対処法:</div>
+                <div className="mb-1 text-xs text-wafuu-sumi-light">対処法:</div>
                 <ul className="list-disc pl-4 text-xs">
                     {errorInfo.solutions.map((solution) => (
                         <li key={solution} className="mb-0.5">
@@ -88,7 +88,7 @@ function ErrorDetailSection({
                         onClick={() => onRetry(side)}
                         disabled={isRetrying}
                         className={cn(
-                            "rounded-md px-4 py-2 text-[13px] font-medium text-primary-foreground",
+                            "rounded-md px-4 py-2 text-sm font-medium text-primary-foreground",
                             isRetrying
                                 ? "cursor-not-allowed bg-muted opacity-60"
                                 : "cursor-pointer bg-primary",
@@ -100,7 +100,7 @@ function ErrorDetailSection({
                 <button
                     type="button"
                     onClick={() => setShowDetails(!showDetails)}
-                    className="rounded-md border border-border bg-transparent px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+                    className="rounded-md border border-border bg-transparent px-3 py-2 text-xs text-wafuu-sumi-light hover:text-wafuu-sumi"
                 >
                     {showDetails ? "詳細を隠す" : "詳細を表示"}
                 </button>
@@ -108,7 +108,7 @@ function ErrorDetailSection({
 
             {/* 技術的な詳細（折りたたみ） */}
             {showDetails && (
-                <div className="mt-3 rounded bg-muted p-2 text-[11px] font-mono">
+                <div className="mt-3 rounded bg-muted p-2 text-xs font-mono">
                     <div>エラーコード: {error.errorCode ?? "UNKNOWN"}</div>
                     {error.errorMessage && <div>メッセージ: {error.errorMessage}</div>}
                 </div>
@@ -136,7 +136,7 @@ export function EngineLogsPanel({
 
             {hasActiveError && (
                 <div className="mb-2 rounded-md border border-destructive bg-destructive/10 p-3">
-                    <div className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-destructive">
+                    <div className="mb-3 flex items-center gap-2 text-base font-semibold text-destructive">
                         <span className="text-lg">⚠️</span>
                         エンジンエラー
                     </div>

@@ -23,7 +23,7 @@ interface NavSection {
 }
 
 const activeClass = "border-wafuu-shu bg-wafuu-shu/10 text-wafuu-shu";
-const inactiveClass = "border-transparent text-wafuu-sumi hover:bg-muted/50 hover:text-foreground";
+const inactiveClass = "border-transparent text-wafuu-sumi hover:bg-muted/50 hover:text-wafuu-sumi";
 
 function buildNavSections(pathname: string): NavSection[] {
     const isPlayers =
@@ -134,7 +134,7 @@ export function NavDrawer(): ReactElement {
                     type="button"
                     aria-label="メニュー"
                     aria-expanded={open}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-muted/50 hover:text-foreground"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-muted/50 hover:text-wafuu-sumi"
                 >
                     <span className="flex flex-col gap-1" aria-hidden>
                         <span className="h-0.5 w-4 rounded-full bg-current" />
@@ -152,7 +152,7 @@ export function NavDrawer(): ReactElement {
                     <div className="flex flex-col gap-4">
                         {sections.map((section) => (
                             <section key={section.label} className="flex flex-col gap-1.5">
-                                <h2 className="px-3 text-xs font-medium text-muted-foreground">
+                                <h2 className="px-3 text-xs font-medium text-wafuu-sumi-light">
                                     {section.label}
                                 </h2>
                                 <div className="flex flex-col gap-1">
@@ -186,7 +186,7 @@ export function NavDrawer(): ReactElement {
                         <Link
                             to="/privacy"
                             onClick={() => setOpen(false)}
-                            className="mt-3 block px-3 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            className="mt-3 block px-3 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
                         >
                             プライバシーポリシー
                         </Link>

@@ -112,14 +112,14 @@ export function ExpandedMoveDetails({
             {/* ヘッダー: 評価値情報と閉じるボタン */}
             <div className="flex items-center justify-between mb-2 pb-2 border-b border-border">
                 <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-muted-foreground">{move.ply}手目</span>
+                    <span className="text-xs text-wafuu-sumi-light">{move.ply}手目</span>
                     {move.elapsedMs !== undefined && (
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             消費 {formatElapsedTime(move.elapsedMs)}
                         </span>
                     )}
                     <span
-                        className={`font-medium text-[13px] ${
+                        className={`font-medium text-sm ${
                             evalInfo.advantage === "sente"
                                 ? "text-wafuu-shu"
                                 : evalInfo.advantage === "gote"
@@ -130,13 +130,13 @@ export function ExpandedMoveDetails({
                         {evalInfo.description}
                     </span>
                     {hasMultiplePv && (
-                        <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                        <span className="text-xs text-wafuu-sumi-light bg-muted px-1.5 py-0.5 rounded">
                             {pvList.length}候補
                         </span>
                     )}
                 </div>
                 <div className="flex items-center gap-2">
-                    <div className="text-muted-foreground text-[10px] space-x-1.5">
+                    <div className="text-wafuu-sumi-light text-xs space-x-1.5">
                         {evalInfo.detail && <span>{evalInfo.detail}</span>}
                         {evalInfo.depthText && <span>{evalInfo.depthText}</span>}
                     </div>
@@ -145,7 +145,7 @@ export function ExpandedMoveDetails({
                         onClick={onCollapse}
                         className="
                             p-1 rounded hover:bg-muted
-                            text-muted-foreground hover:text-foreground
+                            text-wafuu-sumi-light hover:text-wafuu-sumi
                             transition-colors cursor-pointer
                             bg-transparent border-none
                         "
@@ -191,12 +191,10 @@ export function ExpandedMoveDetails({
             {onAnalyze && (
                 <div className={hasPv ? "pt-2 border-t border-border mt-2 space-y-2" : "space-y-2"}>
                     {!hasPv && (
-                        <div className="text-[11px] text-muted-foreground mb-2">
-                            読み筋がありません
-                        </div>
+                        <div className="text-xs text-wafuu-sumi-light mb-2">読み筋がありません</div>
                     )}
                     {showNnueSelector && (
-                        <label className="flex flex-col gap-1 text-[10px] text-muted-foreground">
+                        <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                             <span>分析に使うAI</span>
                             <NativeSelect
                                 value={selectedValue}
@@ -222,13 +220,13 @@ export function ExpandedMoveDetails({
                         onClick={() => onAnalyze(move.ply)}
                         disabled={isThisPlyAnalyzing}
                         className={`
-                            w-full px-3 py-2 text-[12px]
+                            w-full px-3 py-2 text-xs
                             disabled:opacity-50 disabled:cursor-not-allowed
                             rounded border border-border
                             transition-colors cursor-pointer
                             ${
                                 hasPv
-                                    ? "bg-muted hover:bg-muted/80 text-foreground"
+                                    ? "bg-muted hover:bg-muted/80 text-wafuu-sumi"
                                     : "bg-primary text-primary-foreground hover:bg-primary/90"
                             }
                         `}

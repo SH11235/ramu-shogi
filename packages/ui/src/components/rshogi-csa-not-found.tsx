@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { PAGE_TITLE_CLASS } from "./heading-styles";
 
 export function RshogiNotFound({
     title,
@@ -13,9 +14,9 @@ export function RshogiNotFound({
     return (
         <div
             role="alert"
-            className="flex flex-col items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground"
+            className="flex flex-col items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-wafuu-sumi"
         >
-            <h1 className="font-semibold">{title}</h1>
+            <h1 className={PAGE_TITLE_CLASS}>{title}</h1>
             {description && <p className="break-all">{description}</p>}
             {action}
         </div>

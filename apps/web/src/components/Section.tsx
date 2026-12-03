@@ -19,7 +19,7 @@ export function Section({ title, className, children }: SectionProps): ReactElem
                 className,
             )}
         >
-            {title && <h2 className={SECTION_TITLE_CLASS}>{title}</h2>}
+            {title && <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{title}</h2>}
             {children}
         </section>
     );

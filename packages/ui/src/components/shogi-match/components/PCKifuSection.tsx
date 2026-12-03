@@ -217,11 +217,11 @@ export function PCKifuSection(): ReactElement {
 
                     {/* 一括解析設定 */}
                     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                        <span className="text-xs font-semibold text-muted-foreground">
+                        <span className="text-xs font-semibold text-wafuu-sumi-light">
                             一括解析設定
                         </span>
                         <div className="flex flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">並列数</span>
+                            <span className="text-xs text-wafuu-sumi-light">並列数</span>
                             {nativeBatchParallelism !== undefined ? (
                                 <BatchParallelismSelect
                                     limit={nativeBatchParallelism}
@@ -260,7 +260,7 @@ export function PCKifuSection(): ReactElement {
                             )}
                         </div>
                         <div className="flex flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">解析時間</span>
+                            <span className="text-xs text-wafuu-sumi-light">解析時間</span>
                             <div className="flex gap-1 flex-wrap">
                                 {ANALYSIS_TIME_OPTIONS.map((opt) => (
                                     <button

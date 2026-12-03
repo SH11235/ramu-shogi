@@ -101,7 +101,7 @@ function Segmented<T extends string>({
                     // 幅 320〜390px 級の端末でも、時間の 4〜5 個の選択肢を 1 行に収める。
                     rowLabel && "px-1.5 max-[399px]:px-1 max-[399px]:text-xs max-[359px]:px-0.5",
                     wrapLabels
-                        ? "whitespace-normal break-keep py-0.5 max-[399px]:text-[11px]"
+                        ? "whitespace-normal break-keep py-0.5 max-[399px]:text-xs"
                         : "whitespace-nowrap",
                 )}
             />
@@ -904,7 +904,7 @@ export function PlaySetupPanel({
                                     レベル {setup.level}
                                 </span>
                             </span>
-                            <span className="flex min-h-10 items-center gap-2 text-[11px] text-wafuu-sumi-light">
+                            <span className="flex min-h-10 items-center gap-2 text-xs text-wafuu-sumi-light">
                                 <span aria-hidden>弱</span>
                                 {levelSlider}
                                 <span aria-hidden>強</span>

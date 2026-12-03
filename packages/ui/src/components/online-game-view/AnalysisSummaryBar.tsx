@@ -36,7 +36,7 @@ export function AnalysisSummaryBar({
             >
                 {formatEval(evalCp, evalMate) || "---"}
             </span>
-            <span className="text-muted-foreground shrink-0">詳細 ›</span>
+            <span className="text-wafuu-sumi-light shrink-0">詳細 ›</span>
         </button>
     );
 }

@@ -116,13 +116,13 @@ function MateLine({
 }): ReactElement {
     return (
         <div className={cn(RESULT_ROW_CLASS, "px-1 py-1")}>
-            <span className="col-start-1 row-start-1 text-xs text-muted-foreground">{label}</span>
+            <span className="col-start-1 row-start-1 text-xs text-wafuu-sumi-light">{label}</span>
             <div className={RESULT_HEADLINE_CLASS}>
                 {result.kind === "mate" ? (
                     // 見つけた手順は最短とも、受けの最善とも限らないので「N 手詰め」とは言わない
                     <span className="flex flex-wrap items-baseline gap-x-1.5">
                         <span className={cn("text-sm font-medium", sideClass(mover))}>あり</span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             （{result.pv.length} 手・{formatMateSeconds(elapsedMs)}）
                         </span>
                     </span>
@@ -130,7 +130,7 @@ function MateLine({
                     // 「なし」は打ち切りではなく、王手を続けて詰む手順が無いと読み切った結論
                     <span className="flex flex-wrap items-baseline gap-x-1.5">
                         <span className="text-sm text-wafuu-sumi">なし</span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             （読み切り・{formatMateSeconds(elapsedMs)}）
                         </span>
                     </span>
@@ -144,10 +144,10 @@ function MateLine({
                 <>
                     <div className={RESULT_DETAIL_CLASS}>
                         <p className="text-xs text-wafuu-sumi">{caption}</p>
-                        <p className="line-clamp-2 text-xs text-muted-foreground">
+                        <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
                             {moves.join(" ")}
                         </p>
-                        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+                        {note && <p className="text-xs text-wafuu-sumi-light">{note}</p>}
                     </div>
                     <div className={RESULT_ACTIONS_CLASS}>{actions}</div>
                 </>
@@ -201,7 +201,7 @@ export function StudyMateResult({
             className="@container flex flex-col rounded-lg border border-border px-1 py-1"
         >
             {/* ラムが出入りしても下が動かないよう、高さを取っておく。 */}
-            <div className="flex min-h-7 flex-wrap items-center gap-x-1.5 px-1 text-xs text-muted-foreground">
+            <div className="flex min-h-7 flex-wrap items-center gap-x-1.5 px-1 text-xs text-wafuu-sumi-light">
                 <h3 className="shrink-0 font-medium text-wafuu-sumi">詰み探索</h3>
                 {state.status === "running" ? (
                     <output aria-live="polite" className="flex items-center gap-1.5 tabular-nums">
@@ -247,7 +247,7 @@ export function StudyMateResult({
 /** 言葉の説明。詰み・詰めろに慣れていない人向けなので、開いたときだけ出す。 */
 function MateGlossary(): ReactElement {
     return (
-        <details className="px-1 py-0.5 text-xs text-muted-foreground">
+        <details className="px-1 py-0.5 text-xs text-wafuu-sumi-light">
             <summary className="cursor-pointer select-none">詰み・詰めろとは</summary>
             <dl className="flex flex-col gap-1 pt-1 leading-relaxed">
                 <div>
@@ -453,12 +453,12 @@ function StudyShortestMate({
     return (
         <div className="flex flex-col gap-0.5 px-1 py-1">
             <div className="flex items-center gap-2">
-                <span className="w-20 shrink-0 text-xs text-muted-foreground">最短手順</span>
+                <span className="w-20 shrink-0 text-xs text-wafuu-sumi-light">最短手順</span>
                 <div className="flex min-w-0 flex-1 items-baseline">
                     {state?.status === "running" ? (
                         <output
                             aria-live="polite"
-                            className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums"
+                            className="flex items-center gap-1.5 text-xs text-wafuu-sumi-light tabular-nums"
                         >
                             <RamRunningIcon />
                             {studyShortestProgressText(state)}
@@ -468,7 +468,7 @@ function StudyShortestMate({
                             {state.message}
                         </span>
                     ) : state?.status === "done" && !finished ? (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             求め終わりませんでした
                         </span>
                     ) : state?.status === "error" ? (
@@ -556,10 +556,10 @@ function ShortestLineBlock({
                 {shortestLineText(line)}
             </p>
             <div className={RESULT_DETAIL_CLASS}>
-                <p className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
+                <p className="line-clamp-2 min-h-8 text-xs text-wafuu-sumi-light">
                     {line.pv.length > 0 ? mateMovesText(node, line.pv).join(" ") : null}
                 </p>
-                <p className="text-xs text-muted-foreground">{TSUME_RULE_NOTE}</p>
+                <p className="text-xs text-wafuu-sumi-light">{TSUME_RULE_NOTE}</p>
             </div>
             <div className={RESULT_ACTIONS_CLASS}>
                 <PvActions

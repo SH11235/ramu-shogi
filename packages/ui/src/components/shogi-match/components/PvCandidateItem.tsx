@@ -73,11 +73,11 @@ export function PvCandidateItem({
         >
             {/* ヘッダー: 候補番号 + 評価値 */}
             <div className="flex items-center gap-2 mb-1">
-                <span className="text-[11px] font-medium bg-muted px-1.5 py-0.5 rounded">
+                <span className="text-xs font-medium bg-muted px-1.5 py-0.5 rounded">
                     候補{pv.multipv}
                 </span>
                 <span
-                    className={`font-medium font-mono tabular-nums text-[13px] ${
+                    className={`font-medium font-mono tabular-nums text-sm ${
                         evalInfo.advantage === "sente"
                             ? "text-wafuu-shu"
                             : evalInfo.advantage === "gote"
@@ -87,14 +87,12 @@ export function PvCandidateItem({
                 >
                     {formatEval(pv.evalCp, pv.evalMate, ply)}
                 </span>
-                {pv.depth && (
-                    <span className="text-[10px] text-muted-foreground">深さ{pv.depth}</span>
-                )}
+                {pv.depth && <span className="text-xs text-wafuu-sumi-light">深さ{pv.depth}</span>}
             </div>
 
             {/* 読み筋 */}
             {hasPv && (
-                <div className="flex flex-wrap gap-1 text-[12px] font-mono tabular-nums mb-2">
+                <div className="flex flex-wrap gap-1 text-xs font-mono tabular-nums mb-2">
                     {pvDisplay.map((m, index) => (
                         <span
                             key={m.usiMove}
@@ -102,7 +100,7 @@ export function PvCandidateItem({
                         >
                             {m.displayText}
                             {index < pvDisplay.length - 1 && (
-                                <span className="text-muted-foreground mx-0.5">→</span>
+                                <span className="text-wafuu-sumi-light mx-0.5">→</span>
                             )}
                         </span>
                     ))}
@@ -118,7 +116,7 @@ export function PvCandidateItem({
                             type="button"
                             onClick={() => onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate)}
                             className="
-                                flex-1 px-2 py-1 text-[11px]
+                                flex-1 px-2 py-1 text-xs
                                 bg-muted hover:bg-muted/80
                                 rounded border border-border
                                 transition-colors cursor-pointer
@@ -135,8 +133,8 @@ export function PvCandidateItem({
                                 {pvComparison?.type === "identical" && (
                                     <div
                                         className="
-                                            flex-1 px-2 py-1 text-[11px] text-center
-                                            bg-muted/50 text-muted-foreground
+                                            flex-1 px-2 py-1 text-xs text-center
+                                            bg-muted/50 text-wafuu-sumi-light
                                             rounded border border-border
                                         "
                                     >
@@ -151,8 +149,8 @@ export function PvCandidateItem({
                                     (existingBranchNodeId ? (
                                         <div
                                             className="
-                                                flex-1 px-2 py-1 text-[11px] text-center
-                                                bg-muted/50 text-muted-foreground
+                                                flex-1 px-2 py-1 text-xs text-center
+                                                bg-muted/50 text-wafuu-sumi-light
                                                 rounded border border-border
                                             "
                                         >
@@ -178,7 +176,7 @@ export function PvCandidateItem({
                                                 }
                                             }}
                                             className="
-                                                flex-1 px-2 py-1 text-[11px]
+                                                flex-1 px-2 py-1 text-xs
                                                 bg-wafuu-kin/10 hover:bg-wafuu-kin/20
                                                 text-wafuu-sumi
                                                 rounded border border-wafuu-kin/30
@@ -194,8 +192,8 @@ export function PvCandidateItem({
                                     (existingBranchNodeId ? (
                                         <div
                                             className="
-                                                flex-1 px-2 py-1 text-[11px] text-center
-                                                bg-muted/50 text-muted-foreground
+                                                flex-1 px-2 py-1 text-xs text-center
+                                                bg-muted/50 text-wafuu-sumi-light
                                                 rounded border border-border
                                             "
                                         >
@@ -207,7 +205,7 @@ export function PvCandidateItem({
                                             type="button"
                                             onClick={() => onAddBranch(ply, pv.pv ?? [])}
                                             className="
-                                                flex-1 px-2 py-1 text-[11px]
+                                                flex-1 px-2 py-1 text-xs
                                                 bg-muted hover:bg-muted/80
                                                 rounded border border-border
                                                 transition-colors cursor-pointer
@@ -221,8 +219,8 @@ export function PvCandidateItem({
                         ) : (
                             <div
                                 className="
-                                    flex-1 px-2 py-1 text-[11px] text-center
-                                    bg-muted/30 text-muted-foreground
+                                    flex-1 px-2 py-1 text-xs text-center
+                                    bg-muted/30 text-wafuu-sumi-light
                                     rounded border border-border/50
                                 "
                                 title="分岐上にいるため、本譜への分岐追加は利用できません"

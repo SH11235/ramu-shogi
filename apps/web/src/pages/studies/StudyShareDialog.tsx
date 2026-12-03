@@ -195,8 +195,8 @@ export function StudyShareDialog({
                         {visibility === "unlisted" && (
                             <div className="grid gap-2">
                                 <div>
-                                    <h3 className="font-semibold text-foreground">共有リンク</h3>
-                                    <p className="text-sm text-muted-foreground">
+                                    <h3 className="font-semibold text-wafuu-sumi">共有リンク</h3>
+                                    <p className="text-sm text-wafuu-sumi-light">
                                         このリンクを知っている人は研究ノートを閲覧できます。
                                     </p>
                                 </div>
@@ -225,7 +225,7 @@ export function StudyShareDialog({
                             </p>
                         )}
                         {status && (
-                            <p role="status" className="text-sm text-muted-foreground">
+                            <p role="status" className="text-sm text-wafuu-sumi-light">
                                 {status}
                             </p>
                         )}

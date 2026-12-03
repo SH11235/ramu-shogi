@@ -380,7 +380,7 @@ function FromNoteForm({
             }}
         >
             <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-                <legend className="mb-1.5 p-0 text-xs text-muted-foreground">
+                <legend className="mb-1.5 p-0 text-xs text-wafuu-sumi-light">
                     どこまで入れるか
                 </legend>
                 {ranges.map((option) => (
@@ -402,21 +402,21 @@ function FromNoteForm({
                         />
                         <span className="flex min-w-0 flex-col">
                             <span className="font-medium text-wafuu-sumi">{option.label}</span>
-                            <span className="text-xs text-muted-foreground">{option.note}</span>
+                            <span className="text-xs text-wafuu-sumi-light">{option.note}</span>
                         </span>
                     </label>
                 ))}
             </fieldset>
 
             <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-                <legend className="mb-1.5 p-0 text-xs text-muted-foreground">
+                <legend className="mb-1.5 p-0 text-xs text-wafuu-sumi-light">
                     一緒に入れるもの
                 </legend>
                 <label
                     className={cn(
                         "flex items-start gap-2 text-sm",
                         variationsDisabled
-                            ? "cursor-not-allowed text-muted-foreground"
+                            ? "cursor-not-allowed text-wafuu-sumi-light"
                             : "cursor-pointer text-wafuu-sumi",
                     )}
                 >
@@ -429,7 +429,7 @@ function FromNoteForm({
                     />
                     <span className="flex flex-col">
                         変化も入れる
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             {variationsDisabled
                                 ? "この局面だけのときは、手順を入れません。"
                                 : range === "upto"
@@ -447,7 +447,7 @@ function FromNoteForm({
                     />
                     <span className="flex flex-col">
                         解析結果とコメントも入れる
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             {range === "here"
                                 ? "この局面の評価値・候補手・コメントを写します。"
                                 : "入れる局面の評価値・候補手・コメントを写します。"}
@@ -463,7 +463,7 @@ function FromNoteForm({
             </p>
 
             <label className="flex items-center gap-2 text-sm">
-                <span className="shrink-0 text-xs text-muted-foreground">表題</span>
+                <span className="shrink-0 text-xs text-wafuu-sumi-light">表題</span>
                 <input
                     type="text"
                     aria-label="新しいノートの表題"
@@ -557,7 +557,7 @@ function CopyDiagram({
             <text
                 x={fromX + 34}
                 y={branchY + 22}
-                className="fill-muted-foreground text-[13px]"
+                className="fill-wafuu-sumi-light text-sm"
             >{`変化 ${count} つ（${label}）`}</text>
         </g>
     );
@@ -616,7 +616,7 @@ function CopyDiagram({
                     textAnchor={
                         currentX === startX ? "start" : currentX === endX ? "end" : "middle"
                     }
-                    className="fill-wafuu-sumi text-[14px]"
+                    className="fill-wafuu-sumi text-sm"
                 >
                     いまの局面
                 </text>
@@ -625,7 +625,7 @@ function CopyDiagram({
                         x={startX}
                         y={mainY + 26}
                         textAnchor="middle"
-                        className="fill-muted-foreground text-[13px]"
+                        className="fill-wafuu-sumi-light text-sm"
                     >
                         開始
                     </text>
@@ -635,7 +635,7 @@ function CopyDiagram({
                         x={endX}
                         y={mainY + 26}
                         textAnchor="end"
-                        className="fill-muted-foreground text-[13px]"
+                        className="fill-wafuu-sumi-light text-sm"
                     >
                         {`${linePlies} 手目`}
                     </text>

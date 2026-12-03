@@ -23,7 +23,7 @@ export function OnlineKifuList({
     return (
         <div className="flex flex-col gap-1 overflow-y-auto max-h-[50dvh] md:max-h-[calc(100dvh-160px)]">
             {usiMoveLog.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">
+                <p className="text-sm text-wafuu-sumi-light text-center py-4">
                     まだ指し手がありません
                 </p>
             ) : (
@@ -48,7 +48,7 @@ export function OnlineKifuList({
                                     : "hover:bg-muted disabled:cursor-default"
                             }`}
                         >
-                            <span className="text-muted-foreground w-6 shrink-0 tabular-nums">
+                            <span className="text-wafuu-sumi-light w-6 shrink-0 tabular-nums">
                                 {ply}.
                             </span>
                             <span>{moveText}</span>

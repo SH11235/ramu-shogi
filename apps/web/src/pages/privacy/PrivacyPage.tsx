@@ -1,9 +1,9 @@
+import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
-import { Section } from "../../components/Section";
 
 function PolicySection({
     title,
@@ -14,8 +14,8 @@ function PolicySection({
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
-            <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
+            <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{title}</h2>
+            <div className="text-sm leading-relaxed text-wafuu-sumi">{children}</div>
         </section>
     );
 }
@@ -30,7 +30,7 @@ export default function PrivacyPage(): ReactElement {
             <PageContainer width="narrow">
                 <PageHeading title="プライバシーポリシー" description="最終更新日：2026年11月6日" />
 
-                <Section className="gap-6 p-6">
+                <div className="flex flex-col gap-8">
                     <PolicySection title="1. はじめに">
                         <p>
                             ラム将棋（https://ramu-shogi.sh11235.com/、以下「本サービス」）は、将棋の対局・棋譜管理を提供するWebサービスです。本ポリシーは、本サービスが取得する情報とその取り扱いについて説明します。
@@ -104,7 +104,7 @@ export default function PrivacyPage(): ReactElement {
                                 href="https://policies.google.com/privacy"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                                className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                             >
                                 Google のプライバシーポリシー
                             </a>
@@ -120,7 +120,7 @@ export default function PrivacyPage(): ReactElement {
                                 href="https://www.cloudflare.com/privacypolicy/"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                                className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                             >
                                 Cloudflareのプライバシーポリシー
                             </a>
@@ -173,7 +173,7 @@ export default function PrivacyPage(): ReactElement {
                                 href="https://x.com/ramu_shogi"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                                className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                             >
                                 @ramu_shogi
                             </a>
@@ -186,7 +186,7 @@ export default function PrivacyPage(): ReactElement {
                             必要に応じて本ポリシーを改定することがあります。重要な変更がある場合はサービス上でお知らせします。
                         </p>
                     </PolicySection>
-                </Section>
+                </div>
             </PageContainer>
         </>
     );

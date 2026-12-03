@@ -121,7 +121,7 @@ export function BottomSheet({
                         surfaceClassName,
                     )}
                 >
-                    <DialogTitle className="font-semibold text-lg">{title}</DialogTitle>
+                    <DialogTitle>{title}</DialogTitle>
                     {description !== undefined && (
                         <DialogDescription className="sr-only">{description}</DialogDescription>
                     )}

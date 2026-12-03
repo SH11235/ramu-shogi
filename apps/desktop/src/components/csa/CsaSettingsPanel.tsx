@@ -209,7 +209,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                     </Button>
                     <label
                         htmlFor="csa-floodgate"
-                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                        className="flex items-center gap-2 text-xs text-wafuu-sumi-light"
                     >
                         <Switch
                             id="csa-floodgate"
@@ -276,7 +276,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                 </div>
                 <label
                     htmlFor="csa-ponder"
-                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                    className="flex items-center gap-2 text-xs text-wafuu-sumi-light"
                 >
                     <Switch
                         id="csa-ponder"
@@ -338,7 +338,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                 <Button variant="outline" onClick={handleSave}>
                     設定を保存
                 </Button>
-                <span role="status" className="text-xs text-muted-foreground">
+                <span role="status" className="text-xs text-wafuu-sumi-light">
                     {loadingConfig ? "接続設定を読み込み中…" : saveMessage}
                 </span>
             </div>
@@ -359,7 +359,7 @@ function FieldRow({
 }): ReactElement {
     return (
         <div className="space-y-1">
-            <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground block">
+            <label htmlFor={htmlFor} className="text-xs font-medium text-wafuu-sumi-light block">
                 {label}
             </label>
             {children}

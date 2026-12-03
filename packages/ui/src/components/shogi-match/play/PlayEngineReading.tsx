@@ -418,7 +418,8 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
         <section
             aria-label="AI の読み"
             className={cn(
-                "flex flex-col gap-1.5 rounded-lg bg-border/40 px-3 py-2.5 text-sm text-wafuu-sumi",
+                // 棋譜の欄の中に別の面を重ねず、罫線だけで棋譜と分ける。
+                "flex flex-col gap-1.5 border-b border-border pb-2.5 text-sm text-wafuu-sumi",
                 className,
             )}
         >

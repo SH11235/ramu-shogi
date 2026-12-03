@@ -392,7 +392,7 @@ function GraphNodes({
                                 aria-expanded={open}
                                 title="Shift を押しながらで、先の枝もまとめて開く・たたむ"
                                 onClick={(event) => onToggle(id, !open, event.shiftKey)}
-                                className="absolute flex items-center justify-center rounded-full border border-wafuu-kincha bg-background text-[10px] leading-none text-wafuu-sumi-light hover:border-wafuu-sumi hover:text-wafuu-sumi"
+                                className="absolute flex items-center justify-center rounded-full border border-wafuu-kincha bg-background text-xs leading-none text-wafuu-sumi-light hover:border-wafuu-sumi hover:text-wafuu-sumi"
                                 style={{
                                     left: boxLeft(col) + BOX_WIDTH + 3,
                                     top: boxTop(row) + BOX_HEIGHT / 2 - 8,
@@ -560,7 +560,7 @@ function DockedPosition({
             )}
         >
             <div className="flex items-center gap-2 self-stretch">
-                <p className="text-[11px] text-wafuu-sumi-light">
+                <p className="text-xs text-wafuu-sumi-light">
                     {hovering
                         ? "マウスを置いた手"
                         : renderBoard
@@ -1257,14 +1257,14 @@ export function BookTreeGraph({
                     className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap"
                 >
                     {trail[0].parent !== null && (
-                        <span aria-hidden="true" className="text-muted-foreground">
+                        <span aria-hidden="true" className="text-wafuu-sumi-light">
                             …
                         </span>
                     )}
                     {trail.map((node, index) => (
                         <span key={nodeKey(node.id)} className="flex items-center gap-1">
                             {index > 0 && (
-                                <span aria-hidden="true" className="text-muted-foreground">
+                                <span aria-hidden="true" className="text-wafuu-sumi-light">
                                     ›
                                 </span>
                             )}
@@ -1329,7 +1329,7 @@ export function BookTreeGraph({
                                             (col) => (
                                                 <span
                                                     key={col}
-                                                    className="absolute top-0 text-[11px] leading-[22px] tabular-nums text-wafuu-sumi-light"
+                                                    className="absolute top-0 text-xs leading-[22px] tabular-nums text-wafuu-sumi-light"
                                                     style={{ left: boxLeft(col) + 4 }}
                                                 >
                                                     {col === 0

@@ -496,18 +496,18 @@ export default function CreateRoomPage(): ReactElement {
             });
     }
 
-    const labelClass = "text-sm font-medium text-foreground";
-    const hintClass = "text-xs text-muted-foreground";
+    const labelClass = "text-sm font-medium text-wafuu-sumi";
+    const hintClass = "text-xs text-wafuu-sumi-light";
     const radioLabelClass = "flex min-h-9 cursor-pointer items-center gap-2";
     const toggleLabelClass = `${labelClass} flex min-h-9 cursor-pointer items-center`;
-    const fieldLabelClass = "min-w-0 text-sm text-foreground";
+    const fieldLabelClass = "min-w-0 text-sm text-wafuu-sumi";
     const inputClass =
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     const numberInputClass =
         "h-10 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive";
     const numberValue = (value: number) => (Number.isNaN(value) ? "" : value);
     const problemClass = (problem: string | null) =>
-        `text-xs ${problem ? "text-destructive" : "text-muted-foreground"}`;
+        `text-xs ${problem ? "text-destructive" : "text-wafuu-sumi-light"}`;
 
     return (
         <>
@@ -581,7 +581,7 @@ export default function CreateRoomPage(): ReactElement {
                                         onChange={() => set("timeType", option.value)}
                                         className="accent-primary"
                                     />
-                                    <span className="text-sm text-foreground">{option.label}</span>
+                                    <span className="text-sm text-wafuu-sumi">{option.label}</span>
                                 </label>
                             ))}
                         </div>
@@ -609,7 +609,7 @@ export default function CreateRoomPage(): ReactElement {
                                 />
                                 <span
                                     id="time-initial-unit"
-                                    className="text-sm text-muted-foreground"
+                                    className="text-sm text-wafuu-sumi-light"
                                 >
                                     分
                                 </span>
@@ -643,7 +643,7 @@ export default function CreateRoomPage(): ReactElement {
                                         />
                                         <span
                                             id="time-per-move-unit"
-                                            className="text-sm text-muted-foreground"
+                                            className="text-sm text-wafuu-sumi-light"
                                         >
                                             秒
                                         </span>
@@ -676,7 +676,7 @@ export default function CreateRoomPage(): ReactElement {
                                         />
                                         <span
                                             id="time-per-move-unit"
-                                            className="text-sm text-muted-foreground"
+                                            className="text-sm text-wafuu-sumi-light"
                                         >
                                             秒
                                         </span>
@@ -689,7 +689,7 @@ export default function CreateRoomPage(): ReactElement {
                         <div aria-live="polite" className="min-h-8 text-xs">
                             <p
                                 id="time-hint"
-                                className={currentTimeProblem ? "sr-only" : "text-muted-foreground"}
+                                className={currentTimeProblem ? "sr-only" : "text-wafuu-sumi-light"}
                             >
                                 {TIME_TYPE_HINTS[settings.timeType]}
                             </p>
@@ -712,7 +712,7 @@ export default function CreateRoomPage(): ReactElement {
                                     onChange={() => set("passRightsCount", null)}
                                     className="accent-primary"
                                 />
-                                <span className="text-sm text-foreground">なし</span>
+                                <span className="text-sm text-wafuu-sumi">なし</span>
                             </label>
                             <label className={radioLabelClass}>
                                 <input
@@ -722,7 +722,7 @@ export default function CreateRoomPage(): ReactElement {
                                     onChange={() => set("passRightsCount", 1)}
                                     className="accent-primary"
                                 />
-                                <span className="text-sm text-foreground">あり</span>
+                                <span className="text-sm text-wafuu-sumi">あり</span>
                             </label>
                             {/* 「なし」でも回数の欄を見えないまま置き、選び直しで下の欄を動かさない */}
                             <div
@@ -751,7 +751,7 @@ export default function CreateRoomPage(): ReactElement {
                                     aria-describedby="pass-rights-hint"
                                     className={`w-16 ${numberInputClass}`}
                                 />
-                                <span className="text-sm text-muted-foreground">回</span>
+                                <span className="text-sm text-wafuu-sumi-light">回</span>
                             </div>
                         </div>
                         <p
@@ -815,7 +815,7 @@ export default function CreateRoomPage(): ReactElement {
                                     key={modeKey}
                                     className="flex flex-col gap-1 group-disabled:opacity-50"
                                 >
-                                    <legend className="text-xs font-medium text-muted-foreground">
+                                    <legend className="text-xs font-medium text-wafuu-sumi-light">
                                         {label}が AI に聞ける回数
                                     </legend>
                                     <div className="flex flex-wrap items-center gap-x-4">
@@ -828,7 +828,7 @@ export default function CreateRoomPage(): ReactElement {
                                                     onChange={() => set(modeKey, mode)}
                                                     className="accent-primary"
                                                 />
-                                                <span className="text-sm text-foreground">
+                                                <span className="text-sm text-wafuu-sumi">
                                                     {mode === "unlimited"
                                                         ? "何回でも"
                                                         : "回数を決める"}
@@ -862,7 +862,7 @@ export default function CreateRoomPage(): ReactElement {
                                                 }
                                                 className={`w-16 ${numberInputClass}`}
                                             />
-                                            <span className="text-sm text-muted-foreground">
+                                            <span className="text-sm text-wafuu-sumi-light">
                                                 回
                                             </span>
                                         </div>
@@ -870,7 +870,7 @@ export default function CreateRoomPage(): ReactElement {
                                 </fieldset>
                             ))}
                             <div className="flex items-center gap-2 group-disabled:opacity-50">
-                                <label htmlFor="ai-search-time" className="text-sm text-foreground">
+                                <label htmlFor="ai-search-time" className="text-sm text-wafuu-sumi">
                                     1 回に考える時間
                                 </label>
                                 <input
@@ -894,7 +894,7 @@ export default function CreateRoomPage(): ReactElement {
                                 />
                                 <span
                                     id="ai-search-time-unit"
-                                    className="text-sm text-muted-foreground"
+                                    className="text-sm text-wafuu-sumi-light"
                                 >
                                     秒
                                 </span>
@@ -923,7 +923,7 @@ export default function CreateRoomPage(): ReactElement {
                                     <p
                                         id="ai-support-hint"
                                         className={
-                                            currentAiProblem ? "sr-only" : "text-muted-foreground"
+                                            currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"
                                         }
                                     >
                                         {AI_SUPPORT_HINT}
@@ -956,7 +956,7 @@ export default function CreateRoomPage(): ReactElement {
                             role={shownError ? "alert" : undefined}
                             aria-live="polite"
                             className={`col-start-1 row-start-1 self-end ${
-                                shownError ? "text-destructive" : "text-muted-foreground"
+                                shownError ? "text-destructive" : "text-wafuu-sumi-light"
                             }`}
                         >
                             {shownError ?? blockingReason}

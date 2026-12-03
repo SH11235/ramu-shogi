@@ -40,7 +40,7 @@ export function KifuImportPanel({
                 <div className="font-bold">インポート（SFEN / KIF / CSA）</div>
 
                 {/* 説明文 */}
-                <div className="text-xs text-muted-foreground">
+                <div className="text-xs text-wafuu-sumi-light">
                     SFEN形式の局面、またはKIF・CSA形式の棋譜を貼り付けるか、ファイルを選んでください
                     <br />
                     例: <code className="bg-muted px-1 rounded">startpos moves 7g7f 3c3d</code>
@@ -83,14 +83,14 @@ export function KifuImportPanel({
             </button>
 
             {/* ファイル選択 */}
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                 ファイルから読み込む（.csa / .kif / .kifu / .sfen / .txt）
                 <input
                     type="file"
                     accept={KIFU_FILE_ACCEPT}
                     onChange={(e) => void handleFileChange(e)}
                     disabled={!positionReady}
-                    className="text-sm text-foreground file:mr-2 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm disabled:opacity-50"
+                    className="text-sm text-wafuu-sumi file:mr-2 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm disabled:opacity-50"
                 />
             </label>
 

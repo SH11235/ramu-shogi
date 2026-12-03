@@ -49,7 +49,7 @@ export function LayerStacksFields({
                     Q16 進行度（rshogi / tatara progresskpabsq16、YaneuraOu / BulletOu progressN）
                 </option>
             </NativeSelect>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-wafuu-sumi-light">
                 LayerStacks はモデル配布元が指定する方式を選択してください。rshogi / tatara の
                 progresskpabsq16 は「Q16 進行度」です。
             </p>
@@ -132,7 +132,7 @@ export function LayerStacksFields({
                             }
                         }}
                     />
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-wafuu-sumi-light">
                         {loading
                             ? "読み込み中…"
                             : value.progressCoeffBase64

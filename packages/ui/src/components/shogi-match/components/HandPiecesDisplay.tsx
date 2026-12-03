@@ -285,7 +285,8 @@ export function HandPiecesDisplay({
                 className={cn(
                     "w-full",
                     RESERVED_ROW_HEIGHT[frame],
-                    frame === "outline" && "rounded-md border border-dashed border-border",
+                    // 持ち駒が無くても、持っているときと同じ枠のまま中を空にする。
+                    frame === "outline" && "rounded-md border border-border",
                 )}
             />
         );

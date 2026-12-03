@@ -41,7 +41,7 @@ export function RshogiViewerLiveView({
                     ← 一覧へ戻る
                 </Button>
                 <span className="text-sm font-semibold text-wafuu-sumi">rshogi viewer (live)</span>
-                <span className="text-xs text-muted-foreground">対局 ID: {gameId}</span>
+                <span className="text-xs text-wafuu-sumi-light">対局 ID: {gameId}</span>
             </div>
             <RshogiCsaLiveViewer
                 gameId={gameId}

@@ -148,7 +148,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             // 画面の高さいっぱいを使う（背の高い端末でも、対局の操作が親指の届く下端に来るように）。
             // 盤と同じく、ブラウザのバーが出ているときの高さ（svh）で測る。dvh だと、バーを畳んだときに
             // 欄だけが伸びて、盤と下の操作の間が空く。
-            className="relative flex min-h-[calc(100svh-53px)] w-full min-w-0 flex-col gap-1 bg-background px-2 pb-[max(env(safe-area-inset-bottom),8px)] text-foreground"
+            className="relative flex min-h-[calc(100svh-53px)] w-full min-w-0 flex-col gap-1 bg-background px-2 pb-[max(env(safe-area-inset-bottom),8px)] text-wafuu-sumi"
         >
             {/* 盤の上: 段階ごとの内容。盤そのものは、どの段階でも下の 1 か所に置く
                 （段階が変わっても盤を作り直さない）。 */}

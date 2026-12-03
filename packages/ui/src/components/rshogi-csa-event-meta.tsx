@@ -71,7 +71,7 @@ export function RshogiEventMetaDetail({ meta }: { meta: RshogiGameEventMeta }): 
         <>
             <span>{meta.title}</span>
             {meta.organizer && (
-                <span className="text-xs text-muted-foreground">主催: {meta.organizer}</span>
+                <span className="text-xs text-wafuu-sumi-light">主催: {meta.organizer}</span>
             )}
             {links.length > 0 && (
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
@@ -108,12 +108,12 @@ export function RshogiEventMetaLine({
             <span className="font-semibold [overflow-wrap:anywhere]">
                 {meta.title}
                 {meta.organizer && (
-                    <span className="font-normal text-muted-foreground">（{meta.organizer}）</span>
+                    <span className="font-normal text-wafuu-sumi-light">（{meta.organizer}）</span>
                 )}
             </span>
             {links.map((item) => (
                 <span key={item.key} className="flex items-baseline gap-x-2 text-xs">
-                    <span aria-hidden="true" className="text-muted-foreground">
+                    <span aria-hidden="true" className="text-wafuu-sumi-light">
                         ・
                     </span>
                     <RshogiEventLink item={item} />

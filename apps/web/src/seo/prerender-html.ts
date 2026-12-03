@@ -24,7 +24,7 @@ function renderBody(meta: PublicRouteMeta): string {
         )
         .join("");
     return [
-        '<div class="min-h-dvh bg-background text-foreground">',
+        '<div class="min-h-dvh bg-background text-wafuu-sumi">',
         '<header class="border-b border-border bg-wafuu-washi-warm px-4">',
         '<div class="flex h-10 items-center text-sm">',
         '<a class="font-semibold text-wafuu-sumi" href="/">ラム将棋</a>',

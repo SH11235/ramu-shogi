@@ -222,7 +222,7 @@ export function PvPreviewDialog({
                     <DialogTitle className="text-sm font-medium">
                         {ply === 0 ? "開始局面からの読み筋" : `${ply}手目を指した後の読み筋`}
                         {evalText && (
-                            <span className="ml-2 whitespace-nowrap text-xs font-normal text-muted-foreground">
+                            <span className="ml-2 whitespace-nowrap text-xs font-normal text-wafuu-sumi-light">
                                 [{evalText}]
                             </span>
                         )}
@@ -274,7 +274,7 @@ export function PvPreviewDialog({
                         >
                             &lt;
                         </button>
-                        <span className="text-xs text-muted-foreground min-w-[80px] text-center">
+                        <span className="text-xs text-wafuu-sumi-light min-w-[80px] text-center">
                             {previewIndex === 0
                                 ? "開始局面"
                                 : `${previewIndex}/${validPv.length}手`}

@@ -55,6 +55,7 @@ export const STUDY_AUTO_ANALYZE_FINISHED = "この局面は読み終えました
 /** 局面の帯に出す、読み終えた知らせの短い言い方（帯はこの局面のことなので「この局面は」を省く）。 */
 export const STUDY_AUTO_ANALYZE_FINISHED_SHORT = "読み終えました。局面を移ると読みます";
 
+import { SECTION_TITLE_CLASS } from "../heading-styles";
 import type { StudyMateState, StudyShortestState } from "./useStudyMate";
 
 /** 読み筋を盤で見る・変化として足すときに渡す内容。 */
@@ -176,7 +177,7 @@ interface StudyCandidatesPanelProps {
 const PREPARING_TEXT = "AI を準備しています…";
 
 const sideClass = (side: "sente" | "gote" | null): string =>
-    side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
+    side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
 
 function resultNote({ layer, result }: StudyPositionResult): string {
     const source = (
@@ -241,7 +242,7 @@ function ReadingHeader({
                 </span>
                 {what}
             </p>
-            <p className="h-5 truncate leading-5 text-muted-foreground">{stats}</p>
+            <p className="h-5 truncate leading-5 text-wafuu-sumi-light">{stats}</p>
         </section>
     );
 }
@@ -261,7 +262,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
     if (activity.kind === "finished") {
         const { position } = activity;
         return (
-            <div className="flex h-8 items-center gap-1 rounded-md bg-muted/40 pl-2 pr-0.5 text-xs text-muted-foreground">
+            <div className="flex h-8 items-center gap-1 rounded-md bg-muted/40 pl-2 pr-0.5 text-xs text-wafuu-sumi-light">
                 <output
                     aria-live="polite"
                     className="flex min-w-0 flex-1 whitespace-nowrap"
@@ -323,7 +324,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
             </>
         );
     return (
-        <div className="flex h-8 items-center gap-1 rounded-md bg-muted/40 pl-1 pr-0.5 text-xs text-muted-foreground">
+        <div className="flex h-8 items-center gap-1 rounded-md bg-muted/40 pl-1 pr-0.5 text-xs text-wafuu-sumi-light">
             <RamRunningIcon />
             <output
                 aria-live="polite"
@@ -424,7 +425,7 @@ function StudyPvAction({
             disabled={hiddenPass}
             aria-describedby={description}
             onClick={onClick}
-            className="rounded-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:text-muted-foreground disabled:no-underline"
+            className="rounded-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:text-wafuu-sumi-light disabled:no-underline"
         >
             {label}
         </button>
@@ -492,7 +493,7 @@ function CandidateRow({
                 stale && "opacity-55",
             )}
         >
-            <span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">
+            <span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-wafuu-sumi-light">
                 {candidate.rank}
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -512,13 +513,13 @@ function CandidateRow({
                         {formatStudyScore(candidate.score)}
                     </span>
                     {/* 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。 */}
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-xs text-wafuu-sumi-light">
                         深さ {candidate.depth}
                         {stale && "（前の段）"}
                     </span>
                 </div>
                 {rest.length > 0 && (
-                    <p className="line-clamp-2 text-xs text-muted-foreground">
+                    <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
                         {rest.map((move) => move.displayText).join(" ")}
                     </p>
                 )}
@@ -642,7 +643,7 @@ export function StudyCandidatesPanel({
     const arrowToggle = (label: string) =>
         arrows && (
             <div className="flex shrink-0 items-center gap-2">
-                <label htmlFor={arrowSwitchId} className="text-xs text-muted-foreground">
+                <label htmlFor={arrowSwitchId} className="text-xs text-wafuu-sumi-light">
                     {label}
                 </label>
                 <Switch
@@ -659,7 +660,7 @@ export function StudyCandidatesPanel({
      */
     const resultHeader = (meta: ReactNode, showArrows: boolean, action?: ReactNode) => (
         <div className="flex min-h-7 items-center gap-2 px-1">
-            <div className="min-w-0 flex-1 text-xs text-muted-foreground">{meta}</div>
+            <div className="min-w-0 flex-1 text-xs text-wafuu-sumi-light">{meta}</div>
             {action}
             {showArrows && shownCandidates.length > 0 && arrowToggle("矢印")}
         </div>
@@ -707,7 +708,7 @@ export function StudyCandidatesPanel({
         >
             {treeRequest ? (
                 <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-medium">読み</h2>
+                    <h2 className={SECTION_TITLE_CLASS}>読み</h2>
                     <Button
                         data-usage-action="study.tree_read"
                         type="button"
@@ -810,7 +811,7 @@ export function StudyCandidatesPanel({
             )}
 
             {hasSource && (
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-wafuu-sumi-light">
                     <span>取込値</span>
                     {sourceText !== "" && (
                         <span

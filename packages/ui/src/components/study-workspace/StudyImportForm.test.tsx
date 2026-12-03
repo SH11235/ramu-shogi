@@ -6,8 +6,8 @@ import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
 describe("StudyImportForm", () => {
     const dropFile = (file: File): void => {
         const zone = screen.getByRole("group", { name: "棋譜のファイル" });
-        fireEvent.dragEnter(zone, { dataTransfer: { files: [file] } });
-        fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+        fireEvent.dragEnter(zone, { dataTransfer: { files: [file], types: ["Files"] } });
+        fireEvent.drop(zone, { dataTransfer: { files: [file], types: ["Files"] } });
     };
 
     it("棋譜が空で押せない間は、作るボタンに押せる条件を説明として結び付ける", () => {
@@ -27,7 +27,7 @@ describe("StudyImportForm", () => {
         );
     });
 
-    it("ファイルを枠に落とすと、その時点で読み込む", async () => {
+    it("ファイルを貼り付けの欄に落とすと、その時点で読み込む", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
         dropFile(new File(["V2.2\nPI\n+\n+7776FU\n-3334FU\n"], "game.csa"));
@@ -105,15 +105,36 @@ describe("StudyImportForm", () => {
         ).toBe(false);
     });
 
+    it("文字だけのドラッグは止めず、貼り付けの欄の既定の動作に任せる", () => {
+        const onImport = vi.fn().mockResolvedValue(undefined);
+        render(<StudyImportForm onImport={onImport} />);
+        const zone = screen.getByRole("group", { name: "棋譜のファイル" });
+        const textOnly = { dataTransfer: { files: [], types: ["text/plain"], dropEffect: "none" } };
+        // fireEvent は preventDefault されると false を返す。
+        expect(fireEvent.dragEnter(zone, textOnly)).toBe(true);
+        expect(fireEvent.dragOver(zone, textOnly)).toBe(true);
+        expect(fireEvent.drop(zone, textOnly)).toBe(true);
+        expect(onImport).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("ファイルのドラッグは既定の動作を止める", () => {
+        render(<StudyImportForm onImport={vi.fn()} />);
+        const zone = screen.getByRole("group", { name: "棋譜のファイル" });
+        const withFile = { dataTransfer: { files: [], types: ["Files"], dropEffect: "none" } };
+        expect(fireEvent.dragEnter(zone, withFile)).toBe(false);
+        expect(fireEvent.dragOver(zone, withFile)).toBe(false);
+    });
+
     it("複数のファイルを落としたら、取り込まずに 1 つずつ落とすよう知らせる", () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
-        const zone = screen.getByText("ファイルをここに落とす").closest("fieldset") as HTMLElement;
+        const zone = screen.getByRole("group", { name: "棋譜のファイル" });
         const files = [
             new File(["V2.2"], "a.csa", { type: "text/plain" }),
             new File(["V2.2"], "b.csa", { type: "text/plain" }),
         ];
-        fireEvent.drop(zone, { dataTransfer: { files } });
+        fireEvent.drop(zone, { dataTransfer: { files, types: ["Files"] } });
         expect(screen.getByRole("alert").textContent).toBe("ファイルは 1 つずつ落としてください。");
         expect(onImport).not.toHaveBeenCalled();
     });
@@ -126,9 +147,13 @@ describe("StudyImportForm", () => {
         expect(onImport).not.toHaveBeenCalled();
     });
 
-    it("受け付ける形式を枠に出し、貼り付けのボタンの文言を変えられる", () => {
+    it("受け付ける形式をファイルの入力に結び付け、貼り付けのボタンの文言を変えられる", () => {
         render(<StudyImportForm onImport={vi.fn()} submitLabel="ノートを作る" />);
-        expect(screen.getByText(".csa .kif .kifu .sfen .txt .json .jsonl")).toBeTruthy();
+        expect(
+            screen.getByLabelText(
+                "棋譜のファイル（.csa / .kif / .kifu / .sfen / .txt / .json / .jsonl）",
+            ),
+        ).toBeTruthy();
         expect(screen.getByRole("button", { name: "ノートを作る" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
     });

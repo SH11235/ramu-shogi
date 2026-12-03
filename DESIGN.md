@@ -2,7 +2,8 @@
 
 UI を作る・直すエージェントと人が、実装の前に読む文書。Web と Desktop で同じ規則に従う。
 トークンの値は `packages/design-system/src/theme.css` と `tailwind.preset.ts`、見出しの型は
-`apps/web/src/components/PageHeading.tsx` が正本。トークンの使い方の検査 (`pnpm check:design-tokens`) は
+`packages/ui/src/components/heading-styles.ts` (Web は `apps/web/src/components/PageHeading.tsx` から使う)、
+一覧の行は `packages/ui/src/components/list-row.tsx` が正本。トークンの使い方の検査 (`pnpm check:design-tokens`) は
 「正しさ」しか見ない。この文書は「何をやったら見た目として失敗か」を決める。
 検査とテストが通っていても、下の Don't に当たる画面は未完成として扱う。
 

@@ -91,7 +91,7 @@ export function StudyBookExportDialog({
                         onCheckedChange={setExclude}
                     />
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-wafuu-sumi-light">
                     パスの手から先の線を書き出しません。パスの手を含めると、book_mine
                     は取り込みを止め、その手を一覧に表示します。
                 </p>
@@ -110,7 +110,7 @@ export function StudyBookExportDialog({
                     <h3 className="font-medium">
                         下限に届かない局面 {rows.length} (通す {rows.length - missing})
                     </h3>
-                    <p className="text-xs text-muted-foreground">並びは手数の順</p>
+                    <p className="text-xs text-wafuu-sumi-light">並びは手数の順</p>
                     <div className="overflow-x-auto">
                         <table className={table}>
                             <thead>
@@ -179,7 +179,7 @@ export function StudyBookExportDialog({
                             </tbody>
                         </table>
                     </div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-wafuu-sumi-light">
                         局面を押すと盤に移ります。「読み足す」はその局面を一度読み直します。「通す」を付けた局面は、下限に届かなくても取り込めます。
                     </p>
                     <p
@@ -228,7 +228,7 @@ export function StudyBookExportDialog({
                             ))}
                         </tbody>
                     </table>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-wafuu-sumi-light">
                         印の局面までの手順は、パスを含む線を除く設定に従います
                         (パスを含む印は書き出しません)。
                     </p>

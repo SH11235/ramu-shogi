@@ -434,7 +434,7 @@ export function StudyCommentBox({
                     <p>{CONFLICT_TEXT[conflict]}</p>
                     <div className="flex flex-col gap-0.5">
                         <span>保存されているコメント</span>
-                        <p className="max-h-24 overflow-y-auto whitespace-pre-wrap rounded border border-status-warning-border bg-background px-2 py-1 text-foreground">
+                        <p className="max-h-24 overflow-y-auto whitespace-pre-wrap rounded border border-status-warning-border bg-background px-2 py-1 text-wafuu-sumi">
                             {value === "" ? "（コメントなし）" : value}
                         </p>
                     </div>
@@ -463,14 +463,14 @@ export function StudyCommentBox({
                 </fieldset>
             )}
             <div className="flex min-h-10 items-center gap-2">
-                <label htmlFor={textareaId} className="text-xs text-muted-foreground">
+                <label htmlFor={textareaId} className="text-xs text-wafuu-sumi-light">
                     コメント
                 </label>
                 {/* 自動で保存されることを見せる（閉じてよいか分かるように）。保存できない理由は、別に出す。 */}
                 <span
                     className={cn(
                         "min-w-0 flex-1 truncate text-xs",
-                        saveState === "failed" ? "text-destructive" : "text-muted-foreground",
+                        saveState === "failed" ? "text-destructive" : "text-wafuu-sumi-light",
                     )}
                 >
                     {!readOnly &&
@@ -523,12 +523,12 @@ export function StudyCommentBox({
                         : "この手について気づいたことを書けます（自動で保存されます）"
                 }
                 className={cn(
-                    "w-full resize-y rounded-md border bg-background p-2 text-base text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
+                    "w-full resize-y rounded-md border bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
                     isOver ? "border-destructive" : "border-border",
                 )}
             />
             {isHeld && conflict === null && !isOver && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-wafuu-sumi-light">
                     <p className="min-w-0 flex-1">
                         最新のコメントを確認しています。確認できるまで、この書きかけは自動では保存しません。
                     </p>
@@ -553,7 +553,7 @@ export function StudyCommentBox({
             ) : (
                 !readOnly &&
                 remaining < REMAINING_NOTICE_BYTES && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-wafuu-sumi-light">
                         あと約 {approxChars} 文字まで書けます。
                     </p>
                 )

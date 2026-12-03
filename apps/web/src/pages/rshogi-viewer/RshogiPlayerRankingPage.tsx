@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
+import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { StatusBanner } from "../../components/StatusBanner";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
 import { usePlayerListReturn } from "./usePlayerListReturn";
@@ -108,32 +109,15 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer width="wide" className="gap-5">
-                <section className="relative overflow-hidden rounded-xl bg-wafuu-sumi px-5 py-7 text-wafuu-washi-warm shadow-sm sm:px-8 sm:py-9">
-                    <div
-                        className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full border-[44px] border-wafuu-shu/20"
-                        aria-hidden="true"
-                    />
-                    <div className="relative grid gap-7 lg:grid-cols-[1fr_auto] lg:items-end">
-                        <div className="flex flex-col gap-3">
-                            <p className="text-xs font-semibold tracking-[0.28em] text-wafuu-kincha">
-                                RSHOGI ELO RATING
-                            </p>
-                            <h1 className="font-serif text-3xl font-bold tracking-tight sm:text-4xl">
-                                レーティング
-                            </h1>
-                            <p className="max-w-2xl text-sm leading-7 text-wafuu-washi-warm/75">
-                                終局順に Elo を更新した、CSA
-                                サーバのレーティング一覧です。勝敗だけでなく、対戦相手の強さもレーティングに反映します。
-                            </p>
-                        </div>
-                        <Link
-                            to="/rshogi-viewer"
-                            className="w-fit border-b border-wafuu-kincha pb-1 pt-2 text-sm text-wafuu-washi-warm transition-colors hover:text-wafuu-kincha"
-                        >
-                            棋譜一覧を見る ↗
-                        </Link>
-                    </div>
-                </section>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <h1 className={PAGE_TITLE_CLASS}>レーティング</h1>
+                    <Link
+                        to="/rshogi-viewer"
+                        className="text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                    >
+                        棋譜一覧を見る
+                    </Link>
+                </div>
 
                 {errorMessage && (
                     <StatusBanner variant="error" onRetry={() => requestPage(page)}>
@@ -142,37 +126,35 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 )}
 
                 <section
-                    className="grid grid-cols-3 overflow-hidden rounded-xl border border-border bg-wafuu-washi-warm"
+                    className="grid grid-cols-3 rounded-md bg-wafuu-washi-warm"
                     aria-label="レーティング概要"
                 >
                     <div className="flex flex-col gap-1 border-r border-border px-3 py-4 text-center sm:px-6">
-                        <span className="text-[11px] tracking-widest text-muted-foreground sm:text-xs">
+                        <span className="text-xs tracking-widest text-wafuu-sumi-light">
                             集計対象
                         </span>
-                        <strong className="font-serif text-xl text-wafuu-sumi sm:text-2xl">
+                        <strong className="font-mono text-xl font-semibold tabular-nums text-wafuu-sumi">
                             {totals.players}
                         </strong>
                     </div>
                     <div className="flex flex-col gap-1 border-r border-border px-3 py-4 text-center sm:px-6">
-                        <span className="text-[11px] tracking-widest text-muted-foreground sm:text-xs">
+                        <span className="text-xs tracking-widest text-wafuu-sumi-light">
                             集計対局
                         </span>
-                        <strong className="font-serif text-xl text-wafuu-sumi sm:text-2xl">
+                        <strong className="font-mono text-xl font-semibold tabular-nums text-wafuu-sumi">
                             {totals.games}
                         </strong>
                     </div>
                     <div className="flex min-w-0 flex-col gap-1 px-3 py-4 text-center sm:px-6">
-                        <span className="text-[11px] tracking-widest text-muted-foreground sm:text-xs">
-                            首位
-                        </span>
-                        <strong className="truncate font-serif text-base text-wafuu-shu sm:text-xl">
+                        <span className="text-xs tracking-widest text-wafuu-sumi-light">首位</span>
+                        <strong className="truncate text-base font-medium text-wafuu-sumi sm:text-lg">
                             {totals.leader?.displayName ?? "—"}
                         </strong>
                     </div>
                 </section>
 
-                <section className="overflow-hidden rounded-xl border border-border bg-wafuu-washi-warm">
-                    <div className="grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center border-b border-border bg-wafuu-kincha/10 px-3 py-2 text-[11px] font-semibold tracking-widest text-muted-foreground sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5">
+                <section className="border-b border-border">
+                    <div className="grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center border-b border-border px-3 py-2 text-xs text-wafuu-sumi-light sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5">
                         <span>順位</span>
                         <span>名前</span>
                         <span className="text-right">RATING</span>
@@ -181,14 +163,14 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     </div>
                     {isLoading && (
                         <div
-                            className="px-5 py-12 text-center text-sm text-muted-foreground"
+                            className="px-5 py-12 text-center text-sm text-wafuu-sumi-light"
                             aria-live="polite"
                         >
                             レーティングを集計中…
                         </div>
                     )}
                     {!isLoading && players.length === 0 && !errorMessage && (
-                        <div className="px-5 py-12 text-center text-sm text-muted-foreground">
+                        <div className="px-5 py-12 text-center text-sm text-wafuu-sumi-light">
                             集計できる終局済対局がまだありません。
                         </div>
                     )}
@@ -230,40 +212,40 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                                     );
                                                 }
                                             }}
-                                            className="group grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center px-3 py-3 transition-colors hover:bg-wafuu-kincha/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5 sm:py-4"
+                                            className="grid min-h-14 grid-cols-[3rem_minmax(0,1fr)_5rem] items-center px-3 py-2 transition-colors hover:bg-wafuu-washi-warm/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5"
                                         >
                                             <span
                                                 className={
                                                     rank <= 3
-                                                        ? "font-serif text-2xl font-bold text-wafuu-shu"
-                                                        : "font-mono text-sm text-muted-foreground"
+                                                        ? "font-mono text-sm font-semibold text-wafuu-sumi"
+                                                        : "font-mono text-sm text-wafuu-sumi-light"
                                                 }
                                             >
                                                 {String(rank).padStart(2, "0")}
                                             </span>
                                             <span className="min-w-0">
                                                 <span className="flex items-center gap-2">
-                                                    <strong className="truncate font-serif text-base text-wafuu-sumi group-hover:text-wafuu-shu sm:text-lg">
+                                                    <strong className="truncate text-base font-medium text-wafuu-sumi">
                                                         {player.displayName}
                                                     </strong>
                                                     {player.legacy && (
-                                                        <span className="shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-[10px] tracking-wider text-muted-foreground">
+                                                        <span className="shrink-0 text-xs text-wafuu-sumi-light">
                                                             LEGACY
                                                         </span>
                                                     )}
                                                 </span>
-                                                <span className="mt-0.5 block text-[11px] text-muted-foreground sm:text-xs">
+                                                <span className="mt-0.5 block text-xs text-wafuu-sumi-light">
                                                     {player.games}局 · 最終{" "}
                                                     {lastPlayed(player.lastPlayedAtMs)}
                                                 </span>
                                             </span>
-                                            <strong className="text-right font-mono text-lg tabular-nums text-wafuu-sumi sm:text-xl">
+                                            <strong className="text-right font-mono text-sm font-semibold tabular-nums text-wafuu-sumi">
                                                 {formatRate(player.rating)}
                                             </strong>
-                                            <span className="hidden text-right font-mono text-sm tabular-nums text-muted-foreground sm:block">
+                                            <span className="hidden text-right font-mono text-sm tabular-nums text-wafuu-sumi-light sm:block">
                                                 {player.wins}–{player.losses}–{player.draws}
                                             </span>
-                                            <span className="hidden text-right font-mono text-sm tabular-nums text-muted-foreground sm:block">
+                                            <span className="hidden text-right font-mono text-sm tabular-nums text-wafuu-sumi-light sm:block">
                                                 {winRate(player)}
                                             </span>
                                         </Link>
@@ -287,7 +269,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                         >
                             ← 上位
                         </button>
-                        <span className="font-mono text-xs text-muted-foreground">
+                        <span className="font-mono text-xs text-wafuu-sumi-light">
                             {displayedPage} / {totalPages}
                         </span>
                         <button
@@ -301,7 +283,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     </nav>
                 )}
 
-                <p className="text-xs leading-6 text-muted-foreground">
+                <p className="text-xs leading-6 text-wafuu-sumi-light">
                     Elo は初期値 1500、K=32、引分 0.5 で算出。同一 ID
                     同士の対局は集計対象外です。LEGACY
                     は識別情報導入前の棋譜を名前だけでまとめた記録です。

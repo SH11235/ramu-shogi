@@ -431,7 +431,7 @@ describe("StudyWorkspaceView のAI 比較", () => {
         expect(
             boxes[2].parentElement
                 ?.querySelector("[title]")
-                ?.classList.contains("text-muted-foreground"),
+                ?.classList.contains("text-wafuu-sumi-light"),
         ).toBe(true);
         expect(list.getByRole("button", { name: /bの評価値 -20/ })).toBeTruthy();
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);
@@ -2369,7 +2369,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                         fireEvent.click(screen.getByRole("button", { name: "コピー・保存・対局" }));
                     fireEvent.click(
                         screen.getByRole("button", {
-                            name: "ここから対局…",
+                            name: "ここから対局",
                         }),
                     );
                     const dialog = screen.getByRole("alertdialog");
@@ -2383,7 +2383,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                     await waitFor(() =>
                         expect(document.activeElement).toBe(
                             screen.getByRole("button", {
-                                name: to < 768 ? "コピー・保存・対局" : "ここから対局…",
+                                name: to < 768 ? "コピー・保存・対局" : "ここから対局",
                             }),
                         ),
                     );
@@ -2404,7 +2404,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 />,
             );
             fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
-            const playButton = screen.getByRole("button", { name: "ここから対局…" });
+            const playButton = screen.getByRole("button", { name: "ここから対局" });
             // クリックでボタンにフォーカスが移らない環境（Safari）でも、閉じたらボタンへ戻す。
             fireEvent.click(playButton);
             // ページを移る前に確認を出す。開いている間は矢印キーで局面を動かさず、やめれば移らない。
@@ -2415,7 +2415,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             fireEvent.click(within(confirm).getByRole("button", { name: "やめる" }));
             expect(onPlayFromPosition).not.toHaveBeenCalled();
             await waitFor(() => expect(document.activeElement).toBe(playButton));
-            fireEvent.click(screen.getByRole("button", { name: "ここから対局…" }));
+            fireEvent.click(screen.getByRole("button", { name: "ここから対局" }));
             fireEvent.click(screen.getByRole("button", { name: "対局の画面へ" }));
             expect(onPlayFromPosition).toHaveBeenCalledWith({
                 sfen: expect.any(String),
@@ -2423,7 +2423,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             });
             view.unmount();
             render(<Harness initialDoc={createTestStudy().doc} />);
-            expect(screen.queryByRole("button", { name: "ここから対局…" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "ここから対局" })).toBeNull();
         });
 
         it("編集できない間も、棋譜と局面は書き出せる（止めるのは盤と右の列）", () => {
@@ -5082,7 +5082,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 "棋譜をファイルに保存（KIF）",
                 "棋譜をファイルに保存（CSA）",
                 "定跡用に書き出す",
-                "ここから対局…",
+                "ここから対局",
                 "閉じる",
             ]);
             await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));

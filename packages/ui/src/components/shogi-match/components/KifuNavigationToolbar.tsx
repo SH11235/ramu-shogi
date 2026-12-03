@@ -166,8 +166,8 @@ export function KifuNavigationToolbar({
             {/* 手数表示 */}
             <div
                 className={`
-                    ${large ? "min-w-16 shrink-0 text-sm tabular-nums" : "flex-1 text-[13px]"} text-center font-medium
-                    ${isRewound ? "text-wafuu-shu" : "text-foreground"}
+                    ${large ? "min-w-16 shrink-0 text-sm tabular-nums" : "flex-1 text-sm"} text-center font-medium
+                    ${isRewound ? "text-wafuu-shu" : "text-wafuu-sumi"}
                 `}
             >
                 {currentPly}/{totalPly}手
@@ -214,7 +214,7 @@ export function KifuNavigationToolbar({
                             className={`
                                 px-2 h-8 flex items-center gap-1
                                 rounded border border-border bg-background
-                                text-foreground text-[12px]
+                                text-wafuu-sumi text-xs
                                 transition-colors duration-150
                                 ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-accent cursor-pointer"}
                             `}
@@ -259,7 +259,7 @@ export function KifuNavigationToolbar({
                                     tabIndex={-1}
                                     aria-checked={index === branchInfo.currentIndex}
                                     className={`
-                                        w-full px-3 py-1.5 text-left text-[12px]
+                                        w-full px-3 py-1.5 text-left text-xs
                                         transition-colors duration-150
                                         focus-visible:outline-none focus-visible:bg-accent
                                         ${
@@ -271,7 +271,7 @@ export function KifuNavigationToolbar({
                                 >
                                     変化 {index + 1}
                                     {index === 0 && (
-                                        <span className="ml-1 text-[10px] text-muted-foreground">
+                                        <span className="ml-1 text-xs text-wafuu-sumi-light">
                                             (メイン)
                                         </span>
                                     )}
@@ -292,7 +292,7 @@ export function KifuNavigationToolbar({
                                         }}
                                         role="menuitem"
                                         tabIndex={-1}
-                                        className="w-full px-3 py-1.5 text-left text-[12px] text-wafuu-shu hover:bg-accent/50 focus-visible:outline-none focus-visible:bg-accent/50 transition-colors duration-150"
+                                        className="w-full px-3 py-1.5 text-left text-xs text-wafuu-shu hover:bg-accent/50 focus-visible:outline-none focus-visible:bg-accent/50 transition-colors duration-150"
                                     >
                                         ★ メインに昇格
                                     </button>

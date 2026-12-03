@@ -94,10 +94,10 @@ describe("FloatingWindow", () => {
                 "rounded",
                 "cursor-pointer",
                 "hover:bg-accent",
-                "text-muted-foreground",
+                "text-wafuu-sumi-light",
             ]),
         );
-        for (const removed of ["p-2", "rounded-lg", "hover:bg-muted", "hover:text-foreground"]) {
+        for (const removed of ["p-2", "rounded-lg", "hover:bg-muted", "hover:text-wafuu-sumi"]) {
             expect(classes).not.toContain(removed);
         }
         expect(classes).not.toContain("transition-colors");

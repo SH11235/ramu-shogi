@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -40,19 +40,19 @@ export default function OnlinePage(): ReactElement {
                     data-usage-action="online.create_open"
                     type="button"
                     onClick={() => void navigate({ to: "/online/create" })}
-                    className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="w-full rounded-md bg-primary py-3 text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                     ルームを作る
                 </button>
 
                 <div className="flex items-center gap-3">
                     <div className="h-px flex-1 bg-border" />
-                    <span className="text-sm text-muted-foreground">または</span>
+                    <span className="text-sm text-wafuu-sumi-light">または</span>
                     <div className="h-px flex-1 bg-border" />
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <label htmlFor="join-room-id" className="text-sm font-medium text-foreground">
+                    <label htmlFor="join-room-id" className="text-sm font-medium text-wafuu-sumi">
                         招待リンクまたはルーム ID で参加
                     </label>
                     <div className="flex gap-2">
@@ -91,7 +91,7 @@ export default function OnlinePage(): ReactElement {
                             className={`col-start-1 row-start-1 ${
                                 parsed.kind === "invalid"
                                     ? "text-destructive"
-                                    : "text-muted-foreground"
+                                    : "text-wafuu-sumi-light"
                             }`}
                         >
                             {parsed.kind === "invalid"
@@ -102,16 +102,6 @@ export default function OnlinePage(): ReactElement {
                         </p>
                     </div>
                 </div>
-                <p className="border-t border-border pt-4 text-sm text-muted-foreground">
-                    ログインして参加した対局は、
-                    <Link
-                        to="/games"
-                        className="font-medium text-wafuu-ai underline underline-offset-2"
-                    >
-                        マイ棋譜
-                    </Link>
-                    で見返せます。
-                </p>
             </PageContainer>
         </>
     );

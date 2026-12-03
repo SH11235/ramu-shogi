@@ -95,7 +95,7 @@ export function StudyReviewList({
         >
             <h2 className="sr-only">見直す手</h2>
             {items.length === 0 ? (
-                <p className="px-1 py-2 text-xs text-muted-foreground">
+                <p className="px-1 py-2 text-xs text-wafuu-sumi-light">
                     {!hasResults
                         ? "全体を解析すると、悪手・疑問手がここに並びます。"
                         : unanalyzedCount !== null && unanalyzedCount > 0
@@ -127,17 +127,17 @@ export function StudyReviewList({
                                             {STUDY_KIND_BADGE[item.kind].label}
                                         </span>
                                     ) : (
-                                        <span className="shrink-0 rounded border border-border px-1 text-xs text-muted-foreground">
+                                        <span className="shrink-0 rounded border border-border px-1 text-xs text-wafuu-sumi-light">
                                             コメント
                                         </span>
                                     )}
-                                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                                    <span className="shrink-0 tabular-nums text-wafuu-sumi-light">
                                         {item.ply}
                                     </span>
                                     <span className="shrink-0 text-wafuu-sumi">
                                         {item.moveLabel}
                                     </span>
-                                    <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
+                                    <span className="ml-auto min-w-0 truncate text-xs text-wafuu-sumi-light">
                                         {item.bestLabel !== null
                                             ? `最善 ${item.bestLabel}`
                                             : item.comment}

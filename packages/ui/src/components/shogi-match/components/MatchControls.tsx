@@ -216,15 +216,15 @@ export function MatchControls({
 
             {/* モード表示 */}
             {isEditMode && (
-                <div className="flex flex-col gap-0.5 text-xs text-muted-foreground text-center">
+                <div className="flex flex-col gap-0.5 text-xs text-wafuu-sumi-light text-center">
                     <div>編集モード: 駒をドラッグして盤面を編集できます</div>
-                    <div className="text-[10px] opacity-80">
+                    <div className="text-xs opacity-80">
                         ダブルクリック: 成切替 / Shift+ドラッグ: 成駒 / 盤外: 削除
                     </div>
                 </div>
             )}
             {isReviewMode && (
-                <div className="text-xs text-muted-foreground">
+                <div className="text-xs text-wafuu-sumi-light">
                     検討モード: 駒を動かして分岐を作成できます
                 </div>
             )}

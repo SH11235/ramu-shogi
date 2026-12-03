@@ -18,8 +18,8 @@ export function EngineRestartingOverlay({
         <div className="fixed inset-0 z-blocking flex flex-col items-center justify-center gap-4 bg-overlay">
             <div className="flex flex-col items-center gap-4 rounded-lg bg-card px-12 py-8 shadow-panel">
                 <Spinner size="xl" label="エンジン再起動中" />
-                <div className="text-base font-medium text-foreground">エンジン再起動中...</div>
-                <div className="text-[13px] text-muted-foreground">しばらくお待ちください</div>
+                <div className="text-base font-medium text-wafuu-sumi">エンジン再起動中...</div>
+                <div className="text-sm text-wafuu-sumi-light">しばらくお待ちください</div>
             </div>
         </div>
     );

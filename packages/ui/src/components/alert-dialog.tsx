@@ -3,6 +3,7 @@ import { cn } from "@shogi/design-system";
 import type { ComponentPropsWithoutRef, ComponentRef, ReactElement } from "react";
 import { forwardRef } from "react";
 import { buttonVariants } from "./button";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 
 export const AlertDialog = AlertDialogPrimitive.Root;
 export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
@@ -35,7 +36,7 @@ export const AlertDialogContent = forwardRef<
             <AlertDialogOverlay {...overlayProps} />
             <AlertDialogPrimitive.Content
                 className={cn(
-                    "fixed left-1/2 top-1/2 z-modal grid w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-6 text-foreground shadow-modal duration-200 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none data-[state=closed]:fade-out data-[state=open]:fade-in data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+                    "fixed left-1/2 top-1/2 z-modal grid w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-6 text-wafuu-sumi shadow-modal duration-200 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none data-[state=closed]:fade-out data-[state=open]:fade-in data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
                     className,
                 )}
                 ref={ref}
@@ -77,7 +78,7 @@ export const AlertDialogTitle = forwardRef<
 >(function AlertDialogTitle({ className, ...props }, ref): ReactElement {
     return (
         <AlertDialogPrimitive.Title
-            className={cn("text-lg font-semibold text-foreground", className)}
+            className={cn(SECTION_TITLE_CLASS, className)}
             ref={ref}
             {...props}
         />
@@ -90,7 +91,7 @@ export const AlertDialogDescription = forwardRef<
 >(function AlertDialogDescription({ className, ...props }, ref): ReactElement {
     return (
         <AlertDialogPrimitive.Description
-            className={cn("text-sm text-muted-foreground", className)}
+            className={cn("text-sm text-wafuu-sumi-light", className)}
             ref={ref}
             {...props}
         />

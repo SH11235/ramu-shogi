@@ -1,5 +1,7 @@
+import { cn } from "@shogi/design-system";
 import { Card } from "../../card";
 import { ChevronIcon } from "../../chevron-icon";
+import { SECTION_TITLE_CLASS } from "../../heading-styles";
 /**
  * 評価値パネル（折りたたみ可能）
  *
@@ -58,7 +60,7 @@ export function EvalPanel({
     };
 
     return (
-        <Card elevation="floating" className="w-[var(--panel-width)] overflow-hidden">
+        <Card elevation="raised" className="w-[var(--panel-width)] overflow-hidden">
             {collapsible ? (
                 <button
                     type="button"
@@ -68,10 +70,10 @@ export function EvalPanel({
                     onClick={handleToggle}
                     aria-expanded={isOpen}
                 >
-                    <div className="font-bold text-sm flex items-center gap-2">
-                        <span>評価値グラフ</span>
+                    <div className="flex items-center gap-2">
+                        <span className={SECTION_TITLE_CLASS}>評価値グラフ</span>
                         {!isOpen && (
-                            <span className="text-[11px] text-muted-foreground font-normal">
+                            <span className="text-xs text-wafuu-sumi-light font-normal">
                                 （クリックで展開）
                             </span>
                         )}
@@ -79,7 +81,7 @@ export function EvalPanel({
                     <ChevronIcon expanded={isOpen} />
                 </button>
             ) : (
-                <div className="border-b border-border px-3 py-2.5 text-sm font-bold">
+                <div className={cn(SECTION_TITLE_CLASS, "border-b border-border px-3 py-2.5")}>
                     評価値グラフ
                 </div>
             )}

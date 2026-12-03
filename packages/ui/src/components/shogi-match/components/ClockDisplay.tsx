@@ -48,7 +48,7 @@ export function ClockDisplay({
                     {timeEnabled ? (
                         <>
                             {formatTime(clock.mainMs)}
-                            <span className="text-muted-foreground">+</span>
+                            <span className="text-wafuu-sumi-light">+</span>
                             {formatTime(clock.byoyomiMs)}
                         </>
                     ) : (

@@ -21,6 +21,7 @@ import {
     fetchRshogiGameSearch,
 } from "@shogi/match-client";
 import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
@@ -30,6 +31,9 @@ import { formatRshogiEventLabel } from "./rshogi-csa-time-control";
 import { RSHOGI_VENUE_FILTERS, type RshogiVenueFilterKind } from "./rshogi-csa-venue";
 
 const PAGE_LIMIT = 50;
+/** 検索の欄に並ぶボタン（詳細条件・検索・クリア）。同じ並びなので、形と地の色をそろえる。 */
+const SEARCH_BUTTON_CLASS =
+    "inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50";
 const SEARCH_PAGE_SIZE = 20;
 const MAX_TEXT_LENGTH = 200;
 
@@ -753,10 +757,7 @@ export function RshogiCsaGameBrowser({
                 aria-labelledby="rshogi-finished-games-heading"
                 className="flex flex-col gap-3"
             >
-                <h2
-                    id="rshogi-finished-games-heading"
-                    className="text-base font-semibold text-wafuu-sumi"
-                >
+                <h2 id="rshogi-finished-games-heading" className={SECTION_TITLE_CLASS}>
                     終局済みの棋譜
                 </h2>
 
@@ -808,7 +809,7 @@ export function RshogiCsaGameBrowser({
                             onClick={() => setIsDetailOpen(!isDetailOpen)}
                             aria-expanded={isDetailOpen}
                             aria-controls="rshogi-search-detail"
-                            className="h-9 rounded-md border border-border px-3 text-sm text-wafuu-sumi"
+                            className={SEARCH_BUTTON_CLASS}
                         >
                             詳細条件
                             {detailCount > 0 ? `（${detailCount}）` : ""}
@@ -818,7 +819,7 @@ export function RshogiCsaGameBrowser({
                             data-usage-action="viewer.search"
                             type="submit"
                             disabled={!formHasCondition || isSearchLoading}
-                            className="h-9 rounded-md bg-wafuu-shu px-4 text-sm text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                            className={SEARCH_BUTTON_CLASS}
                         >
                             {isSearchLoading ? "検索中..." : "検索"}
                         </button>
@@ -826,7 +827,7 @@ export function RshogiCsaGameBrowser({
                             <button
                                 type="button"
                                 onClick={() => handleClear()}
-                                className="h-9 rounded-md px-2 text-sm text-muted-foreground underline-offset-2 hover:underline"
+                                className={SEARCH_BUTTON_CLASS}
                             >
                                 クリア
                             </button>
@@ -837,7 +838,7 @@ export function RshogiCsaGameBrowser({
                         hidden={!isDetailOpen}
                         className={
                             isDetailOpen
-                                ? "grid gap-2 rounded-lg border border-border bg-wafuu-washi-warm p-3 sm:grid-cols-2 lg:grid-cols-4"
+                                ? "grid gap-2 rounded-md bg-wafuu-washi-warm p-3 sm:grid-cols-2 lg:grid-cols-4"
                                 : undefined
                         }
                     >
@@ -934,12 +935,9 @@ export function RshogiCsaGameBrowser({
                 </form>
 
                 {errorMessage && (
-                    <div
-                        role="alert"
-                        className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-                    >
+                    <p role="alert" className="text-sm text-destructive">
                         {errorMessage}
-                    </div>
+                    </p>
                 )}
 
                 {appliedEventMeta && <RshogiEventMetaLine meta={appliedEventMeta} />}
@@ -999,7 +997,7 @@ export function RshogiCsaGameBrowser({
                         className="flex flex-wrap items-center justify-between gap-3"
                         aria-label="検索結果のページネーション"
                     >
-                        <span className="text-sm text-muted-foreground" aria-live="polite">
+                        <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
                             {searchPage.totalCount}件中 {rangeStart}-{rangeEnd}件
                         </span>
                         <div className="flex gap-2">

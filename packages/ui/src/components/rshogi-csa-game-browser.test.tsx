@@ -51,7 +51,7 @@ function Harness({ initial = {} }: { initial?: RshogiGameBrowserSearch }): React
 const gameIds = (): string[] =>
     within(screen.getByRole("list", { name: "棋譜一覧" }))
         .getAllByRole("listitem")
-        .map((item) => item.querySelector(".font-mono")?.textContent ?? "");
+        .map((item) => item.getAttribute("data-game-id") ?? "");
 
 describe("RshogiCsaGameBrowser", () => {
     afterEach(() => vi.unstubAllGlobals());

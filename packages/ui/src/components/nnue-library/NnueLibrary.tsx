@@ -24,7 +24,7 @@ import {
     AlertDialogTitle,
 } from "../alert-dialog";
 import { Button } from "../button";
-import { cardVariants } from "../card";
+import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { NnueErrorAlert } from "../nnue/NnueErrorAlert";
 import { NnueFvScaleInputDialog } from "../nnue/NnueFvScaleInputDialog";
 import { Progress } from "../progress";
@@ -400,11 +400,7 @@ export function NnueLibrary({
                 <div className="flex flex-col gap-2" aria-live="polite">
                     <NnueErrorAlert error={error} onClose={clearErrors} />
                     {[account?.error, localError].filter(Boolean).map((message) => (
-                        <p
-                            key={message}
-                            role="alert"
-                            className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-                        >
+                        <p key={message} role="alert" className="text-sm text-destructive">
                             {message}
                         </p>
                     ))}
@@ -414,7 +410,6 @@ export function NnueLibrary({
 
             <LibrarySection
                 title="追加した AI"
-                description="自分で用意した評価関数（NNUE）を追加すると、対局の相手や研究の解析で選べます。"
                 note={
                     account &&
                     !account.isAuthenticated && (
@@ -446,7 +441,6 @@ export function NnueLibrary({
                 {addedMetas.length === 0 && accountOnlyFiles.length === 0 ? (
                     canAdd && (
                         <DropZone
-                            active={isDragOver}
                             canDrop={
                                 canPickFile &&
                                 !(
@@ -462,7 +456,7 @@ export function NnueLibrary({
                         />
                     )
                 ) : (
-                    <ul className="grid grid-cols-1 gap-3">
+                    <ul className="grid grid-cols-1 border-t border-border">
                         {addedMetas.map((meta) => {
                             const accountFile = accountFileOf(meta);
                             return (
@@ -592,24 +586,20 @@ export function NnueLibrary({
                     </ul>
                 )}
                 {account?.isAuthenticated && account.isLoading && (
-                    <p className="text-xs text-muted-foreground">アカウントの AI を読み込み中...</p>
+                    <p className="text-xs text-wafuu-sumi-light">アカウントの AI を読み込み中...</p>
                 )}
             </LibrarySection>
 
             {showPresets && (
                 <LibrarySection
                     title="配布 AI"
-                    description={`ラム将棋が用意している AI です。はじめて使うときに、${deviceLabel}へダウンロードします。`}
-                    note={
-                        speed &&
-                        "NPS（nodes per second）は 1 秒あたりに読む局面の数で、AI の速さの目安です。ほかのアプリやタブが動いていると低めに出ます。"
-                    }
+                    description={`はじめて使うときに、${deviceLabel}へダウンロードします。`}
                 >
                     {presets.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">読み込み中...</p>
+                        <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>
                     ) : (
                         // 列の幅を中身の最小幅まで広げない（狭い幅や大きな文字で、行が画面からはみ出さない）
-                        <ul className="grid grid-cols-1 gap-3">
+                        <ul className="grid grid-cols-1 border-t border-border">
                             {presets.map((preset) => (
                                 <PresetRow
                                     key={preset.config.presetKey}
@@ -647,7 +637,7 @@ export function NnueLibrary({
                 </LibrarySection>
             )}
 
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-wafuu-sumi-light">
                 {deviceLabel}に保存している AI: {formatFileSize(totalSize)}
                 {storageUsage?.quota
                     ? `（使える容量の目安 ${formatFileSize(storageUsage.quota)}）`
@@ -658,7 +648,7 @@ export function NnueLibrary({
                     href={SUPPORT_ISSUES_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-foreground"
+                    className="underline underline-offset-2 hover:text-wafuu-sumi"
                 >
                     GitHub Issues
                 </a>
@@ -667,15 +657,15 @@ export function NnueLibrary({
                     href={SUPPORT_X_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-foreground"
+                    className="underline underline-offset-2 hover:text-wafuu-sumi"
                 >
                     @ramu_shogi
                 </a>{" "}
                 へお知らせください。
             </p>
 
-            {isDragOver && addedMetas.length + accountOnlyFiles.length > 0 && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-wafuu-shu bg-background/80 text-sm font-medium text-wafuu-shu">
+            {isDragOver && canAdd && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-background/85 text-sm font-medium text-wafuu-sumi ring-2 ring-wafuu-kin">
                     ここにドロップして追加
                 </div>
             )}
@@ -787,8 +777,8 @@ function LibrarySection({
     children,
 }: {
     title: string;
-    description: ReactNode;
-    /** 説明の下に添える小さな補足（ログインの案内など） */
+    description?: ReactNode;
+    /** 見出しの下に添える 1 行（ログインの案内など）。説明と重ねない。 */
     note?: ReactNode;
     action?: ReactNode;
     children: ReactNode;
@@ -797,12 +787,9 @@ function LibrarySection({
         <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
                 <div className="flex min-w-0 flex-col gap-1">
-                    {/* Web のページの欄見出しと同じ明朝の型。明朝は太さを上げられないので大きさと下の余白で目立たせる。 */}
-                    <h2 className="mb-1 font-display text-xl font-semibold leading-snug text-wafuu-sumi">
-                        {title}
-                    </h2>
-                    <p className="text-sm text-muted-foreground">{description}</p>
-                    {note && <p className="text-xs text-muted-foreground">{note}</p>}
+                    <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
+                    {description && <p className="text-sm text-wafuu-sumi-light">{description}</p>}
+                    {note && <p className="text-xs text-wafuu-sumi-light">{note}</p>}
                 </div>
                 {action && <div className="shrink-0">{action}</div>}
             </div>
@@ -898,8 +885,7 @@ function PresetRow({
     return (
         <li
             className={cn(
-                cardVariants({ elevation: "raised" }),
-                "flex flex-col gap-3 p-4 sm:flex-row sm:items-center",
+                "flex flex-col gap-3 border-b border-border py-3 sm:flex-row sm:items-center",
             )}
         >
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -914,7 +900,7 @@ function PresetRow({
                 )}
                 <div className="flex min-w-0 flex-col gap-1">
                     {/* 名前の横に用途・形式・大きさを並べる。幅が足りなければ折り返す。 */}
-                    <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-foreground">
+                    <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-medium text-wafuu-sumi">
                         {config.displayName}
                         {[
                             config.usageLabel,
@@ -925,13 +911,13 @@ function PresetRow({
                             .map((label) => (
                                 <span
                                     key={label}
-                                    className="text-xs font-normal text-muted-foreground"
+                                    className="text-xs font-normal text-wafuu-sumi-light"
                                 >
                                     {label}
                                 </span>
                             ))}
                     </h3>
-                    <p className="text-sm text-muted-foreground">{config.description}</p>
+                    <p className="text-sm text-wafuu-sumi-light">{config.description}</p>
                     {speedLine}
                 </div>
             </div>
@@ -1038,7 +1024,7 @@ function PresetRow({
                     ))}
                     <div
                         aria-live="polite"
-                        className="col-start-1 row-start-1 flex flex-col gap-1 text-muted-foreground"
+                        className="col-start-1 row-start-1 flex flex-col gap-1 text-wafuu-sumi-light"
                     >
                         {progress && (
                             <>
@@ -1097,14 +1083,19 @@ function AddedRow({
     return (
         <li
             className={cn(
-                cardVariants({ elevation: muted ? "none" : "raised" }),
-                "flex flex-col gap-3 p-4 sm:flex-row sm:items-center",
-                muted && "border-dashed bg-transparent",
+                "flex flex-col gap-3 border-b border-border py-3 sm:flex-row sm:items-center",
             )}
         >
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h3 className="truncate text-base font-semibold text-foreground">{title}</h3>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <h3
+                    className={cn(
+                        "truncate text-base font-medium",
+                        muted ? "text-wafuu-sumi-light" : "text-wafuu-sumi",
+                    )}
+                >
+                    {title}
+                </h3>
+                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
                     {details.filter(Boolean).map((detail) => (
                         <span key={detail}>{detail}</span>
                     ))}
@@ -1113,7 +1104,7 @@ function AddedRow({
                 {speedLine}
                 {warning && <p className="text-xs text-wafuu-shu">{warning}</p>}
                 {busyLabel && (
-                    <p aria-live="polite" className="text-xs text-muted-foreground">
+                    <p aria-live="polite" className="text-xs text-wafuu-sumi-light">
                         {busyLabel}
                     </p>
                 )}
@@ -1124,14 +1115,12 @@ function AddedRow({
 }
 
 function DropZone({
-    active,
     canDrop,
     disabled,
     isAdding,
     onPick,
     hint,
 }: {
-    active: boolean;
     canDrop: boolean;
     disabled: boolean;
     isAdding: boolean;
@@ -1139,22 +1128,24 @@ function DropZone({
     hint?: ReactNode;
 }): ReactElement {
     return (
-        <div
-            className={cn(
-                "flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors",
-                active ? "border-wafuu-shu bg-wafuu-shu/5" : "border-border",
-            )}
-        >
-            <p className="text-sm font-medium text-foreground">
-                {isAdding
-                    ? "追加しています..."
-                    : canDrop
-                      ? "評価関数のファイル（.nnue / .bin）をここにドロップ"
-                      : "評価関数のファイル（.nnue / .bin）を選んで追加"}
-            </p>
-            <Button data-usage-action="nnue.add_file" onClick={onPick} disabled={disabled}>
-                ファイルを選ぶ
-            </Button>
+        <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+                <Button
+                    data-usage-action="nnue.add_file"
+                    variant="outline"
+                    onClick={onPick}
+                    disabled={disabled}
+                >
+                    ファイルを選ぶ
+                </Button>
+                <p className="text-xs text-wafuu-sumi-light" aria-live="polite">
+                    {isAdding
+                        ? "追加しています..."
+                        : canDrop
+                          ? "評価関数のファイル（.nnue / .bin）は、この画面に落としても追加できます"
+                          : "評価関数のファイル（.nnue / .bin）"}
+                </p>
+            </div>
             {hint}
         </div>
     );
@@ -1162,7 +1153,7 @@ function DropZone({
 
 function FreeResources(): ReactElement {
     return (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-wafuu-sumi-light">
             公開されている評価関数の例:{" "}
             {FREE_NNUE_RESOURCES.map((resource, index) => (
                 <span key={resource.name}>
@@ -1171,7 +1162,7 @@ function FreeResources(): ReactElement {
                         href={resource.downloadUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline underline-offset-2 hover:text-foreground"
+                        className="underline underline-offset-2 hover:text-wafuu-sumi"
                     >
                         {resource.name}
                     </a>
@@ -1220,7 +1211,7 @@ function DeleteDialog({
                     {hasAccountCopy && (
                         // 「削除」と書くとアカウントそのものを消すと読まれるので、この端末から「外す」と言う。
                         <AlertDialogAction
-                            className="border border-input bg-background text-foreground shadow-none hover:bg-muted/50"
+                            className="border border-input bg-background text-wafuu-sumi shadow-none hover:bg-muted/50"
                             onClick={() => onConfirm("device")}
                         >
                             {deviceLabel}から外す

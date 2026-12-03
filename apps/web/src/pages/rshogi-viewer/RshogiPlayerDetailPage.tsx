@@ -1,7 +1,6 @@
 import { cn } from "@shogi/design-system";
 import type { RshogiPlayerDetail } from "@shogi/match-client";
 import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
-import { Card, cardVariants } from "@shogi/ui/components/card";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -9,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
+import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { StatusBanner } from "../../components/StatusBanner";
 import { resolveNnueLabBaseUrl } from "../../lib/nnueLabBaseUrl";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
@@ -188,122 +188,85 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                     )
                 )}
                 {isLoading && !detail && (
-                    <div
-                        className="rounded-xl border border-border bg-wafuu-washi-warm px-5 py-16 text-center text-sm text-muted-foreground"
-                        aria-live="polite"
-                    >
+                    <p className="text-sm text-wafuu-sumi-light" aria-live="polite">
                         対局記録を読み込み中…
-                    </div>
+                    </p>
                 )}
                 {player && (
                     <>
-                        <Card
-                            asChild
-                            variant="washi"
-                            elevation="raised"
-                            className="overflow-hidden"
-                        >
-                            <section>
-                                <div className="grid lg:grid-cols-[minmax(0,1fr)_18rem]">
-                                    <div className="flex min-w-0 flex-col justify-between gap-8 bg-wafuu-sumi px-5 py-7 text-wafuu-washi-warm sm:px-8 sm:py-9">
-                                        <div className="flex flex-col gap-3">
-                                            <div className="flex flex-wrap items-center gap-2 text-xs tracking-[0.18em] text-wafuu-kincha">
-                                                RATING RECORD
-                                                {player.legacy && (
-                                                    <span className="rounded-sm border border-wafuu-kincha/50 px-1.5 py-0.5 text-[10px]">
-                                                        LEGACY
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <h1 className="truncate font-serif text-3xl font-bold sm:text-4xl">
-                                                {player.displayName}
-                                            </h1>
-                                            <code className="truncate text-[11px] text-wafuu-washi-warm/45 sm:text-xs">
-                                                {player.playerId}
-                                            </code>
-                                        </div>
-                                        <Link
-                                            to="/rshogi-viewer/players"
-                                            search={rankingSearch}
-                                            className="w-fit border-b border-wafuu-kincha pb-1 pt-2 text-sm hover:text-wafuu-kincha"
-                                        >
-                                            ← レーティングへ戻る
-                                        </Link>
-                                    </div>
-                                    <div className="flex flex-col justify-center gap-1 border-t border-border px-6 py-7 lg:border-l lg:border-t-0">
-                                        <span className="text-xs tracking-[0.2em] text-muted-foreground">
-                                            ELO RATING
-                                        </span>
-                                        <strong className="font-mono text-5xl font-bold tabular-nums text-wafuu-shu">
-                                            {Math.round(player.rating).toLocaleString("ja-JP")}
-                                        </strong>
-                                        <span className="mt-2 text-xs text-muted-foreground">
-                                            初期値 1500 · K=32
-                                        </span>
-                                    </div>
+                        <section className="flex flex-col gap-4">
+                            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+                                <div className="flex min-w-0 flex-col gap-1">
+                                    <h1 className={cn(PAGE_TITLE_CLASS, "truncate")}>
+                                        {player.displayName}
+                                    </h1>
+                                    <p className="flex min-w-0 flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
+                                        {player.legacy && <span>LEGACY</span>}
+                                        <code className="truncate">{player.playerId}</code>
+                                    </p>
                                 </div>
-                                <dl className="grid grid-cols-4 divide-x divide-border border-t border-border">
-                                    {[
-                                        ["対局", player.games],
-                                        ["勝", player.wins],
-                                        ["敗", player.losses],
-                                        ["分", player.draws],
-                                    ].map(([label, value]) => (
-                                        <div
-                                            key={label}
-                                            className="flex flex-col items-center gap-1 px-2 py-4"
-                                        >
-                                            <dt className="text-[11px] tracking-widest text-muted-foreground">
-                                                {label}
-                                            </dt>
-                                            <dd className="font-mono text-xl tabular-nums text-wafuu-sumi">
-                                                {value}
-                                            </dd>
-                                        </div>
-                                    ))}
-                                </dl>
-                            </section>
-                        </Card>
+                                <div className="flex flex-col items-end">
+                                    <span className="text-xs text-wafuu-sumi-light">
+                                        レーティング
+                                    </span>
+                                    <strong className="font-mono text-3xl font-semibold tabular-nums text-wafuu-sumi">
+                                        {Math.round(player.rating).toLocaleString("ja-JP")}
+                                    </strong>
+                                </div>
+                            </div>
+                            <dl className="grid grid-cols-4 divide-x divide-border rounded-md bg-wafuu-washi-warm">
+                                {[
+                                    ["対局", player.games],
+                                    ["勝", player.wins],
+                                    ["敗", player.losses],
+                                    ["分", player.draws],
+                                ].map(([label, value]) => (
+                                    <div
+                                        key={label}
+                                        className="flex flex-col items-center gap-1 px-2 py-3"
+                                    >
+                                        <dt className="text-xs text-wafuu-sumi-light">{label}</dt>
+                                        <dd className="font-mono text-xl tabular-nums text-wafuu-sumi">
+                                            {value}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <Link
+                                to="/rshogi-viewer/players"
+                                search={rankingSearch}
+                                className="w-fit text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                            >
+                                ← レーティングへ戻る
+                            </Link>
+                        </section>
 
                         {nnueLabExperiment && (
                             <a
                                 href={`${nnueLabBaseUrl}/t/${encodeURIComponent(nnueLabExperiment.tenant_slug)}/experiments/${encodeURIComponent(nnueLabExperiment.experiment_id)}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className={cn(
-                                    cardVariants({ variant: "washi", elevation: "raised" }),
-                                    "flex items-center justify-between gap-4 px-5 py-4 text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10",
-                                )}
+                                className="flex items-center justify-between gap-4 border-y border-border px-2 py-3 text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm/60"
                             >
-                                <span className="min-w-0">
-                                    <span className="block text-[11px] font-semibold tracking-[0.2em] text-wafuu-shu">
-                                        NNUE EXPERIMENT
-                                    </span>
-                                    <span className="block truncate font-serif font-bold">
-                                        {nnueLabExperiment.experiment_name}
-                                    </span>
+                                <span className="min-w-0 truncate text-base font-medium">
+                                    {nnueLabExperiment.experiment_name}
                                 </span>
-                                <span className="shrink-0 text-sm">
+                                <span className="shrink-0 text-sm text-wafuu-ai">
                                     nnue-lab で実験を見る <span aria-hidden="true">↗</span>
                                 </span>
                             </a>
                         )}
 
                         <section className="flex flex-col gap-3">
-                            <div className="flex items-end justify-between gap-4 border-b border-border pb-2">
-                                <div>
-                                    <p className="text-[11px] font-semibold tracking-[0.2em] text-wafuu-shu">
-                                        GAME ARCHIVE
-                                    </p>
-                                    <h2
-                                        ref={archiveRef}
-                                        tabIndex={-1}
-                                        className="outline-none font-serif text-xl font-bold text-wafuu-sumi"
-                                    >
-                                        対局記録
-                                    </h2>
-                                </div>
-                                <span className="text-xs text-muted-foreground">
+                            <div className="flex items-end justify-between gap-4">
+                                <h2
+                                    ref={archiveRef}
+                                    tabIndex={-1}
+                                    className={cn(SECTION_TITLE_CLASS, "outline-none")}
+                                >
+                                    対局記録
+                                </h2>
+                                <span className="text-xs text-wafuu-sumi-light">
                                     全 {detail.totalCount} 局
                                 </span>
                             </div>
@@ -346,7 +309,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                     >
                                         ← 新しい対局
                                     </button>
-                                    <span className="font-mono text-xs text-muted-foreground">
+                                    <span className="font-mono text-xs text-wafuu-sumi-light">
                                         {displayedPage} / {totalPages}
                                     </span>
                                     <button

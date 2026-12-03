@@ -132,14 +132,14 @@ export function StudiesView({
                 </Button>
                 {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
                 <h1 className="text-sm font-semibold text-wafuu-sumi">研究ノート（整備中）</h1>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-wafuu-sumi-light">
                     ノートは、この端末の中に保存されます。
                 </span>
             </div>
 
             <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
-                <h2 className="text-base font-semibold text-foreground">盤で検討する</h2>
-                <p className="text-sm text-muted-foreground">
+                <h2 className="text-base font-semibold text-wafuu-sumi">盤で検討する</h2>
+                <p className="text-sm text-wafuu-sumi-light">
                     平手の開始局面から、盤で手を指して変化を研究できます。指した局面は AI
                     の読みと一緒に保存されます。
                 </p>
@@ -151,10 +151,10 @@ export function StudiesView({
             </section>
 
             <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-wafuu-sumi">
                     棋譜を取り込んで、研究ノートを作る
                 </h2>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-wafuu-sumi-light">
                     棋譜を取り込んで全体を解析すると、見直すべき手が自動で並びます。解析結果・変化・コメントは自動で保存されます。
                 </p>
                 <StudyImportForm
@@ -165,7 +165,6 @@ export function StudiesView({
                         formBusyRef.current = busy;
                         setFormBusy(busy);
                     }}
-                    sideBySide
                     storageNote="読んだ棋譜は、この端末の中で研究ノートになります。"
                 />
             </section>
@@ -176,13 +175,13 @@ export function StudiesView({
                 </p>
             )}
             {items === null && !loadError && (
-                <p aria-live="polite" className="text-sm text-muted-foreground">
+                <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
                     読み込み中...
                 </p>
             )}
             {items !== null && items.length > 0 && (
                 <>
-                    <p className="text-xs text-muted-foreground">{items.length} 件</p>
+                    <p className="text-xs text-wafuu-sumi-light">{items.length} 件</p>
                     <ul className="grid gap-3">
                         {items.map((item) => {
                             const players = studyPlayersLabel(item.meta);
@@ -199,15 +198,15 @@ export function StudiesView({
                                         onClick={() => onOpenStudy(item.id)}
                                         className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
-                                        <span className="truncate text-base font-semibold text-foreground">
+                                        <span className="truncate text-base font-semibold text-wafuu-sumi">
                                             {item.title}
                                         </span>
                                         {players && (
-                                            <span className="truncate text-sm text-muted-foreground">
+                                            <span className="truncate text-sm text-wafuu-sumi-light">
                                                 {players}
                                             </span>
                                         )}
-                                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
                                             <span>{studyOriginLabel(item.origin)}</span>
                                             <span>{progressLabel(item)}</span>
                                             <span>
@@ -220,7 +219,7 @@ export function StudiesView({
                                         type="button"
                                         onClick={() => setDeleteTarget(item)}
                                         aria-label={`「${item.title}」を削除`}
-                                        className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
                                         削除
                                     </button>

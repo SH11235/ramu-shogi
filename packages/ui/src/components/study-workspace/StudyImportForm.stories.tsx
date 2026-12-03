@@ -18,12 +18,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 一覧ページ。広い画面では貼り付けの欄とファイルの枠を横に並べ、狭い画面では縦に積む。 */
-export const 一覧ページ: Story = { args: { sideBySide: true } };
+/** 一覧ページ。 */
+export const 一覧ページ: Story = {};
 
-/** ファイルを枠の上に持ってきたとき。 */
+/** ファイルを貼り付けの欄の上に持ってきたとき。 */
 export const ファイルを持ってきたとき: Story = {
-    args: { sideBySide: true },
     play: async ({ canvasElement }) => {
         const zone = canvasElement.querySelector("fieldset");
         zone?.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true }));

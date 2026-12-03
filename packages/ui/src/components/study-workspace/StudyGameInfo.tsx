@@ -29,10 +29,10 @@ export function StudyGameInfo({ meta, originKind }: StudyGameInfoProps): ReactEl
         >
             {items.map(({ key, label, value }) => (
                 <div key={key} className="flex min-w-0 max-w-full items-baseline gap-1.5">
-                    <dt className="max-w-[50%] text-muted-foreground [overflow-wrap:anywhere]">
+                    <dt className="max-w-[50%] text-wafuu-sumi-light [overflow-wrap:anywhere]">
                         {label}
                     </dt>
-                    <dd className="min-w-0 text-foreground [overflow-wrap:anywhere]">{value}</dd>
+                    <dd className="min-w-0 text-wafuu-sumi [overflow-wrap:anywhere]">{value}</dd>
                 </div>
             ))}
         </dl>
@@ -42,7 +42,7 @@ export function StudyGameInfo({ meta, originKind }: StudyGameInfoProps): ReactEl
             {facts.length > 0 && fields(facts, "対局情報")}
             {details.length > 0 && (
                 <details className="min-w-0 max-w-full open:basis-full">
-                    <summary className="w-fit cursor-pointer hover:text-foreground">
+                    <summary className="w-fit cursor-pointer hover:text-wafuu-sumi">
                         対局の詳細
                     </summary>
                     {fields(details, "対局の詳細項目")}

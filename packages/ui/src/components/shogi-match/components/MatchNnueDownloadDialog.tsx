@@ -226,17 +226,17 @@ export function MatchNnueDownloadDialog({
                                         max={total || 1}
                                         className="h-2 w-full accent-wafuu-shu"
                                     />
-                                    <p className="text-sm text-muted-foreground">
+                                    <p className="text-sm text-wafuu-sumi-light">
                                         {percent}% · {formatFileSize(loaded)} /{" "}
                                         {formatFileSize(total)}
                                     </p>
                                     {progress?.phase === "validating" && (
-                                        <p className="text-sm text-muted-foreground">
+                                        <p className="text-sm text-wafuu-sumi-light">
                                             ファイルを確認しています…
                                         </p>
                                     )}
                                     {saving && (
-                                        <p className="text-sm text-muted-foreground">
+                                        <p className="text-sm text-wafuu-sumi-light">
                                             端末に保存しています…
                                         </p>
                                     )}

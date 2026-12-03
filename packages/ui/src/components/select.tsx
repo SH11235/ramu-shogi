@@ -23,7 +23,7 @@ const SelectTrigger = forwardRef<
             className={cn(
                 selectControlClassName,
                 "flex items-center justify-between gap-2 pr-3",
-                "placeholder:text-muted-foreground",
+                "placeholder:text-wafuu-sumi-light",
                 "focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
                 "disabled:cursor-not-allowed disabled:opacity-50",
                 "[&>span]:line-clamp-1",

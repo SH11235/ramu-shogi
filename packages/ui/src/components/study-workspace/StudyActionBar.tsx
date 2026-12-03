@@ -1,9 +1,9 @@
 /**
  * PC・タブレットの盤の下に置く操作の行。
  *
- * 書き出す操作（棋譜・局面のコピー、ファイルに保存）を枠だけのボタンで左にまとめ、性質の違う
- * 「ここから対局」は淡い地のボタンで右に離して置く。ボタンの名前に対象を入れて
- * 見出しを置かず、行の高さを 1 段のボタンの高さに抑える。
+ * ボタンはすべて同じ枠だけの形にそろえ、意味の違いは位置と縦の罫線で分ける。先頭に書き出す形式
+ * （KIF / CSA）の切り替え、次に書き出す操作（棋譜・局面のコピー、ファイルに保存）、最後に
+ * 「ここから対局」を置く。ボタンの名前に対象を入れて見出しを置かず、行の高さを 1 段のボタンの高さに抑える。
  */
 
 import { cn } from "@shogi/design-system";
@@ -11,15 +11,28 @@ import type { ReactElement, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
-import { CheckIcon, CopyIcon } from "./StudyIcons";
+import { CheckIcon, CopyIcon, PlayIcon } from "./StudyIcons";
 import type { StudyKifuFormat } from "./studyFile";
 
 const KIFU_FORMAT_STORAGE_KEY = "shogi:studyKifuFormat";
 const COPIED_LABEL_MS = 2000;
 const COPIED_LABEL = "コピーしました";
 
-// 共通の Button（outline / secondary）を、盤の下の 1 段の高さと文字の太さに合わせる。
-const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-1 text-xs font-normal shadow-none";
+// 共通の Button（outline）を、盤の下の 1 段の高さと文字の太さに合わせる。
+const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-2 text-xs font-normal shadow-none";
+
+/**
+ * 並びの中で、意味の違う操作の間に引く縦の罫線。`wrapHidden` は、行が折り返す幅（並びの幅が 36rem 未満）で
+ * 罫線が行の頭に残らないよう消す。
+ */
+function GroupRule({ wrapHidden = false }: { wrapHidden?: boolean }): ReactElement {
+    return (
+        <span
+            aria-hidden
+            className={cn("h-5 w-px shrink-0 bg-border", wrapHidden && "@max-xl:hidden")}
+        />
+    );
+}
 
 function useCopiedFlash(): { copied: string | null; flash: (label: string) => void } {
     const [copied, setCopied] = useState<string | null>(null);
@@ -82,7 +95,7 @@ function CopyButton({
                 {/* 結果はアイコンだけで返し、文字と幅は変えない。幅が変わると行が折り返し、盤の大きさまで変わる。 */}
                 {copied ? <CheckIcon className="text-status-success" /> : <CopyIcon />}
                 {text}
-                {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+                {hint && <span className="text-xs text-wafuu-sumi-light">{hint}</span>}
             </Button>
             <span role="status" className="sr-only">
                 {copied ? COPIED_LABEL : ""}
@@ -123,14 +136,15 @@ export function StudyActionBar({
     const formatLabel = format.toUpperCase();
     const csaReasonId = useId();
     return (
-        <div className="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-t border-border pt-1.5">
+        <div className="@container flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-t border-border pt-1.5">
             <fieldset
                 aria-label="書き出す（棋譜は表示中の手順を評価値とコメントつきで）"
-                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-1 border-0 p-0"
+                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-0 p-0"
             >
+                {/* 形式は押すボタンでなく選ぶものなので、枠を付けず文字と下線で選んだ方を示す。 */}
                 <fieldset
                     aria-describedby={csaUnavailableReason ? csaReasonId : undefined}
-                    className="m-0 inline-flex h-8 overflow-hidden rounded-md border border-border p-0"
+                    className="m-0 inline-flex h-8 items-center gap-1 border-0 p-0"
                 >
                     <legend className="sr-only">棋譜の形式</legend>
                     {(["kif", "csa"] as const).map((option) => {
@@ -140,11 +154,11 @@ export function StudyActionBar({
                                 key={option}
                                 title={disabled ? csaUnavailableReason : undefined}
                                 className={cn(
-                                    "flex min-w-8 cursor-pointer items-center justify-center border-r border-border px-1 text-xs font-medium text-wafuu-sumi-light transition-colors last:border-r-0 hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring",
+                                    "flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-md px-1 text-xs font-medium text-wafuu-sumi-light underline-offset-4 transition-colors hover:text-wafuu-sumi has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring",
                                     format === option &&
-                                        "bg-wafuu-kin/20 font-bold text-wafuu-sumi hover:bg-wafuu-kin/20",
+                                        "font-bold text-wafuu-sumi underline decoration-wafuu-shu decoration-2",
                                     disabled &&
-                                        "cursor-not-allowed opacity-40 hover:bg-transparent",
+                                        "cursor-not-allowed opacity-40 hover:text-wafuu-sumi-light",
                                 )}
                             >
                                 <input
@@ -160,6 +174,7 @@ export function StudyActionBar({
                         );
                     })}
                 </fieldset>
+                <GroupRule />
                 <CopyButton
                     label={`棋譜をコピー（${formatLabel}）`}
                     text="棋譜をコピー"
@@ -197,16 +212,22 @@ export function StudyActionBar({
                 )}
             </fieldset>
             {onPlayFromPosition && (
-                <Button
-                    data-usage-action="study.play_from_position"
-                    ref={playButtonRef}
-                    type="button"
-                    variant="secondary"
-                    className={BUTTON_CLASS}
-                    onClick={onPlayFromPosition}
-                >
-                    ここから対局…
-                </Button>
+                <>
+                    <GroupRule wrapHidden />
+                    {/* 押すと確認のダイアログを開く。 */}
+                    <Button
+                        data-usage-action="study.play_from_position"
+                        ref={playButtonRef}
+                        type="button"
+                        variant="outline"
+                        aria-haspopup="dialog"
+                        className={BUTTON_CLASS}
+                        onClick={onPlayFromPosition}
+                    >
+                        <PlayIcon />
+                        ここから対局
+                    </Button>
+                </>
             )}
             {csaUnavailableReason && (
                 <p id={csaReasonId} className="basis-full text-center text-xs text-status-warning">

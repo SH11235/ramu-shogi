@@ -62,7 +62,7 @@ interface AiHintPanelProps {
 function getScoreClassName(tone: AiHintMove["scoreTone"]): string {
     if (tone === "sente") return "text-wafuu-shu";
     if (tone === "gote") return "text-wafuu-ai";
-    return "text-muted-foreground";
+    return "text-wafuu-sumi-light";
 }
 
 export function AiHintPanel({
@@ -87,9 +87,9 @@ export function AiHintPanel({
     return (
         <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border px-3 py-2">
-                <span className="text-sm font-semibold text-foreground">{title}</span>
+                <span className="text-sm font-semibold text-wafuu-sumi">{title}</span>
                 {remainingLabel && (
-                    <span className="text-xs text-muted-foreground">{remainingLabel}</span>
+                    <span className="text-xs text-wafuu-sumi-light">{remainingLabel}</span>
                 )}
             </div>
 
@@ -116,7 +116,7 @@ export function AiHintPanel({
                     <button
                         type="button"
                         onClick={onOpenNnueManager}
-                        className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                        className="rounded-md border border-border px-2 py-1 text-xs text-wafuu-sumi-light hover:bg-muted"
                     >
                         管理
                     </button>
@@ -130,7 +130,7 @@ export function AiHintPanel({
                                 style={{ width: `${summary.percent}%` }}
                             />
                         </div>
-                        <div className="flex justify-between text-xs text-muted-foreground">
+                        <div className="flex justify-between text-xs text-wafuu-sumi-light">
                             <span className="text-wafuu-shu">{summary.senteLabel}</span>
                             <span className="text-wafuu-ai">{summary.goteLabel}</span>
                         </div>
@@ -141,8 +141,8 @@ export function AiHintPanel({
                     <div className="flex flex-col gap-0.5">
                         {moves.map((move, index) => (
                             <div key={move.usi} className="flex items-center gap-2 text-xs">
-                                <span className="w-4 text-muted-foreground">{index + 1}.</span>
-                                <span className="flex-1 text-foreground">{move.displayText}</span>
+                                <span className="w-4 text-wafuu-sumi-light">{index + 1}.</span>
+                                <span className="flex-1 text-wafuu-sumi">{move.displayText}</span>
                                 <span
                                     className={`whitespace-nowrap ${getScoreClassName(move.scoreTone)}`}
                                 >
@@ -152,7 +152,7 @@ export function AiHintPanel({
                                     <button
                                         type="button"
                                         onClick={() => onPreviewPv(move)}
-                                        className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted"
+                                        className="rounded border border-border px-1.5 py-0.5 text-xs text-wafuu-sumi-light hover:bg-muted"
                                     >
                                         盤面
                                     </button>
@@ -174,11 +174,11 @@ export function AiHintPanel({
                 )}
 
                 {isAnalyzing && moves.length === 0 && (
-                    <p className="text-xs text-muted-foreground">解析中...</p>
+                    <p className="text-xs text-wafuu-sumi-light">解析中...</p>
                 )}
 
                 {!isAnalyzing && moves.length === 0 && (
-                    <p className="py-1 text-center text-xs leading-relaxed text-muted-foreground">
+                    <p className="py-1 text-center text-xs leading-relaxed text-wafuu-sumi-light">
                         {analyzeHint}
                     </p>
                 )}

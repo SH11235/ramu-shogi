@@ -30,6 +30,24 @@ function buildPublicUrl(publicId: string): string {
 
 const routeApi = getRouteApi("/games/$gameId");
 
+const VISIBILITY_OPTIONS: readonly {
+    value: GameRecordVisibility;
+    label: string;
+    description: string;
+}[] = [
+    { value: "private", label: VISIBILITY_LABELS.private, description: "自分だけが見られます。" },
+    {
+        value: "unlisted",
+        label: VISIBILITY_LABELS.unlisted,
+        description: "共有リンクを知っている人が見られます（公開棋譜には載りません）。",
+    },
+    {
+        value: "public",
+        label: VISIBILITY_LABELS.public,
+        description: "公開棋譜に載り、誰でも見られます。",
+    },
+];
+
 /**
  * サーバーは盤を持たず kifuText に USI を並べるだけなので、対局ルームの棋譜は開始局面と指し手から
  * KIF を作る。作り終えるまでは null、作れなければ kifuText
@@ -129,105 +147,60 @@ export default function GameDetailPage(): ReactElement {
 
                 {error && <StatusBanner variant="error">{error}</StatusBanner>}
 
-                <Section>
-                    <div className="flex flex-col gap-3">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="rounded-full bg-muted px-2 py-1 text-muted-foreground">
-                                {VISIBILITY_LABELS[game.visibility]}
-                            </span>
-                            <span className="rounded-full bg-muted px-2 py-1 text-muted-foreground">
-                                {SOURCE_LABELS[game.source]}
-                            </span>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <h1 className={PAGE_TITLE_CLASS}>
-                                {game.participants
-                                    .map((participant) => participant.displayNameSnapshot)
-                                    .join(" vs ")}
-                            </h1>
-                            <p className="text-sm text-muted-foreground">
-                                {formatGameResult(game)}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <h1 className={PAGE_TITLE_CLASS}>
+                            {game.participants
+                                .map((participant) => participant.displayNameSnapshot)
+                                .join(" vs ")}
+                        </h1>
+                        <p className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</p>
+                        <p className="flex flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
                             <span>開始: {formatGameDate(game.startedAt)}</span>
                             <span>終了: {formatGameDate(game.finishedAt)}</span>
-                        </div>
-                    </div>
-                </Section>
-
-                {/* 盤で見直す入口。研究ノートにできない棋譜（パスが多すぎるなど）では出さない。 */}
-                {canOpenGameRecordAsStudy(game) && (
-                    <Section>
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h2 className={SECTION_TITLE_CLASS}>研究ノート</h2>
-                                <p className="text-sm text-muted-foreground">
-                                    この対局を AI
-                                    で解析して、見直すべき手を調べます。解析結果・変化・コメントは自動で保存されます。
-                                </p>
-                            </div>
-                            <OpenStudyButton open={() => openStudyFromGameRecord(game)} />
-                        </div>
-                    </Section>
-                )}
-
-                <Section>
-                    <div>
-                        <h2 className={SECTION_TITLE_CLASS}>公開設定</h2>
-                        <p className="text-sm text-muted-foreground">
-                            限定公開・公開への変更はメール確認済みアカウントのみできます。
+                            <span>{SOURCE_LABELS[game.source]}</span>
                         </p>
                     </div>
-                    <div className="flex flex-col gap-2">
-                        {(
-                            [
-                                {
-                                    value: "private",
-                                    label: "非公開",
-                                    description: "自分だけが閲覧できます。",
-                                },
-                                {
-                                    value: "unlisted",
-                                    label: "限定公開",
-                                    description:
-                                        "共有リンクを知っている人が閲覧できます。公開棋譜一覧には掲載されません。",
-                                },
-                                {
-                                    value: "public",
-                                    label: "公開",
-                                    description: "公開棋譜一覧に掲載され、誰でも閲覧できます。",
-                                },
-                            ] as const
-                        ).map(({ value, label, description }) => (
-                            <button
-                                key={value}
-                                type="button"
-                                onClick={() => void handleUpdateVisibility(value)}
-                                disabled={isUpdatingVisibility || game.visibility === value}
-                                className="flex items-start gap-3 rounded-md border border-input px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
-                            >
-                                <span className="mt-0.5 shrink-0 text-sm font-medium text-foreground">
+                    {/* 盤で見直す入口。研究ノートにできない棋譜（パスが多すぎるなど）では出さない。 */}
+                    {canOpenGameRecordAsStudy(game) && (
+                        <OpenStudyButton open={() => openStudyFromGameRecord(game)} />
+                    )}
+                </div>
+
+                <Section title="公開設定">
+                    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+                        <legend className="sr-only">公開範囲</legend>
+                        <div className="flex flex-wrap gap-2">
+                            {VISIBILITY_OPTIONS.map(({ value, label }) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    aria-pressed={game.visibility === value}
+                                    onClick={() => void handleUpdateVisibility(value)}
+                                    disabled={isUpdatingVisibility || game.visibility === value}
+                                    className={cn(
+                                        "inline-flex h-10 items-center rounded-md border px-4 text-sm font-medium transition-colors disabled:pointer-events-none",
+                                        game.visibility === value
+                                            ? "border-wafuu-sumi bg-wafuu-washi-warm text-wafuu-sumi"
+                                            : "border-input bg-background text-wafuu-sumi hover:bg-muted/50 disabled:opacity-50",
+                                    )}
+                                >
                                     {label}
-                                </span>
-                                <span className="text-sm text-muted-foreground">{description}</span>
-                            </button>
-                        ))}
-                    </div>
+                                </button>
+                            ))}
+                        </div>
+                        <p className="text-xs text-wafuu-sumi-light">
+                            {VISIBILITY_OPTIONS.find(({ value }) => value === game.visibility)
+                                ?.description ?? ""}
+                            限定公開・公開にできるのはメール確認済みのアカウントだけです。
+                        </p>
+                    </fieldset>
                 </Section>
 
                 {publicUrl && game.publicId && (
-                    <Section>
-                        <div>
-                            <h2 className={SECTION_TITLE_CLASS}>共有リンク</h2>
-                            <p className="text-sm text-muted-foreground">
-                                このリンクを知っている人は棋譜を閲覧できます。
-                            </p>
-                        </div>
+                    <Section title="共有リンク">
                         <div className="flex items-center gap-2">
-                            <span className="flex-1 truncate rounded-md bg-muted/40 px-3 py-2 text-sm text-foreground">
+                            <span className="flex-1 truncate rounded-md bg-wafuu-washi-warm px-3 py-2 text-sm text-wafuu-sumi">
                                 {publicUrl}
                             </span>
                             <button
@@ -242,7 +215,7 @@ export default function GameDetailPage(): ReactElement {
                                             setError("共有リンクのコピーに失敗しました。");
                                         });
                                 }}
-                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                             >
                                 コピー
                             </button>
@@ -251,7 +224,7 @@ export default function GameDetailPage(): ReactElement {
                                 params={{ publicId: game.publicId }}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                             >
                                 開く
                             </Link>
@@ -262,7 +235,7 @@ export default function GameDetailPage(): ReactElement {
                 <Section>
                     <div className="flex items-center justify-between gap-3">
                         {/* ボタンと横に並べて中央で揃えるので、下の余白を外す。 */}
-                        <h2 className={cn(SECTION_TITLE_CLASS, "mb-0")}>KIF テキスト</h2>
+                        <h2 className={SECTION_TITLE_CLASS}>KIF テキスト</h2>
                         <button
                             type="button"
                             disabled={kifText === null}
@@ -277,12 +250,12 @@ export default function GameDetailPage(): ReactElement {
                                         setError("棋譜のコピーに失敗しました。");
                                     });
                             }}
-                            className="rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:opacity-50"
+                            className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:opacity-50"
                         >
                             コピー
                         </button>
                     </div>
-                    <pre className="overflow-x-auto rounded-md bg-muted/40 p-4 text-xs text-foreground">
+                    <pre className="overflow-x-auto rounded-md bg-wafuu-washi-warm p-4 text-xs text-wafuu-sumi">
                         {kifText ?? "KIF を作成中..."}
                     </pre>
                 </Section>

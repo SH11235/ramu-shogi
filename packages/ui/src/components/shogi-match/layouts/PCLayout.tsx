@@ -129,7 +129,7 @@ export function PCLayout({
                 // justify-center で盤+棋譜の対を中央へ寄せる。
                 // 全体を白地のカードで囲まない（中の評価値グラフ・棋譜・対局情報がそれぞれ枠を持つ。
                 // 外側まで囲むと、ページの中で中央だけが浮いて見える）。
-                <div className="flex w-full max-w-[1240px] flex-col gap-4 p-4 text-foreground">
+                <div className="flex w-full max-w-[1240px] flex-col gap-4 p-4 text-wafuu-sumi">
                     {reviewTopContent}
                     <div
                         className={`grid grid-cols-1 gap-4 min-[1280px]:items-start min-[1280px]:justify-center ${

@@ -32,7 +32,7 @@ export function ConnectionLostNotice(props: ConnectionLostNoticeProps): ReactEle
                 props.className,
             )}
         >
-            <p className="text-sm text-foreground">{MESSAGES[props.reason]}</p>
+            <p className="text-sm text-wafuu-sumi">{MESSAGES[props.reason]}</p>
             {props.reason === "finished" ? (
                 <button type="button" onClick={props.onExit} className={BUTTON_CLASS}>
                     トップへ戻る

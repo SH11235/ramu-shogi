@@ -223,7 +223,7 @@ export function MobileLayout({
     // ヘッダー中央の「手数・反転・サウンド」。
     const headerControls = (
         <>
-            <span className="hidden min-[360px]:inline shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+            <span className="hidden min-[360px]:inline shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light tabular-nums">
                 {moves.length === 0 ? "開始" : `${moves.length}手`}
             </span>
             <button
@@ -250,7 +250,7 @@ export function MobileLayout({
     );
 
     return (
-        <div className="relative flex flex-col gap-1 w-full min-w-0 px-2 pb-[env(safe-area-inset-bottom)] bg-background text-foreground">
+        <div className="relative flex flex-col gap-1 w-full min-w-0 px-2 pb-[env(safe-area-inset-bottom)] bg-background text-wafuu-sumi">
             {/* === ヘッダー: クロック + 手数 + 反転ボタンを1行に統合 === */}
             <header className="flex-shrink-0 pt-1">
                 {viewerMode ? (
@@ -420,7 +420,7 @@ export function MobileLayout({
                             操作のボタンが動かないように）。 */}
                         <div className="flex items-center justify-between gap-2 px-1 text-sm">
                             <div className="flex min-w-0 items-baseline gap-1.5">
-                                <span className="shrink-0 text-muted-foreground">評価:</span>
+                                <span className="shrink-0 text-wafuu-sumi-light">評価:</span>
                                 <span className="truncate font-mono tabular-nums">
                                     {formatMobileCompactEval(evalCp, evalMate)}
                                 </span>
@@ -476,9 +476,9 @@ export function MobileLayout({
                 ) : viewerMode ? null : (
                     /* 編集モード: 対局開始 + 平手に戻す + 設定ボタン */
                     <div className="flex flex-col gap-1.5 flex-shrink-0">
-                        <div className="flex flex-col gap-0.5 text-center text-muted-foreground">
+                        <div className="flex flex-col gap-0.5 text-center text-wafuu-sumi-light">
                             <div className="text-sm">盤面をタップ / 長押し・ドラッグで編集</div>
-                            <div className="text-[10px] opacity-80">
+                            <div className="text-xs opacity-80">
                                 ダブルタップ: 成切替 / 盤外へ: 削除 /
                                 手駒を長押し・ドラッグで盤に追加
                             </div>

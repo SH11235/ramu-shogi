@@ -33,7 +33,7 @@ function EvalTooltipContent({
             >
                 {info.description}
             </div>
-            <div className="text-muted-foreground text-[10px] space-x-2">
+            <div className="text-wafuu-sumi-light text-xs space-x-2">
                 {info.detail && <span>{info.detail}</span>}
                 {info.depthText && <span>{info.depthText}</span>}
             </div>
@@ -86,7 +86,7 @@ export function KifuMoveRow({
 }: KifuMoveRowProps): ReactElement {
     const evalText = showEval ? formatEval(move.evalCp, move.evalMate, move.ply) : "";
     const detailToggleLabel = `${move.ply}手目の読み筋を${isDetailExpanded ? "閉じる" : "開く"}`;
-    const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-[13px] font-mono tabular-nums rounded ${
+    const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm font-mono tabular-nums rounded ${
         isCurrent
             ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi ring-1 ring-inset ring-wafuu-kin"
             : ""
@@ -111,7 +111,7 @@ export function KifuMoveRow({
             tabIndex={0}
         >
             <span
-                className={`text-right text-xs ${isPastCurrent ? "text-muted-foreground/50" : "text-muted-foreground"}`}
+                className={`text-right text-xs ${isPastCurrent ? "text-wafuu-sumi-light/50" : "text-wafuu-sumi-light"}`}
             >
                 {move.ply}
                 {hasBranch && (
@@ -133,7 +133,7 @@ export function KifuMoveRow({
                 <span className="flex items-center gap-0.5 ml-0.5">
                     {analysisSeats.has("b") && (
                         <span
-                            className="text-[9px] text-wafuu-shu leading-none"
+                            className="text-xs text-wafuu-shu leading-none"
                             title="先手がAI解析を使用"
                         >
                             ▲
@@ -141,7 +141,7 @@ export function KifuMoveRow({
                     )}
                     {analysisSeats.has("w") && (
                         <span
-                            className="text-[9px] text-wafuu-ai leading-none"
+                            className="text-xs text-wafuu-ai leading-none"
                             title="後手がAI解析を使用"
                         >
                             △
@@ -150,7 +150,7 @@ export function KifuMoveRow({
                 </span>
             )}
             <span
-                className={`${isCurrent ? "font-semibold" : "font-medium"} ${isPastCurrent ? "text-muted-foreground/50" : ""}`}
+                className={`${isCurrent ? "font-semibold" : "font-medium"} ${isPastCurrent ? "text-wafuu-sumi-light/50" : ""}`}
             >
                 {move.displayText}
             </span>
@@ -179,7 +179,7 @@ export function KifuMoveRow({
             {canExpand && (
                 <button
                     type="button"
-                    className={`cursor-pointer rounded border-none bg-transparent px-1.5 text-[10px] leading-4 hover:bg-accent hover:text-foreground ${isPastCurrent ? "text-muted-foreground/30" : "text-muted-foreground/60"}`}
+                    className={`cursor-pointer rounded border-none bg-transparent px-1.5 text-xs leading-4 hover:bg-accent hover:text-wafuu-sumi ${isPastCurrent ? "text-wafuu-sumi-light/30" : "text-wafuu-sumi-light/60"}`}
                     onClick={(e) => {
                         e.stopPropagation();
                         onToggleDetail();

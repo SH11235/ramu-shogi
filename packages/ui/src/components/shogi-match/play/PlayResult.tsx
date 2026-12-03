@@ -105,7 +105,7 @@ export function PlayResultCard({
 
     if (singleRow) {
         const rowButton =
-            "h-auto min-h-10 min-w-0 whitespace-normal text-balance px-0.5 py-1 text-[13px] leading-tight";
+            "h-auto min-h-10 min-w-0 whitespace-normal text-balance px-0.5 py-1 text-sm leading-tight";
         return (
             <section className={cn("grid auto-cols-fr grid-flow-col gap-1", className)}>
                 <Button
@@ -243,7 +243,7 @@ function ResultHeadlineLine({
                 </h1>
                 {/* 欄の幅は手数の行で決め、縮めない（文字を大きくした狭い幅でも手数を全部読めるようにする）。
                     理由は w-0 で幅の計算から外し、その幅に収まらない分だけ省く。2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
-                <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi @max-[15rem]:text-xs">
+                <div className="flex grow shrink-0 flex-col text-xs font-medium leading-[1.125rem] text-wafuu-sumi">
                     {/* 省いても全文を確かめられるよう、title と読み上げには名前つきの全文を渡す。 */}
                     <p className="w-0 min-w-full truncate" title={fullReason}>
                         <span className="sr-only">{fullReason}</span>
