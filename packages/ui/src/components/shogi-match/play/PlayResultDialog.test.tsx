@@ -14,10 +14,12 @@ const sides = {
 vi.mock("../contexts/MatchStateContext", () => ({
     useMatchState: () => ({ sides, displaySettings: { showEngineReading: true } }),
 }));
+const TEN_MINUTES = { mainMs: 600_000, byoyomiMs: 0, incrementMs: 0, enabled: true };
+let senteTime = TEN_MINUTES;
 vi.mock("../contexts/MatchSettingsContext", () => ({
     useMatchSettings: () => ({
         timeSettings: {
-            sente: { mainMs: 600_000, byoyomiMs: 0, incrementMs: 0, enabled: true },
+            sente: senteTime,
             gote: { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: true },
         },
         engineSearchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
@@ -67,6 +69,7 @@ describe("PlayResultDialog", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         kifMoves = [];
+        senteTime = TEN_MINUTES;
     });
     afterEach(() => vi.useRealTimers());
 
@@ -137,6 +140,14 @@ describe("PlayResultDialog", () => {
         expect(screen.getByText("簡易AI レベル 20")).toBeTruthy();
         expect(screen.getByText("1手10秒・スレッド 4")).toBeTruthy();
         expect(screen.getByText("先手・10分 切れ負け")).toBeTruthy();
+    });
+
+    it("writes the player's per-move time as 秒読み, not as the AI's 1手", () => {
+        senteTime = { mainMs: 0, byoyomiMs: 30_000, incrementMs: 0, enabled: true };
+        renderDialog(CHECKMATE);
+        act(() => vi.advanceTimersByTime(700));
+        expect(screen.getByText("先手・秒読み30秒")).toBeTruthy();
+        expect(screen.getByText("1手10秒・スレッド 4")).toBeTruthy();
     });
 
     it("names the sides as 先手・後手 when both players have the same name", () => {

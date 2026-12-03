@@ -12,7 +12,7 @@ import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { BottomSheet } from "../components/BottomSheet";
 import { MobileKifuBar } from "../components/MobileKifuBar";
@@ -58,34 +58,84 @@ function recordedReadingOf(move: KifMove, positionAfter: PositionState | undefin
     return { ...search, side: mover, pv, pvStart: positionAfter };
 }
 
-/** 「深さ 18（最大 26）・52万局面・66万局面/秒」。 */
-function statsText(reading: EngineSearchSummary): string {
-    const parts: string[] = [];
+/**
+ * 「深さ 18（最大 26）」「52万局面」「66万局面/秒」。項目の中で折り返してよいところで分ける
+ * （「深さ 18」と「（最大 26）」の間）。
+ */
+function statsParts(reading: EngineSearchSummary): string[][] {
+    const parts: string[][] = [];
     if (reading.depth !== undefined) {
         parts.push(
             reading.seldepth !== undefined && reading.seldepth > reading.depth
-                ? `深さ ${reading.depth}（最大 ${reading.seldepth}）`
-                : `深さ ${reading.depth}`,
+                ? [`深さ ${reading.depth}`, `（最大 ${reading.seldepth}）`]
+                : [`深さ ${reading.depth}`],
         );
     }
-    if (reading.nodes !== undefined) parts.push(`${formatNodeCount(reading.nodes)}局面`);
+    if (reading.nodes !== undefined) parts.push([`${formatNodeCount(reading.nodes)}局面`]);
     if (reading.nps !== undefined && reading.nps > 0) {
-        parts.push(`${formatNodeCount(reading.nps)}局面/秒`);
+        parts.push([`${formatNodeCount(reading.nps)}局面/秒`]);
     }
-    return parts.join("・");
+    return parts;
 }
 
-function pvText(reading: Reading): string {
-    if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return "";
-    // 読み筋では移動元の「(77)」を省く（短くして 2 行に多くの手を入れる）。
-    return convertPvToDisplay(reading.pv, reading.pvStart)
-        .map((move) => move.displayText.replace(/\(\d+\)$/, ""))
-        .join(" ");
+/**
+ * 読みの数字。折り返すのは「・」の前と「（最大 …）」の前だけにして、数と単位（「202万局面/秒」）を離さず、
+ * 行末に「・」を残さない。1 つの区切りが欄より広いとき（大きな文字の狭い幅）だけ、はみ出さずに中で折り返す。
+ */
+export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement {
+    const segments = statsParts(reading).flatMap((part, index) =>
+        part.map((text, at) => (index > 0 && at === 0 ? `・${text}` : text)),
+    );
+    if (segments.length === 0) return <>—</>;
+    return (
+        <>
+            {segments.map((segment, index) => (
+                <Fragment key={segment}>
+                    {index > 0 && <wbr />}
+                    <span className="inline-block max-w-full">{segment}</span>
+                </Fragment>
+            ))}
+        </>
+    );
+}
+
+/**
+ * 読み筋・読みの見出しの 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の
+ * 全角の空きを詰める（読み筋は 1 手ずつ折り返さずに並べるので、空きがあると 1 手が間延びする）。
+ */
+export function pvMoveText(displayText: string): string {
+    return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
+}
+
+/** 読み筋の手（`step` は読み筋の何手目か。同じ手が 2 度出ても区別する）。 */
+function pvMoves(reading: Reading): { step: number; text: string }[] {
+    if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return [];
+    return convertPvToDisplay(reading.pv, reading.pvStart).map((move, step) => ({
+        step,
+        text: pvMoveText(move.displayText),
+    }));
+}
+
+/**
+ * 読み筋。折り返すのは手と手の間だけにして、「☗」と指し手を別の行に分けない。
+ * 1 手が欄より広いとき（大きな文字の狭い幅）だけ、はみ出さずに手の中で折り返す。
+ */
+function PvLine({ moves }: { moves: { step: number; text: string }[] }): ReactElement {
+    return (
+        <>
+            {moves.map((move) => (
+                <Fragment key={move.step}>
+                    {move.step > 0 && " "}
+                    <span className="inline-block max-w-full">{move.text}</span>
+                </Fragment>
+            ))}
+        </>
+    );
 }
 
 /** 「11手目 ☗2三歩成 の読み」（移動元の「(24)」は省く）。 */
 const readingTitle = (move: KifMove): string =>
-    `${move.ply}手目 ${move.displayText.replace(/\(\d+\)$/, "")} の読み`;
+    `${move.ply}手目 ${pvMoveText(move.displayText)} の読み`;
 
 const evalColor = (side: Player) => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
 
@@ -121,7 +171,7 @@ function ReadingDetail({
 }): ReactElement {
     const evalText = formatEval(reading.scoreCp, reading.scoreMate);
     const evalDescription = getEvalTooltipInfo(reading.scoreCp, reading.scoreMate).description;
-    const pv = reveal ? pvText(reading) : "";
+    const pv = reveal ? pvMoves(reading) : [];
     const label = "w-14 shrink-0 text-xs text-wafuu-sumi-light";
     return (
         <div className="flex flex-col gap-2.5 text-sm text-wafuu-sumi">
@@ -145,8 +195,10 @@ function ReadingDetail({
             {reveal && (
                 <div className="flex items-baseline gap-3">
                     <span className={label}>読み筋</span>
-                    {pv ? (
-                        <span className="leading-relaxed">{pv}</span>
+                    {pv.length > 0 ? (
+                        <span className="leading-relaxed">
+                            <PvLine moves={pv} />
+                        </span>
                     ) : (
                         <span className="text-xs text-wafuu-sumi-light">
                             この手は、続きの読み筋が届いていません。
@@ -156,7 +208,9 @@ function ReadingDetail({
             )}
             <div className="flex items-baseline gap-3">
                 <span className={label}>読み</span>
-                <span className="tabular-nums">{statsText(reading) || "—"}</span>
+                <span className="tabular-nums">
+                    <StatsText reading={reading} />
+                </span>
             </div>
             {!reveal && (
                 <p className="text-xs text-wafuu-sumi-light">
@@ -354,7 +408,9 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
     const heading = move ? readingTitle(move) : "AI の読み";
     const hasEval = reading && (reading.scoreCp !== undefined || reading.scoreMate !== undefined);
     const body = reading ? (
-        <p className="text-xs tabular-nums text-wafuu-sumi-light">{statsText(reading) || "—"}</p>
+        <p className="text-xs tabular-nums text-wafuu-sumi-light">
+            <StatsText reading={reading} />
+        </p>
     ) : (
         <p className="text-xs text-wafuu-sumi-light">AI が指すと、その手の読みをここに出します。</p>
     );
@@ -393,7 +449,9 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
                 // 読み筋は 2 行分の高さを常に取り、長さが変わっても下を動かさない。
                 <p className="line-clamp-2 min-h-[2.75rem] leading-relaxed">
                     {reading &&
-                        (pvText(reading) || (
+                        (pvMoves(reading).length > 0 ? (
+                            <PvLine moves={pvMoves(reading)} />
+                        ) : (
                             <span className="text-xs text-wafuu-sumi-light">
                                 この手は、続きの読み筋が届いていません。
                             </span>
