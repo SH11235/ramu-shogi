@@ -72,11 +72,11 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         const sfen = screen.getByRole("textbox", { name: "開始局面の SFEN" });
         fireEvent.change(sfen, { target: { value: VALID_SFEN } });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
-        expect(await screen.findByText(/操作が多すぎます/)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(/操作が多すぎます/);
 
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
-        expect(screen.queryByText(/操作が多すぎます/)).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
     });
 

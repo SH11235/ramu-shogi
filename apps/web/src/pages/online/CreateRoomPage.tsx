@@ -237,6 +237,23 @@ function describeCreateRoomError(res: Response, settings: RoomFormState): string
     return RETRY_LATER_MESSAGE;
 }
 
+// 確認欄はボタンの後ろに出て、チェックボックスが描かれるまで高さが 0 のまま。
+// 高さが付く前に寄せると、ボタンが画面下端にあるときチェックボックスが画面の外に残る
+function scrollIntoViewOnceSized(element: HTMLElement): () => void {
+    const scroll = () => element.scrollIntoView?.({ block: "nearest" });
+    if (element.getBoundingClientRect().height > 0 || typeof ResizeObserver === "undefined") {
+        scroll();
+        return () => {};
+    }
+    const observer = new ResizeObserver(() => {
+        if (element.getBoundingClientRect().height === 0) return;
+        observer.disconnect();
+        scroll();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+}
+
 export default function CreateRoomPage(): ReactElement {
     const navigate = useNavigate();
     const { session } = useAuthSession();
@@ -281,18 +298,19 @@ export default function CreateRoomPage(): ReactElement {
     async function fetchTurnstileToken(signal: AbortSignal): Promise<string | undefined> {
         const sitekey = turnstileSiteKey();
         if (!sitekey) return undefined;
+        let stopScrollWait = () => {};
         try {
             const api = await loadTurnstile();
             const container = turnstileContainerRef.current;
             if (!container || signal.aborted) return undefined;
             return await requestTurnstileToken(api, container, sitekey, signal, () => {
-                // 確認欄はボタンの後ろに出るので、画面の外なら見える位置まで寄せる
                 setVerificationNeeded(true);
-                container.scrollIntoView?.({ block: "nearest" });
+                stopScrollWait = scrollIntoViewOnceSized(container);
             });
         } catch {
             return undefined;
         } finally {
+            stopScrollWait();
             setVerificationNeeded(false);
         }
     }
@@ -782,7 +800,11 @@ export default function CreateRoomPage(): ReactElement {
                         disabled={isCreating || blockingReason !== null}
                         className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
-                        {isCreating ? "作成中..." : "部屋を作る"}
+                        {verificationNeeded
+                            ? "下の確認を済ませてください"
+                            : isCreating
+                              ? "作成中..."
+                              : "部屋を作る"}
                     </button>
                     {/* 確認が必要と判定されたときだけ Turnstile がチェックボックスを出す。ボタンの後ろに置いてボタンを動かさない */}
                     <div ref={turnstileContainerRef} />

@@ -80,6 +80,7 @@ function submitButton(): HTMLButtonElement {
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     delete window.turnstile;
 });
@@ -159,7 +160,7 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(RATE_LIMITED_MESSAGE);
     });
 
     it("zone のレート制限で本文が HTML の 429 でも、日本語の文言を出す", async () => {
@@ -179,7 +180,7 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(RATE_LIMITED_MESSAGE);
     });
 
     it("本文が JSON でない失敗でも、JSON の読み取りエラーの英語を出さない", async () => {
@@ -193,9 +194,9 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(
-            await screen.findByText("部屋を作れませんでした。時間をおいてもう一度お試しください"),
-        ).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+            "部屋を作れませんでした。時間をおいてもう一度お試しください",
+        );
     });
 
     it("設定を拒まれた 400 は、本文の英語ではなく設定の見直しを促す", async () => {
@@ -214,11 +215,9 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(
-            await screen.findByText(
-                "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください",
-            ),
-        ).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+            "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください",
+        );
     });
 
     it("429 以外で本文に message が無い失敗は、エラーコードではなく部屋を作れなかったと伝える", async () => {
@@ -232,9 +231,9 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(
-            await screen.findByText("部屋を作れませんでした。時間をおいてもう一度お試しください"),
-        ).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+            "部屋を作れませんでした。時間をおいてもう一度お試しください",
+        );
     });
 
     it("sitekey があれば Turnstile のトークンを付けて送る", async () => {
@@ -293,7 +292,9 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(await screen.findByText(/アクセスの確認に失敗しました/)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+            /アクセスの確認に失敗しました/,
+        );
     });
 
     it.each([
@@ -314,7 +315,7 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(await screen.findByText(expected)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(expected);
     });
 
     it("確認を待つあいだに画面を離れたら、部屋を作らない", async () => {
@@ -363,7 +364,9 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(submitButton());
 
-        expect(await screen.findByText(/この開始局面では部屋を作れません/)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+            /この開始局面では部屋を作れません/,
+        );
     });
 
     it("断られたあとで設定を変えたら、前の理由を消す", async () => {
@@ -374,11 +377,11 @@ describe("CreateRoomPage", () => {
         render(<CreateRoomPage />);
         enterName();
         fireEvent.click(submitButton());
-        expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(RATE_LIMITED_MESSAGE);
 
         fireEvent.click(screen.getByRole("radio", { name: "フィッシャー" }));
 
-        expect(screen.queryByText(RATE_LIMITED_MESSAGE)).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("「無制限」は持ち時間と秒読みを 0 にした秒読みとして送る", async () => {
@@ -581,10 +584,25 @@ describe("CreateRoomPage", () => {
         expect(describedText("1 回に考える時間")).toMatch(/考える時間は 1〜10 秒/);
     });
 
-    it("Turnstile が操作を求めたら、確認欄を見える位置に寄せて確認が必要と伝える", async () => {
+    it("Turnstile が操作を求めたら、確認欄に高さが付いてから見える位置に寄せ、確認が必要と伝える", async () => {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         const scrollIntoView = vi.fn();
         Element.prototype.scrollIntoView = scrollIntoView;
+        let height = 0;
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            () => ({ height }) as DOMRect,
+        );
+        let resized: (() => void) | undefined;
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: () => void) {
+                    resized = callback;
+                }
+                observe() {}
+                disconnect() {}
+            },
+        );
         let interactive: (() => void) | undefined;
         window.turnstile = {
             render: (_container, options) => {
@@ -601,8 +619,14 @@ describe("CreateRoomPage", () => {
 
         act(() => interactive?.());
 
-        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+        expect(screen.getByRole("button", { name: "下の確認を済ませてください" })).toBeTruthy();
         expect(screen.getByRole("status").textContent).toMatch(/確認が必要です/);
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        height = 65;
+        resized?.();
+
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
     });
 
     it("サーバーの英語の理由はそのまま出さない", async () => {
@@ -619,9 +643,9 @@ describe("CreateRoomPage", () => {
         enterName();
         fireEvent.click(submitButton());
 
-        expect(
-            await screen.findByText("部屋を作れませんでした。時間をおいてもう一度お試しください"),
-        ).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+            "部屋を作れませんでした。時間をおいてもう一度お試しください",
+        );
         expect(screen.queryByText(/Durable object/)).toBeNull();
     });
 
