@@ -6,6 +6,6 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# stg は本番と同じ内容なので検索に載せない（Worker を通らない画像・音声にも付ける）
+# stg は本番と同じ内容なので検索に載せない（Worker を通らない JS・画像・音声などにも付ける）
 https://stg.ramu-shogi.sh11235.com/*
   X-Robots-Tag: noindex, nofollow

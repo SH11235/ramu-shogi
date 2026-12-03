@@ -29,13 +29,20 @@ invocation_logs = false
 [assets]
 directory = "./dist"
 binding = "ASSETS"
-# SPA用設定: 404時にindex.htmlを返す
-not_found_handling = "single-page-application"
-# /api/* など HTML ナビゲーションでも user worker を先に通す。Worker を通るリクエストは無料枠の
-# 1 日の上限に数えられるので、名前にハッシュの無い画像・音声だけは静的配信に任せる。
-# /assets/* は外さない: 欠けたファイルに SPA fallback の index.html が 200 で返らないよう、
-# Worker が 404 にしている（デプロイ後の古い画面の自動再読み込みがこの 404 を見ている）
-run_worker_first = ["/*", "!/pieces/*", "!/sounds/*", "!/ramu.jpeg", "!/apple-touch-icon.png"]
+# 画面のパスへの SPA の index.html は Worker が返す。"single-page-application" にすると、欠けた
+# /assets/* にも index.html が 200 で返り、デプロイ後の古い画面の自動再読み込みが 404 を受け取れない。
+# "none" なら、静的ファイルに無いパスは run_worker_first に掛からなくても Worker に届く
+not_found_handling = "none"
+# /api/* や HTML のページは Worker を先に通す。Worker を通るリクエストは無料枠の 1 日の上限に
+# 数えられるので、JS・CSS・WASM・画像・音声は静的配信に任せる（ヘッダーは public/_headers で付ける）
+run_worker_first = [
+    "/*",
+    "!/assets/*",
+    "!/pieces/*",
+    "!/sounds/*",
+    "!/ramu.jpeg",
+    "!/apple-touch-icon.png",
+]
 
 [[r2_buckets]]
 binding = "NNUE_BUCKET"
@@ -89,8 +96,15 @@ invocation_logs = false
 [env.stg.assets]
 directory = "./dist"
 binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = ["/*", "!/pieces/*", "!/sounds/*", "!/ramu.jpeg", "!/apple-touch-icon.png"]
+not_found_handling = "none"
+run_worker_first = [
+    "/*",
+    "!/assets/*",
+    "!/pieces/*",
+    "!/sounds/*",
+    "!/ramu.jpeg",
+    "!/apple-touch-icon.png",
+]
 
 # staging用: backend stg Worker にプロキシ
 [[env.stg.services]]
