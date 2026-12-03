@@ -9,7 +9,7 @@ import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { NativeSelect } from "../../native-select";
@@ -276,6 +276,20 @@ export function PlaySetupPanel({
         setLimitDialogTarget({ target, kind });
         setLimitDialogOpen(true);
     };
+    // 「ダウンロードせずに簡易AI と指す」で相手が替わると注記が消える。始め終えるまでその高さを空けておき、
+    // スマホで下端の開始ボタンの位置を動かさない。
+    const [heldNote, setHeldNote] = useState<{ label?: string; mb: number } | null>(null);
+    const heldNoteSawBusy = useRef(false);
+    const playBusy = play?.busy === true;
+    useEffect(() => {
+        if (!heldNote) return;
+        if (playBusy) {
+            heldNoteSawBusy.current = true;
+        } else if (heldNoteSawBusy.current && !pendingStart) {
+            heldNoteSawBusy.current = false;
+            setHeldNote(null);
+        }
+    }, [heldNote, playBusy, pendingStart]);
     const startMatch = useEffectEvent(() => {
         play?.startMatch(pendingNotice);
         setPendingNotice(undefined);
@@ -309,6 +323,9 @@ export function PlaySetupPanel({
     };
 
     const handleQuickStart = () => {
+        if (downloadMb !== null) {
+            setHeldNote({ label: setup.opponent?.label, mb: downloadMb });
+        }
         if (isVsAi && randomSide) {
             // 先後と相手は 1 回の更新で決める（別々に替えると、あとの更新が相手を元に戻す）。
             const side = Math.random() < 0.5 ? "sente" : "gote";
@@ -351,38 +368,60 @@ export function PlaySetupPanel({
                 ? "局面を読み込んでいます…"
                 : null;
     const startButton = (
-        <Button
-            type="button"
-            size="lg"
-            onClick={handleStart}
-            disabled={play?.busy}
-            aria-busy={busyText !== null}
-            className={cn("h-12 w-full gap-2 text-base font-semibold", PLAY_PRIMARY_BUTTON)}
-        >
-            {/* 設定が灰色になっている理由を、ボタンの文言の入れ替えで知らせる（行を足して並びを動かさない）。 */}
-            {busyText === null ? (
-                "対局開始"
-            ) : (
-                <>
-                    <span
-                        aria-hidden
-                        className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-pulse"
-                    />
-                    <span className="truncate">{busyText}</span>
-                </>
-            )}
-        </Button>
+        <>
+            <Button
+                type="button"
+                size="lg"
+                onClick={handleStart}
+                disabled={play?.busy}
+                aria-busy={busyText !== null}
+                className={cn(
+                    "h-12 w-full gap-2.5 text-base font-semibold",
+                    // 待つ間は理由が読めるよう薄くせず、主ボタンの朱をやめて押せない見た目にする。
+                    busyText === null
+                        ? PLAY_PRIMARY_BUTTON
+                        : "border border-border bg-wafuu-washi-warm text-wafuu-sumi shadow-none disabled:opacity-100",
+                )}
+            >
+                {/* 設定が灰色になっている理由を、ボタンの文言の入れ替えで知らせる（行を足して並びを動かさない）。 */}
+                {busyText === null ? (
+                    "対局開始"
+                ) : (
+                    <>
+                        <span
+                            aria-hidden
+                            className="size-5 shrink-0 animate-spin rounded-full border-[3px] border-wafuu-shu border-r-transparent motion-reduce:animate-pulse"
+                        />
+                        <span className="truncate">{busyText}</span>
+                    </>
+                )}
+            </Button>
+            {/* 押せなくなったボタンからはフォーカスが外れうるので、理由はボタンの外の常設の領域でも読み上げる。 */}
+            <span role="status" className="sr-only">
+                {busyText ?? ""}
+            </span>
+        </>
     );
+    const noteSource =
+        downloadMb !== null
+            ? { label: setup.opponent?.label, mb: downloadMb, held: false }
+            : heldNote && { ...heldNote, held: true };
     const downloadNote =
-        downloadMb === null ? null : (
-            <p className="text-center text-xs leading-relaxed text-wafuu-sumi-light">
+        noteSource === null ? null : (
+            <p
+                aria-hidden={noteSource.held || undefined}
+                className={cn(
+                    "text-center text-xs leading-relaxed text-wafuu-sumi-light",
+                    noteSource.held && "invisible",
+                )}
+            >
                 <span className="inline-block">
-                    {setup.opponent?.label} は、初回だけ約 {downloadMb}MB のダウンロードがあります。
+                    {noteSource.label} は、初回だけ約 {noteSource.mb}MB のダウンロードがあります。
                 </span>{" "}
                 <button
                     type="button"
                     onClick={handleQuickStart}
-                    disabled={locked}
+                    disabled={locked || noteSource.held}
                     className={cn(
                         TEXT_LINK_CLASS,
                         "font-medium text-wafuu-ai hover:text-wafuu-ai-light disabled:opacity-50",

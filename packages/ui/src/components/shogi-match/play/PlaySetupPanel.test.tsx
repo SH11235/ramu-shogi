@@ -76,6 +76,7 @@ describe("PlaySetupPanel の開始ボタン", () => {
         const button = screen.getByRole("button", { name: "対局開始" });
         expect(button).toHaveProperty("disabled", false);
         expect(button.getAttribute("aria-busy")).toBe("false");
+        expect(screen.getByRole("status").textContent).toBe("");
     });
 
     it.each([
@@ -87,6 +88,8 @@ describe("PlaySetupPanel の開始ボタン", () => {
         const button = screen.getByRole("button", { name: text });
         expect(button).toHaveProperty("disabled", true);
         expect(button.getAttribute("aria-busy")).toBe("true");
+        // 押せないボタンからフォーカスが外れても読み上げられるよう、ボタンの外の領域にも出す。
+        expect(screen.getByRole("status").textContent).toBe(text);
     });
 
     it("人どうしの対局では AI と書かない", () => {
