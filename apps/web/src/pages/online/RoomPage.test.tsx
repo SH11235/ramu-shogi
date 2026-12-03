@@ -1528,6 +1528,29 @@ describe("RoomPage", () => {
             expect(getLegalMoves).not.toHaveBeenCalled();
         });
 
+        it("無制限の部屋で対局が始まったら、両者の時計の位置に「無制限」と出す", async () => {
+            const socket = await joinAndWait("b");
+            await receive(socket, [
+                eventMessage({
+                    kind: "game_start",
+                    eventId: 1,
+                    serverTs: Date.now(),
+                    settings: {
+                        ...SETTINGS,
+                        timeControl: { type: "byoyomi", initialMs: 0, byoyomiMs: 0 },
+                    },
+                    players: {
+                        b: { name: "Alice", online: true },
+                        w: { name: "Bob", online: true },
+                    },
+                }),
+            ]);
+
+            expect(screen.queryByText("接続しました。対局開始を待っています...")).toBeNull();
+            expect(screen.getAllByText("無制限", { selector: "span" })).toHaveLength(2);
+            expect(screen.queryByText("00:00", { ignore: "[aria-hidden='true']" })).toBeNull();
+        });
+
         it("開始局面を何度変更しても、後手は最後に選ばれた角落ちの局面から初手を指せる", async () => {
             const socket = await joinAndWait("w");
 

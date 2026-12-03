@@ -21,7 +21,7 @@ import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { useShogiSound } from "../hooks/useShogiSound";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import type { NnueAccountStore } from "./nnue-library/types";
-import { exportGameKif, matchingMoveElapsedMs } from "./online-game-state";
+import { exportGameKif, isUnlimitedTimeControl, matchingMoveElapsedMs } from "./online-game-state";
 import { AnalysisSummaryBar } from "./online-game-view/AnalysisSummaryBar";
 import { ConnectionNotices } from "./online-game-view/ConnectionNotices";
 import { GameEndDialog } from "./online-game-view/GameEndDialog";
@@ -114,6 +114,7 @@ export function OnlineGameView({
 }: OnlineGameViewProps): ReactElement {
     // ─── AI サポート設定 ─────────────────────────────────────────────────────
     const aiSupport = snapshot.settings.aiSupport as AiSupportSettings | null;
+    const unlimitedClock = isUnlimitedTimeControl(snapshot.settings.timeControl);
     const myAiSettings = seat !== "s" && aiSupport ? aiSupport[seat === "b" ? "b" : "w"] : null;
 
     // ─── UI インタラクション状態（useReducer） ───────────────────────────────
@@ -680,6 +681,7 @@ export function OnlineGameView({
                     seat={flipBoard ? "b" : "w"}
                     isMyTurn={flipBoard ? turn === "b" : turn === "w"}
                     remainMs={flipBoard ? clockDisplay.b : clockDisplay.w}
+                    unlimited={unlimitedClock}
                     isOffline={flipBoard ? offlineSeats.has("b") : offlineSeats.has("w")}
                     passRightsCount={
                         passRights != null ? (flipBoard ? passRights.b : passRights.w) : undefined
@@ -758,6 +760,7 @@ export function OnlineGameView({
                     seat={flipBoard ? "w" : "b"}
                     isMyTurn={flipBoard ? turn === "w" : turn === "b"}
                     remainMs={flipBoard ? clockDisplay.w : clockDisplay.b}
+                    unlimited={unlimitedClock}
                     isOffline={flipBoard ? offlineSeats.has("w") : offlineSeats.has("b")}
                     passRightsCount={
                         passRights != null ? (flipBoard ? passRights.w : passRights.b) : undefined

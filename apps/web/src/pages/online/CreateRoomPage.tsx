@@ -469,7 +469,7 @@ export default function CreateRoomPage(): ReactElement {
     const labelClass = "text-sm font-medium text-foreground";
     const hintClass = "text-xs text-muted-foreground";
     const radioLabelClass = "flex min-h-9 cursor-pointer items-center gap-2";
-    const fieldLabelClass = "whitespace-nowrap text-sm text-foreground";
+    const fieldLabelClass = "min-w-0 text-sm text-foreground";
     const inputClass =
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     const numberInputClass =
@@ -551,8 +551,9 @@ export default function CreateRoomPage(): ReactElement {
                             ))}
                         </div>
                         {settings.timeType !== "unlimited" && (
-                            // ラベル列をいちばん長いラベルの幅にして、入力欄の左端をそろえる
-                            <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-2">
+                            // ラベル列をいちばん長いラベルの幅にして入力欄の左端をそろえる。幅が足りなければ
+                            // ラベル列だけが縮んで折り返し、入力欄と単位は同じ行に残る
+                            <div className="grid w-fit max-w-full grid-cols-[minmax(0,max-content)_auto_auto] items-center gap-x-2 gap-y-2">
                                 <label htmlFor="initial-minutes" className={fieldLabelClass}>
                                     持ち時間
                                 </label>
