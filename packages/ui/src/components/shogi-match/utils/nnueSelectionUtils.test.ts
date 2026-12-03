@@ -361,7 +361,17 @@ describe("preferLocalNnueSelection（まだ選んでいないときの AI）", (
         expect(preferLocalNnueSelection(RAMU, { nnueList: [], presetKeys })).toBe(RAMU);
     });
 
-    it("配布 AI 以外（駒得・追加した AI）の選択は変えない", () => {
+    it("追加した AI が使えない（FV_SCALE 未設定）なら、使える配布 AI に替える", () => {
+        const unset = localMeta({ id: "unset-1", fvScale: undefined });
+        expect(
+            preferLocalNnueSelection(
+                { presetKey: null, nnueId: "unset-1" },
+                { nnueList: [unset, coco], presetKeys },
+            ),
+        ).toEqual({ presetKey: "coco", nnueId: null });
+    });
+
+    it("使える駒得・追加した AI の選択は変えない", () => {
         const material = { presetKey: null, nnueId: null };
         expect(preferLocalNnueSelection(material, { nnueList: [coco], presetKeys })).toBe(material);
         const custom = { presetKey: null, nnueId: "added-1" };

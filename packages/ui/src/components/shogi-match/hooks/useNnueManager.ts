@@ -160,7 +160,6 @@ export function useNnueManager({
     const {
         presets,
         isLoading: isPresetsLoading,
-        hasFetchedPresets,
         hasLoadedPresets,
         isConfigured: isPresetConfigured,
     } = usePresetManager({
@@ -183,7 +182,16 @@ export function useNnueManager({
     // NNUE 解決フック（未ダウンロードのプリセットはエラーをスロー）
     const { resolveNnue } = useLazyNnueLoader({ getPresetDisplayName });
 
-    const presetKeys = presets.map((preset) => preset.config.presetKey);
+    // 端末にある配布 AI から選ぶときの順。配布一覧があればその順、まだ・取れなければ端末にある順。
+    const presetKeys = hasLoadedPresets
+        ? presets.map((preset) => preset.config.presetKey)
+        : [
+              ...new Set(
+                  nnueList.flatMap((meta) =>
+                      meta.source === "preset" && meta.presetKey ? [meta.presetKey] : [],
+                  ),
+              ),
+          ];
     // 消した AI の代わりにも、端末にある AI を優先する。
     const localDefaultSelection = preferLocalNnueSelection(defaultNnueSelection, {
         nnueList,
@@ -191,10 +199,10 @@ export function useNnueManager({
     });
 
     const usesPresets = Boolean(manifestUrl) && isPresetConfigured;
-    // 待ちを解くのは一覧の取得を試し終えたとき（失敗・期限切れでも待ち続けない）。選択の補正と
-    // 端末にある AI への切り替えは、取得に成功した一覧でだけ行う。
-    const isSelectionReady =
-        !isNnueListLoading && (!usesPresets || (!isPresetsLoading && hasFetchedPresets));
+    // 自動の選択は端末の一覧がそろった時点で決める（使える AI があれば、配布一覧の通信を待たずに
+    // 始められる）。配布一覧は候補の順と、端末に無いときのダウンロードの案内にだけ使う。選択の補正は、
+    // 取得に成功した配布一覧でだけ行う。
+    const isSelectionReady = !isNnueListLoading;
     const checkContext: NnueSelectionCheckContext = {
         nnueList,
         isNnueListLoading,
@@ -228,7 +236,7 @@ export function useNnueManager({
                 correctNnueSelection(value, hasStored, checkContext)?.selection ?? value;
             // 自動で決めた値（auto の印がある値）だけ、端末に無い配布 AI より端末にある AI に替える。
             const next =
-                usesPresets && hasLoadedPresets && value.auto
+                usesPresets && value.auto
                     ? preferLocalNnueSelection(corrected, { nnueList, presetKeys })
                     : corrected;
             if (isSameNnueSelection(next, value)) return value;

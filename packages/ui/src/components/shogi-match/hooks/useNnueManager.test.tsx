@@ -86,6 +86,19 @@ const COCO_LOCAL: NnueMeta = {
     verified: true,
     fvScale: 14,
 };
+const RAMU_LOCAL: NnueMeta = {
+    ...COCO_LOCAL,
+    id: "ramu-1",
+    displayName: "RAMU",
+    presetKey: "ramu",
+};
+const ADDED_LOCAL: NnueMeta = {
+    ...COCO_LOCAL,
+    id: "added-1",
+    displayName: "追加した AI",
+    source: "user-uploaded",
+    presetKey: undefined,
+};
 const COCO = { presetKey: "coco", nnueId: null };
 const RAMU = { presetKey: "ramu", nnueId: null };
 const stored = (key: string) => JSON.parse(localStorage.getItem(key) ?? "null");
@@ -190,7 +203,7 @@ describe("useNnueManager: 自動で決めた選択だけ、端末にある AI �
         expect(decided.gote).toEqual(RAMU);
     });
 
-    it("配布一覧を取得できなかったときは、待ちを解き、保存済みの選択を駒得や別の AI に替えない", async () => {
+    it("配布一覧を取得できなかったときも、保存済みの選択を駒得に替えず、自動の RAMU は端末にある COCO にする", async () => {
         localStorage.setItem("shogi:goteNnueSelection", JSON.stringify(COCO));
         localStorage.setItem("shogi:senteNnueSelection", JSON.stringify({ ...RAMU, auto: true }));
         Object.assign(presetState, {
@@ -202,7 +215,46 @@ describe("useNnueManager: 自動で決めた選択だけ、端末にある AI �
         const { result } = renderManager();
         const decided = await result.current.waitForNnueSelection();
         expect(decided.gote).toEqual(COCO);
-        expect(decided.sente).toMatchObject(RAMU);
+        expect(decided.sente).toMatchObject(COCO);
         expect(stored("shogi:goteNnueSelection")).toEqual(COCO);
+    });
+
+    it.each([
+        { name: "保存済みの RAMU", nnueList: [RAMU_LOCAL, COCO_LOCAL], expected: RAMU },
+        { name: "代わりの COCO", nnueList: [COCO_LOCAL], expected: COCO },
+    ])("配布一覧の通信が返らなくても、$name ですぐ始められる", async ({ nnueList, expected }) => {
+        storage.nnueList = nnueList;
+        Object.assign(presetState, {
+            presets: [],
+            isLoading: true,
+            hasFetchedPresets: false,
+            hasLoadedPresets: false,
+        });
+        const { result } = renderManager();
+        const decided = await result.current.waitForNnueSelection(["sente", "gote"]);
+        expect(decided.sente).toMatchObject(expected);
+        expect(decided.gote).toMatchObject(expected);
+    });
+
+    it("自動で選んだ追加の AI が使えなくなったら、端末にある使える AI に選び直す", async () => {
+        storage.nnueList = [{ ...ADDED_LOCAL, fvScale: undefined }, COCO_LOCAL];
+        localStorage.setItem(
+            "shogi:goteNnueSelection",
+            JSON.stringify({ presetKey: null, nnueId: "added-1", auto: true }),
+        );
+        const { result } = renderManager();
+        const decided = await result.current.waitForNnueSelection(["gote"]);
+        expect(decided.gote).toMatchObject(COCO);
+        expect(stored("shogi:goteNnueSelection")).toEqual({ ...COCO, auto: true });
+    });
+
+    it("利用者が選んだ追加の AI は、使えなくなってもそのまま残す", async () => {
+        storage.nnueList = [{ ...ADDED_LOCAL, fvScale: undefined }, COCO_LOCAL];
+        const added = { presetKey: null, nnueId: "added-1" };
+        localStorage.setItem("shogi:goteNnueSelection", JSON.stringify(added));
+        const { result } = renderManager();
+        const decided = await result.current.waitForNnueSelection();
+        expect(decided.gote).toEqual(added);
+        expect(stored("shogi:goteNnueSelection")).toEqual(added);
     });
 });

@@ -164,15 +164,15 @@ export function isNnueSelectionUsable(selection: NnueSelection, nnueList: NnueMe
 }
 
 /**
- * 自動で選ぶときの AI。選ばれている配布 AI がこの端末で使えず、ほかに使える AI があれば、そちらを使う
- * （ダウンロードの要る AI で始まらないように）。配布 AI を配布一覧の順に探し、無ければ追加した AI の先頭。
- * 使える AI が無ければそのまま。
+ * 自動で選ぶときの AI。選ばれている AI（配布 AI・追加した AI）がこの端末で使えず、ほかに使える AI が
+ * あれば、そちらを使う（ダウンロードの要る AI や、FV_SCALE が未設定の AI で始まらないように）。
+ * 配布 AI を `presetKeys` の順に探し、無ければ追加した AI の先頭。使える AI が無ければそのまま。
  */
 export function preferLocalNnueSelection(
     selection: NnueSelection,
     { nnueList, presetKeys }: { nnueList: NnueMeta[]; presetKeys: readonly string[] },
 ): NnueSelection {
-    if (!selection.presetKey || isNnueSelectionUsable(selection, nnueList)) return selection;
+    if (isNnueSelectionUsable(selection, nnueList)) return selection;
     const localPresetKey = presetKeys.find((presetKey) =>
         isNnueSelectionUsable({ presetKey, nnueId: null }, nnueList),
     );
