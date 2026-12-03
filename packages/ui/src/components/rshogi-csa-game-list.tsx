@@ -96,7 +96,7 @@ function RshogiEventTag({
                 type="button"
                 onClick={() => onSelect(event)}
                 aria-label={`${text}（${formatRshogiEventLabel(event)}）`}
-                className="relative z-10 -mx-1 min-h-7 rounded px-1 text-xs text-wafuu-sumi underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
+                className="relative z-10 min-h-7 rounded text-xs text-wafuu-sumi underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
             >
                 {text}
             </button>
