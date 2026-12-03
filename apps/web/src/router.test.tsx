@@ -71,6 +71,14 @@ describe("見つからないページ", () => {
         );
     });
 
+    it("大文字を含む「Create」は作成画面ではなく部屋のルートで探す", async () => {
+        const fetchMock = vi.fn(async () => new Response(null, { status: 404 }));
+        vi.stubGlobal("fetch", fetchMock);
+        await show("/online/Create");
+        expect(await screen.findByRole("heading", { name: "部屋が見つかりません" })).toBeTruthy();
+        expect(fetchMock).toHaveBeenCalledWith("/api/rooms/Create");
+    });
+
     it("見つからない部屋では、オンライン対局へのパンくずとヘッダーのナビを出す", async () => {
         vi.stubGlobal(
             "fetch",

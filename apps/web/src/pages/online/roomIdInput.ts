@@ -23,6 +23,7 @@ function roomIdFromLink(text: string): string | null {
     } catch {
         return null;
     }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     // pathname は「..」などを畳んだ後のものなので、ブラウザで開いたときに着く部屋と一致する
     const id = INVITE_PATH_RE.exec(url.pathname)?.[1];
     return id && !RESERVED_IDS.has(id) ? id : null;

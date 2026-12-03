@@ -81,7 +81,7 @@ export default function OnlinePage(): ReactElement {
                     </div>
                     {/* 説明・確認・理由を同じ枠で入れ替える。いちばん長い説明を見えない形で重ねて
                         枠の高さにし、文字を大きくしても入れ替えで下の案内を動かさない */}
-                    <div className="grid text-xs">
+                    <div className="grid min-h-8 text-xs">
                         <p aria-hidden="true" className="invisible col-start-1 row-start-1">
                             {JOIN_HELP}
                         </p>

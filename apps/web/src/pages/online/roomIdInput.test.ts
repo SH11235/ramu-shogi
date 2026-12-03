@@ -41,8 +41,15 @@ describe("parseRoomIdInput", () => {
         "https://ramu.example/online/create",
         "https://ramu.example/online/",
         "/online/create",
+        "file:///online/Ab12Cd",
+        "ftp://ramu.example/online/Ab12Cd",
+        "javascript:alert(1)//online/Ab12Cd",
     ])("部屋の招待リンクの形でない %s は断る", (input) => {
         expect(parseRoomIdInput(input)).toEqual({ kind: "invalid", message: LINK_MESSAGE });
+    });
+
+    it.each(["Create", "CREATE"])("大文字を含む %s は部屋の ID として通す", (input) => {
+        expect(parseRoomIdInput(input)).toEqual({ kind: "ok", roomId: input });
     });
 
     it.each(["abc12", "abc1234", "ab-123", "部屋123", "create"])(

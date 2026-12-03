@@ -859,10 +859,9 @@ test.describe("オンライン対局", () => {
         await page.goto("/online/zzzzzz");
 
         await expect(page.getByRole("heading", { name: "部屋が見つかりません" })).toBeVisible();
-        await expect(page.getByRole("link", { name: "ID を入れ直す" })).toHaveAttribute(
-            "href",
-            "/online",
-        );
+        await page.getByRole("link", { name: "ID を入れ直す" }).click();
+        await expect(page).toHaveURL(/\/online$/);
+        await expect(page.getByLabel("招待リンクまたは部屋の ID で参加")).toBeVisible();
     });
 
     test("存在しないルームへの WebSocket 接続は、参加時に ROOM_NOT_FOUND を返す", async ({

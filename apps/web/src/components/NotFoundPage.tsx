@@ -12,6 +12,7 @@ interface NotFoundPageProps {
     secondaryDestination?: { to: "/online/create"; label: string };
     parent?: { to: "/online"; label: string };
     description?: ReactNode;
+    note?: ReactNode;
     headerRight?: ReactNode;
 }
 
@@ -21,6 +22,7 @@ export function NotFoundPage({
     secondaryDestination,
     parent,
     description = <p>URL が変わったか、削除された可能性があります。</p>,
+    note,
     headerRight,
 }: NotFoundPageProps) {
     useEffect(() => {
@@ -72,6 +74,7 @@ export function NotFoundPage({
                         </>
                     )}
                 </div>
+                {note}
             </PageContainer>
         </>
     );
