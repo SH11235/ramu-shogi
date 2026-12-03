@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -40,7 +40,7 @@ export default function OnlinePage(): ReactElement {
                     data-usage-action="online.create_open"
                     type="button"
                     onClick={() => void navigate({ to: "/online/create" })}
-                    className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="w-full rounded-md bg-primary py-3 text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                     ルームを作る
                 </button>
@@ -102,16 +102,6 @@ export default function OnlinePage(): ReactElement {
                         </p>
                     </div>
                 </div>
-                <p className="border-t border-border pt-4 text-sm text-wafuu-sumi-light">
-                    ログインして参加した対局は、
-                    <Link
-                        to="/games"
-                        className="font-medium text-wafuu-ai underline underline-offset-2"
-                    >
-                        マイ棋譜
-                    </Link>
-                    で見返せます。
-                </p>
             </PageContainer>
         </>
     );
