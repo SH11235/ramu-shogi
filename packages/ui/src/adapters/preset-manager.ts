@@ -39,7 +39,7 @@ export const PRESET_MANIFEST_TIMEOUT_MS = 15_000;
  * 本体・進行度係数の読み込みで、この間データが 1 つも届かなければ通信が止まったとみなす。
  * 全体の時間で区切ると、遅い回線で進んでいるダウンロードまで打ち切ってしまう。
  */
-export const PRESET_DOWNLOAD_STALL_MS = 30_000;
+const PRESET_DOWNLOAD_STALL_MS = 30_000;
 
 const STALLED_MESSAGE = "通信が止まったため、ダウンロードを中断しました。もう一度お試しください";
 

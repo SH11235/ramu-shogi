@@ -171,7 +171,7 @@ export function MatchNnueDownloadDialog({
                     <div
                         ref={bodyRef}
                         data-testid="nnue-download-body"
-                        className="-mx-1 flex h-72 min-h-0 shrink flex-col gap-5 overflow-y-auto px-1 sm:h-60"
+                        className="flex h-72 min-h-0 shrink flex-col gap-5 overflow-y-auto px-1 sm:h-60"
                     >
                         <DialogHeader>
                             {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
