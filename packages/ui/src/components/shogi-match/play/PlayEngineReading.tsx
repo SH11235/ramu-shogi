@@ -80,7 +80,7 @@ function statsParts(reading: EngineSearchSummary): string[][] {
 
 /**
  * 読みの数字。折り返すのは「・」の前と「（最大 …）」の前だけにして、数と単位（「202万局面/秒」）を離さず、
- * 行末に「・」を残さない。
+ * 行末に「・」を残さない。1 つの区切りが欄より広いとき（大きな文字の狭い幅）だけ、はみ出さずに中で折り返す。
  */
 export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement {
     const segments = statsParts(reading).flatMap((part, index) =>
@@ -92,7 +92,7 @@ export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactE
             {segments.map((segment, index) => (
                 <Fragment key={segment}>
                     {index > 0 && <wbr />}
-                    <span className="whitespace-nowrap">{segment}</span>
+                    <span className="inline-block max-w-full">{segment}</span>
                 </Fragment>
             ))}
         </>
@@ -116,14 +116,17 @@ function pvMoves(reading: Reading): { step: number; text: string }[] {
     }));
 }
 
-/** 読み筋。折り返すのは手と手の間だけにして、「☗」と指し手を別の行に分けない。 */
+/**
+ * 読み筋。折り返すのは手と手の間だけにして、「☗」と指し手を別の行に分けない。
+ * 1 手が欄より広いとき（大きな文字の狭い幅）だけ、はみ出さずに手の中で折り返す。
+ */
 function PvLine({ moves }: { moves: { step: number; text: string }[] }): ReactElement {
     return (
         <>
             {moves.map((move) => (
                 <Fragment key={move.step}>
                     {move.step > 0 && " "}
-                    <span className="whitespace-nowrap">{move.text}</span>
+                    <span className="inline-block max-w-full">{move.text}</span>
                 </Fragment>
             ))}
         </>
