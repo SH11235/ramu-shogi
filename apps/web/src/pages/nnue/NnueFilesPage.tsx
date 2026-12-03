@@ -27,10 +27,7 @@ export default function NnueFilesPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer>
-                <PageHeading
-                    title="AI（評価関数）"
-                    description="対局の相手や研究の解析に使う AI を、ここでそろえます。"
-                />
+                <PageHeading title="AI（評価関数）" />
                 <NnueLibrary
                     manifestUrl={import.meta.env.VITE_NNUE_MANIFEST_URL as string}
                     fallbackIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}

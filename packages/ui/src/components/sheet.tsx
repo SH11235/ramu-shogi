@@ -3,6 +3,7 @@ import { cn } from "@shogi/design-system";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentPropsWithoutRef, ComponentRef, ReactElement } from "react";
 import { forwardRef } from "react";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
@@ -66,7 +67,7 @@ export const SheetTitle = forwardRef<
 >(function SheetTitle({ className, ...props }, ref): ReactElement {
     return (
         <DialogPrimitive.Title
-            className={cn("text-lg font-semibold text-wafuu-sumi", className)}
+            className={cn(SECTION_TITLE_CLASS, className)}
             ref={ref}
             {...props}
         />

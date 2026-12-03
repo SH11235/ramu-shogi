@@ -7,6 +7,7 @@
 import type { ReactElement } from "react";
 import { CloseIconButton } from "./close-icon-button";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "./dialog";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 
 interface AboutDialogProps {
     /** ダイアログを開くかどうか */
@@ -39,7 +40,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
                 <div className="flex flex-col gap-6 mt-4">
                     {/* アプリ名 */}
                     <div className="text-center">
-                        <h2 className="text-xl font-bold text-wafuu-sumi">Ramu Shogi</h2>
+                        <h2 className={SECTION_TITLE_CLASS}>Ramu Shogi</h2>
                     </div>
 
                     {/* ライセンス情報 */}

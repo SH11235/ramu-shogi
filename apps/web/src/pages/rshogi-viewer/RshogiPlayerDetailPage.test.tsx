@@ -105,7 +105,6 @@ describe("RshogiPlayerDetailPage", () => {
     it("レーティング、対局履歴、ページ移動を表示する", async () => {
         await showDetails();
         expect(await screen.findByRole("heading", { name: "銀将" })).toBeTruthy();
-        expect(screen.getByText("RATING RECORD")).toBeTruthy();
         expect(screen.getByRole("link", { name: "← レーティングへ戻る" })).toBeTruthy();
         expect(screen.getByText("1,612")).toBeTruthy();
         expect(screen.getByText("全 21 局")).toBeTruthy();

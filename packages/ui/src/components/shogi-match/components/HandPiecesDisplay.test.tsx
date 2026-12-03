@@ -360,7 +360,7 @@ describe("HandPiecesDisplay: 選択の枠", () => {
             expect(row?.querySelector("img")).toBeNull();
         });
 
-        it("outline の枠で空の段は破線の枠にする", () => {
+        it("outline の枠で空の段も、持ち駒があるときと同じ実線の枠にする", () => {
             const { container } = render(
                 <HandPiecesDisplay
                     owner="sente"
@@ -371,7 +371,9 @@ describe("HandPiecesDisplay: 選択の枠", () => {
                     frame="outline"
                 />,
             );
-            expect(container.firstElementChild?.className).toContain("border-dashed");
+            const className = container.firstElementChild?.className ?? "";
+            expect(className).toContain("border-border");
+            expect(className).not.toContain("border-dashed");
         });
 
         it("outline の枠は地を付けず、和の配色の線にする", () => {

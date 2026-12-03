@@ -11,9 +11,11 @@ import type {
     PositionState,
     PresetConfig,
 } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
+import { SECTION_TITLE_CLASS } from "../../heading-styles";
 import { TooltipProvider } from "../../tooltip";
 import { useKifuListScroll } from "../hooks/useKifuListScroll";
 import type { KifuViewMode } from "../hooks/useKifuViewState";
@@ -278,10 +280,10 @@ export function KifuPanel({
 
     return (
         <TooltipProvider delayDuration={300}>
-            <Card elevation="floating" className="w-[var(--panel-width)] p-3">
-                <div className="font-bold mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
-                    <div className="flex items-center gap-2">
-                        <span>棋譜</span>
+            <Card elevation="raised" className="w-[var(--panel-width)] p-3">
+                <div className="mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
+                    <div className="flex items-baseline gap-2">
+                        <span className={cn(SECTION_TITLE_CLASS, "mb-0")}>棋譜</span>
                         <span className="text-sm text-wafuu-sumi-light">
                             {kifMoves.length === 0 ? "開始局面" : `${kifMoves.length}手`}
                         </span>

@@ -2,6 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@shogi/design-system";
 import type { ComponentPropsWithoutRef, ComponentRef, CSSProperties, ReactElement } from "react";
 import { forwardRef } from "react";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -90,10 +91,7 @@ export const DialogTitle = forwardRef<
 >(function DialogTitle({ className, ...props }, ref): ReactElement {
     return (
         <DialogPrimitive.Title
-            className={cn(
-                "text-lg font-semibold leading-none tracking-tight text-wafuu-sumi",
-                className,
-            )}
+            className={cn(SECTION_TITLE_CLASS, className)}
             ref={ref}
             {...props}
         />

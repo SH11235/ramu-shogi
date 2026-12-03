@@ -114,9 +114,6 @@ function OpenAsStudy({
                     };
                 }}
             />
-            <p className="text-xs text-wafuu-sumi-light">
-                解析や変化の検討は、研究ノートでできます。
-            </p>
         </div>
     );
 }

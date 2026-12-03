@@ -3,6 +3,7 @@ import { cn } from "@shogi/design-system";
 import type { ComponentPropsWithoutRef, ComponentRef, ReactElement } from "react";
 import { forwardRef } from "react";
 import { buttonVariants } from "./button";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 
 export const AlertDialog = AlertDialogPrimitive.Root;
 export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
@@ -77,7 +78,7 @@ export const AlertDialogTitle = forwardRef<
 >(function AlertDialogTitle({ className, ...props }, ref): ReactElement {
     return (
         <AlertDialogPrimitive.Title
-            className={cn("text-lg font-semibold text-wafuu-sumi", className)}
+            className={cn(SECTION_TITLE_CLASS, className)}
             ref={ref}
             {...props}
         />

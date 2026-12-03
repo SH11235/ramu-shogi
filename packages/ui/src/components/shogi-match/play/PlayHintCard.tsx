@@ -12,6 +12,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Button } from "../../button";
 import { cardVariants } from "../../card";
+import { SECTION_TITLE_CLASS } from "../../heading-styles";
 import type { AiHintMove } from "../components/AiHintPanel";
 import { BottomSheet } from "../components/BottomSheet";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -287,7 +288,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
         gameMode === "paused"
             ? "一時停止中は使えません。"
             : isMyTurn
-              ? "AI が勧める手を、盤に枠で示します。"
+              ? ""
               : "あなたの手番で使えます。";
 
     return (
@@ -300,7 +301,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
             )}
         >
             <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-wafuu-sumi">ヒント</h2>
+                <h2 className={SECTION_TITLE_CLASS}>ヒント</h2>
                 <HintSearchStatus moves={moves} className="ml-auto" />
                 {/* 出し直しはしない（押すたびに答えが変わると、どれを信じるか迷う）。読み足すだけにする。 */}
                 {isSearching ? (

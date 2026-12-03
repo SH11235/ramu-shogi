@@ -55,6 +55,7 @@ export const STUDY_AUTO_ANALYZE_FINISHED = "この局面は読み終えました
 /** 局面の帯に出す、読み終えた知らせの短い言い方（帯はこの局面のことなので「この局面は」を省く）。 */
 export const STUDY_AUTO_ANALYZE_FINISHED_SHORT = "読み終えました。局面を移ると読みます";
 
+import { SECTION_TITLE_CLASS } from "../heading-styles";
 import type { StudyMateState, StudyShortestState } from "./useStudyMate";
 
 /** 読み筋を盤で見る・変化として足すときに渡す内容。 */
@@ -707,7 +708,7 @@ export function StudyCandidatesPanel({
         >
             {treeRequest ? (
                 <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-medium">読み</h2>
+                    <h2 className={SECTION_TITLE_CLASS}>読み</h2>
                     <Button
                         data-usage-action="study.tree_read"
                         type="button"

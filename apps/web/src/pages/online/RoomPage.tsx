@@ -21,7 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { alertDialog } from "../../components/AppDialogs";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
-import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
+import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
@@ -203,7 +203,7 @@ function JoinFormSection({
     const message = nameSaveError ?? joinError;
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-            <h2 className="text-sm font-semibold text-wafuu-sumi">参加する</h2>
+            <h2 className={SECTION_TITLE_CLASS}>参加する</h2>
             <div className="flex flex-col gap-1">
                 <label htmlFor="join-name" className="text-sm text-wafuu-sumi">
                     名前 <span className="text-destructive">*</span>
@@ -323,7 +323,7 @@ function GameSettingsSection({
                 </div>
             )}
             <div className="rounded-lg border border-border bg-card p-4">
-                <h2 className="mb-3 text-sm font-semibold text-wafuu-sumi">対局設定</h2>
+                <h2 className={SECTION_TITLE_CLASS}>対局設定</h2>
                 <div className="flex flex-col gap-1 text-sm text-wafuu-sumi-light">
                     <div className="flex justify-between">
                         <span>持ち時間</span>

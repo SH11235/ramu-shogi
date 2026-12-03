@@ -21,6 +21,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "../../dialog";
+import { SECTION_TITLE_CLASS } from "../../heading-styles";
 import { KIFU_NAV_STEP_TEN, KifuNavigationToolbar } from "../components/KifuNavigationToolbar";
 import { PCBoardContent } from "../components/PCBoardContent";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -258,7 +259,7 @@ export function PlayPCLayout({
                             : "max-h-[max(182px,calc(100dvh-338px))]",
                     )}
                 >
-                    <h2 className="text-sm font-semibold text-wafuu-sumi">棋譜</h2>
+                    <h2 className={SECTION_TITLE_CLASS}>棋譜</h2>
                     {hasEngine && displaySettings.showEngineReading && (
                         <PlayKifuReading className="shrink-0" />
                     )}

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import catalog from "./dogSoundCatalog.json";
 
 interface DogSound {
@@ -131,9 +131,7 @@ export default function DogSoundsPage(): ReactElement {
                 </ul>
                 {recordings.map((recording) => (
                     <section key={recording} className="flex flex-col gap-2">
-                        <h2 className="text-base font-semibold text-wafuu-sumi">
-                            録音 {recording}
-                        </h2>
+                        <h2 className={SECTION_TITLE_CLASS}>録音 {recording}</h2>
                         <ul className="flex flex-col divide-y divide-border border-y border-border">
                             {SOUNDS.filter((sound) => sound.recording === recording).map(
                                 (sound) => {

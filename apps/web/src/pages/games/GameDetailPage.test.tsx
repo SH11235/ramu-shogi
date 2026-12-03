@@ -25,7 +25,12 @@ vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 vi.mock("../../components/Section", () => ({
-    Section: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+    Section: ({ title, children }: { title?: ReactNode; children: ReactNode }) => (
+        <section>
+            {title && <h2>{title}</h2>}
+            {children}
+        </section>
+    ),
 }));
 
 const { default: GameDetailPage } = await import("./GameDetailPage");

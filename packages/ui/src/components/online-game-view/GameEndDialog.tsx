@@ -68,7 +68,7 @@ function GameEndDialogBody({
 
     return (
         <>
-            <DialogTitle className="mb-3 text-center text-xl font-bold leading-7 tracking-normal">
+            <DialogTitle className="mb-3 text-center">
                 {formatGameResultTitle(result, playerNames)}
             </DialogTitle>
             <DialogDescription className="mb-5 text-center">
