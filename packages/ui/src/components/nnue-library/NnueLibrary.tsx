@@ -819,6 +819,12 @@ function downloadFailureNotice(failure: NnueError): { label: string; guide: stri
                 label: "容量が足りません",
                 guide: "使っていない AI を削除して、空きを作ってください",
             };
+        case "NNUE_HASH_MISMATCH":
+        case "NNUE_SIZE_MISMATCH":
+            return {
+                label: "ファイルを確かめられませんでした",
+                guide: "時間をおいて再試行してください",
+            };
         case "NNUE_STORAGE_FAILED":
             return {
                 label: "保存できませんでした",
@@ -865,6 +871,15 @@ function PresetRow({
     const downloading = progress !== null;
     const saving = progress?.phase === "saving";
     const notice = failure ? downloadFailureNotice(failure) : null;
+    const removable = preset.localMetas.length > 0 && !downloading;
+    // 取得が終わると操作ボタンが完了の表示に替わる。ボタンにあったフォーカスは外さず、完了の表示へ移す。
+    const doneRef = useRef<HTMLSpanElement>(null);
+    const wasLatest = useRef(status === "latest");
+    useEffect(() => {
+        const becameLatest = status === "latest" && !wasLatest.current;
+        wasLatest.current = status === "latest";
+        if (becameLatest && document.activeElement === document.body) doneRef.current?.focus();
+    }, [status]);
     return (
         <li
             className={cn(
@@ -929,13 +944,18 @@ function PresetRow({
                                 {notice.label}
                                 <span className="sr-only">。{notice.guide}</span>
                             </span>
-                        ) : status === "latest" ? (
-                            <span className="text-right text-xs text-status-success">
-                                {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
-                            </span>
                         ) : null}
                     </div>
-                    {(downloading || status !== "latest") && (
+                    {/* 取得済みの行は、操作ボタンの枠に完了の表示を出す（並びと幅は変わらない）。 */}
+                    {!downloading && status === "latest" ? (
+                        <span
+                            ref={doneRef}
+                            tabIndex={-1}
+                            className="w-28 text-center text-xs leading-4 text-status-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
+                        </span>
+                    ) : (
                         // 保存中は押せないが、無効にはしない（無効にするとフォーカスが外れる）。
                         <Button
                             size="sm"
@@ -962,28 +982,28 @@ function PresetRow({
                                     : "ダウンロード"}
                         </Button>
                     )}
-                    {/* 旧版だけが残っている（更新できない）ときも消せるようにする */}
-                    {preset.localMetas.length > 0 && (
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            className={cn("w-14", downloading && "invisible")}
-                            disabled={downloading || disabled || Boolean(lockedReason)}
-                            aria-hidden={downloading || undefined}
-                            title={lockedReason}
-                            aria-label={`「${config.displayName}」を削除`}
-                            onClick={onDelete}
-                        >
-                            削除
-                        </Button>
-                    )}
+                    {/* 削除の枠は、消すものが無いとき・取得中も見えないまま確保する（取得が終わって「削除」が
+                        出ても、「やめる」があった位置には来ない）。旧版だけが残っているときも消せる。 */}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className={cn("w-14", !removable && "invisible")}
+                        disabled={!removable || disabled || Boolean(lockedReason)}
+                        aria-hidden={!removable || undefined}
+                        tabIndex={removable ? undefined : -1}
+                        title={lockedReason}
+                        aria-label={`「${config.displayName}」を削除`}
+                        onClick={onDelete}
+                    >
+                        削除
+                    </Button>
                 </div>
-                {/* 対処の案内は、ボタンの下に確保した 1 行に出す（失敗しても行の高さが変わらない）。
+                {/* 対処の案内は、ボタンの下に確保した 2 行分の枠に出す（狭い幅や大きな文字で折り返しても、行の高さが変わらない）。
                     読み上げは上の知らせに含めるので、ここは読ませない。 */}
                 <p
                     aria-hidden
                     title={failure ? getNnueErrorMessage(failure) : undefined}
-                    className="min-h-4 truncate text-xs leading-4 text-destructive sm:text-right"
+                    className="line-clamp-2 h-8 text-xs leading-4 text-destructive sm:text-right"
                 >
                     {notice?.guide}
                 </p>

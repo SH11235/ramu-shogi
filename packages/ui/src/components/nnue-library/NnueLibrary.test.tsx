@@ -167,6 +167,11 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
             label: "容量が足りません",
             guide: "使っていない AI を削除して、空きを作ってください",
         },
+        {
+            code: "NNUE_HASH_MISMATCH",
+            label: "ファイルを確かめられませんでした",
+            guide: "時間をおいて再試行してください",
+        },
     ] as const)(
         "$code の失敗は、その行で「$label」と対処の案内を出す",
         async ({ code, label, guide }) => {
@@ -182,6 +187,25 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
             expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
         },
     );
+
+    it("初めてのダウンロードでも削除の枠を見えないまま確保し、終わったらフォーカスを完了の表示へ移す", () => {
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        presetState.downloadingKey = "coco";
+        const { rerender } = render(<NnueLibrary />);
+        const stop = screen.getByRole("button", { name: "「COCO」のダウンロードをやめる" });
+        stop.focus();
+        const slot = document.querySelector('[aria-label="「COCO」を削除"]');
+        expect(slot?.className).toContain("invisible");
+
+        const saved = meta({ id: "coco-1", source: "preset", presetKey: "coco" });
+        storage.nnueList = [saved];
+        presetState.downloadingKey = null;
+        presetState.presets = [preset({ status: "latest", localMetas: [saved] })];
+        rerender(<NnueLibrary />);
+        expect(document.querySelector('[aria-label="「COCO」を削除"]')).toBe(slot);
+        expect(slot?.className).not.toContain("invisible");
+        expect(document.activeElement?.textContent).toBe("このブラウザにあります");
+    });
 
     it("旧版のある行は、更新・やめる・再試行を同じボタンで出し、進捗中も削除の枠を見えないまま残す", async () => {
         const { NnueError } = await import("@shogi/app-core");
