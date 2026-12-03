@@ -1,3 +1,11 @@
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+
+# Vite が出力するファイルは名前に内容のハッシュを含むので、中身が変わらず長くキャッシュできる
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# stg は本番と同じ内容なので検索に載せない（Worker を通らない画像・音声にも付ける）
+https://stg.ramu-shogi.sh11235.com/*
+  X-Robots-Tag: noindex, nofollow
