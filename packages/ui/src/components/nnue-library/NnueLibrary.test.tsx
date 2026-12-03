@@ -211,6 +211,18 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(presetState.download).not.toHaveBeenCalled();
     });
 
+    it("開いた時点で保存済みの行は、保存の完了を読み上げない", () => {
+        const saved = meta({ id: "coco-1", source: "preset", presetKey: "coco" });
+        storage.nnueList = [saved];
+        presetState.presets = [preset({ status: "latest", localMetas: [saved] })];
+        render(<NnueLibrary />);
+        const live = screen
+            .getByTestId("preset-row-status")
+            .parentElement?.querySelector('[aria-live="polite"]');
+        expect(live).not.toBeNull();
+        expect(live?.textContent).toBe("");
+    });
+
     it("取得中に別の場所へ移ったフォーカスは、取得が終わっても動かさず、終わったことを読み上げる", () => {
         presetState.presets = [preset({ status: "not-downloaded" })];
         presetState.downloadingKey = "coco";

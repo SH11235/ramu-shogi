@@ -72,6 +72,7 @@ function Harness({
     const benchmark = useNnueSpeedBenchmark(benchmarkSupport);
     return (
         <NnueSpeedTable
+            name="COCO"
             contentHash={hash}
             prepare={prepare}
             support={benchmarkSupport}
@@ -87,6 +88,7 @@ function Downloading() {
     const [downloaded, setDownloaded] = useState(false);
     return (
         <NnueSpeedTable
+            name="COCO"
             contentHash="downloading"
             prepare={async () => {
                 setDownloaded(true);
@@ -148,6 +150,13 @@ describe("NnueSpeedTable", () => {
         await waitFor(() =>
             expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | 約 100万 | —"]),
         );
+    });
+
+    it("横に送る表の領域は、名前付きでキーボードのフォーカスに入る", () => {
+        render(<Harness />);
+        const region = screen.getByRole("region", { name: "COCO の速さの表" });
+        expect(region.tabIndex).toBe(0);
+        expect(region.querySelector("table")).not.toBeNull();
     });
 
     it("実測は中央値と回数を出し、記録のあるスレッド数の行を足す", () => {

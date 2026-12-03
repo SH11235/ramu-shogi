@@ -182,9 +182,14 @@ export function NnueLibrary({
         pendingMeasureResolve.current = null;
         setPendingMeasure(null);
     };
-    const speedTable = (contentHash: string, prepare: () => Promise<NnueMeta | undefined>) =>
+    const speedTable = (
+        name: string,
+        contentHash: string,
+        prepare: () => Promise<NnueMeta | undefined>,
+    ) =>
         speed ? (
             <NnueSpeedTable
+                name={name}
                 contentHash={contentHash}
                 prepare={prepare}
                 support={speed}
@@ -199,8 +204,10 @@ export function NnueLibrary({
         const localMeta = preset.localMetas.find(
             (meta) => meta.contentHashSha256 === preset.config.sha256,
         );
-        if (localMeta) return speedTable(localMeta.contentHashSha256, async () => localMeta);
+        const name = preset.config.displayName;
+        if (localMeta) return speedTable(name, localMeta.contentHashSha256, async () => localMeta);
         return speedTable(
+            name,
             preset.config.sha256,
             () =>
                 new Promise((resolve) => {
@@ -477,7 +484,11 @@ export function NnueLibrary({
                                     speedLine={
                                         needsModelSettings(meta)
                                             ? null
-                                            : speedTable(meta.contentHashSha256, async () => meta)
+                                            : speedTable(
+                                                  meta.displayName,
+                                                  meta.contentHashSha256,
+                                                  async () => meta,
+                                              )
                                     }
                                     warning={
                                         needsModelSettings(meta)
@@ -882,6 +893,14 @@ function PresetRow({
     const notice = failure ? downloadFailureNotice(failure) : null;
     const removable = preset.localMetas.length > 0 && !downloading;
     const done = !downloading && status === "latest";
+    // この行で始めた取得が終わったときだけ、保存できたことを読み上げる（開いた時点で保存済みの行では読まない）。
+    const [finishedHere, setFinishedHere] = useState(false);
+    const [wasDownloading, setWasDownloading] = useState(downloading);
+    if (wasDownloading !== downloading) {
+        setWasDownloading(downloading);
+        setFinishedHere(!downloading);
+    }
+    const announceSaved = finishedHere && done;
     return (
         <li
             className={cn(
@@ -1036,7 +1055,7 @@ function PresetRow({
                             </>
                         )}
                         {/* 取得が終わったことは、フォーカスがどこにあってもここで読み上げる。 */}
-                        {done && (
+                        {announceSaved && (
                             <span className="sr-only">{`${config.displayName}を保存しました`}</span>
                         )}
                     </div>

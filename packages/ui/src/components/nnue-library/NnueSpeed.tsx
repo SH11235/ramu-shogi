@@ -205,6 +205,7 @@ type Benchmark = ReturnType<typeof useNnueSpeedBenchmark>;
  * 測れない環境（`createBenchmarkClient` が無い）では、記録があるときだけ表を出す。
  */
 export function NnueSpeedTable({
+    name,
     contentHash,
     prepare,
     downloadNote,
@@ -212,6 +213,8 @@ export function NnueSpeedTable({
     benchmark,
     disabledReason,
 }: {
+    /** 表の領域名に使う AI の名前 */
+    name: string;
     contentHash: string;
     prepare: BenchmarkTarget["prepare"];
     downloadNote?: string;
@@ -344,8 +347,14 @@ export function NnueSpeedTable({
                     )}
                 </div>
             )}
-            {/* 狭い幅や大きな文字では、表だけを横に送る（行の幅を表の幅まで広げない） */}
-            <div className="max-w-full overflow-x-auto">
+            {/* 狭い幅や大きな文字では、表だけを横に送る（行の幅を表の幅まで広げない）。キーボードでも送れるよう、
+                領域にフォーカスできるようにする。 */}
+            <section
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
+                tabIndex={0}
+                aria-label={`${name} の速さの表`}
+                className="max-w-full overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
                 <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
                     <thead>
                         <tr className="border-b border-border">
@@ -374,7 +383,7 @@ export function NnueSpeedTable({
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </section>
             {canMeasure && keptNote && (
                 <p className={noteVisible ? undefined : "invisible"} aria-hidden={!noteVisible}>
                     {keptNote}
