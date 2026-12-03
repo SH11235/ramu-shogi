@@ -415,6 +415,7 @@ export function ShogiMatch({
         nnueList,
         isNnueListLoading,
         presets,
+        isPresetsLoading,
         presetConfigs,
         resolveNnue,
     } = useNnueManager({
@@ -1197,6 +1198,7 @@ export function ShogiMatch({
         handleGoteNnueSelectionChange,
         nnueList,
         presets,
+        isPresetsLoading,
         internalEngineId,
         engineOptions,
         onOpenEngineManager: onOpenEngineManager

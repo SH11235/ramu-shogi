@@ -143,6 +143,7 @@ export function MobileLayout({
         onGoteNnueSelectionChange,
         nnueList,
         presets,
+        isPresetsLoading,
         internalEngineId,
         engineOptions,
         isDevMode,
@@ -544,6 +545,7 @@ export function MobileLayout({
                     engineOptions={engineOptions}
                     nnueList={nnueList}
                     presets={presets}
+                    isPresetsLoading={isPresetsLoading}
                     senteNnueSelection={senteNnueSelection}
                     onSenteNnueSelectionChange={onSenteNnueSelectionChange}
                     goteNnueSelection={goteNnueSelection}

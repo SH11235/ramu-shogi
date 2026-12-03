@@ -105,6 +105,7 @@ export function ShogiMatchLayout({
         handleGoteNnueSelectionChange,
         nnueList,
         presets,
+        isPresetsLoading,
         internalEngineId,
         engineOptions,
         onOpenEngineManager,
@@ -379,6 +380,7 @@ export function ShogiMatchLayout({
                     onGoteNnueSelectionChange={handleGoteNnueSelectionChange}
                     nnueList={nnueList}
                     presets={presets}
+                    isPresetsLoading={isPresetsLoading}
                     internalEngineId={internalEngineId}
                     engineOptions={engineOptions}
                     onOpenEngineManager={onOpenEngineManager}
@@ -521,6 +523,7 @@ export function ShogiMatchLayout({
                     onGoteNnueSelectionChange={handleGoteNnueSelectionChange}
                     nnueList={nnueList}
                     presets={presets}
+                    isPresetsLoading={isPresetsLoading}
                     internalEngineId={internalEngineId}
                     engineOptions={engineOptions}
                     onOpenEngineManager={onOpenEngineManager}

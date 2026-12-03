@@ -46,12 +46,14 @@ const PURPOSE_TEXT = {
 function StableText<K extends string>({
     options,
     shown,
+    className,
 }: {
     options: Record<K, ReactNode>;
     shown: NoInfer<K>;
+    className?: string;
 }): ReactElement {
     return (
-        <span className="grid">
+        <span className={cn("grid", className)}>
             {(Object.keys(options) as K[])
                 // 見せる文言と同じ文言は、重ねても大きさが変わらないので出さない。
                 .filter((key) => key === shown || options[key] !== options[shown])
@@ -130,6 +132,14 @@ export function MatchNnueDownloadDialog({
     // 押したボタンが押せなくなる・入れ替わるとフォーカスが外れるので、次に押すボタンへ移す。
     const primaryRef = useRef<HTMLButtonElement>(null);
     const stopRef = useRef<HTMLButtonElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    // 本文がスクロールする大きさ（文字を大きくした端末）でも、進み具合と失敗の知らせは末尾を、確認は
+    // 見出しを見える位置に出す。
+    useEffect(() => {
+        const body = bodyRef.current;
+        if (!open || !body) return;
+        body.scrollTop = busy || error ? body.scrollHeight : 0;
+    }, [open, busy, error]);
     const wasBusy = useRef(busy);
     useEffect(() => {
         if (!open || wasBusy.current === busy) return;
@@ -145,7 +155,7 @@ export function MatchNnueDownloadDialog({
             }}
         >
             <DialogContent
-                className="w-[min(440px,calc(100%-24px))]"
+                className="flex w-[min(440px,calc(100%-24px))] flex-col"
                 hasDescription
                 onEscapeKeyDown={(event) => {
                     if (busy) event.preventDefault();
@@ -154,79 +164,90 @@ export function MatchNnueDownloadDialog({
                     if (busy) event.preventDefault();
                 }}
             >
-                <div className="flex flex-col gap-5">
-                    <DialogHeader>
-                        {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
+                <div className="flex min-h-0 flex-1 flex-col gap-5">
+                    {/* 本文は高さを決めたスクロール領域に入れ、状態で中身の高さが変わっても（文字を大きくして
+                        失敗の文が折り返しても）ダイアログの高さとボタンの位置が変わらないようにする。 */}
+                    <div
+                        ref={bodyRef}
+                        data-testid="nnue-download-body"
+                        className="-mx-1 flex h-72 min-h-0 shrink flex-col gap-5 overflow-y-auto px-1 sm:h-60"
+                    >
+                        <DialogHeader>
+                            {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
                             （一部を保存して残りが減っても、ボタンが動かない）。 */}
-                        <DialogTitle>
-                            <StableText
-                                shown={ready && !busy ? "ready" : busy ? "busy" : "confirm"}
-                                options={{
-                                    confirm: `${names}をダウンロードしますか？`,
-                                    requested: `${requestedNames}をダウンロードしますか？`,
-                                    busy: "AIをダウンロードしています",
-                                    ready: "AIの準備ができました",
-                                }}
-                            />
-                        </DialogTitle>
-                        <DialogDescription className="pt-2">
-                            <StableText
-                                shown={ready && !busy ? "ready" : "confirm"}
-                                options={{
-                                    confirm: description(total),
-                                    requested: description(requestedTotal),
-                                    ready: text.ready,
-                                }}
-                            />
-                        </DialogDescription>
-                    </DialogHeader>
-                    {/* 明細は求めた AI の並びのまま出し、保存した AI は「保存済み」にする（行が消えない）。 */}
-                    {requested.length > 1 && (
-                        <ul className="flex flex-col gap-2 text-sm">
-                            {requested.map((preset) => (
-                                <li key={preset.presetKey} className="flex justify-between gap-4">
-                                    <span>{preset.displayName}</span>
-                                    <span>
-                                        {ready || !remainingKeys.has(preset.presetKey)
-                                            ? "保存済み"
-                                            : `${mb(presetDownloadSize(preset))} MB`}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    {/* 進み具合と失敗の知らせは同じ枠で入れ替え、確認の段階から高さを確保しておく
-                        （状態が変わってもボタンが動かない）。 */}
-                    <div className="flex min-h-16 flex-col gap-2" aria-live="polite">
-                        {busy ? (
-                            <>
-                                <progress
-                                    aria-label="AIのダウンロード進捗"
-                                    value={loaded}
-                                    max={total || 1}
-                                    className="h-2 w-full accent-wafuu-shu"
+                            <DialogTitle>
+                                <StableText
+                                    shown={ready && !busy ? "ready" : busy ? "busy" : "confirm"}
+                                    options={{
+                                        confirm: `${names}をダウンロードしますか？`,
+                                        requested: `${requestedNames}をダウンロードしますか？`,
+                                        busy: "AIをダウンロードしています",
+                                        ready: "AIの準備ができました",
+                                    }}
                                 />
-                                <p className="text-sm text-muted-foreground">
-                                    {percent}% · {mb(loaded)} / {mb(total)} MB
-                                </p>
-                                {progress?.phase === "validating" && (
-                                    <p className="text-sm text-muted-foreground">
-                                        ファイルを確認しています…
-                                    </p>
-                                )}
-                                {saving && (
-                                    <p className="text-sm text-muted-foreground">
-                                        端末に保存しています…
-                                    </p>
-                                )}
-                            </>
-                        ) : (
-                            error && (
-                                <p role="alert" className="text-sm text-destructive">
-                                    {error}
-                                </p>
-                            )
+                            </DialogTitle>
+                            <DialogDescription className="pt-2">
+                                <StableText
+                                    shown={ready && !busy ? "ready" : "confirm"}
+                                    options={{
+                                        confirm: description(total),
+                                        requested: description(requestedTotal),
+                                        ready: text.ready,
+                                    }}
+                                />
+                            </DialogDescription>
+                        </DialogHeader>
+                        {/* 明細は求めた AI の並びのまま出し、保存した AI は「保存済み」にする（行が消えない）。 */}
+                        {requested.length > 1 && (
+                            <ul className="flex flex-col gap-2 text-sm">
+                                {requested.map((preset) => (
+                                    <li
+                                        key={preset.presetKey}
+                                        className="flex justify-between gap-4"
+                                    >
+                                        <span>{preset.displayName}</span>
+                                        <span>
+                                            {ready || !remainingKeys.has(preset.presetKey)
+                                                ? "保存済み"
+                                                : `${mb(presetDownloadSize(preset))} MB`}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
                         )}
+                        {/* 進み具合と失敗の知らせは同じ枠で入れ替え、確認の段階から高さを確保しておく
+                        （状態が変わっても本文の並びが動かない）。 */}
+                        <div className="flex flex-col gap-2" aria-live="polite">
+                            {busy ? (
+                                <>
+                                    <progress
+                                        aria-label="AIのダウンロード進捗"
+                                        value={loaded}
+                                        max={total || 1}
+                                        className="h-2 w-full accent-wafuu-shu"
+                                    />
+                                    <p className="text-sm text-muted-foreground">
+                                        {percent}% · {mb(loaded)} / {mb(total)} MB
+                                    </p>
+                                    {progress?.phase === "validating" && (
+                                        <p className="text-sm text-muted-foreground">
+                                            ファイルを確認しています…
+                                        </p>
+                                    )}
+                                    {saving && (
+                                        <p className="text-sm text-muted-foreground">
+                                            端末に保存しています…
+                                        </p>
+                                    )}
+                                </>
+                            ) : (
+                                error && (
+                                    <p role="alert" className="text-sm text-destructive">
+                                        {error}
+                                    </p>
+                                )
+                            )}
+                        </div>
                     </div>
                     {/* ボタンはどの状態でも同じ 2 つの枠に置き、どの文言でも同じ幅にする
                         （狭い幅で段の数が、横並びで位置が変わらないように）。 */}
@@ -238,26 +259,38 @@ export function MatchNnueDownloadDialog({
                                 ref={stopRef}
                                 variant="outline"
                                 aria-disabled={saving}
-                                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                                className="h-auto min-h-10 whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                                 onClick={() => {
                                     if (!saving) stop();
                                 }}
                             >
                                 <StableText
+                                    className="place-items-center"
                                     shown="stop"
                                     options={{ cancel: "キャンセル", stop: "ダウンロードをやめる" }}
                                 />
                             </Button>
                         ) : (
-                            <Button variant="outline" onClick={cancel}>
+                            <Button
+                                variant="outline"
+                                className="h-auto min-h-10 whitespace-normal"
+                                onClick={cancel}
+                            >
                                 <StableText
+                                    className="place-items-center"
                                     shown="cancel"
                                     options={{ cancel: "キャンセル", stop: "ダウンロードをやめる" }}
                                 />
                             </Button>
                         )}
-                        <Button ref={primaryRef} onClick={() => void download()} disabled={busy}>
+                        <Button
+                            ref={primaryRef}
+                            className="h-auto min-h-10 whitespace-normal"
+                            onClick={() => void download()}
+                            disabled={busy}
+                        >
                             <StableText
+                                className="place-items-center"
                                 shown={stage}
                                 options={{
                                     confirm: text.action,

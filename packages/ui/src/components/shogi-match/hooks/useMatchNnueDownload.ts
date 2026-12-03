@@ -65,6 +65,8 @@ export function useMatchNnueDownload({
     const [error, setError] = useState<string | null>(null);
     const pending = useRef<((approved: boolean) => void) | null>(null);
     const abortRef = useRef<AbortController | null>(null);
+    /** ダウンロード中に開始そのものをやめた（止め終えたら確認へ戻さずに閉じる） */
+    const closeAfterDownloadRef = useRef(false);
     const busyRef = useRef(false);
     const checkingRef = useRef(false);
     const mounted = useRef(true);
@@ -147,11 +149,17 @@ export function useMatchNnueDownload({
                 pending.current = resolve;
                 setPresets(required);
                 setRequested(required);
-                // 承認を待つ間に開始をやめたら、ダイアログを閉じる（ダウンロード中は、そちらの完了を待つ）。
+                // 承認を待つ間に開始をやめたら、ダイアログを閉じる。ダウンロード中なら、それも止めてから閉じる。
                 signal?.addEventListener(
                     "abort",
                     () => {
-                        if (pending.current === resolve && !busyRef.current) finish(false);
+                        if (pending.current !== resolve) return;
+                        if (!busyRef.current) {
+                            finish(false);
+                            return;
+                        }
+                        closeAfterDownloadRef.current = true;
+                        abortRef.current?.abort();
                     },
                     { once: true },
                 );
@@ -182,9 +190,8 @@ export function useMatchNnueDownload({
         let savedAny = false;
         const keepOnlyRemaining = () => {
             const remaining = presets.filter((preset) => !saved.has(preset.presetKey));
-            // すべてそろった後に止めたときは、同じ AI のまま、ダウンロードせずに始められる確認に戻す。
-            if (remaining.length === 0) setReady(true);
-            else if (remaining.length < presets.length) setPresets(remaining);
+            // 全部保存しても、最後の確認が済むまでは「準備ができた」とは出さない（同じ AI のまま再試行する）。
+            if (remaining.length > 0 && remaining.length < presets.length) setPresets(remaining);
         };
         try {
             let completed = 0;
@@ -192,7 +199,10 @@ export function useMatchNnueDownload({
                 // 再試行時は、前の試行で保存まで完了したAIを再取得しない。
                 try {
                     await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
-                } catch {
+                } catch (failure) {
+                    // 読み取りの失敗などは取り直しても直らないので、未取得のときだけ取得する。
+                    if (!(failure instanceof NnueError && failure.code === "NNUE_NOT_DOWNLOADED"))
+                        throw failure;
                     // 承認したサイズ・ハッシュのファイルを取得する。
                     await downloadPreset(
                         preset,
@@ -215,9 +225,9 @@ export function useMatchNnueDownload({
             savedAny = false;
             for (const preset of presets)
                 await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
-            // 最後の確認を待つ間に「やめる」が押されたら、始めずに確認へ戻す。
+            // 最後の確認を待つ間に「やめる」が押されたら、始めずに、ダウンロードの要らない確認へ戻す。
             if (controller.signal.aborted) {
-                if (mounted.current) {
+                if (mounted.current && !closeAfterDownloadRef.current) {
                     setReady(true);
                     backToConfirm();
                 }
@@ -238,6 +248,11 @@ export function useMatchNnueDownload({
             if (abortRef.current === controller) abortRef.current = null;
             busyRef.current = false;
             if (mounted.current) setBusy(false);
+            // 対局・解析の開始そのものをやめたので、確認へは戻さずに閉じる。
+            if (closeAfterDownloadRef.current) {
+                closeAfterDownloadRef.current = false;
+                if (mounted.current) finish(false);
+            }
         }
     };
     const backToConfirm = () => {

@@ -112,4 +112,16 @@ describe("MatchNnueDownloadDialog", () => {
         expect(screen.getByRole("heading", { name: "AIの準備ができました" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "対局開始" })).toBeTruthy();
     });
+
+    it("失敗の知らせは高さを決めた本文の中に出し、ボタンは本文の外に置く（文が折り返してもボタンが動かない）", () => {
+        render(
+            <MatchNnueDownloadDialog
+                state={state({ error: "通信が止まったため、中断しました" })}
+            />,
+        );
+        const body = screen.getByTestId("nnue-download-body");
+        expect(body.contains(screen.getByRole("alert"))).toBe(true);
+        expect(body.className).toContain("overflow-y-auto");
+        expect(body.contains(screen.getByRole("button", { name: "再試行" }))).toBe(false);
+    });
 });

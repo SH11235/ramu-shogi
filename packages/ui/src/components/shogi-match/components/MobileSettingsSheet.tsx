@@ -118,6 +118,8 @@ interface MobileSettingsSheetProps {
     engineOptions?: EngineOption[];
     nnueList: NnueMeta[];
     presets: PresetWithStatus[];
+    /** 配布 AI の一覧を取得している間 */
+    isPresetsLoading?: boolean;
     senteNnueSelection: NnueSelection;
     onSenteNnueSelectionChange: (selection: NnueSelection) => void;
     goteNnueSelection: NnueSelection;
@@ -379,6 +381,7 @@ export function MobileSettingsSheet({
     engineOptions,
     nnueList,
     presets,
+    isPresetsLoading = false,
     senteNnueSelection,
     onSenteNnueSelectionChange,
     goteNnueSelection,
@@ -409,6 +412,32 @@ export function MobileSettingsSheet({
     // カスタム NNUE（プリセット以外）のフィルタリング
     const customNnueList = nnueList.filter((n) => n.source !== "preset");
 
+    // 選んでいる AI が一覧に無い（配布一覧を取得できなかった・まだ・消した）ときも、その選択を選択肢に
+    // 残す。残さないと選択欄が先頭の「人間」を表示し、実際の設定（AI が指す）と食い違う。
+    const missingOptionFor = (selection: NnueSelection): ReactNode => {
+        if (selection.presetKey) {
+            const key = selection.presetKey;
+            if (presets.some((preset) => preset.config.presetKey === key)) return null;
+            const saved = nnueList.find(
+                (nnue) => nnue.source === "preset" && nnue.presetKey === key,
+            );
+            const label =
+                saved?.displayName ??
+                (isPresetsLoading ? "読み込み中…" : "配布一覧を取得できませんでした");
+            return <option value={`preset:${key}`}>{label}</option>;
+        }
+        if (selection.nnueId && !customNnueList.some((nnue) => nnue.id === selection.nnueId)) {
+            return <option value={`nnue:${selection.nnueId}`}>読み込み中…</option>;
+        }
+        return null;
+    };
+    const playerOptionsFor = (side: SideKey) => (
+        <>
+            {/^(preset|nnue):/.test(getSelectorValue(side, sides[side])) &&
+                missingOptionFor(side === "sente" ? senteNnueSelection : goteNnueSelection)}
+            {playerOptions}
+        </>
+    );
     const playerOptions = (
         <>
             <option value="human">人間</option>
@@ -590,7 +619,7 @@ export function MobileSettingsSheet({
                             className={side === "sente" ? "border-r border-border pr-3" : undefined}
                             setting={sides[side]}
                             timeSetting={timeSettings[side]}
-                            playerOptions={playerOptions}
+                            playerOptions={playerOptionsFor(side)}
                             selectorValue={getSelectorValue(side, sides[side])}
                             onSelectorChange={(value) => handleSelectorChange(side, value)}
                             onSkillLevelChange={(sl) => handleSkillLevelChange(side, sl)}
