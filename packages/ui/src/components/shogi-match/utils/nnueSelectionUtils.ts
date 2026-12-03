@@ -6,6 +6,7 @@
  */
 
 import type { NnueMeta, NnueSelection, PresetConfig } from "@shogi/app-core";
+import { findNnueMetaProblem, latestPresetMeta } from "@shogi/app-core";
 
 /**
  * select要素のvalue値のプレフィックス
@@ -147,4 +148,42 @@ export function missingNnueSelectionOption(
         return { value: `nnue:${selection.nnueId}`, label: "読み込み中…" };
     }
     return null;
+}
+
+/** 選んだ AI がこの端末にあり、そのままエンジンに渡せるか（駒得はいつでも使える）。 */
+function isNnueSelectionUsable(selection: NnueSelection, nnueList: NnueMeta[]): boolean {
+    if (selection.presetKey) {
+        const meta = latestPresetMeta(nnueList, selection.presetKey);
+        return meta !== null && findNnueMetaProblem(meta) === null;
+    }
+    if (selection.nnueId) {
+        const meta = nnueList.find((item) => item.id === selection.nnueId);
+        return meta !== undefined && findNnueMetaProblem(meta) === null;
+    }
+    return true;
+}
+
+/**
+ * 自動で選ぶときの AI。選ばれている AI（配布 AI・追加した AI）がこの端末で使えず、ほかに使える AI が
+ * あれば、そちらを使う（ダウンロードの要る AI や、FV_SCALE が未設定の AI で始まらないように）。
+ * 配布 AI を `presetKeys` の順に探し、無ければ追加した AI の先頭。使える AI が無ければそのまま。
+ */
+export function preferLocalNnueSelection(
+    selection: NnueSelection,
+    { nnueList, presetKeys }: { nnueList: NnueMeta[]; presetKeys: readonly string[] },
+): NnueSelection {
+    if (isNnueSelectionUsable(selection, nnueList)) return selection;
+    const localPresetKey = presetKeys.find((presetKey) =>
+        isNnueSelectionUsable({ presetKey, nnueId: null }, nnueList),
+    );
+    if (localPresetKey) return { presetKey: localPresetKey, nnueId: null };
+    const added = nnueList.find(
+        (meta) => meta.source !== "preset" && findNnueMetaProblem(meta) === null,
+    );
+    return added ? { presetKey: null, nnueId: added.id } : selection;
+}
+
+/** 同じ AI を指しているか */
+export function isSameNnueSelection(a: NnueSelection, b: NnueSelection): boolean {
+    return a.presetKey === b.presetKey && (a.presetKey !== null || a.nnueId === b.nnueId);
 }

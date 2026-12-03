@@ -194,7 +194,8 @@ export {
     DEFAULT_PRESET_KEY,
     NONE_NNUE_SELECTION,
 } from "./nnue/types";
-
+// nnue/usability
+export { findNnueMetaProblem, latestPresetMeta } from "./nnue/usability";
 // nnue/utils
 export { formatFileSize, generateNnueId } from "./nnue/utils";
 

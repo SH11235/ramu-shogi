@@ -2,8 +2,10 @@ import type { NnueMeta, PresetConfig } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import {
     buildNnueOptions,
+    isSameNnueSelection,
     NNUE_VALUE_PREFIX,
     parseNnueSelectionValue,
+    preferLocalNnueSelection,
     toNnueSelectionValue,
     toOptionValue,
 } from "./nnueSelectionUtils";
@@ -267,5 +269,134 @@ describe("nnueSelectionUtils", () => {
             expect(NNUE_VALUE_PREFIX.PRESET).toBe("preset:");
             expect(NNUE_VALUE_PREFIX.CUSTOM).toBe("custom:");
         });
+    });
+});
+
+const localMeta = (overrides: Partial<NnueMeta>): NnueMeta => ({
+    id: "id",
+    displayName: "AI",
+    originalFileName: "ai.nnue",
+    size: 1,
+    contentHashSha256: "hash",
+    source: "user-uploaded",
+    createdAt: 0,
+    verified: true,
+    fvScale: 16,
+    ...overrides,
+});
+
+describe("preferLocalNnueSelection（まだ選んでいないときの AI）", () => {
+    const RAMU = { presetKey: "ramu", nnueId: null };
+    const presetKeys = ["coco", "ramu"];
+    const coco = localMeta({ id: "coco-1", source: "preset", presetKey: "coco" });
+    const ramu = localMeta({ id: "ramu-1", source: "preset", presetKey: "ramu" });
+    const added = localMeta({ id: "added-1" });
+
+    it("既定の配布 AI が端末にあれば、そのまま使う", () => {
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [coco, ramu], presetKeys })).toBe(RAMU);
+    });
+
+    it("既定の配布 AI が無く、ほかの配布 AI があれば、配布一覧の順で端末にあるものを使う", () => {
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [added, coco], presetKeys })).toEqual({
+            presetKey: "coco",
+            nnueId: null,
+        });
+    });
+
+    it("配布 AI が 1 つも無ければ、追加した AI の先頭を使う", () => {
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [added], presetKeys })).toEqual({
+            presetKey: null,
+            nnueId: "added-1",
+        });
+    });
+
+    it("振り分け方式が未設定の LayerStacks は読み込めないので選ばない", () => {
+        const unready = localMeta({
+            id: "ls-1",
+            format: {
+                architecture: "LayerStacks",
+                l1Dimension: 1536,
+                l2Dimension: 16,
+                l3Dimension: 64,
+                activation: "CReLU",
+                versionHeader: "",
+            },
+        });
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [unready], presetKeys })).toBe(RAMU);
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [unready, added], presetKeys })).toEqual({
+            presetKey: null,
+            nnueId: "added-1",
+        });
+    });
+
+    it("FV_SCALE が未設定の AI は、対局を始められないので選ばない", () => {
+        const unset = localMeta({ id: "unset-1", fvScale: undefined });
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [unset], presetKeys })).toBe(RAMU);
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [unset, added], presetKeys })).toEqual({
+            presetKey: null,
+            nnueId: "added-1",
+        });
+    });
+
+    it("配布 AI は、解決するときと同じ最新の版で使えるかを確かめる", () => {
+        const oldUsable = localMeta({
+            id: "c-old",
+            source: "preset",
+            presetKey: "coco",
+            createdAt: 1,
+        });
+        const newUnset = localMeta({
+            id: "c-new",
+            source: "preset",
+            presetKey: "coco",
+            createdAt: 2,
+            fvScale: undefined,
+        });
+        expect(
+            preferLocalNnueSelection(RAMU, { nnueList: [oldUsable, newUnset, added], presetKeys }),
+        ).toEqual({ presetKey: null, nnueId: "added-1" });
+    });
+
+    it("端末に何も無ければ、既定の配布 AI のまま（ダウンロードを案内する）", () => {
+        expect(preferLocalNnueSelection(RAMU, { nnueList: [], presetKeys })).toBe(RAMU);
+    });
+
+    it("追加した AI が使えない（FV_SCALE 未設定）なら、使える配布 AI に替える", () => {
+        const unset = localMeta({ id: "unset-1", fvScale: undefined });
+        expect(
+            preferLocalNnueSelection(
+                { presetKey: null, nnueId: "unset-1" },
+                { nnueList: [unset, coco], presetKeys },
+            ),
+        ).toEqual({ presetKey: "coco", nnueId: null });
+    });
+
+    it("使える駒得・追加した AI の選択は変えない", () => {
+        const material = { presetKey: null, nnueId: null };
+        expect(preferLocalNnueSelection(material, { nnueList: [coco], presetKeys })).toBe(material);
+        const custom = { presetKey: null, nnueId: "added-1" };
+        expect(preferLocalNnueSelection(custom, { nnueList: [coco, added], presetKeys })).toBe(
+            custom,
+        );
+    });
+});
+
+describe("isSameNnueSelection", () => {
+    it("配布 AI はキーで、追加した AI は ID で比べる", () => {
+        expect(
+            isSameNnueSelection(
+                { presetKey: "ramu", nnueId: null },
+                { presetKey: "ramu", nnueId: "x" },
+            ),
+        ).toBe(true);
+        expect(
+            isSameNnueSelection({ presetKey: null, nnueId: "a" }, { presetKey: null, nnueId: "b" }),
+        ).toBe(false);
+        expect(
+            isSameNnueSelection(
+                { presetKey: "coco", nnueId: null },
+                { presetKey: "ramu", nnueId: null },
+            ),
+        ).toBe(false);
     });
 });

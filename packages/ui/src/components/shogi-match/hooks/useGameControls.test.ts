@@ -1,4 +1,10 @@
-import { createEmptyHands, createInitialBoard, type PositionState } from "@shogi/app-core";
+import {
+    createEmptyHands,
+    createInitialBoard,
+    createInitialPositionState,
+    type NnueSelection,
+    type PositionState,
+} from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getMatchNnueSelections, useGameControls } from "./useGameControls";
@@ -240,5 +246,109 @@ describe("starting a match", () => {
         // 打ち切ったあとは、次の操作が二重実行の防止に阻まれない。
         await c.start();
         expect(c.props.ensureMatchNnue).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("対局開始と自動の AI の選択", () => {
+    it("自動の選択が決まるのを待ち、決まった AI でダウンロードを確かめる", async () => {
+        const position = createInitialPositionState();
+        const RAMU = { presetKey: "ramu", nnueId: null };
+        const COCO = { presetKey: "coco", nnueId: null };
+        let decide: (value: { sente: NnueSelection; gote: NnueSelection }) => void = () => {};
+        const ensureMatchNnue = vi.fn(async () => false);
+        const waitForNnueSelection = vi.fn(
+            () =>
+                new Promise<{ sente: NnueSelection; gote: NnueSelection }>((resolve) => {
+                    decide = resolve;
+                }),
+        );
+        const params = {
+            position,
+            positionRef: { current: position },
+            positionReady: true,
+            isPaused: false,
+            isEditMode: false,
+            sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "builtin" } },
+            engineOptions: [{ id: "builtin", kind: "internal" }],
+            senteNnueSelection: RAMU,
+            goteNnueSelection: RAMU,
+            ensureMatchNnue,
+            waitForNnueSelection,
+            setMessage: vi.fn(),
+        } as unknown as Parameters<typeof useGameControls>[0];
+        const { result } = renderHook(() => useGameControls(params));
+
+        let started: Promise<void> = Promise.resolve();
+        act(() => {
+            started = result.current.resumeAutoPlay();
+        });
+        await Promise.resolve();
+        expect(ensureMatchNnue).not.toHaveBeenCalled();
+        await act(async () => {
+            decide({ sente: COCO, gote: COCO });
+            await started;
+        });
+        expect(waitForNnueSelection).toHaveBeenCalledWith(["gote"]);
+        expect(ensureMatchNnue).toHaveBeenCalledWith([COCO], expect.any(AbortSignal));
+    });
+
+    it("自動の選択を待つ間に開始をやめたら、選択が決まるのを待たずに終え、確認も開かない", async () => {
+        const position = createInitialPositionState();
+        const ensureMatchNnue = vi.fn(async () => true);
+        const params = {
+            position,
+            positionRef: { current: position },
+            positionReady: true,
+            isPaused: true,
+            isEditMode: false,
+            sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "builtin" } },
+            engineOptions: [{ id: "builtin", kind: "internal" }],
+            senteNnueSelection: { presetKey: "ramu", nnueId: null },
+            goteNnueSelection: { presetKey: "ramu", nnueId: null },
+            ensureMatchNnue,
+            waitForNnueSelection: () => new Promise<never>(() => {}),
+            stopAllEngines: vi.fn(async () => {}),
+            prepareEngines: vi.fn(async () => true),
+            setMessage: vi.fn(),
+        } as unknown as Parameters<typeof useGameControls>[0];
+        const { result } = renderHook(() => useGameControls(params));
+
+        let resuming: Promise<void> = Promise.resolve();
+        await act(async () => {
+            resuming = result.current.resumeAutoPlay();
+        });
+        await act(async () => {
+            await result.current.cancelPendingStart();
+        });
+        await resuming;
+        expect(ensureMatchNnue).not.toHaveBeenCalled();
+        expect(params.prepareEngines).not.toHaveBeenCalled();
+    });
+
+    it("内蔵AIを使わない対局は、自動の選択を待たずに始める", async () => {
+        const position = createInitialPositionState();
+        const ensureMatchNnue = vi.fn(async () => false);
+        const waitForNnueSelection = vi.fn(() => new Promise<never>(() => {}));
+        const params = {
+            position,
+            positionRef: { current: position },
+            positionReady: true,
+            isPaused: false,
+            isEditMode: false,
+            sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "usi" } },
+            engineOptions: [{ id: "usi", kind: "external" }],
+            senteNnueSelection: { presetKey: "ramu", nnueId: null },
+            goteNnueSelection: { presetKey: "ramu", nnueId: null },
+            ensureMatchNnue,
+            waitForNnueSelection,
+            setMessage: vi.fn(),
+        } as unknown as Parameters<typeof useGameControls>[0];
+        const { result } = renderHook(() => useGameControls(params));
+
+        await act(async () => {
+            await result.current.resumeAutoPlay();
+        });
+        expect(waitForNnueSelection).not.toHaveBeenCalled();
+        expect(ensureMatchNnue).toHaveBeenCalledWith([], expect.any(AbortSignal));
     });
 });

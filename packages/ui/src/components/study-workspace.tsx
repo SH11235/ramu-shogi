@@ -576,7 +576,7 @@ function StudyWorkspaceContent({
     const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries | null>(null);
     const sideColumnRef = useRef<HTMLDivElement | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    type Draft = Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId">;
+    type Draft = NonNullable<StudyFullStartOptions["draft"]>;
     const [draft, setDraft] = useState<Draft | null>(null);
     const isStartOpen = draft !== null;
     const [ownTitleDialogOpen, setOwnTitleDialogOpen] = useState(false);
@@ -1691,13 +1691,15 @@ function StudyWorkspaceContent({
     const draftForm: StudyAnalysisSettingsForm = {
         ...form,
         ...draft,
+        // AI を選び直すまでは、解析の AI の選択（自動の選択が決まれば、その AI）を出す。
+        nnueSelection: draft?.nnueChosen ? draft.nnueSelection : form.nnueSelection,
         maxThreads:
             draft && draft.engineId !== form.engineId
                 ? (form.engines.find((item) => item.id === draft.engineId)?.maxThreads ?? null)
                 : form.maxThreads,
         onSettingsChange: (settings) => setDraft((current) => current && { ...current, settings }),
         onNnueSelectionChange: (nnueSelection) =>
-            setDraft((current) => current && { ...current, nnueSelection }),
+            setDraft((current) => current && { ...current, nnueSelection, nnueChosen: true }),
         onEngineIdChange: (engineId) => setDraft((current) => current && { ...current, engineId }),
     };
     const analysisRun: StudyAnalysisRunState = {

@@ -1,5 +1,5 @@
 import type { NnueSelection, ResolvedNnue } from "@shogi/app-core";
-import { NnueError, validateLayerStacks } from "@shogi/app-core";
+import { findNnueMetaProblem, latestPresetMeta, NnueError } from "@shogi/app-core";
 import { useState } from "react";
 import { useNnueContextOptional } from "../providers/NnueContext";
 
@@ -51,23 +51,13 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
         if (!meta) {
             throw new NnueError("NNUE_RESOLVE_FAILED", "評価関数ファイルが見つかりません。");
         }
-        if (meta.fvScale === undefined) {
-            throw new NnueError(
-                "NNUE_RESOLVE_FAILED",
-                `評価関数「${meta.displayName}」の FV_SCALE が未設定です。「AI（評価関数）」を開いて FV_SCALE を設定してください。`,
-            );
-        }
-        if (meta.format?.architecture.includes("LayerStacks") && !meta.layerStacks) {
-            throw new NnueError(
-                "NNUE_RESOLVE_FAILED",
-                "LayerStacks の振り分け方式が未設定です。「AI（評価関数）」で設定してください。",
-            );
-        }
-        if (meta.layerStacks) validateLayerStacks(meta.layerStacks);
+        const problem = findNnueMetaProblem(meta);
+        if (problem) throw problem;
         return {
             layerStacks: meta.layerStacks,
             nnueId,
-            fvScale: meta.fvScale,
+            // findNnueMetaProblem が FV_SCALE 未設定を弾いている
+            fvScale: meta.fvScale as number,
         };
     };
 
@@ -100,20 +90,13 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
             const presetKey = selection.presetKey;
 
             // IndexedDB に該当 presetKey の NNUE があるか確認
-            const existing = await storage.listByPresetKey(presetKey);
-            if (existing.length > 0) {
-                // 最新の作成日時のものを返す
-                const sorted = [...existing].sort((a, b) => b.createdAt - a.createdAt);
-                const meta = sorted[0];
-                if (meta.fvScale === undefined) {
-                    const displayName =
-                        (meta.presetKey && getPresetDisplayName?.(meta.presetKey)) ||
-                        meta.displayName;
-                    throw new NnueError(
-                        "NNUE_RESOLVE_FAILED",
-                        `評価関数「${displayName}」の FV_SCALE が未設定です。「AI（評価関数）」を開いて FV_SCALE を設定してください。`,
-                    );
-                }
+            const meta = latestPresetMeta(await storage.listByPresetKey(presetKey), presetKey);
+            if (meta) {
+                const problem = findNnueMetaProblem(
+                    meta,
+                    getPresetDisplayName?.(presetKey) || meta.displayName,
+                );
+                if (problem) throw problem;
                 return createResolvedNnue(meta.id);
             }
 

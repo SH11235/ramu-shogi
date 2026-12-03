@@ -91,6 +91,37 @@ describe("StudyAnalysisSettings", () => {
         expect(screen.queryByRole("combobox", { name: "スレッド数" })).toBeNull();
     });
 
+    it("配布一覧がまだ無くても、選んでいる端末の COCO を表示し、簡易 AI に切り替えられる", () => {
+        const onNnueSelectionChange = vi.fn();
+        renderSettings(
+            createForm({
+                nnueSelection: { presetKey: "coco", nnueId: null },
+                onNnueSelectionChange,
+                presets: [],
+                isPresetsLoading: true,
+                nnueList: [
+                    {
+                        id: "coco-1",
+                        displayName: "COCO",
+                        originalFileName: "coco.nnue",
+                        size: 1,
+                        contentHashSha256: "hash",
+                        source: "preset",
+                        presetKey: "coco",
+                        createdAt: 0,
+                        verified: true,
+                        fvScale: 14,
+                    },
+                ],
+            }),
+        );
+        const select = screen.getByRole("combobox", { name: "使う AI" }) as HTMLSelectElement;
+        expect(select.value).toBe("preset:coco");
+        expect(select.selectedOptions[0]?.textContent).toBe("COCO");
+        fireEvent.change(select, { target: { value: "material" } });
+        expect(onNnueSelectionChange).toHaveBeenCalledWith({ presetKey: null, nnueId: null });
+    });
+
     it("解析の準備中・実行中は、使う AI を切り替えさせない", () => {
         render(
             <StudyAnalysisSettings
