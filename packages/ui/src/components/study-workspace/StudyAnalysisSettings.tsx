@@ -28,6 +28,7 @@ import { NativeSelect } from "../native-select";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
 import {
     buildNnueOptions,
+    missingNnueSelectionOption,
     parseNnueSelectionValue,
     toNnueSelectionValue,
     toOptionValue,
@@ -172,6 +173,13 @@ function SettingsBody({
         nnueList: form.nnueList,
         isNnueListLoading: form.isNnueListLoading,
     });
+    // 配布一覧がまだ・取れないときも、選んでいる AI を選択肢に残す（残さないと先頭の簡易 AI と表示され、
+    // 実際に読む AI と食い違い、簡易 AI を選び直しても変わらない）。
+    const missingNnueOption = missingNnueSelectionOption(form.nnueSelection, {
+        presetKeys: form.presets.map((preset) => preset.presetKey),
+        nnueList: form.nnueList,
+        isPresetsLoading: form.isPresetsLoading ?? false,
+    });
     const isExternalEngine =
         form.engines.find((engine) => engine.id === form.engineId)?.kind === "external";
     const maxThreads = form.maxThreads ?? undefined;
@@ -226,6 +234,11 @@ function SettingsBody({
                             }}
                             className="text-sm"
                         >
+                            {missingNnueOption && (
+                                <option value={toNnueSelectionValue(form.nnueSelection)}>
+                                    {missingNnueOption.label}
+                                </option>
+                            )}
                             <option value="material">簡易AI（駒得）</option>
                             {nnueOptions.map((option) => (
                                 <option key={toOptionValue(option)} value={toOptionValue(option)}>

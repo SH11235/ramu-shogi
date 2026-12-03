@@ -243,6 +243,8 @@ export interface StudyAnalysisSettingsForm {
     presets: PresetConfig[];
     nnueList: NnueMeta[];
     isNnueListLoading: boolean;
+    /** 配布一覧を取得中か（選んでいる配布 AI が一覧に無いときの表示に使う） */
+    isPresetsLoading?: boolean;
     /** 解析に使えるエンジン（Web は内蔵の 1 つだけ。Desktop は、登録した外部エンジンも並ぶ）。 */
     engines: Array<{
         id: string;
@@ -525,6 +527,7 @@ export function useStudyAnalysis({
         analysisNnueId,
         nnueList,
         isNnueListLoading,
+        isPresetsLoading,
         presetConfigs,
         resolveNnue,
         waitForNnueSelection,
@@ -1431,6 +1434,7 @@ export function useStudyAnalysis({
         presets: presetConfigs,
         nnueList,
         isNnueListLoading,
+        isPresetsLoading,
         engines: engineOptions.map((option) => ({
             id: option.id,
             label: option.label,
