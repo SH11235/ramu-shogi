@@ -75,12 +75,12 @@ function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
             : settings.timeType === "byoyomi"
               ? {
                     type: "byoyomi" as const,
-                    initialMs: settings.initialMinutes * 60_000,
+                    initialMs: minutesToMs(settings.initialMinutes) ?? 0,
                     byoyomiMs: settings.byoyomiSeconds * 1000,
                 }
               : {
                     type: "fischer" as const,
-                    initialMs: settings.initialMinutes * 60_000,
+                    initialMs: minutesToMs(settings.initialMinutes) ?? 0,
                     fischerIncrementMs: settings.fischerIncrementSeconds * 1000,
                 };
 
@@ -122,9 +122,11 @@ function isIntegerIn(value: number, min: number, max: number): boolean {
     return Number.isInteger(value) && value >= min && value <= max;
 }
 
-// 持ち時間 0 のフィッシャーは、サーバーが時間切れの無い対局として扱ってしまうので 1 分からにする
-function minInitialMinutesFor(timeType: TimeType): number {
-    return timeType === "fischer" ? 1 : 0;
+// 0.5 分のような小数も、ミリ秒にして整数になるなら送れる
+function minutesToMs(minutes: number): number | null {
+    const ms = minutes * 60_000;
+    const rounded = Math.round(ms);
+    return Number.isFinite(ms) && Math.abs(ms - rounded) < 1e-6 ? rounded : null;
 }
 
 interface TimeProblems {
@@ -143,13 +145,14 @@ const TIME_ERROR_IDS: Record<keyof TimeProblems, string> = {
 function timeProblems(settings: RoomFormState): TimeProblems {
     const none = { initialMinutes: null, perMove: null, combination: null };
     if (settings.timeType === "unlimited") return none;
-    const min = minInitialMinutesFor(settings.timeType);
+    const initialMs = minutesToMs(settings.initialMinutes);
+    // 持ち時間 0 のフィッシャーは、サーバーが時間切れの無い対局として扱ってしまう
     const initialMinutes =
-        settings.timeType === "fischer" && settings.initialMinutes === 0
-            ? "フィッシャーでは持ち時間を 1 分以上にしてください。時間を決めずに指すなら「無制限」を選んでください"
-            : isIntegerIn(settings.initialMinutes, min, MAX_INITIAL_MINUTES)
+        settings.timeType === "fischer" && initialMs === 0
+            ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
+            : initialMs !== null && initialMs >= 0 && initialMs <= MAX_INITIAL_MINUTES * 60_000
               ? null
-              : `持ち時間は ${min}〜${MAX_INITIAL_MINUTES} 分の整数で入れてください`;
+              : `持ち時間は 0〜${MAX_INITIAL_MINUTES} 分で入れてください（0.5 分のような小数も使えます）`;
     const perMoveValue =
         settings.timeType === "byoyomi"
             ? settings.byoyomiSeconds
@@ -335,7 +338,6 @@ export default function CreateRoomPage(): ReactElement {
     const timeFieldInvalid = (field: "initialMinutes" | "perMove") =>
         timeFieldProblems[field] !== null || timeFieldProblems.combination !== null;
     const currentPassRightsProblem = passRightsProblem(settings);
-    const minInitialMinutes = minInitialMinutesFor(settings.timeType);
     const aiProblems = aiSupportProblems(settings);
     const aiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
         .map((key) => [AI_ERROR_IDS[key], aiProblems[key]] as const)
@@ -442,334 +444,353 @@ export default function CreateRoomPage(): ReactElement {
                     description="作ると招待リンクができます。リンクを相手に送ると、同じ部屋で対局できます。"
                 />
 
-                <div className="flex flex-col gap-2">
-                    <label htmlFor="player-name" className={labelClass}>
-                        あなたの名前 <span className="text-destructive">*</span>
-                    </label>
-                    <input
-                        id="player-name"
-                        type="text"
-                        value={settings.name}
-                        onChange={(e) => set("name", e.target.value)}
-                        placeholder="プレイヤー名"
-                        maxLength={20}
-                        required
-                        aria-describedby="player-name-hint"
-                        className={inputClass}
-                    />
-                    <p id="player-name-hint" className={hintClass}>
-                        {trimmedName
-                            ? "相手と観戦する人に表示されます"
-                            : "必ず入れてください。相手と観戦する人に表示されます"}
-                    </p>
-                </div>
+                {/* 確認や応答を待つ間に変えた設定は送られないので、送り終えるまで設定を触れなくする。
+                    contents にして並びは外側の縦並びのまま */}
+                <fieldset disabled={isCreating} className="contents">
+                    <div className="flex flex-col gap-2">
+                        <label htmlFor="player-name" className={labelClass}>
+                            あなたの名前 <span className="text-destructive">*</span>
+                        </label>
+                        <input
+                            id="player-name"
+                            type="text"
+                            value={settings.name}
+                            onChange={(e) => set("name", e.target.value)}
+                            placeholder="プレイヤー名"
+                            maxLength={20}
+                            required
+                            aria-describedby="player-name-hint"
+                            className={inputClass}
+                        />
+                        <p id="player-name-hint" className={hintClass}>
+                            {trimmedName
+                                ? "相手と観戦する人に表示されます"
+                                : "必ず入れてください。相手と観戦する人に表示されます"}
+                        </p>
+                    </div>
 
-                <div className="flex flex-col gap-2">
-                    <span className={labelClass}>開始局面</span>
-                    <PositionPresetSelector
-                        value={settings.startSfen}
-                        onChange={(v) => set("startSfen", v)}
-                        problem={startSfenProblem}
-                        onInputErrorChange={(inputError) => {
-                            setSfenInputError(inputError);
-                            if (inputError) setError(null);
-                        }}
-                    />
-                </div>
+                    <div className="flex flex-col gap-2">
+                        <span className={labelClass}>開始局面</span>
+                        <PositionPresetSelector
+                            value={settings.startSfen}
+                            onChange={(v) => set("startSfen", v)}
+                            problem={startSfenProblem}
+                            onInputErrorChange={(inputError) => {
+                                setSfenInputError(inputError);
+                                if (inputError) setError(null);
+                            }}
+                        />
+                    </div>
 
-                <div className="flex flex-col gap-2">
-                    <span className={labelClass}>持ち時間（先手・後手で同じ）</span>
-                    <div className="flex flex-wrap gap-x-5">
-                        {TIME_TYPE_OPTIONS.map((option) => (
-                            <label key={option.value} className={radioLabelClass}>
+                    <div className="flex flex-col gap-2">
+                        <span className={labelClass}>持ち時間（先手・後手で同じ）</span>
+                        <div className="flex flex-wrap gap-x-5">
+                            {TIME_TYPE_OPTIONS.map((option) => (
+                                <label key={option.value} className={radioLabelClass}>
+                                    <input
+                                        type="radio"
+                                        name="time-type"
+                                        value={option.value}
+                                        checked={settings.timeType === option.value}
+                                        onChange={() => set("timeType", option.value)}
+                                        className="accent-primary"
+                                    />
+                                    <span className="text-sm text-foreground">{option.label}</span>
+                                </label>
+                            ))}
+                        </div>
+                        {settings.timeType !== "unlimited" && (
+                            // ラベル列をいちばん長いラベルの幅にして、入力欄の左端をそろえる
+                            <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-2">
+                                <label htmlFor="initial-minutes" className={fieldLabelClass}>
+                                    持ち時間
+                                </label>
+                                <input
+                                    id="initial-minutes"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    max={MAX_INITIAL_MINUTES}
+                                    step="any"
+                                    value={numberValue(settings.initialMinutes)}
+                                    onChange={(e) =>
+                                        set("initialMinutes", parseNumberField(e.target.value))
+                                    }
+                                    aria-invalid={timeFieldInvalid("initialMinutes")}
+                                    aria-describedby={timeFieldDescription("initialMinutes")}
+                                    className={`w-20 ${numberInputClass}`}
+                                />
+                                <span className="text-sm text-muted-foreground">分</span>
+                                {settings.timeType === "byoyomi" ? (
+                                    <>
+                                        <label
+                                            htmlFor="byoyomi-seconds"
+                                            className={fieldLabelClass}
+                                        >
+                                            秒読み
+                                        </label>
+                                        <input
+                                            id="byoyomi-seconds"
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            max={MAX_PER_MOVE_SECONDS}
+                                            value={numberValue(settings.byoyomiSeconds)}
+                                            onChange={(e) =>
+                                                set(
+                                                    "byoyomiSeconds",
+                                                    parseNumberField(e.target.value),
+                                                )
+                                            }
+                                            aria-invalid={timeFieldInvalid("perMove")}
+                                            aria-describedby={timeFieldDescription("perMove")}
+                                            className={`w-20 ${numberInputClass}`}
+                                        />
+                                        <span className="text-sm text-muted-foreground">秒</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <label
+                                            htmlFor="fischer-increment"
+                                            className={fieldLabelClass}
+                                        >
+                                            1 手ごとに加算
+                                        </label>
+                                        <input
+                                            id="fischer-increment"
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            max={MAX_PER_MOVE_SECONDS}
+                                            value={numberValue(settings.fischerIncrementSeconds)}
+                                            onChange={(e) =>
+                                                set(
+                                                    "fischerIncrementSeconds",
+                                                    parseNumberField(e.target.value),
+                                                )
+                                            }
+                                            aria-invalid={timeFieldInvalid("perMove")}
+                                            aria-describedby={timeFieldDescription("perMove")}
+                                            className={`w-20 ${numberInputClass}`}
+                                        />
+                                        <span className="text-sm text-muted-foreground">秒</span>
+                                    </>
+                                )}
+                            </div>
+                        )}
+                        {/* 方式の説明と欄ごとの理由を同じ枠で入れ替え、長い理由の 2 行分を先に取っておく。
+                        正しい欄が結ぶ説明は、理由が出ているあいだも読み上げ用に残す */}
+                        <div aria-live="polite" className="min-h-8 text-xs">
+                            <p
+                                id="time-hint"
+                                className={currentTimeProblem ? "sr-only" : "text-muted-foreground"}
+                            >
+                                {TIME_TYPE_HINTS[settings.timeType]}
+                            </p>
+                            {timeProblemList.map(([id, message]) => (
+                                <p key={id} id={id} className="text-destructive">
+                                    {message}
+                                </p>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                        <span className={labelClass}>パス権</span>
+                        <div className="flex flex-wrap items-center gap-x-5">
+                            <label className={radioLabelClass}>
                                 <input
                                     type="radio"
-                                    name="time-type"
-                                    value={option.value}
-                                    checked={settings.timeType === option.value}
-                                    onChange={() => set("timeType", option.value)}
+                                    name="pass-rights"
+                                    checked={settings.passRightsCount === null}
+                                    onChange={() => set("passRightsCount", null)}
                                     className="accent-primary"
                                 />
-                                <span className="text-sm text-foreground">{option.label}</span>
+                                <span className="text-sm text-foreground">なし</span>
                             </label>
-                        ))}
-                    </div>
-                    {settings.timeType !== "unlimited" && (
-                        // ラベル列をいちばん長いラベルの幅にして、入力欄の左端をそろえる
-                        <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-2">
-                            <label htmlFor="initial-minutes" className={fieldLabelClass}>
-                                持ち時間
+                            <label className={radioLabelClass}>
+                                <input
+                                    type="radio"
+                                    name="pass-rights"
+                                    checked={settings.passRightsCount !== null}
+                                    onChange={() => set("passRightsCount", 1)}
+                                    className="accent-primary"
+                                />
+                                <span className="text-sm text-foreground">あり</span>
                             </label>
-                            <input
-                                id="initial-minutes"
-                                type="number"
-                                inputMode="numeric"
-                                min={minInitialMinutes}
-                                max={MAX_INITIAL_MINUTES}
-                                value={numberValue(settings.initialMinutes)}
-                                onChange={(e) =>
-                                    set("initialMinutes", parseNumberField(e.target.value))
-                                }
-                                aria-invalid={timeFieldInvalid("initialMinutes")}
-                                aria-describedby={timeFieldDescription("initialMinutes")}
-                                className={`w-20 ${numberInputClass}`}
-                            />
-                            <span className="text-sm text-muted-foreground">分</span>
-                            {settings.timeType === "byoyomi" ? (
-                                <>
-                                    <label htmlFor="byoyomi-seconds" className={fieldLabelClass}>
-                                        秒読み
-                                    </label>
+                            {settings.passRightsCount !== null && (
+                                <div className="flex items-center gap-2">
                                     <input
-                                        id="byoyomi-seconds"
                                         type="number"
                                         inputMode="numeric"
-                                        min={0}
-                                        max={MAX_PER_MOVE_SECONDS}
-                                        value={numberValue(settings.byoyomiSeconds)}
+                                        min={1}
+                                        max={MAX_PASS_RIGHTS}
+                                        aria-label="パス権の回数"
+                                        value={numberValue(settings.passRightsCount)}
                                         onChange={(e) =>
-                                            set("byoyomiSeconds", parseNumberField(e.target.value))
+                                            set("passRightsCount", parseNumberField(e.target.value))
                                         }
-                                        aria-invalid={timeFieldInvalid("perMove")}
-                                        aria-describedby={timeFieldDescription("perMove")}
-                                        className={`w-20 ${numberInputClass}`}
+                                        aria-invalid={currentPassRightsProblem !== null}
+                                        aria-describedby="pass-rights-hint"
+                                        className={`w-16 ${numberInputClass}`}
                                     />
-                                    <span className="text-sm text-muted-foreground">秒</span>
-                                </>
-                            ) : (
-                                <>
-                                    <label htmlFor="fischer-increment" className={fieldLabelClass}>
-                                        1 手ごとに加算
-                                    </label>
-                                    <input
-                                        id="fischer-increment"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={0}
-                                        max={MAX_PER_MOVE_SECONDS}
-                                        value={numberValue(settings.fischerIncrementSeconds)}
-                                        onChange={(e) =>
-                                            set(
-                                                "fischerIncrementSeconds",
-                                                parseNumberField(e.target.value),
-                                            )
-                                        }
-                                        aria-invalid={timeFieldInvalid("perMove")}
-                                        aria-describedby={timeFieldDescription("perMove")}
-                                        className={`w-20 ${numberInputClass}`}
-                                    />
-                                    <span className="text-sm text-muted-foreground">秒</span>
-                                </>
+                                    <span className="text-sm text-muted-foreground">回</span>
+                                </div>
                             )}
                         </div>
-                    )}
-                    {/* 方式の説明と欄ごとの理由を同じ枠で入れ替え、長い理由の 2 行分を先に取っておく。
-                        正しい欄が結ぶ説明は、理由が出ているあいだも読み上げ用に残す */}
-                    <div aria-live="polite" className="min-h-8 text-xs">
                         <p
-                            id="time-hint"
-                            className={currentTimeProblem ? "sr-only" : "text-muted-foreground"}
+                            id="pass-rights-hint"
+                            aria-live="polite"
+                            className={`min-h-8 ${problemClass(currentPassRightsProblem)}`}
                         >
-                            {TIME_TYPE_HINTS[settings.timeType]}
+                            {currentPassRightsProblem ??
+                                `自分の手番で指さずに、相手へ手番を渡せる回数です（1〜${MAX_PASS_RIGHTS} 回）`}
                         </p>
-                        {timeProblemList.map(([id, message]) => (
-                            <p key={id} id={id} className="text-destructive">
-                                {message}
-                            </p>
-                        ))}
                     </div>
-                </div>
 
-                <div className="flex flex-col gap-2">
-                    <span className={labelClass}>パス権</span>
-                    <div className="flex flex-wrap items-center gap-x-5">
+                    <div className="flex flex-col gap-2">
+                        <span className={labelClass}>待った</span>
                         <label className={radioLabelClass}>
                             <input
-                                type="radio"
-                                name="pass-rights"
-                                checked={settings.passRightsCount === null}
-                                onChange={() => set("passRightsCount", null)}
+                                type="checkbox"
+                                checked={settings.takeback}
+                                onChange={(e) => set("takeback", e.target.checked)}
+                                aria-describedby="takeback-hint"
                                 className="accent-primary"
                             />
-                            <span className="text-sm text-foreground">なし</span>
+                            <span className="text-sm text-foreground">
+                                待ったを使えるようにする
+                            </span>
                         </label>
+                        <p id="takeback-hint" className={hintClass}>
+                            相手が認めると、直前の手を取り消せます
+                        </p>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                        <span className={labelClass}>AI サポート</span>
                         <label className={radioLabelClass}>
                             <input
-                                type="radio"
-                                name="pass-rights"
-                                checked={settings.passRightsCount !== null}
-                                onChange={() => set("passRightsCount", 1)}
+                                type="checkbox"
+                                checked={settings.aiSupportEnabled}
+                                onChange={(e) => set("aiSupportEnabled", e.target.checked)}
                                 className="accent-primary"
                             />
-                            <span className="text-sm text-foreground">あり</span>
+                            <span className="text-sm text-foreground">
+                                AI サポートを使えるようにする
+                            </span>
                         </label>
-                        {settings.passRightsCount !== null && (
-                            <div className="flex items-center gap-2">
-                                <input
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={1}
-                                    max={MAX_PASS_RIGHTS}
-                                    aria-label="パス権の回数"
-                                    value={numberValue(settings.passRightsCount)}
-                                    onChange={(e) =>
-                                        set("passRightsCount", parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={currentPassRightsProblem !== null}
-                                    aria-describedby="pass-rights-hint"
-                                    className={`w-16 ${numberInputClass}`}
-                                />
-                                <span className="text-sm text-muted-foreground">回</span>
+                        <p className={hintClass}>
+                            対局中に、AI
+                            へ候補手と評価値を聞けます。聞ける回数は先手・後手で別に決められます
+                        </p>
+                        {settings.aiSupportEnabled && (
+                            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3">
+                                {(
+                                    [
+                                        ["先手（▲）", "aiBMode", "aiBLimitCount"],
+                                        ["後手（△）", "aiWMode", "aiWLimitCount"],
+                                    ] as const
+                                ).map(([label, modeKey, countKey]) => (
+                                    <fieldset key={modeKey} className="flex flex-col gap-1">
+                                        <legend className="text-xs font-medium text-muted-foreground">
+                                            {label}が AI に聞ける回数
+                                        </legend>
+                                        <div className="flex flex-wrap items-center gap-x-4">
+                                            {(["unlimited", "limited"] as const).map((mode) => (
+                                                <label key={mode} className={radioLabelClass}>
+                                                    <input
+                                                        type="radio"
+                                                        name={modeKey}
+                                                        checked={settings[modeKey] === mode}
+                                                        onChange={() => set(modeKey, mode)}
+                                                        className="accent-primary"
+                                                    />
+                                                    <span className="text-sm text-foreground">
+                                                        {mode === "unlimited"
+                                                            ? "何回でも"
+                                                            : "回数を決める"}
+                                                    </span>
+                                                </label>
+                                            ))}
+                                            {settings[modeKey] === "limited" && (
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="number"
+                                                        inputMode="numeric"
+                                                        min={0}
+                                                        max={MAX_AI_LIMIT_COUNT}
+                                                        aria-label={`${label}が AI に聞ける回数`}
+                                                        value={numberValue(settings[countKey])}
+                                                        onChange={(e) =>
+                                                            set(
+                                                                countKey,
+                                                                parseNumberField(e.target.value),
+                                                            )
+                                                        }
+                                                        aria-invalid={aiProblems[countKey] !== null}
+                                                        aria-describedby={
+                                                            aiProblems[countKey]
+                                                                ? AI_ERROR_IDS[countKey]
+                                                                : "ai-support-hint"
+                                                        }
+                                                        className={`w-16 ${numberInputClass}`}
+                                                    />
+                                                    <span className="text-sm text-muted-foreground">
+                                                        回
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </fieldset>
+                                ))}
+                                <div className="flex items-center gap-2">
+                                    <label
+                                        htmlFor="ai-search-time"
+                                        className="text-sm text-foreground"
+                                    >
+                                        1 回に考える時間
+                                    </label>
+                                    <input
+                                        id="ai-search-time"
+                                        type="number"
+                                        inputMode="numeric"
+                                        min={1}
+                                        max={MAX_AI_SEARCH_SECONDS}
+                                        value={numberValue(settings.aiSearchSeconds)}
+                                        onChange={(e) =>
+                                            set("aiSearchSeconds", parseNumberField(e.target.value))
+                                        }
+                                        aria-invalid={aiProblems.aiSearchSeconds !== null}
+                                        aria-describedby={
+                                            aiProblems.aiSearchSeconds
+                                                ? AI_ERROR_IDS.aiSearchSeconds
+                                                : "ai-support-hint"
+                                        }
+                                        className={`w-16 ${numberInputClass}`}
+                                    />
+                                    <span className="text-sm text-muted-foreground">秒</span>
+                                </div>
+                                {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す */}
+                                <div aria-live="polite" className="min-h-8 text-xs">
+                                    <p
+                                        id="ai-support-hint"
+                                        className={
+                                            currentAiProblem ? "sr-only" : "text-muted-foreground"
+                                        }
+                                    >
+                                        {`回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
+                                    </p>
+                                    {aiProblemList.map(([id, message]) => (
+                                        <p key={id} id={id} className="text-destructive">
+                                            {message}
+                                        </p>
+                                    ))}
+                                </div>
                             </div>
                         )}
                     </div>
-                    <p
-                        id="pass-rights-hint"
-                        aria-live="polite"
-                        className={`min-h-8 ${problemClass(currentPassRightsProblem)}`}
-                    >
-                        {currentPassRightsProblem ??
-                            `自分の手番で指さずに、相手へ手番を渡せる回数です（1〜${MAX_PASS_RIGHTS} 回）`}
-                    </p>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                    <span className={labelClass}>待った</span>
-                    <label className={radioLabelClass}>
-                        <input
-                            type="checkbox"
-                            checked={settings.takeback}
-                            onChange={(e) => set("takeback", e.target.checked)}
-                            aria-describedby="takeback-hint"
-                            className="accent-primary"
-                        />
-                        <span className="text-sm text-foreground">待ったを使えるようにする</span>
-                    </label>
-                    <p id="takeback-hint" className={hintClass}>
-                        相手が認めると、直前の手を取り消せます
-                    </p>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                    <span className={labelClass}>AI サポート</span>
-                    <label className={radioLabelClass}>
-                        <input
-                            type="checkbox"
-                            checked={settings.aiSupportEnabled}
-                            onChange={(e) => set("aiSupportEnabled", e.target.checked)}
-                            className="accent-primary"
-                        />
-                        <span className="text-sm text-foreground">
-                            AI サポートを使えるようにする
-                        </span>
-                    </label>
-                    <p className={hintClass}>
-                        対局中に、AI
-                        へ候補手と評価値を聞けます。聞ける回数は先手・後手で別に決められます
-                    </p>
-                    {settings.aiSupportEnabled && (
-                        <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3">
-                            {(
-                                [
-                                    ["先手（▲）", "aiBMode", "aiBLimitCount"],
-                                    ["後手（△）", "aiWMode", "aiWLimitCount"],
-                                ] as const
-                            ).map(([label, modeKey, countKey]) => (
-                                <fieldset key={modeKey} className="flex flex-col gap-1">
-                                    <legend className="text-xs font-medium text-muted-foreground">
-                                        {label}が AI に聞ける回数
-                                    </legend>
-                                    <div className="flex flex-wrap items-center gap-x-4">
-                                        {(["unlimited", "limited"] as const).map((mode) => (
-                                            <label key={mode} className={radioLabelClass}>
-                                                <input
-                                                    type="radio"
-                                                    name={modeKey}
-                                                    checked={settings[modeKey] === mode}
-                                                    onChange={() => set(modeKey, mode)}
-                                                    className="accent-primary"
-                                                />
-                                                <span className="text-sm text-foreground">
-                                                    {mode === "unlimited"
-                                                        ? "何回でも"
-                                                        : "回数を決める"}
-                                                </span>
-                                            </label>
-                                        ))}
-                                        {settings[modeKey] === "limited" && (
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    max={MAX_AI_LIMIT_COUNT}
-                                                    aria-label={`${label}が AI に聞ける回数`}
-                                                    value={numberValue(settings[countKey])}
-                                                    onChange={(e) =>
-                                                        set(
-                                                            countKey,
-                                                            parseNumberField(e.target.value),
-                                                        )
-                                                    }
-                                                    aria-invalid={aiProblems[countKey] !== null}
-                                                    aria-describedby={
-                                                        aiProblems[countKey]
-                                                            ? AI_ERROR_IDS[countKey]
-                                                            : "ai-support-hint"
-                                                    }
-                                                    className={`w-16 ${numberInputClass}`}
-                                                />
-                                                <span className="text-sm text-muted-foreground">
-                                                    回
-                                                </span>
-                                            </div>
-                                        )}
-                                    </div>
-                                </fieldset>
-                            ))}
-                            <div className="flex items-center gap-2">
-                                <label htmlFor="ai-search-time" className="text-sm text-foreground">
-                                    1 回に考える時間
-                                </label>
-                                <input
-                                    id="ai-search-time"
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={1}
-                                    max={MAX_AI_SEARCH_SECONDS}
-                                    value={numberValue(settings.aiSearchSeconds)}
-                                    onChange={(e) =>
-                                        set("aiSearchSeconds", parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={aiProblems.aiSearchSeconds !== null}
-                                    aria-describedby={
-                                        aiProblems.aiSearchSeconds
-                                            ? AI_ERROR_IDS.aiSearchSeconds
-                                            : "ai-support-hint"
-                                    }
-                                    className={`w-16 ${numberInputClass}`}
-                                />
-                                <span className="text-sm text-muted-foreground">秒</span>
-                            </div>
-                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す */}
-                            <div aria-live="polite" className="min-h-8 text-xs">
-                                <p
-                                    id="ai-support-hint"
-                                    className={
-                                        currentAiProblem ? "sr-only" : "text-muted-foreground"
-                                    }
-                                >
-                                    {`回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
-                                </p>
-                                {aiProblemList.map(([id, message]) => (
-                                    <p key={id} id={id} className="text-destructive">
-                                        {message}
-                                    </p>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-                </div>
+                </fieldset>
 
                 {/* 断られた理由と押せない理由を同じ枠で入れ替える。出しうる文を見えない形で重ねて枠の高さにし、
                     どの文に替わってもボタンを動かさない */}

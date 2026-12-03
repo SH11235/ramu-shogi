@@ -401,7 +401,7 @@ describe("CreateRoomPage", () => {
     });
 
     it.each([
-        ["持ち時間が空", "byoyomi", "持ち時間", "", /持ち時間は 0〜180 分の整数で入れてください/],
+        ["持ち時間が空", "byoyomi", "持ち時間", "", /持ち時間は 0〜180 分で入れてください/],
         ["持ち時間が範囲外", "byoyomi", "持ち時間", "181", /持ち時間は 0〜180 分/],
         ["秒読みが範囲外", "byoyomi", "秒読み", "301", /秒読みは 0〜300 秒/],
         ["秒読みで両方 0", "byoyomi", "秒読み", "0", null],
@@ -538,7 +538,7 @@ describe("CreateRoomPage", () => {
             target: { value: "301" },
         });
 
-        expect(describedText("持ち時間")).toBe("持ち時間は 0〜180 分の整数で入れてください");
+        expect(describedText("持ち時間")).toMatch(/^持ち時間は 0〜180 分で入れてください/);
         expect(describedText("秒読み")).toBe("秒読みは 0〜300 秒の整数で入れてください");
         expect(submitButton().disabled).toBe(true);
     });
@@ -627,6 +627,99 @@ describe("CreateRoomPage", () => {
         resized?.();
 
         expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
+    it("フィッシャーは 0.5 分のような小数の持ち時間でも作れる", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("radio", { name: "フィッシャー" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+            target: { value: "0.5" },
+        });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "1 手ごとに加算" }), {
+            target: { value: "1" },
+        });
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.timeControl).toEqual({
+            type: "fischer",
+            initialMs: 30_000,
+            fischerIncrementMs: 1000,
+        });
+    });
+
+    // jsdom は fieldset の disabled を中の欄の :disabled に反映しないので、包む fieldset で確かめる
+    function isLocked(field: HTMLElement): boolean {
+        return field.closest("fieldset[disabled]") !== null;
+    }
+
+    function stubWaitingTurnstile(): { pass: (token: string) => void } {
+        vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
+        let callback: ((token: string) => void) | undefined;
+        window.turnstile = {
+            render: (_container, options) => {
+                callback = options.callback;
+                options["before-interactive-callback"]?.();
+                return "widget-1";
+            },
+            remove: () => undefined,
+        };
+        return { pass: (token) => act(() => callback?.(token)) };
+    }
+
+    it("確認を待つ間は設定を変えられず、断られたらまた変えられる", async () => {
+        const turnstile = stubWaitingTurnstile();
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "RATE_LIMITED" }, { status: 429 })),
+        );
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+        await screen.findByRole("button", { name: "下の確認を済ませてください" });
+
+        const fields = [
+            screen.getByRole("spinbutton", { name: "持ち時間" }),
+            screen.getByRole("radio", { name: "フィッシャー" }),
+            screen.getByPlaceholderText("プレイヤー名"),
+        ];
+        expect(fields.map(isLocked)).toEqual([true, true, true]);
+
+        turnstile.pass("token-1");
+        await screen.findByRole("alert");
+
+        expect(fields.map(isLocked)).toEqual([false, false, false]);
+    });
+
+    it("確認を済ませたあとに送る設定は、画面に出ている設定と同じ", async () => {
+        const turnstile = stubWaitingTurnstile();
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        const minutes = screen.getByRole("spinbutton", { name: "持ち時間" }) as HTMLInputElement;
+        fireEvent.change(minutes, { target: { value: "15" } });
+        fireEvent.click(submitButton());
+        await screen.findByRole("button", { name: "下の確認を済ませてください" });
+
+        expect(isLocked(screen.getByRole("radio", { name: "フィッシャー" }))).toBe(true);
+        expect(isLocked(minutes)).toBe(true);
+        turnstile.pass("token-1");
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(screen.getByRole("radio", { name: "秒読み" })).toHaveProperty("checked", true);
+        expect(minutes.value).toBe("15");
+        expect(body.settings.timeControl).toMatchObject({ type: "byoyomi", initialMs: 900_000 });
+        expect(body.turnstileToken).toBe("token-1");
     });
 
     it("サーバーの英語の理由はそのまま出さない", async () => {
