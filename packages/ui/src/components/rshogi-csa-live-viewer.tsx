@@ -53,6 +53,7 @@ import { cardVariants } from "./card";
 import { MobileGameInfo } from "./mobile-game-info";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
+import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
 import {
     type PlayFromPosition,
     PlayFromPositionButton,
@@ -364,27 +365,8 @@ export const formatByoyomiClock = (ms: number): string => {
     return `${min}:${String(sec).padStart(2, "0")}`;
 };
 
-const formatRuleSeconds = (ms: number): string => {
-    const seconds = Math.max(0, ms) / 1000;
-    return Number.isInteger(seconds)
-        ? String(seconds)
-        : String(Number.parseFloat(seconds.toFixed(3)));
-};
-
-/** live scoreboard に表示する時間ルールを、加算と秒読みを区別して整形する。 */
-export const formatLiveTimeControl = (timeControl: RshogiTimeControl): string => {
-    const main =
-        timeControl.mainSeconds > 0 && timeControl.mainSeconds % 60 === 0
-            ? `${timeControl.mainSeconds / 60}分`
-            : `${timeControl.mainSeconds}秒`;
-    if (timeControl.kind === "fischer") {
-        return `${main} + 1手${timeControl.incrementSeconds ?? 0}秒加算`;
-    }
-    const byoyomiMs = byoyomiFullMs(timeControl);
-    return byoyomiMs > 0
-        ? `${main} + 秒読み${formatRuleSeconds(byoyomiMs)}秒`
-        : `${main} (切れ負け)`;
-};
+/** live scoreboard に表示する時間ルール。一覧・単局と同じ書き方にする。 */
+export const formatLiveTimeControl = formatRshogiTimeControl;
 
 /** timeControl から秒読みの full 量 (ms) を取り出す (ms 粒度優先、無ければ秒→ms)。 */
 function byoyomiFullMs(timeControl: RshogiTimeControl | undefined): number {

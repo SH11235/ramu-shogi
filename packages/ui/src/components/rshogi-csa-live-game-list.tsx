@@ -12,6 +12,7 @@
 import type { RshogiLiveGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
+import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 interface RshogiCsaLiveGameListProps {
@@ -39,31 +40,8 @@ const formatStartedAt = (epochMs: number | undefined): string => {
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-const CLOCK_KIND_LABEL: Record<string, string> = {
-    fischer: "Fischer",
-    countdown: "秒読み",
-    countdown_msec: "秒読み(ms)",
-    stopwatch: "ストップウォッチ",
-};
-
-const formatClockSummary = (clock: RshogiTimeControl | undefined): string => {
-    if (!clock) return "持ち時間: 不明";
-    const kindLabel = clock.kind ? (CLOCK_KIND_LABEL[clock.kind] ?? clock.kind) : "持ち時間";
-    const mainMin = Math.round(clock.mainSeconds / 60);
-    const main = mainMin > 0 ? `${mainMin}min` : "";
-    const inc =
-        clock.incrementSeconds && clock.incrementSeconds > 0 ? `+${clock.incrementSeconds}s` : "";
-    // byoyomi は秒値を優先、ms 値はサーバが ms 精度で返した countdown_msec 系のために
-    // <1 秒のときだけ ms 単位で表示する。
-    let byoyomi = "";
-    if (clock.byoyomiSeconds > 0) {
-        byoyomi = `+秒読み${clock.byoyomiSeconds}s`;
-    } else if (clock.byoyomiMilliseconds && clock.byoyomiMilliseconds > 0) {
-        byoyomi = `+秒読み${clock.byoyomiMilliseconds}ms`;
-    }
-    const tail = [main, inc, byoyomi].filter((s) => s.length > 0).join(" ");
-    return tail.length > 0 ? `${kindLabel} ${tail}` : kindLabel;
-};
+const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
+    clock ? formatRshogiTimeControl(clock) : "持ち時間: 不明";
 
 export function RshogiCsaLiveGameList({
     returnFocus,

@@ -165,8 +165,29 @@ describe("RshogiCsaGameBrowser", () => {
                 const select = screen.getByLabelText("イベント") as HTMLSelectElement;
                 expect([...select.options].map((option) => option.textContent)).toEqual([
                     "すべて",
+                    "Floodgate 5分 + 1手10秒加算（42局）",
                     "WCSC36（120局）",
-                    "floodgate-300-10F（42局）",
+                ]);
+            });
+        });
+
+        it("イベントの選択肢は件数ではなく名前の順に並べ、数字は数として比べる", async () => {
+            fetchRshogiGameEvents.mockResolvedValue([
+                { event: "DR10", source: "upload", games: 1 },
+                { event: "DR2", source: "upload", games: 50 },
+                { event: "DR4", source: "upload", games: 30 },
+                { event: "DR3", source: "upload", games: 40 },
+            ]);
+            render(<Harness />);
+
+            await waitFor(() => {
+                const select = screen.getByLabelText("イベント") as HTMLSelectElement;
+                expect([...select.options].map((option) => option.value)).toEqual([
+                    "",
+                    "DR2",
+                    "DR3",
+                    "DR4",
+                    "DR10",
                 ]);
             });
         });
@@ -322,7 +343,7 @@ describe("RshogiCsaGameBrowser", () => {
             expect(option.value).toBe("WCSC36");
             // メタの無いイベントはタグのまま
             const plain = screen.getByRole("option", {
-                name: "floodgate-300-10F（42局）",
+                name: "Floodgate 5分 + 1手10秒加算（42局）",
             }) as HTMLOptionElement;
             expect(plain.value).toBe("floodgate-300-10F");
         });

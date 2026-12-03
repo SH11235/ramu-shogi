@@ -102,6 +102,18 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa", row);
     });
 
+    it("Floodgate のイベント名は持ち時間に直してタグに出す", () => {
+        render(
+            <RshogiCsaGameList games={EXTERNAL_GAMES} onSelect={vi.fn()} onSelectEvent={vi.fn()} />,
+        );
+        expect(
+            screen.getByRole("button", {
+                name: "イベント「Floodgate 5分 + 1手10秒加算」で絞り込む",
+            }).textContent,
+        ).toBe("Floodgate 5分 + 1手10秒加算");
+        expect(screen.queryByText("floodgate-300-10F")).toBeNull();
+    });
+
     it("onSelectEvent が無ければタグは押せないラベルとして出す", () => {
         render(<RshogiCsaGameList games={EXTERNAL_GAMES} onSelect={vi.fn()} />);
         expect(screen.getByText("WCSC36")).toBeDefined();

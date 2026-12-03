@@ -26,6 +26,7 @@ import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiCsaLiveGamesSection } from "./rshogi-csa-live-games-section";
+import { formatRshogiEventLabel } from "./rshogi-csa-time-control";
 import { RSHOGI_VENUE_FILTERS, type RshogiVenueFilterKind } from "./rshogi-csa-venue";
 
 const PAGE_LIMIT = 50;
@@ -166,10 +167,13 @@ const toEventOptions = (
     }
     const options = [...counts.entries()].map(([event, games]) => ({
         event,
-        label: `${findRshogiEventMeta(events, event)?.title ?? event}（${games}局）`,
+        label: `${findRshogiEventMeta(events, event)?.title ?? formatRshogiEventLabel(event)}（${games}局）`,
     }));
+    // 件数順だと「第2回、第4回、第3回」のように回が飛ぶので、名前の順 (数字は数として) に並べる。
+    options.sort((a, b) => a.label.localeCompare(b.label, "ja", { numeric: true }));
     // イベント一覧に無い値 (一覧の取得失敗時や、リンクで直接指定された場合) も選択肢に出す。
-    if (selected && !counts.has(selected)) options.unshift({ event: selected, label: selected });
+    if (selected && !counts.has(selected))
+        options.unshift({ event: selected, label: formatRshogiEventLabel(selected) });
     return options;
 };
 
