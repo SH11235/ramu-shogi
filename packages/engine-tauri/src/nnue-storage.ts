@@ -169,13 +169,16 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
 
         async listMeta(): Promise<NnueMeta[]> {
             // ファイルシステムと localStorage の整合性を確認
+            // 一覧を取る間に保存されたメタデータは、取った一覧に載っていなくても消さない
+            // （保存前の一覧が保存後に返ると、保存したばかりの AI が未ダウンロード扱いになる）。
+            const knownBeforeListing = new Map(metaCache);
             const fileIds = await invoke<string[]>("list_nnue_files");
             const fileIdSet = new Set(fileIds);
 
             // ファイルが存在しないメタデータを削除
             let changed = false;
-            for (const id of metaCache.keys()) {
-                if (!fileIdSet.has(id)) {
+            for (const [id, meta] of metaCache) {
+                if (!fileIdSet.has(id) && knownBeforeListing.get(id) === meta) {
                     metaCache.delete(id);
                     changed = true;
                 }

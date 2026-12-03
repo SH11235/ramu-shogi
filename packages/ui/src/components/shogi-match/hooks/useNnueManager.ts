@@ -110,7 +110,7 @@ export function useNnueManager({
     const {
         presets,
         isLoading: isPresetsLoading,
-        hasFetchedPresets,
+        hasLoadedPresets,
     } = usePresetManager({
         manifestUrl,
         autoFetch: true,
@@ -153,7 +153,7 @@ export function useNnueManager({
         isNnueListLoading,
         presets,
         isPresetsLoading,
-        hasFetchedPresets,
+        hasLoadedPresets,
         hasStoredSenteSelection: hasStoredSenteSelectionRef.current,
         hasStoredGoteSelection: hasStoredGoteSelectionRef.current,
         hasStoredAnalysisSelection: hasStoredAnalysisSelectionRef.current,

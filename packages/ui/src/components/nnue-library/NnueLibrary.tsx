@@ -1,11 +1,13 @@
-import type {
-    LayerStacksConfig,
-    NnueDownloadProgress,
-    NnueMeta,
-    PresetConfig,
-    PresetWithStatus,
+import {
+    formatFileSize,
+    getNnueErrorMessage,
+    type LayerStacksConfig,
+    type NnueDownloadProgress,
+    type NnueError,
+    type NnueMeta,
+    type PresetConfig,
+    type PresetWithStatus,
 } from "@shogi/app-core";
-import { formatFileSize } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -122,6 +124,8 @@ export function NnueLibrary({
         downloadProgress,
         error: presetError,
         download: downloadPreset,
+        cancelDownload: cancelPresetDownload,
+        failedKey: failedPresetKey,
         clearError: clearPresetError,
         refresh: refreshPresets,
         isConfigured: isPresetConfigured,
@@ -172,9 +176,14 @@ export function NnueLibrary({
         pendingMeasureResolve.current = null;
         setPendingMeasure(null);
     };
-    const speedTable = (contentHash: string, prepare: () => Promise<NnueMeta | undefined>) =>
+    const speedTable = (
+        name: string,
+        contentHash: string,
+        prepare: () => Promise<NnueMeta | undefined>,
+    ) =>
         speed ? (
             <NnueSpeedTable
+                name={name}
                 contentHash={contentHash}
                 prepare={prepare}
                 support={speed}
@@ -189,8 +198,10 @@ export function NnueLibrary({
         const localMeta = preset.localMetas.find(
             (meta) => meta.contentHashSha256 === preset.config.sha256,
         );
-        if (localMeta) return speedTable(localMeta.contentHashSha256, async () => localMeta);
+        const name = preset.config.displayName;
+        if (localMeta) return speedTable(name, localMeta.contentHashSha256, async () => localMeta);
         return speedTable(
+            name,
             preset.config.sha256,
             () =>
                 new Promise((resolve) => {
@@ -363,7 +374,15 @@ export function NnueLibrary({
         account?.clearError();
     };
 
-    const error = storageError ?? presetError;
+    // どの AI か分かるダウンロードの失敗は、その AI の行の中で知らせる（上に差し込むと一覧とボタンが
+    // 下へずれ、押し直して消えると上へ戻る）。
+    const failedRowKey =
+        presetError &&
+        failedPresetKey &&
+        presets.some((preset) => preset.config.presetKey === failedPresetKey)
+            ? failedPresetKey
+            : null;
+    const error = storageError ?? (failedRowKey ? null : presetError);
     const showPresets = isPresetConfigured && (presets.length > 0 || isPresetsLoading);
 
     return (
@@ -443,7 +462,7 @@ export function NnueLibrary({
                         />
                     )
                 ) : (
-                    <ul className="grid gap-3">
+                    <ul className="grid grid-cols-1 gap-3">
                         {addedMetas.map((meta) => {
                             const accountFile = accountFileOf(meta);
                             return (
@@ -459,7 +478,11 @@ export function NnueLibrary({
                                     speedLine={
                                         needsModelSettings(meta)
                                             ? null
-                                            : speedTable(meta.contentHashSha256, async () => meta)
+                                            : speedTable(
+                                                  meta.displayName,
+                                                  meta.contentHashSha256,
+                                                  async () => meta,
+                                              )
                                     }
                                     warning={
                                         needsModelSettings(meta)
@@ -585,12 +608,12 @@ export function NnueLibrary({
                     {presets.length === 0 ? (
                         <p className="text-sm text-muted-foreground">読み込み中...</p>
                     ) : (
-                        <ul className="grid gap-3">
+                        // 列の幅を中身の最小幅まで広げない（狭い幅や大きな文字で、行が画面からはみ出さない）
+                        <ul className="grid grid-cols-1 gap-3">
                             {presets.map((preset) => (
                                 <PresetRow
                                     key={preset.config.presetKey}
                                     preset={preset}
-                                    deviceLabel={deviceLabel}
                                     fallbackIconUrl={fallbackIconUrl}
                                     progress={
                                         downloadingKey === preset.config.presetKey
@@ -606,10 +629,16 @@ export function NnueLibrary({
                                     lockedReason={lockedReason}
                                     speedLine={presetSpeedTable(preset)}
                                     isDeleting={busyId === preset.config.presetKey}
+                                    failure={
+                                        failedRowKey === preset.config.presetKey
+                                            ? presetError
+                                            : null
+                                    }
                                     onDownload={() => {
                                         setNotice(null);
                                         void downloadPreset(preset.config.presetKey);
                                     }}
+                                    onStop={cancelPresetDownload}
                                     onDelete={() => setPendingDelete({ kind: "preset", preset })}
                                 />
                             ))}
@@ -724,6 +753,7 @@ export function NnueLibrary({
                     completedBytes: 0,
                     error: null,
                     cancel: () => settleMeasure(undefined),
+                    stop: cancelPresetDownload,
                     download: async () => {
                         if (!pendingMeasure) return;
                         setNotice(null);
@@ -781,27 +811,70 @@ function LibrarySection({
     );
 }
 
+const FAILURE_NOTICES = {
+    stalled: { label: "通信が止まりました", guide: "ネットワークを確認して、再試行してください" },
+    storageFull: {
+        label: "容量が足りません",
+        guide: "使っていない AI を削除して、空きを作ってください",
+    },
+    storageFailed: {
+        label: "保存できませんでした",
+        guide: "使っていない AI を削除して、空きを作ってください",
+    },
+    unverified: {
+        label: "ファイルを確かめられませんでした",
+        guide: "時間をおいて再試行してください",
+    },
+    other: { label: "失敗しました", guide: "ネットワークを確認して、再試行してください" },
+} as const;
+
+const FAILURE_NOTICES_LIST = Object.values(FAILURE_NOTICES);
+
+/** 操作のボタンと進み具合に出しうる文。見えないまま重ねて、いちばん大きいものの高さを取る。 */
+const PRIMARY_LABELS = ["ダウンロード", "更新", "やめる", "再試行", "保存済み", "削除中..."];
+const PROGRESS_LABELS = ["ダウンロード中... 100%", "確認して保存中..."];
+
+/** 行に出すダウンロードの失敗。対処の違う失敗を短い言葉で分け、対処を案内する。 */
+function downloadFailureNotice(failure: NnueError): { label: string; guide: string } {
+    switch (failure.code) {
+        case "NNUE_DOWNLOAD_STALLED":
+            return FAILURE_NOTICES.stalled;
+        case "NNUE_STORAGE_FULL":
+            return FAILURE_NOTICES.storageFull;
+        case "NNUE_HASH_MISMATCH":
+        case "NNUE_SIZE_MISMATCH":
+            return FAILURE_NOTICES.unverified;
+        case "NNUE_STORAGE_FAILED":
+            return FAILURE_NOTICES.storageFailed;
+        default:
+            return FAILURE_NOTICES.other;
+    }
+}
+
 function PresetRow({
     preset,
-    deviceLabel,
     fallbackIconUrl,
     progress,
     disabled,
     lockedReason,
     speedLine,
     isDeleting,
+    failure,
     onDownload,
+    onStop,
     onDelete,
 }: {
     preset: PresetWithStatus;
-    deviceLabel: string;
     fallbackIconUrl?: string;
     progress: NnueDownloadProgress | null;
     disabled: boolean;
     lockedReason?: string;
     speedLine: ReactNode;
     isDeleting: boolean;
+    /** この AI のダウンロードの失敗（通信が止まった・切れた・確かめられなかった） */
+    failure: NnueError | null;
     onDownload: () => void;
+    onStop: () => void;
     onDelete: () => void;
 }): ReactElement {
     const { config, status } = preset;
@@ -809,6 +882,19 @@ function PresetRow({
     const downloadSize = config.size + (config.progressCoefficients?.size ?? 0);
     const percent =
         progress && progress.total > 0 ? Math.round((progress.loaded / progress.total) * 100) : 0;
+    const downloading = progress !== null;
+    const saving = progress?.phase === "saving";
+    const notice = failure ? downloadFailureNotice(failure) : null;
+    const removable = preset.localMetas.length > 0 && !downloading;
+    const done = !downloading && status === "latest";
+    // この行で始めた取得が終わったときだけ、保存できたことを読み上げる（開いた時点で保存済みの行では読まない）。
+    const [finishedHere, setFinishedHere] = useState(false);
+    const [wasDownloading, setWasDownloading] = useState(downloading);
+    if (wasDownloading !== downloading) {
+        setWasDownloading(downloading);
+        setFinishedHere(!downloading);
+    }
+    const announceSaved = finishedHere && done;
     return (
         <li
             className={cn(
@@ -849,52 +935,141 @@ function PresetRow({
                     {speedLine}
                 </div>
             </div>
-            {/* ボタン・進捗・「あります」の行で高さが違う。狭い画面で列が下に回ったとき、
-                状態が変わるたびにカードと下の行が動かないよう、ボタン（h-9）の高さに揃える。 */}
-            <div
-                data-testid="preset-row-status"
-                className="flex h-9 shrink-0 items-center justify-end gap-2 sm:w-48"
-            >
-                {progress ? (
-                    <div className="flex w-full flex-col gap-1" aria-live="polite">
-                        <Progress value={progress.phase === "downloading" ? percent : undefined} />
-                        <span className="text-xs text-muted-foreground">
-                            {progress.phase === "downloading"
-                                ? `ダウンロード中... ${percent}%`
-                                : "確認して保存中..."}
-                        </span>
-                    </div>
-                ) : (
-                    <>
-                        {status === "latest" ? (
-                            <span className="text-xs text-status-success">
-                                {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
+            {/* 操作の列。ボタンの行の下に、進み具合と失敗の知らせが入れ替わって出る枠を置く。どの枠も、出しうる
+                文のうち最も長いものを見えないまま重ねて高さを取っておくので、幅や文字の大きさによらず、押した
+                結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し（同じ幅・
+                同じ位置で、押してもフォーカスが外れない）、削除の枠も進捗中に残して、「やめる」があった位置に
+                「削除」が出ないようにする。 */}
+            <div className="flex shrink-0 flex-col gap-1 sm:w-80">
+                {/* 狭い幅や大きな文字で 2 つが並ばないときは、削除を次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
+                <div
+                    data-testid="preset-row-status"
+                    className="flex flex-wrap items-stretch justify-end gap-2"
+                >
+                    {/* 取得が終わっても要素が替わらないので、ボタンにあったフォーカスはそのまま残り、ほかの場所に
+                        あれば動かない。取得済みのときは押せず、Tab でも止まらない。 */}
+                    <Button
+                        size="sm"
+                        variant={done ? "ghost" : "outline"}
+                        className={cn(
+                            "h-auto min-h-8 min-w-0 flex-[1_1_7rem] whitespace-normal sm:w-28 sm:flex-none",
+                            done
+                                ? "pointer-events-none border border-transparent text-status-success"
+                                : "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+                        )}
+                        // 保存中・取得済みは押せないが、無効にはしない（無効にするとフォーカスが外れる）。
+                        disabled={!downloading && !done && disabled}
+                        aria-disabled={saving || done || undefined}
+                        tabIndex={done ? -1 : undefined}
+                        aria-label={
+                            downloading
+                                ? `「${config.displayName}」のダウンロードをやめる`
+                                : undefined
+                        }
+                        onClick={() => {
+                            if (done) return;
+                            if (!downloading) onDownload();
+                            else if (!saving) onStop();
+                        }}
+                    >
+                        <span className="grid items-center">
+                            {PRIMARY_LABELS.map((label) => (
+                                <span
+                                    key={label}
+                                    aria-hidden
+                                    className="invisible col-start-1 row-start-1"
+                                >
+                                    {label}
+                                </span>
+                            ))}
+                            <span className="col-start-1 row-start-1">
+                                {done
+                                    ? isDeleting
+                                        ? "削除中..."
+                                        : "保存済み"
+                                    : downloading
+                                      ? "やめる"
+                                      : notice
+                                        ? "再試行"
+                                        : status === "update-available"
+                                          ? "更新"
+                                          : "ダウンロード"}
                             </span>
-                        ) : (
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={disabled}
-                                onClick={onDownload}
-                            >
-                                {status === "update-available" ? "更新" : "ダウンロード"}
-                            </Button>
+                        </span>
+                    </Button>
+                    {/* 削除の枠は、消すものが無いとき・取得中も見えないまま確保する。旧版だけが残っているときも消せる。 */}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className={cn(
+                            "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
+                            !removable && "invisible",
                         )}
-                        {/* 旧版だけが残っている（更新できない）ときも消せるようにする */}
-                        {preset.localMetas.length > 0 && (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={disabled || Boolean(lockedReason)}
-                                title={lockedReason}
-                                aria-label={`「${config.displayName}」を削除`}
-                                onClick={onDelete}
-                            >
-                                削除
-                            </Button>
+                        disabled={!removable || disabled || Boolean(lockedReason)}
+                        aria-hidden={!removable || undefined}
+                        tabIndex={removable ? undefined : -1}
+                        title={lockedReason}
+                        aria-label={`「${config.displayName}」を削除`}
+                        onClick={onDelete}
+                    >
+                        削除
+                    </Button>
+                </div>
+                <div className="grid text-xs leading-4 sm:text-right">
+                    {FAILURE_NOTICES_LIST.map((variant) => (
+                        <p
+                            key={variant.label}
+                            aria-hidden
+                            className="invisible col-start-1 row-start-1 flex flex-col"
+                        >
+                            <span className="font-semibold">{variant.label}</span>
+                            <span>{variant.guide}</span>
+                        </p>
+                    ))}
+                    {PROGRESS_LABELS.map((label) => (
+                        <p
+                            key={label}
+                            aria-hidden
+                            className="invisible col-start-1 row-start-1 flex flex-col gap-1"
+                        >
+                            <span className="h-2" />
+                            <span>{label}</span>
+                        </p>
+                    ))}
+                    <div
+                        aria-live="polite"
+                        className="col-start-1 row-start-1 flex flex-col gap-1 text-muted-foreground"
+                    >
+                        {progress && (
+                            <>
+                                <Progress
+                                    value={progress.phase === "downloading" ? percent : undefined}
+                                />
+                                <span>
+                                    {progress.phase === "downloading"
+                                        ? `ダウンロード中... ${percent}%`
+                                        : "確認して保存中..."}
+                                </span>
+                            </>
                         )}
-                    </>
-                )}
+                        {/* 取得が終わったことは、フォーカスがどこにあってもここで読み上げる。 */}
+                        {announceSaved && (
+                            <span className="sr-only">{`${config.displayName}を保存しました`}</span>
+                        )}
+                    </div>
+                    <p
+                        role="alert"
+                        title={failure ? getNnueErrorMessage(failure) : undefined}
+                        className="col-start-1 row-start-1 flex flex-col text-destructive"
+                    >
+                        {notice && (
+                            <>
+                                <span className="font-semibold">{notice.label}</span>
+                                <span>{notice.guide}</span>
+                            </>
+                        )}
+                    </p>
+                </div>
             </div>
         </li>
     );

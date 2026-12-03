@@ -205,6 +205,7 @@ type Benchmark = ReturnType<typeof useNnueSpeedBenchmark>;
  * 測れない環境（`createBenchmarkClient` が無い）では、記録があるときだけ表を出す。
  */
 export function NnueSpeedTable({
+    name,
     contentHash,
     prepare,
     downloadNote,
@@ -212,6 +213,8 @@ export function NnueSpeedTable({
     benchmark,
     disabledReason,
 }: {
+    /** 表の領域名に使う AI の名前 */
+    name: string;
     contentHash: string;
     prepare: BenchmarkTarget["prepare"];
     downloadNote?: string;
@@ -344,34 +347,43 @@ export function NnueSpeedTable({
                     )}
                 </div>
             )}
-            <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
-                <thead>
-                    <tr className="border-b border-border">
-                        <th className="py-1 pr-4 font-normal">スレッド数</th>
-                        <th className="py-1 pr-4 font-normal">NPS</th>
-                        <th className="py-1 font-normal">対局での実測</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {tableRows.map((row) => (
-                        <tr key={row.threads} className="text-foreground">
-                            <td className="py-1 pr-4">{row.threads}</td>
-                            <td className="py-1 pr-4">
-                                {running?.threads === row.threads
-                                    ? "測定中"
-                                    : row.benchmarkNps === null
-                                      ? "—"
-                                      : `約 ${formatNodesPerSecond(row.benchmarkNps)}`}
-                            </td>
-                            <td className="py-1">
-                                {row.observedNps === null
-                                    ? "—"
-                                    : `約 ${formatNodesPerSecond(row.observedNps)}・${row.observedCount} 回`}
-                            </td>
+            {/* 狭い幅や大きな文字では、表だけを横に送る（行の幅を表の幅まで広げない）。キーボードでも送れるよう、
+                領域にフォーカスできるようにする。 */}
+            <section
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
+                tabIndex={0}
+                aria-label={`${name} の速さの表`}
+                className="max-w-full overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+                <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
+                    <thead>
+                        <tr className="border-b border-border">
+                            <th className="py-1 pr-4 font-normal">スレッド数</th>
+                            <th className="py-1 pr-4 font-normal">NPS</th>
+                            <th className="py-1 font-normal">対局での実測</th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {tableRows.map((row) => (
+                            <tr key={row.threads} className="text-foreground">
+                                <td className="py-1 pr-4">{row.threads}</td>
+                                <td className="py-1 pr-4">
+                                    {running?.threads === row.threads
+                                        ? "測定中"
+                                        : row.benchmarkNps === null
+                                          ? "—"
+                                          : `約 ${formatNodesPerSecond(row.benchmarkNps)}`}
+                                </td>
+                                <td className="py-1">
+                                    {row.observedNps === null
+                                        ? "—"
+                                        : `約 ${formatNodesPerSecond(row.observedNps)}・${row.observedCount} 回`}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </section>
             {canMeasure && keptNote && (
                 <p className={noteVisible ? undefined : "invisible"} aria-hidden={!noteVisible}>
                     {keptNote}

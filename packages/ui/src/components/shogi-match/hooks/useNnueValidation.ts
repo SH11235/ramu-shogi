@@ -31,8 +31,11 @@ export function useNnueValidation(deps: {
     presets: PresetWithStatus[];
     /** プリセット一覧のロード状態 */
     isPresetsLoading: boolean;
-    /** プリセット取得の試行済みフラグ */
-    hasFetchedPresets: boolean;
+    /**
+     * プリセット一覧の取得に成功したか。失敗・期限切れのときの空の一覧では選択を確かめない
+     * （空の一覧を根拠に駒得へ替えて保存してしまう）。
+     */
+    hasLoadedPresets: boolean;
     /** localStorageに選択が保存されているか */
     hasStoredSenteSelection: boolean;
     hasStoredGoteSelection: boolean;
@@ -55,7 +58,7 @@ export function useNnueValidation(deps: {
         isNnueListLoading,
         presets,
         isPresetsLoading,
-        hasFetchedPresets,
+        hasLoadedPresets,
         hasStoredSenteSelection,
         hasStoredGoteSelection,
         hasStoredAnalysisSelection,
@@ -160,7 +163,7 @@ export function useNnueValidation(deps: {
     useEffect(() => {
         if (!manifestUrl) return;
         if (isPresetsLoading) return;
-        if (!hasFetchedPresets) return;
+        if (!hasLoadedPresets) return;
 
         const validateAndFix = (
             selection: NnueSelection,
@@ -207,7 +210,7 @@ export function useNnueValidation(deps: {
     }, [
         manifestUrl,
         isPresetsLoading,
-        hasFetchedPresets,
+        hasLoadedPresets,
         presets,
         senteNnueSelection,
         goteNnueSelection,
@@ -221,11 +224,13 @@ export function useNnueValidation(deps: {
     useEffect(() => {
         if (!manifestUrl) return;
         if (isPresetsLoading) return;
-        if (!hasFetchedPresets) return;
+        if (!hasLoadedPresets) return;
 
         const isDefaultPreset =
             defaultNnueSelection.presetKey !== null && defaultNnueSelection.nnueId === null;
         if (!isDefaultPreset) return;
+        // 既定の AI が配布一覧に無ければ、戻す先として使えない。
+        if (!presets.some((p) => p.config.presetKey === defaultNnueSelection.presetKey)) return;
 
         const isSenteMaterial =
             senteNnueSelection.presetKey === null && senteNnueSelection.nnueId === null;
@@ -259,7 +264,8 @@ export function useNnueValidation(deps: {
     }, [
         manifestUrl,
         isPresetsLoading,
-        hasFetchedPresets,
+        hasLoadedPresets,
+        presets,
         defaultNnueSelection,
         hasStoredSenteSelection,
         hasStoredGoteSelection,

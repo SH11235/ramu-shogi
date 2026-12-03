@@ -1,5 +1,6 @@
 import { formatFileSize } from "@shogi/app-core";
-import { type ReactElement, useState } from "react";
+import { cn } from "@shogi/design-system";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
 import {
     Dialog,
@@ -17,18 +18,55 @@ const PURPOSE_TEXT = {
         description: "対局を始めるには、",
         after: "ダウンロード後、自動で対局を開始します。",
         action: "ダウンロードして対局開始",
+        ready: "ダウンロードは済んでいます。対局を始められます。",
+        readyAction: "対局開始",
     },
     analysis: {
         description: "解析を始めるには、",
         after: "ダウンロード後、自動で解析を始めます。",
         action: "ダウンロードして解析",
+        ready: "ダウンロードは済んでいます。解析を始められます。",
+        readyAction: "解析開始",
     },
     speed: {
         description: "測るには、",
         after: "ダウンロード後、自動で測ります。",
         action: "ダウンロードして測る",
+        ready: "ダウンロードは済んでいます。測り始められます。",
+        readyAction: "測る",
     },
 } as const;
+
+/**
+ * 候補の文言を同じ場所に重ね、`shown` の文言だけを見せる。いちばん大きい文言の大きさを確保するので、
+ * 文言が入れ替わっても折り返しの段数や幅が変わらず、まわりのボタンが動かない。
+ */
+function StableText<K extends string>({
+    options,
+    shown,
+    className,
+}: {
+    options: Record<K, ReactNode>;
+    shown: NoInfer<K>;
+    className?: string;
+}): ReactElement {
+    return (
+        <span className={cn("grid", className)}>
+            {(Object.keys(options) as K[])
+                // 見せる文言と同じ文言は、重ねても大きさが変わらないので出さない。
+                .filter((key) => key === shown || options[key] !== options[shown])
+                .map((key) => (
+                    <span
+                        key={key}
+                        aria-hidden={key !== shown}
+                        className={cn("col-start-1 row-start-1", key !== shown && "invisible")}
+                    >
+                        {options[key]}
+                    </span>
+                ))}
+        </span>
+    );
+}
 
 export function MatchNnueDownloadDialog({
     state,
@@ -38,8 +76,16 @@ export function MatchNnueDownloadDialog({
 }: {
     state: Pick<
         ReturnType<typeof useMatchNnueDownload>,
-        "presets" | "busy" | "progress" | "completedBytes" | "error" | "cancel" | "download"
-    >;
+        | "presets"
+        | "busy"
+        | "progress"
+        | "completedBytes"
+        | "error"
+        | "cancel"
+        | "download"
+        | "stop"
+    > &
+        Partial<Pick<ReturnType<typeof useMatchNnueDownload>, "requested" | "ready">>;
     /** 何のためのダウンロードか（文言だけが変わる）。 */
     purpose?: keyof typeof PURPOSE_TEXT;
     /**
@@ -51,11 +97,13 @@ export function MatchNnueDownloadDialog({
     hold?: boolean;
 }): ReactElement {
     const text = PURPOSE_TEXT[purpose];
-    const { cancel, download } = state;
+    const { cancel, download, stop } = state;
     const open = state.presets.length > 0 && !hold;
     // 閉じるアニメーションの間も、空の内容（名前なし・0 MB・0%）ではなく閉じる直前の内容を出す。
     const view = {
         presets: state.presets,
+        requested: state.requested ?? state.presets,
+        ready: state.ready ?? false,
         busy: state.busy,
         progress: state.progress,
         completedBytes: state.completedBytes,
@@ -64,11 +112,40 @@ export function MatchNnueDownloadDialog({
     const [lastShown, setLastShown] = useState(view);
     if (open && (Object.keys(view) as (keyof typeof view)[]).some((k) => view[k] !== lastShown[k]))
         setLastShown(view);
-    const { presets, busy, progress, completedBytes, error } = open ? view : lastShown;
+    const { presets, requested, ready, busy, progress, completedBytes, error } = open
+        ? view
+        : lastShown;
     const total = presets.reduce((sum, preset) => sum + presetDownloadSize(preset), 0);
     const loaded = Math.min(total, completedBytes + (progress?.loaded ?? 0));
     const percent = total > 0 ? Math.floor((loaded / total) * 100) : 0;
     const names = presets.map((preset) => preset.displayName).join("・");
+    const requestedNames = requested.map((preset) => preset.displayName).join("・");
+    const requestedTotal = requested.reduce((sum, preset) => sum + presetDownloadSize(preset), 0);
+    const remainingKeys = new Set(presets.map((preset) => preset.presetKey));
+    // 見出し・説明・明細・ボタンは、すべてこの段階から決める（失敗の知らせと準備完了の見出しが並ばない）。
+    const stage = busy ? "busy" : error ? "error" : ready ? "ready" : "confirm";
+    const description = (bytes: number) =>
+        `${text.description}${formatFileSize(bytes)} のダウンロードが必要です。${text.after}`;
+    const saving = progress?.phase === "saving";
+
+    // 押したボタンが押せなくなる・入れ替わるとフォーカスが外れるので、次に押すボタンへ移す。
+    const primaryRef = useRef<HTMLButtonElement>(null);
+    const stopRef = useRef<HTMLButtonElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    // 本文がスクロールする大きさ（文字を大きくした端末）でも、進み具合と失敗の知らせは末尾を、確認は
+    // 見出しを見える位置に出す。
+    useEffect(() => {
+        const body = bodyRef.current;
+        if (!open || !body) return;
+        body.scrollTop = busy || error ? body.scrollHeight : 0;
+    }, [open, busy, error]);
+    const wasBusy = useRef(busy);
+    useEffect(() => {
+        if (!open || wasBusy.current === busy) return;
+        wasBusy.current = busy;
+        (busy ? stopRef : primaryRef).current?.focus();
+    }, [open, busy]);
+
     return (
         <Dialog
             open={open}
@@ -77,7 +154,7 @@ export function MatchNnueDownloadDialog({
             }}
         >
             <DialogContent
-                className="w-[min(440px,calc(100%-24px))]"
+                className="flex w-[min(440px,calc(100%-24px))] flex-col"
                 hasDescription
                 onEscapeKeyDown={(event) => {
                     if (busy) event.preventDefault();
@@ -86,72 +163,152 @@ export function MatchNnueDownloadDialog({
                     if (busy) event.preventDefault();
                 }}
             >
-                <div className="flex flex-col gap-5">
-                    <DialogHeader>
-                        <DialogTitle>
-                            {busy
-                                ? "AIをダウンロードしています"
-                                : `${names}をダウンロードしますか？`}
-                        </DialogTitle>
-                        <DialogDescription className="pt-2">
-                            {text.description}
-                            {formatFileSize(total)} のダウンロードが必要です。
-                            {text.after}
-                        </DialogDescription>
-                    </DialogHeader>
-                    {presets.length > 1 && (
-                        <ul className="flex flex-col gap-2 text-sm">
-                            {presets.map((preset) => (
-                                <li key={preset.presetKey} className="flex justify-between gap-4">
-                                    <span>{preset.displayName}</span>
-                                    <span>{formatFileSize(presetDownloadSize(preset))}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    {busy && (
+                <div className="flex min-h-0 flex-1 flex-col gap-5">
+                    {/* 本文は高さを決めたスクロール領域に入れ、状態で中身の高さが変わっても（文字を大きくして
+                        失敗の文が折り返しても）ダイアログの高さとボタンの位置が変わらないようにする。 */}
+                    <div
+                        ref={bodyRef}
+                        data-testid="nnue-download-body"
+                        className="flex h-72 min-h-0 shrink flex-col gap-5 overflow-y-auto px-1 sm:h-60"
+                    >
+                        <DialogHeader>
+                            {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
+                            （一部を保存して残りが減っても、ボタンが動かない）。 */}
+                            <DialogTitle>
+                                <StableText
+                                    shown={stage === "error" ? "confirm" : stage}
+                                    options={{
+                                        confirm: `${names}をダウンロードしますか？`,
+                                        requested: `${requestedNames}をダウンロードしますか？`,
+                                        busy: "AIをダウンロードしています",
+                                        ready: "AIの準備ができました",
+                                    }}
+                                />
+                            </DialogTitle>
+                            <DialogDescription className="pt-2">
+                                <StableText
+                                    shown={stage === "ready" ? "ready" : "confirm"}
+                                    options={{
+                                        confirm: description(total),
+                                        requested: description(requestedTotal),
+                                        ready: text.ready,
+                                    }}
+                                />
+                            </DialogDescription>
+                        </DialogHeader>
+                        {/* 明細は求めた AI の並びのまま出し、保存した AI は「保存済み」にする（行が消えない）。 */}
+                        {requested.length > 1 && (
+                            <ul className="flex flex-col gap-2 text-sm">
+                                {requested.map((preset) => (
+                                    <li
+                                        key={preset.presetKey}
+                                        className="flex justify-between gap-4"
+                                    >
+                                        <span>{preset.displayName}</span>
+                                        <span>
+                                            {stage === "ready" ||
+                                            !remainingKeys.has(preset.presetKey)
+                                                ? "保存済み"
+                                                : formatFileSize(presetDownloadSize(preset))}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {/* 進み具合と失敗の知らせは同じ枠で入れ替え、確認の段階から高さを確保しておく
+                        （状態が変わっても本文の並びが動かない）。 */}
                         <div className="flex flex-col gap-2" aria-live="polite">
-                            <progress
-                                aria-label="AIのダウンロード進捗"
-                                value={loaded}
-                                max={total || 1}
-                                className="h-2 w-full accent-wafuu-shu"
-                            />
-                            <p className="text-sm text-muted-foreground">
-                                {percent}% · {formatFileSize(loaded)} / {formatFileSize(total)}
-                            </p>
-                            {progress?.phase === "validating" && (
-                                <p className="text-sm text-muted-foreground">
-                                    ファイルを確認しています…
-                                </p>
-                            )}
-                            {progress?.phase === "saving" && (
-                                <p className="text-sm text-muted-foreground">
-                                    端末に保存しています…
-                                </p>
+                            {busy ? (
+                                <>
+                                    <progress
+                                        aria-label="AIのダウンロード進捗"
+                                        value={loaded}
+                                        max={total || 1}
+                                        className="h-2 w-full accent-wafuu-shu"
+                                    />
+                                    <p className="text-sm text-muted-foreground">
+                                        {percent}% · {formatFileSize(loaded)} /{" "}
+                                        {formatFileSize(total)}
+                                    </p>
+                                    {progress?.phase === "validating" && (
+                                        <p className="text-sm text-muted-foreground">
+                                            ファイルを確認しています…
+                                        </p>
+                                    )}
+                                    {saving && (
+                                        <p className="text-sm text-muted-foreground">
+                                            端末に保存しています…
+                                        </p>
+                                    )}
+                                </>
+                            ) : (
+                                error && (
+                                    <p role="alert" className="text-sm text-destructive">
+                                        {error}
+                                    </p>
+                                )
                             )}
                         </div>
-                    )}
-                    {error && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {error}
-                        </p>
-                    )}
-                    {!busy && (
-                        <DialogFooter>
-                            <Button variant="outline" onClick={cancel}>
-                                キャンセル
+                    </div>
+                    {/* ボタンはどの状態でも同じ 2 つの枠に置き、どの文言でも同じ幅にする
+                        （狭い幅で段の数が、横並びで位置が変わらないように）。 */}
+                    <DialogFooter>
+                        {busy ? (
+                            // 保存中は押せないが、無効にはしない（無効にするとフォーカスが外れ、
+                            // 次の AI の取得で再び押せるようになってもフォーカスが戻らない）。
+                            <Button
+                                ref={stopRef}
+                                variant="outline"
+                                aria-disabled={saving}
+                                className="h-auto min-h-10 whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                                onClick={() => {
+                                    if (!saving) stop();
+                                }}
+                            >
+                                <StableText
+                                    className="place-items-center"
+                                    shown="stop"
+                                    options={{ cancel: "キャンセル", stop: "ダウンロードをやめる" }}
+                                />
                             </Button>
-                            <Button onClick={() => void download()}>
-                                {error ? "再試行" : text.action}
+                        ) : (
+                            <Button
+                                variant="outline"
+                                className="h-auto min-h-10 whitespace-normal"
+                                onClick={cancel}
+                            >
+                                <StableText
+                                    className="place-items-center"
+                                    shown="cancel"
+                                    options={{ cancel: "キャンセル", stop: "ダウンロードをやめる" }}
+                                />
                             </Button>
-                        </DialogFooter>
-                    )}
-                    {!busy && alternative && (
+                        )}
+                        <Button
+                            ref={primaryRef}
+                            className="h-auto min-h-10 whitespace-normal"
+                            onClick={() => void download()}
+                            disabled={busy}
+                        >
+                            <StableText
+                                className="place-items-center"
+                                shown={stage}
+                                options={{
+                                    confirm: text.action,
+                                    busy: "ダウンロードしています…",
+                                    error: "再試行",
+                                    ready: text.readyAction,
+                                }}
+                            />
+                        </Button>
+                    </DialogFooter>
+                    {/* ダウンロード中も枠を残す（消すとダイアログの高さが変わり、やめるボタンが動く）。 */}
+                    {alternative && (
                         <button
                             type="button"
                             onClick={alternative.onSelect}
-                            className="self-center rounded-sm text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            disabled={busy}
+                            className="self-center rounded-sm disabled:invisible text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {alternative.label}
                         </button>

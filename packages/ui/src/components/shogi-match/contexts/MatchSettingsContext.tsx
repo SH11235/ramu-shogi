@@ -49,6 +49,8 @@ interface MatchSettingsProviderProps {
     // NNUE一覧
     nnueList: NnueMeta[];
     presets: PresetWithStatus[];
+    /** 配布 AI の一覧を取得している間（取得できなかったのか、まだなのかを見分ける） */
+    isPresetsLoading?: boolean;
     internalEngineId: string;
 
     // エンジン選択（複数エンジン対応、optional）
@@ -94,6 +96,7 @@ export function MatchSettingsProvider({
     onGoteNnueSelectionChange,
     nnueList,
     presets,
+    isPresetsLoading,
     internalEngineId,
     engineOptions,
     analysisEngineId,
@@ -124,6 +127,7 @@ export function MatchSettingsProvider({
         onGoteNnueSelectionChange,
         nnueList,
         presets,
+        isPresetsLoading,
         internalEngineId,
         engineOptions,
         analysisEngineId,

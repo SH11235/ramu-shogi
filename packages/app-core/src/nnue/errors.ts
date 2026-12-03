@@ -8,6 +8,7 @@ type NnueErrorCode =
     | "NNUE_ALREADY_LOADED"
     | "NNUE_DOWNLOAD_FAILED"
     | "NNUE_DOWNLOAD_IN_PROGRESS"
+    | "NNUE_DOWNLOAD_STALLED"
     | "NNUE_NOT_DOWNLOADED"
     | "NNUE_RESOLVE_FAILED"
     | "NNUE_STORAGE_FULL"
@@ -43,6 +44,7 @@ const NNUE_ERROR_MESSAGES: Record<NnueErrorCode, string> = {
     NNUE_ALREADY_LOADED: "NNUE を変更するにはエンジンを再起動してください",
     NNUE_DOWNLOAD_FAILED: "ダウンロードに失敗しました。ネットワークを確認してください",
     NNUE_DOWNLOAD_IN_PROGRESS: "このファイルは既にダウンロード中です",
+    NNUE_DOWNLOAD_STALLED: "通信が止まったため、中断しました。もう一度お試しください",
     NNUE_NOT_DOWNLOADED:
         "評価関数がダウンロードされていません。「AI（評価関数）」からダウンロードしてください",
     NNUE_RESOLVE_FAILED: "評価関数の解決に失敗しました",

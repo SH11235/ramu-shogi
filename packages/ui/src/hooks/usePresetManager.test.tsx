@@ -315,6 +315,111 @@ describe("usePresetManager", () => {
         });
     });
 
+    describe("取り消し", () => {
+        it("ダウンロード中に取り消すと、失敗を出さずに待ちを解く", async () => {
+            const manifest = createTestManifest();
+            const storage = createMockStorage();
+            mockFetch
+                .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(manifest) })
+                .mockImplementationOnce(
+                    (_url: string, init?: { signal?: AbortSignal }) =>
+                        new Promise((_, reject) => {
+                            init?.signal?.addEventListener("abort", () =>
+                                reject(new DOMException("aborted", "AbortError")),
+                            );
+                        }),
+                );
+
+            const { result } = renderHook(
+                () =>
+                    usePresetManager({
+                        manifestUrl: "https://example.com/manifest.json",
+                        autoFetch: false,
+                    }),
+                { wrapper: createWrapper(storage) },
+            );
+
+            let pending: Promise<NnueMeta | undefined> | undefined;
+            act(() => {
+                pending = result.current.download("test-nnue");
+            });
+            await waitFor(() => expect(result.current.downloadingKey).toBe("test-nnue"));
+            await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+
+            await act(async () => {
+                result.current.cancelDownload();
+                expect(await pending).toBeUndefined();
+            });
+
+            expect(result.current.downloadingKey).toBeNull();
+            expect(result.current.error).toBeNull();
+            expect(result.current.failedKey).toBeNull();
+            expect(storage.save).not.toHaveBeenCalled();
+        });
+
+        it("保存済みかを確かめる間に取り消したら、保存済みのファイルでも返さない", async () => {
+            const manifest = createTestManifest();
+            const existingMeta = createTestMeta();
+            let release: () => void = () => {};
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const storage = createMockStorage({
+                listByContentHash: vi.fn(async () => {
+                    await gate;
+                    return [existingMeta];
+                }),
+            });
+            mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(manifest) });
+
+            const { result } = renderHook(
+                () =>
+                    usePresetManager({
+                        manifestUrl: "https://example.com/manifest.json",
+                        autoFetch: false,
+                    }),
+                { wrapper: createWrapper(storage) },
+            );
+            let pending: Promise<NnueMeta | undefined> = Promise.resolve(undefined);
+            act(() => {
+                pending = result.current.download("test-nnue");
+            });
+            await waitFor(() => expect(storage.listByContentHash).toHaveBeenCalled());
+
+            await act(async () => {
+                result.current.cancelDownload();
+                release();
+                expect(await pending).toBeUndefined();
+            });
+            expect(result.current.error).toBeNull();
+        });
+
+        it("失敗したときは、どの AI の失敗かを failedKey で示す", async () => {
+            const manifest = createTestManifest();
+            const storage = createMockStorage();
+            mockFetch
+                .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(manifest) })
+                .mockRejectedValueOnce(new Error("Network error"));
+
+            const { result } = renderHook(
+                () =>
+                    usePresetManager({
+                        manifestUrl: "https://example.com/manifest.json",
+                        autoFetch: false,
+                    }),
+                { wrapper: createWrapper(storage) },
+            );
+            await act(async () => {
+                await result.current.download("test-nnue");
+            });
+
+            expect(result.current.error?.code).toBe("NNUE_DOWNLOAD_FAILED");
+            expect(result.current.failedKey).toBe("test-nnue");
+            act(() => result.current.clearError());
+            expect(result.current.failedKey).toBeNull();
+        });
+    });
+
     describe("clearError", () => {
         it("エラーをクリアできる", async () => {
             const storage = createMockStorage();

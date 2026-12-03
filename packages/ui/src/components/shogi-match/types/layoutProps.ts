@@ -55,6 +55,7 @@ export interface MatchSettingsProps {
     handleGoteNnueSelectionChange: (selection: NnueSelection) => void;
     nnueList: NnueMeta[];
     presets: PresetWithStatus[];
+    isPresetsLoading?: boolean;
     internalEngineId: string;
     engineOptions?: EngineOption[];
     onOpenEngineManager?: () => void;

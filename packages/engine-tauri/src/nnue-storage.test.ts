@@ -155,6 +155,37 @@ describe("nnue-storage", () => {
         );
     });
 
+    it("一覧を取る間に保存した AI のメタデータは、保存前の一覧が後から返っても消さない", async () => {
+        const meta: NnueMeta = {
+            id: "saved-during-listing",
+            displayName: "RAMU",
+            originalFileName: "ramu.nnue",
+            size: 1,
+            contentHashSha256: "hash",
+            source: "preset",
+            presetKey: "ramu",
+            createdAt: 0,
+            verified: true,
+        };
+        let returnStaleList: (ids: string[]) => void = () => {};
+        const mockInvoke = vi.fn().mockImplementation(async (command: string) => {
+            if (command !== "list_nnue_files") return undefined;
+            return new Promise<string[]>((resolve) => {
+                returnStaleList = resolve;
+            });
+        });
+        const storage = createTauriNnueStorage({
+            invoke: mockInvoke as TauriNnueStorageOptions["invoke"],
+        });
+        const listing = storage.listMeta();
+        await storage.save(meta.id, new Uint8Array([0]), meta);
+        returnStaleList([]);
+
+        expect((await listing).map((item) => item.id)).toEqual([meta.id]);
+        expect(await storage.getMeta(meta.id)).not.toBeNull();
+        expect(localStorage.getItem("shogi-nnue-meta")).toContain(meta.id);
+    });
+
     it("wraps file import arguments for the native command", async () => {
         const mockInvoke = vi
             .fn()

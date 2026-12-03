@@ -1849,12 +1849,15 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             switchToSimpleAi: vi.fn(),
             download: {
                 presets: [],
+                requested: [],
+                ready: false,
                 busy: false,
                 progress: null,
                 completedBytes: 0,
                 error: null,
                 cancel: vi.fn(),
                 download: vi.fn(),
+                stop: vi.fn(),
                 ensureMatchNnue: vi.fn(),
             },
         });

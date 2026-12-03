@@ -38,6 +38,7 @@ import {
     type ImportSfenHandler,
     KIFU_FILE_ACCEPT,
 } from "../utils/kifuImport";
+import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { SkillLevelSelector } from "./SkillLevelSelector";
@@ -118,6 +119,8 @@ interface MobileSettingsSheetProps {
     engineOptions?: EngineOption[];
     nnueList: NnueMeta[];
     presets: PresetWithStatus[];
+    /** 配布 AI の一覧を取得している間 */
+    isPresetsLoading?: boolean;
     senteNnueSelection: NnueSelection;
     onSenteNnueSelectionChange: (selection: NnueSelection) => void;
     goteNnueSelection: NnueSelection;
@@ -379,6 +382,7 @@ export function MobileSettingsSheet({
     engineOptions,
     nnueList,
     presets,
+    isPresetsLoading = false,
     senteNnueSelection,
     onSenteNnueSelectionChange,
     goteNnueSelection,
@@ -409,6 +413,21 @@ export function MobileSettingsSheet({
     // カスタム NNUE（プリセット以外）のフィルタリング
     const customNnueList = nnueList.filter((n) => n.source !== "preset");
 
+    const missingOptionFor = (selection: NnueSelection): ReactNode => {
+        const missing = missingNnueSelectionOption(selection, {
+            presetKeys: presets.map((preset) => preset.config.presetKey),
+            nnueList,
+            isPresetsLoading,
+        });
+        return missing && <option value={missing.value}>{missing.label}</option>;
+    };
+    const playerOptionsFor = (side: SideKey) => (
+        <>
+            {/^(preset|nnue):/.test(getSelectorValue(side, sides[side])) &&
+                missingOptionFor(side === "sente" ? senteNnueSelection : goteNnueSelection)}
+            {playerOptions}
+        </>
+    );
     const playerOptions = (
         <>
             <option value="human">人間</option>
@@ -590,7 +609,7 @@ export function MobileSettingsSheet({
                             className={side === "sente" ? "border-r border-border pr-3" : undefined}
                             setting={sides[side]}
                             timeSetting={timeSettings[side]}
-                            playerOptions={playerOptions}
+                            playerOptions={playerOptionsFor(side)}
                             selectorValue={getSelectorValue(side, sides[side])}
                             onSelectorChange={(value) => handleSelectorChange(side, value)}
                             onSkillLevelChange={(sl) => handleSkillLevelChange(side, sl)}

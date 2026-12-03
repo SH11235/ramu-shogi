@@ -159,3 +159,29 @@ it("起動前のエンジン設定を押すとシート内で案内する", () =
     fireEvent.click(screen.getByRole("button", { name: "解析 外部エンジン 設定" }));
     expect(screen.getByRole("status").textContent).toContain("エンジン起動後");
 });
+
+it("配布一覧を取得できなくても、選んでいる配布 AI を選択欄に残す（保存済みならその名前）", () => {
+    const gotePlayer = () =>
+        screen.getAllByRole("combobox", { name: "プレイヤー" })[1] as HTMLSelectElement;
+    const shownLabel = (select: HTMLSelectElement) =>
+        select.options[select.selectedIndex]?.textContent;
+    const ramu = { presetKey: "ramu", nnueId: null };
+    const { unmount } = renderSheet({ goteNnueSelection: ramu });
+    expect(gotePlayer().value).toBe("preset:ramu");
+    expect(shownLabel(gotePlayer())).toBe("配布一覧を取得できませんでした");
+    unmount();
+
+    renderSheet({
+        goteNnueSelection: ramu,
+        nnueList: [
+            {
+                id: "ramu-1",
+                displayName: "RAMU",
+                source: "preset",
+                presetKey: "ramu",
+            } as Props["nnueList"][number],
+        ],
+    });
+    expect(gotePlayer().value).toBe("preset:ramu");
+    expect(shownLabel(gotePlayer())).toBe("RAMU");
+});
