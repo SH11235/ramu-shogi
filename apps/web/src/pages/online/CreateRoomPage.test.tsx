@@ -87,7 +87,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByTestId("position-preset"), { target: { value: "" } });
 
         expect(submit.disabled).toBe(true);
-        expect(screen.getByText("開始局面の SFEN を入れると部屋を作れます")).toBeTruthy();
+        expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
     });

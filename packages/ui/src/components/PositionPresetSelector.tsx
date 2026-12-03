@@ -261,11 +261,13 @@ export function PositionPresetSelector({
                     aria-invalid={shownError !== null}
                 />
             )}
-            {/* 説明と誤りを同じ枠で入れ替え、打っている間に下の欄を動かさない */}
+            {/* 説明と誤りを同じ枠で入れ替え、打っている間に下の欄を動かさない。狭い画面で 3 行になる説明の高さを取っておく */}
             {(shownError || selectedPreset?.description) && (
                 <p
                     aria-live="polite"
-                    className={`text-xs ${shownError ? "text-destructive" : "text-muted-foreground"}`}
+                    className={`text-xs ${selectValue === CUSTOM_VALUE ? "min-h-12" : ""} ${
+                        shownError ? "text-destructive" : "text-muted-foreground"
+                    }`}
                 >
                     {shownError ?? selectedPreset?.description}
                 </p>

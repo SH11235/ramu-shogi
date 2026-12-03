@@ -249,7 +249,7 @@ export default function CreateRoomPage(): ReactElement {
     const blockingReason = !trimmedName
         ? "名前を入れると部屋を作れます"
         : startSfenMissing
-          ? "開始局面の SFEN を入れると部屋を作れます"
+          ? "開始局面の SFEN を正しく入れると部屋を作れます"
           : startSfenProblem
             ? "開始局面を直すと部屋を作れます"
             : currentTimeProblem
@@ -676,15 +676,17 @@ export default function CreateRoomPage(): ReactElement {
                 {/* 断られた理由と押せない理由は、ボタンの上に取った 3 行の枠で入れ替える。
                     サーバーの文言は長さが読めないので、枠を超える分は切ってボタンを動かさない */}
                 <div className="flex flex-col gap-2">
-                    <p
-                        aria-live="polite"
-                        title={error ?? undefined}
-                        className={`line-clamp-3 h-15 text-sm ${
-                            error ? "text-destructive" : "text-muted-foreground"
-                        }`}
-                    >
-                        {error ?? blockingReason}
-                    </p>
+                    <div className="flex h-15 items-end">
+                        <p
+                            aria-live="polite"
+                            title={error ?? undefined}
+                            className={`line-clamp-3 text-sm ${
+                                error ? "text-destructive" : "text-muted-foreground"
+                            }`}
+                        >
+                            {error ?? blockingReason}
+                        </p>
+                    </div>
                     <button
                         type="button"
                         onClick={() => void handleSubmit()}
