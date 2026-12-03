@@ -1,9 +1,9 @@
 import type { GameResult } from "@shogi/app-core";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PlayScreenConfig } from "../ShogiMatchContext";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
-import { PlayResultHeadline } from "./PlayResult";
+import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 
 const sides = vi.hoisted(() => ({
     sente: { role: "human" },
@@ -18,6 +18,48 @@ const PERPETUAL: GameResult = {
     reason: { kind: "perpetual_check", loser: "sente" },
     totalMoves: 12,
 };
+
+describe("PlayResultCard singleRow", () => {
+    function renderRow(openStudy: PlayScreenConfig["openStudy"]) {
+        const newGame = vi.fn();
+        const rematch = vi.fn();
+        const play = {
+            gameResult: PERPETUAL,
+            newGame,
+            rematch,
+            openStudy,
+        } as unknown as PlayScreenConfig;
+        render(
+            <ShogiMatchProvider config={{ play }}>
+                <PlayResultCard singleRow hideSummary />
+            </ShogiMatchProvider>,
+        );
+        return { newGame, rematch };
+    }
+
+    it("shows the next game and study actions", () => {
+        const openStudy = vi.fn();
+        const { newGame, rematch } = renderRow(openStudy);
+        const next = screen.getByRole("button", { name: "次の対局" });
+        const study = screen.getByRole("button", { name: "研究ノートで開く" });
+        expect(screen.getAllByRole("button")).toEqual([next, study]);
+        expect(next.getAttribute("data-usage-action")).toBe("play.next_game");
+
+        fireEvent.click(next);
+        expect(newGame).toHaveBeenCalledTimes(1);
+        expect(rematch).not.toHaveBeenCalled();
+
+        fireEvent.click(study);
+        expect(openStudy).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows only the next game action when study is unavailable", () => {
+        renderRow(null);
+        expect(screen.getAllByRole("button")).toEqual([
+            screen.getByRole("button", { name: "次の対局" }),
+        ]);
+    });
+});
 
 describe("PlayResultHeadline", () => {
     it("shows the reason without the side and the move count on its own line", () => {

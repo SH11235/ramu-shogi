@@ -1,10 +1,14 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayScreenConfig } from "../ShogiMatchContext";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
+import { PlayKifuSheetButton } from "./PlayEngineReading";
 import { KifuCopyButtons } from "./PlayKifuCopy";
 
 let navigation: { startSfen: string; usiMoves: string[] };
+vi.mock("../contexts/MatchStateContext", () => ({
+    useMatchState: () => ({ sides: { sente: { role: "human" }, gote: { role: "engine" } } }),
+}));
 vi.mock("../contexts/NavigationContext", () => ({
     useNavigation: () => ({
         handleCopyKif: () => "KIF-TEXT",
@@ -15,15 +19,21 @@ vi.mock("../contexts/NavigationContext", () => ({
             usiMove,
         })),
         kifuTree: { startSfen: navigation.startSfen },
+        navigationState: {
+            currentPly: navigation.usiMoves.length,
+            totalPly: navigation.usiMoves.length,
+        },
     }),
 }));
 
 const writeText = vi.fn(() => Promise.resolve());
 
+const play = {
+    phase: "finished",
+    playerNames: { sente: "あなた", gote: "簡易AI" },
+} as unknown as PlayScreenConfig;
+
 function renderButtons() {
-    const play = {
-        playerNames: { sente: "あなた", gote: "簡易AI" },
-    } as unknown as PlayScreenConfig;
     render(
         <ShogiMatchProvider config={{ play }}>
             <KifuCopyButtons />
@@ -31,13 +41,13 @@ function renderButtons() {
     );
 }
 
-describe("KifuCopyButtons", () => {
-    beforeEach(() => {
-        writeText.mockClear();
-        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-        navigation = { startSfen: "startpos", usiMoves: ["7g7f", "3c3d"] };
-    });
+beforeEach(() => {
+    writeText.mockClear();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    navigation = { startSfen: "startpos", usiMoves: ["7g7f", "3c3d"] };
+});
 
+describe("KifuCopyButtons", () => {
     it("copies the record in the pressed format", async () => {
         renderButtons();
         await act(async () =>
@@ -80,5 +90,29 @@ describe("KifuCopyButtons", () => {
         expect(writeText).toHaveBeenLastCalledWith(
             "position sfen lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
         );
+    });
+});
+
+describe("PlayKifuSheetButton", () => {
+    it("shows the copy actions, the reason CSA is disabled, and copy feedback", async () => {
+        navigation.usiMoves.push("pass");
+        render(
+            <ShogiMatchProvider config={{ play }}>
+                <PlayKifuSheetButton showReading={false} withCopy />
+            </ShogiMatchProvider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を表示（3/3）" }));
+        const sheet = within(await screen.findByRole("dialog", { name: "棋譜" }));
+        expect(sheet.getByRole("button", { name: "KIF 形式でコピー" })).toBeTruthy();
+        expect(
+            (sheet.getByRole("button", { name: "CSA 形式でコピー" }) as HTMLButtonElement).disabled,
+        ).toBe(true);
+        expect(sheet.getByText("CSA は、平手から指したパスの無い棋譜だけ写せます")).toBeTruthy();
+        const usi = sheet.getByRole("button", { name: "USI 形式でコピー" });
+        writeText.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+        fireEvent.click(usi);
+        expect(await sheet.findByText(/棋譜をコピーできませんでした/)).toBeTruthy();
+        fireEvent.click(usi);
+        expect(await sheet.findByText("USI をコピーしました")).toBeTruthy();
     });
 });

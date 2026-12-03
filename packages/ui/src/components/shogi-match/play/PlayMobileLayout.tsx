@@ -240,11 +240,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             onBackTen={() => navigationHandlers.goBackBy(KIFU_NAV_STEP_TEN)}
                             onForwardTen={() => navigationHandlers.goForwardBy(KIFU_NAV_STEP_TEN)}
                             canGoForward={navigationState.canGoForward}
-                            center={
-                                compactResult ? (
-                                    <PlayKifuSheetButton showReading={showReading} />
-                                ) : undefined
-                            }
+                            center={<PlayKifuSheetButton showReading={showReading} withCopy />}
                         />
                         <PlayResultCard singleRow hideSummary />
                     </div>

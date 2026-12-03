@@ -29,6 +29,7 @@ import {
     toEngineSearchSummary,
 } from "../utils/kifFormat";
 import { formatNodeCount } from "../utils/searchLimits";
+import { KifuCopyButtons } from "./PlayKifuCopy";
 
 /** 1 回の探索の読み。評価値は先手視点。 */
 interface Reading extends EngineSearchSummary {
@@ -364,7 +365,13 @@ function KifuStrip({
     );
 }
 
-export function PlayKifuSheetButton({ showReading }: { showReading: boolean }): ReactElement {
+export function PlayKifuSheetButton({
+    showReading,
+    withCopy = false,
+}: {
+    showReading: boolean;
+    withCopy?: boolean;
+}): ReactElement {
     const { navigationState } = useNavigation();
     const [sheet, setSheet] = useState<"closed" | "moves" | "reading">("closed");
     const count = `${navigationState.currentPly}/${navigationState.totalPly}`;
@@ -377,6 +384,15 @@ export function PlayKifuSheetButton({ showReading }: { showReading: boolean }): 
             }}
             title="棋譜"
             autoFocus
+            onOpenAutoFocus={(event) => {
+                if (!(event.currentTarget instanceof HTMLElement)) return;
+                const current = event.currentTarget.querySelector<HTMLButtonElement>(
+                    'button[aria-current="step"]',
+                );
+                if (!current || current.disabled) return;
+                event.preventDefault();
+                current.focus({ preventScroll: true });
+            }}
             trigger={
                 <button
                     type="button"
@@ -392,6 +408,7 @@ export function PlayKifuSheetButton({ showReading }: { showReading: boolean }): 
                 readingOpen={sheet === "reading"}
                 onReadingOpenChange={(open) => setSheet(open ? "reading" : "moves")}
             />
+            {withCopy && <KifuCopyButtons variant="sheet" className="pt-3 pb-2" />}
         </BottomSheet>
     );
 }

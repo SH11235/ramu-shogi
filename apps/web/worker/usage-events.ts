@@ -56,6 +56,7 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "play.flip_board",
     "play.open_study",
     "play.change_settings",
+    "play.next_game",
     "play.pass_rights",
     "play.nnue_manager",
     "play.engine_manager",

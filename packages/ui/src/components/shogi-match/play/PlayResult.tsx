@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { Button } from "../../button";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
-import { KifuCopyButtons, KifuCopySheetButton } from "./PlayKifuCopy";
+import { KifuCopyButtons } from "./PlayKifuCopy";
 import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 /**
@@ -82,10 +82,7 @@ export const winnerColorClass = (result: GameResult): string =>
 interface PlayResultCardProps {
     /** スマホ向けに詰める（見出しと操作を小さくまとめる） */
     compact?: boolean;
-    /**
-     * スマホの終局後: 「研究ノートで開く」「もう一局」「設定を変える」「棋譜をコピー」を 1 行のボタンに並べる
-     * （盤と手の送りを 1 画面に収めるため、リンクの行を別に取らない）。
-     */
+    /** スマホで盤と棋譜送りを一画面に収めるため、操作を二つに絞る。 */
     singleRow?: boolean;
     /** 結果の見出しを出さない（`PlayResultHeadline` を別の場所に置くとき） */
     hideSummary?: boolean;
@@ -104,16 +101,16 @@ export function PlayResultCard({
     if (!play || !result) return null;
 
     if (singleRow) {
-        const rowButton =
-            "h-auto min-h-10 min-w-0 whitespace-normal text-balance px-0.5 py-1 text-sm leading-tight";
+        const rowButton = "h-10 min-w-0 whitespace-nowrap px-2 text-sm";
         return (
-            <section className={cn("grid auto-cols-fr grid-flow-col gap-1", className)}>
+            <section className={cn("grid gap-2", play.openStudy && "grid-cols-2", className)}>
                 <Button
+                    data-usage-action="play.next_game"
                     type="button"
                     className={cn("font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
-                    onClick={play.rematch}
+                    onClick={play.newGame}
                 >
-                    もう一局
+                    次の対局
                 </Button>
                 {play.openStudy && (
                     <Button
@@ -123,23 +120,9 @@ export function PlayResultCard({
                         className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
                         onClick={() => play.openStudy?.()}
                     >
-                        <span>
-                            <span className="whitespace-nowrap">研究ノート</span>
-                            <wbr />
-                            <span className="whitespace-nowrap">で開く</span>
-                        </span>
+                        研究ノートで開く
                     </Button>
                 )}
-                <Button
-                    data-usage-action="play.change_settings"
-                    type="button"
-                    variant="outline"
-                    className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
-                    onClick={play.newGame}
-                >
-                    設定を変える
-                </Button>
-                <KifuCopySheetButton className={rowButton} />
             </section>
         );
     }

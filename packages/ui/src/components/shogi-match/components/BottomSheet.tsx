@@ -39,6 +39,7 @@ interface BottomSheetProps {
     trigger?: ReactNode;
     /** 開いたときに、中の最初の操作へフォーカスを移す（既定は移さない）。 */
     autoFocus?: boolean;
+    onOpenAutoFocus?: (event: Event) => void;
     /** 閉じたあとのフォーカスの移し方を変える（`event.preventDefault()` で既定の戻し方を止める）。 */
     onCloseAutoFocus?: (event: Event) => void;
 }
@@ -69,6 +70,7 @@ export function BottomSheet({
     surface = "solid",
     trigger,
     autoFocus = false,
+    onOpenAutoFocus,
     onCloseAutoFocus,
 }: BottomSheetProps): ReactElement {
     const overlayClassName =
@@ -83,6 +85,7 @@ export function BottomSheet({
                 hasDescription={description !== undefined}
                 overlayClassName={overlayClassName}
                 onOpenAutoFocus={(event) => {
+                    onOpenAutoFocus?.(event);
                     if (!autoFocus) event.preventDefault();
                 }}
                 onCloseAutoFocus={onCloseAutoFocus}
