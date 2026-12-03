@@ -427,7 +427,7 @@ describe("ダウンロードの取り消しと通信の停止", () => {
 });
 
 describe("止めたときに、保存できた AI を残す", () => {
-    it("最後の AI を保存した後の確認中に止めると、対局を始めずに確認へ戻る", async () => {
+    it("最後の AI を保存した後の確認中に止めると、対局を始めずに、ダウンロードの要らない確認へ戻る", async () => {
         let available = false;
         let releaseCheck: () => void = () => {};
         const resolveNnue = vi.fn(async () => {
@@ -441,11 +441,12 @@ describe("止めたときに、保存できた AI を残す", () => {
         mocks.download.mockImplementationOnce(async () => {
             available = true;
         });
+        const setMessage = vi.fn();
         const hook = renderHook(() =>
             useMatchNnueDownload({
                 manifestUrl: "https://example.com/manifest",
                 resolveNnue,
-                setMessage: vi.fn(),
+                setMessage,
             }),
         );
         let approved: Promise<boolean> = Promise.resolve(true);
@@ -472,6 +473,14 @@ describe("止めたときに、保存できた AI を残す", () => {
         });
         await act(async () => {});
         expect(settled).toBe(false);
+        expect(hook.result.current.ready).toBe(true);
+
+        // そろっているので、閉じても未ダウンロードとは知らせない。
+        setMessage.mockClear();
+        act(() => hook.result.current.cancel());
+        expect(await approved).toBe(false);
+        expect(setMessage).not.toHaveBeenCalled();
+        expect(hook.result.current.ready).toBe(false);
     });
 
     it("先手用を保存した後に後手用を止めると、一覧を更新し、確認には残りだけを出す", async () => {
@@ -515,6 +524,9 @@ describe("止めたときに、保存できた AI を残す", () => {
         expect(hook.result.current.busy).toBe(false);
         expect(hook.result.current.error).toBeNull();
         expect(hook.result.current.presets.map((p) => p.presetKey)).toEqual(["RAMU"]);
+        // ダイアログの明細は、求めた AI の並びのまま出す。
+        expect(hook.result.current.requested.map((p) => p.presetKey)).toEqual(["COCO", "RAMU"]);
+        expect(hook.result.current.ready).toBe(false);
         mocks.download.mockReset();
     });
 });

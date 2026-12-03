@@ -357,6 +357,43 @@ describe("usePresetManager", () => {
             expect(storage.save).not.toHaveBeenCalled();
         });
 
+        it("保存済みかを確かめる間に取り消したら、保存済みのファイルでも返さない", async () => {
+            const manifest = createTestManifest();
+            const existingMeta = createTestMeta();
+            let release: () => void = () => {};
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const storage = createMockStorage({
+                listByContentHash: vi.fn(async () => {
+                    await gate;
+                    return [existingMeta];
+                }),
+            });
+            mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(manifest) });
+
+            const { result } = renderHook(
+                () =>
+                    usePresetManager({
+                        manifestUrl: "https://example.com/manifest.json",
+                        autoFetch: false,
+                    }),
+                { wrapper: createWrapper(storage) },
+            );
+            let pending: Promise<NnueMeta | undefined> = Promise.resolve(undefined);
+            act(() => {
+                pending = result.current.download("test-nnue");
+            });
+            await waitFor(() => expect(storage.listByContentHash).toHaveBeenCalled());
+
+            await act(async () => {
+                result.current.cancelDownload();
+                release();
+                expect(await pending).toBeUndefined();
+            });
+            expect(result.current.error).toBeNull();
+        });
+
         it("失敗したときは、どの AI の失敗かを failedKey で示す", async () => {
             const manifest = createTestManifest();
             const storage = createMockStorage();

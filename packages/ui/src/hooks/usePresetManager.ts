@@ -204,7 +204,8 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
                         await validatePresetMeta(existing[0]);
                         await refresh();
                         onDownloadComplete?.(existing[0]);
-                        return existing[0];
+                        // 確かめる間に取り消されたら、保存済みのファイルでも呼び出し元の処理（計測など）を始めない。
+                        return controller.signal.aborted ? undefined : existing[0];
                     }
                 }
                 await refresh();
@@ -235,7 +236,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             track("nnue_download", { ai: presetKey });
             await refresh();
             onDownloadComplete?.(meta);
-            return meta;
+            return controller.signal.aborted ? undefined : meta;
         } catch (e) {
             if (controller.signal.aborted) return undefined;
             const err =

@@ -1,5 +1,5 @@
-import type { PresetConfig } from "@shogi/app-core";
-import { cleanup, render, screen } from "@testing-library/react";
+import type { NnueDownloadProgress, PresetConfig } from "@shogi/app-core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MatchNnueDownloadDialog } from "./MatchNnueDownloadDialog";
 
@@ -15,7 +15,18 @@ const RAMU: PresetConfig = {
     recommendedFvScale: 14,
 };
 
-const state = (overrides: { busy?: boolean; error?: string | null }) => ({
+const COCO: PresetConfig = { ...RAMU, presetKey: "coco", displayName: "COCO" };
+
+const state = (
+    overrides: {
+        busy?: boolean;
+        error?: string | null;
+        presets?: PresetConfig[];
+        requested?: PresetConfig[];
+        ready?: boolean;
+        progress?: NnueDownloadProgress | null;
+    } = {},
+) => ({
     presets: [RAMU],
     busy: false,
     progress: null,
@@ -57,5 +68,48 @@ describe("MatchNnueDownloadDialog", () => {
         rerender(<MatchNnueDownloadDialog state={held} hold={false} />);
         expect(screen.getByRole("dialog")).toBeTruthy();
         expect(held.cancel).not.toHaveBeenCalled();
+    });
+
+    it("保存中も「ダウンロードをやめる」にフォーカスを保ち、押しても止めない", () => {
+        const both = { presets: [COCO, RAMU], requested: [COCO, RAMU] };
+        const { rerender } = render(<MatchNnueDownloadDialog state={state(both)} />);
+        rerender(<MatchNnueDownloadDialog state={state({ ...both, busy: true })} />);
+        const stop = screen.getByRole("button", { name: "ダウンロードをやめる" });
+        expect(document.activeElement).toBe(stop);
+
+        const saving = state({
+            ...both,
+            busy: true,
+            progress: { loaded: 1, total: 1, phase: "saving", targetKey: "coco" },
+        });
+        rerender(<MatchNnueDownloadDialog state={saving} />);
+        expect(stop.getAttribute("aria-disabled")).toBe("true");
+        expect(document.activeElement).toBe(stop);
+        fireEvent.click(stop);
+        expect(saving.stop).not.toHaveBeenCalled();
+
+        const next = state({
+            ...both,
+            busy: true,
+            progress: { loaded: 0, total: 1, phase: "downloading", targetKey: "ramu" },
+        });
+        rerender(<MatchNnueDownloadDialog state={next} />);
+        expect(document.activeElement).toBe(stop);
+        fireEvent.click(stop);
+        expect(next.stop).toHaveBeenCalledOnce();
+    });
+
+    it("一部を保存しても明細の行は残し、保存した AI は「保存済み」と出す", () => {
+        render(
+            <MatchNnueDownloadDialog state={state({ presets: [RAMU], requested: [COCO, RAMU] })} />,
+        );
+        const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+        expect(rows).toEqual(["COCO保存済み", "RAMU1 MB"]);
+    });
+
+    it("すべてそろった確認では、ダウンロードせずに始めるボタンを出す", () => {
+        render(<MatchNnueDownloadDialog state={state({ ready: true })} />);
+        expect(screen.getByRole("heading", { name: "AIの準備ができました" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "対局開始" })).toBeTruthy();
     });
 });

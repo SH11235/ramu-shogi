@@ -55,6 +55,10 @@ export function useMatchNnueDownload({
     const track = useUsageTracker();
     const context = useNnueContextOptional();
     const [presets, setPresets] = useState<PresetConfig[]>([]);
+    /** 確認を開いたときに求めた AI（途中で一部を保存しても、ダイアログの明細はこの並びで出す） */
+    const [requested, setRequested] = useState<PresetConfig[]>([]);
+    /** 求めた AI がすべて端末にそろった（ダウンロードせずに始められる） */
+    const [ready, setReady] = useState(false);
     const [busy, setBusy] = useState(false);
     const [progress, setProgress] = useState<NnueDownloadProgress | null>(null);
     const [completedBytes, setCompletedBytes] = useState(0);
@@ -77,13 +81,16 @@ export function useMatchNnueDownload({
         const resolve = pending.current;
         pending.current = null;
         setPresets([]);
+        setRequested([]);
+        setReady(false);
         resolve?.(approved);
     };
     const cancel = () => {
         if (busyRef.current) return;
         // 確認待ちでなければ、取り消すものが無い（主語の欠けた通知を出さない）。
         if (presets.length === 0) return;
-        if (!silentOnDecline) {
+        // そろっているなら未ダウンロードではない（始めずに閉じるだけ）。
+        if (!silentOnDecline && !ready) {
             setMessage({
                 text: `${presets.map((preset) => preset.displayName).join("・")}が未ダウンロードのため、${cancelReason}。`,
                 type: "error",
@@ -135,9 +142,11 @@ export function useMatchNnueDownload({
             setProgress(null);
             setCompletedBytes(0);
             setMessage(null);
+            setReady(false);
             return await new Promise<boolean>((resolve) => {
                 pending.current = resolve;
                 setPresets(required);
+                setRequested(required);
                 // 承認を待つ間に開始をやめたら、ダイアログを閉じる（ダウンロード中は、そちらの完了を待つ）。
                 signal?.addEventListener(
                     "abort",
@@ -169,12 +178,13 @@ export function useMatchNnueDownload({
         abortRef.current = controller;
         // 端末にそろった AI（前から有ったもの・今回保存したもの）。止めた・失敗したときも一覧に反映し、
         // 確認には残りだけを出す。
-        const ready = new Set<string>();
+        const saved = new Set<string>();
         let savedAny = false;
         const keepOnlyRemaining = () => {
-            const remaining = presets.filter((preset) => !ready.has(preset.presetKey));
-            // すべてそろった後に止めたときは、同じ AI のまま確認に戻す（もう一度押せばすぐ始まる）。
-            if (remaining.length > 0 && remaining.length < presets.length) setPresets(remaining);
+            const remaining = presets.filter((preset) => !saved.has(preset.presetKey));
+            // すべてそろった後に止めたときは、同じ AI のまま、ダウンロードせずに始められる確認に戻す。
+            if (remaining.length === 0) setReady(true);
+            else if (remaining.length < presets.length) setPresets(remaining);
         };
         try {
             let completed = 0;
@@ -195,7 +205,7 @@ export function useMatchNnueDownload({
                     savedAny = true;
                     track("nnue_download", { ai: preset.presetKey });
                 }
-                ready.add(preset.presetKey);
+                saved.add(preset.presetKey);
                 if (!mounted.current) return;
                 completed += presetDownloadSize(preset);
                 setProgress(null);
@@ -207,7 +217,10 @@ export function useMatchNnueDownload({
                 await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
             // 最後の確認を待つ間に「やめる」が押されたら、始めずに確認へ戻す。
             if (controller.signal.aborted) {
-                if (mounted.current) backToConfirm();
+                if (mounted.current) {
+                    setReady(true);
+                    backToConfirm();
+                }
                 return;
             }
             if (mounted.current) finish(true);
@@ -237,6 +250,8 @@ export function useMatchNnueDownload({
     };
     return {
         presets,
+        requested,
+        ready,
         busy,
         progress,
         completedBytes,
