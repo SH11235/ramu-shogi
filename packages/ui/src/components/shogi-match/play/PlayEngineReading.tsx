@@ -75,11 +75,18 @@ function statsText(reading: EngineSearchSummary): string {
     return parts.join("・");
 }
 
+/**
+ * 読み筋の 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の全角の空きを詰める
+ * （読み筋は break-keep で手と手の間の空白だけで折り返すので、空きがあると 1 手の途中で行が分かれる）。
+ */
+export function pvMoveText(displayText: string): string {
+    return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
+}
+
 function pvText(reading: Reading): string {
     if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return "";
-    // 読み筋では移動元の「(77)」を省く（短くして 2 行に多くの手を入れる）。
     return convertPvToDisplay(reading.pv, reading.pvStart)
-        .map((move) => move.displayText.replace(/\(\d+\)$/, ""))
+        .map((move) => pvMoveText(move.displayText))
         .join(" ");
 }
 
@@ -146,7 +153,7 @@ function ReadingDetail({
                 <div className="flex items-baseline gap-3">
                     <span className={label}>読み筋</span>
                     {pv ? (
-                        <span className="leading-relaxed">{pv}</span>
+                        <span className="break-keep leading-relaxed">{pv}</span>
                     ) : (
                         <span className="text-xs text-wafuu-sumi-light">
                             この手は、続きの読み筋が届いていません。
@@ -391,7 +398,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
             </div>
             {reveal && (
                 // 読み筋は 2 行分の高さを常に取り、長さが変わっても下を動かさない。
-                <p className="line-clamp-2 min-h-[2.75rem] leading-relaxed">
+                <p className="line-clamp-2 min-h-[2.75rem] break-keep leading-relaxed">
                     {reading &&
                         (pvText(reading) || (
                             <span className="text-xs text-wafuu-sumi-light">

@@ -209,7 +209,7 @@ function ResultHeadlineLine({
         <section
             aria-label="対局結果"
             aria-live="polite"
-            className={cn("flex h-9 min-w-0 items-baseline gap-2 overflow-hidden", className)}
+            className={cn("flex h-9 min-w-0 items-center gap-2 overflow-hidden", className)}
         >
             <h1
                 data-play-heading
@@ -221,7 +221,8 @@ function ResultHeadlineLine({
             >
                 {headline.text}
             </h1>
-            <p className="min-w-0 truncate text-sm font-medium text-wafuu-sumi">
+            {/* 長い理由（千日手・反則）でも「…手まで」まで読めるよう、小さめの字で 2 行まで折り返す（高さは変えない）。 */}
+            <p className="line-clamp-2 min-w-0 text-xs font-medium leading-4 text-wafuu-sumi">
                 {reasonText} ・ {result.totalMoves}手まで
                 {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
             </p>
