@@ -9,7 +9,7 @@
  */
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
-import type { ReactElement, ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     formatRshogiEventLabel,
@@ -62,19 +62,100 @@ const formatStartedAt = (epochMs: number | undefined): string => {
 const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
     clock ? formatRshogiTimeControl(clock) : "持ち時間: 不明";
 
-const formatResultSummary = (game: RshogiGameSummary): string => {
-    const result = game.result;
-    if (!result) return "結果: 未確定";
-    const winnerLabel =
-        result.winner === "sente"
-            ? "☗勝"
-            : result.winner === "gote"
-              ? "☖勝"
-              : isRshogiDraw(result)
-                ? "引分"
-                : "勝敗なし";
-    return `${winnerLabel} (${rshogiResultReason(result)})`;
+// 全角は半角 2 つ分の幅として数える。
+const isWideChar = (char: string): boolean =>
+    (char.codePointAt(0) ?? 0) > 0xffff || /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/.test(char);
+
+/** 名前を半角 `budget` 文字分の幅までに縮め、超える分を「…」にする。 */
+// Intl.Segmenter の無いブラウザー (Firefox 125 未満) でもモジュールを読み込めるよう、使うときに作る。
+let graphemeSegmenter: Intl.Segmenter | null | undefined;
+
+/** 結合濁点などを前の文字から切り離さないよう書記素で分ける。Segmenter が無ければコードポイントで分ける。 */
+const splitGraphemes = (text: string): string[] => {
+    if (graphemeSegmenter === undefined) {
+        graphemeSegmenter =
+            typeof Intl.Segmenter === "function"
+                ? new Intl.Segmenter("ja", { granularity: "grapheme" })
+                : null;
+    }
+    if (!graphemeSegmenter) return Array.from(text);
+    return Array.from(graphemeSegmenter.segment(text), ({ segment }) => segment);
 };
+
+const shortenName = (name: string, budget: number): string => {
+    const chars = splitGraphemes(name);
+    const widths = chars.map((char) => (isWideChar(char) ? 2 : 1));
+    if (widths.reduce((sum, width) => sum + width, 0) <= budget) return name;
+    let used = 0;
+    let kept = 0;
+    // 「…」も全角 1 文字分の幅を取る。
+    while (kept < chars.length && used + widths[kept] <= budget - 2) {
+        used += widths[kept];
+        kept += 1;
+    }
+    return `${chars.slice(0, kept).join("")}…`;
+};
+
+/** 結果の行に出す勝者名の幅 (半角の文字数)。全文は同じカードの見出しにある。 */
+const WINNER_NAME_BUDGET = 16;
+
+function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElement {
+    const result = game.result;
+    if (!result) return <span>結果: 未確定</span>;
+    const reason = ` (${rshogiResultReason(result)})`;
+    const winnerName =
+        result.winner === "sente"
+            ? game.senteName
+            : result.winner === "gote"
+              ? game.goteName
+              : undefined;
+    if (winnerName === undefined) {
+        return (
+            <span className="font-medium text-wafuu-sumi">
+                {isRshogiDraw(result) ? "引分" : "勝敗なし"}
+                {reason}
+            </span>
+        );
+    }
+    const mark = result.winner === "sente" ? "☗" : "☖";
+    // 名前の無い対局者は「☗勝」のように手番の印だけで示す。
+    if (winnerName.trim() === "") {
+        return (
+            <span className="font-medium text-wafuu-sumi">
+                {mark}勝{reason}
+            </span>
+        );
+    }
+    // CSS の省略だと切れ目と「の勝ち」の間に隙間が残るので、文字数で縮める。
+    return (
+        <span className="font-medium text-wafuu-sumi">
+            {mark}
+            {shortenName(winnerName, WINNER_NAME_BUDGET)}の勝ち{reason}
+        </span>
+    );
+}
+
+/** 「_」の直後を折り返し位置にして、長いエンジン名を区切りで折る。 */
+function BreakableName({ name }: { name: string }): ReactElement {
+    const parts = name.split("_");
+    const offsets = parts.map((_, index) =>
+        parts.slice(0, index).reduce((sum, part) => sum + part.length + 1, 0),
+    );
+    return (
+        <>
+            {parts.map((part, index) => (
+                <Fragment key={offsets[index]}>
+                    {index > 0 && (
+                        <>
+                            _<wbr />
+                        </>
+                    )}
+                    {part}
+                </Fragment>
+            ))}
+        </>
+    );
+}
 
 const EVENT_TAG_CLASS =
     "inline-flex min-h-7 max-w-full items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-wafuu-sumi";
@@ -131,8 +212,11 @@ function RshogiGameCardBody({ game }: { game: RshogiGameSummary }): ReactElement
     return (
         <>
             <span className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-sm font-semibold text-wafuu-sumi">
-                    ☗ {game.senteName} vs ☖ {game.goteName}
+                {/* 空白の無い長いエンジン名も途中で折り返す。手番の印だけが行に残らないよう、名前とは改行しない空白でつなぐ。 */}
+                <span className="min-w-0 text-sm font-semibold text-wafuu-sumi [overflow-wrap:anywhere]">
+                    ☗{"\u00a0"}
+                    <BreakableName name={game.senteName} /> vs ☖{"\u00a0"}
+                    <BreakableName name={game.goteName} />
                 </span>
                 <span className="text-xs text-muted-foreground">
                     {formatStartedAt(game.startedAtMs)}
@@ -140,7 +224,7 @@ function RshogiGameCardBody({ game }: { game: RshogiGameSummary }): ReactElement
             </span>
             <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <RshogiVenueBadge source={game.source} />
-                <span>{formatResultSummary(game)}</span>
+                <RshogiResultSummary game={game} />
                 <span>{formatClockSummary(game.timeControl)}</span>
                 {game.movesCount !== undefined && <span>{game.movesCount}手</span>}
             </span>

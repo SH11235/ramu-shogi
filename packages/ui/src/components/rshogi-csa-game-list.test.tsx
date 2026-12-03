@@ -200,20 +200,104 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
 
 describe("RshogiCsaGameList", () => {
     it.each([
-        [{ kind: "abort", winner: "sente", endReason: "ILLEGAL" }, "☗勝 (反則)"],
-        [{ kind: "abort", winner: "gote", endReason: "ILLEGAL" }, "☖勝 (反則)"],
+        [{ kind: "abort", winner: "sente", endReason: "ILLEGAL" }, "☗aliceの勝ち (反則)"],
+        [{ kind: "abort", winner: "gote", endReason: "ILLEGAL" }, "☖bobの勝ち (反則)"],
+        [{ kind: "draw" }, "引分 (千日手)"],
         [{ kind: "abort" }, "勝敗なし (中断)"],
         [{ kind: "abnormal" }, "勝敗なし (異常終了)"],
     ] as const)("終局の理由と勝者を分けて表示する (%s)", (result, expected) => {
-        render(<RshogiCsaGameList games={[{ ...SAMPLE_GAMES[0], result }]} onSelect={vi.fn()} />);
-        expect(screen.getByText(expected)).toBeDefined();
+        const { container } = render(
+            <RshogiCsaGameList games={[{ ...SAMPLE_GAMES[0], result }]} onSelect={vi.fn()} />,
+        );
+        expect(container.textContent).toContain(expected);
+    });
+
+    it.each([
+        ["YaneuraOu_NNUE_HalfKA_LayerStacks", "☖YaneuraOu_NNUE…の勝ち (投了)"],
+        ["水匠十番勝負用調整版", "☖水匠十番勝負用…の勝ち (投了)"],
+        ["Suisho_DL_Engine16", "☖Suisho_DL_Engi…の勝ち (投了)"],
+        ["SampleEngine1234", "☖SampleEngine1234の勝ち (投了)"],
+        // 結合濁点 (か + U+3099) が切れ目に来ても、前の文字と一緒に残す。
+        ["Engine123456が調整版", "☖Engine123456が…の勝ち (投了)"],
+    ])("長い勝者名は結果の行で縮め、見出しには全文を出す (%s)", (name, expected) => {
+        const { container } = render(
+            <RshogiCsaGameList
+                games={[
+                    {
+                        ...SAMPLE_GAMES[0],
+                        goteName: name,
+                        result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                    },
+                ]}
+                onSelect={vi.fn()}
+            />,
+        );
+        expect(container.textContent).toContain(expected);
+        expect(screen.getByText(`☗ alice vs ☖ ${name}`)).toBeDefined();
+    });
+
+    it.each(["", "  "])("勝者名が空なら手番の印で勝ちを示し、終局理由は残す (%j)", (name) => {
+        const { container } = render(
+            <RshogiCsaGameList
+                games={[
+                    {
+                        ...SAMPLE_GAMES[0],
+                        goteName: name,
+                        result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                    },
+                ]}
+                onSelect={vi.fn()}
+            />,
+        );
+        expect(container.textContent).toContain("☖勝 (投了)");
+        expect(container.textContent).not.toContain("の勝ち");
+    });
+
+    it("見出しの長いエンジン名は「_」の直後を折り返し位置にする", () => {
+        const { container } = render(
+            <RshogiCsaGameList
+                games={[{ ...SAMPLE_GAMES[0], senteName: "Suisho_DL_Engine", goteName: "bob" }]}
+                onSelect={vi.fn()}
+            />,
+        );
+        const heading = screen.getByText("☗ Suisho_DL_Engine vs ☖ bob");
+        expect(heading.querySelectorAll("wbr")).toHaveLength(2);
+        expect(heading.innerHTML).toContain("Suisho_<wbr>DL_<wbr>Engine");
+        expect(container.querySelectorAll("wbr")).toHaveLength(2);
+    });
+
+    it("Intl.Segmenter の無い環境でも読み込めて、コードポイントで名前を縮める", async () => {
+        const intl = Intl as { Segmenter?: typeof Intl.Segmenter };
+        const original = intl.Segmenter;
+        delete intl.Segmenter;
+        try {
+            vi.resetModules();
+            const { RshogiCsaGameList: ListWithoutSegmenter } = await import(
+                "./rshogi-csa-game-list"
+            );
+            const { container } = render(
+                <ListWithoutSegmenter
+                    games={[
+                        {
+                            ...SAMPLE_GAMES[0],
+                            goteName: "YaneuraOu_NNUE_HalfKA_LayerStacks",
+                            result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                        },
+                    ]}
+                    onSelect={vi.fn()}
+                />,
+            );
+            expect(container.textContent).toContain("☖YaneuraOu_NNUE…の勝ち (投了)");
+        } finally {
+            intl.Segmenter = original;
+        }
     });
 
     it("renders one row per game with sente/gote names and result label", () => {
         render(<RshogiCsaGameList games={SAMPLE_GAMES} onSelect={vi.fn()} />);
         expect(screen.getByText("☗ alice vs ☖ bob")).toBeDefined();
         expect(screen.getByText("☗ carol vs ☖ dave")).toBeDefined();
-        expect(screen.getByText(/☗勝/)).toBeDefined();
+        expect(screen.getByText("☗aliceの勝ち (投了)")).toBeDefined();
         expect(screen.getByText(/引分/)).toBeDefined();
     });
 
