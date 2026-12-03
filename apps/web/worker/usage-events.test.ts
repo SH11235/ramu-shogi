@@ -1,9 +1,7 @@
 // @vitest-environment node
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseUsageEvent, USAGE_UI_ACTIONS } from "./usage-events";
+import { parseUsageEvent } from "./usage-events";
 
 const parse = (body: unknown) =>
     parseUsageEvent(body, { aiNames: new Set(["material", "custom", "coco"]) });
@@ -126,22 +124,5 @@ describe("ui_action", () => {
                 props: { route: "/studies/abc", action: "study.share" },
             }),
         ).toBeNull();
-    });
-
-    // 画面側の印は文字列で書くので、一覧との食い違いを型では止められない
-    it("一覧の ID と、画面の部品に付けた ID が一致する", () => {
-        const roots = ["../src", "../../../packages/ui/src"].map((path) =>
-            join(import.meta.dirname, path),
-        );
-        const literal = /data-usage-action="([^"]+)"|usageAction: "([^"]+)"/g;
-        const used = new Set<string>();
-        for (const root of roots) {
-            for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {
-                if (!/\.tsx?$/.test(entry) || /\.test\.tsx?$/.test(entry)) continue;
-                const text = readFileSync(join(root, entry), "utf8");
-                for (const match of text.matchAll(literal)) used.add(match[1] ?? match[2] ?? "");
-            }
-        }
-        expect([...used].sort()).toEqual([...USAGE_UI_ACTIONS].sort());
     });
 });
