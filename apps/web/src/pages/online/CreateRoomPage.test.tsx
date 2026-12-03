@@ -448,7 +448,7 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         for (const [side, value] of [
             ["先手（▲）", "0"],
             ["後手（△）", "21"],
@@ -479,7 +479,7 @@ describe("CreateRoomPage", () => {
     ])("%s に %s は部屋を作らず、理由を出す", (field, value, message) => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
         fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
         fireEvent.change(screen.getByRole("spinbutton", { name: field }), { target: { value } });
@@ -492,7 +492,7 @@ describe("CreateRoomPage", () => {
     it("AI の欄が同時にいくつも誤りなら、欄ごとの理由をその欄に結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         for (const side of ["先手（▲）", "後手（△）"]) {
             const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
             fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
@@ -580,7 +580,7 @@ describe("CreateRoomPage", () => {
     it("AI の欄に正しい欄と誤りの欄が混ざっても、正しい欄は共通の説明に結んだまま", () => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
         fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
         fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
@@ -687,7 +687,7 @@ describe("CreateRoomPage", () => {
     });
 
     function enableLimitedAi(side: "先手（▲）" | "後手（△）"): void {
-        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
         fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
     }
@@ -765,9 +765,7 @@ describe("CreateRoomPage", () => {
         render(<CreateRoomPage />);
         enterName();
         if (name === "1 回に考える時間") {
-            fireEvent.click(
-                screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }),
-            );
+            fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         }
         fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "-1" } });
 
@@ -941,11 +939,19 @@ describe("CreateRoomPage", () => {
         expect(screen.queryByText(/Durable object/)).toBeNull();
     });
 
+    it("AI サポートの子の設定は、使わないときも出したまま無効にし、チェックで使えるようにする", () => {
+        render(<CreateRoomPage />);
+        const searchTime = screen.getByRole("spinbutton", { name: "1 回に考える時間" });
+        expect(searchTime.closest("fieldset[disabled]")).not.toBeNull();
+
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
+
+        expect(searchTime.closest("fieldset[disabled]")).toBeNull();
+    });
+
     it("待ったと AI サポートのチェックボックスは機能の名前で区別できる", () => {
         render(<CreateRoomPage />);
-        expect(screen.getByRole("checkbox", { name: "待ったを使えるようにする" })).toBeTruthy();
-        expect(
-            screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }),
-        ).toBeTruthy();
+        expect(screen.getByRole("checkbox", { name: "待った" })).toBeTruthy();
+        expect(screen.getByRole("checkbox", { name: "AI サポート" })).toBeTruthy();
     });
 });
