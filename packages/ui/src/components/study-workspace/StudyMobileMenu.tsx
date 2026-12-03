@@ -260,7 +260,7 @@ export function StudyMobileCopyMenu({
                             <div className={DIVIDER_CLASS}>
                                 {renderItem(
                                     {
-                                        label: "ここから対局…",
+                                        label: "ここから対局",
                                         icon: <PlayIcon />,
                                         run: onPlayFromPosition,
                                     },
