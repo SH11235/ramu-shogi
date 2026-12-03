@@ -75,20 +75,21 @@ function statsParts(reading: EngineSearchSummary): string[] {
     return parts;
 }
 
-/** 読みの数字。折り返すのは「・」の後だけにして、数と単位（「202万局面/秒」）を離さない。 */
-function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement {
+/**
+ * 読みの数字。折り返すのは「・」の前だけにして、数と単位（「202万局面/秒」）を離さず、行末に「・」を残さない。
+ */
+export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement {
     const parts = statsParts(reading);
     if (parts.length === 0) return <>—</>;
     return (
         <>
             {parts.map((part, index) => (
                 <Fragment key={part}>
-                    {index > 0 && (
-                        <>
-                            ・<wbr />
-                        </>
-                    )}
-                    <span className="whitespace-nowrap">{part}</span>
+                    {index > 0 && <wbr />}
+                    <span className="whitespace-nowrap">
+                        {index > 0 ? "・" : ""}
+                        {part}
+                    </span>
                 </Fragment>
             ))}
         </>

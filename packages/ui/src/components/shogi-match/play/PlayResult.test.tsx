@@ -16,7 +16,7 @@ const PERPETUAL: GameResult = {
 };
 
 describe("PlayResultHeadline", () => {
-    it("puts the move count on its own line so a long reason cannot hide it", () => {
+    it("shows the reason without the side and the move count on its own line", () => {
         const play = {
             gameResult: PERPETUAL,
             hintCount: 0,
@@ -27,7 +27,8 @@ describe("PlayResultHeadline", () => {
                 <PlayResultHeadline />
             </ShogiMatchProvider>,
         );
-        const reason = screen.getByText("先手の連続王手の千日手");
+        // 勝敗は見出しで分かるので、狭い幅でも「千日手」まで読めるよう側の名前を省く。
+        const reason = screen.getByText("連続王手の千日手");
         const moves = screen.getByText("12手まで");
         expect(reason).not.toBe(moves);
         expect(reason.contains(moves)).toBe(false);

@@ -31,28 +31,33 @@ export function useResultHeadline(result: GameResult): {
     return { text: getWinnerLabel(result.winner), tone: "plain" };
 }
 
-/** 終局の理由を、対局者の名前で書く（「あなたの時間切れ」「簡易AI の投了」。人同士は「先手」「後手」）。 */
-export function useReasonText(result: GameResult): string {
+/**
+ * 終局の理由を、対局者の名前で書く（「あなたの時間切れ」「簡易AI の投了」。人同士は「先手」「後手」）。
+ * `omitSide` では名前を省く（勝敗の見出しの横に置き、狭い幅でも「千日手」まで読めるようにする）。
+ */
+export function useReasonText(result: GameResult, { omitSide = false } = {}): string {
     const { play } = useShogiMatchConfig();
     const names = play?.playerNames;
     // 同じ名前どうし（同じ AI 同士など）では、名前ではどちらか分からないので先手・後手で書く。
     const sameNames = names !== undefined && names.sente === names.gote;
     const nameOf = (side: Player): string =>
         (sameNames ? undefined : names?.[side]) ?? (side === "sente" ? "先手" : "後手");
+    const of = (side: Player, what: string, particle = "の"): string =>
+        omitSide ? what : `${nameOf(side)}${particle}${what}`;
     const reason = result.reason;
     switch (reason.kind) {
         case "time_expired":
-            return `${nameOf(reason.loser)}の時間切れ`;
+            return of(reason.loser, "時間切れ");
         case "resignation":
-            return `${nameOf(reason.loser)}の投了`;
+            return of(reason.loser, "投了");
         case "checkmate":
-            return `${nameOf(reason.loser)}が詰み`;
+            return of(reason.loser, "詰み", "が");
         case "win_declaration":
-            return `${nameOf(reason.winner)}の入玉宣言`;
+            return of(reason.winner, "入玉宣言");
         case "repetition":
             return "千日手";
         case "perpetual_check":
-            return `${nameOf(reason.loser)}の連続王手の千日手`;
+            return of(reason.loser, "連続王手の千日手");
         default: {
             // 終局の理由が増えたら、ここで型エラーにして書き足し漏れに気づけるようにする。
             const unhandled: never = reason;
@@ -186,7 +191,7 @@ export function PlayResultCard({
 
 /**
  * 結果の見出しと理由を 1 行で（スマホでは盤の上、相手の帯の場所に出す）。
- * 相手の帯と同じ高さに収め、終局で盤を動かさない（狭い幅では理由の方を省略する）。
+ * 相手の帯と同じ高さに収め、終局で盤を動かさない。
  */
 export function PlayResultHeadline({ className }: { className?: string }): ReactElement | null {
     const { play } = useShogiMatchConfig();
@@ -204,28 +209,29 @@ function ResultHeadlineLine({
 }): ReactElement {
     const { play } = useShogiMatchConfig();
     const headline = useResultHeadline(result);
-    const reasonText = useReasonText(result);
+    const reasonText = useReasonText(result, { omitSide: true });
     return (
         <section
             aria-label="対局結果"
             aria-live="polite"
             className={cn("flex h-9 min-w-0 items-center gap-2 overflow-hidden", className)}
         >
+            {/* 幅が足りないときに縮めて省くのは見出しの方（勝敗は色と「勝ち／負け」の頭で読める）。 */}
             <h1
                 data-play-heading
                 tabIndex={-1}
                 className={cn(
-                    "shrink-0 font-display text-xl font-semibold leading-9 outline-none",
+                    "min-w-0 truncate font-display text-xl font-semibold leading-9 outline-none",
                     winnerColorClass(result),
                 )}
             >
                 {headline.text}
             </h1>
-            {/* 理由と手数を 2 行に分け、狭い幅で省くのは理由の方だけにする（手数は行頭に置いて必ず読めるようにする）。
-                2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
-            <div className="flex min-w-0 flex-col text-xs font-medium leading-4 text-wafuu-sumi">
-                <p className="truncate">{reasonText}</p>
-                <p className="truncate">
+            {/* 欄の幅は手数の行で決め、縮めない（文字を大きくした狭い幅でも手数を全部読めるようにする）。
+                理由は w-0 で幅の計算から外し、その幅に収まらない分だけ省く。2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
+            <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi">
+                <p className="w-0 min-w-full truncate">{reasonText}</p>
+                <p className="whitespace-nowrap">
                     {result.totalMoves}手まで
                     {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
                 </p>
