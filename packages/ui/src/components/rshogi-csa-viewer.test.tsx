@@ -103,7 +103,9 @@ it("存在しない対局では見出しと、渡された次の行き先を出�
         />,
     );
     const notice = await screen.findByRole("alert");
-    expect(within(notice).getByRole("heading", { name: "この棋譜は見つかりません" })).toBeTruthy();
+    expect(
+        within(notice).getByRole("heading", { level: 1, name: "この棋譜は見つかりません" }),
+    ).toBeTruthy();
     expect(notice.textContent).toContain(GAME_ID);
     expect(within(notice).getByRole("link", { name: "観戦の一覧へ" }).getAttribute("href")).toBe(
         "/rshogi-viewer",
