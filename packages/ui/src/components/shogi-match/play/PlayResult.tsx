@@ -214,14 +214,18 @@ function ResultHeadlineLine({
         <section
             aria-label="対局結果"
             aria-live="polite"
-            className={cn("flex h-9 min-w-0 items-center gap-2 overflow-hidden", className)}
+            className={cn(
+                "flex h-9 min-w-0 items-center gap-2 overflow-hidden max-[359px]:gap-1",
+                className,
+            )}
         >
-            {/* 幅が足りないときに縮めて省くのは見出しの方（勝敗は色と「勝ち／負け」の頭で読める）。 */}
+            {/* 幅が足りないときに縮めて省くのは見出しの方。360px 未満の幅では見出しと理由を一段小さく・間を詰め、
+                「あなたの負け」と「連続王手の千日手」が並んでも省かずに収める。 */}
             <h1
                 data-play-heading
                 tabIndex={-1}
                 className={cn(
-                    "min-w-0 truncate font-display text-xl font-semibold leading-9 outline-none",
+                    "min-w-0 truncate font-display text-xl font-semibold leading-9 outline-none max-[359px]:text-lg",
                     winnerColorClass(result),
                 )}
             >
@@ -229,7 +233,7 @@ function ResultHeadlineLine({
             </h1>
             {/* 欄の幅は手数の行で決め、縮めない（文字を大きくした狭い幅でも手数を全部読めるようにする）。
                 理由は w-0 で幅の計算から外し、その幅に収まらない分だけ省く。2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
-            <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi">
+            <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi max-[359px]:text-xs">
                 <p className="w-0 min-w-full truncate">{reasonText}</p>
                 <p className="whitespace-nowrap">
                     {result.totalMoves}手まで
