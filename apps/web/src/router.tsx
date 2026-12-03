@@ -17,6 +17,7 @@ import {
     redirect,
 } from "@tanstack/react-router";
 import { AppProviders } from "./AppProviders";
+import { HeaderNav } from "./components/HeaderNav";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
@@ -392,8 +393,11 @@ const roomRoute = createRoute({
     errorComponent: ({ error }) => <DefaultErrorComponent error={error} showOnlineLink />,
     notFoundComponent: () => (
         <NotFoundPage
-            title="ルームが見つかりません"
-            destination={{ to: "/online", label: "オンライン対局" }}
+            title="部屋が見つかりません"
+            parent={{ to: "/online", label: "オンライン対局" }}
+            description="招待リンクや ID が正しいか確かめてください。対局が始まらないまま 24 時間たった部屋は消えます。"
+            destination={{ to: "/online", label: "ID を入れ直す" }}
+            headerRight={<HeaderNav />}
         />
     ),
     validateSearch: (search: Record<string, unknown>) => ({
