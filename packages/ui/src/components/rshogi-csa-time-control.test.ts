@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     formatRshogiEventLabel,
     formatRshogiTimeControl,
-    isRshogiFloodgateEvent,
+    rshogiEventRepeatsVenueAndClock,
 } from "./rshogi-csa-time-control";
 
 describe("formatRshogiTimeControl", () => {
@@ -80,9 +80,27 @@ describe("formatRshogiEventLabel", () => {
         expect(formatRshogiEventLabel("floodgate-600-10")).toBe("Floodgate 10分 + 秒読み10秒");
     });
 
-    it("Floodgate の持ち時間から組み立てたイベント名かを判定する", () => {
-        expect(isRshogiFloodgateEvent("floodgate-300-10F")).toBe(true);
-        expect(isRshogiFloodgateEvent("WCSC36")).toBe(false);
+    it("対局場所と持ち時間がイベント名の中身を両方伝えているときだけ重複とみなす", () => {
+        const fischer = {
+            kind: "fischer" as const,
+            mainSeconds: 300,
+            byoyomiSeconds: 0,
+            incrementSeconds: 10,
+        };
+        expect(rshogiEventRepeatsVenueAndClock("floodgate-300-10F", "wdoor", fischer)).toBe(true);
+        // 対局場所が Floodgate でない (upload は「その他」)
+        expect(rshogiEventRepeatsVenueAndClock("floodgate-300-10F", "upload", fischer)).toBe(false);
+        // 持ち時間が違う・無い
+        expect(
+            rshogiEventRepeatsVenueAndClock("floodgate-300-10F", "wdoor", {
+                ...fischer,
+                mainSeconds: 600,
+            }),
+        ).toBe(false);
+        expect(rshogiEventRepeatsVenueAndClock("floodgate-300-10F", "wdoor", undefined)).toBe(
+            false,
+        );
+        expect(rshogiEventRepeatsVenueAndClock("WCSC36", "wdoor", fischer)).toBe(false);
     });
 
     it("それ以外のイベント名はそのまま返す", () => {

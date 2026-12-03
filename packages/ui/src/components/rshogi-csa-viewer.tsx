@@ -32,7 +32,7 @@ import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     formatRshogiEventLabel,
     formatRshogiTimeControl,
-    isRshogiFloodgateEvent,
+    rshogiEventRepeatsVenueAndClock,
 } from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
@@ -262,9 +262,13 @@ function RshogiGameMetaPanel({
                     </span>
                 </div>
             )}
-            {/* Floodgate のイベント名は対局場所と持ち時間の欄と同じ内容なので、正式名称が無ければ出さない。 */}
             {meta.event &&
-                (eventMeta || !meta.timeControl || !isRshogiFloodgateEvent(meta.event)) && (
+                (eventMeta ||
+                    !rshogiEventRepeatsVenueAndClock(
+                        meta.event,
+                        meta.source,
+                        meta.timeControl,
+                    )) && (
                     <div className="flex flex-col gap-1">
                         <span className="text-xs text-muted-foreground">イベント</span>
                         {eventMeta ? (

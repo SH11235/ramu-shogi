@@ -5,6 +5,7 @@
  */
 
 import type { RshogiTimeControl } from "@shogi/match-client";
+import { resolveRshogiVenue } from "./rshogi-csa-venue";
 
 const formatSeconds = (seconds: number): string =>
     Number.isInteger(seconds) ? String(seconds) : String(Number.parseFloat(seconds.toFixed(3)));
@@ -50,9 +51,18 @@ function formatClockAmounts(timeControl: RshogiTimeControl): string {
 /** Floodgate のイベント名。`floodgate-300-10F` は持ち時間 300 秒・1 手 10 秒加算、末尾に F が無ければ秒読み。 */
 const FLOODGATE_EVENT = /^floodgate-(\d+)-(\d+)(F?)$/;
 
-/** 持ち時間から組み立てた Floodgate のイベント名か。場所・持ち時間と同じ文字列になるので、重ねて出さない判断に使う。 */
-export function isRshogiFloodgateEvent(event: string): boolean {
-    return FLOODGATE_EVENT.test(event);
+/**
+ * 対局場所 (Floodgate) と持ち時間の表示が、Floodgate のイベント名の中身を両方とも伝えているか。
+ * 伝えているときだけ、イベント名を重ねて出さなくてよい。
+ */
+export function rshogiEventRepeatsVenueAndClock(
+    event: string,
+    source: string | undefined,
+    timeControl: RshogiTimeControl | undefined,
+): boolean {
+    if (!timeControl || resolveRshogiVenue(source)?.kind !== "floodgate") return false;
+    const label = formatRshogiEventLabel(event);
+    return label !== event && label === `Floodgate ${formatRshogiTimeControl(timeControl)}`;
 }
 
 /**

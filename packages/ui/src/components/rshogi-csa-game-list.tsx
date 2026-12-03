@@ -14,7 +14,7 @@ import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     formatRshogiEventLabel,
     formatRshogiTimeControl,
-    isRshogiFloodgateEvent,
+    rshogiEventRepeatsVenueAndClock,
 } from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
@@ -79,19 +79,30 @@ const EVENT_TAG_CLASS =
 
 /** イベントタグ。`onSelect` があれば押して絞り込めるボタンにする。 */
 function RshogiEventTag({
-    event,
+    game,
     onSelect,
-    hasTimeControl,
 }: {
-    event: string;
+    game: RshogiGameSummary & { event: string };
     onSelect?: (event: string) => void;
-    hasTimeControl: boolean;
 }): ReactElement | null {
-    // Floodgate のイベント名は場所と持ち時間からできていて、カードの同じ行に両方が出ている。
-    // 名前は繰り返さず、押せるときだけ「同じ持ち時間」で絞り込む操作として出す。
-    const repeatsMeta = hasTimeControl && isRshogiFloodgateEvent(event);
+    const { event } = game;
+    // 対局場所と持ち時間がイベント名と同じことを伝えているときは、名前を繰り返さない。
+    // 絞り込みだけを、名札のタグと見分けが付くよう文字のリンクの形で出す。
+    if (rshogiEventRepeatsVenueAndClock(event, game.source, game.timeControl)) {
+        if (!onSelect) return null;
+        const text = "このイベントで絞り込む";
+        return (
+            <button
+                type="button"
+                onClick={() => onSelect(event)}
+                aria-label={`${text}（${formatRshogiEventLabel(event)}）`}
+                className="relative z-10 -mx-1 min-h-7 rounded px-1 text-xs text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
+            >
+                {text}
+            </button>
+        );
+    }
     if (!onSelect) {
-        if (repeatsMeta) return null;
         return (
             <span className={EVENT_TAG_CLASS}>
                 <span className="sr-only">イベント: </span>
@@ -106,9 +117,7 @@ function RshogiEventTag({
             aria-label={`イベント「${formatRshogiEventLabel(event)}」で絞り込む`}
             className={`${EVENT_TAG_CLASS} relative z-10 transition-colors hover:border-wafuu-shu hover:text-wafuu-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu`}
         >
-            <span className="truncate">
-                {repeatsMeta ? "同じ持ち時間で絞り込む" : formatRshogiEventLabel(event)}
-            </span>
+            <span className="truncate">{formatRshogiEventLabel(event)}</span>
         </button>
     );
 }
@@ -212,15 +221,20 @@ export function RshogiCsaGameList({
                                     <RshogiGameCardBody game={game} />
                                 </button>
                             )}
-                            {game.event && (
-                                <div className="flex flex-wrap gap-2">
-                                    <RshogiEventTag
-                                        event={game.event}
-                                        onSelect={onSelectEvent}
-                                        hasTimeControl={game.timeControl !== undefined}
-                                    />
-                                </div>
-                            )}
+                            {game.event &&
+                                (onSelectEvent ||
+                                    !rshogiEventRepeatsVenueAndClock(
+                                        game.event,
+                                        game.source,
+                                        game.timeControl,
+                                    )) && (
+                                    <div className="flex flex-wrap gap-2">
+                                        <RshogiEventTag
+                                            game={{ ...game, event: game.event }}
+                                            onSelect={onSelectEvent}
+                                        />
+                                    </div>
+                                )}
                             {/* 対局 ID はスマホの幅では出さない（一覧が縦に長くなるだけで、押す先でも分かる）。 */}
                             <div className="hidden text-[11px] font-mono text-muted-foreground/80 sm:block">
                                 {game.gameId}
