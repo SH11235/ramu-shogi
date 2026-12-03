@@ -877,13 +877,16 @@ describe("RshogiCsaGameBrowser", () => {
             ]);
 
             fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
-            expect(onSearchChange).toHaveBeenLastCalledWith({
-                venue: "floodgate",
-                event: "WCSC36",
-                result: "resignation",
-                from: "2026-10-01",
-                to: "2026-10-02",
-            });
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                {
+                    venue: "floodgate",
+                    event: "WCSC36",
+                    result: "resignation",
+                    from: "2026-10-01",
+                    to: "2026-10-02",
+                },
+                { keepScroll: true },
+            );
         });
 
         it("条件を外すと、再検索のあいだも結果欄にフォーカスを残し、詳細条件の開閉を変えない", async () => {
@@ -929,7 +932,7 @@ describe("RshogiCsaGameBrowser", () => {
             fireEvent.click(
                 within(conditions).getByRole("button", { name: "対局者名: RAMU を外す" }),
             );
-            expect(onSearchChange).toHaveBeenLastCalledWith({});
+            expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
         });
 
         it("チップ横のクリアで条件の無い一覧に戻る", async () => {
@@ -943,7 +946,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             const conditions = await screen.findByRole("list", { name: "効いている条件" });
             fireEvent.click(within(conditions).getByRole("button", { name: "クリア" }));
-            expect(onSearchChange).toHaveBeenLastCalledWith({});
+            expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
         });
 
         it("イベントのチップは正式名称を使い、無ければタグをそのまま出す", async () => {
@@ -976,6 +979,21 @@ describe("RshogiCsaGameBrowser", () => {
             expect((await screen.findByRole("alert")).textContent).toContain("search API down");
             expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
             expect(screen.queryByText("棋譜がまだありません。")).toBeNull();
+            expect(screen.queryByRole("list", { name: "効いている条件" })).toBeNull();
+        });
+
+        it("0 件の後に同じ条件の再検索が失敗したら、前の 0 件の文とチップを戻さない", async () => {
+            fetchRshogiGameSearch
+                .mockResolvedValueOnce({ games: [], page: 1, pageSize: 20, totalCount: 0 })
+                .mockRejectedValueOnce(new Error("search API down"));
+            render(<Harness initial={{ name: "RAMU" }} />);
+            await screen.findByRole("list", { name: "効いている条件" });
+
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+
+            expect((await screen.findByRole("alert")).textContent).toContain("search API down");
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
+            expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
             expect(screen.queryByRole("list", { name: "効いている条件" })).toBeNull();
         });
 

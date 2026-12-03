@@ -176,6 +176,12 @@ const toEventOptions = (
 const describeError = (error: unknown, fallback: string): string =>
     error instanceof Error ? error.message : `${fallback}: ${String(error)}`;
 
+export interface RshogiGameBrowserChangeOptions {
+    replace?: boolean;
+    /** 条件を外す操作。結果欄へフォーカスを移しているので、呼び出し側はページ先頭へスクロールしない。 */
+    keepScroll?: boolean;
+}
+
 interface RshogiCsaGameBrowserProps {
     returnFocus?: RshogiGameRowFocus & { live: boolean };
     initialRecentGames?: RshogiGameListPage;
@@ -185,7 +191,10 @@ interface RshogiCsaGameBrowserProps {
     /** 現在の絞り込み条件。 */
     search: RshogiGameBrowserSearch;
     /** 絞り込み条件の変更要求。呼び出し側が `search` に反映する。 */
-    onSearchChange: (search: RshogiGameBrowserSearch, options?: { replace?: boolean }) => void;
+    onSearchChange: (
+        search: RshogiGameBrowserSearch,
+        options?: RshogiGameBrowserChangeOptions,
+    ) => void;
     /** 終局済みの対局を選んだとき。 */
     onSelectGame: (gameId: string) => void;
     /** 終局済みの対局の URL。渡すと一覧のカードをリンクにする。 */
@@ -245,12 +254,10 @@ function AppliedConditions({
                             type="button"
                             onClick={() => onRemove(condition.key)}
                             aria-label={`${condition.label} を外す`}
-                            className="flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-left text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
+                            className="flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 text-left text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
                         >
-                            {/* 空白の無い長い名前でも幅に収まるよう、途中で折り返す。 */}
-                            <span className="min-w-0 [overflow-wrap:anywhere]">
-                                {condition.label}
-                            </span>
+                            {/* 長い値は 1 行のまま省略する (全文は読み上げ名にある)。 */}
+                            <span className="min-w-0 truncate">{condition.label}</span>
                             <span aria-hidden="true" className="flex-none">
                                 ×
                             </span>
@@ -300,6 +307,7 @@ export function RshogiCsaGameBrowser({
     const [showDateRangeError, setShowDateRangeError] = useState(false);
     const resultsRef = useRef<HTMLFieldSetElement>(null);
     const keepDetailStateRef = useRef(false);
+    const [lastSearchFailed, setLastSearchFailed] = useState(false);
     // ボタン操作に対応する取得結果だけでフォーカスする。
     const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
         null,
@@ -411,6 +419,7 @@ export function RshogiCsaGameBrowser({
         searchControllerRef.current = controller;
         setIsSearchLoading(true);
         setErrorMessage(null);
+        setLastSearchFailed(false);
         // 範囲外のページを補正して取得し直すあいだは、読み込み中のままにする。
         let isRedirecting = false;
         try {
@@ -449,6 +458,7 @@ export function RshogiCsaGameBrowser({
             if (controller.signal.aborted) return;
             pendingPageFocusRef.current = null;
             setErrorMessage(describeError(error, "棋譜検索に失敗しました"));
+            setLastSearchFailed(true);
             if (
                 searchPage &&
                 displayedConditionsRef.current === conditionsKey &&
@@ -561,11 +571,11 @@ export function RshogiCsaGameBrowser({
     // 範囲を直したら、検索を押し直さなくてもメッセージは消える。
     const dateRangeErrorVisible = showDateRangeError && isDateRangeReversed;
 
-    const handleClear = (): void => {
+    const handleClear = (options?: RshogiGameBrowserChangeOptions): void => {
         setSearchForm(toFormValues({}));
         setShowDateRangeError(false);
         setErrorMessage(null);
-        if (isSearchMode) onSearchChange({});
+        if (isSearchMode) onSearchChange({}, options);
     };
 
     const handleSelectEvent = (event: string): void => {
@@ -582,6 +592,9 @@ export function RshogiCsaGameBrowser({
         onSearchChange(destination);
     };
 
+    // ページ送りの失敗では前のページを残す。0 件の表示は、今の条件の直近の検索が成功したときだけ。
+    const showSearchResult =
+        searchPage !== null && !(lastSearchFailed && searchPage.totalCount === 0);
     const displayedGames = isSearchMode ? (searchPage?.games ?? []) : games;
     const rangeStart =
         searchPage && searchPage.totalCount > 0
@@ -681,7 +694,7 @@ export function RshogiCsaGameBrowser({
                         {(formHasCondition || isSearchMode) && (
                             <button
                                 type="button"
-                                onClick={handleClear}
+                                onClick={() => handleClear()}
                                 className="h-9 rounded-md px-2 text-sm text-muted-foreground underline-offset-2 hover:underline"
                             >
                                 クリア
@@ -804,10 +817,10 @@ export function RshogiCsaGameBrowser({
                     ref={resultsRef}
                     tabIndex={-1}
                     aria-label={isSearchMode ? "検索結果" : "棋譜一覧"}
-                    className="min-w-0 outline-none"
+                    className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu focus-visible:ring-offset-2"
                 >
                     {/* 検索に失敗したときは上のエラーだけを出し、0 件と取り違える表示をしない。 */}
-                    {!(isSearchMode && !searchPage && !isSearchLoading) && (
+                    {!(isSearchMode && !isSearchLoading && !showSearchResult) && (
                         <RshogiCsaGameList
                             returnFocus={returnFocus?.live ? undefined : returnFocus}
                             games={displayedGames}
@@ -821,7 +834,7 @@ export function RshogiCsaGameBrowser({
                                 isSearchMode ? "この条件に合う棋譜はありません。" : undefined
                             }
                             emptyActions={
-                                isSearchMode && searchPage?.totalCount === 0 ? (
+                                isSearchMode && showSearchResult && searchPage?.totalCount === 0 ? (
                                     <AppliedConditions
                                         conditions={describeConditions(appliedConditions, events)}
                                         onRemove={(key) => {
@@ -829,11 +842,11 @@ export function RshogiCsaGameBrowser({
                                             resultsRef.current?.focus({ preventScroll: true });
                                             keepDetailStateRef.current = true;
                                             const { [key]: _removed, ...rest } = appliedConditions;
-                                            onSearchChange(rest);
+                                            onSearchChange(rest, { keepScroll: true });
                                         }}
                                         onClear={() => {
                                             resultsRef.current?.focus({ preventScroll: true });
-                                            handleClear();
+                                            handleClear({ keepScroll: true });
                                         }}
                                     />
                                 ) : undefined

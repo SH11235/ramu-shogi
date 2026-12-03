@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -308,5 +308,31 @@ describe("RshogiViewerListPage", () => {
         fireEvent.click(screen.getByRole("button", { name: "クリア" }));
 
         expect(navigate).toHaveBeenCalledWith({ to: "/rshogi-viewer", search: {} });
+    });
+
+    it("0 件の条件チップを外す・クリアするときは、ルーターに表示位置を戻させない", async () => {
+        currentSearch = { name: "RAMU", venue: "other" };
+        fetchRshogiGameSearch.mockResolvedValue({
+            games: [],
+            page: 1,
+            pageSize: 20,
+            totalCount: 0,
+        });
+        render(<RshogiViewerListPage />);
+        const conditions = await screen.findByRole("list", { name: "効いている条件" });
+
+        fireEvent.click(within(conditions).getByRole("button", { name: "対局者名: RAMU を外す" }));
+        expect(navigate).toHaveBeenLastCalledWith({
+            to: "/rshogi-viewer",
+            search: { venue: "other" },
+            resetScroll: false,
+        });
+
+        fireEvent.click(within(conditions).getByRole("button", { name: "クリア" }));
+        expect(navigate).toHaveBeenLastCalledWith({
+            to: "/rshogi-viewer",
+            search: {},
+            resetScroll: false,
+        });
     });
 });
