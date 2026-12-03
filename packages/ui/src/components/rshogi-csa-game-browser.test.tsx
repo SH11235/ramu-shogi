@@ -931,6 +931,53 @@ describe("RshogiCsaGameBrowser", () => {
             },
         );
 
+        it.each([
+            ["最後の条件を外す", { name: "RAMU" }, "対局者名: RAMU を外す"],
+            ["チップ横のクリア", { name: "RAMU", venue: "other" }, "クリア"],
+        ] as const)(
+            "%sと、新着一覧の読み込み中と表示完了を読み上げ、追加読み込みは読み上げない",
+            async (_label, initial, buttonName) => {
+                fetchRshogiGameSearch.mockResolvedValue({
+                    games: [],
+                    page: 1,
+                    pageSize: 20,
+                    totalCount: 0,
+                });
+                const pending: ((page: unknown) => void)[] = [];
+                fetchRshogiGameList.mockImplementation(
+                    () =>
+                        new Promise((resolve) => {
+                            pending.push(resolve);
+                        }),
+                );
+                render(<Harness initial={initial} />);
+                const status = screen.getByRole("status");
+                const conditions = await screen.findByRole("list", { name: "効いている条件" });
+
+                fireEvent.click(within(conditions).getByRole("button", { name: buttonName }));
+
+                await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(1));
+                expect(document.activeElement).toBe(
+                    screen.getByRole("group", { name: "棋譜一覧" }),
+                );
+                expect(status.textContent).toBe("新着の棋譜を読み込んでいます。");
+                pending[0]?.({ games: [game("recent-1")], nextCursor: "cursor-2" });
+                await waitFor(() =>
+                    expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。"),
+                );
+                expect(document.activeElement).toBe(
+                    screen.getByRole("group", { name: "棋譜一覧" }),
+                );
+
+                fireEvent.click(screen.getByRole("button", { name: "もっと読み込む" }));
+                await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(2));
+                expect(status.textContent).toBe("");
+                pending[1]?.({ games: [game("recent-2")], nextCursor: undefined });
+                await waitFor(() => expect(gameIds()).toEqual(["recent-1", "recent-2"]));
+                expect(status.textContent).toBe("");
+            },
+        );
+
         it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],

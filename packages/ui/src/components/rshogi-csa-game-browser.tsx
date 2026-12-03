@@ -308,6 +308,8 @@ export function RshogiCsaGameBrowser({
     const resultsRef = useRef<HTMLFieldSetElement>(null);
     /** チップで外した条件。外した欄だけを空にし、他の欄の未送信の入力と詳細条件の開閉は残す。 */
     const removedConditionRef = useRef<keyof SearchFormValues | null>(null);
+    /** 利用者が条件を外して新着一覧へ戻ったか。そのときだけ新着一覧の読み込みを読み上げる。 */
+    const [announceRecent, setAnnounceRecent] = useState(false);
     const [lastSearchFailed, setLastSearchFailed] = useState(false);
     // ボタン操作に対応する取得結果だけでフォーカスする。
     const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
@@ -481,6 +483,7 @@ export function RshogiCsaGameBrowser({
         const conditions = JSON.parse(conditionsKey) as RshogiGameBrowserSearch;
         displayedConditionsRef.current = null;
         setSearchPage(null);
+        if (hasSearchCondition(conditions)) setAnnounceRecent(false);
         const removed = removedConditionRef.current;
         removedConditionRef.current = null;
         if (removed) {
@@ -525,6 +528,7 @@ export function RshogiCsaGameBrowser({
 
     const handleLoadMore = async (): Promise<void> => {
         if (!nextCursor || isLoading || isSearchMode) return;
+        setAnnounceRecent(false);
         const controller = new AbortController();
         loadMoreControllerRef.current = controller;
         setIsLoading(true);
@@ -581,7 +585,10 @@ export function RshogiCsaGameBrowser({
         setSearchForm(toFormValues({}));
         setShowDateRangeError(false);
         setErrorMessage(null);
-        if (isSearchMode) onSearchChange({}, options);
+        if (isSearchMode) {
+            setAnnounceRecent(true);
+            onSearchChange({}, options);
+        }
     };
 
     const handleSelectEvent = (event: string): void => {
@@ -603,7 +610,11 @@ export function RshogiCsaGameBrowser({
         searchPage !== null && !(lastSearchFailed && searchPage.totalCount === 0);
     // ページ送りでは前のページを残すので、件数が変わらない限り読み上げない。
     const searchStatus = !isSearchMode
-        ? ""
+        ? !announceRecent || errorMessage
+            ? ""
+            : isLoading
+              ? "新着の棋譜を読み込んでいます。"
+              : `新着の棋譜を ${games.length} 件表示しました。`
         : searchPage === null
           ? isSearchLoading
               ? "検索しています。"
@@ -862,6 +873,7 @@ export function RshogiCsaGameBrowser({
                                             resultsRef.current?.focus({ preventScroll: true });
                                             removedConditionRef.current = key;
                                             const { [key]: _removed, ...rest } = appliedConditions;
+                                            if (!hasSearchCondition(rest)) setAnnounceRecent(true);
                                             onSearchChange(rest, { keepScroll: true });
                                         }}
                                         onClear={() => {
