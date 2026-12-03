@@ -16,7 +16,7 @@ const PERPETUAL: GameResult = {
 };
 
 describe("PlayResultHeadline", () => {
-    it("keeps the move count apart from the reason so only the reason is shortened", () => {
+    it("puts the move count on its own line so a long reason cannot hide it", () => {
         const play = {
             gameResult: PERPETUAL,
             hintCount: 0,
@@ -28,9 +28,8 @@ describe("PlayResultHeadline", () => {
             </ShogiMatchProvider>,
         );
         const reason = screen.getByText("先手の連続王手の千日手");
-        const moves = screen.getByText("・ 12手まで");
-        expect(reason.className).toContain("line-clamp-2");
-        expect(moves.className).toContain("whitespace-nowrap");
+        const moves = screen.getByText("12手まで");
+        expect(reason).not.toBe(moves);
         expect(reason.contains(moves)).toBe(false);
     });
 });

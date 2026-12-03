@@ -221,15 +221,15 @@ function ResultHeadlineLine({
             >
                 {headline.text}
             </h1>
-            {/* 長い理由（連続王手の千日手など）は小さめの字で 2 行まで折り返し、それでも収まらなければ理由だけを
-                省く。手数は折り返さない別の要素にして、狭い幅でも必ず読めるようにする（帯の高さは変えない）。 */}
-            <p className="flex min-w-0 items-center gap-1 text-xs font-medium leading-4 text-wafuu-sumi">
-                <span className="line-clamp-2 min-w-0">
-                    {reasonText}
+            {/* 理由と手数を 2 行に分け、狭い幅で省くのは理由の方だけにする（手数は行頭に置いて必ず読めるようにする）。
+                2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
+            <div className="flex min-w-0 flex-col text-xs font-medium leading-4 text-wafuu-sumi">
+                <p className="truncate">{reasonText}</p>
+                <p className="truncate">
+                    {result.totalMoves}手まで
                     {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
-                </span>
-                <span className="shrink-0 whitespace-nowrap">・ {result.totalMoves}手まで</span>
-            </p>
+                </p>
+            </div>
         </section>
     );
 }

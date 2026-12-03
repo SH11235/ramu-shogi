@@ -96,18 +96,34 @@ function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement 
 }
 
 /**
- * 読み筋の 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の全角の空きを詰める
- * （読み筋は break-keep で手と手の間の空白だけで折り返すので、空きがあると 1 手の途中で行が分かれる）。
+ * 読み筋・読みの見出しの 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の
+ * 全角の空きを詰める（読み筋は 1 手ずつ折り返さずに並べるので、空きがあると 1 手が間延びする）。
  */
 export function pvMoveText(displayText: string): string {
     return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
 }
 
-function pvText(reading: Reading): string {
-    if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return "";
-    return convertPvToDisplay(reading.pv, reading.pvStart)
-        .map((move) => pvMoveText(move.displayText))
-        .join(" ");
+/** 読み筋の手（`step` は読み筋の何手目か。同じ手が 2 度出ても区別する）。 */
+function pvMoves(reading: Reading): { step: number; text: string }[] {
+    if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return [];
+    return convertPvToDisplay(reading.pv, reading.pvStart).map((move, step) => ({
+        step,
+        text: pvMoveText(move.displayText),
+    }));
+}
+
+/** 読み筋。折り返すのは手と手の間だけにして、「☗」と指し手を別の行に分けない。 */
+function PvLine({ moves }: { moves: { step: number; text: string }[] }): ReactElement {
+    return (
+        <>
+            {moves.map((move) => (
+                <Fragment key={move.step}>
+                    {move.step > 0 && " "}
+                    <span className="whitespace-nowrap">{move.text}</span>
+                </Fragment>
+            ))}
+        </>
+    );
 }
 
 /** 「11手目 ☗2三歩成 の読み」（移動元の「(24)」は省く）。 */
@@ -148,7 +164,7 @@ function ReadingDetail({
 }): ReactElement {
     const evalText = formatEval(reading.scoreCp, reading.scoreMate);
     const evalDescription = getEvalTooltipInfo(reading.scoreCp, reading.scoreMate).description;
-    const pv = reveal ? pvText(reading) : "";
+    const pv = reveal ? pvMoves(reading) : [];
     const label = "w-14 shrink-0 text-xs text-wafuu-sumi-light";
     return (
         <div className="flex flex-col gap-2.5 text-sm text-wafuu-sumi">
@@ -172,8 +188,10 @@ function ReadingDetail({
             {reveal && (
                 <div className="flex items-baseline gap-3">
                     <span className={label}>読み筋</span>
-                    {pv ? (
-                        <span className="break-keep leading-relaxed">{pv}</span>
+                    {pv.length > 0 ? (
+                        <span className="leading-relaxed">
+                            <PvLine moves={pv} />
+                        </span>
                     ) : (
                         <span className="text-xs text-wafuu-sumi-light">
                             この手は、続きの読み筋が届いていません。
@@ -422,9 +440,11 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
             </div>
             {reveal && (
                 // 読み筋は 2 行分の高さを常に取り、長さが変わっても下を動かさない。
-                <p className="line-clamp-2 min-h-[2.75rem] break-keep leading-relaxed">
+                <p className="line-clamp-2 min-h-[2.75rem] leading-relaxed">
                     {reading &&
-                        (pvText(reading) || (
+                        (pvMoves(reading).length > 0 ? (
+                            <PvLine moves={pvMoves(reading)} />
+                        ) : (
                             <span className="text-xs text-wafuu-sumi-light">
                                 この手は、続きの読み筋が届いていません。
                             </span>
