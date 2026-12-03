@@ -139,6 +139,40 @@ describe("RshogiCsaGameList", () => {
         expect(screen.getByText(/引分/)).toBeDefined();
     });
 
+    it("getGameHref があればカードをリンクにし、修飾キーなしの左クリックだけ onSelect に渡す", () => {
+        const onSelect = vi.fn();
+        render(
+            <RshogiCsaGameList
+                games={SAMPLE_GAMES}
+                onSelect={onSelect}
+                getGameHref={(gameId) => `/rshogi-viewer/${gameId}`}
+            />,
+        );
+        const link = screen.getByRole("link", { name: /alice vs/ });
+        expect(link.getAttribute("href")).toBe("/rshogi-viewer/room-1-1234");
+
+        expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+        expect(fireEvent.click(link, { shiftKey: true })).toBe(true);
+        expect(fireEvent.click(link, { button: 1 })).toBe(true);
+        expect(onSelect).not.toHaveBeenCalled();
+
+        expect(fireEvent.click(link)).toBe(false);
+        expect(onSelect).toHaveBeenCalledWith("room-1-1234", link);
+    });
+
+    it("リンクのカードにも戻り先のフォーカス用の ref を付ける", () => {
+        const ref = vi.fn();
+        render(
+            <RshogiCsaGameList
+                games={SAMPLE_GAMES}
+                onSelect={vi.fn()}
+                getGameHref={(gameId) => `/rshogi-viewer/${gameId}`}
+                returnFocus={{ gameId: "room-1-1234", ref }}
+            />,
+        );
+        expect(ref).toHaveBeenCalledWith(screen.getByRole("link", { name: /alice vs/ }));
+    });
+
     it("invokes onSelect with the gameId when a row is clicked", () => {
         const onSelect = vi.fn();
         render(<RshogiCsaGameList games={SAMPLE_GAMES} onSelect={onSelect} />);

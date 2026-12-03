@@ -17,13 +17,16 @@ vi.mock("@shogi/ui/components/rshogi-csa-game-list", () => ({
         games,
         onSelect,
         returnFocus,
+        getGameHref,
     }: {
         games: { gameId: string }[];
         onSelect: (gameId: string, element: HTMLButtonElement) => void;
         returnFocus?: { gameId: string; ref: (element: HTMLButtonElement | null) => void };
+        getGameHref?: (gameId: string) => string;
     }) => (
         <button
             type="button"
+            data-href={getGameHref?.(games[0].gameId)}
             ref={returnFocus?.gameId === games[0].gameId ? returnFocus.ref : undefined}
             onClick={(event) => onSelect(games[0].gameId, event.currentTarget)}
         >
@@ -141,6 +144,7 @@ describe("RshogiPlayerDetailPage", () => {
         await screen.findByRole("button", { name: "game-1" });
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
         const selected = await screen.findByRole("button", { name: "game-2" });
+        expect(selected.dataset.href).toBe("/rshogi-viewer/game-2");
         vi.spyOn(selected, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 404, 300, 90));
         fireEvent.click(selected);
         await screen.findByRole("heading", { name: "棋譜" });

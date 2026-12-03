@@ -188,6 +188,8 @@ interface RshogiCsaGameBrowserProps {
     onSearchChange: (search: RshogiGameBrowserSearch, options?: { replace?: boolean }) => void;
     /** 終局済みの対局を選んだとき。 */
     onSelectGame: (gameId: string) => void;
+    /** 終局済みの対局の URL。渡すと一覧のカードをリンクにする。 */
+    getGameHref?: (gameId: string) => string;
     /** 進行中の対局を選んだとき。省くと、進行中の対局の欄を出さない（終局済みの棋譜だけを選ぶ画面）。 */
     onSelectLiveGame?: (gameId: string) => void;
 }
@@ -207,6 +209,7 @@ export function RshogiCsaGameBrowser({
     search,
     onSearchChange,
     onSelectGame,
+    getGameHref,
     onSelectLiveGame,
 }: RshogiCsaGameBrowserProps): ReactElement {
     const [games, setGames] = useState<RshogiGameSummary[]>(initialRecentGames?.games ?? []);
@@ -730,6 +733,7 @@ export function RshogiCsaGameBrowser({
                         returnFocus={returnFocus?.live ? undefined : returnFocus}
                         games={displayedGames}
                         onSelect={(gameId) => onSelectGame(gameId)}
+                        getGameHref={getGameHref}
                         onSelectEvent={handleSelectEvent}
                         onLoadMore={isSearchMode ? undefined : () => void handleLoadMore()}
                         isLoading={isSearchMode ? isSearchLoading : isLoading}
