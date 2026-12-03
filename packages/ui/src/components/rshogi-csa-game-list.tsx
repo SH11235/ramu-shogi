@@ -11,6 +11,11 @@
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
+import {
+    formatRshogiEventLabel,
+    formatRshogiTimeControl,
+    rshogiEventRepeatsVenueAndClock,
+} from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 export interface RshogiGameRowFocus {
@@ -52,31 +57,8 @@ const formatStartedAt = (epochMs: number | undefined): string => {
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-const CLOCK_KIND_LABEL: Record<string, string> = {
-    fischer: "Fischer",
-    countdown: "秒読み",
-    countdown_msec: "秒読み(ms)",
-    stopwatch: "ストップウォッチ",
-};
-
-const formatClockSummary = (clock: RshogiTimeControl | undefined): string => {
-    if (!clock) return "持ち時間: 不明";
-    const kindLabel = clock.kind ? (CLOCK_KIND_LABEL[clock.kind] ?? clock.kind) : "持ち時間";
-    const mainMin = Math.round(clock.mainSeconds / 60);
-    const main = mainMin > 0 ? `${mainMin}min` : "";
-    const inc =
-        clock.incrementSeconds && clock.incrementSeconds > 0 ? `+${clock.incrementSeconds}s` : "";
-    // byoyomi は秒値を優先、ms 値はサーバが ms 精度で返した countdown_msec 系のために
-    // <1 秒のときだけ ms 単位で表示する。
-    let byoyomi = "";
-    if (clock.byoyomiSeconds > 0) {
-        byoyomi = `+秒読み${clock.byoyomiSeconds}s`;
-    } else if (clock.byoyomiMilliseconds && clock.byoyomiMilliseconds > 0) {
-        byoyomi = `+秒読み${clock.byoyomiMilliseconds}ms`;
-    }
-    const tail = [main, inc, byoyomi].filter((s) => s.length > 0).join(" ");
-    return tail.length > 0 ? `${kindLabel} ${tail}` : kindLabel;
-};
+const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
+    clock ? formatRshogiTimeControl(clock) : "持ち時間: 不明";
 
 const formatResultSummary = (game: RshogiGameSummary): string => {
     const result = game.result;
@@ -97,17 +79,34 @@ const EVENT_TAG_CLASS =
 
 /** イベントタグ。`onSelect` があれば押して絞り込めるボタンにする。 */
 function RshogiEventTag({
-    event,
+    game,
     onSelect,
 }: {
-    event: string;
+    game: RshogiGameSummary & { event: string };
     onSelect?: (event: string) => void;
-}): ReactElement {
+}): ReactElement | null {
+    const { event } = game;
+    // 対局場所と持ち時間がイベント名と同じことを伝えているときは、名前を繰り返さない。
+    // 絞り込みだけを、名札のタグと見分けが付くよう文字のリンクの形で出す。
+    if (rshogiEventRepeatsVenueAndClock(event, game.source, game.timeControl)) {
+        if (!onSelect) return null;
+        const text = "このイベントで絞り込む";
+        return (
+            <button
+                type="button"
+                onClick={() => onSelect(event)}
+                aria-label={`${text}（${formatRshogiEventLabel(event)}）`}
+                className="relative z-10 min-h-7 rounded text-xs text-wafuu-sumi underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
+            >
+                {text}
+            </button>
+        );
+    }
     if (!onSelect) {
         return (
             <span className={EVENT_TAG_CLASS}>
                 <span className="sr-only">イベント: </span>
-                <span className="truncate">{event}</span>
+                <span className="truncate">{formatRshogiEventLabel(event)}</span>
             </span>
         );
     }
@@ -115,10 +114,10 @@ function RshogiEventTag({
         <button
             type="button"
             onClick={() => onSelect(event)}
-            aria-label={`イベント「${event}」で絞り込む`}
+            aria-label={`イベント「${formatRshogiEventLabel(event)}」で絞り込む`}
             className={`${EVENT_TAG_CLASS} relative z-10 transition-colors hover:border-wafuu-shu hover:text-wafuu-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu`}
         >
-            <span className="truncate">{event}</span>
+            <span className="truncate">{formatRshogiEventLabel(event)}</span>
         </button>
     );
 }
@@ -222,11 +221,20 @@ export function RshogiCsaGameList({
                                     <RshogiGameCardBody game={game} />
                                 </button>
                             )}
-                            {game.event && (
-                                <div className="flex flex-wrap gap-2">
-                                    <RshogiEventTag event={game.event} onSelect={onSelectEvent} />
-                                </div>
-                            )}
+                            {game.event &&
+                                (onSelectEvent ||
+                                    !rshogiEventRepeatsVenueAndClock(
+                                        game.event,
+                                        game.source,
+                                        game.timeControl,
+                                    )) && (
+                                    <div className="flex flex-wrap gap-2">
+                                        <RshogiEventTag
+                                            game={{ ...game, event: game.event }}
+                                            onSelect={onSelectEvent}
+                                        />
+                                    </div>
+                                )}
                             {/* 対局 ID はスマホの幅では出さない（一覧が縦に長くなるだけで、押す先でも分かる）。 */}
                             <div className="hidden text-[11px] font-mono text-muted-foreground/80 sm:block">
                                 {game.gameId}

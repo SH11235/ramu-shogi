@@ -102,6 +102,84 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa", row);
     });
 
+    it("Floodgate のイベント名は持ち時間に直してタグに出す", () => {
+        render(
+            <RshogiCsaGameList games={EXTERNAL_GAMES} onSelect={vi.fn()} onSelectEvent={vi.fn()} />,
+        );
+        expect(
+            screen.getByRole("button", {
+                name: "イベント「Floodgate 5分 + 1手10秒加算」で絞り込む",
+            }).textContent,
+        ).toBe("Floodgate 5分 + 1手10秒加算");
+        expect(screen.queryByText("floodgate-300-10F")).toBeNull();
+    });
+
+    it("持ち時間が出ているカードでは、Floodgate のイベント名を繰り返さない", () => {
+        const withClock: RshogiGameSummary = {
+            ...EXTERNAL_GAMES[0],
+            timeControl: {
+                kind: "fischer",
+                mainSeconds: 300,
+                byoyomiSeconds: 0,
+                incrementSeconds: 10,
+            },
+        };
+        const onSelect = vi.fn();
+        const onSelectEvent = vi.fn();
+        const { unmount } = render(
+            <RshogiCsaGameList
+                games={[withClock]}
+                onSelect={onSelect}
+                onSelectEvent={onSelectEvent}
+            />,
+        );
+        // 画面の文言のまま音声操作で指定できるよう、読み上げ名は表示の文言から始める。
+        const tag = screen.getByRole("button", {
+            name: "このイベントで絞り込む（Floodgate 5分 + 1手10秒加算）",
+        });
+        expect(tag.textContent).toBe("このイベントで絞り込む");
+        expect(screen.getAllByText(/5分 \+ 1手10秒加算/)).toHaveLength(1);
+        fireEvent.click(tag);
+        expect(onSelectEvent).toHaveBeenCalledWith("floodgate-300-10F");
+        expect(onSelect).not.toHaveBeenCalled();
+        unmount();
+
+        // 押せないときは、場所と持ち時間の繰り返しになるだけなのでタグを出さない。
+        render(<RshogiCsaGameList games={[withClock]} onSelect={vi.fn()} />);
+        expect(screen.queryByText(/イベント:/)).toBeNull();
+        expect(screen.getAllByText(/5分 \+ 1手10秒加算/)).toHaveLength(1);
+    });
+
+    it("対局場所か持ち時間がイベント名と合わないときは、イベント名をそのまま出す", () => {
+        const fischer = {
+            kind: "fischer" as const,
+            mainSeconds: 300,
+            byoyomiSeconds: 0,
+            incrementSeconds: 10,
+        };
+        render(
+            <RshogiCsaGameList
+                games={[
+                    // upload の棋譜は対局場所が「その他」なので、Floodgate の名が伝わらない。
+                    { ...EXTERNAL_GAMES[1], event: "floodgate-300-10F", timeControl: fischer },
+                    {
+                        ...EXTERNAL_GAMES[0],
+                        gameId: "other-clock",
+                        timeControl: { ...fischer, mainSeconds: 600 },
+                    },
+                ]}
+                onSelect={vi.fn()}
+                onSelectEvent={vi.fn()}
+            />,
+        );
+        expect(
+            screen.getAllByRole("button", {
+                name: "イベント「Floodgate 5分 + 1手10秒加算」で絞り込む",
+            }),
+        ).toHaveLength(2);
+        expect(screen.queryByText("このイベントで絞り込む")).toBeNull();
+    });
+
     it("onSelectEvent が無ければタグは押せないラベルとして出す", () => {
         render(<RshogiCsaGameList games={EXTERNAL_GAMES} onSelect={vi.fn()} />);
         expect(screen.getByText("WCSC36")).toBeDefined();

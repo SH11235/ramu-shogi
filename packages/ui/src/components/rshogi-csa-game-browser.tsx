@@ -26,6 +26,7 @@ import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiCsaLiveGamesSection } from "./rshogi-csa-live-games-section";
+import { formatRshogiEventLabel } from "./rshogi-csa-time-control";
 import { RSHOGI_VENUE_FILTERS, type RshogiVenueFilterKind } from "./rshogi-csa-venue";
 
 const PAGE_LIMIT = 50;
@@ -164,12 +165,25 @@ const toEventOptions = (
     for (const entry of events) {
         counts.set(entry.event, (counts.get(entry.event) ?? 0) + entry.games);
     }
-    const options = [...counts.entries()].map(([event, games]) => ({
+    const named = [...counts.entries()].map(([event, games]) => ({
         event,
-        label: `${findRshogiEventMeta(events, event)?.title ?? event}（${games}局）`,
+        games,
+        name: findRshogiEventMeta(events, event)?.title ?? formatRshogiEventLabel(event),
+    }));
+    // 件数順だと「第2回、第4回、第3回」のように回が飛ぶので、名前の順 (数字は数として) に並べる。
+    // 件数は比べない (局数が増えても順が動かない)。同じ名前ならタグで順を決める。
+    named.sort(
+        (a, b) =>
+            a.name.localeCompare(b.name, "ja", { numeric: true }) ||
+            (a.event < b.event ? -1 : a.event > b.event ? 1 : 0),
+    );
+    const options = named.map(({ event, games, name }) => ({
+        event,
+        label: `${name}（${games}局）`,
     }));
     // イベント一覧に無い値 (一覧の取得失敗時や、リンクで直接指定された場合) も選択肢に出す。
-    if (selected && !counts.has(selected)) options.unshift({ event: selected, label: selected });
+    if (selected && !counts.has(selected))
+        options.unshift({ event: selected, label: formatRshogiEventLabel(selected) });
     return options;
 };
 

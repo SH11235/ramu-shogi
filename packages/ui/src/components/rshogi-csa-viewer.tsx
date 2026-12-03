@@ -29,6 +29,11 @@ import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-m
 import { RshogiNotFound } from "./rshogi-csa-not-found";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
+import {
+    formatRshogiEventLabel,
+    formatRshogiTimeControl,
+    rshogiEventRepeatsVenueAndClock,
+} from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,
@@ -105,31 +110,6 @@ const formatTimestampMs = (value: number | undefined): string => {
     return date.toLocaleString("ja-JP");
 };
 
-const formatMainTime = (seconds: number): string => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    if (minutes === 0) return `${remainingSeconds}秒`;
-    if (remainingSeconds === 0) return `${minutes}分`;
-    return `${minutes}分${remainingSeconds}秒`;
-};
-
-const formatTimeControl = (value: RshogiGame["meta"]["timeControl"]): string => {
-    if (!value) return "持ち時間: 不明";
-    const main = formatMainTime(value.mainSeconds);
-    // byoyomiSeconds は ms からの丸め値なので、秒未満の秒読み (countdown_msec) は
-    // ms 側を優先して 0.25秒 のように表示する
-    const byoyomiValue =
-        value.byoyomiMilliseconds !== undefined && value.byoyomiMilliseconds > 0
-            ? value.byoyomiMilliseconds / 1000
-            : value.byoyomiSeconds;
-    const byoyomi = byoyomiValue > 0 ? ` + 秒読み${byoyomiValue}秒` : "";
-    const inc =
-        value.incrementSeconds && value.incrementSeconds > 0
-            ? ` + 加算${value.incrementSeconds}秒`
-            : "";
-    return `持ち時間: ${main}${byoyomi}${inc}`;
-};
-
 const formatResult = (meta: RshogiGame["meta"]): string => {
     const result = meta.result;
     if (!result) return "結果: 不明";
@@ -197,7 +177,7 @@ function RshogiPlayersBar({
                     </span>
                     {rate !== undefined && (
                         <span className="flex-none text-xs tabular-nums text-muted-foreground">
-                            R{Math.round(rate)}
+                            レート {Math.round(rate)}
                         </span>
                     )}
                     {winner === side && (
@@ -282,16 +262,22 @@ function RshogiGameMetaPanel({
                     </span>
                 </div>
             )}
-            {meta.event && (
-                <div className="flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">イベント</span>
-                    {eventMeta ? (
-                        <RshogiEventMetaDetail meta={eventMeta} />
-                    ) : (
-                        <span>{meta.event}</span>
-                    )}
-                </div>
-            )}
+            {meta.event &&
+                (eventMeta ||
+                    !rshogiEventRepeatsVenueAndClock(
+                        meta.event,
+                        meta.source,
+                        meta.timeControl,
+                    )) && (
+                    <div className="flex flex-col gap-1">
+                        <span className="text-xs text-muted-foreground">イベント</span>
+                        {eventMeta ? (
+                            <RshogiEventMetaDetail meta={eventMeta} />
+                        ) : (
+                            <span>{formatRshogiEventLabel(meta.event)}</span>
+                        )}
+                    </div>
+                )}
             {originUrl && (
                 <a
                     href={originUrl}
@@ -307,7 +293,7 @@ function RshogiGameMetaPanel({
                 <span>終了: {formatTimestampMs(meta.endedAtMs)}</span>
             </div>
             <div className="text-xs text-muted-foreground">
-                {formatTimeControl(meta.timeControl)}
+                {`持ち時間: ${meta.timeControl ? formatRshogiTimeControl(meta.timeControl) : "不明"}`}
             </div>
             <div className="text-sm">
                 {formatResult({
@@ -517,7 +503,7 @@ export function RshogiCsaViewer({
                 size="sm"
                 onClick={handleDownloadCsa}
             >
-                CSA ダウンロード
+                棋譜をダウンロード（CSA 形式）
             </Button>
         </div>
     );
@@ -568,7 +554,6 @@ export function RshogiCsaViewer({
                             })}
                             <MobileGameInfo>
                                 <div className="flex flex-col gap-3">
-                                    <RshogiVenueBadge source={game.meta.source} />
                                     {playersBar}
                                     {metaContent}
                                 </div>
