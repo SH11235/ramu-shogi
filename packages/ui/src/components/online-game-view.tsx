@@ -55,8 +55,8 @@ import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { determinePromotion } from "./shogi-match/utils/promotionLogic";
 
-// 横 22 ドットの絵を幅 16px に縮め、置き換える前の絵文字と同じくらいの幅に収める
-const AI_ICON_DOT_SIZE = 16 / 22;
+// 横 22 ドットの絵を、まわりの文字 1 字と少しの幅（1.25em）に収める
+const AI_ICON_DOT_SIZE = 1.25 / 22;
 
 const BOARD_DISPLAY_SETTINGS = {
     highlightLastMove: true,
@@ -876,6 +876,7 @@ export function OnlineGameView({
                             {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
                             <RamRunningIcon
                                 dotSize={AI_ICON_DOT_SIZE}
+                                dotUnit="em"
                                 running={false}
                                 className="mr-1 align-middle"
                             />
