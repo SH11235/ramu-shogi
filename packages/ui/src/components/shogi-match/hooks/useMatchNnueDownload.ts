@@ -15,6 +15,28 @@ export function presetDownloadSize(preset: PresetConfig): number {
     return preset.size + (preset.progressCoefficients?.size ?? 0);
 }
 
+const ABORTED = Symbol("aborted");
+
+/** `signal` で打ち切られたら、`work` の完了を待たずに ABORTED で解決する（`work` の結果は捨てる）。 */
+function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | typeof ABORTED> {
+    if (!signal) return work;
+    if (signal.aborted) return Promise.resolve(ABORTED);
+    return new Promise((resolve, reject) => {
+        const onAbort = () => resolve(ABORTED);
+        signal.addEventListener("abort", onAbort, { once: true });
+        work.then(
+            (value) => {
+                signal.removeEventListener("abort", onAbort);
+                resolve(value);
+            },
+            (failure: unknown) => {
+                signal.removeEventListener("abort", onAbort);
+                reject(failure);
+            },
+        );
+    });
+}
+
 export function useMatchNnueDownload({
     manifestUrl,
     resolveNnue,
@@ -68,15 +90,25 @@ export function useMatchNnueDownload({
         }
         finish(false);
     };
-    const ensureMatchNnue = async (selections: NnueSelection[]): Promise<boolean> => {
-        if (checkingRef.current) return false;
+    /**
+     * 対局に要る評価関数がそろっているか確かめ、無ければダウンロードの承認を待つ。`signal` で開始をやめたら、
+     * 確認や承認待ちの途中でも false で解決し、あとから確認が済んでもダイアログや知らせを出さない。
+     */
+    const ensureMatchNnue = async (
+        selections: NnueSelection[],
+        signal?: AbortSignal,
+    ): Promise<boolean> => {
+        if (checkingRef.current || signal?.aborted) return false;
         checkingRef.current = true;
         try {
             const missing = new Set<string>();
             for (const selection of selections) {
                 try {
-                    await resolveNnue(selection);
+                    if ((await unlessAborted(resolveNnue(selection), signal)) === ABORTED) {
+                        return false;
+                    }
                 } catch (failure) {
+                    if (signal?.aborted) return false;
                     if (
                         failure instanceof NnueError &&
                         failure.code === "NNUE_NOT_DOWNLOADED" &&
@@ -90,13 +122,14 @@ export function useMatchNnueDownload({
             if (!context || !manifestUrl)
                 throw new Error("AIのダウンロード情報を取得できません。もう一度お試しください。");
             const manager = createPresetManager({ manifestUrl, storage: context.storage });
-            const manifest = await manager.getManifest();
+            const manifest = await unlessAborted(manager.getManifest(), signal);
+            if (manifest === ABORTED) return false;
             const required = [...missing].map((key) => {
                 const config = manifest.presets.find((preset) => preset.presetKey === key);
                 if (!config) throw new Error("選択したAIのダウンロード情報が見つかりません。");
                 return config;
             });
-            if (!mounted.current) return false;
+            if (!mounted.current || signal?.aborted) return false;
             setError(null);
             setProgress(null);
             setCompletedBytes(0);
@@ -104,8 +137,17 @@ export function useMatchNnueDownload({
             return await new Promise<boolean>((resolve) => {
                 pending.current = resolve;
                 setPresets(required);
+                // 承認を待つ間に開始をやめたら、ダイアログを閉じる（ダウンロード中は、そちらの完了を待つ）。
+                signal?.addEventListener(
+                    "abort",
+                    () => {
+                        if (pending.current === resolve && !busyRef.current) finish(false);
+                    },
+                    { once: true },
+                );
             });
         } catch (failure) {
+            if (signal?.aborted) return false;
             setMessage({
                 text: failure instanceof Error ? failure.message : "AIの確認に失敗しました。",
                 type: "error",

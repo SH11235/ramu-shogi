@@ -62,6 +62,7 @@ interface UsePlayScreenOptions
     setHintMultiPv: (multiPv: number) => void;
     stopAllEngines: () => Promise<void>;
     resumeAutoPlay: () => Promise<void>;
+    cancelPendingStart: () => Promise<void>;
     handleResetToStartpos: () => Promise<void>;
     handleEnterEditMode: () => Promise<void>;
     handleStartReview: () => Promise<void>;
@@ -115,6 +116,7 @@ export function usePlayScreen({
     setHintMultiPv,
     stopAllEngines,
     resumeAutoPlay,
+    cancelPendingStart,
     handleResetToStartpos,
     handleEnterEditMode,
     handleStartReview,
@@ -123,6 +125,9 @@ export function usePlayScreen({
     onOpenAsStudy,
 }: UsePlayScreenOptions): PlayScreenConfig | null {
     const [hintCount, setHintCount] = useState(0);
+    const [quitConfirmOpen, setQuitConfirmOpen] = useState(false);
+    // 確認を開いたまま一時停止を抜けると（再開が先に済むなど）閉じた知らせが来ないので、ここで下ろす。
+    if (quitConfirmOpen && playPhase !== "paused") setQuitConfirmOpen(false);
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
     const [pendingRematch, setPendingRematch] = useState(false);
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
@@ -208,6 +213,8 @@ export function usePlayScreen({
         }
     };
     const resetForNewGameUnguarded = async () => {
+        // 画面はすぐ設定へ切り替える（エンジンの初期化が応答しなくても、やめたことが分かるように）。
+        // 開始ボタンは isPlayResetting で、古いエンジンを止めて盤を戻し終えるまで押せない。
         matchEndedRef.current = false;
         setGameResult(null);
         setShowResultDialog(false);
@@ -216,7 +223,10 @@ export function usePlayScreen({
         setIsPaused(false);
         setPositionEditOpen(false);
         setPlayStartNotice(null);
+        // 一時停止から再開しかけていたら、その再開に戻した盤を元の棋譜で動かされないよう、先に止め切る。
+        const cancelled = cancelPendingStart();
         await stopAllEngines();
+        await cancelled;
         const start = playStartRef.current ?? { sfen: startSfen, moves: [] };
         if (isHirateStart(start.sfen) && start.moves.length === 0) {
             await handleResetToStartpos();
@@ -336,6 +346,8 @@ export function usePlayScreen({
               newGame: () => {
                   void resetForNewGame();
               },
+              quitConfirmOpen,
+              setQuitConfirmOpen,
               rematch: () => {
                   void resetForNewGame().then(() => setPendingRematch(true));
               },

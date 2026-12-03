@@ -1,6 +1,14 @@
-import { NnueError, type PresetConfig } from "@shogi/app-core";
+import {
+    createEmptyHands,
+    createInitialBoard,
+    NnueError,
+    type PositionState,
+    type PresetConfig,
+} from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useGameControls } from "./useGameControls";
+import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import { presetDownloadSize, useMatchNnueDownload } from "./useMatchNnueDownload";
 
 const mocks = vi.hoisted(() => ({ getManifest: vi.fn(), download: vi.fn(), refreshList: vi.fn() }));
@@ -188,5 +196,161 @@ describe("match download consent", () => {
         expect(ready).toBe(false);
         expect(mocks.download).not.toHaveBeenCalled();
         expect(setMessage).toHaveBeenLastCalledWith({ text: "invalid model", type: "error" });
+    });
+});
+
+/** 対局の操作に要る最小限の props（局面の更新や時計は記録するだけ）。 */
+function gameControlsProps(position: PositionState): Parameters<typeof useGameControls>[0] {
+    return {
+        position,
+        positionRef: { current: position },
+        navigation: {
+            state: { currentPly: 0 },
+            reset: vi.fn(),
+        } as unknown as UseKifuNavigationResult,
+        isMatchRunning: false,
+        isPaused: false,
+        isEditMode: false,
+        positionReady: true,
+        startSfen: "startpos",
+        passRightsSettings: { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
+        sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "builtin" } },
+        engineOptions: [{ id: "builtin", kind: "internal" }],
+        senteNnueSelection: selection("RAMU"),
+        goteNnueSelection: selection("RAMU"),
+        matchEndedRef: { current: false },
+        turnStartTimeRef: { current: 0 },
+        stopTicking: vi.fn(),
+        startTicking: vi.fn(),
+        resetClocks: vi.fn(),
+        stopAllEngines: vi.fn(async () => {}),
+        prepareEngines: vi.fn(async () => true),
+        ensureMatchNnue: vi.fn(async () => true),
+        clearLegalCache: vi.fn(),
+        refreshStartSfen: vi.fn(async () => "startpos"),
+        setIsMatchRunning: vi.fn(),
+        setIsPaused: vi.fn(),
+        setIsEditMode: vi.fn(),
+        setPosition: vi.fn(),
+        setBasePosition: vi.fn(),
+        setInitialBoard: vi.fn(),
+        setStartSfen: vi.fn(),
+        setPositionReady: vi.fn(),
+        setLastMove: vi.fn(),
+        setSelection: vi.fn(),
+        setMessage: vi.fn(),
+        setLastAddedBranchInfo: vi.fn(),
+        setGameResult: vi.fn(),
+        setShowResultDialog: vi.fn(),
+        setEditFromSquare: vi.fn(),
+        setEditTool: vi.fn(),
+        setEditPromoted: vi.fn(),
+        setEditOwner: vi.fn(),
+        setEditPieceType: vi.fn(),
+    } as unknown as Parameters<typeof useGameControls>[0];
+}
+
+function deferred<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((r) => {
+        resolve = r;
+    });
+    return { promise, resolve };
+}
+
+describe("match download consent when the start is abandoned", () => {
+    it("settles at once while the manifest is still loading and stays silent when it arrives", async () => {
+        const manifest = deferred<unknown>();
+        mocks.getManifest.mockReturnValue(manifest.promise);
+        const setMessage = vi.fn();
+        const resolveNnue = vi.fn().mockRejectedValue(missing());
+        const { result } = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage,
+            }),
+        );
+        const controller = new AbortController();
+        let pending: Promise<boolean> = Promise.resolve(true);
+        await act(async () => {
+            pending = result.current.ensureMatchNnue([selection("RAMU")], controller.signal);
+        });
+        controller.abort();
+        expect(await pending).toBe(false);
+
+        await act(async () => {
+            manifest.resolve({ presets: [preset("RAMU")] });
+            await manifest.promise;
+        });
+        expect(result.current.presets).toEqual([]);
+        expect(setMessage).not.toHaveBeenCalled();
+    });
+
+    it("closes the consent dialog without a notice when the start is abandoned", async () => {
+        const setMessage = vi.fn();
+        const resolveNnue = vi.fn().mockRejectedValue(missing());
+        const { result } = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage,
+            }),
+        );
+        const controller = new AbortController();
+        let pending: Promise<boolean> = Promise.resolve(true);
+        await act(async () => {
+            pending = result.current.ensureMatchNnue([selection("RAMU")], controller.signal);
+        });
+        expect(result.current.presets.map((config) => config.presetKey)).toEqual(["RAMU"]);
+        act(() => controller.abort());
+        expect(await pending).toBe(false);
+        expect(result.current.presets).toEqual([]);
+        expect(setMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    });
+
+    it("lets quitting a paused game return at once, and no dialog or clock follows the late check", async () => {
+        const manifest = deferred<unknown>();
+        mocks.getManifest.mockReturnValue(manifest.promise);
+        const resolveNnue = vi.fn().mockRejectedValue(missing());
+        const startTicking = vi.fn();
+        const position = {
+            board: createInitialBoard(),
+            hands: createEmptyHands(),
+            turn: "sente" as const,
+            ply: 1,
+        };
+        const { result } = renderHook(() => {
+            const download = useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+                silentOnDecline: true,
+            });
+            const controls = useGameControls({
+                ...gameControlsProps(position),
+                isPaused: true,
+                startTicking,
+                ensureMatchNnue: download.ensureMatchNnue,
+            });
+            return { download, controls };
+        });
+        let resuming: Promise<void> = Promise.resolve();
+        await act(async () => {
+            resuming = result.current.controls.resumeAutoPlay();
+        });
+        // 再開が評価関数の確認を待っている間に「対局をやめる」を確定する。
+        await act(async () => {
+            await result.current.controls.cancelPendingStart();
+        });
+        await resuming;
+        expect(resolveNnue).toHaveBeenCalled();
+
+        await act(async () => {
+            manifest.resolve({ presets: [preset("RAMU")] });
+            await manifest.promise;
+        });
+        expect(result.current.download.presets).toEqual([]);
+        expect(startTicking).not.toHaveBeenCalled();
     });
 });

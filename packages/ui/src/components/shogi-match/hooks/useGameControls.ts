@@ -9,9 +9,10 @@ import {
     type Square,
 } from "@shogi/app-core";
 import type { MutableRefObject } from "react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { Message, PassRightsSettings } from "../types";
 import { cloneHandsState, missingKingReason } from "../utils/boardUtils";
+import { whenDocumentVisible } from "../utils/documentVisibility";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
 /** PositionState を深くコピーする */
@@ -85,7 +86,7 @@ interface UseGameControlsProps {
     /** 両サイドのエンジンを初期化して探索可能な状態にする。全サイド成功で true */
     prepareEngines: () => Promise<boolean>;
     /** 必要なAIを確認し、未取得ならダウンロード承認を待つ */
-    ensureMatchNnue: (selections: NnueSelection[]) => Promise<boolean>;
+    ensureMatchNnue: (selections: NnueSelection[], signal?: AbortSignal) => Promise<boolean>;
     /** 合法手キャッシュをクリアする */
     clearLegalCache: () => void;
     /** SFENを更新する */
@@ -140,6 +141,8 @@ interface UseGameControlsReturn {
     enterEditModeFromPaused: () => void;
     /** 対局を開始/再開する */
     resumeAutoPlay: () => Promise<void>;
+    /** 進行中の開始を打ち切り、それが局面や時計を書き換えなくなるまで待つ */
+    cancelPendingStart: () => Promise<void>;
     /** 検討モードを開始する */
     handleStartReview: () => Promise<void>;
     /** 編集済み局面を確定する */
@@ -201,6 +204,12 @@ export function useGameControls({
 }: UseGameControlsProps): UseGameControlsReturn {
     // 非同期処理の二重実行防止用フラグ
     const isTransitioningRef = useRef(false);
+    // 進行中の開始の試み。準備（評価関数の確認・エンジンの初期化・タブが表に戻るのを待つ）の途中で
+    // 一時停止・対局をやめる・画面を離れると打ち切り、古い試みに局面や時計を動かさせない。
+    const startAttemptRef = useRef<{ controller: AbortController; done: Promise<void> } | null>(
+        null,
+    );
+    useEffect(() => () => startAttemptRef.current?.controller.abort(), []);
 
     /**
      * 編集済み局面を確定する
@@ -225,6 +234,7 @@ export function useGameControls({
      * 対局を一時停止する
      */
     const pauseAutoPlay = async () => {
+        startAttemptRef.current?.controller.abort();
         setIsMatchRunning(false);
         setIsPaused(true);
         stopTicking();
@@ -239,6 +249,14 @@ export function useGameControls({
         setIsEditMode(true);
     };
 
+    /** 進行中の開始の試みを打ち切り、それが局面や時計を書き換えなくなるまで待つ。 */
+    const cancelPendingStart = async () => {
+        const attempt = startAttemptRef.current;
+        if (!attempt) return;
+        attempt.controller.abort();
+        await attempt.done;
+    };
+
     /**
      * 対局を開始/再開する
      */
@@ -249,6 +267,14 @@ export function useGameControls({
         }
 
         isTransitioningRef.current = true;
+        const controller = new AbortController();
+        const { signal } = controller;
+        let finish = () => {};
+        const done = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const attempt = { controller, done };
+        startAttemptRef.current = attempt;
         try {
             if (!positionReady) return;
             // 玉の無い側がある局面（SFEN・棋譜の読み込みで作れる）では、勝ち負けが決まらない
@@ -265,18 +291,22 @@ export function useGameControls({
                 sente: senteNnueSelection,
                 gote: goteNnueSelection,
             });
-            if (!(await ensureMatchNnue(selections))) return;
+            if (!(await ensureMatchNnue(selections, signal)) || signal.aborted) return;
             matchEndedRef.current = false;
 
             // 一時停止からの再開：棋譜を保持したまま再開
             if (isPaused) {
                 // 一時停止時にエンジンは破棄されているため、時計を動かす前に再初期化する
                 // （初期化時間が秒読みから差し引かれるのを防ぐ）
-                if (!(await prepareEngines())) {
+                const prepared = await prepareEngines();
+                if (signal.aborted) return;
+                if (!prepared) {
                     setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
                     return;
                 }
-                if (refuseKingless()) return;
+                // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
+                if (!(await whenDocumentVisible(signal))) return;
+                if (signal.aborted || refuseKingless()) return;
                 setIsPaused(false);
                 setIsMatchRunning(true);
                 turnStartTimeRef.current = Date.now();
@@ -287,6 +317,7 @@ export function useGameControls({
             // 編集モードからの再開：棋譜をリセットして新しい対局を開始
             if (isEditMode) {
                 await finalizeEditedPosition();
+                if (signal.aborted) return;
                 setIsEditMode(false);
             }
 
@@ -310,22 +341,29 @@ export function useGameControls({
                     navigation.state.currentPly > 0
                         ? await refreshStartSfen(updatedPosition)
                         : startSfen;
+                if (signal.aborted) return;
                 navigation.reset(updatedPosition, rootSfen);
             }
 
             // 時計を動かす前にエンジンを初期化しておく
             // （WASM init / NNUE ロードの時間が初手番の秒読みから差し引かれるのを防ぐ）
-            if (!(await prepareEngines())) {
+            const prepared = await prepareEngines();
+            if (signal.aborted) return;
+            if (!prepared) {
                 setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
                 return;
             }
-            if (refuseKingless()) return;
+            // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
+            if (!(await whenDocumentVisible(signal))) return;
+            if (signal.aborted || refuseKingless()) return;
 
             setIsMatchRunning(true);
             turnStartTimeRef.current = Date.now();
             startTicking(position.turn);
         } finally {
+            if (startAttemptRef.current === attempt) startAttemptRef.current = null;
             isTransitioningRef.current = false;
+            finish();
         }
     };
 
@@ -431,6 +469,7 @@ export function useGameControls({
         pauseAutoPlay,
         enterEditModeFromPaused,
         resumeAutoPlay,
+        cancelPendingStart,
         handleStartReview,
         finalizeEditedPosition,
         handleEnterEditMode,
