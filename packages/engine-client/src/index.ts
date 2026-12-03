@@ -337,6 +337,8 @@ export interface EngineClient {
     /** 詰み探索 (df-pn)。未対応バックエンドでは存在しない。 */
     mate?: MateClient;
     init(opts?: EngineInitOptions): Promise<void>;
+    /** 実行中の init を中断する。init の完了を待たずに呼べるバックエンドだけが実装する。 */
+    cancelInitialization?(): void;
     /**
      * 局面を読み込む
      * @param sfen SFEN文字列（"startpos" または完全なSFEN）

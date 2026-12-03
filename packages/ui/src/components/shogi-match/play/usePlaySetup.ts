@@ -6,10 +6,11 @@
  */
 
 import type { NnueSelection, Player } from "@shogi/app-core";
-import { NONE_NNUE_SELECTION } from "@shogi/app-core";
+import { formatFileSize, NONE_NNUE_SELECTION } from "@shogi/app-core";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
+import { presetDownloadSize } from "../hooks/useMatchNnueDownload";
 import type { EngineSearchLimit, SideSetting } from "../types";
 import { clampThreads, threadCapOf } from "../utils/threadOptions";
 import { isSameClock } from "../utils/timeSettings";
@@ -21,8 +22,8 @@ interface OpponentOption {
     /** "preset:<key>" | "nnue:<id>" | "material" | "ext:<engineId>" */
     value: string;
     label: string;
-    /** 初回にダウンロードが要るときの大きさ（MB）。要らなければ null */
-    downloadMb: number | null;
+    /** 初回にダウンロードが要るときの大きさ（「111 MB」）。要らなければ null */
+    downloadSize: string | null;
     /** 強さ（レベル）を選べるか。外部エンジンは選べない */
     supportsLevel: boolean;
     /** 用途の短い案内（「軽量」「棋力重視」など）。無ければ null */
@@ -218,12 +219,9 @@ export function usePlaySetup(): PlaySetup {
         ...presets.map((preset) => ({
             value: `preset:${preset.config.presetKey}`,
             label: preset.config.displayName,
-            downloadMb:
+            downloadSize:
                 preset.status === "not-downloaded"
-                    ? Math.round(
-                          (preset.config.size + (preset.config.progressCoefficients?.size ?? 0)) /
-                              1_000_000,
-                      )
+                    ? formatFileSize(presetDownloadSize(preset.config))
                     : null,
             supportsLevel: true,
             // 一覧では「RAMU ・ 棋力重視」のように、用途の短い案内を名前に添える。
@@ -234,21 +232,21 @@ export function usePlaySetup(): PlaySetup {
             .map((nnue) => ({
                 value: `nnue:${nnue.id}`,
                 label: nnue.displayName,
-                downloadMb: null,
+                downloadSize: null,
                 supportsLevel: true,
                 description: null,
             })),
         {
             value: "material",
             label: "簡易AI（駒得）",
-            downloadMb: null,
+            downloadSize: null,
             supportsLevel: true,
             description: "ダウンロード不要",
         },
         ...externalEngines.map((engine) => ({
             value: `ext:${engine.id}`,
             label: engine.label,
-            downloadMb: null,
+            downloadSize: null,
             supportsLevel: false,
             description: null,
         })),

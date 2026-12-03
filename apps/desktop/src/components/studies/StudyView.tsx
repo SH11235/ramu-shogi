@@ -86,7 +86,11 @@ function describeOpError(error: unknown): string {
     return `変更を保存できませんでした: ${detail}`;
 }
 
-export function StudyView({
+export function StudyView(props: Props): ReactElement {
+    return <OpenStudyView key={props.studyId} {...props} />;
+}
+
+function OpenStudyView({
     studyId,
     viewerNodeId,
     engineOptions,

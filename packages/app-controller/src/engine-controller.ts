@@ -567,6 +567,7 @@ export function createEngineController(
         } | null> | null
     >;
     const sideGeneration = { sente: 0, gote: 0 };
+    const clientsInInit: Record<Player, EngineClient | null> = { sente: null, gote: null };
     let activeSearch: EngineControllerActiveSearch | null = null;
     let logId = 0;
     const maxLogs = dependencies.maxLogs ?? 80;
@@ -763,7 +764,7 @@ export function createEngineController(
         engineState.subscription = unsub;
     };
 
-    // EngineClient に中断用 signal がないため、実行中の呼び出しが戻ってから破棄する。
+    // 並行破棄を保証しないクライアントもあるため、通常の破棄は実行中の操作が戻るまで待つ。
     const sideOps = { sente: Promise.resolve(), gote: Promise.resolve() } as Record<
         Player,
         Promise<unknown>
@@ -784,6 +785,9 @@ export function createEngineController(
         const previousSearch = searchStates[side];
         searchStates[side] = { handle: null, pending: false, requestPly: null };
         if (activeSearch?.side === side) activeSearch = null;
+        const initializingClient = clientsInInit[side];
+        clientsInInit[side] = null;
+        initializingClient?.cancelInitialization?.();
         const disposing = withSideOp(side, () => disposeEngineForSideInner(side, previousSearch));
         setEngineReady(side, false);
         return disposing;
@@ -821,14 +825,19 @@ export function createEngineController(
         setEngineStatus(side, "idle");
     };
 
-    const initMatchClient = (side: Player, client: EngineClient) => {
+    const initMatchClient = async (side: Player, client: EngineClient) => {
         const threads = getThreadCountForSide(context.engineThreads, side);
         const usiThreads = normalizeThreadCount(context.engineThreads[side]);
         const hasReset = "reset" in client && typeof client.reset === "function";
-        return client.init({
-            threads,
-            ...(!hasReset && usiThreads !== undefined && { usiThreads }),
-        });
+        clientsInInit[side] = client;
+        try {
+            await client.init({
+                threads,
+                ...(!hasReset && usiThreads !== undefined && { usiThreads }),
+            });
+        } finally {
+            clientsInInit[side] = null;
+        }
     };
 
     const reinitializeEngineCore = (

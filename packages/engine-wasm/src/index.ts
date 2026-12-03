@@ -1131,6 +1131,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 if (initInFlight === attempt) initInFlight = null;
             }
         },
+        cancelInitialization() {
+            if (!initInFlight) return;
+            cancelEpoch += 1;
+            replaceWorker("engine initialization cancelled");
+        },
         async loadPosition(sfen: string, moves?: string[], options?: LoadPositionOptions) {
             assertIdle();
             analysisBridge.invalidate("新しい局面・設定・探索が指定されました");

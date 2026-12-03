@@ -196,7 +196,7 @@ export {
 } from "./nnue/types";
 
 // nnue/utils
-export { generateNnueId } from "./nnue/utils";
+export { formatFileSize, generateNnueId } from "./nnue/utils";
 
 // ============================================================
 // book モジュール

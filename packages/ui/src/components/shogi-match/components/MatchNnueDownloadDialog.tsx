@@ -1,3 +1,4 @@
+import { formatFileSize } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
@@ -10,9 +11,6 @@ import {
     DialogTitle,
 } from "../../dialog";
 import { presetDownloadSize, type useMatchNnueDownload } from "../hooks/useMatchNnueDownload";
-
-const mb = (bytes: number) =>
-    (bytes / (1024 * 1024)).toLocaleString("ja-JP", { maximumFractionDigits: 1 });
 
 /** ダウンロードの目的ごとの文言。既定は対局の開始。 */
 const PURPOSE_TEXT = {
@@ -127,7 +125,7 @@ export function MatchNnueDownloadDialog({
     // 見出し・説明・明細・ボタンは、すべてこの段階から決める（失敗の知らせと準備完了の見出しが並ばない）。
     const stage = busy ? "busy" : error ? "error" : ready ? "ready" : "confirm";
     const description = (bytes: number) =>
-        `${text.description}約 ${mb(bytes)} MB のダウンロードが必要です。${text.after}`;
+        `${text.description}${formatFileSize(bytes)} のダウンロードが必要です。${text.after}`;
     const saving = progress?.phase === "saving";
 
     // 押したボタンが押せなくなる・入れ替わるとフォーカスが外れるので、次に押すボタンへ移す。
@@ -211,7 +209,7 @@ export function MatchNnueDownloadDialog({
                                             {stage === "ready" ||
                                             !remainingKeys.has(preset.presetKey)
                                                 ? "保存済み"
-                                                : `${mb(presetDownloadSize(preset))} MB`}
+                                                : formatFileSize(presetDownloadSize(preset))}
                                         </span>
                                     </li>
                                 ))}
@@ -229,7 +227,8 @@ export function MatchNnueDownloadDialog({
                                         className="h-2 w-full accent-wafuu-shu"
                                     />
                                     <p className="text-sm text-muted-foreground">
-                                        {percent}% · {mb(loaded)} / {mb(total)} MB
+                                        {percent}% · {formatFileSize(loaded)} /{" "}
+                                        {formatFileSize(total)}
                                     </p>
                                     {progress?.phase === "validating" && (
                                         <p className="text-sm text-muted-foreground">

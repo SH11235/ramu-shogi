@@ -41,7 +41,7 @@ export function putScoreOp(
     nodeId: string,
     score: StudyScore | null,
     options: { layerId?: string; depth?: number; pv?: string[] } = {},
-): StudyOp {
+): Extract<StudyOp, { type: "putAnalysis" }> {
     const depth = options.depth ?? 15;
     return {
         type: "putAnalysis",

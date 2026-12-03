@@ -1,5 +1,6 @@
 import {
     encodeProgressCoefficients,
+    formatFileSize,
     generateNnueId,
     NNUE_MAX_SIZE_BYTES,
     NNUE_PROGRESS_THROTTLE_MS,
@@ -215,7 +216,7 @@ async function downloadPresetGuarded(
     if (preset.size > NNUE_MAX_SIZE_BYTES) {
         throw new NnueError(
             "NNUE_SIZE_EXCEEDED",
-            `ファイルサイズが上限（${Math.round(NNUE_MAX_SIZE_BYTES / 1024 / 1024)}MB）を超えています`,
+            `ファイルサイズが上限（${formatFileSize(NNUE_MAX_SIZE_BYTES)}）を超えています`,
         );
     }
 

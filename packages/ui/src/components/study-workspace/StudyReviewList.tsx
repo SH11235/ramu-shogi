@@ -37,21 +37,21 @@ export function buildStudyReviewItems({
     line,
     highlights,
     visibleMainLine,
-    results,
+    shownResults,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
     line: readonly string[];
     visibleMainLine: ReadonlySet<string> | null;
     highlights: readonly StudyHighlight[];
-    results: ReadonlyMap<string, StudyPositionResult>;
+    shownResults: ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
 }): StudyReviewItem[] {
     const items: StudyReviewItem[] = [];
     for (const highlight of highlights) {
         const ply = line.indexOf(highlight.nodeId);
         if (ply < 0 || (highlight.kind === null && !highlight.hasComment)) continue;
         const parent = highlight.parentId === null ? undefined : tree.nodes.get(highlight.parentId);
-        const parentResult = highlight.kind !== null && parent ? results.get(parent.id) : null;
+        const parentResult = highlight.kind !== null && parent ? shownResults.get(parent.id) : null;
         const best = parentResult?.result.candidates.find((candidate) => candidate.rank === 1);
         const pv = parent && best ? visibleStudyPv(parent.id, best.pv, visibleMainLine) : [];
         const bestLabel =
