@@ -66,6 +66,8 @@ function enterName(): void {
     });
 }
 
+const SEARCH_TIME_MESSAGE = "考える時間は 1〜10 秒で入れてください（1.5 秒のような小数も使えます）";
+
 function describedText(name: string): string | undefined {
     const field = screen.getByRole("spinbutton", { name });
     return (
@@ -432,7 +434,7 @@ describe("CreateRoomPage", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("AI に聞ける回数は片側だけ 0 回にでき、先後それぞれの回数を送る", async () => {
+    it("AI に聞ける回数は 0 回や 21 回も先後それぞれ送れ、考える時間 1.5 秒は 1500 ミリ秒で送る", async () => {
         const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
             Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
         );
@@ -442,7 +444,7 @@ describe("CreateRoomPage", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
         for (const [side, value] of [
             ["先手（▲）", "0"],
-            ["後手（△）", "3"],
+            ["後手（△）", "21"],
         ] as const) {
             const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
             fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
@@ -451,19 +453,22 @@ describe("CreateRoomPage", () => {
                 { target: { value } },
             );
         }
+        fireEvent.change(screen.getByRole("spinbutton", { name: "1 回に考える時間" }), {
+            target: { value: "1.5" },
+        });
         fireEvent.click(submitButton());
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
         expect(body.settings.aiSupport.b).toEqual({ mode: "limited", limitCount: 0 });
-        expect(body.settings.aiSupport.w).toEqual({ mode: "limited", limitCount: 3 });
-        expect(body.settings.aiSupport.searchTimeMs).toBe(5000);
+        expect(body.settings.aiSupport.w).toEqual({ mode: "limited", limitCount: 21 });
+        expect(body.settings.aiSupport.searchTimeMs).toBe(1500);
     });
 
     it.each([
-        ["先手（▲）が AI に聞ける回数", "21", "先手の回数は 0〜20 回の整数で入れてください"],
-        ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0〜20 回の整数で入れてください"],
-        ["1 回に考える時間", "1.5", "考える時間は 1〜10 秒の整数で入れてください"],
+        ["先手（▲）が AI に聞ける回数", "-1", "先手の回数は 0 以上の整数で入れてください"],
+        ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0 以上の整数で入れてください"],
+        ["1 回に考える時間", "11", SEARCH_TIME_MESSAGE],
     ])("%s に %s は部屋を作らず、理由を出す", (field, value, message) => {
         render(<CreateRoomPage />);
         enterName();
@@ -486,9 +491,9 @@ describe("CreateRoomPage", () => {
             fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
         }
         const fields = [
-            ["先手（▲）が AI に聞ける回数", "21", "先手の回数は 0〜20 回の整数で入れてください"],
-            ["後手（△）が AI に聞ける回数", "-1", "後手の回数は 0〜20 回の整数で入れてください"],
-            ["1 回に考える時間", "0", "考える時間は 1〜10 秒の整数で入れてください"],
+            ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0 以上の整数で入れてください"],
+            ["後手（△）が AI に聞ける回数", "-1", "後手の回数は 0 以上の整数で入れてください"],
+            ["1 回に考える時間", "0", SEARCH_TIME_MESSAGE],
         ] as const;
         for (const [name, value] of fields) {
             fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
@@ -573,11 +578,11 @@ describe("CreateRoomPage", () => {
         const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
         fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
         fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
-            target: { value: "21" },
+            target: { value: "-1" },
         });
 
         expect(describedText("先手（▲）が AI に聞ける回数")).toBe(
-            "先手の回数は 0〜20 回の整数で入れてください",
+            "先手の回数は 0 以上の整数で入れてください",
         );
         const searchTime = screen.getByRole("spinbutton", { name: "1 回に考える時間" });
         expect(searchTime.getAttribute("aria-invalid")).toBe("false");

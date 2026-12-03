@@ -30,8 +30,8 @@ const TIME_TYPE_HINTS: Record<TimeType, string> = {
 // 入力欄の矢印で動かせる範囲。送る値の上限ではないので、検査には使わない
 const SPINNER_MAX_INITIAL_MINUTES = 180;
 const SPINNER_MAX_PER_MOVE_SECONDS = 300;
+const SPINNER_MAX_AI_LIMIT_COUNT = 20;
 const MAX_PASS_RIGHTS = 10;
-const MAX_AI_LIMIT_COUNT = 20;
 const MAX_AI_SEARCH_SECONDS = 10;
 
 interface RoomFormState {
@@ -107,7 +107,7 @@ function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
                               settings.aiWMode === "limited" ? settings.aiWLimitCount : null,
                       },
                       searchDepth: null,
-                      searchTimeMs: settings.aiSearchSeconds * 1000,
+                      searchTimeMs: toMs(settings.aiSearchSeconds, 1000) ?? 0,
                   }
                 : null,
         },
@@ -201,15 +201,19 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
         return { aiBLimitCount: null, aiWLimitCount: null, aiSearchSeconds: null };
     // 0 回は「その側は AI に聞けない」設定としてサーバーが受け付ける
     const countProblem = (side: string, mode: RoomFormState["aiBMode"], count: number) =>
-        mode === "limited" && !isIntegerIn(count, 0, MAX_AI_LIMIT_COUNT)
-            ? `${side}の回数は 0〜${MAX_AI_LIMIT_COUNT} 回の整数で入れてください`
+        mode === "limited" && !(Number.isInteger(count) && count >= 0)
+            ? `${side}の回数は 0 以上の整数で入れてください`
             : null;
+    const searchTimeMs = toMs(settings.aiSearchSeconds, 1000);
     return {
         aiBLimitCount: countProblem("先手", settings.aiBMode, settings.aiBLimitCount),
         aiWLimitCount: countProblem("後手", settings.aiWMode, settings.aiWLimitCount),
-        aiSearchSeconds: isIntegerIn(settings.aiSearchSeconds, 1, MAX_AI_SEARCH_SECONDS)
-            ? null
-            : `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒の整数で入れてください`,
+        aiSearchSeconds:
+            searchTimeMs !== null &&
+            searchTimeMs >= 1000 &&
+            searchTimeMs <= MAX_AI_SEARCH_SECONDS * 1000
+                ? null
+                : `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒で入れてください（1.5 秒のような小数も使えます）`,
     };
 }
 
@@ -728,7 +732,7 @@ export default function CreateRoomPage(): ReactElement {
                                                         type="number"
                                                         inputMode="numeric"
                                                         min={0}
-                                                        max={MAX_AI_LIMIT_COUNT}
+                                                        max={SPINNER_MAX_AI_LIMIT_COUNT}
                                                         aria-label={`${label}が AI に聞ける回数`}
                                                         value={numberValue(settings[countKey])}
                                                         onChange={(e) =>
@@ -763,9 +767,10 @@ export default function CreateRoomPage(): ReactElement {
                                     <input
                                         id="ai-search-time"
                                         type="number"
-                                        inputMode="numeric"
+                                        inputMode="decimal"
                                         min={1}
                                         max={MAX_AI_SEARCH_SECONDS}
+                                        step="any"
                                         value={numberValue(settings.aiSearchSeconds)}
                                         onChange={(e) =>
                                             set("aiSearchSeconds", parseNumberField(e.target.value))
@@ -788,7 +793,7 @@ export default function CreateRoomPage(): ReactElement {
                                             currentAiProblem ? "sr-only" : "text-muted-foreground"
                                         }
                                     >
-                                        {`回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
+                                        {`回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
                                     </p>
                                     {aiProblemList.map(([id, message]) => (
                                         <p key={id} id={id} className="text-destructive">
