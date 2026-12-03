@@ -638,6 +638,7 @@ export function RshogiCsaGameBrowser({
                                 })
                             }
                             className="h-9 w-full text-sm sm:w-auto"
+                            wrapperClassName="basis-full sm:basis-auto"
                         >
                             {/* 選んだ後も何の欄か分かるよう、どの選択肢にも「対局場所:」を付ける。 */}
                             <option value="">対局場所: すべて</option>
