@@ -386,7 +386,7 @@ const roomRoute = createRoute({
     loader: async ({ params: { roomId } }) => {
         const res = await fetch(`/api/rooms/${roomId}`);
         handleLoaderResponse(res, {
-            errorMessage: "部屋の情報を読み込めませんでした",
+            errorMessage: "ルームの情報を読み込めませんでした",
             notFound: true,
         });
         return res.json() as Promise<RoomInfo>;
@@ -395,12 +395,12 @@ const roomRoute = createRoute({
     errorComponent: ({ error }) => <DefaultErrorComponent error={error} showOnlineLink />,
     notFoundComponent: () => (
         <NotFoundPage
-            title="部屋が見つかりません"
+            title="ルームが見つかりません"
             parent={{ to: "/online", label: "オンライン対局" }}
             description={
                 <p>
                     招待リンクや ID
-                    が正しいか確かめてください。部屋は、対局が始まらないまま、または対局が終わってから
+                    が正しいか確かめてください。ルームは、対局が始まらないまま、または対局が終わってから
                     24 時間たつと消えます。
                 </p>
             }
@@ -417,7 +417,7 @@ const roomRoute = createRoute({
                 </p>
             }
             destination={{ to: "/online", label: "ID を入れ直す" }}
-            secondaryDestination={{ to: "/online/create", label: "部屋を作る" }}
+            secondaryDestination={{ to: "/online/create", label: "ルームを作る" }}
             headerRight={<HeaderNav />}
         />
     ),

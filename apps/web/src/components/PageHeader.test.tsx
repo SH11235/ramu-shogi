@@ -35,15 +35,15 @@ describe("PageHeader", () => {
                 items={[
                     { label: "ラム将棋", to: "/" },
                     { label: "オンライン対局", to: "/online" },
-                    { label: "部屋が見つかりません", hideOnMobile: true },
+                    { label: "ルームが見つかりません", hideOnMobile: true },
                 ]}
             />,
         );
         const wrapper = (text: string) => screen.getByText(text).closest("span.items-center");
         expect(wrapper("ラム将棋")?.className).toContain(" flex");
         expect(wrapper("オンライン対局")?.className).toContain(" flex");
-        expect(wrapper("部屋が見つかりません")?.className).toContain("hidden sm:flex");
-        expect(document.title).toBe("部屋が見つかりません | ラム将棋");
+        expect(wrapper("ルームが見つかりません")?.className).toContain("hidden sm:flex");
+        expect(document.title).toBe("ルームが見つかりません | ラム将棋");
     });
 
     it("トップではサイトの説明つきの名前にする", () => {

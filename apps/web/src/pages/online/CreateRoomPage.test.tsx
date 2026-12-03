@@ -84,7 +84,7 @@ function describedText(name: string): string | undefined {
 }
 
 function submitButton(): HTMLButtonElement {
-    return screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
+    return screen.getByRole("button", { name: "ルームを作る" }) as HTMLButtonElement;
 }
 
 afterEach(() => {
@@ -109,13 +109,13 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        const submit = screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
+        const submit = screen.getByRole("button", { name: "ルームを作る" }) as HTMLButtonElement;
         expect(submit.disabled).toBe(false);
 
         fireEvent.change(screen.getByTestId("position-preset"), { target: { value: "" } });
 
         expect(submit.disabled).toBe(true);
-        expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
+        expect(screen.getByText("開始局面の SFEN を正しく入れるとルームを作れます")).toBeTruthy();
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -132,7 +132,7 @@ describe("CreateRoomPage", () => {
             target: { value: KINGLESS_SFEN },
         });
 
-        const submit = screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
+        const submit = screen.getByRole("button", { name: "ルームを作る" }) as HTMLButtonElement;
         expect(submit.disabled).toBe(true);
         expect(screen.getByText("使えない局面のわけ")).toBeTruthy();
         fireEvent.click(submit);
@@ -174,7 +174,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(RATE_LIMITED_MESSAGE);
     });
@@ -194,7 +194,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(RATE_LIMITED_MESSAGE);
     });
@@ -208,10 +208,10 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(
-            "部屋を作れませんでした。時間をおいてもう一度お試しください",
+            "ルームを作れませんでした。時間をおいてもう一度お試しください",
         );
     });
 
@@ -229,14 +229,14 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(
-            "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください",
+            "この設定ではルームを作れません。持ち時間・パス権・AI サポートの設定を見直してください",
         );
     });
 
-    it("429 以外で本文に message が無い失敗は、エラーコードではなく部屋を作れなかったと伝える", async () => {
+    it("429 以外で本文に message が無い失敗は、エラーコードではなくルームを作れなかったと伝える", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(async () => Response.json({ error: "CREATE_FAILED" }, { status: 500 })),
@@ -245,10 +245,10 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(
-            "部屋を作れませんでした。時間をおいてもう一度お試しください",
+            "ルームを作れませんでした。時間をおいてもう一度お試しください",
         );
     });
 
@@ -269,7 +269,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
@@ -285,7 +285,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
@@ -306,7 +306,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(
             /アクセスの確認に失敗しました/,
@@ -318,7 +318,7 @@ describe("CreateRoomPage", () => {
         [
             "TURNSTILE_NOT_CONFIGURED",
             500,
-            /^部屋を作れませんでした。時間をおいてもう一度お試しください$/,
+            /^ルームを作れませんでした。時間をおいてもう一度お試しください$/,
         ],
     ] as const)("%s は本文の英語ではなく日本語で伝える", async (error, status, expected) => {
         vi.stubGlobal(
@@ -329,7 +329,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toMatch(expected);
     });
@@ -355,7 +355,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
         await waitFor(() => expect(rendered).toBe(true));
 
         await act(async () => {
@@ -381,7 +381,7 @@ describe("CreateRoomPage", () => {
         fireEvent.click(submitButton());
 
         expect((await screen.findByRole("alert")).textContent).toMatch(
-            /この開始局面では部屋を作れません/,
+            /この開始局面ではルームを作れません/,
         );
     });
 
@@ -441,7 +441,7 @@ describe("CreateRoomPage", () => {
         expect(
             screen.getByText(expected ?? /持ち時間と秒読みを両方 0 にはできません/),
         ).toBeTruthy();
-        expect(screen.getByText("持ち時間の設定を直すと部屋を作れます")).toBeTruthy();
+        expect(screen.getByText("持ち時間の設定を直すとルームを作れます")).toBeTruthy();
         const submit = submitButton();
         expect(submit.disabled).toBe(true);
         fireEvent.click(submit);
@@ -492,7 +492,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByRole("spinbutton", { name: field }), { target: { value } });
 
         expect(screen.getByText(message)).toBeTruthy();
-        expect(screen.getByText("AI サポートの設定を直すと部屋を作れます")).toBeTruthy();
+        expect(screen.getByText("AI サポートの設定を直すとルームを作れます")).toBeTruthy();
         expect(submitButton().disabled).toBe(true);
     });
 
@@ -971,7 +971,7 @@ describe("CreateRoomPage", () => {
         fireEvent.click(submitButton());
 
         expect((await screen.findByRole("alert")).textContent).toMatch(
-            "部屋を作れませんでした。時間をおいてもう一度お試しください",
+            "ルームを作れませんでした。時間をおいてもう一度お試しください",
         );
         expect(screen.queryByText(/Durable object/)).toBeNull();
     });

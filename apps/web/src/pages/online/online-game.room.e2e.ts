@@ -237,7 +237,7 @@ async function closeAll(...contexts: BrowserContext[]): Promise<void> {
 // ─── テスト ───────────────────────────────────────────────────────────────────
 
 test.describe("オンライン対局", () => {
-    test("部屋を作る画面で作った部屋に 2 人が参加すると対局が始まる", async ({ browser }) => {
+    test("ルームを作る画面で作った部屋に 2 人が参加すると対局が始まる", async ({ browser }) => {
         const contextB = await newContext(browser, 1);
         const contextW = await newContext(browser, 2);
         const b = await contextB.newPage();
@@ -245,10 +245,10 @@ test.describe("オンライン対局", () => {
 
         await b.goto("/online/create");
         await b.getByLabel("あなたの名前").fill(NAMES.b);
-        await expect(b.getByRole("button", { name: "部屋を作る" })).toBeEnabled();
+        await expect(b.getByRole("button", { name: "ルームを作る" })).toBeEnabled();
         test.setTimeout(test.info().timeout + RATE_LIMIT_RETRY_MS * RATE_LIMIT_MAX_RETRIES);
         await expect(async () => {
-            const createButton = b.getByRole("button", { name: "部屋を作る" });
+            const createButton = b.getByRole("button", { name: "ルームを作る" });
             if (await createButton.isVisible()) {
                 await createButton.click();
             }
@@ -855,13 +855,13 @@ test.describe("オンライン対局", () => {
         await closeAll(contextB, contextW);
     });
 
-    test("存在しない部屋を開くと「部屋が見つかりません」と表示される", async ({ page }) => {
+    test("存在しない部屋を開くと「ルームが見つかりません」と表示される", async ({ page }) => {
         await page.goto("/online/zzzzzz");
 
-        await expect(page.getByRole("heading", { name: "部屋が見つかりません" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "ルームが見つかりません" })).toBeVisible();
         await page.getByRole("link", { name: "ID を入れ直す" }).click();
         await expect(page).toHaveURL(/\/online$/);
-        await expect(page.getByLabel("招待リンクまたは部屋の ID で参加")).toBeVisible();
+        await expect(page.getByLabel("招待リンクまたはルーム ID で参加")).toBeVisible();
     });
 
     test("存在しないルームへの WebSocket 接続は、参加時に ROOM_NOT_FOUND を返す", async ({

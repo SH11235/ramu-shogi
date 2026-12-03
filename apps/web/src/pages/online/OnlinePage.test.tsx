@@ -50,30 +50,30 @@ describe("OnlinePage", () => {
         mockNavigate.mockClear();
     });
 
-    it("「部屋を作る」クリックで作成ページへ遷移する", () => {
+    it("「ルームを作る」クリックで作成ページへ遷移する", () => {
         render(<OnlinePage />);
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
         expect(mockNavigate).toHaveBeenCalledWith({ to: "/online/create" });
     });
 
-    it("部屋の ID を入力して参加ボタンが有効になる", () => {
+    it("ルーム ID を入力して参加ボタンが有効になる", () => {
         render(<OnlinePage />);
-        const input = screen.getByRole("textbox", { name: "招待リンクまたは部屋の ID で参加" });
+        const input = screen.getByRole("textbox", { name: "招待リンクまたはルーム ID で参加" });
         const joinButton = screen.getByRole("button", { name: "参加する" }) as HTMLButtonElement;
         expect(joinButton.disabled).toBe(true);
         fireEvent.change(input, { target: { value: "abc123" } });
         expect(joinButton.disabled).toBe(false);
     });
 
-    it("招待リンクを貼ると、そこから部屋の ID を取り出して遷移する", async () => {
+    it("招待リンクを貼ると、そこからルーム ID を取り出して遷移する", async () => {
         render(<OnlinePage />);
         fireEvent.change(
-            screen.getByRole("textbox", { name: "招待リンクまたは部屋の ID で参加" }),
+            screen.getByRole("textbox", { name: "招待リンクまたはルーム ID で参加" }),
             {
                 target: { value: "https://example.com/online/Ab12Cd?seat=w" },
             },
         );
-        expect(screen.getByText("部屋 Ab12Cd に参加します")).toBeTruthy();
+        expect(screen.getByText("ルーム Ab12Cd に参加します")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "参加する" }));
         await waitFor(() => {
             expect(mockNavigate).toHaveBeenCalledWith({
@@ -86,7 +86,7 @@ describe("OnlinePage", () => {
 
     it("ID の形でない値は参加させず、説明の枠に理由を出す", () => {
         render(<OnlinePage />);
-        const input = screen.getByRole("textbox", { name: "招待リンクまたは部屋の ID で参加" });
+        const input = screen.getByRole("textbox", { name: "招待リンクまたはルーム ID で参加" });
         fireEvent.change(input, { target: { value: "room-enter" } });
         fireEvent.keyDown(input, { key: "Enter" });
 
@@ -97,7 +97,7 @@ describe("OnlinePage", () => {
 
     it("Enter キーでも参加できる", async () => {
         render(<OnlinePage />);
-        const input = screen.getByRole("textbox", { name: "招待リンクまたは部屋の ID で参加" });
+        const input = screen.getByRole("textbox", { name: "招待リンクまたはルーム ID で参加" });
         fireEvent.change(input, { target: { value: "abc123" } });
         fireEvent.keyDown(input, { key: "Enter" });
 

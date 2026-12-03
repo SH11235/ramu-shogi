@@ -17,11 +17,11 @@ function errorCodeToMessage(code: ErrorCode): string {
         case "ROOM_FULL":
             return "この席はすでに埋まっています";
         case "ROOM_NOT_FOUND":
-            return "部屋が見つかりません";
+            return "ルームが見つかりません";
         case "ROOM_FINISHED":
             return "この対局はすでに終了しています";
         case "ROOM_EXPIRED":
-            return "部屋の有効期限が切れました";
+            return "ルームの有効期限が切れました";
         case "INVALID_TOKEN":
             return "セッションが切れました。再度参加してください";
         case "DESYNC":
@@ -37,7 +37,7 @@ function errorCodeToMessage(code: ErrorCode): string {
         case "ANALYSIS_LIMIT_EXCEEDED":
             return "AI解析の使用回数が上限に達しました";
         case "AI_SUPPORT_DISABLED":
-            return "この部屋では AI サポートを使えません";
+            return "このルームでは AI サポートを使えません";
         default:
             return "エラーが発生しました";
     }
