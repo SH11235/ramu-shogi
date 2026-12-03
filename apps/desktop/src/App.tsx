@@ -20,7 +20,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@shogi/ui/components/dialog";
-
 import {
     createStudyFromKifuTree,
     openStudyFromViewerPosition,
@@ -178,9 +177,9 @@ function App() {
     ]);
     const [registrations, setRegistrations] = useState<EngineRegistration[]>([]);
     const native = engineOptions[0];
-    const [isEngineManagerOpen, setIsEngineManagerOpen] = useState(false);
-    const engineManagerTrigger = useRef<HTMLElement | null>(null);
-    const engineManagerTitle = useRef<HTMLHeadingElement>(null);
+    const [openEvaluationLibrary, setOpenEvaluationLibrary] = useState<(() => void) | null>(null);
+    const managerTitle = useRef<HTMLHeadingElement>(null);
+    const managerTrigger = useRef<HTMLElement | null>(null);
     const [engineSettingsTarget, setEngineSettingsTarget] = useState<EngineSettingsTarget | null>(
         null,
     );
@@ -399,12 +398,12 @@ function App() {
                             createStudyFromKifuTree(tree, info, { sync: getDesktopStudySync() }),
                         )
                     }
-                    onOpenEngineManager={() => {
-                        engineManagerTrigger.current =
+                    onOpenEngineManager={(openLibrary) => {
+                        managerTrigger.current =
                             document.activeElement instanceof HTMLElement
                                 ? document.activeElement
                                 : null;
-                        setIsEngineManagerOpen(true);
+                        setOpenEvaluationLibrary(() => openLibrary);
                     }}
                     onOpenEngineSettings={handleOpenEngineSettings}
                 />
@@ -425,27 +424,29 @@ function App() {
                 )}
                 <EngineControlPanel engine={panelEngine} position={panelPosition} />
 
-                <Dialog open={isEngineManagerOpen} onOpenChange={setIsEngineManagerOpen}>
+                <Dialog
+                    open={openEvaluationLibrary !== null}
+                    onOpenChange={(open) => {
+                        if (!open) setOpenEvaluationLibrary(null);
+                    }}
+                >
                     <DialogContent
-                        className="flex max-w-xl flex-col"
+                        className="flex w-[min(620px,calc(100%-24px))] flex-col"
                         onOpenAutoFocus={(event) => {
                             event.preventDefault();
-                            engineManagerTitle.current?.focus();
+                            managerTitle.current?.focus();
                         }}
                         onCloseAutoFocus={(event) => {
-                            const trigger = engineManagerTrigger.current;
-                            if (trigger?.isConnected) {
-                                event.preventDefault();
-                                trigger.focus();
-                            }
+                            event.preventDefault();
+                            managerTrigger.current?.focus();
                         }}
                     >
                         <DialogHeader className="flex-row items-center justify-between gap-3">
-                            <DialogTitle ref={engineManagerTitle} tabIndex={-1}>
-                                外部エンジン管理
+                            <DialogTitle ref={managerTitle} tabIndex={-1} className="outline-none">
+                                エンジンの管理
                             </DialogTitle>
                             <DialogClose asChild>
-                                <Button variant="outline" size="sm">
+                                <Button variant="ghost" size="sm">
                                     閉じる
                                 </Button>
                             </DialogClose>
@@ -453,6 +454,11 @@ function App() {
                         <EngineManagerPanel
                             registryService={registryService}
                             previewSessionService={previewSessionService}
+                            onOpenNnueLibrary={() => {
+                                managerTrigger.current = null;
+                                setOpenEvaluationLibrary(null);
+                                openEvaluationLibrary?.();
+                            }}
                             onEnginesChange={handleEnginesChange}
                         />
                     </DialogContent>

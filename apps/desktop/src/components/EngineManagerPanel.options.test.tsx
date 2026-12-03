@@ -37,7 +37,11 @@ function services() {
 it("オプションを変えた直後に閉じても保存を取り消さない", async () => {
     const { registry, preview } = services();
     const view = render(
-        <EngineManagerPanel registryService={registry} previewSessionService={preview} />,
+        <EngineManagerPanel
+            registryService={registry}
+            previewSessionService={preview}
+            onOpenNnueLibrary={vi.fn()}
+        />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Sample" }));
     await screen.findByText("接続済み");
@@ -62,7 +66,13 @@ it("登録を切り替えた直後は前のエンジンの設定値を編集さ�
                 finish = resolve;
             }),
         );
-    render(<EngineManagerPanel registryService={registry} previewSessionService={preview} />);
+    render(
+        <EngineManagerPanel
+            registryService={registry}
+            previewSessionService={preview}
+            onOpenNnueLibrary={vi.fn()}
+        />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Sample" }));
     await screen.findByText("接続済み");
     fireEvent.click(screen.getByRole("button", { name: "Second" }));
