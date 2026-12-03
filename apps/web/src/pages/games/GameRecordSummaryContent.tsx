@@ -8,7 +8,7 @@ import {
     VISIBILITY_LABELS,
 } from "./gameResultUtils";
 
-export const gamePlayersLabel = (game: GameRecordSummary): string =>
+const gamePlayersLabel = (game: GameRecordSummary): string =>
     game.participants.map((participant) => participant.displayNameSnapshot).join(" vs ");
 
 /** 棋譜の一覧の 1 行の文字（対局者 + 結果・日時・公開範囲・種類）。リンクやボタンで包んで使う。 */
