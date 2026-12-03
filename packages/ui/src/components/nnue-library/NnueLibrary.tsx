@@ -608,7 +608,6 @@ export function NnueLibrary({
                                 <PresetRow
                                     key={preset.config.presetKey}
                                     preset={preset}
-                                    deviceLabel={deviceLabel}
                                     fallbackIconUrl={fallbackIconUrl}
                                     progress={
                                         downloadingKey === preset.config.presetKey
@@ -837,7 +836,6 @@ function downloadFailureNotice(failure: NnueError): { label: string; guide: stri
 
 function PresetRow({
     preset,
-    deviceLabel,
     fallbackIconUrl,
     progress,
     disabled,
@@ -850,7 +848,6 @@ function PresetRow({
     onDelete,
 }: {
     preset: PresetWithStatus;
-    deviceLabel: string;
     fallbackIconUrl?: string;
     progress: NnueDownloadProgress | null;
     disabled: boolean;
@@ -954,7 +951,7 @@ function PresetRow({
                             tabIndex={-1}
                             className="w-2/5 shrink-0 text-center sm:w-28 text-xs leading-4 text-status-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                            {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
+                            {isDeleting ? "削除中..." : "保存済み"}
                         </span>
                     ) : (
                         // 保存中は押せないが、無効にはしない（無効にするとフォーカスが外れる）。

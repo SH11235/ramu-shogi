@@ -204,7 +204,7 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         rerender(<NnueLibrary />);
         expect(document.querySelector('[aria-label="「COCO」を削除"]')).toBe(slot);
         expect(slot?.className).not.toContain("invisible");
-        expect(document.activeElement?.textContent).toBe("このブラウザにあります");
+        expect(document.activeElement?.textContent).toBe("保存済み");
     });
 
     it("旧版のある行は、更新・やめる・再試行を同じボタンで出し、進捗中も削除の枠を見えないまま残す", async () => {
