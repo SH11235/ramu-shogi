@@ -1122,6 +1122,25 @@ describe("RshogiCsaGameBrowser", () => {
             expect(status.textContent).toBe("");
         });
 
+        it("正規化で落ちる長いイベントのタグを押して新着一覧に戻ったら、読み込み中の通知を残さない", async () => {
+            const longEvent = "E".repeat(201);
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [game("search-1", { source: "upload", event: longEvent })],
+                page: 1,
+                pageSize: 20,
+                totalCount: 1,
+            });
+            render(<Harness initial={{ name: "RAMU" }} />);
+            const status = screen.getByRole("status");
+            fireEvent.click(
+                await screen.findByRole("button", { name: `イベント「${longEvent}」で絞り込む` }),
+            );
+
+            await screen.findByText("もっと読み込む");
+            expect(gameIds()).toEqual(["recent-1"]);
+            expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。");
+        });
+
         it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],

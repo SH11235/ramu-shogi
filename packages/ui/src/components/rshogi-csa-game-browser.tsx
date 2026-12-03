@@ -363,9 +363,11 @@ export function RshogiCsaGameBrowser({
 
     /** 行き先が今の条件と同じなら取得は走らないので、`rerun` (同じ条件で取り直す) 以外は始めない。 */
     const startStatusOperation = (destination: RshogiGameBrowserSearch, rerun = false): void => {
-        const key = JSON.stringify(normalizeRshogiGameBrowserSearch({ ...destination }));
+        // 呼び出し側は正規化した条件を渡し直すので、キーも種別も正規化した値から決める。
+        const normalized = normalizeRshogiGameBrowserSearch({ ...destination });
+        const key = JSON.stringify(normalized);
         if (key === searchKey && !rerun) return;
-        const kind = hasSearchCondition(destination) ? "search" : "recent";
+        const kind = hasSearchCondition(normalized) ? "search" : "recent";
         statusOperationCountRef.current += 1;
         statusOperationRef.current = { id: statusOperationCountRef.current, kind, key };
         setStatus(kind === "search" ? "検索しています。" : "新着の棋譜を読み込んでいます。");
