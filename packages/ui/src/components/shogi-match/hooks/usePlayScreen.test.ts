@@ -60,6 +60,7 @@ function renderPlayScreen() {
         setHintMultiPv: vi.fn(),
         stopAllEngines: vi.fn(async () => {}),
         resumeAutoPlay: vi.fn(async () => {}),
+        cancelPendingStart: vi.fn(async () => {}),
         handleResetToStartpos: vi.fn(() => reset.promise),
         handleEnterEditMode: vi.fn(async () => {}),
         handleStartReview: vi.fn(async () => {}),
