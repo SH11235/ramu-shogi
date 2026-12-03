@@ -15,6 +15,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { normalizeEngineEvent } from "./engine-event";
 import { nativeEngineHash } from "./engine-hash";
+import { createNativeAnalysis } from "./native-analysis";
 
 export {
     createEngineRegistryService,
@@ -237,6 +238,10 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                 },
             };
         },
+        analysis:
+            workerId === undefined
+                ? undefined
+                : createNativeAnalysis(invoke, () => !usingMock && cachedThreadInfo !== null),
         async init(initOpts) {
             const mergedInitOpts =
                 initOpts ?? (Object.keys(initDefaults).length > 0 ? initDefaults : undefined);

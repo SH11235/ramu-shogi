@@ -98,3 +98,39 @@ it("routes each worker and search separately, including a stale cancel", async (
     expect(invoke.mock.lastCall).toEqual(["engine_batch_dispose", { workerId: firstId }]);
     expect(await getNativeBatchParallelism()).toBe(96);
 });
+
+it("keeps native analysis events and pause handles scoped to each run", async () => {
+    let nextId = 0;
+    invoke.mockImplementation(async (command) => {
+        if (command === "engine_thread_info") return { activeThreads: 1, hardwareConcurrency: 4 };
+        if (command === "engine_batch_analysis_start") return ++nextId;
+    });
+    const worker = createTauriBatchEngineClient();
+    await worker.init();
+    const analysis = worker.analysis;
+    if (!analysis) throw new Error("Missing native analysis");
+    expect(analysis.available()).toBe(true);
+    const info = vi.fn();
+    const first = await analysis.start("root", { type: "time", milliseconds: 25 }, info);
+    const channel = invoke.mock.lastCall?.[1].events;
+    channel.onmessage({ type: "info", value: { type: "info", depth: 4, scoreCp: null } });
+    expect(info).toHaveBeenCalledExactlyOnceWith({ type: "info", depth: 4 });
+    channel.onmessage({
+        type: "finished",
+        value: { sessionId: "root", runId: 1, totalNodes: 256 },
+    });
+    const second = await analysis.resume("root", { type: "nodes", nodes: 512 }, info);
+    expect(second.runId).toBe(2);
+    channel.onmessage({ type: "info", value: { type: "info", depth: 81 } });
+    expect(info).toHaveBeenCalledTimes(1);
+    expect((await first.pause()).totalNodes).toBe(256);
+    expect(invoke.mock.lastCall).toEqual([
+        "engine_batch_analysis_pause",
+        {
+            workerId: expect.any(String),
+            sessionId: "root",
+            runId: 1,
+        },
+    ]);
+    await analysis.release();
+});

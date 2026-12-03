@@ -10,6 +10,7 @@ struct BatchWorker {
     // 他のワーカーがグローバルの NNUE を替えても、次の探索でこの選択に戻せるようにする。
     selected_nnue: Option<Arc<NnueModel>>,
     search_id: Option<String>,
+    analysis: Option<native_analysis::Analysis>,
 }
 
 impl BatchWorker {
@@ -29,7 +30,18 @@ impl BatchWorker {
             },
             selected_nnue: None,
             search_id: None,
+            analysis: None,
         }
+    }
+
+    fn release_analysis(&mut self) {
+        if let Some(active) = self.analysis.take() {
+            self.inner.search = active.reclaim().ok().map(|session| session.into_search());
+        }
+    }
+
+    fn running(&self) -> bool {
+        self.inner.running() || self.analysis.as_ref().is_some_and(|run| run.running())
     }
 }
 
@@ -45,6 +57,7 @@ pub(crate) struct BatchEngines {
 impl BatchEngines {
     pub(super) fn clear_for_model_change(&mut self) {
         for worker in self.workers.values_mut() {
+            worker.release_analysis();
             worker.inner.clear_for_model_change();
         }
     }
@@ -52,7 +65,7 @@ impl BatchEngines {
     pub(super) fn running_count(&self) -> usize {
         self.workers
             .values()
-            .filter(|worker| worker.inner.running())
+            .filter(|worker| worker.running())
             .count()
     }
 
@@ -93,18 +106,19 @@ impl BatchEngines {
         Ok(&self.worker(id)?.inner.options)
     }
 
-    fn start(
+    fn prepare_worker(
         &mut self,
         main: &mut EngineStateInner,
         worker_id: &str,
-        search_id: String,
-        params: &SearchParamsInput,
         load: LoadNetwork,
-        emit: impl Fn(EngineEvent) + Send + 'static,
-    ) -> Result<(), String> {
+        resuming: bool,
+    ) -> Result<&mut BatchWorker, String> {
         let worker = self.worker(worker_id)?;
-        if worker.inner.running() {
+        if worker.running() {
             return Err("Batch worker is already searching".to_string());
+        }
+        if !resuming {
+            worker.release_analysis();
         }
         worker.inner.stop_and_reclaim();
         validate_search_position(&worker.inner.position)?;
@@ -112,7 +126,10 @@ impl BatchEngines {
         if let Some(model) = worker.selected_nnue.clone() {
             load_nnue_model(main, self, &model, load)?;
         }
-        let running = self.restore_if_idle();
+        let running = self.running_count();
+        if running == 0 && self.evaluator.is_some_and(|(old, _)| old != evaluator) {
+            self.restore_if_idle();
+        }
         if running >= available_logical_cpus() {
             return Err("一括解析の同時実行数が上限に達しました".to_string());
         }
@@ -128,6 +145,19 @@ impl BatchEngines {
 
         let worker = self.worker(worker_id)?;
         worker.inner.prepare_evaluator_cache(evaluator);
+        Ok(worker)
+    }
+
+    fn start(
+        &mut self,
+        main: &mut EngineStateInner,
+        worker_id: &str,
+        search_id: String,
+        params: &SearchParamsInput,
+        load: LoadNetwork,
+        emit: impl Fn(EngineEvent) + Send + 'static,
+    ) -> Result<(), String> {
+        let worker = self.prepare_worker(main, worker_id, load, false)?;
         let position = worker.inner.position.clone();
         let search = worker
             .inner
@@ -151,6 +181,7 @@ impl BatchEngines {
 
     fn select_nnue(&mut self, id: &str, model: Arc<NnueModel>) -> Result<(), String> {
         let worker = self.worker(id)?;
+        worker.release_analysis();
         worker.selected_nnue = Some(model);
         worker.evaluator.material = None;
         Ok(())
@@ -160,6 +191,7 @@ impl BatchEngines {
         if let Some(worker) = self.workers.get_mut(worker_id)
             && (search_id.is_none() || search_id == worker.search_id.as_deref())
         {
+            worker.release_analysis();
             worker.inner.stop_and_reclaim();
             worker.search_id = None;
         }
@@ -173,6 +205,7 @@ impl BatchEngines {
             }
         }
         for (_, mut worker) in self.workers.drain() {
+            worker.release_analysis();
             if let Some(active) = worker.inner.stop_active_search() {
                 let _ = active.handle.join();
             }
@@ -206,10 +239,10 @@ pub(crate) fn engine_batch_position(
     state: State<'_, Arc<EngineState>>,
 ) -> Result<(), String> {
     let position = parse_position(&sfen, moves, pass_rights)?;
-    lock_engine(&state.batch)?
-        .worker(&worker_id)?
-        .inner
-        .position = position;
+    let mut batch = lock_engine(&state.batch)?;
+    let worker = batch.worker(&worker_id)?;
+    worker.release_analysis();
+    worker.inner.position = position;
     Ok(())
 }
 
@@ -222,6 +255,7 @@ pub(crate) fn engine_batch_option(
 ) -> Result<(), String> {
     let mut batch = lock_engine(&state.batch)?;
     let worker = batch.worker(&worker_id)?;
+    worker.release_analysis();
     match name.as_str() {
         "MaterialLevel" => {
             worker.evaluator.material = Some(parse_material_level(&value)?);
@@ -297,11 +331,96 @@ pub(crate) fn engine_batch_dispose(
     state: State<'_, Arc<EngineState>>,
 ) -> Result<(), String> {
     let mut batch = lock_engine(&state.batch)?;
-    if let Some(mut worker) = batch.workers.remove(&worker_id)
-        && let Some(active) = worker.inner.stop_active_search()
-    {
-        let _ = active.handle.join();
+    if let Some(mut worker) = batch.workers.remove(&worker_id) {
+        worker.release_analysis();
+        worker.inner.stop_and_reclaim();
     }
+    batch.restore_if_idle();
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn engine_batch_analysis_start(
+    worker_id: String,
+    session_id: String,
+    resume: bool,
+    budget: native_analysis::Budget,
+    events: Channel<native_analysis::Message>,
+    lock: State<'_, Arc<engine_lock::EngineLock>>,
+    state: State<'_, Arc<EngineState>>,
+) -> Result<u32, String> {
+    let _admission = lock.available()?;
+    let mut batch = lock_engine(&state.batch)?;
+    let mut main = lock_engine(&state.inner)?;
+    if main.running() {
+        return Err("内蔵エンジンで別の探索を実行中です".into());
+    }
+    if resume
+        && batch
+            .worker(&worker_id)?
+            .analysis
+            .as_ref()
+            .is_none_or(|a| a.session_id != session_id)
+    {
+        return Err("Analysis session is no longer available".into());
+    }
+    let result = (|| {
+        let worker = batch.prepare_worker(&mut main, &worker_id, NnueModel::load, resume)?;
+        let session = if resume {
+            worker
+                .analysis
+                .take()
+                .ok_or("Analysis session is no longer available")?
+                .reclaim()?
+        } else {
+            let search = worker
+                .inner
+                .search
+                .take()
+                .unwrap_or_else(|| worker.inner.create_search());
+            let mut position = worker.inner.position.clone();
+            position.pause_board_effects(false);
+            rshogi_core::search::AnalysisSession::new(
+                search,
+                position,
+                worker.inner.options.multi_pv,
+            )
+            .map_err(|e| e.to_string())?
+        };
+        let active =
+            native_analysis::Analysis::spawn(session_id, session, budget, move |message| {
+                let _ = events.send(message);
+            })?;
+        let run_id = active.run_id();
+        worker.analysis = Some(active);
+        Ok(run_id)
+    })();
+    if result.is_err() {
+        batch.restore_if_idle();
+    }
+    result
+}
+
+#[tauri::command]
+pub(crate) fn engine_batch_analysis_pause(
+    worker_id: String,
+    session_id: String,
+    run_id: u32,
+    state: State<'_, Arc<EngineState>>,
+) -> Result<(), String> {
+    if let Some(active) = &lock_engine(&state.batch)?.worker(&worker_id)?.analysis {
+        active.pause(&session_id, run_id);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn engine_batch_analysis_release(
+    worker_id: String,
+    state: State<'_, Arc<EngineState>>,
+) -> Result<(), String> {
+    let mut batch = lock_engine(&state.batch)?;
+    batch.worker(&worker_id)?.release_analysis();
     batch.restore_if_idle();
     Ok(())
 }
@@ -363,6 +482,97 @@ mod tests {
             }),
         });
         release
+    }
+
+    #[test]
+    fn analysis_resume_preserves_nodes_and_ignores_an_old_pause() {
+        use native_analysis::{Analysis, Budget, Message};
+        let _guard = EVALUATOR_LOCK.lock().unwrap();
+        let previous = Evaluator::current();
+        eval::set_material_level(eval::material::DEFAULT_MATERIAL_LEVEL);
+        let position = parse_position("startpos", None, None).unwrap();
+        let search = Search::new_with_eval_hash(1, 0);
+        let session = rshogi_core::search::AnalysisSession::new(search, position, 1).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let emit = move |message| {
+            if let Message::Finished(result) = message {
+                tx.send(result).unwrap();
+            }
+        };
+        let first = Analysis::spawn(
+            "root".into(),
+            session,
+            Budget::Nodes { nodes: 256 },
+            emit.clone(),
+        )
+        .unwrap();
+        let first_result = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(first_result["reason"], "budgetReached");
+        let bestmove = first_result["bestmove"].as_str().unwrap();
+        assert!(parse_position("startpos", Some(vec![bestmove.to_string()]), None).is_ok());
+        let first_nodes = first_result["totalNodes"].as_u64().unwrap();
+        let old_id = first.run_id();
+        let session = first.reclaim().unwrap();
+        let next =
+            Analysis::spawn("root".into(), session, Budget::Nodes { nodes: 512 }, emit).unwrap();
+        next.pause("root", old_id);
+        let next_result = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(next_result["reason"], "budgetReached");
+        assert_eq!(
+            next_result["totalNodes"].as_u64().unwrap(),
+            first_nodes + next_result["nodes"].as_u64().unwrap()
+        );
+        next.reclaim().unwrap();
+        previous.apply();
+    }
+
+    #[test]
+    fn changing_another_workers_model_releases_the_paused_analysis() {
+        let _guard = EVALUATOR_LOCK.lock().unwrap();
+        let previous = Evaluator::current();
+        let mut main = EngineStateInner::new();
+        let mut batch = BatchEngines::default();
+        for id in ["a", "b"] {
+            batch.workers.insert(id.into(), BatchWorker::new(None));
+            batch.select_nnue(id, Arc::new(model(id))).unwrap();
+            let worker = batch.worker(id).unwrap();
+            worker.evaluator.material = Some(eval::material::DEFAULT_MATERIAL_LEVEL);
+            worker.inner.position = parse_position("startpos", None, None).unwrap();
+        }
+        let worker = batch
+            .prepare_worker(&mut main, "a", mock_load, false)
+            .unwrap();
+        let session = rshogi_core::search::AnalysisSession::new(
+            worker.inner.search.take().unwrap(),
+            worker.inner.position.clone(),
+            1,
+        )
+        .unwrap();
+        let (tx, rx) = mpsc::channel();
+        worker.analysis = Some(
+            native_analysis::Analysis::spawn(
+                "position-a".into(),
+                session,
+                native_analysis::Budget::Nodes { nodes: 64 },
+                move |event| {
+                    if matches!(event, native_analysis::Message::Finished(_)) {
+                        tx.send(()).unwrap();
+                    }
+                },
+            )
+            .unwrap(),
+        );
+        rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        batch
+            .prepare_worker(&mut main, "b", mock_load, false)
+            .unwrap();
+        assert!(batch.worker("a").unwrap().analysis.is_none());
+        let worker = batch
+            .prepare_worker(&mut main, "a", mock_load, false)
+            .unwrap();
+        assert!(worker.inner.search.is_some());
+        assert_eq!(batch.loaded_nnue.as_deref(), Some("a"));
+        previous.apply();
     }
 
     #[test]

@@ -132,6 +132,7 @@ interface Session {
     nodesBefore: number;
     segmentNodes: number;
     /** エンジンが知らせた、前の区切りまでの局面数・時間の通算（補正する前の値）。 */
+    engineSessionId?: string;
     engineNodesBefore: number;
     engineTimeBefore: number;
     /** 読んだ時間も、局面数と同じく区切りをまたいで通算する。 */
@@ -250,50 +251,107 @@ export function useStudyDeepSearch(options: Options): {
         );
     };
 
-    const startBook = useEffectEvent((client: EngineClient, key: string) => {
-        const session = sessionRef.current;
-        if (!session || session.key !== key || session.book !== undefined) return;
-        const { layer, nodeId, sideToMove } = session.request;
-        session.book = options.startBookRun?.(client, layer, nodeId, sideToMove, null) ?? null;
-    });
-    const onControllerInfo = useEffectEvent((key: string, info: EngineInfoEvent) => {
-        const session = sessionRef.current;
-        if (!session || session.key !== key) return;
-        session.book?.push(info);
-        session.collector.push(info);
-        const now = Date.now();
-        session.tracker.push(info, now);
-        if (info.nodes !== undefined && Number.isFinite(info.nodes)) {
-            session.segmentNodes = Math.max(session.segmentNodes, Math.trunc(info.nodes));
+    const beginReading = (
+        request: StudyDeepRequest,
+        key: string,
+        phase: "preparing" | "running" = "preparing",
+    ): Session => {
+        sessionRef.current?.throttle.cancel();
+        const runId = crypto.randomUUID();
+        const session: Session = {
+            key,
+            request,
+            collector: createStudyAnalysisCollector({
+                runId,
+                sideToMove: request.sideToMove,
+                execution: { threads: request.setup.threads, parallelWorkers: 1 },
+            }),
+            tracker: createStudyReadingTracker(),
+            // 最初の値は待たずに写す（読み始めの帯が空のままにならないように）。
+            throttle: createStudyLiveThrottle(() => writeLive(session), PREVIEW_INTERVAL_MS),
+            lastDepth: null,
+            progressAt: Date.now(),
+            progressKey: null,
+            nodesBefore: 0,
+            engineNodesBefore: 0,
+            engineTimeBefore: 0,
+            segmentNodes: 0,
+            timeBefore: 0,
+            segmentTimeMs: 0,
+            stopping: false,
+        };
+        sessionRef.current = session;
+        setState({
+            ...IDLE,
+            phase,
+            nodeId: request.nodeId,
+            runId,
+            startedAt: phase === "running" ? Date.now() : null,
+        });
+        return session;
+    };
+
+    const sessionFor = (key: string, engineSessionId: string): Session | null => {
+        let session = sessionRef.current;
+        if (!session || session.key !== key) return null;
+        // 評価関数の変更後は同じ局面を最初から読む。以前の深い結果に新しい浅い探索の局面数を足さない。
+        if (session.engineSessionId !== undefined && session.engineSessionId !== engineSessionId) {
+            session = beginReading(session.request, key, "running");
         }
-        if (info.timeMs !== undefined && Number.isFinite(info.timeMs)) {
-            session.segmentTimeMs = Math.max(session.segmentTimeMs, Math.trunc(info.timeMs));
-        }
-        if (info.depth !== undefined) session.lastDepth = info.depth;
-        session.throttle.request(now);
-        if (now - session.progressAt >= PROGRESS_INTERVAL_MS) {
-            session.progressAt = now;
-            const result = resultOf(session);
-            const key = result && progressKeyOf(result);
-            if (result && key !== session.progressKey) {
-                session.progressKey = key;
-                options.onProgress(session.request, result);
+        session.engineSessionId = engineSessionId;
+        return session;
+    };
+
+    const startBook = useEffectEvent(
+        (client: EngineClient, key: string, engineSessionId: string) => {
+            const session = sessionFor(key, engineSessionId);
+            if (!session || session.book !== undefined) return;
+            const { layer, nodeId, sideToMove } = session.request;
+            session.book = options.startBookRun?.(client, layer, nodeId, sideToMove, null) ?? null;
+        },
+    );
+
+    const onControllerInfo = useEffectEvent(
+        (key: string, engineSessionId: string, info: EngineInfoEvent) => {
+            const session = sessionFor(key, engineSessionId);
+            if (!session) return;
+            session.book?.push(info);
+            session.collector.push(info);
+            const now = Date.now();
+            session.tracker.push(info, now);
+            if (info.nodes !== undefined && Number.isFinite(info.nodes)) {
+                session.segmentNodes = Math.max(session.segmentNodes, Math.trunc(info.nodes));
             }
-        }
-    });
+            if (info.timeMs !== undefined && Number.isFinite(info.timeMs)) {
+                session.segmentTimeMs = Math.max(session.segmentTimeMs, Math.trunc(info.timeMs));
+            }
+            if (info.depth !== undefined) session.lastDepth = info.depth;
+            session.throttle.request(now);
+            if (now - session.progressAt >= PROGRESS_INTERVAL_MS) {
+                session.progressAt = now;
+                const result = resultOf(session);
+                const key = result && progressKeyOf(result);
+                if (result && key !== session.progressKey) {
+                    session.progressKey = key;
+                    options.onProgress(session.request, result);
+                }
+            }
+        },
+    );
 
     const onControllerFinished = useEffectEvent(
         (
             key: string,
             finished: {
+                bestmove?: string | null;
+                sessionId: string;
                 reason: string;
                 totalNodes: number;
                 totalTimeMs: number;
-                bestmove?: string | null;
             },
         ) => {
-            const session = sessionRef.current;
-            if (!session || session.key !== key) return;
+            const session = sessionFor(key, finished.sessionId);
+            if (!session) return;
             // 通算で `completedAfterMs` より長く読んでから止めた結果は「済んだ」、それより前に止めた結果は
             // 「途中まで」として保存する。深さの上限・終局で読み終えたときも「済んだ」。
             const completion =
@@ -366,7 +424,8 @@ export function useStudyDeepSearch(options: Options): {
         if (!createClient) return null;
         const controller = createAnalysisController({
             createClient,
-            onBeforeStart: (client, target) => startBook(client, target.nodeId),
+            onBeforeStart: (client, target, sessionId) =>
+                startBook(client, target.nodeId, sessionId),
             prepare: async (client) => {
                 await client.init({ threads: setup.threads });
                 if (setup.nnueId && client.loadNnue) {
@@ -387,9 +446,9 @@ export function useStudyDeepSearch(options: Options): {
                     onControllerState(controllerState);
                 }
             },
-            onInfo: (target, _sessionId, info) => {
+            onInfo: (target, sessionId, info) => {
                 if (controllerRef.current?.controller === controller) {
-                    onControllerInfo(target.nodeId, info);
+                    onControllerInfo(target.nodeId, sessionId, info);
                 }
             },
             onFinished: (target, result) => {
@@ -411,32 +470,7 @@ export function useStudyDeepSearch(options: Options): {
         const controller = controllerFor(request.setup);
         if (!controller) return false;
         const key = `${request.nodeId}#${++serialRef.current}`;
-        sessionRef.current?.throttle.cancel();
-        const runId = crypto.randomUUID();
-        const session: Session = {
-            key,
-            request,
-            collector: createStudyAnalysisCollector({
-                runId,
-                sideToMove: request.sideToMove,
-                execution: { threads: request.setup.threads, parallelWorkers: 1 },
-            }),
-            tracker: createStudyReadingTracker(),
-            // 最初の値は待たずに写す（読み始めの帯が空のままにならないように）。
-            throttle: createStudyLiveThrottle(() => writeLive(session), PREVIEW_INTERVAL_MS),
-            lastDepth: null,
-            progressAt: Date.now(),
-            progressKey: null,
-            nodesBefore: 0,
-            engineNodesBefore: 0,
-            engineTimeBefore: 0,
-            segmentNodes: 0,
-            timeBefore: 0,
-            segmentTimeMs: 0,
-            stopping: false,
-        };
-        sessionRef.current = session;
-        setState({ ...IDLE, phase: "preparing", nodeId: request.nodeId, runId });
+        beginReading(request, key);
         await controller.select({
             nodeId: key,
             sfen: request.sfen,

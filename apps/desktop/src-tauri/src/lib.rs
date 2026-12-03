@@ -6,6 +6,7 @@ mod csa_session;
 mod csa_sink;
 mod csa_types;
 mod engine_lock;
+mod native_analysis;
 #[path = "../../../../packages/rust-core/shared/nnue_settings.rs"]
 mod nnue_settings;
 mod usi_engine;
@@ -2416,6 +2417,9 @@ pub fn run() {
             engine_record_options,
             engine_load_nnue,
             batch_engine::engine_batch_init,
+            batch_engine::engine_batch_analysis_start,
+            batch_engine::engine_batch_analysis_pause,
+            batch_engine::engine_batch_analysis_release,
             batch_engine::engine_batch_position,
             batch_engine::engine_batch_option,
             batch_engine::engine_batch_load_nnue,

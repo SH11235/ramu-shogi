@@ -123,6 +123,24 @@ describe("対話解析 controller", () => {
         await controller.dispose();
     });
 
+    it("別の評価関数で失効した読みを同じ局面と新しいセッションで始める", async () => {
+        const { controller, client, launch } = setup();
+        if (!client.analysis) throw new Error("missing analysis");
+        await controller.select(target("B"));
+        await controller.start();
+        await controller.pause();
+        vi.mocked(client.analysis.resume).mockRejectedValueOnce(
+            new DOMException("model changed", "InvalidStateError"),
+        );
+        const budget = { type: "nodes", nodes: 100 } as const;
+        await controller.start(budget);
+        expect(client.loadPosition).toHaveBeenCalledTimes(2);
+        expect(client.loadPosition).toHaveBeenLastCalledWith("startpos", ["7g7f"], undefined);
+        expect(launch).toHaveBeenLastCalledWith("session-2", budget, expect.any(Function));
+        expect(controller.getState().phase).toBe("running");
+        await controller.dispose();
+    });
+
     it("選択だけでは開始せず、停止後の閲覧で保持状態を捨てない", async () => {
         const { controller, client, prepare } = setup();
         await controller.select(target("A"));

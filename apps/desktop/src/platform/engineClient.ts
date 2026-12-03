@@ -43,6 +43,7 @@ export const builtinEngineOption = (maxParallel: number): EngineOption => ({
     createClient: () => recordSpeed(createRawClient(9)),
     kind: "internal",
     maxParallel: 1,
+    createDeepAnalysisClient: createBatchClient,
     batch: { createClient: createBatchClient, maxParallel },
 });
 

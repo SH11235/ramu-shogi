@@ -812,16 +812,14 @@ export function useStudyAnalysis({
         },
     });
 
-    // 止めても続きから読める探索は、局面ごとに 1 つの読みを専有するエンジンが要る。外部の USI エンジンは
-    // 再開できず、Desktop の内蔵エンジン（同時に 1 つ）は解析の部品と共有するので、止めるまで読み続ける
-    // 1 回の探索にする。
-    const canResumeDeep =
-        engineOption !== undefined &&
-        engineOption.kind !== "external" &&
-        engineOption.maxParallel !== 1;
+    const deepClient =
+        engineOption?.createDeepAnalysisClient ??
+        (engineOption?.kind !== "external" && engineOption?.maxParallel !== 1
+            ? engineOption?.createClient
+            : undefined);
     const deep = useStudyDeepSearch({
         startBookRun: record,
-        createClient: canResumeDeep ? () => trackStudyEngine(engineOption.createClient()) : null,
+        createClient: deepClient ? () => trackStudyEngine(deepClient()) : null,
         clientKey: engineOption?.id,
         completedAfterMs: STUDY_DEEP_TIME_MS,
         onResult: (request, result) => {
@@ -1177,7 +1175,7 @@ export function useStudyAnalysis({
                     const move = current.tree.nodes.get(id)?.usiMove;
                     if (move) moves.push(move);
                 }
-                if (canResumeDeep && studyLineFitsPassLimit(current.tree.startSfen, moves)) {
+                if (deepClient && studyLineFitsPassLimit(current.tree.startSfen, moves)) {
                     const passRights = studyPassRightsForLine(current.tree.startSfen, moves);
                     setDeepLayer(prepared.layer);
                     setDeepThreads(cpuThreads);
