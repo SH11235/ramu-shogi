@@ -33,7 +33,7 @@ export default function OnlinePage(): ReactElement {
             <PageContainer width="form">
                 <PageHeading
                     title="オンライン対局"
-                    description="部屋を作ると招待リンクができます。リンクを相手に送ると、同じ部屋で対局できます。"
+                    description="ルームを作ると招待リンクができます。リンクを相手に送ると、同じルームで対局できます。"
                 />
 
                 <button
@@ -42,7 +42,7 @@ export default function OnlinePage(): ReactElement {
                     onClick={() => void navigate({ to: "/online/create" })}
                     className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
-                    部屋を作る
+                    ルームを作る
                 </button>
 
                 <div className="flex items-center gap-3">
@@ -53,7 +53,7 @@ export default function OnlinePage(): ReactElement {
 
                 <div className="flex flex-col gap-2">
                     <label htmlFor="join-room-id" className="text-sm font-medium text-foreground">
-                        招待リンクまたは部屋の ID で参加
+                        招待リンクまたはルーム ID で参加
                     </label>
                     <div className="flex gap-2">
                         <input
@@ -97,7 +97,7 @@ export default function OnlinePage(): ReactElement {
                             {parsed.kind === "invalid"
                                 ? parsed.message
                                 : parsed.kind === "ok"
-                                  ? `部屋 ${parsed.roomId} に参加します`
+                                  ? `ルーム ${parsed.roomId} に参加します`
                                   : JOIN_HELP}
                         </p>
                     </div>

@@ -127,7 +127,7 @@ export default function PrivacyPage(): ReactElement {
                             をご参照ください。
                         </p>
                         <p className="mt-2">
-                            オンライン対局の部屋を作成するときは、自動化された不正な利用を防ぐためにCloudflare
+                            オンライン対局のルームを作成するときは、自動化された不正な利用を防ぐためにCloudflare
                             Turnstileを利用します。確認のため、ブラウザの情報やIPアドレスがCloudflareに送信されます。
                         </p>
                         <p className="mt-2">

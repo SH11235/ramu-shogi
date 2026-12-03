@@ -321,7 +321,7 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
 
 // 入力欄とボタンを横に並べた行・盤・パンくずが、いちばん狭い幅でも横にはみ出さないこと。
 for (const [path, settled] of [
-    ["/online", "招待リンクまたは部屋の ID で参加"],
+    ["/online", "招待リンクまたはルーム ID で参加"],
     ["/online/create", "持ち時間（先手・後手で同じ）"],
     ["/studies", "研究ノートを作る"],
     // 節の番号は改訂で変わるので、見出しの言葉だけで待つ。
@@ -338,7 +338,7 @@ for (const [path, settled] of [
     });
 }
 
-test("部屋の ID の「参加する」が縦書きに折れない", async ({ page }) => {
+test("ルーム ID の「参加する」が縦書きに折れない", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto("/online");
     const box = await page.getByRole("button", { name: "参加する", exact: true }).boundingBox();
@@ -361,7 +361,7 @@ test("ルームを作る画面で、AI サポートやパス権を切り替え�
     }
     await page.getByRole("spinbutton", { name: "1 回に考える時間" }).fill("1.2345");
 
-    const submit = page.getByRole("button", { name: "部屋を作る", exact: true });
+    const submit = page.getByRole("button", { name: "ルームを作る", exact: true });
     const submitY = async () => (await submit.boundingBox())?.y;
     const initialY = await submitY();
     expect(initialY).toBeDefined();

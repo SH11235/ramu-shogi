@@ -31,7 +31,7 @@ export const HOME_FEATURES = [
     {
         path: "/online",
         label: "オンライン対局",
-        description: "部屋を作るか、招待を受けて対局する",
+        description: "ルームを作るか、招待を受けて対局する",
         usageAction: "home.online",
     },
     {

@@ -25,7 +25,7 @@ describe("parseRoomIdInput", () => {
         expect(parseRoomIdInput(input)).toEqual({ kind: "ok", roomId: "Ab12Cd" });
     });
 
-    it("「..」を含むリンクは、畳んだ後に着く部屋の ID にする", () => {
+    it("「..」を含むリンクは、畳んだ後に着くルーム ID にする", () => {
         expect(parseRoomIdInput("https://ramu.example/online/Ab12Cd/../Ef34Gh")).toEqual({
             kind: "ok",
             roomId: "Ef34Gh",
@@ -48,7 +48,7 @@ describe("parseRoomIdInput", () => {
         expect(parseRoomIdInput(input)).toEqual({ kind: "invalid", message: LINK_MESSAGE });
     });
 
-    it.each(["Create", "CREATE"])("大文字を含む %s は部屋の ID として通す", (input) => {
+    it.each(["Create", "CREATE"])("大文字を含む %s はルーム ID として通す", (input) => {
         expect(parseRoomIdInput(input)).toEqual({ kind: "ok", roomId: input });
     });
 

@@ -269,20 +269,20 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
 const NAME_HINT = "相手と観戦する人に表示されます";
 const NAME_REQUIRED_HINT = `必ず入れてください。${NAME_HINT}`;
 const AI_SUPPORT_HINT = `回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`;
-const CREATE_LABEL = "部屋を作る";
+const CREATE_LABEL = "ルームを作る";
 const CREATING_LABEL = "作成中...";
 const VERIFICATION_NEEDED_LABEL = "下の確認を済ませてください";
 const SUBMIT_BUTTON_LABELS = [CREATE_LABEL, CREATING_LABEL, VERIFICATION_NEEDED_LABEL];
 
-const RETRY_LATER_MESSAGE = "部屋を作れませんでした。時間をおいてもう一度お試しください";
+const RETRY_LATER_MESSAGE = "ルームを作れませんでした。時間をおいてもう一度お試しください";
 const ACCESS_CHECK_FAILED_MESSAGE =
     "アクセスの確認に失敗しました。ページを再読み込みしてからもう一度お試しください";
 const PRESET_REJECTED_MESSAGE =
-    "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください";
+    "この設定ではルームを作れません。持ち時間・パス権・AI サポートの設定を見直してください";
 const CUSTOM_SFEN_REJECTED_MESSAGE =
-    "この開始局面では部屋を作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
+    "この開始局面ではルームを作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
 const NAME_SAVE_FAILED_MESSAGE = "名前を保存できませんでした。名前を見直してもう一度お試しください";
-const NETWORK_FAILED_MESSAGE = "部屋を作れませんでした。通信を確かめてもう一度お試しください";
+const NETWORK_FAILED_MESSAGE = "ルームを作れませんでした。通信を確かめてもう一度お試しください";
 // ボタンの上の枠の高さは、出しうる文のうち最も長いものに合わせる
 const SUBMIT_MESSAGES = [
     RETRY_LATER_MESSAGE,
@@ -425,17 +425,17 @@ export default function CreateRoomPage(): ReactElement {
     // 欄が画面の外にあっても何を直せばよいか分かるよう、押せない理由をボタンの上にも出す。
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
     const blockingReason = !trimmedName
-        ? "名前を入れると部屋を作れます"
+        ? "名前を入れるとルームを作れます"
         : startSfenMissing || sfenInputError
-          ? "開始局面の SFEN を正しく入れると部屋を作れます"
+          ? "開始局面の SFEN を正しく入れるとルームを作れます"
           : startSfenProblem
-            ? "開始局面を直すと部屋を作れます"
+            ? "開始局面を直すとルームを作れます"
             : currentTimeProblem
-              ? "持ち時間の設定を直すと部屋を作れます"
+              ? "持ち時間の設定を直すとルームを作れます"
               : currentPassRightsProblem
-                ? "パス権の回数を直すと部屋を作れます"
+                ? "パス権の回数を直すとルームを作れます"
                 : currentAiProblem
-                  ? "AI サポートの設定を直すと部屋を作れます"
+                  ? "AI サポートの設定を直すとルームを作れます"
                   : null;
 
     // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
@@ -515,14 +515,14 @@ export default function CreateRoomPage(): ReactElement {
                 items={[
                     { label: "ラム将棋", to: "/" },
                     { label: "オンライン対局", to: "/online" },
-                    { label: "部屋を作る" },
+                    { label: "ルームを作る" },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="form">
                 <PageHeading
-                    title="部屋を作る"
-                    description="作ると招待リンクができます。リンクを相手に送ると、同じ部屋で対局できます。"
+                    title="ルームを作る"
+                    description="作ると招待リンクができます。リンクを相手に送ると、同じルームで対局できます。"
                 />
 
                 {/* 確認や応答を待つ間に変えた設定は送られないので、送り終えるまで設定を触れなくする。
@@ -992,7 +992,7 @@ export default function CreateRoomPage(): ReactElement {
                     <div ref={turnstileContainerRef} />
                     <p role="status" className="sr-only">
                         {verificationNeeded
-                            ? "部屋を作る前に確認が必要です。ボタンの下のチェックボックスを押してください"
+                            ? "ルームを作る前に確認が必要です。ボタンの下のチェックボックスを押してください"
                             : ""}
                     </p>
                 </div>

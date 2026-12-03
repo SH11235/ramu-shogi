@@ -203,6 +203,7 @@ const ROOM_INFO = {
 };
 
 const { default: RoomPage } = await import("./RoomPage");
+const { syncProfileDisplayNameIfNeeded } = await import("../../hooks/useAuthSession");
 vi.mock("../../lib/studyEntry", () => ({
     openStudyFromGameRecord: vi.fn(),
     openStudyAtLastMove: vi.fn(),
@@ -230,7 +231,13 @@ describe("RoomPage", () => {
     // ローディング中・エラー表示は TanStack Router の pendingComponent / errorComponent に移動済み
     // → router.tsx レベルでテスト対象
 
-    it("ルーム情報の読み込み後、参加フォームを表示する", async () => {
+    it("招待リンクのコピーボタンは、成功の文言の幅を初めから取る", async () => {
+        render(<RoomPage />);
+        const button = await screen.findByRole("button", { name: "コピー" });
+        expect(button.textContent).toContain("コピー済み");
+    });
+
+    it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
         render(<RoomPage />);
         await waitFor(() => {
             expect(screen.getByRole("heading", { name: "対局ルーム" })).toBeTruthy();
@@ -287,9 +294,59 @@ describe("RoomPage", () => {
         expect(document.activeElement).toBe(link);
         expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
         fireEvent.click(button);
-        await screen.findByRole("button", { name: "コピーしました！" });
+        await screen.findByRole("button", { name: "コピー済み" });
         expect(writeText).toHaveBeenLastCalledWith(link.value);
         expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    function describedTexts(field: HTMLElement): (string | null | undefined)[] {
+        return (field.getAttribute("aria-describedby") ?? "")
+            .split(" ")
+            .map((id) => document.getElementById(id)?.textContent);
+    }
+
+    it("名前を保存できなければ、例外の文ではなく定型の理由を説明と並べて名前欄に結ぶ", async () => {
+        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError: storage full");
+        });
+        try {
+            render(<RoomPage />);
+            fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+            });
+
+            const nameField = screen.getByLabelText(/名前/);
+            expect(nameField.getAttribute("aria-invalid")).toBeNull();
+            expect(describedTexts(nameField)).toEqual([
+                "相手と観戦する人に表示されます",
+                "名前を保存できませんでした。もう一度お試しください",
+            ]);
+            expect(screen.queryByText(/QuotaExceededError/)).toBeNull();
+        } finally {
+            setItem.mockRestore();
+        }
+    });
+
+    it("プロフィールの更新がログイン切れで断られたら、ログインし直すよう案内する", async () => {
+        currentSession = { authenticated: true, user: { displayName: "Alice" } };
+        // ログイン中は解析用の NNUE 一覧も読みに行くので、空の応答を返しておく
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ files: [] })),
+        );
+        vi.mocked(syncProfileDisplayNameIfNeeded).mockRejectedValueOnce(
+            Object.assign(new Error("Unauthorized"), { status: 401 }),
+        );
+        render(<RoomPage />);
+        fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Bob" } });
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+        });
+
+        expect(describedTexts(screen.getByLabelText(/名前/))[1]).toBe(
+            "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください",
+        );
     });
 
     describe("対局画面への復帰", () => {
@@ -1769,7 +1826,15 @@ describe("RoomPage", () => {
                     { v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } },
                 ]);
 
-                expect(screen.getByText("この席はすでに埋まっています")).toBeTruthy();
+                expect(
+                    screen.getByText("この席はすでに埋まっています").getAttribute("aria-live"),
+                ).toBe("assertive");
+                const nameField = screen.getByLabelText(/名前/);
+                expect(nameField.getAttribute("aria-invalid")).toBeNull();
+                expect(
+                    document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
+                        ?.textContent,
+                ).toBe("相手と観戦する人に表示されます");
                 expect(screen.queryByText(LOST_TEXT)).toBeNull();
                 expect((screen.getByLabelText(/名前/) as HTMLInputElement).disabled).toBe(false);
                 for (const name of [

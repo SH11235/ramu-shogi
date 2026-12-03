@@ -46,7 +46,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         });
         chooseCustomSfen();
         const sfen = screen.getByRole("textbox", { name: "開始局面の SFEN" });
-        const submit = screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
+        const submit = screen.getByRole("button", { name: "ルームを作る" }) as HTMLButtonElement;
 
         fireEvent.change(sfen, { target: { value: VALID_SFEN } });
         expect(submit.disabled).toBe(false);
@@ -54,7 +54,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
         expect(submit.disabled).toBe(true);
-        expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
+        expect(screen.getByText("開始局面の SFEN を正しく入れるとルームを作れます")).toBeTruthy();
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -71,13 +71,13 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         chooseCustomSfen();
         const sfen = screen.getByRole("textbox", { name: "開始局面の SFEN" });
         fireEvent.change(sfen, { target: { value: VALID_SFEN } });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/操作が多すぎます/);
 
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
+        expect(screen.getByText("開始局面の SFEN を正しく入れるとルームを作れます")).toBeTruthy();
     });
 
     it("SFEN の欄は説明と誤りの枠に結ばれている", () => {
