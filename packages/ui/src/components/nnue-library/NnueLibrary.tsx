@@ -128,6 +128,8 @@ export function NnueLibrary({
         downloadProgress,
         error: presetError,
         download: downloadPreset,
+        cancelDownload: cancelPresetDownload,
+        failedKey: failedPresetKey,
         clearError: clearPresetError,
         refresh: refreshPresets,
         isConfigured: isPresetConfigured,
@@ -369,7 +371,9 @@ export function NnueLibrary({
         account?.clearError();
     };
 
-    const error = storageError ?? presetError;
+    // 通信が止まった失敗は、その AI の行の中で知らせる（上に差し込むと一覧が下へずれる）。
+    const stalledPresetKey = presetError?.code === "NNUE_DOWNLOAD_STALLED" ? failedPresetKey : null;
+    const error = storageError ?? (stalledPresetKey ? null : presetError);
     const showPresets = isPresetConfigured && (presets.length > 0 || isPresetsLoading);
 
     return (
@@ -612,10 +616,12 @@ export function NnueLibrary({
                                     lockedReason={lockedReason}
                                     speedLine={presetSpeedTable(preset)}
                                     isDeleting={busyId === preset.config.presetKey}
+                                    stalled={stalledPresetKey === preset.config.presetKey}
                                     onDownload={() => {
                                         setNotice(null);
                                         void downloadPreset(preset.config.presetKey);
                                     }}
+                                    onStop={cancelPresetDownload}
                                     onDelete={() => setPendingDelete({ kind: "preset", preset })}
                                 />
                             ))}
@@ -730,6 +736,7 @@ export function NnueLibrary({
                     completedBytes: 0,
                     error: null,
                     cancel: () => settleMeasure(undefined),
+                    stop: cancelPresetDownload,
                     download: async () => {
                         if (!pendingMeasure) return;
                         setNotice(null);
@@ -796,7 +803,9 @@ function PresetRow({
     lockedReason,
     speedLine,
     isDeleting,
+    stalled,
     onDownload,
+    onStop,
     onDelete,
 }: {
     preset: PresetWithStatus;
@@ -807,7 +816,10 @@ function PresetRow({
     lockedReason?: string;
     speedLine: ReactNode;
     isDeleting: boolean;
+    /** 通信が止まってダウンロードを打ち切った */
+    stalled: boolean;
     onDownload: () => void;
+    onStop: () => void;
     onDelete: () => void;
 }): ReactElement {
     const { config, status } = preset;
@@ -858,16 +870,34 @@ function PresetRow({
                 className="flex h-9 shrink-0 items-center justify-end gap-2 sm:w-48"
             >
                 {progress ? (
-                    <div className="flex w-full flex-col gap-1" aria-live="polite">
-                        <Progress value={progress.phase === "downloading" ? percent : undefined} />
-                        <span className="text-xs text-muted-foreground">
-                            {progress.phase === "downloading"
-                                ? `ダウンロード中... ${percent}%`
-                                : "確認して保存中..."}
-                        </span>
-                    </div>
+                    <>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1" aria-live="polite">
+                            <Progress
+                                value={progress.phase === "downloading" ? percent : undefined}
+                            />
+                            <span className="text-xs text-muted-foreground">
+                                {progress.phase === "downloading"
+                                    ? `ダウンロード中... ${percent}%`
+                                    : "確認して保存中..."}
+                            </span>
+                        </div>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={progress.phase === "saving"}
+                            aria-label={`「${config.displayName}」のダウンロードをやめる`}
+                            onClick={onStop}
+                        >
+                            やめる
+                        </Button>
+                    </>
                 ) : (
                     <>
+                        {stalled && (
+                            <span role="alert" className="text-xs text-destructive">
+                                通信が止まりました
+                            </span>
+                        )}
                         {status === "latest" ? (
                             <span className="text-xs text-status-success">
                                 {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
@@ -879,7 +909,11 @@ function PresetRow({
                                 disabled={disabled}
                                 onClick={onDownload}
                             >
-                                {status === "update-available" ? "更新" : "ダウンロード"}
+                                {stalled
+                                    ? "再試行"
+                                    : status === "update-available"
+                                      ? "更新"
+                                      : "ダウンロード"}
                             </Button>
                         )}
                         {/* 旧版だけが残っている（更新できない）ときも消せるようにする */}

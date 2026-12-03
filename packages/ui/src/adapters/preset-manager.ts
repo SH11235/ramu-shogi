@@ -32,12 +32,102 @@ interface PresetManagerOptions {
     onProgress?: PresetProgressHandler;
 }
 
+/** manifest の取得をあきらめるまでの時間。応答が無いまま読み込み中の表示が続かないようにする。 */
+export const PRESET_MANIFEST_TIMEOUT_MS = 15_000;
+
+/**
+ * 本体・進行度係数の読み込みで、この間データが 1 つも届かなければ通信が止まったとみなす。
+ * 全体の時間で区切ると、遅い回線で進んでいるダウンロードまで打ち切ってしまう。
+ */
+export const PRESET_DOWNLOAD_STALL_MS = 30_000;
+
+const STALLED_MESSAGE = "通信が止まったため、ダウンロードを中断しました。もう一度お試しください";
+
+/** 利用者が取り消したときに投げる。呼び出し側は `signal.aborted` で失敗と分ける。 */
+function abortError(): DOMException {
+    return new DOMException("ダウンロードを取り消しました", "AbortError");
+}
+
+/**
+ * 外からの取り消しと、データが届かない時間の見張りをまとめた AbortSignal。
+ * `touch` で見張りを延ばし、`pause` で止める（ハッシュの計算中は通信していない）。
+ */
+function createStallGuard(stallMs: number, outer?: AbortSignal) {
+    const controller = new AbortController();
+    let stalled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onOuterAbort = () => controller.abort(abortError());
+    if (outer?.aborted) onOuterAbort();
+    else outer?.addEventListener("abort", onOuterAbort, { once: true });
+    const pause = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+    };
+    return {
+        signal: controller.signal,
+        get stalled() {
+            return stalled;
+        },
+        touch() {
+            pause();
+            timer = setTimeout(() => {
+                stalled = true;
+                controller.abort(new NnueError("NNUE_DOWNLOAD_STALLED", STALLED_MESSAGE));
+            }, stallMs);
+        },
+        pause,
+        dispose() {
+            pause();
+            outer?.removeEventListener("abort", onOuterAbort);
+        },
+    };
+}
+
+type StallGuard = ReturnType<typeof createStallGuard>;
+
+/**
+ * 止めた・止まったときに、届かない読み込みを待ち続けないよう、読み込みと中断を競わせる
+ * （fetch の signal を見ない body でも抜けられる）。
+ */
+async function readChunk(
+    reader: ReadableStreamDefaultReader<Uint8Array>,
+    guard: StallGuard,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+    const { signal } = guard;
+    if (signal.aborted) throw signal.reason;
+    let onAbort: (() => void) | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+        const result = await Promise.race([reader.read(), aborted]);
+        guard.touch();
+        return result;
+    } catch (error) {
+        void reader.cancel().catch(() => {});
+        throw error;
+    } finally {
+        if (onAbort) signal.removeEventListener("abort", onAbort);
+    }
+}
+
+/** 中断の理由（取り消し・通信の停止）があればそれを、無ければ元の失敗を返す。 */
+function abortReasonOr(guard: StallGuard, error: unknown): unknown {
+    return guard.signal.aborted ? guard.signal.reason : error;
+}
+
 /**
  * manifest.json を取得
  */
-export async function fetchPresetManifest(manifestUrl: string): Promise<PresetManifest> {
+export async function fetchPresetManifest(
+    manifestUrl: string,
+    timeoutMs: number = PRESET_MANIFEST_TIMEOUT_MS,
+): Promise<PresetManifest> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(manifestUrl);
+        const response = await fetch(manifestUrl, { signal: controller.signal });
         if (!response.ok) {
             throw new NnueError(
                 "NNUE_DOWNLOAD_FAILED",
@@ -48,11 +138,20 @@ export async function fetchPresetManifest(manifestUrl: string): Promise<PresetMa
         return manifest;
     } catch (error) {
         if (error instanceof NnueError) throw error;
+        if (controller.signal.aborted) {
+            throw new NnueError(
+                "NNUE_DOWNLOAD_STALLED",
+                "AI の一覧を取得できませんでした。通信が止まっているようです",
+                error,
+            );
+        }
         throw new NnueError(
             "NNUE_DOWNLOAD_FAILED",
             "manifest.json の取得に失敗しました。ネットワークを確認してください。",
             error,
         );
+    } finally {
+        clearTimeout(timer);
     }
 }
 
@@ -71,10 +170,28 @@ async function computeSha256(data: ArrayBuffer): Promise<string> {
  * ダウンロード時の動作:
  * - recommendedFvScale が自動的に FV_SCALE として設定される
  * - 同じ presetKey で異なるバージョンが存在する場合、古いバージョンは自動的に削除される
+ * - `signal` で取り消すと、保存する前なら何も残さずに AbortError で終わる
+ * - `stallMs` の間データが届かなければ、NNUE_DOWNLOAD_STALLED で終わる
  */
 export async function downloadPreset(
     preset: PresetConfig,
     storage: NnueStorage,
+    onProgress?: PresetProgressHandler,
+    { signal, stallMs = PRESET_DOWNLOAD_STALL_MS }: { signal?: AbortSignal; stallMs?: number } = {},
+): Promise<NnueMeta> {
+    signal?.throwIfAborted();
+    const guard = createStallGuard(stallMs, signal);
+    try {
+        return await downloadPresetGuarded(preset, storage, guard, onProgress);
+    } finally {
+        guard.dispose();
+    }
+}
+
+async function downloadPresetGuarded(
+    preset: PresetConfig,
+    storage: NnueStorage,
+    guard: StallGuard,
     onProgress?: PresetProgressHandler,
 ): Promise<NnueMeta> {
     const totalSize = preset.size + (preset.progressCoefficients?.size ?? 0);
@@ -113,7 +230,8 @@ export async function downloadPreset(
     // ダウンロード
     let response: Response;
     try {
-        response = await fetch(preset.url);
+        guard.touch();
+        response = await fetch(preset.url, { signal: guard.signal });
         if (!response.ok) {
             throw new NnueError(
                 "NNUE_DOWNLOAD_FAILED",
@@ -121,6 +239,7 @@ export async function downloadPreset(
             );
         }
     } catch (error) {
+        if (guard.signal.aborted) throw guard.signal.reason;
         if (error instanceof NnueError) throw error;
         throw new NnueError(
             "NNUE_DOWNLOAD_FAILED",
@@ -152,7 +271,7 @@ export async function downloadPreset(
 
     try {
         while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await readChunk(reader, guard);
             if (done) break;
 
             chunks.push(value);
@@ -170,9 +289,12 @@ export async function downloadPreset(
                 lastProgressTime = now;
             }
         }
+    } catch (error) {
+        throw abortReasonOr(guard, error);
     } finally {
         reader.releaseLock();
     }
+    guard.pause();
 
     // ダウンロード完了後のサイズ検証
     if (loaded !== preset.size) {
@@ -214,7 +336,18 @@ export async function downloadPreset(
         ) {
             throw new NnueError("NNUE_INVALID_FORMAT", "進行度係数の配布設定が不正です");
         }
-        const coefficientResponse = await fetch(coefficients.url);
+        let coefficientResponse: Response;
+        try {
+            guard.touch();
+            coefficientResponse = await fetch(coefficients.url, { signal: guard.signal });
+        } catch (error) {
+            if (guard.signal.aborted) throw guard.signal.reason;
+            throw new NnueError(
+                "NNUE_DOWNLOAD_FAILED",
+                "進行度係数をダウンロードできませんでした",
+                error,
+            );
+        }
         if (!coefficientResponse.ok)
             throw new NnueError("NNUE_DOWNLOAD_FAILED", "進行度係数をダウンロードできませんでした");
         const coefficientReader = coefficientResponse.body?.getReader();
@@ -224,7 +357,7 @@ export async function downloadPreset(
         let coefficientOffset = 0;
         try {
             while (true) {
-                const { done, value } = await coefficientReader.read();
+                const { done, value } = await readChunk(coefficientReader, guard);
                 if (done) break;
                 if (coefficientOffset + value.length > coefficientBytes.length) {
                     await coefficientReader.cancel();
@@ -246,9 +379,12 @@ export async function downloadPreset(
                     lastProgressTime = now;
                 }
             }
+        } catch (error) {
+            throw abortReasonOr(guard, error);
         } finally {
             coefficientReader.releaseLock();
         }
+        guard.pause();
         if (coefficientOffset !== coefficients.size)
             throw new NnueError("NNUE_SIZE_MISMATCH", "進行度係数のサイズが一致しません");
         const coefficientData = coefficientBytes.buffer;
@@ -267,6 +403,8 @@ export async function downloadPreset(
     if (layerStacks) validateLayerStacks(layerStacks);
 
     loaded = totalSize;
+    // 保存を始めたら取り消せない（途中で止めると古い版の削除と食い違う）。
+    if (guard.signal.aborted) throw guard.signal.reason;
 
     // 進捗通知: 保存中
     onProgress?.({
@@ -414,13 +552,13 @@ export function createPresetManager(options: PresetManagerOptions) {
         /**
          * プリセットをダウンロード
          */
-        async download(presetKey: string): Promise<NnueMeta> {
+        async download(presetKey: string, signal?: AbortSignal): Promise<NnueMeta> {
             const manifest = await this.getManifest();
             const preset = manifest.presets.find((p) => p.presetKey === presetKey);
             if (!preset) {
                 throw new NnueError("NNUE_NOT_FOUND", `プリセット "${presetKey}" が見つかりません`);
             }
-            return downloadPreset(preset, storage, onProgress);
+            return downloadPreset(preset, storage, onProgress, { signal });
         },
 
         /**

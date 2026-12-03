@@ -60,6 +60,7 @@ export function useMatchNnueDownload({
     const [completedBytes, setCompletedBytes] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const pending = useRef<((approved: boolean) => void) | null>(null);
+    const abortRef = useRef<AbortController | null>(null);
     const busyRef = useRef(false);
     const checkingRef = useRef(false);
     const mounted = useRef(true);
@@ -164,6 +165,8 @@ export function useMatchNnueDownload({
         setError(null);
         setProgress(null);
         setCompletedBytes(0);
+        const controller = new AbortController();
+        abortRef.current = controller;
         try {
             let completed = 0;
             for (const preset of presets) {
@@ -172,9 +175,14 @@ export function useMatchNnueDownload({
                     await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
                 } catch {
                     // 承認したサイズ・ハッシュのファイルを取得する。
-                    await downloadPreset(preset, context.storage, (value) => {
-                        if (mounted.current) setProgress(value);
-                    });
+                    await downloadPreset(
+                        preset,
+                        context.storage,
+                        (value) => {
+                            if (mounted.current) setProgress(value);
+                        },
+                        { signal: controller.signal },
+                    );
                     track("nnue_download", { ai: preset.presetKey });
                 }
                 if (!mounted.current) return;
@@ -187,14 +195,30 @@ export function useMatchNnueDownload({
                 await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
             if (mounted.current) finish(true);
         } catch (failure) {
-            if (mounted.current)
+            // 取り消したときは、ダウンロードするかの確認に戻す（失敗としては出さない）。
+            if (mounted.current && !controller.signal.aborted)
                 setError(
                     failure instanceof Error ? failure.message : "ダウンロードに失敗しました。",
                 );
         } finally {
+            if (abortRef.current === controller) abortRef.current = null;
             busyRef.current = false;
             if (mounted.current) setBusy(false);
         }
     };
-    return { presets, busy, progress, completedBytes, error, cancel, download, ensureMatchNnue };
+    /** 進めているダウンロードを取り消す。 */
+    const stop = (): void => {
+        abortRef.current?.abort();
+    };
+    return {
+        presets,
+        busy,
+        progress,
+        completedBytes,
+        error,
+        cancel,
+        download,
+        stop,
+        ensureMatchNnue,
+    };
 }

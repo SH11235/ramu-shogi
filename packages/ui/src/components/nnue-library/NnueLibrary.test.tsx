@@ -16,6 +16,9 @@ const presetState = {
     isLoading: false,
     hasFetched: true,
     downloadingKey: null as string | null,
+    error: null as Error | null,
+    failedKey: null as string | null,
+    cancelDownload: vi.fn(),
     refresh: vi.fn(async () => {}),
     download: vi.fn(async (_presetKey: string): Promise<NnueMeta | undefined> => undefined),
 };
@@ -44,7 +47,9 @@ vi.mock("../../hooks/usePresetManager", () => ({
         isLoading: presetState.isLoading,
         downloadingKey: presetState.downloadingKey,
         downloadProgress: null,
-        error: null,
+        error: presetState.error,
+        failedKey: presetState.failedKey,
+        cancelDownload: presetState.cancelDownload,
         download: presetState.download,
         clearError: vi.fn(),
         refresh: presetState.refresh,
@@ -114,9 +119,34 @@ beforeEach(() => {
     presetState.isLoading = false;
     presetState.hasFetched = true;
     presetState.downloadingKey = null;
+    presetState.error = null;
+    presetState.failedKey = null;
     vi.clearAllMocks();
 });
 afterEach(cleanup);
+
+describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信の停止", () => {
+    it("ダウンロード中の行に「やめる」を出し、押すと取り消す", () => {
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        presetState.downloadingKey = "coco";
+        render(<NnueLibrary />);
+        fireEvent.click(screen.getByRole("button", { name: "「COCO」のダウンロードをやめる" }));
+        expect(presetState.cancelDownload).toHaveBeenCalledOnce();
+    });
+
+    it("通信が止まったら、上ではなくその行で知らせて再試行を出す", async () => {
+        const { NnueError } = await import("@shogi/app-core");
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        presetState.error = new NnueError("NNUE_DOWNLOAD_STALLED", "stalled");
+        presetState.failedKey = "coco";
+        render(<NnueLibrary />);
+        const status = screen.getByTestId("preset-row-status");
+        expect(status.textContent).toContain("通信が止まりました");
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(presetState.download).toHaveBeenCalledWith("coco");
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
+    });
+});
 
 describe("NnueLibrary", () => {
     it("保存した AI がなければ使用量は 0 B になる", () => {

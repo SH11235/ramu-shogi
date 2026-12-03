@@ -40,7 +40,14 @@ export function MatchNnueDownloadDialog({
 }: {
     state: Pick<
         ReturnType<typeof useMatchNnueDownload>,
-        "presets" | "busy" | "progress" | "completedBytes" | "error" | "cancel" | "download"
+        | "presets"
+        | "busy"
+        | "progress"
+        | "completedBytes"
+        | "error"
+        | "cancel"
+        | "download"
+        | "stop"
     >;
     /** 何のためのダウンロードか（文言だけが変わる）。 */
     purpose?: keyof typeof PURPOSE_TEXT;
@@ -53,7 +60,7 @@ export function MatchNnueDownloadDialog({
     hold?: boolean;
 }): ReactElement {
     const text = PURPOSE_TEXT[purpose];
-    const { cancel, download } = state;
+    const { cancel, download, stop } = state;
     const open = state.presets.length > 0 && !hold;
     // 閉じるアニメーションの間も、空の内容（名前なし・0 MB・0%）ではなく閉じる直前の内容を出す。
     const view = {
@@ -110,35 +117,49 @@ export function MatchNnueDownloadDialog({
                             ))}
                         </ul>
                     )}
-                    {busy && (
-                        <div className="flex flex-col gap-2" aria-live="polite">
-                            <progress
-                                aria-label="AIのダウンロード進捗"
-                                value={loaded}
-                                max={total || 1}
-                                className="h-2 w-full accent-wafuu-shu"
-                            />
-                            <p className="text-sm text-muted-foreground">
-                                {percent}% · {mb(loaded)} / {mb(total)} MB
-                            </p>
-                            {progress?.phase === "validating" && (
-                                <p className="text-sm text-muted-foreground">
-                                    ファイルを確認しています…
-                                </p>
-                            )}
-                            {progress?.phase === "saving" && (
-                                <p className="text-sm text-muted-foreground">
-                                    端末に保存しています…
+                    {/* 進み具合と失敗の知らせを同じ枠で入れ替える（通信が止まって失敗に変わっても、ボタンが動かない）。 */}
+                    {(busy || error) && (
+                        <div className="flex min-h-16 flex-col gap-2" aria-live="polite">
+                            {busy ? (
+                                <>
+                                    <progress
+                                        aria-label="AIのダウンロード進捗"
+                                        value={loaded}
+                                        max={total || 1}
+                                        className="h-2 w-full accent-wafuu-shu"
+                                    />
+                                    <p className="text-sm text-muted-foreground">
+                                        {percent}% · {mb(loaded)} / {mb(total)} MB
+                                    </p>
+                                    {progress?.phase === "validating" && (
+                                        <p className="text-sm text-muted-foreground">
+                                            ファイルを確認しています…
+                                        </p>
+                                    )}
+                                    {progress?.phase === "saving" && (
+                                        <p className="text-sm text-muted-foreground">
+                                            端末に保存しています…
+                                        </p>
+                                    )}
+                                </>
+                            ) : (
+                                <p role="alert" className="text-sm text-destructive">
+                                    {error}
                                 </p>
                             )}
                         </div>
                     )}
-                    {error && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {error}
-                        </p>
-                    )}
-                    {!busy && (
+                    {busy ? (
+                        <DialogFooter>
+                            <Button
+                                variant="outline"
+                                onClick={stop}
+                                disabled={progress?.phase === "saving"}
+                            >
+                                ダウンロードをやめる
+                            </Button>
+                        </DialogFooter>
+                    ) : (
                         <DialogFooter>
                             <Button variant="outline" onClick={cancel}>
                                 キャンセル
@@ -148,11 +169,13 @@ export function MatchNnueDownloadDialog({
                             </Button>
                         </DialogFooter>
                     )}
-                    {!busy && alternative && (
+                    {/* ダウンロード中も枠を残す（消すとダイアログの高さが変わり、やめるボタンが動く）。 */}
+                    {alternative && (
                         <button
                             type="button"
                             onClick={alternative.onSelect}
-                            className="self-center rounded-sm text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            disabled={busy}
+                            className="self-center rounded-sm disabled:invisible text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {alternative.label}
                         </button>

@@ -25,6 +25,10 @@ interface UsePresetManagerReturn {
     refresh: () => Promise<void>;
     /** プリセットをダウンロード（成功時は NnueMeta を返す） */
     download: (presetKey: string) => Promise<NnueMeta | undefined>;
+    /** 進めているダウンロードを取り消す（取り消したときは error を出さず undefined で終わる） */
+    cancelDownload: () => void;
+    /** 最後に失敗したダウンロードのプリセットキー（error と組で、どの行の失敗かを示す） */
+    failedKey: string | null;
     /** エラーをクリア */
     clearError: () => void;
     /** manifest URL が設定されているか */
@@ -61,6 +65,8 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
     const [downloadProgress, setDownloadProgress] = useState<NnueDownloadProgress | null>(null);
     const [error, setError] = useState<NnueError | null>(null);
     const [hasFetchedPresets, setHasFetchedPresets] = useState(false);
+    const [failedKey, setFailedKey] = useState<string | null>(null);
+    const abortRef = useRef<AbortController | null>(null);
     const [manager, setManager] = useState<PresetManager | null>(null);
 
     const hasLoggedConfigRef = useRef(false);
@@ -174,6 +180,9 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         setDownloadingKey(presetKey);
         setDownloadProgress(null);
         setError(null);
+        setFailedKey(null);
+        const controller = new AbortController();
+        abortRef.current = controller;
 
         try {
             // 重複チェック - 既存のメタを取得して返す
@@ -217,20 +226,23 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
                 }
             }
 
-            const meta = await manager.download(presetKey);
+            const meta = await manager.download(presetKey, controller.signal);
             await validatePresetMeta(meta);
             track("nnue_download", { ai: presetKey });
             await refresh();
             onDownloadComplete?.(meta);
             return meta;
         } catch (e) {
+            if (controller.signal.aborted) return undefined;
             const err =
                 e instanceof NnueError
                     ? e
                     : new NnueError("NNUE_DOWNLOAD_FAILED", "ダウンロードに失敗しました", e);
             setError(err);
+            setFailedKey(presetKey);
             return undefined;
         } finally {
+            if (abortRef.current === controller) abortRef.current = null;
             setDownloadingKey(null);
             setDownloadProgress(null);
         }
@@ -238,6 +250,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
 
     const clearError = () => {
         setError(null);
+        setFailedKey(null);
     };
 
     return {
@@ -248,6 +261,8 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         error,
         refresh,
         download,
+        cancelDownload: () => abortRef.current?.abort(),
+        failedKey,
         clearError,
         isConfigured,
         hasFetchedPresets,

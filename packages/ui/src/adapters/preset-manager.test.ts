@@ -120,7 +120,9 @@ describe("fetchPresetManifest", () => {
         const result = await fetchPresetManifest("https://example.com/manifest.json");
 
         expect(result).toEqual(manifest);
-        expect(mockFetch).toHaveBeenCalledWith("https://example.com/manifest.json");
+        expect(mockFetch).toHaveBeenCalledWith("https://example.com/manifest.json", {
+            signal: expect.any(AbortSignal),
+        });
     });
 
     it("HTTP エラーで NnueError をスローする", async () => {
@@ -558,5 +560,151 @@ describe("LayerStacks preset updates", () => {
         expect((await getPresetStatus(preset, storage)).status).toBe("latest");
         preset.layerStacks = { bucketMode: "kingrank9" };
         expect((await getPresetStatus(preset, storage)).status).toBe("update-available");
+    });
+});
+
+/** 応答（またはデータ）が届かないまま止まる fetch。signal で中断されたら AbortError で終わる。 */
+function hangingFetch(_url: string, init?: { signal?: AbortSignal }): Promise<never> {
+    return new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+        );
+    });
+}
+
+/** 先頭の数バイトだけ返して、続きが届かない本体。 */
+function stallingBody(first: Uint8Array): ReadableStream<Uint8Array> {
+    let sent = false;
+    return new ReadableStream({
+        pull(controller) {
+            if (sent) return new Promise(() => {});
+            controller.enqueue(first);
+            sent = true;
+        },
+    });
+}
+
+describe("通信が止まったとき・取り消したとき", () => {
+    beforeEach(() => {
+        mockFetch.mockReset();
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("manifest の応答が期限までに来なければ NNUE_DOWNLOAD_STALLED で終わる", async () => {
+        mockFetch.mockImplementationOnce(hangingFetch);
+        const result = expect(
+            fetchPresetManifest("https://example.com/manifest.json", 1000),
+        ).rejects.toMatchObject({ code: "NNUE_DOWNLOAD_STALLED" });
+        await vi.advanceTimersByTimeAsync(1000);
+        await result;
+    });
+
+    it("本体の応答が来なければ、データの届かない時間で打ち切る", async () => {
+        mockFetch.mockImplementationOnce(hangingFetch);
+        const storage = createMockStorage();
+        const result = expect(
+            downloadPreset(createTestPreset(), storage, undefined, { stallMs: 1000 }),
+        ).rejects.toMatchObject({ code: "NNUE_DOWNLOAD_STALLED" });
+        await vi.advanceTimersByTimeAsync(1000);
+        await result;
+        expect(storage.save).not.toHaveBeenCalled();
+    });
+
+    it("途中でデータが届かなくなったら打ち切り、何も保存しない", async () => {
+        mockFetch.mockResolvedValueOnce({
+            ok: true,
+            headers: new Headers(),
+            body: stallingBody(new Uint8Array(8)),
+        });
+        const storage = createMockStorage();
+        const result = expect(
+            downloadPreset(createTestPreset(), storage, undefined, { stallMs: 1000 }),
+        ).rejects.toMatchObject({ code: "NNUE_DOWNLOAD_STALLED" });
+        await vi.advanceTimersByTimeAsync(999);
+        await vi.advanceTimersByTimeAsync(1);
+        await result;
+        expect(storage.save).not.toHaveBeenCalled();
+    });
+
+    it("データが届いている間は、合計の時間が長くても打ち切らない", async () => {
+        vi.useRealTimers();
+        const data = new Uint8Array([1, 2, 3, 4]);
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)))
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+        let index = 0;
+        mockFetch.mockResolvedValueOnce({
+            ok: true,
+            headers: new Headers(),
+            body: new ReadableStream<Uint8Array>({
+                async pull(controller) {
+                    if (index >= data.length) return controller.close();
+                    await new Promise((resolve) => setTimeout(resolve, 30));
+                    controller.enqueue(data.subarray(index, index + 1));
+                    index += 1;
+                },
+            }),
+        });
+        const storage = createMockStorage();
+        const meta = await downloadPreset(
+            createTestPreset({ size: 4, sha256: hash }),
+            storage,
+            undefined,
+            { stallMs: 50 },
+        );
+        expect(meta.size).toBe(4);
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("進行度係数のデータが届かなくなっても打ち切る", async () => {
+        // 本体のハッシュ計算は時計で進まないので、実時間で待つ。
+        vi.useRealTimers();
+        const data = new Uint8Array(16);
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)))
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+        mockFetch.mockResolvedValueOnce({
+            ok: true,
+            headers: new Headers(),
+            body: createMockReadableStream(data),
+        });
+        mockFetch.mockResolvedValueOnce({ ok: true, body: stallingBody(new Uint8Array(8)) });
+        const storage = createMockStorage();
+        const preset = createTestPreset({
+            size: data.length,
+            sha256: hash,
+            layerStacks: { bucketMode: "progresskpabsq16", progressBuckets: 8 },
+            progressCoefficients: {
+                url: "https://example.com/progress.bin",
+                size: PROGRESS_COEFFICIENTS_SIZE,
+                sha256: "unused",
+            },
+        });
+        await expect(
+            downloadPreset(preset, storage, undefined, { stallMs: 50 }),
+        ).rejects.toMatchObject({ code: "NNUE_DOWNLOAD_STALLED" });
+        expect(storage.save).not.toHaveBeenCalled();
+    });
+
+    it("取り消すと AbortError で終わり、何も保存しない", async () => {
+        mockFetch.mockResolvedValueOnce({
+            ok: true,
+            headers: new Headers(),
+            body: stallingBody(new Uint8Array(8)),
+        });
+        const storage = createMockStorage();
+        const controller = new AbortController();
+        const result = downloadPreset(createTestPreset(), storage, undefined, {
+            signal: controller.signal,
+            stallMs: 1000,
+        });
+        const settled = expect(result).rejects.toMatchObject({ name: "AbortError" });
+        await vi.advanceTimersByTimeAsync(10);
+        controller.abort();
+        await settled;
+        expect(storage.save).not.toHaveBeenCalled();
     });
 });
