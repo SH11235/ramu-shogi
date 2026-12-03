@@ -12,6 +12,7 @@ import {
     parseStudySfen,
     type Square,
 } from "@shogi/app-core";
+import { START_POSITIONS } from "../play/startPositions";
 
 // ============================================================
 // 漢数字逆引きテーブル
@@ -116,6 +117,7 @@ interface KifParseResult {
     /** 各手の詳細データ（消費時間・評価値含む） */
     moveData: KifMoveData[];
     variations?: KifVariation[];
+    rootComment?: string;
     /** 開始局面のSFEN（KIFに記載がある場合のみ） */
     startSfen?: string;
     /** エラーメッセージ（失敗時） */
@@ -236,6 +238,9 @@ function parseEvalComment(
     return null;
 }
 
+/** 解析情報の印と区別するため、書き出すときに空白を1つ挟む本文。もとの字下げも保つ。 */
+export const needsKifCommentEscape = (text: string): boolean => /^ *(?:評価値=|[#*])/.test(text);
+
 /** ShogiHome 形式のコメントから読んだ探索の情報。 */
 interface SearchComment {
     evalCp?: number;
@@ -309,7 +314,6 @@ function parseStartSfenLine(line: string): string | null {
         if (handicap.startsWith("平手")) {
             return "startpos";
         }
-        // その他の手合割（駒落ちなど）は未対応
         return null;
     }
 
@@ -326,6 +330,16 @@ function parseStartSfenLine(line: string): string | null {
 
     const parsed = parseSfen(raw);
     return parsed.sfen || null;
+}
+
+/** 明示の開始局面がないときに使う、駒落ちの手合割。 */
+export function namedKifHandicapSfen(line: string): string | undefined {
+    const match = /^手合割[:：]\s*(.+)$/.exec(line.trim());
+    if (!match) return undefined;
+    const name = match[1].trim();
+    return START_POSITIONS.find(
+        (position) => position.label === name || position.kifAliases?.includes(name),
+    )?.sfen;
 }
 
 /** 局面図（BOD）の 1 マスの駒 → SFEN の駒（先手の文字。後手は小文字にする）。 */
@@ -495,6 +509,16 @@ function stripKifMoveDecoration(line: string): string {
         .trimEnd();
 }
 
+export const KIF_SUMMARY =
+    /^まで(\d+)手で(?:(?:(時間切れ|連続王手の千日手|切断)により)?(先手|後手|下手|上手)の(勝ち|反則負け)|(千日手|持将棋|中断))$/;
+
+export function numberedKifEnding(line: string, ply: number): string | undefined {
+    const number = /^(\d+)\s+/.exec(line);
+    if (!number || Number(number[1]) !== ply) return undefined;
+    const move = stripKifMoveDecoration(line);
+    return KIF_END_NOTATION.test(move) ? move : undefined;
+}
+
 /**
  * 1行のKIF指し手をパースしてUSI形式に変換
  *
@@ -639,6 +663,7 @@ export function parseKif(
     const lines = kifText.split(/\r?\n/);
     const moveData: KifMoveData[] = [];
     const variations: KifVariation[] = [];
+    const rootComments: string[] = [];
     const parsedMoves: ParsedKifMove[] = [];
     const latestMoveByNumber = new Map<number, ParsedKifMove>();
     const hasVariations = lines.some((line) => KIF_VARIATION_PREFIX.test(line.trim()));
@@ -660,6 +685,7 @@ export function parseKif(
         };
     }
     let startSfen: string | undefined = bodSfen ?? undefined;
+    let handicapSfen: string | undefined;
 
     let unreadableMove: string | undefined;
     for (const line of lines) {
@@ -667,6 +693,9 @@ export function parseKif(
         if (startSfenFromLine && !startSfen) {
             startSfen = startSfenFromLine;
             continue;
+        }
+        if (!startSfen && !handicapSfen && moveData.length === 0) {
+            handicapSfen = namedKifHandicapSfen(line);
         }
 
         const trimmed = line.trim();
@@ -700,7 +729,15 @@ export function parseKif(
         }
 
         if (trimmed.startsWith("*")) {
-            if (!lastInSection) continue;
+            const plainComment = !trimmed.startsWith("**") && !trimmed.startsWith("*#");
+            const raw = line.trimStart().slice(1);
+            const comment = raw.startsWith(" ") && needsKifCommentEscape(raw) ? raw.slice(1) : raw;
+            if (!lastInSection) {
+                if (plainComment && parsedMoves.length === 0 && !parseEvalComment(line)) {
+                    rootComments.push(comment);
+                }
+                continue;
+            }
             const data = lastInSection.data;
             const search = parseSearchComment(line);
             const evaluation = search ?? parseEvalComment(line);
@@ -711,8 +748,7 @@ export function parseKif(
                 if (search?.pvText !== undefined) lastInSection.pvText = search.pvText;
                 // ShogiHome は詰みを見つけた後も前の評価値を併記する。
                 if (data.evalMate !== undefined) delete data.evalCp;
-            } else if (hasVariations && !trimmed.startsWith("**") && !trimmed.startsWith("*#")) {
-                const comment = line.trimStart().slice(1);
+            } else if (plainComment) {
                 data.comment = data.comment === undefined ? comment : `${data.comment}\n${comment}`;
             }
             continue;
@@ -761,6 +797,7 @@ export function parseKif(
         };
     }
 
+    startSfen ??= handicapSfen;
     resolvePvTexts(startSfen, parsedMoves);
     const moves = moveData.map((data) => data.usiMove);
 
@@ -770,6 +807,7 @@ export function parseKif(
             moves: [],
             moveData: [],
             startSfen,
+            ...(rootComments.length > 0 ? { rootComment: rootComments.join("\n") } : {}),
             error: "パースできる指し手が見つかりませんでした",
         };
     }
@@ -780,6 +818,7 @@ export function parseKif(
         moveData,
         startSfen,
         ...(variations.length > 0 ? { variations } : {}),
+        ...(rootComments.length > 0 ? { rootComment: rootComments.join("\n") } : {}),
     };
 }
 

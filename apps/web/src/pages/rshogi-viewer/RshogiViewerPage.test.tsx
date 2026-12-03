@@ -4,15 +4,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 let gameId = "game-1";
 let onGameLoaded: ((game: { meta: { senteName: string; goteName: string } }) => void) | undefined;
+let notFoundAction: ReactNode;
 vi.mock("@shogi/ui", () => ({
-    RshogiCsaViewer: (props: { onGameLoaded: typeof onGameLoaded }) => {
+    RshogiCsaViewer: (props: { onGameLoaded: typeof onGameLoaded; notFoundAction: ReactNode }) => {
         onGameLoaded = props.onGameLoaded;
+        notFoundAction = props.notFoundAction;
         return null;
     },
 }));
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useParams: () => ({ gameId }) }),
-    Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+    Link: ({ children, to }: { children: ReactNode; to?: string }) => (
+        <a href={to ?? "/"}>{children}</a>
+    ),
 }));
 vi.mock("../../components/NavDrawer", () => ({ NavDrawer: () => null }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
@@ -45,5 +49,15 @@ describe("棋譜の title", () => {
         expect(document.title).toBe("次の先手 対 次の後手 | ラム将棋");
         view.unmount();
         expect(document.title).toBe("ラム将棋");
+    });
+});
+
+describe("棋譜が見つからないとき", () => {
+    it("観戦の一覧へのリンクを渡す", () => {
+        render(<RshogiViewerPage />);
+        render(<div>{notFoundAction}</div>);
+        expect(screen.getByRole("link", { name: "観戦の一覧へ" }).getAttribute("href")).toBe(
+            "/rshogi-viewer",
+        );
     });
 });

@@ -36,6 +36,7 @@ export function MatchNnueDownloadDialog({
     state,
     purpose = "match",
     alternative,
+    hold = false,
 }: {
     state: Pick<
         ReturnType<typeof useMatchNnueDownload>,
@@ -48,10 +49,12 @@ export function MatchNnueDownloadDialog({
      * 指定したときだけ、その選択肢を出す。
      */
     alternative?: { label: string; onSelect: () => void };
+    /** 別の確認を開いている間は出さずに待たせる（後から開いてフォーカスを奪わない） */
+    hold?: boolean;
 }): ReactElement {
     const text = PURPOSE_TEXT[purpose];
     const { cancel, download } = state;
-    const open = state.presets.length > 0;
+    const open = state.presets.length > 0 && !hold;
     // 閉じるアニメーションの間も、空の内容（名前なし・0 MB・0%）ではなく閉じる直前の内容を出す。
     const view = {
         presets: state.presets,

@@ -48,6 +48,24 @@ describe("requestTurnstileToken", () => {
         },
     );
 
+    it("利用者の操作を求められたら知らせる", () => {
+        let options: RenderOptions | undefined;
+        const { api } = createFakeApi((o) => {
+            options = o;
+        });
+        const onInteractive = vi.fn();
+        void requestTurnstileToken(
+            api,
+            document.createElement("div"),
+            "sitekey",
+            undefined,
+            onInteractive,
+        );
+        expect(onInteractive).not.toHaveBeenCalled();
+        options?.["before-interactive-callback"]?.();
+        expect(onInteractive).toHaveBeenCalledTimes(1);
+    });
+
     it("後から来た callback で結果を上書きしない", async () => {
         let options: RenderOptions | undefined;
         const { api } = createFakeApi((o) => {

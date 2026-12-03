@@ -1,4 +1,4 @@
-import type { BoardState, LastMove, PositionState } from "@shogi/app-core";
+import type { BoardState, GameResult, LastMove, PositionState } from "@shogi/app-core";
 import {
     applyMoveAllowingStudyPass,
     cloneBoard,
@@ -6,13 +6,38 @@ import {
     getPositionService,
 } from "@shogi/app-core";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
-import type { KifMove } from "../utils/kifFormat";
+import { formatKifEnding } from "../utils/kifEnding";
+import type { KifEnding, KifMove } from "../utils/kifFormat";
 import { exportToKifString } from "../utils/kifFormat";
 import { parseSfen } from "../utils/kifParser";
 import { buildKifTree, getKifuLeafLines } from "../utils/kifTree";
 import type { ImportKifHandler } from "../utils/kifuImport";
 import { buildPassRightsOptionForLegalMoves } from "../utils/passRightsSettings";
+import type { FinishedMatch } from "./useBoardState";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
+
+export interface ReviewRecordInfo {
+    ending?: KifEnding;
+    senteName?: string;
+    goteName?: string;
+    startedAtMs?: number;
+    endedAtMs?: number;
+}
+
+const localEndReasons = {
+    resignation: "resign",
+    time_expired: "timeout",
+    checkmate: "checkmate",
+    win_declaration: "win_declaration",
+    repetition: "sennichite",
+    perpetual_check: "oute_sennichite",
+} satisfies Record<GameResult["reason"]["kind"], string>;
+
+const validRecordDate = (epochMs: number | undefined): Date | undefined => {
+    if (epochMs === undefined) return undefined;
+    const date = new Date(epochMs);
+    return Number.isFinite(date.getTime()) ? date : undefined;
+};
 
 /**
  * `initialReview.moveData` の 1 手分の評価値・消費時間。
@@ -41,6 +66,8 @@ export interface ReviewMoveEval {
  * useKifuImportExport の props
  */
 interface UseKifuImportExportProps {
+    record?: ReviewRecordInfo;
+    localResult?: FinishedMatch | null;
     /** 棋譜ナビゲーション */
     navigation: UseKifuNavigationResult;
     /** パス権設定 */
@@ -116,6 +143,8 @@ export function useKifuImportExport({
     kifMoves,
     boardHistory,
     sides,
+    record,
+    localResult,
     startSfen,
     setLastMove,
     setSelection,
@@ -170,10 +199,41 @@ export function useKifuImportExport({
      * KIFコピー用コールバック
      */
     const handleCopyKif = (): string => {
+        const isFinishedLine =
+            localResult?.startSfen === startSfen &&
+            localResult.totalMoves === kifMoves.length &&
+            localResult.moves.length === kifMoves.length &&
+            localResult.moves.every((move, index) => move === kifMoves[index]?.usiMove);
+        const header = record
+            ? {
+                  startTime: validRecordDate(record.startedAtMs),
+                  endTime: validRecordDate(record.endedAtMs),
+                  senteName: record.senteName,
+                  goteName: record.goteName,
+                  ending: record.ending,
+              }
+            : {
+                  startTime: new Date(),
+                  ending: isFinishedLine
+                      ? formatKifEnding(
+                            {
+                                winner:
+                                    localResult.winner === null
+                                        ? null
+                                        : localResult.winner === "sente"
+                                          ? "b"
+                                          : "w",
+                                reason: localEndReasons[localResult.reason.kind],
+                            },
+                            startSfen,
+                            kifMoves.length,
+                        )
+                      : undefined,
+                  senteName: sides.sente.role === "engine" ? "エンジン" : "人間",
+                  goteName: sides.gote.role === "engine" ? "エンジン" : "人間",
+              };
         return exportToKifString(kifMoves, boardHistory, {
-            startTime: new Date(),
-            senteName: sides.sente.role === "engine" ? "エンジン" : "人間",
-            goteName: sides.gote.role === "engine" ? "エンジン" : "人間",
+            ...header,
             includeEval: true, // 評価値もコメントとして出力
             startSfen,
         });

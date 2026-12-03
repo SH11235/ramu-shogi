@@ -8,7 +8,7 @@
 import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement } from "react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
@@ -60,7 +60,7 @@ export function StudyImportForm({
     busy = false,
     error: errorProp,
     onErrorChange,
-    submitLabel = "研究ノートにする",
+    submitLabel = "研究ノートを作る",
     sideBySide = false,
     className,
 }: StudyImportFormProps): ReactElement {
@@ -129,6 +129,9 @@ export function StudyImportForm({
         const file = event.dataTransfer.files[0];
         if (file) void readFile(file, "drop");
     };
+
+    const emptyHintId = useId();
+    const needsText = !isBusy && !text.trim();
 
     return (
         <form
@@ -211,10 +214,23 @@ export function StudyImportForm({
                     {error}
                 </p>
             )}
-            <Button type="submit" disabled={isBusy || !text.trim()} className="sm:self-start">
-                {operation === "paste" ? "取り込み中…" : submitLabel}
-            </Button>
-            <p className="text-xs text-muted-foreground">{storageNote}</p>
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                <Button
+                    type="submit"
+                    disabled={isBusy || !text.trim()}
+                    aria-describedby={needsText ? emptyHintId : undefined}
+                >
+                    {operation === "paste" ? "取り込み中…" : submitLabel}
+                </Button>
+                {/* 押せない理由を、押せるようになっても場所ごと残し、下の行が上下に動かないようにする。 */}
+                <p
+                    id={emptyHintId}
+                    className={cn("text-xs text-muted-foreground", !needsText && "invisible")}
+                >
+                    棋譜を貼り付けると押せます
+                </p>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{storageNote}</p>
         </form>
     );
 }
@@ -253,7 +269,7 @@ export function StudyStartFromHirateButton({
                 disabled={isBusy || busy}
                 onClick={() => void start()}
             >
-                {isBusy ? "作成中…" : "平手の盤から始める"}
+                {isBusy ? "作成中…" : "平手から研究ノートを作る"}
             </Button>
             {error && (
                 <p role="alert" className="text-sm text-destructive">

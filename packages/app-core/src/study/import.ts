@@ -46,6 +46,7 @@ interface StudyImportInput {
     sourceKind?: string;
     /** `moves` と同じ順の、各手のコメントの初期値。 */
     comments?: ReadonlyArray<string | null | undefined>;
+    rootComment?: string;
     meta?: StudyMeta;
 }
 
@@ -118,7 +119,7 @@ export function createStudyDocumentFromMoves(input: StudyImportInput): StudyDocu
             parentId: null,
             usiMove: null,
             children: [],
-            comment: "",
+            comment: input.rootComment ?? "",
             bookmarked: false,
             source: null,
         },
@@ -200,11 +201,15 @@ export function createStudyDocumentFromCsa(input: StudyCsaImportInput): StudyDoc
         origin: input.origin,
         startSfen: record.startSfen,
         moves: record.moves,
+        rootComment: record.positionComments?.[0],
+        comments: record.moves.map((_move, index) => record.positionComments?.[index + 1]),
         annotations,
         sourceKind: "csa",
         meta: {
             ...(record.senteName ? { blackName: record.senteName } : {}),
             ...(record.goteName ? { whiteName: record.goteName } : {}),
+            ...(record.playedAt && { playedAt: record.playedAt }),
+            ...(record.finishedAt && { finishedAt: record.finishedAt }),
             ...input.meta,
         },
     });

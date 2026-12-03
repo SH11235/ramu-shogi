@@ -99,7 +99,85 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         // カード本体は従来どおり単局ページへ進む。
         const row = screen.getByText("☗ A vs ☖ B").closest("button");
         if (row) fireEvent.click(row);
-        expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa");
+        expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa", row);
+    });
+
+    it("Floodgate のイベント名は持ち時間に直してタグに出す", () => {
+        render(
+            <RshogiCsaGameList games={EXTERNAL_GAMES} onSelect={vi.fn()} onSelectEvent={vi.fn()} />,
+        );
+        expect(
+            screen.getByRole("button", {
+                name: "イベント「Floodgate 5分 + 1手10秒加算」で絞り込む",
+            }).textContent,
+        ).toBe("Floodgate 5分 + 1手10秒加算");
+        expect(screen.queryByText("floodgate-300-10F")).toBeNull();
+    });
+
+    it("持ち時間が出ているカードでは、Floodgate のイベント名を繰り返さない", () => {
+        const withClock: RshogiGameSummary = {
+            ...EXTERNAL_GAMES[0],
+            timeControl: {
+                kind: "fischer",
+                mainSeconds: 300,
+                byoyomiSeconds: 0,
+                incrementSeconds: 10,
+            },
+        };
+        const onSelect = vi.fn();
+        const onSelectEvent = vi.fn();
+        const { unmount } = render(
+            <RshogiCsaGameList
+                games={[withClock]}
+                onSelect={onSelect}
+                onSelectEvent={onSelectEvent}
+            />,
+        );
+        // 画面の文言のまま音声操作で指定できるよう、読み上げ名は表示の文言から始める。
+        const tag = screen.getByRole("button", {
+            name: "このイベントで絞り込む（Floodgate 5分 + 1手10秒加算）",
+        });
+        expect(tag.textContent).toBe("このイベントで絞り込む");
+        expect(screen.getAllByText(/5分 \+ 1手10秒加算/)).toHaveLength(1);
+        fireEvent.click(tag);
+        expect(onSelectEvent).toHaveBeenCalledWith("floodgate-300-10F");
+        expect(onSelect).not.toHaveBeenCalled();
+        unmount();
+
+        // 押せないときは、場所と持ち時間の繰り返しになるだけなのでタグを出さない。
+        render(<RshogiCsaGameList games={[withClock]} onSelect={vi.fn()} />);
+        expect(screen.queryByText(/イベント:/)).toBeNull();
+        expect(screen.getAllByText(/5分 \+ 1手10秒加算/)).toHaveLength(1);
+    });
+
+    it("対局場所か持ち時間がイベント名と合わないときは、イベント名をそのまま出す", () => {
+        const fischer = {
+            kind: "fischer" as const,
+            mainSeconds: 300,
+            byoyomiSeconds: 0,
+            incrementSeconds: 10,
+        };
+        render(
+            <RshogiCsaGameList
+                games={[
+                    // upload の棋譜は対局場所が「その他」なので、Floodgate の名が伝わらない。
+                    { ...EXTERNAL_GAMES[1], event: "floodgate-300-10F", timeControl: fischer },
+                    {
+                        ...EXTERNAL_GAMES[0],
+                        gameId: "other-clock",
+                        timeControl: { ...fischer, mainSeconds: 600 },
+                    },
+                ]}
+                onSelect={vi.fn()}
+                onSelectEvent={vi.fn()}
+            />,
+        );
+        expect(
+            screen.getAllByRole("button", {
+                name: "イベント「Floodgate 5分 + 1手10秒加算」で絞り込む",
+            }),
+        ).toHaveLength(2);
+        expect(screen.queryByText("このイベントで絞り込む")).toBeNull();
     });
 
     it("onSelectEvent が無ければタグは押せないラベルとして出す", () => {
@@ -121,12 +199,140 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
 });
 
 describe("RshogiCsaGameList", () => {
+    it.each([
+        [{ kind: "abort", winner: "sente", endReason: "ILLEGAL" }, "☗aliceの勝ち (反則)"],
+        [{ kind: "abort", winner: "gote", endReason: "ILLEGAL" }, "☖bobの勝ち (反則)"],
+        [{ kind: "draw" }, "引分 (千日手)"],
+        [{ kind: "abort" }, "勝敗なし (中断)"],
+        [{ kind: "abnormal" }, "勝敗なし (異常終了)"],
+    ] as const)("終局の理由と勝者を分けて表示する (%s)", (result, expected) => {
+        const { container } = render(
+            <RshogiCsaGameList games={[{ ...SAMPLE_GAMES[0], result }]} onSelect={vi.fn()} />,
+        );
+        expect(container.textContent).toContain(expected);
+    });
+
+    it.each([
+        ["YaneuraOu_NNUE_HalfKA_LayerStacks", "☖YaneuraOu_NNUE…の勝ち (投了)"],
+        ["水匠十番勝負用調整版", "☖水匠十番勝負用…の勝ち (投了)"],
+        ["Suisho_DL_Engine16", "☖Suisho_DL_Engi…の勝ち (投了)"],
+        ["SampleEngine1234", "☖SampleEngine1234の勝ち (投了)"],
+        // 結合濁点 (か + U+3099) が切れ目に来ても、前の文字と一緒に残す。
+        ["Engine123456が調整版", "☖Engine123456が…の勝ち (投了)"],
+    ])("長い勝者名は結果の行で縮め、見出しには全文を出す (%s)", (name, expected) => {
+        const { container } = render(
+            <RshogiCsaGameList
+                games={[
+                    {
+                        ...SAMPLE_GAMES[0],
+                        goteName: name,
+                        result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                    },
+                ]}
+                onSelect={vi.fn()}
+            />,
+        );
+        expect(container.textContent).toContain(expected);
+        expect(screen.getByText(`☗ alice vs ☖ ${name}`)).toBeDefined();
+    });
+
+    it.each(["", "  "])("勝者名が空なら手番の印で勝ちを示し、終局理由は残す (%j)", (name) => {
+        const { container } = render(
+            <RshogiCsaGameList
+                games={[
+                    {
+                        ...SAMPLE_GAMES[0],
+                        goteName: name,
+                        result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                    },
+                ]}
+                onSelect={vi.fn()}
+            />,
+        );
+        expect(container.textContent).toContain("☖勝 (投了)");
+        expect(container.textContent).not.toContain("の勝ち");
+    });
+
+    it("見出しの長いエンジン名は「_」の直後を折り返し位置にする", () => {
+        const { container } = render(
+            <RshogiCsaGameList
+                games={[{ ...SAMPLE_GAMES[0], senteName: "Suisho_DL_Engine", goteName: "bob" }]}
+                onSelect={vi.fn()}
+            />,
+        );
+        const heading = screen.getByText("☗ Suisho_DL_Engine vs ☖ bob");
+        expect(heading.querySelectorAll("wbr")).toHaveLength(2);
+        expect(heading.innerHTML).toContain("Suisho_<wbr>DL_<wbr>Engine");
+        expect(container.querySelectorAll("wbr")).toHaveLength(2);
+    });
+
+    it("Intl.Segmenter の無い環境でも読み込めて、コードポイントで名前を縮める", async () => {
+        const intl = Intl as { Segmenter?: typeof Intl.Segmenter };
+        const original = intl.Segmenter;
+        delete intl.Segmenter;
+        try {
+            vi.resetModules();
+            const { RshogiCsaGameList: ListWithoutSegmenter } = await import(
+                "./rshogi-csa-game-list"
+            );
+            const { container } = render(
+                <ListWithoutSegmenter
+                    games={[
+                        {
+                            ...SAMPLE_GAMES[0],
+                            goteName: "YaneuraOu_NNUE_HalfKA_LayerStacks",
+                            result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                        },
+                    ]}
+                    onSelect={vi.fn()}
+                />,
+            );
+            expect(container.textContent).toContain("☖YaneuraOu_NNUE…の勝ち (投了)");
+        } finally {
+            intl.Segmenter = original;
+        }
+    });
+
     it("renders one row per game with sente/gote names and result label", () => {
         render(<RshogiCsaGameList games={SAMPLE_GAMES} onSelect={vi.fn()} />);
         expect(screen.getByText("☗ alice vs ☖ bob")).toBeDefined();
         expect(screen.getByText("☗ carol vs ☖ dave")).toBeDefined();
-        expect(screen.getByText(/☗勝/)).toBeDefined();
+        expect(screen.getByText("☗aliceの勝ち (投了)")).toBeDefined();
         expect(screen.getByText(/引分/)).toBeDefined();
+    });
+
+    it("getGameHref があればカードをリンクにし、修飾キーなしの左クリックだけ onSelect に渡す", () => {
+        const onSelect = vi.fn();
+        render(
+            <RshogiCsaGameList
+                games={SAMPLE_GAMES}
+                onSelect={onSelect}
+                getGameHref={(gameId) => `/rshogi-viewer/${gameId}`}
+            />,
+        );
+        const link = screen.getByRole("link", { name: /alice vs/ });
+        expect(link.getAttribute("href")).toBe("/rshogi-viewer/room-1-1234");
+
+        expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+        expect(fireEvent.click(link, { shiftKey: true })).toBe(true);
+        expect(fireEvent.click(link, { button: 1 })).toBe(true);
+        expect(onSelect).not.toHaveBeenCalled();
+
+        expect(fireEvent.click(link)).toBe(false);
+        expect(onSelect).toHaveBeenCalledWith("room-1-1234", link);
+    });
+
+    it("リンクのカードにも戻り先のフォーカス用の ref を付ける", () => {
+        const ref = vi.fn();
+        render(
+            <RshogiCsaGameList
+                games={SAMPLE_GAMES}
+                onSelect={vi.fn()}
+                getGameHref={(gameId) => `/rshogi-viewer/${gameId}`}
+                returnFocus={{ gameId: "room-1-1234", ref }}
+            />,
+        );
+        expect(ref).toHaveBeenCalledWith(screen.getByRole("link", { name: /alice vs/ }));
     });
 
     it("invokes onSelect with the gameId when a row is clicked", () => {
@@ -135,7 +341,7 @@ describe("RshogiCsaGameList", () => {
         const button = screen.getByText("☗ alice vs ☖ bob").closest("button");
         expect(button).toBeDefined();
         if (button) fireEvent.click(button);
-        expect(onSelect).toHaveBeenCalledWith("room-1-1234");
+        expect(onSelect).toHaveBeenCalledWith("room-1-1234", expect.any(HTMLButtonElement));
     });
 
     it("shows empty message when there are no games and not loading", () => {

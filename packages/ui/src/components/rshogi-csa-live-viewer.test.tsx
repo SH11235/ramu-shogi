@@ -5,7 +5,7 @@ import type {
     RshogiLiveSnapshot,
     RshogiTimeControl,
 } from "@shogi/match-client";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -18,6 +18,7 @@ import {
     formatByoyomiClock,
     formatLiveTimeControl,
     formatOwnEval,
+    getRewoundPly,
     type LiveClocks,
     moveDetailsToEvals,
     RshogiCsaLiveViewer,
@@ -33,10 +34,12 @@ import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 vi.mock("./shogi-match", () => ({
     ShogiMatch: ({
         initialReview,
+        mobileReviewActions,
         reviewLeftContent,
         reviewTopContent,
     }: {
         initialReview?: { sfen?: string; moves?: string[]; moveData?: unknown[] };
+        mobileReviewActions?: ReactNode;
         reviewLeftContent?: ReactNode;
         reviewTopContent?: ReactNode;
     }) => (
@@ -48,11 +51,38 @@ vi.mock("./shogi-match", () => ({
         >
             {reviewTopContent}
             {reviewLeftContent}
+            {mobileReviewActions}
         </div>
     ),
 }));
 
 const META: RshogiGameMeta = { gameId: "game-1", senteName: "alice", goteName: "bob" };
+
+describe("再接続で開き直す局面", () => {
+    const previousMoves = ["7g7f", "3c3d"];
+    const next = { startSfen: "startpos", moves: [...previousMoves, "2g2f"] };
+
+    it("盤で見ていた手順が同じなら開始局面や途中の手を復元する", () => {
+        for (const ply of [0, 1]) {
+            const shown = { sfen: "startpos", moves: previousMoves.slice(0, ply) };
+            expect(getRewoundPly(shown, "startpos", previousMoves, next)).toBe(ply);
+        }
+    });
+
+    it("最新手を追っていたときや対局の局面が変わったときは新しい末尾を開く", () => {
+        const shown = { sfen: "startpos", moves: ["7g7f"] };
+        expect(getRewoundPly(null, "startpos", previousMoves, next)).toBeUndefined();
+        expect(
+            getRewoundPly({ ...shown, moves: previousMoves }, "startpos", previousMoves, next),
+        ).toBeUndefined();
+        expect(
+            getRewoundPly(shown, "startpos", previousMoves, { ...next, moves: ["2g2f"] }),
+        ).toBeUndefined();
+        expect(
+            getRewoundPly(shown, "startpos", previousMoves, { ...next, startSfen: "other" }),
+        ).toBeUndefined();
+    });
+});
 
 /** テスト用の clock 生成ヘルパ (秒読みフラグは既定 false)。 */
 const mkClocks = (over: Partial<LiveClocks> & Pick<LiveClocks, "sideToMove">): LiveClocks => ({
@@ -214,6 +244,39 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
     });
+
+    it.each(["ライブ", "保存済み"] as const)(
+        "%sの観戦情報をモバイルの操作欄から開ける",
+        async (source) => {
+            const onPlayFromPosition = vi.fn();
+            render(
+                <RshogiCsaLiveViewer
+                    gameId="game-1"
+                    engineOptions={[]}
+                    manifestUrl="/nnue/manifest.json"
+                    apiBaseUrl="https://example.com/api/v1"
+                    fetchOverride={createStaticGameFetch()}
+                    onPlayFromPosition={onPlayFromPosition}
+                />,
+            );
+            act(() => {
+                const ws = MockWebSocket.instances[0];
+                ws.fireOpen();
+                ws.fireLines(
+                    source === "ライブ"
+                        ? buildLiveSnapshot(["+7776FU,T4", "'** 42 -3334FU"])
+                        : ["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"],
+                );
+            });
+            if (source === "保存済み") await screen.findByText(/保存済み棋譜を表示しています/);
+            fireEvent.click(await screen.findByRole("button", { name: "対局情報" }));
+            const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
+            expect(sheet.getByText("game-1")).toBeTruthy();
+            if (source === "ライブ") expect(sheet.getByText("-3334FU")).toBeTruthy();
+            fireEvent.click(sheet.getByRole("button", { name: "この局面から対局" }));
+            expect(onPlayFromPosition).toHaveBeenCalledOnce();
+        },
+    );
 
     it("対局が始まっていない部屋で、同じ ID の保存済み棋譜があれば、それを出す", async () => {
         const csa = ["PI", "+", "+7776FU", "-3334FU", "%TORYO"].join("\n");
@@ -759,7 +822,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         }
     });
 
-    it("満席 close は専用メッセージを表示し、reconnect しない", async () => {
+    it("満席で切断した場合は待機を終え、手動で再接続すると同じ対局を開く", async () => {
         vi.useFakeTimers();
         try {
             render(
@@ -779,6 +842,16 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
 
             expect(screen.getByText(/観戦者数が上限/)).toBeTruthy();
             expect(MockWebSocket.instances.length).toBe(1);
+            expect(screen.queryByText(/局面を待っています/)).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "再接続" }));
+            expect(MockWebSocket.instances.length).toBe(2);
+            expect(MockWebSocket.instances[1].url).toBe(MockWebSocket.instances[0].url);
+            act(() => {
+                MockWebSocket.instances[1].fireOpen();
+                MockWebSocket.instances[1].fireLines(buildLiveSnapshot(["+7776FU,T1"]));
+            });
+            expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("1");
+            expect(screen.queryByText(/観戦者数が上限/)).toBeNull();
         } finally {
             vi.useRealTimers();
         }
@@ -1167,7 +1240,7 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
     it("moveDetailsToEvals: snapshot を moves と同順・同長の付随情報に変換する", () => {
         const details = [
             // 先手 (奇数 ply): 先手視点 +30
-            move("7g7f", 3, { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"] }),
+            move("7g7f", 3, { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"], usiPv: ["3c3d"] }),
             // 後手 (偶数 ply): 先手視点 -20 (符号そのまま = 反転しない)
             move("3c3d", 5, { raw: "* -20", evalCp: -20 }),
             // 消費秒のみ (コメント無し)
@@ -1176,7 +1249,7 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
             move("8c8d", 0),
         ];
         expect(moveDetailsToEvals(details)).toEqual([
-            { elapsedMs: 3000, evalCp: 30 },
+            { elapsedMs: 3000, evalCp: 30, pv: ["3c3d"] },
             { elapsedMs: 5000, evalCp: -20 },
             { elapsedMs: 4000, evalCp: undefined },
             undefined,
@@ -1243,10 +1316,10 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
         evals = appendMoveEval(evals, 5);
         expect(evals).toEqual([{ elapsedMs: 3000, evalCp: 30 }, { elapsedMs: 5000 }]);
         // move comment (ply2): 後手視点でも先手視点 -20 のまま
-        evals = setMoveEvalAtPly(evals, 2, { evalCp: -20 });
+        evals = setMoveEvalAtPly(evals, 2, { evalCp: -20, usiPv: ["2g2f"] });
         expect(evals).toEqual([
             { elapsedMs: 3000, evalCp: 30 },
-            { elapsedMs: 5000, evalCp: -20 },
+            { elapsedMs: 5000, evalCp: -20, pv: ["2g2f"] },
         ]);
     });
 });
@@ -1417,5 +1490,12 @@ describe("RshogiLiveMetaPanel: 読み筋の表示", () => {
             />,
         );
         expect(screen.getByText("引き分け (最大手数)")).toBeDefined();
+    });
+
+    it("終局直後に勝者が届いていない反則を中断と区別する", () => {
+        render(
+            <RshogiLiveMetaPanel meta={META} result={{ kind: "abort", endReason: "ILLEGAL" }} />,
+        );
+        expect(screen.getByText("終局 (反則)")).toBeDefined();
     });
 });

@@ -14,6 +14,7 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { normalizeEngineEvent } from "./engine-event";
+import { nativeEngineHash } from "./engine-hash";
 
 export {
     createEngineRegistryService,
@@ -53,6 +54,7 @@ interface LegalMovesParams {
 }
 
 interface TauriEngineClientOptions extends EngineInitOptions {
+    defaultMaterialLevel?: number;
     /**
      * IPC 実装を差し替える場合に指定 (テスト用)。
      */
@@ -88,6 +90,7 @@ export async function getNativeBatchParallelism(): Promise<number> {
 
 function createTauriClient(options: TauriEngineClientOptions, workerId?: string): EngineClient {
     const {
+        defaultMaterialLevel,
         ipc: ipcOverrides,
         useMockOnError = true,
         eventName = DEFAULT_EVENT_NAME,
@@ -220,6 +223,20 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
     };
 
     return {
+        async getBookEngineInfo() {
+            if (usingMock) throw new Error("簡易エンジンの実行ファイルがありません");
+            const actual = await ipc.invoke<Record<string, string>>("engine_record_options", {
+                workerId,
+            });
+            return {
+                sha256: await nativeEngineHash(),
+                options: actual,
+                defaults: {
+                    DrawValueBlack: "-2",
+                    DrawValueWhite: "-2",
+                },
+            };
+        },
         async init(initOpts) {
             const mergedInitOpts =
                 initOpts ?? (Object.keys(initDefaults).length > 0 ? initDefaults : undefined);
@@ -252,11 +269,15 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                 if (workerId !== undefined) {
                     const searchId = crypto.randomUUID();
                     activeBatchSearch = searchId;
+                    let finishSearch!: () => void;
+                    const finished = new Promise<void>((resolve) => {
+                        finishSearch = resolve;
+                    });
                     const events = new Channel<EngineEvent>((event) => {
+                        const terminal = event.type === "bestmove" || event.type === "error";
+                        if (terminal) finishSearch();
                         if (activeBatchSearch !== searchId) return;
-                        if (event.type === "bestmove" || event.type === "error") {
-                            activeBatchSearch = null;
-                        }
+                        if (terminal) activeBatchSearch = null;
                         emit(normalizeEngineEvent(event));
                     });
                     try {
@@ -267,14 +288,19 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                     }
                     return {
                         cancel: async () => {
-                            if (activeBatchSearch === searchId) activeBatchSearch = null;
                             await invoke("stop", { searchId });
+                            if (activeBatchSearch === searchId) await finished;
                         },
                     };
                 }
                 await ensureEventSubscription();
                 const evaluator =
-                    selection?.kind === "nnue" ? { ...selection, fvScale } : selection;
+                    selection?.kind === "nnue"
+                        ? { ...selection, fvScale }
+                        : (selection ??
+                          (defaultMaterialLevel === undefined
+                              ? null
+                              : { kind: "material", level: defaultMaterialLevel }));
                 await invoke("search", { params, evaluator });
                 return {
                     cancel: async () => {

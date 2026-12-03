@@ -53,8 +53,9 @@ const MAX_NUMBER_FIELDS = 2;
 const accepted = () =>
     new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 
-// 画面側で自動操作と分からなかったヘッドレスの Chrome も、集計から除けるよう internal にする
-const isHeadless = (userAgent: string) => /HeadlessChrome/.test(userAgent);
+// 画面側で自動操作と分からないブラウザも internal にする。ヘッドレスの Chrome / Edge と、Claude アプリ内の
+// ブラウザ (UA に Claude/<版> を含む) は、エージェントが CDP で操作しても navigator.webdriver が立たない
+const isAgentBrowser = (userAgent: string) => /HeadlessChrome|\bClaude\/\d/.test(userAgent);
 
 function deviceType(userAgent: string): string {
     if (/iPad|Tablet|Android(?!.*Mobile)/i.test(userAgent)) return "tablet";
@@ -151,7 +152,7 @@ async function recordUsageEvent(request: Request, env: UsageEnv, url: URL): Prom
             parsed.event,
             country,
             deviceType(userAgent),
-            parsed.internal || isHeadless(userAgent) ? "1" : "0",
+            parsed.internal || isAgentBrowser(userAgent) ? "1" : "0",
             parsed.loggedIn ? "1" : "0",
             ...texts,
             `v${USAGE_SCHEMA_VERSION}`,

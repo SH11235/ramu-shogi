@@ -16,6 +16,26 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
+it("delivers the stopped search's final channel events before cancel resolves", async () => {
+    invoke.mockResolvedValue(undefined);
+    const client = createTauriBatchEngineClient();
+    const listener = vi.fn();
+    client.subscribe(listener);
+    const handle = await client.search({ limits: { maxDepth: 2 } });
+    const events = invoke.mock.lastCall?.[1].events;
+    const cancelled = vi.fn();
+    const stopping = handle.cancel().then(cancelled);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(cancelled).not.toHaveBeenCalled();
+    const info = { type: "info", nodes: 6000 };
+    const bestmove = { type: "bestmove", move: "2g2f" };
+    events.onmessage(info);
+    events.onmessage(bestmove);
+    await stopping;
+    events.onmessage(info);
+    expect(listener.mock.calls).toEqual([[info], [bestmove]]);
+});
+
 it("routes each worker and search separately, including a stale cancel", async () => {
     invoke.mockImplementation(async (command) =>
         command === "engine_thread_info"

@@ -58,13 +58,14 @@ function App() {
             })),
         enableBeforeUnload: () => isInMatch,
     });
-    // ページを離れたあとに、答えを待っていた確認を残さない（古い移動を後から進めない）
-    useEffect(() => () => dismissDialog(LEAVE_MATCH_DIALOG_KEY), []);
+    useEffect(() => {
+        if (isInMatch) return () => dismissDialog(LEAVE_MATCH_DIALOG_KEY);
+    }, [isInMatch]);
 
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "AI と対局" }]}
+                items={[{ label: "ラム将棋", to: "/" }, { label: "AI対局" }]}
                 right={<HeaderNav />}
             />
             {/* 対局レイアウトは 3 カラム (サイドバー+盤+棋譜 ≈ 1260px) で幅が広い。

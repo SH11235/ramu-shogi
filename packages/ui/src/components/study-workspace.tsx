@@ -11,6 +11,7 @@
 
 import {
     compareStudyAnalysisPriority,
+    createStudyBookExport,
     isStudyPassMove,
     type KifuTree,
     type LastMove,
@@ -19,12 +20,14 @@ import {
     type PositionState,
     type Square,
     type StudyAnalysisResult,
+    type StudyBookReading,
+    type StudyBookRecords,
     type StudyDocument,
     type StudyOp,
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
@@ -49,12 +52,13 @@ import {
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
-import { StudyBestMoves, useStudyAiComparison } from "./study-workspace/StudyAiComparison";
+import { useStudyAiComparison } from "./study-workspace/StudyAiComparison";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import {
     StudyAnalysisSettings,
     type StudyFullAnalysisStart,
 } from "./study-workspace/StudyAnalysisSettings";
+import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
 import {
     STUDY_AUTO_ANALYZE_FINISHED,
     STUDY_AUTO_ANALYZE_FINISHED_SHORT,
@@ -80,7 +84,6 @@ import {
     CommentIcon,
     FlipIcon,
     PencilIcon,
-    PlayIcon,
     PlusIcon,
     ShareIcon,
 } from "./study-workspace/StudyIcons";
@@ -108,6 +111,7 @@ import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
+import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
 import { takeStudyImportNotice } from "./study-workspace/studyEntry";
 import {
     exportStudyLineToCsa,
@@ -194,8 +198,27 @@ export type { StudyCommentDraft };
 
 /** 通知を出しておく時間（ミリ秒）。エラーは読む時間を長めに取る。 */
 const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as const;
+const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
+    navigation?: ReactNode;
+    fillDesktopHeight?: boolean | "short-tablet" | "wide-or-short-tablet";
+    bookStore?: {
+        readBookSummary?(
+            id: string,
+        ): Promise<Omit<StudyBookRecords, "readings"> & { count: number }>;
+        readBookRecords?(
+            id: string,
+            includeRunIds?: boolean,
+        ): Promise<StudyBookRecords & { runIds?: (string | undefined)[] }>;
+        appendBookReading?(id: string, reading: StudyBookReading, runId?: string): Promise<void>;
+        setBookMark?(
+            id: string,
+            node: string,
+            kind: "tree_requests" | "human_ok",
+            enabled: boolean,
+        ): Promise<void>;
+    };
     /** 研究ノートの文書（画面の唯一の元データ）。 */
     doc: StudyDocument;
     /**
@@ -228,7 +251,7 @@ interface StudyWorkspaceCommonProps {
      * 棋譜をファイルに保存する（保存のしかたは呼び出し側が決める。Web はブラウザのダウンロード）。
      * 渡さなければ「ファイルに保存」を出さない。
      */
-    onSaveKifuFile?: (file: StudyKifuFile) => void;
+    onSaveKifuFile?: ((file: StudyKifuFile) => void) | ((file: StudyKifuFile) => Promise<boolean>);
     /**
      * 表題を変えるダイアログの開閉を、呼び出し側で持つ（ページの見出しの表題からも開けるように）。
      * 省略時は画面の中で持つ。
@@ -274,6 +297,7 @@ interface StudyWorkspaceCommonProps {
 }
 
 interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
+    waitForBookWrites?: () => Promise<unknown>;
     /** 文書から作った棋譜ツリー（`buildStudyViewTree(doc, displayLayerId)` の結果）。 */
     tree: KifuTree;
     /** 開始局面から再生できず、表示できなかった枝の数。 */
@@ -283,7 +307,7 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     analysis: StudyAnalysisController;
     /** 画面の上に重ねて出す通知（操作の結果・エラー）。 */
     message: Message | null;
-    onMessageChange: (message: Message | null) => void;
+    onMessageChange: Dispatch<SetStateAction<Message | null>>;
     /** 最初に開く局面（前回見ていた局面）。 */
     initialNodeId?: string | null;
     /** 見ている局面が変わった。 */
@@ -329,7 +353,11 @@ function StudyWorkspaceContent({
     onDiscard,
     originLink,
     localOnly = false,
+    fillDesktopHeight = false,
+    navigation,
     onPlayFromPosition,
+    bookStore,
+    waitForBookWrites,
     onSaveKifuFile,
     titleDialog,
     fetchLegalMoves,
@@ -349,6 +377,145 @@ function StudyWorkspaceContent({
     mate,
 }: StudyWorkspaceViewProps & { visibility: ReturnType<typeof useVisibleStudyTree> }): ReactElement {
     const { tree, hidden, passEnabled, setPassEnabled, visibleMainLine } = visibility;
+    const [bookEnabled, setBookEnabled] = useLocalStorage(STUDY_BOOK_ENABLED, false);
+    const [exclude, setExclude] = useLocalStorage("shogi:studyBookExcludePass", true);
+    const [min, setMin] = useLocalStorage("shogi:studyBookMinNodes", 100_000_000);
+    const [bookOpen, setBookOpen] = useState(false);
+    const [records, setRecords] = useState<StudyBookRecords>({
+        readings: [],
+        human_ok: [],
+        tree_requests: [],
+    });
+    const bookError = (error: unknown) =>
+        onMessageChange({
+            type: "error",
+            text: error instanceof Error ? error.message : "定跡用の記録を保存できませんでした",
+        });
+    const reportBookError = useEffectEvent(bookError);
+    const markWrites = useRef(new Set<Promise<void>>());
+    const waitForPendingWrites = () => Promise.all([waitForBookWrites?.(), ...markWrites.current]);
+    const waitForWrites = useEffectEvent(waitForPendingWrites);
+    const latestRecords = useRef<StudyBookRecords | null>(null);
+    const [bookCount, setBookCount] = useState(0);
+    useEffect(() => {
+        if (!bookEnabled || !bookStore) return;
+        let active = true;
+        let summaryVersion = 0;
+        const refreshSummary = async () => {
+            const version = ++summaryVersion;
+            const summary = await bookStore.readBookSummary?.(doc.id);
+            if (active && version === summaryVersion && summary) {
+                setBookCount(summary.count);
+                setRecords({
+                    readings: [],
+                    human_ok: summary.human_ok,
+                    tree_requests: summary.tree_requests,
+                });
+            }
+        };
+        type Change =
+            | { reading: StudyBookReading; runId: string }
+            | {
+                  kind: "human_ok" | "tree_requests";
+                  id: string;
+                  enabled: boolean;
+              };
+        const pending: Change[] = [];
+        const indices = new Map<string, number>();
+        const update = (previous: StudyBookRecords, change: Change): StudyBookRecords => {
+            if ("reading" in change) {
+                const readings = previous.readings.slice();
+                const index = indices.get(change.runId) ?? readings.length;
+                indices.set(change.runId, index);
+                readings[index] = change.reading;
+                return { ...previous, readings };
+            }
+            const ids = new Set(previous[change.kind]);
+            if (change.enabled) ids.add(change.id);
+            else ids.delete(change.id);
+            return { ...previous, [change.kind]: [...ids] };
+        };
+        const publish = (next: StudyBookRecords) => {
+            latestRecords.current = next;
+            setRecords(next);
+            setBookCount(next.readings.length);
+        };
+        const load = async () => {
+            if (!bookOpen) return refreshSummary();
+            await waitForWrites();
+            if (!active) return;
+            const snapshot = await bookStore.readBookRecords?.(doc.id, true);
+            if (!active || !snapshot) return;
+            snapshot.runIds?.forEach((key, i) => {
+                if (key) indices.set(key, i);
+            });
+            publish(pending.reduce(update, snapshot));
+            pending.length = 0;
+        };
+        const onChange = (event: Event) => {
+            const { studyId, change } = (event as CustomEvent<{ studyId: string; change: Change }>)
+                .detail;
+            if (studyId !== doc.id) return;
+            if (bookOpen) {
+                if (latestRecords.current) publish(update(latestRecords.current, change));
+                else pending.push(change);
+            } else if (bookStore.readBookSummary) {
+                void refreshSummary().catch(reportBookError);
+            } else if (!("reading" in change)) {
+                setRecords((previous) => update(previous, change));
+            }
+        };
+        window.addEventListener("study-book-reading", onChange);
+        void load().catch((error) => {
+            if (active) {
+                setBookOpen(false);
+                reportBookError(error);
+            }
+        });
+        return () => {
+            active = false;
+            latestRecords.current = null;
+            window.removeEventListener("study-book-reading", onChange);
+        };
+    }, [bookEnabled, bookOpen, bookStore, doc.id]);
+    const [bookReadTarget, setBookReadTarget] = useState<string | null>(null);
+    const makeBook = (records: StudyBookRecords) =>
+        createStudyBookExport({
+            doc,
+            records,
+            version: analysis.form.builtinEngine.appVersion,
+            platform: analysis.form.builtinEngine.kind === "wasm" ? "web" : "desktop",
+            exportedAt: new Date().toISOString(),
+            excludePassLines: exclude,
+            minNodes: min,
+        });
+    const markBook = (id: string, kind: "tree_requests" | "human_ok", enabled: boolean) => {
+        const write = bookStore?.setBookMark?.(doc.id, id, kind, enabled);
+        if (!write) return;
+        markWrites.current.add(write);
+        const notify = () =>
+            window.dispatchEvent(
+                new CustomEvent("study-book-reading", {
+                    detail: { studyId: doc.id, change: { id, kind, enabled } },
+                }),
+            );
+        if (bookOpen) notify();
+        void write.then(
+            () => {
+                markWrites.current.delete(write);
+                if (!bookOpen) notify();
+            },
+            (error) => {
+                markWrites.current.delete(write);
+                bookError(error);
+                if (bookOpen) setBookOpen(false);
+            },
+        );
+    };
+    const openBook =
+        bookEnabled && bookStore?.readBookRecords && !readOnly
+            ? () => setBookOpen(true)
+            : undefined;
     const noticeKey = `shogi:studyHiddenPassNotice:${doc.id}`;
     const seenNotice = useRef<{ key: string; message: Message } | null>(null);
     const notifyOnOpen = useEffectEvent((key: string) => {
@@ -373,8 +540,17 @@ function StudyWorkspaceContent({
     const track = useUsageTracker();
     const editingDisabled = locked || readOnly;
     const isMobile = useIsMobile();
-    // 768〜1023px（タブレットの縦持ち）: 盤を小さくして 2 列にする。
-    const isTablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+    // Web のタブレット幅では、盤を小さくして 2 列にする。
+    const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+    const shortWindow = useMediaQuery("(max-height: 640px)");
+    const shortTablet = fillDesktopHeight && tabletWidth && shortWindow;
+    const fitDesktop =
+        !isMobile &&
+        (fillDesktopHeight === true ||
+            shortTablet ||
+            (fillDesktopHeight === "wide-or-short-tablet" && !tabletWidth));
+    const fitTablet = fitDesktop && tabletWidth;
+    const isTablet = tabletWidth && !fitDesktop;
     // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
     // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
     // 棋譜の欄を置く列が CSS のグリッドと食い違う）。
@@ -395,8 +571,8 @@ function StudyWorkspaceContent({
     // コメント欄は普段は畳んでおき、盤の上のボタンで開く（開いたままにすれば、手を送っても出続ける）。
     const [isCommentOpen, setIsCommentOpen] = useState(false);
     const commentToggleId = useId();
-    // 対局時の評価値と解析の両方があるとき、評価値グラフでどちらを主の線にするか。
-    const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries>("source");
+    // 対局時の評価値と解析の両方があるとき、評価値グラフでどちらを主の線にするか（null は自動）。
+    const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries | null>(null);
     const sideColumnRef = useRef<HTMLDivElement | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     type Draft = Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId">;
@@ -410,6 +586,7 @@ function StudyWorkspaceContent({
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
     const mobileMenuTriggerId = useId();
+    const mobileCopyTriggerId = useId();
     const treeSettingsId = useId();
     const startButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
@@ -417,7 +594,7 @@ function StudyWorkspaceContent({
         if (!isMobile) setIsMobileMenuOpen(false);
     }, [isMobile]);
     const [isTreeOpen, setIsTreeOpen] = useState(false);
-    const treeOpener = useRef<HTMLElement | null>(null);
+    const treeOpener = useRef<HTMLButtonElement | null>(null);
     const deleteOpener = useRef<HTMLButtonElement | null>(null);
     const currentMoveButton = useRef<HTMLButtonElement | null>(null);
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -427,8 +604,7 @@ function StudyWorkspaceContent({
         title: string;
         turnLabel: string;
     } | null>(null);
-    // 確認を開いたボタン。閉じたときのフォーカスの戻り先に使う。
-    const playConfirmOpenerRef = useRef<HTMLElement | null>(null);
+    const playButtonRef = useRef<HTMLButtonElement>(null);
     const comments = useStudyCommentDrafts({
         initialDrafts: initialCommentDrafts,
         onDraftChange: onCommentDraftChange,
@@ -648,12 +824,20 @@ function StudyWorkspaceContent({
         onCopied?: () => void,
     ): Promise<boolean> => {
         const failed = (): boolean => {
-            onMessageChange({ text: "コピーできませんでした。", type: "error" });
+            onMessageChange({ text: COPY_FAILED_MESSAGE, type: "error" });
             return false;
         };
         try {
             return navigator.clipboard.writeText(text).then(() => {
-                if (notify) onMessageChange({ text: done, type: "success" });
+                if (notify) {
+                    onMessageChange({ text: done, type: "success" });
+                } else {
+                    onMessageChange((current) =>
+                        current?.type === "error" && current.text === COPY_FAILED_MESSAGE
+                            ? null
+                            : current,
+                    );
+                }
                 onCopied?.();
                 return true;
             }, failed);
@@ -683,12 +867,13 @@ function StudyWorkspaceContent({
         );
     };
     const saveKifu = onSaveKifuFile
-        ? (format: StudyKifuFormat): void => {
+        ? async (format: StudyKifuFormat): Promise<void> => {
               try {
-                  onSaveKifuFile({
+                  const saved = await onSaveKifuFile({
                       fileName: studyKifuFileName(doc.title, format),
                       text: exportKifu(format),
                   });
+                  if (saved === false) return;
                   onMessageChange({ text: `${kifuLabel(format)}保存しました。`, type: "success" });
                   track("kifu_export", { format });
               } catch {
@@ -711,7 +896,7 @@ function StudyWorkspaceContent({
         if (!target || target.parentId === null) return;
         // 消す変化の中を見ていたら、枝分かれの手前へ戻ってから消す。
         if (studyPathTo(tree, currentNodeId).includes(targetId)) {
-            navigateTo(target.parentId, { resetLine: true });
+            navigateTo(target.parentId, []);
         } else if (line.includes(targetId)) {
             nav.resetLine();
         }
@@ -1090,6 +1275,18 @@ function StudyWorkspaceContent({
         }
     });
     const [restartNodeId, setRestartNodeId] = useState<string | null>(null);
+    const readBookTarget = useEffectEvent(() => {
+        if (!editingDisabled && !fullAnalysisActive) {
+            setAutoFinishedNodeId(null);
+            startDeep(true);
+        }
+    });
+    useEffect(() => {
+        if (bookReadTarget !== null && bookReadTarget === currentNodeId) {
+            setBookReadTarget(null);
+            readBookTarget();
+        }
+    }, [bookReadTarget, currentNodeId]);
     const onRestartReading = useEffectEvent((nodeId: string) => {
         if (
             nodeId !== currentNodeId ||
@@ -1485,7 +1682,7 @@ function StudyWorkspaceContent({
                       nodeId: currentNodeId,
                       layer: liveHere.layer,
                       depth: liveHere.preview?.depth ?? null,
-                      multiPv: liveHere.layer.spec.multiPv,
+                      multiPv: liveHere.layer.runtime.multiPv,
                       threads: liveHere.threads,
                   }
                 : preparingReading?.nodeId === currentNodeId
@@ -1587,6 +1784,7 @@ function StudyWorkspaceContent({
 
     const commentButton = (
         <StudyIconButton
+            data-usage-action="study.comment_toggle"
             label={
                 commentNeedsAttention
                     ? "コメント（保存できていない書きかけがあります）"
@@ -1632,6 +1830,7 @@ function StudyWorkspaceContent({
             <div className="flex shrink-0 items-center gap-1">
                 {commentButton}
                 <StudyIconButton
+                    data-usage-action="study.flip_board"
                     label="盤面を反転"
                     pressed={flipBoard}
                     onClick={() => setFlipBoard(!flipBoard)}
@@ -1727,6 +1926,7 @@ function StudyWorkspaceContent({
     );
     const moveList = (
         <StudyMoveList
+            treeRequests={openBook ? records.tree_requests : undefined}
             comparison={comparison}
             live={liveScore}
             mainLineIds={mainLine}
@@ -1748,10 +1948,8 @@ function StudyWorkspaceContent({
                           setDeleteTargetId(targetId);
                       }
             }
-            onOpenTree={(opener) => {
-                treeOpener.current = opener;
-                setIsTreeOpen(true);
-            }}
+            treeButtonRef={treeOpener}
+            onOpenTree={() => setIsTreeOpen(true)}
             // スマートフォンでは一覧の場所いっぱいに広げ、中で送る（手が少なくても下が空かないように）。
             className={isMobile ? "min-h-0 flex-1" : isWide ? "max-h-full" : "max-h-[26rem]"}
         />
@@ -1843,6 +2041,19 @@ function StudyWorkspaceContent({
     );
     const candidatesPanel = (
         <StudyCandidatesPanel
+            treeRequest={
+                openBook
+                    ? {
+                          enabled: records.tree_requests.includes(currentNodeId),
+                          toggle: () =>
+                              markBook(
+                                  currentNodeId,
+                                  "tree_requests",
+                                  !records.tree_requests.includes(currentNodeId),
+                              ),
+                      }
+                    : undefined
+            }
             visibleMainLine={visibleMainLine}
             node={currentNode}
             positionResult={insights.positionResult}
@@ -1917,8 +2128,7 @@ function StudyWorkspaceContent({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
-            {/* 畳んでいる間は出典と同じ行に置く（行を足すと、盤の高さの式に見込んだ表題の行の高さを超える）。 */}
-            <StudyGameInfo meta={doc.meta} className="open:order-last open:basis-full" />
+            <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>閲覧のみ</span>}
             {!readOnly && (
                 <StudySaveIndicator
@@ -1936,7 +2146,7 @@ function StudyWorkspaceContent({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
-            <StudyGameInfo meta={doc.meta} className="open:order-last open:basis-full" />
+            <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>閲覧のみ</span>}
             {/* 保存の状態の帯はメニューの幕の後ろに隠れるので、帯を出している間もここに出す。 */}
             {!readOnly && (
@@ -1944,11 +2154,8 @@ function StudyWorkspaceContent({
             )}
         </div>
     );
-    // 押すとページを移るので、確認を挟む。押したボタンは引数で受け取る（Safari はクリックでボタンに
-    // フォーカスを移さないので、activeElement からは取れない）。
     const requestPlayFromPosition = onPlayFromPosition
-        ? (opener?: HTMLElement) => {
-              playConfirmOpenerRef.current = opener ?? null;
+        ? () => {
               setPlayConfirm({
                   position: { sfen: tree.startSfen, moves: movesToCurrent },
                   title: moveTitle,
@@ -1972,15 +2179,6 @@ function StudyWorkspaceContent({
                     : { summary: analysis.settingsSummary, run: () => setIsSettingsOpen(true) }
             }
             positionItems={[
-                ...(requestPlayFromPosition
-                    ? [
-                          {
-                              label: "この局面から対局…",
-                              icon: <PlayIcon />,
-                              run: () => requestPlayFromPosition(),
-                          },
-                      ]
-                    : []),
                 // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
                 // （コメントのある手は、棋譜の一覧の印で分かる）。
                 {
@@ -2033,6 +2231,9 @@ function StudyWorkspaceContent({
     );
     const mobileCopyMenu = (
         <StudyMobileCopyMenu
+            triggerId={mobileCopyTriggerId}
+            onPlayFromPosition={requestPlayFromPosition}
+            onBookExport={openBook}
             onOpenChange={setIsMobileMenuOpen}
             onCopyKifu={(format) => void copyKifu(format, true)}
             onSaveKifu={saveKifu}
@@ -2042,6 +2243,7 @@ function StudyWorkspaceContent({
     );
     const actionBar = (
         <StudyActionBar
+            onBookExport={openBook}
             positionKey={currentNodeId}
             lineKey={line[line.length - 1] ?? currentNodeId}
             onCopyKifu={(format) => copyKifu(format, false)}
@@ -2049,6 +2251,7 @@ function StudyWorkspaceContent({
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
             onPlayFromPosition={requestPlayFromPosition}
+            playButtonRef={playButtonRef}
         />
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
@@ -2056,12 +2259,15 @@ function StudyWorkspaceContent({
 
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
+            {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
             <div
                 data-study-workspace=""
                 ref={mobileMeasure.rootRef}
                 className={cn(
                     "flex w-full max-w-[1320px] xl:max-w-[1600px] flex-col gap-2 self-center px-3 py-1.5 md:gap-3 md:px-4 md:py-3",
                     // 下で切れた欄の中の絶対配置の要素（読み上げ用の見出しなど）も、ここで切る。
+                    fitDesktop &&
+                        "min-h-0 flex-1 [@media(max-height:640px)]:gap-1 [@media(max-height:640px)]:py-1",
                     isMobile && "relative overflow-hidden",
                     // 高さはいまの画面（dvh）に合わせ、帯が縮んでも画面の下に空きを残さない。盤の大きさは
                     // barsSlack を引いた高さから決めるので、帯の出入りで盤は変わらない。
@@ -2086,6 +2292,7 @@ function StudyWorkspaceContent({
                     ほとんど読めない）。操作は、表示の切り替えの行の「操作」に置く。 */}
                 {!isMobile && (
                     <StudyWorkspaceHeader
+                        navigation={navigation}
                         title={doc.title}
                         locked={locked}
                         readOnly={readOnly}
@@ -2140,7 +2347,16 @@ function StudyWorkspaceContent({
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
                     スマートフォンは「操作」）は止めない（編集できない間も中身を持ち出せるように）。
                     止める範囲は、それぞれの画面の組み立てで決める。 */}
-                <div className={cn("flex flex-col gap-3", isMobile && "min-h-0 flex-1")}>
+                <div
+                    className={cn(
+                        "flex flex-col gap-3",
+                        isMobile && "min-h-0 flex-1",
+                        // 盤上の操作・座標・局面移動と行間に 146px を残し、書き出し行は実測する。
+                        fitDesktop &&
+                            "min-h-0 flex-1 [container-type:size] [--study-grid-height:100cqh] [--study-board-space:calc(100cqh-146px)] [--study-min-cell:28px]",
+                        fitTablet && shortWindow && "[--study-min-cell:24px]",
+                    )}
+                >
                     {isMobile ? (
                         <StudyMobileLayout
                             tab={mobileTab}
@@ -2188,6 +2404,14 @@ function StudyWorkspaceContent({
                             locked={locked}
                             actionBar={actionBar}
                             isTablet={isTablet}
+                            fitTablet={fitTablet}
+                            browseLayout={
+                                !insights.positionResult &&
+                                !isReading &&
+                                !(lastLive && belongsToDisplay(lastLive.live)) &&
+                                !openBook &&
+                                comparison.ais.length <= 1
+                            }
                             isWide={isWide}
                             boardStatus={boardStatus}
                             board={sideHandBoard}
@@ -2206,24 +2430,59 @@ function StudyWorkspaceContent({
                             graphPanel={graphPanel}
                             commentBox={commentBox}
                             showsComment={showsComment}
-                            candidatesPanel={
-                                <div className="flex min-w-0 flex-col gap-2">
-                                    <StudyBestMoves
-                                        currentResult={currentResult}
-                                        selected={comparison.selected}
-                                        node={currentNode}
-                                        title={moveTitle}
-                                        visibleMainLine={visibleMainLine}
-                                    />
-                                    {candidatesPanel}
-                                </div>
-                            }
+                            candidatesPanel={candidatesPanel}
                             moveList={moveList}
                         />
                     )}
                 </div>
             </div>
 
+            {bookOpen && latestRecords.current && (
+                <StudyBookExportDialog
+                    book={makeBook(records)}
+                    open={bookOpen}
+                    setOpen={setBookOpen}
+                    setMin={setMin}
+                    setExclude={setExclude}
+                    mark={markBook}
+                    position={(id) => {
+                        const node = fullTree.nodes.get(id);
+                        const ply = node?.ply ?? 0;
+                        const black = (doc.startSfen.split(" ")[1] === "b") === (ply % 2 === 0);
+                        return {
+                            label: ply ? `${ply}手目 ${studyMoveLabel(fullTree, id)}` : "開始局面",
+                            ply,
+                            turn: black ? "先手" : "後手",
+                        };
+                    }}
+                    visit={(id, read) => {
+                        setBookOpen(false);
+                        if (hidden.ancestors.has(id)) {
+                            onMessageChange({
+                                type: "warning",
+                                text: "「パスを使う」がオフのため、この局面は開けません。",
+                            });
+                            return;
+                        }
+                        navigateTo(id, []);
+                        if (read) setBookReadTarget(id);
+                    }}
+                    save={async () => {
+                        try {
+                            await waitForPendingWrites();
+                            const latest = await bookStore?.readBookRecords?.(doc.id);
+                            if (!latest || !onSaveKifuFile) throw new Error("記録を読み込めません");
+                            const saved = await onSaveKifuFile({
+                                fileName: `${doc.title}.book-export.json`,
+                                text: JSON.stringify(makeBook(latest), null, 2),
+                            });
+                            if (saved !== false) setBookOpen(false);
+                        } catch (error) {
+                            bookError(error);
+                        }
+                    }}
+                />
+            )}
             <StudyNotice message={message} onDismiss={() => onMessageChange(null)} />
 
             {newNote && !locked && (
@@ -2250,6 +2509,15 @@ function StudyWorkspaceContent({
             />
 
             <StudyAnalysisSettings
+                bookSetting={
+                    bookStore && !readOnly
+                        ? {
+                              enabled: bookEnabled,
+                              count: bookCount,
+                              onChange: setBookEnabled,
+                          }
+                        : undefined
+                }
                 passSetting={{
                     enabled: passEnabled,
                     onChange: setPassEnabled,
@@ -2294,7 +2562,10 @@ function StudyWorkspaceContent({
 
             <StudyTreeDialog
                 open={isTreeOpen}
-                onOpenChange={setIsTreeOpen}
+                onOpenChange={(open) => {
+                    if (!open && isMobile) setMobileTab("moves");
+                    setIsTreeOpen(open);
+                }}
                 tree={tree}
                 currentNodeId={currentNodeId}
                 onSelect={(nodeId) => navigateTo(nodeId)}
@@ -2342,13 +2613,9 @@ function StudyWorkspaceContent({
                 open={playConfirm !== null && onPlayFromPosition !== undefined}
                 positionTitle={playConfirm?.title ?? ""}
                 turnLabel={playConfirm?.turnLabel ?? ""}
-                returnFocusTo={() => {
-                    const opener = playConfirmOpenerRef.current;
-                    // スマートフォンでは開いた項目がメニューごと消えているので、「操作」へ戻す。
-                    return opener?.isConnected
-                        ? opener
-                        : document.getElementById(mobileMenuTriggerId);
-                }}
+                returnFocusTo={() =>
+                    isMobile ? document.getElementById(mobileCopyTriggerId) : playButtonRef.current
+                }
                 onCancel={() => setPlayConfirm(null)}
                 onConfirm={() => {
                     if (playConfirm) onPlayFromPosition?.(playConfirm.position);
@@ -2394,9 +2661,12 @@ function StudyWorkspaceContent({
 export interface StudyWorkspaceViewState {
     /** 見ていた局面（保存用の `nodeId`）。 */
     currentNodeId: string | null;
+    /** 観戦から指定された局面は、盤を表示してから通常の復帰先にする。 */
+    rememberOnOpen?: boolean;
 }
 
 export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
+    onConvertLayers?: (selectedAi: string | null) => Promise<StudyDocument | null>;
     /** 解析に使えるエンジン（Web は内蔵の Wasm エンジン）。 */
     engineOptions: EngineOption[];
     /** NNUE プリセット manifest.json の URL。 */
@@ -2449,6 +2719,7 @@ function useLayerTree(tree: KifuTree, doc: StudyDocument, layerId: string | null
  */
 export function StudyWorkspace({
     doc,
+    onConvertLayers,
     onApplyOps,
     engineOptions,
     manifestUrl,
@@ -2476,9 +2747,34 @@ export function StudyWorkspace({
     }
     const structure = structureRef.current.value;
     const visibility = useVisibleStudyTree(structure.tree, doc.tree, locked || readOnly);
+    const entryNodeId = initialView?.rememberOnOpen ? initialView.currentNodeId : null;
+    const rememberEntryNode = useEffectEvent((nodeId: string) => {
+        if (visibility.tree.nodes.has(nodeId)) onViewChange?.({ currentNodeId: nodeId });
+    });
+    useEffect(() => {
+        if (entryNodeId) rememberEntryNode(entryNodeId);
+    }, [entryNodeId]);
+    const bookWrites = useRef(new Set<Promise<void>>());
     const { controller, download, switchToSimpleAi } = useStudyAnalysis({
+        onBookWrite: (write) => {
+            const writes = bookWrites.current;
+            writes.add(write);
+            void write.then(() => writes.delete(write));
+        },
+        saveBookReading:
+            !readOnly && viewProps.bookStore?.appendBookReading
+                ? async (reading, runId) => {
+                      await viewProps.bookStore?.appendBookReading?.(doc.id, reading, runId);
+                      window.dispatchEvent(
+                          new CustomEvent("study-book-reading", {
+                              detail: { studyId: doc.id, change: { reading, runId } },
+                          }),
+                      );
+                  }
+                : undefined,
         doc,
         tree: visibility.tree,
+        onConvertLayers,
         engineOptions,
         manifestUrl,
         engine,
@@ -2526,6 +2822,7 @@ export function StudyWorkspace({
         <>
             <StudyWorkspaceContent
                 {...viewProps}
+                waitForBookWrites={() => Promise.all(bookWrites.current)}
                 locked={locked}
                 readOnly={readOnly}
                 doc={doc}

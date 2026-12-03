@@ -89,8 +89,8 @@ impl BatchEngines {
             .ok_or_else(|| "Batch worker is unavailable".to_string())
     }
 
-    pub(crate) fn worker_threads(&mut self, id: &str) -> Result<usize, String> {
-        Ok(self.worker(id)?.inner.options.num_threads)
+    pub(crate) fn worker_options(&mut self, id: &str) -> Result<&EngineOptions, String> {
+        Ok(&self.worker(id)?.inner.options)
     }
 
     fn start(

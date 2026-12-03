@@ -11,7 +11,7 @@ import {
     dropNeedsMarker,
     relativeMoveNotation,
 } from "@shogi/app-core";
-import { parseSfen } from "./kifParser";
+import { needsKifCommentEscape, parseSfen } from "./kifParser";
 
 /** 手数不明の詰みを表す evalMate センチネル。符号は勝つ側を先手視点で表す。 */
 export const MATE_WITHOUT_PLY = Number.POSITIVE_INFINITY;
@@ -689,9 +689,9 @@ interface KifExportOptions {
     /** 手合割（デフォルト: "平手"） */
     handicap?: string;
     /** 開始日時 */
-    startTime?: Date;
+    startTime?: Date | string;
     /** 終了日時 */
-    endTime?: Date;
+    endTime?: Date | string;
     /** 対局場所 */
     place?: string;
     /** 持ち時間（秒） */
@@ -718,21 +718,29 @@ interface KifExportOptions {
  */
 export interface KifEnding {
     specialMove?: string;
-    summary: string;
+    summary?: string;
     comment?: string;
+}
+
+export function formatKifEndingLines(ending: KifEnding, lastPly: number): string[] {
+    const lines: string[] = [];
+    if (ending.specialMove) {
+        lines.push(`${(lastPly + 1).toString().padStart(4, " ")} ${ending.specialMove}`);
+    }
+    if (ending.summary) lines.push(`まで${lastPly}手で${ending.summary}`);
+    return [...lines, ...formatCommentLines(ending.comment)];
 }
 
 /**
  * コメントを KIF のコメント行（1 行ごとに `*` を付ける）にする。
  *
- * 「評価値=」で始まる行は、空白を挟んで出す。そのまま出すと評価値のコメント
- * （`*評価値=+50`）と同じ形になり、読み込むときに手の評価値として扱われてしまう。
+ * 解析情報の印と同じ形になる本文は、空白を挟んで区別する。
  */
 function formatCommentLines(comment: string | undefined): string[] {
     if (!comment || comment.trim() === "") return [];
     return comment
         .split(/\r?\n/)
-        .map((line) => (line.startsWith("評価値=") ? `* ${line}` : `*${line}`));
+        .map((line) => (needsKifCommentEscape(line) ? `* ${line}` : `*${line}`));
 }
 
 /**
@@ -878,17 +886,10 @@ export function exportToKifString(
     // ヘッダー
     lines.push("#KIF version=2.0 encoding=UTF-8");
 
-    // 開始日時
-    if (options.startTime) {
-        const dateStr = formatDateTime(options.startTime);
-        lines.push(`開始日時：${dateStr}`);
-    }
-
-    // 終了日時
-    if (options.endTime) {
-        const dateStr = formatDateTime(options.endTime);
-        lines.push(`終了日時：${dateStr}`);
-    }
+    const startTime = kifDateHeader(options.startTime);
+    const endTime = kifDateHeader(options.endTime);
+    if (startTime) lines.push(`開始日時：${startTime}`);
+    if (endTime) lines.push(`終了日時：${endTime}`);
 
     const normalizedStartSfen = normalizeStartSfen(options.startSfen);
     const startsFromHirate = !normalizedStartSfen || normalizedStartSfen === HIRATE_SFEN;
@@ -966,13 +967,7 @@ export function exportToKifString(
 
     if (options.ending) {
         const lastPly = kifMoves.at(-1)?.ply ?? 0;
-        if (options.ending.specialMove) {
-            lines.push(
-                `${(lastPly + 1).toString().padStart(4, " ")} ${options.ending.specialMove}`,
-            );
-        }
-        lines.push(`まで${lastPly}手で${options.ending.summary}`);
-        lines.push(...formatCommentLines(options.ending.comment));
+        lines.push(...formatKifEndingLines(options.ending, lastPly));
     }
 
     if (kifMoves.length > 0 || options.ending) {
@@ -980,6 +975,61 @@ export function exportToKifString(
     }
 
     return lines.join("\n");
+}
+
+const KIF_LOCAL_DATE =
+    /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ \t]*(?:\([日月火水木金土]\)|（[日月火水木金土]）))?(?:[ \t]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
+const ISO_INSTANT =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+const EPOCH_MILLIS = /^-?\d+(?:\.0+)?$/;
+
+function hasValidCalendarTime(parts: RegExpExecArray | null): boolean {
+    if (!parts) return false;
+    const [, year, month, day, hour = "0", minute = "0", second = "0"] = parts;
+    const calendar = new Date(0);
+    calendar.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+    return (
+        calendar.getUTCMonth() === Number(month) - 1 &&
+        calendar.getUTCDate() === Number(day) &&
+        Number(hour) <= 23 &&
+        Number(minute) <= 59 &&
+        Number(second) <= 59
+    );
+}
+
+export function parseGameRecordDate(value: string | null | undefined): Date | undefined {
+    if (!value || /[\r\n\u2028\u2029]/.test(value)) return undefined;
+    // 古い対局では数値のミリ秒が SQLite の TEXT 列に小数点付きで保存されている。
+    const millis = EPOCH_MILLIS.test(value);
+    if (!millis && !hasValidCalendarTime(ISO_INSTANT.exec(value) ?? KIF_LOCAL_DATE.exec(value))) {
+        return undefined;
+    }
+    const date = millis ? new Date(Number(value)) : new Date(value);
+    return Number.isFinite(date.getTime()) ? date : undefined;
+}
+
+function kifDateHeader(value: Date | string | undefined): string | undefined {
+    if (!value) return undefined;
+    if (value instanceof Date) {
+        return Number.isFinite(value.getTime()) ? formatDateTime(value) : undefined;
+    }
+    if (/[\r\n\u2028\u2029]/.test(value)) return undefined;
+    const local = KIF_LOCAL_DATE.exec(value);
+    // KIF の日付だけ・分までの値には、元にない精度を足さない。
+    if (local) return hasValidCalendarTime(local) ? value : undefined;
+    const date = parseGameRecordDate(value);
+    return date && formatDateTime(date);
+}
+
+export function csaDateHeader(value: string | undefined): string | undefined {
+    const header = kifDateHeader(value);
+    const parts = header && KIF_LOCAL_DATE.exec(header);
+    if (!parts) return undefined;
+    const [, year, month, day, hour, minute, second] = parts;
+    const date = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("/");
+    // CSA V2.2 の時刻は秒まで必要。精度が分までの棋譜は日付だけを渡す。
+    return second ? `${date} ${hour.padStart(2, "0")}:${minute}:${second}` : date;
 }
 
 /**

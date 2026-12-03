@@ -62,6 +62,7 @@ interface UsePlayScreenOptions
     setHintMultiPv: (multiPv: number) => void;
     stopAllEngines: () => Promise<void>;
     resumeAutoPlay: () => Promise<void>;
+    cancelPendingStart: () => Promise<void>;
     handleResetToStartpos: () => Promise<void>;
     handleEnterEditMode: () => Promise<void>;
     handleStartReview: () => Promise<void>;
@@ -115,6 +116,7 @@ export function usePlayScreen({
     setHintMultiPv,
     stopAllEngines,
     resumeAutoPlay,
+    cancelPendingStart,
     handleResetToStartpos,
     handleEnterEditMode,
     handleStartReview,
@@ -123,10 +125,15 @@ export function usePlayScreen({
     onOpenAsStudy,
 }: UsePlayScreenOptions): PlayScreenConfig | null {
     const [hintCount, setHintCount] = useState(0);
+    const [quitConfirmOpen, setQuitConfirmOpen] = useState(false);
+    // 確認を開いたまま一時停止を抜けると（再開が先に済むなど）閉じた知らせが来ないので、ここで下ろす。
+    if (quitConfirmOpen && playPhase !== "paused") setQuitConfirmOpen(false);
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
     const [pendingRematch, setPendingRematch] = useState(false);
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
     const [isPlayResetting, setIsPlayResetting] = useState(false);
+    // 戻している最中のうち、利用者が開始局面を選び直したもの（開始ボタンに「読み込んでいます」と出す）。
+    const [isPlayLoadingStart, setIsPlayLoadingStart] = useState(false);
     // 対局を始める準備（評価関数の確認・エンジンの初期化）をしている最中か。その間は、設定や開始局面を
     // 変えさせない（準備の途中で局面が変わると、始まった対局の手番と時計が食い違う）。
     const [isPlayStarting, setIsPlayStarting] = useState(false);
@@ -148,8 +155,8 @@ export function usePlayScreen({
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
     // biome-ignore lint/correctness/useExhaustiveDependencies: 進み具合が変わったときだけ
     useEffect(() => {
-        if (!isPlayScreen) return;
         notifyPlayPhase(playPhase);
+        if (!isPlayScreen) return;
         setSelection(null);
         setPromotionSelection(null);
         clearIllegalMoveMessage();
@@ -208,6 +215,8 @@ export function usePlayScreen({
         }
     };
     const resetForNewGameUnguarded = async () => {
+        // 画面はすぐ設定へ切り替える（エンジンの初期化が応答しなくても、やめたことが分かるように）。
+        // 開始ボタンは isPlayResetting で、古いエンジンを止めて盤を戻し終えるまで押せない。
         matchEndedRef.current = false;
         setGameResult(null);
         setShowResultDialog(false);
@@ -216,7 +225,10 @@ export function usePlayScreen({
         setIsPaused(false);
         setPositionEditOpen(false);
         setPlayStartNotice(null);
+        // 一時停止から再開しかけていたら、その再開に戻した盤を元の棋譜で動かされないよう、先に止め切る。
+        const cancelled = cancelPendingStart();
         await stopAllEngines();
+        await cancelled;
         const start = playStartRef.current ?? { sfen: startSfen, moves: [] };
         if (isHirateStart(start.sfen) && start.moves.length === 0) {
             await handleResetToStartpos();
@@ -278,11 +290,21 @@ export function usePlayScreen({
               phase: playPhase,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
-              busy: isPlayResetting || pendingRematch || isPlayStarting,
+              busy: !positionReady || isPlayResetting || pendingRematch || isPlayStarting,
+              busyReason: isPlayStarting
+                  ? "starting"
+                  : isPlayLoadingStart
+                    ? "loading"
+                    : isPlayResetting || pendingRematch
+                      ? "resetting"
+                      : !positionReady
+                        ? "loading"
+                        : null,
               startNotice: playPhase === "playing" && moves.length < 2 ? playStartNotice : null,
               startPly: playStartPly,
-              startMatch: (notice?: string) => {
-                  if (isPlayResetting || isPlayStarting) return;
+              // 開始の試みが決着したら（始まった・始められなかった）解決する。
+              startMatch: async (notice?: string) => {
+                  if (!positionReady || isPlayResetting || isPlayStarting) return;
                   setPositionEditOpen(false);
                   if (!isPaused) {
                       // 新しい対局の始まり。始まりの局面は、実際に始まった時点で控える
@@ -293,7 +315,7 @@ export function usePlayScreen({
                       setHintCount(0);
                       playHint.reset();
                   }
-                  void startPlayMatch();
+                  await startPlayMatch();
               },
               openPositionEditor: () => {
                   setPositionEditOpen(true);
@@ -301,28 +323,32 @@ export function usePlayScreen({
               },
               closePositionEditor: () => setPositionEditOpen(false),
               resetToStartpos: () => {
-                  if (isPlayResetting || isPlayStarting) return;
+                  if (!positionReady || isPlayResetting || isPlayStarting) return;
                   void (async () => {
                       setIsPlayResetting(true);
+                      setIsPlayLoadingStart(true);
                       try {
                           await handleResetToStartpos();
                       } finally {
                           setIsPlayResetting(false);
+                          setIsPlayLoadingStart(false);
                       }
                   })();
               },
               startSfen,
               loadStartPosition: (sfen: string) => {
-                  if (isPlayResetting || isPlayStarting) return;
+                  if (!positionReady || isPlayResetting || isPlayStarting) return;
                   void (async () => {
                       // 読み込みが済むまで、対局を始めさせない（読み込みがあとから完了すると、
                       // 始まった対局の局面を置き換えて止めてしまう）。
                       setIsPlayResetting(true);
+                      setIsPlayLoadingStart(true);
                       try {
                           setPositionEditOpen(false);
                           await importSfen(sfen, []);
                       } finally {
                           setIsPlayResetting(false);
+                          setIsPlayLoadingStart(false);
                       }
                   })();
               },
@@ -336,6 +362,8 @@ export function usePlayScreen({
               newGame: () => {
                   void resetForNewGame();
               },
+              quitConfirmOpen,
+              setQuitConfirmOpen,
               rematch: () => {
                   void resetForNewGame().then(() => setPendingRematch(true));
               },

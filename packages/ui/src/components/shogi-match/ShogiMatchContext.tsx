@@ -23,8 +23,10 @@ export interface PlayScreenConfig {
     isCustomStart: boolean;
     /** 前の対局を片付けている最中か（その間は、対局を始める操作を受け付けない） */
     busy: boolean;
+    /** busy の理由（対局の準備・盤の並べ直し・局面の読み込み）。開始ボタンに理由を出すのに使う */
+    busyReason: "starting" | "resetting" | "loading" | null;
     /** 対局を始める（設定・編集から）／再開する（一時停止から）。`notice` は始めに 1 度だけ出す知らせ */
-    startMatch: (notice?: string) => void;
+    startMatch: (notice?: string) => Promise<void>;
     /** この対局が何手目の局面から始まったか（平手・編集した局面は 0。引き継いだ棋譜はその手数） */
     startPly: number;
     /** 対局の始めに出す知らせ（振り駒の結果など）。無ければ null */
@@ -47,6 +49,9 @@ export interface PlayScreenConfig {
     inCheck: boolean;
     /** 終局後・一時停止から、同じ開始局面で設定に戻る */
     newGame: () => void;
+    /** 「対局をやめる」の確認を開いている間は、評価関数のダウンロードの確認を出さずに待たせる */
+    quitConfirmOpen: boolean;
+    setQuitConfirmOpen: (open: boolean) => void;
     /** 終局後に、同じ設定・同じ開始局面ですぐもう一局始める */
     rematch: () => void;
     /** いまの棋譜（指し手が無ければ局面）を研究ノートにする。できないときは null */
@@ -89,6 +94,7 @@ interface ShogiMatchConfig {
      * 局面編集・平手に戻すを出さない。
      */
     viewerMode: boolean;
+    reviewReady: boolean;
     /**
      * PC の盤のすぐ上（対局時計の位置）に出す内容。指定すると対局時計の代わりに出る
      * （棋譜ビューアの対局者名など）。無ければ null
@@ -123,6 +129,7 @@ const defaultConfig: ShogiMatchConfig = {
     aiPresetKeys: {},
     kifuImportExtra: null,
     viewerMode: false,
+    reviewReady: false,
     boardTopContent: null,
     mobileHeaderContent: null,
     mobileReviewActions: null,
@@ -150,6 +157,7 @@ export function ShogiMatchProvider({ config, children }: ShogiMatchProviderProps
         aiPresetKeys: config.aiPresetKeys ?? defaultConfig.aiPresetKeys,
         kifuImportExtra: config.kifuImportExtra ?? defaultConfig.kifuImportExtra,
         viewerMode: config.viewerMode ?? defaultConfig.viewerMode,
+        reviewReady: config.reviewReady ?? defaultConfig.reviewReady,
         boardTopContent: config.boardTopContent ?? defaultConfig.boardTopContent,
         mobileHeaderContent: config.mobileHeaderContent ?? defaultConfig.mobileHeaderContent,
         mobileReviewActions: config.mobileReviewActions ?? defaultConfig.mobileReviewActions,

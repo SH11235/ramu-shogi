@@ -69,24 +69,42 @@ function UsageChip({ usage }: { usage: DogClipUsage }): ReactElement {
 export default function DogSoundsPage(): ReactElement {
     const usages = dogClipUsages();
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const [failedSound, setFailedSound] = useState<string | null>(null);
     const [playing, setPlaying] = useState<string | null>(null);
-    useEffect(() => () => audioRef.current?.pause(), []);
+    useEffect(
+        () => () => {
+            audioRef.current?.pause();
+            audioRef.current = null;
+        },
+        [],
+    );
 
     const stopShowing = (id: string) => setPlaying((current) => (current === id ? null : current));
     const start = (id: string, ext: "opus" | "m4a") => {
         audioRef.current?.pause();
         const audio = new Audio(`${BASE_URL}${id}.${ext}`);
         audioRef.current = audio;
-        audio.onended = () => stopShowing(id);
+        audio.onended = () => {
+            if (audioRef.current === audio) stopShowing(id);
+        };
         audio.play().catch((error: unknown) => {
             // 別の声に切り替えて止めたとき（AbortError）は、その声を鳴らしていないので何もしない。
             // 「鳴らせる」と答えても Opus を再生できない環境があるので、一度だけ AAC で鳴らし直す。
-            if (error instanceof DOMException && error.name === "AbortError") return;
-            if (ext === "opus" && audioRef.current === audio) start(id, "m4a");
-            else stopShowing(id);
+            if (
+                audioRef.current !== audio ||
+                (error instanceof DOMException && error.name === "AbortError")
+            )
+                return;
+            if (ext === "opus") {
+                start(id, "m4a");
+            } else {
+                stopShowing(id);
+                setFailedSound(id);
+            }
         });
     };
     const play = (id: string) => {
+        setFailedSound(null);
         setPlaying(id);
         start(id, canPlayOpus() ? "opus" : "m4a");
     };
@@ -136,6 +154,11 @@ export default function DogSoundsPage(): ReactElement {
                                                 type="button"
                                                 onClick={() => play(sound.id)}
                                                 aria-label={`${sound.id} を再生`}
+                                                aria-describedby={
+                                                    failedSound === sound.id
+                                                        ? "dog-sound-error"
+                                                        : undefined
+                                                }
                                                 className={cn(
                                                     "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                                     playing === sound.id &&
@@ -153,11 +176,21 @@ export default function DogSoundsPage(): ReactElement {
                                                         <UsageChip key={usage} usage={usage} />
                                                     ))}
                                                 </div>
-                                                <span className="text-xs text-muted-foreground tabular-nums">
-                                                    {sound.id} ・ {sound.startSec.toFixed(1)} 秒から
-                                                    ・ {sound.durationMs} ms
-                                                    {sound.note ? ` ・ ${sound.note}` : ""}
-                                                </span>
+                                                {failedSound === sound.id ? (
+                                                    <span
+                                                        id="dog-sound-error"
+                                                        role="status"
+                                                        className="text-xs text-destructive"
+                                                    >
+                                                        再生できませんでした。再試行できます。
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground tabular-nums">
+                                                        {sound.id} ・ {sound.startSec.toFixed(1)}{" "}
+                                                        秒から ・ {sound.durationMs} ms
+                                                        {sound.note ? ` ・ ${sound.note}` : ""}
+                                                    </span>
+                                                )}
                                             </div>
                                         </li>
                                     );

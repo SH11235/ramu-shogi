@@ -64,6 +64,8 @@ export function StudyDesktopLayout({
     locked,
     actionBar,
     isTablet,
+    fitTablet,
+    browseLayout,
     isWide,
     boardStatus,
     board,
@@ -82,6 +84,8 @@ export function StudyDesktopLayout({
     /** 盤の下（局面の移動の下）に置く、棋譜と、いまの局面の操作。 */
     actionBar: ReactNode;
     isTablet: boolean;
+    fitTablet: boolean;
+    browseLayout: boolean;
     isWide: boolean;
     boardStatus: ReactNode;
     /** 持ち駒を盤の左右に置いた盤（PC）。 */
@@ -150,10 +154,14 @@ export function StudyDesktopLayout({
     return (
         <div
             className={cn(
-                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
+                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
                 comparing &&
-                    "grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(34px,min(calc((100dvh-266px-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
-                isWide && "h-[calc(100dvh-9.75rem)] grid-rows-[auto_minmax(0,1fr)]",
+                    "min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
+                isWide &&
+                    "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
+                isWide && browseLayout && "grid-rows-[auto_auto_minmax(0,1fr)]",
+                fitTablet &&
+                    "h-[var(--study-grid-height)] grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
             )}
             style={{ "--study-action-bar-height": `${actionBarHeight}px` } as CSSProperties}
         >
@@ -162,7 +170,8 @@ export function StudyDesktopLayout({
                 className={cn(
                     "flex w-fit flex-col items-center gap-2",
                     comparing && "w-full min-w-0",
-                    isWide && "row-span-2",
+                    fitTablet && "w-full min-w-0",
+                    isWide && (browseLayout ? "row-span-3" : "row-span-2"),
                 )}
             >
                 {/* ホイールでの局面の移動は盤と局面の移動の上だけにする（書き出しの行の上で回して、
@@ -177,9 +186,11 @@ export function StudyDesktopLayout({
                     {navBar}
                 </Lockable>
                 {/* 盤の下の行は、局面の移動に寄せて置く（盤の高さを 1px でも多く残す）。 */}
-                <div ref={observeActionBar} className="-mt-1.5 w-full">
-                    {actionBar}
-                </div>
+                {!fitTablet && (
+                    <div ref={observeActionBar} className="-mt-1.5 w-full">
+                        {actionBar}
+                    </div>
+                )}
             </div>
             {isWide && (
                 <Lockable locked={locked} className="col-span-2 min-w-0">
@@ -195,18 +206,39 @@ export function StudyDesktopLayout({
                 inert={locked}
                 className={cn(
                     "-m-1 flex min-w-0 flex-col gap-3 overflow-y-auto p-1",
-                    isWide ? "min-h-0 self-stretch" : "max-h-[calc(100dvh-9.5rem)]",
+                    isWide
+                        ? "min-h-0 self-stretch"
+                        : "max-h-[var(--study-grid-height,calc(100dvh-9.5rem))]",
+                    fitTablet && "min-h-0 self-stretch",
+                    isWide && browseLayout && "col-span-2 max-h-[35dvh]",
                     locked && "opacity-70",
                 )}
             >
                 {!isWide && <div className="shrink-0">{graphWithComment}</div>}
                 <div className="shrink-0">{candidatesPanel}</div>
-                {!isWide && <div className="shrink-0">{moveList}</div>}
+                {!isWide && (
+                    <div
+                        className={cn("shrink-0", browseLayout && "flex min-h-24 flex-1 flex-col")}
+                    >
+                        {moveList}
+                    </div>
+                )}
             </div>
             {isWide && (
-                <Lockable locked={locked} className="flex min-h-0 min-w-0 flex-col self-stretch">
+                <Lockable
+                    locked={locked}
+                    className={cn(
+                        "flex min-h-0 min-w-0 flex-col self-stretch",
+                        browseLayout && "col-span-2",
+                    )}
+                >
                     {moveList}
                 </Lockable>
+            )}
+            {fitTablet && (
+                <div ref={observeActionBar} className="col-span-2">
+                    {actionBar}
+                </div>
             )}
         </div>
     );

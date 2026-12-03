@@ -242,6 +242,7 @@ export function StudyMobileLayout({
                     この行の下に重ねる（開閉で画面が上下しない）。 */}
                 <div className="relative flex shrink-0 justify-center">
                     <MobileNavigation
+                        className="min-w-0 max-w-full [&>button]:min-w-7 [&>button]:shrink"
                         currentPly={nav.index}
                         totalPly={nav.total}
                         onToStart={nav.onToStart}
@@ -299,7 +300,12 @@ export function StudyMobileLayout({
                         </div>
                     </div>
                 ) : (
-                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
+                    <div
+                        className={cn(
+                            "flex flex-1 flex-col gap-2 overflow-y-auto overscroll-contain",
+                            tab === "moves" ? "min-h-48" : "min-h-0",
+                        )}
+                    >
                         {tab === "moves" && moveList}
                         {tab === "candidates" && candidatesPanel}
                     </div>

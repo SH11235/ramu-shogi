@@ -1,6 +1,10 @@
 import type { ReactElement } from "react";
+import { RamRunningIcon } from "../ram-running-icon";
 import { summarizeAiHintEval } from "../shogi-match/components/AiHintPanel";
 import { formatEval, mateScoreSide } from "../shogi-match/utils/kifFormat";
+
+// 横 22 ドットの絵を、まわりの文字 1 字と少しの幅（1.25em）に収める
+const AI_ICON_DOT_SIZE = 1.25 / 22;
 
 /** スマホで AI 解析のシートを閉じているときの、最善手の評価値。 */
 export function AnalysisSummaryBar({
@@ -20,7 +24,7 @@ export function AnalysisSummaryBar({
             onClick={onOpen}
             className="md:hidden flex items-center gap-2 rounded-md border border-border bg-card/80 px-3 py-1.5 text-xs w-full"
         >
-            <span className="text-muted-foreground shrink-0">🤖</span>
+            <RamRunningIcon dotSize={AI_ICON_DOT_SIZE} dotUnit="em" running={false} />
             <div className="flex-1 h-1.5 rounded-full bg-wafuu-ai overflow-hidden">
                 <div
                     className="h-full bg-wafuu-shu transition-all duration-300"

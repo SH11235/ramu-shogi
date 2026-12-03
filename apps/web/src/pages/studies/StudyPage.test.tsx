@@ -146,6 +146,36 @@ const prepareOwnedStudy = async (title: string): Promise<void> => {
 };
 
 describe("StudyPage", () => {
+    it("旧ノートは元の対局から終局を照合し、保存済みの文書は保つ", async () => {
+        const gameId = "33333333-3333-4333-8333-333333333333";
+        auth = authSignedIn("user-1");
+        currentSync = createTestSync(createOfflineApi());
+        currentSync.setSession({ userId: "user-1" });
+        await currentSync.createStudy({
+            ...createTestDoc(STUDY_ID, "履歴の対局"),
+            origin: { kind: "game_record", ref: gameId },
+            meta: { termination: "投了" },
+        });
+        const fetchGame = vi.fn(async () =>
+            Response.json({
+                game: {
+                    id: gameId,
+                    source: "online_room",
+                    initialSfen: "startpos",
+                    moves: [],
+                    result: { winner: "w", reason: "resign" },
+                },
+            }),
+        );
+        vi.stubGlobal("fetch", fetchGame);
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.doc.meta.kifEndingNodeId).toBe(workspaceProps?.doc.tree.rootId);
+        expect(workspaceProps?.doc.meta.kifEndingText).toContain("投了");
+        expect(fetchGame).toHaveBeenCalledTimes(1);
+        expect((await currentSync.load(STUDY_ID))?.doc.meta.kifEndingNodeId).toBeUndefined();
+    });
+
     afterEach(() => {
         vi.unstubAllGlobals();
     });
@@ -172,6 +202,7 @@ describe("StudyPage", () => {
             "開くノート/local/anonymous",
         );
         expect(getPublic).not.toHaveBeenCalled();
+        expect(workspaceProps?.onConvertLayers).toBeTypeOf("function");
         expect(workspaceProps?.engine).toMatchObject({ kind: "wasm", name: "rshogi" });
     });
 
@@ -191,6 +222,7 @@ describe("StudyPage", () => {
             expect(getPublic).toHaveBeenCalledWith(STUDY_ID);
             expect(workspaceProps?.doc).toEqual(doc);
             expect(workspaceProps?.readOnly).toBe(true);
+            expect(workspaceProps?.onConvertLayers).toBeUndefined();
             expect(workspaceProps?.onViewChange).toBeUndefined();
             expect(workspaceProps?.shareDialog).toBeUndefined();
             // 閲覧のみのノートからも、新しいノートを作れる。
@@ -659,6 +691,32 @@ describe("StudyPage", () => {
             ]);
             // 下書きのある手を開く。
             expect(reopened?.initialView?.currentNodeId).toBe(nodeId);
+        });
+
+        it("観戦で指定した局面を一度開き、別の手のコメント下書きを保持する", async () => {
+            await prepareOwnedStudy("観戦中の棋譜");
+            auth = authSignedIn("user-1");
+            const first = render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            const doc = workspaceProps?.doc;
+            if (!doc) throw new Error("ノートがありません");
+            const root = doc.tree.rootId;
+            const child = doc.tree.nodes[root].children[0];
+            workspaceProps?.onCommentDraftChange?.(child, setDraft("別の手の下書き"));
+            first.unmount();
+            window.history.replaceState(
+                { studyViewerEntry: { studyId: STUDY_ID, nodeId: root } },
+                "",
+            );
+            const viewer = render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            expect(workspaceProps?.initialView?.currentNodeId).toBe(root);
+            expect(workspaceProps?.initialCommentDrafts?.[0]?.nodeId).toBe(child);
+            expect(window.history.state.studyViewerEntry).toBeUndefined();
+            viewer.unmount();
+            render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            expect(workspaceProps?.initialView?.currentNodeId).toBe(child);
         });
 
         it("別のアカウントでログインした場合は、ノートも下書きも出さない", async () => {

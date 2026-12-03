@@ -2,6 +2,7 @@ import {
     USAGE_EVENTS_PATH,
     USAGE_ROUTES,
     USAGE_SCHEMA_VERSION,
+    USAGE_UI_ACTIONS,
     type UsageEventName,
     type UsageEventProps,
 } from "../../worker/usage-events";
@@ -53,6 +54,7 @@ function externalReferrerHost(referrer: string, hostname: string): string | unde
 export function createUsageClient(deps: UsageDeps) {
     let loggedIn = false;
     let lastPathname: string | null = null;
+    let lastRoute: string | null = null;
     let referrer = externalReferrerHost(deps.referrer, deps.hostname);
 
     // 運営者の端末は `?internal=1` で印を付け、集計で除く。送らない形にしないのは、本番で送信を確かめるため
@@ -106,8 +108,14 @@ export function createUsageClient(deps: UsageDeps) {
         trackPageView(route: string, pathname: string): void {
             if (pathname === lastPathname || !USAGE_ROUTES.includes(route)) return;
             lastPathname = pathname;
+            lastRoute = route;
             track("page_view", referrer ? { route, referrer } : { route });
             referrer = undefined;
+        },
+        /** 画面の操作を、いま表示しているルートの型と一緒に送る。一覧に無い ID は送らない */
+        trackAction(action: string): void {
+            if (!lastRoute || !USAGE_UI_ACTIONS.includes(action)) return;
+            track("ui_action", { route: lastRoute, action });
         },
     };
 }

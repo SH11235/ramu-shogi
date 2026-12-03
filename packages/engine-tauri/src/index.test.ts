@@ -71,6 +71,27 @@ describe("createTauriEngineClient", () => {
                 evaluator: null,
             });
         });
+        it("評価関数を指定しない対局とリセット後の対局は駒得で読む", async () => {
+            const client = createTauriEngineClient({
+                ipc: mockIpc,
+                defaultMaterialLevel: 9,
+                useMockOnError: false,
+            });
+            const params = { limits: { maxDepth: 1 } };
+            const materialRequest = { params, evaluator: { kind: "material", level: 9 } };
+            await client.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", materialRequest);
+            mockInvoke.mockResolvedValueOnce("model-key");
+            await client.loadNnue?.("model-id");
+            await client.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
+                params,
+                evaluator: { kind: "nnue", key: "model-key", fvScale: 0 },
+            });
+            await client.reset?.();
+            await client.search(params);
+            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", materialRequest);
+        });
         it("init で IPC を呼び出す", async () => {
             mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);

@@ -172,6 +172,7 @@ type NnueLoadSource =
     | { type: "bytes"; bytes: Uint8Array }; // 直接バイト列（transferable）
 
 type WorkerCommand =
+    | { type: "bookEngineInfo"; requestId?: string }
     | AnalysisCommand
     | MateCommand
     | {
@@ -200,6 +201,7 @@ type WorkerCommand =
       };
 
 type WorkerCommandPayload =
+    | { type: "bookEngineInfo" }
     | { type: "releaseAnalysis" }
     | { type: "init"; opts?: WasmEngineInitOptions; wasmModule?: WasmModuleSource }
     | {
@@ -218,6 +220,7 @@ type WorkerCommandPayload =
 type WorkerAck = { type: "ack"; requestId: string; error?: string };
 
 type WorkerMessage =
+    | { type: "bookEngineInfo"; sha256: string; options: Record<string, string> }
     | { type: "event"; payload: EngineEvent }
     | { type: "events"; payload: EngineEvent[] }
     | WorkerAck
@@ -452,6 +455,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     // panic 後の worker 再生成時に NNUE を再ロードするため、最後に読んだ源を保持する。
     let lastLayerStacks: LayerStacksOptions | undefined;
     let lastNnueSource: NnueLoadSource | null = null;
+    let bookInfo: Extract<WorkerMessage, { type: "bookEngineInfo" }> | undefined;
     let threadedDisabled = false;
     let activeThreads: number | null = null;
 
@@ -735,6 +739,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
         const gen = workerGen;
         // 生成失敗も初期化側で扱い、threaded から single への復旧を先に試す。
+        bookInfo = undefined;
         worker = options.workerFactory ? options.workerFactory(kind) : defaultWorkerFactory(kind);
 
         worker.onmessage = (msg: MessageEvent) => {
@@ -748,6 +753,10 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return;
             }
             const data = msg.data as WorkerMessage;
+            if (data?.type === "bookEngineInfo") {
+                bookInfo = data;
+                return;
+            }
             if (data?.type === "ack" && data.requestId) {
                 const pending = pendingAcks.get(data.requestId);
                 if (!pending) return;
@@ -1079,6 +1088,23 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     return {
         analysis: analysisBridge.client,
         mate: mateClient,
+        async getBookEngineInfo() {
+            if (!worker || backend === "mock") throw new Error("エンジン本体を確認できません");
+            const generation = workerGen;
+            await postToWorkerAwait({ type: "bookEngineInfo" });
+            if (generation !== workerGen || !bookInfo)
+                throw new Error("エンジン本体を確認できません");
+            return {
+                sha256: bookInfo.sha256,
+                options: bookInfo.options,
+                defaults: {
+                    MultiPV: "1",
+                    USI_Hash: "64",
+                    DrawValueBlack: "-2",
+                    DrawValueWhite: "-2",
+                },
+            };
+        },
         async init(opts?: WasmEngineInitOptions) {
             assertIdle();
             analysisBridge.invalidate("新しい局面・設定・探索が指定されました");

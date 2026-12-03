@@ -6,18 +6,23 @@
  * 解析を始めた時点の設定から解析レイヤーを決め、その探索の結果に最後まで付けて運ぶ。
  */
 
+import type { StudyBookReading } from "@shogi/app-core";
 import {
     buildStudyLayerRefFromNnue,
     buildStudyLayerSpec,
+    buildStudyLayerSpecV2,
     createDefaultNnueSelection,
     createStudyAnalysisCollector,
     DEFAULT_PRESET_KEY,
     isStudyPassMove,
     type KifuTree,
+    legacyStudyMode,
     type NnueMeta,
     type NnueSelection,
     type PresetConfig,
     type ResolvedNnue,
+    STUDY_DEEP_DEPTH,
+    STUDY_DEEP_TIME_MS,
     STUDY_LIMITS,
     type StudyAnalysisCollector,
     type StudyAnalysisCompletion,
@@ -27,6 +32,8 @@ import {
     type StudyLayerRef,
     type StudyLayerSpecInput,
     type StudyOp,
+    studyAiKey,
+    studyConversionDisplay,
     studyLayerId,
     studyLineFitsPassLimit,
     studyPassRightsForLine,
@@ -50,6 +57,7 @@ import {
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
 import { resolveStudyThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
+import { studyBookRecorder, trackStudyEngine } from "./studyBookRecording";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
@@ -64,23 +72,13 @@ import {
 } from "./useStudyDeepSearch";
 
 /**
- * 「読む」（1 局面の読み）の結果を保存する設定の時間（ミリ秒）。読みは止めるまで続くが、保存する設定の見分けに
- * この値を使い、これより長く読んでから止めた結果を「済んだ」とする。
- */
-export const STUDY_DEEP_TIME_MS = 30_000;
-/** 「読む」の結果を保存する設定の深さ（設定の見分けに使う。読みは止めるまで続く）。 */
-const STUDY_DEEP_DEPTH = 64;
-/**
  * 続きから読めないエンジンで「読む」ときの探索時間。止めるか局面を移るまで 1 回の探索で読み続けるが、
  * 解析の部品は深さの上限と時間で探索を指定するので、時間をごく長くする。
  */
 const STUDY_UNBOUNDED_READ_TIME_MS = 24 * 60 * 60 * 1000;
 /** 「読む」（1 局面の読み）の結果を保存する設定か。 */
 export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
-    return (
-        layer.spec.limits.timeMs === STUDY_DEEP_TIME_MS &&
-        layer.spec.limits.depth === STUDY_DEEP_DEPTH
-    );
+    return legacyStudyMode(layer) === "read";
 }
 
 /** プリセットの評価関数のうち、解析を始めるときに選ぶもの（同じプリセットのいちばん新しいもの）。 */
@@ -107,7 +105,7 @@ export function isStudyLayerOfSelectedAi(
     const nnue = selectedNnue(selection, nnueList, isNnueListLoading, presets);
     if (nnue === undefined || layer.spec.engine.kind === "external") return false;
     const spec = buildStudyLayerSpec({
-        engine: layer.spec.engine,
+        engine: { kind: "wasm", name: "rshogi", version: "" },
         appVersion: "",
         nnue,
         limits: {},
@@ -149,10 +147,8 @@ function selectedNnue(
 }
 
 /** 解析結果の AI の名前（評価関数の名前。外部エンジンはエンジンの名前）。 */
-export function studyLayerAiName(layer: Pick<StudyLayer, "display">): string {
-    const name =
-        layer.display.nnueName?.trim() || layer.display.label.replace(/・[^・]*$/, "").trim();
-    return name === "" ? "AI" : name;
+export function studyLayerAiName(layer: Pick<StudyLayer, "display" | "spec">): string {
+    return studyConversionDisplay(layer).label;
 }
 
 /** NNUE を使わない（駒得だけで評価する）ときの AI の表示名。 */
@@ -307,6 +303,9 @@ export interface StudyAnalysisController {
 }
 
 interface UseStudyAnalysisOptions {
+    onBookWrite?: (write: Promise<void>) => void;
+    saveBookReading?: (reading: StudyBookReading, runId: string) => Promise<void>;
+    onConvertLayers?: (selectedAi: string | null) => Promise<StudyDocument | null>;
     doc: StudyDocument;
     /** 文書から作った棋譜ツリー（ノード ID は保存用の `nodeId`）。 */
     tree: KifuTree;
@@ -342,7 +341,11 @@ export function isSelectedStudyAi(
     form: StudyAiSettings,
 ): boolean {
     if (form.engines.find((item) => item.id === form.engineId)?.kind === "external") {
-        return layer.spec.engine.kind === "external" && layer.spec.engine.version === form.engineId;
+        return (
+            layer.spec.engine.kind === "external" &&
+            (layer.spec.version === 1 ? layer.spec.engine.version : layer.spec.engine.id) ===
+                form.engineId
+        );
     }
     return (
         layer.spec.engine.kind !== "external" &&
@@ -394,7 +397,7 @@ export function studyWorkspaceDisplayLayer(
 
 const targetCache = new WeakMap<
     KifuTree,
-    { doc: StudyDocument; layerId: string; targets: ReadonlySet<string> }
+    { doc: StudyDocument; layerId: string; timeMs: number; targets: ReadonlySet<string> }
 >();
 
 function studyAnalysisTargets(
@@ -402,15 +405,19 @@ function studyAnalysisTargets(
     tree: KifuTree,
     spec: StudyLayer["spec"],
     layerId: string,
+    timeMs: number,
 ) {
     const cached = targetCache.get(tree);
-    if (cached?.doc === doc && cached.layerId === layerId) return cached.targets;
-    const timeMs = spec.limits.timeMs ?? 0;
+    if (cached?.doc === doc && cached.layerId === layerId && cached.timeMs === timeMs)
+        return cached.targets;
+
     // 「読む」で完了した局面も解析済みなので、表示用に選んだ最深の結果だけでは判定できない。
     const layers = doc.layers.filter(
         (layer) =>
             isSameStudyAi(layer, { spec }) &&
-            (isStudyAutoReadLayer(layer) || (layer.spec.limits.timeMs ?? 0) >= timeMs),
+            (layer.spec.version === 2 ||
+                isStudyAutoReadLayer(layer) ||
+                (layer.spec.limits.timeMs ?? 0) >= timeMs),
     );
     const targets = new Set<string>();
     const pending = [tree.rootId];
@@ -425,10 +432,18 @@ function studyAnalysisTargets(
             );
             if (!studyLineFitsPassLimit(tree.startSfen, moves)) continue;
         }
-        if (!layers.some((layer) => layer.results[id]?.completion === "completed")) targets.add(id);
+        if (
+            !layers.some((layer) => {
+                const result = layer.results[id];
+                return layer.spec.version === 1
+                    ? result?.completion === "completed"
+                    : result?.coverage?.read || (result?.coverage?.fullTimeMs ?? -1) >= timeMs;
+            })
+        )
+            targets.add(id);
         pending.push(...node.children);
     }
-    targetCache.set(tree, { doc, layerId, targets });
+    targetCache.set(tree, { doc, layerId, timeMs, targets });
     return targets;
 }
 
@@ -439,13 +454,14 @@ export function studyFullAnalysisPlan(
 ) {
     const spec = fullAnalysisSpec(form);
     if (!spec) return { count: null, reason: "AI の準備ができてから数えます" };
-    const layerId = studyLayerId(spec);
+    const layerId = studyLayerId(buildStudyLayerSpecV2(spec));
     const capped =
-        doc.layers.length >= STUDY_LIMITS.layersPerStudy &&
-        !doc.layers.some((layer) => layer.id === layerId);
+        new Set(doc.layers.map(studyAiKey)).size >= STUDY_LIMITS.layersPerStudy &&
+        !doc.layers.some((layer) => isSameStudyAi(layer, { spec }));
     const root = tree.nodes.get(tree.rootId);
     return {
-        count: studyAnalysisTargets(doc, tree, spec, layerId).size,
+        count: studyAnalysisTargets(doc, tree, spec, layerId, form.settings.batchAnalysisTimeMs)
+            .size,
         reason: capped
             ? layerLimitMessage
             : root && sidesWithoutKing(root.positionAfter).length
@@ -463,7 +479,10 @@ export function countStudyAnalysisTargets(
 }
 
 export function useStudyAnalysis({
+    saveBookReading,
+    onBookWrite,
     doc,
+    onConvertLayers,
     tree,
     engineOptions,
     manifestUrl,
@@ -480,6 +499,7 @@ export function useStudyAnalysis({
     /** ダウンロードをやめ、簡易 AI に切り替えて、頼まれていた解析を始める。 */
     switchToSimpleAi: () => void;
 } {
+    const conversion = useRef<Promise<StudyDocument | null> | null>(null);
     const track = useUsageTracker();
     // 解析の設定は既存の検討モードと同じ保存先を使う（どちらで変えても同じ設定になる）。
     const [storedSettings, setSettings] = useLocalStorage<AnalysisSettings>(
@@ -614,7 +634,12 @@ export function useStudyAnalysis({
         const outcome = latestRef.current.onApplyOps(
             [
                 { type: "ensureLayer", spec: layer.spec, display: layer.display },
-                { type: "putAnalysis", layerId: layer.layerId, nodeId, result },
+                {
+                    type: "putAnalysis",
+                    layerId: layer.layerId,
+                    nodeId,
+                    result: { ...result, request: layer.runtime.request },
+                },
             ],
             { syncDelayMs: READING_SYNC_DELAY_MS },
         );
@@ -645,7 +670,7 @@ export function useStudyAnalysis({
             type: "putAnalysis",
             layerId: layer.layerId,
             nodeId: runtimeNodeId,
-            result,
+            result: { ...result, request: layer.runtime.request },
         });
         if (buffer.timer === null) {
             // 止めている途中・止めたあとに保存が失敗しても、止めたあとに始める解析は止めない。
@@ -668,13 +693,20 @@ export function useStudyAnalysis({
         maxParallel: engineOption?.maxParallel,
         maxThreads: engineOption?.maxThreads,
     });
+    const reportedBookErrors = useRef(new Set<string>());
+    const record = studyBookRecorder(
+        saveBookReading,
+        (text) => setMessage({ type: "error", text }),
+        onBookWrite,
+        reportedBookErrors.current,
+    );
     const pool = useEnginePool({
-        createClient:
-            engineOption?.batch?.createClient ??
-            engineOption?.createClient ??
-            (() => {
-                throw new Error("解析に使えるエンジンがありません");
-            }),
+        startBookRun: record,
+        createClient: () => {
+            const create = engineOption?.batch?.createClient ?? engineOption?.createClient;
+            if (!create) throw new Error("解析に使えるエンジンがありません");
+            return trackStudyEngine(create());
+        },
         clientKey: engineOption?.id,
         // 外部の USI エンジンは、変則ルールのパスを解釈できない。
         supportsPassRights: engineOption?.kind !== "external",
@@ -788,7 +820,8 @@ export function useStudyAnalysis({
         engineOption.kind !== "external" &&
         engineOption.maxParallel !== 1;
     const deep = useStudyDeepSearch({
-        createClient: canResumeDeep ? engineOption.createClient : null,
+        startBookRun: record,
+        createClient: canResumeDeep ? () => trackStudyEngine(engineOption.createClient()) : null,
         clientKey: engineOption?.id,
         completedAfterMs: STUDY_DEEP_TIME_MS,
         onResult: (request, result) => {
@@ -861,8 +894,9 @@ export function useStudyAnalysis({
         selection: NnueSelection,
         limits: { timeMs: number; depth: number },
         multiPv: number,
+        mode: "full" | "read",
         option = engineOption,
-    ): Promise<{ layer: StudyLayerRef; resolved: ResolvedNnue | null } | null> => {
+    ) => {
         let resolved: ResolvedNnue | null = null;
         let meta: NnueMeta | null = null;
         try {
@@ -884,6 +918,7 @@ export function useStudyAnalysis({
         }
         try {
             const layer = buildStudyLayerRefFromNnue({
+                mode,
                 engine:
                     option?.kind === "external"
                         ? { kind: "external", name: option.label, version: option.id }
@@ -895,7 +930,12 @@ export function useStudyAnalysis({
                 limits,
                 multiPv,
             });
-            return { layer, resolved };
+            const fresh =
+                onConvertLayers &&
+                latestRef.current.doc.layers.some((item) => item.spec.version === 1)
+                    ? await convertOnce(onConvertLayers, studyAiKey(layer))
+                    : null;
+            return { layer, resolved, fresh };
         } catch (error) {
             console.error("[study] 解析の設定を作れませんでした:", error);
             setMessage({ text: `解析を始められません。${RELOAD_HINT}`, type: "error" });
@@ -904,12 +944,16 @@ export function useStudyAnalysis({
     };
 
     /** レイヤーを文書に足せるか（1 つのノートに持てる数の上限）。 */
-    const canUseLayer = (layerId: string): boolean => {
-        const current = latestRef.current.doc;
-        if (current.layers.some((item) => item.id === layerId)) return true;
-        if (current.layers.length < STUDY_LIMITS.layersPerStudy) return true;
+    const canUseLayer = (layer: StudyLayerRef, { layers }: StudyDocument): boolean => {
+        if (
+            layers.length < STUDY_LIMITS.layersPerStudy ||
+            layers.some((item) => item.id === layer.layerId)
+        )
+            return true;
         setMessage({
-            text: layerLimitMessage,
+            text: layers.some((item) => item.spec.version === 1)
+                ? "解析の設定をまとめられませんでした。ノートを開き直してください。"
+                : layerLimitMessage,
             type: "error",
         });
         return false;
@@ -1024,7 +1068,7 @@ export function useStudyAnalysis({
                     timeMs: batchSettings.batchAnalysisTimeMs,
                     depth: batchSettings.batchAnalysisDepth,
                 };
-                const prepared = await prepareLayer(selection, limits, fullMultiPv, option);
+                const prepared = await prepareLayer(selection, limits, fullMultiPv, "full", option);
                 if (!isCurrent() || lockedRef.current) return;
                 // 準備（AI の読み込み）を待つ間に、「読む」を入れ直すなどの操作があれば始めない。
                 if (options?.isWanted && !options.isWanted()) return;
@@ -1032,7 +1076,7 @@ export function useStudyAnalysis({
                     notStarted();
                     return;
                 }
-                if (!canUseLayer(prepared.layer.layerId)) {
+                if (!canUseLayer(prepared.layer, prepared.fresh ?? latestRef.current.doc)) {
                     notStarted();
                     return;
                 }
@@ -1042,6 +1086,7 @@ export function useStudyAnalysis({
                     current.tree,
                     prepared.layer.spec,
                     prepared.layer.layerId,
+                    limits.timeMs,
                 );
                 const jobs: AnalysisJob[] = collectTreeAnalysisJobs(current.tree, {
                     includeRoot: true,
@@ -1121,9 +1166,9 @@ export function useStudyAnalysis({
             { kind: "deep", nodeId, selection, multiPv: deepMultiPv, threads: cpuThreads },
             async (isCurrent) => {
                 const limits = { timeMs: STUDY_DEEP_TIME_MS, depth: STUDY_DEEP_DEPTH };
-                const prepared = await prepareLayer(selection, limits, deepMultiPv);
+                const prepared = await prepareLayer(selection, limits, deepMultiPv, "read");
                 if (!isCurrent() || !prepared || lockedRef.current) return;
-                if (!canUseLayer(prepared.layer.layerId)) return;
+                if (!canUseLayer(prepared.layer, prepared.fresh ?? latestRef.current.doc)) return;
                 const current = latestRef.current;
                 const node = current.tree.nodes.get(nodeId);
                 if (!node) return;
@@ -1364,13 +1409,35 @@ export function useStudyAnalysis({
             setAnalysisEngineId(id);
         },
     };
+    function convertOnce(convert: NonNullable<typeof onConvertLayers>, ai: string | null) {
+        conversion.current ??= convert(ai)
+            .catch(() => null)
+            .finally(() => {
+                conversion.current = null;
+            });
+        return conversion.current;
+    }
+    const startConversion = useEffectEvent(() => {
+        if (
+            !onConvertLayers ||
+            conversion.current ||
+            !doc.layers.some((layer) => layer.spec.version === 1)
+        )
+            return;
+        const selected = doc.layers.find((layer) => isSelectedStudyAi(layer, form));
+        void convertOnce(onConvertLayers, selected ? studyAiKey(selected) : null);
+    });
+    const hasLegacy = doc.layers.some((layer) => layer.spec.version === 1);
+    useEffect(() => {
+        if (!locked && hasLegacy && !isNnueListLoading) startConversion();
+    }, [locked, hasLegacy, isNnueListLoading]);
     // 止めた読みのエンジンは、読み始めたときのスレッド数のまま。スレッド数を変えたら続きを読まない。
     const canContinueDeep =
         deep.state.phase === "paused" &&
         deep.state.canContinue &&
         deepThreads === cpuThreads &&
         deepLayer !== null &&
-        deepLayer.spec.multiPv === deepMultiPv &&
+        deepLayer.runtime.multiPv === deepMultiPv &&
         isSelectedStudyAi(deepLayer, form);
     const continueDeep = async (): Promise<void> => {
         if (lockedRef.current || pool.isRunning || isDeepSearching || preparingRef.current) return;

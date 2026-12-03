@@ -927,6 +927,7 @@ pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
         };
         let value = serde_json::json!({ "runId": run_id, "reason": reason, "resumable": finished.resumable,
             "completedDepth": finished.result.depth, "nodes": finished.result.nodes,
+            "bestmove": (!finished.result.best_move.is_none()).then(||finished.result.best_move.to_usi()),
             "timeMs": finished.time_ms, "totalNodes": finished.total_nodes, "totalTimeMs": finished.total_time_ms,
             "workerDepths": finished.worker_depths });
         value

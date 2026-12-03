@@ -214,4 +214,27 @@ describe("POST /usage", () => {
         await handleUsageRequest(usageRequest(matchEnd, { "User-Agent": headless }), env);
         expect(points[0]?.blobs?.[3]).toBe("1");
     });
+
+    it.each([
+        [
+            "ヘッドレスの Edge",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+        ],
+        [
+            "Claude アプリ内のブラウザ",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Claude/18.19841.1 Chrome/156.0.8078.100 Safari/537.36 MSIX",
+        ],
+    ])("%s からの送信は internal として書く", async (_label, userAgent) => {
+        const { env, points } = createEnv();
+        await handleUsageRequest(usageRequest(matchEnd, { "User-Agent": userAgent }), env);
+        expect(points[0]?.blobs?.[3]).toBe("1");
+    });
+
+    it("通常の Edge からの送信は internal にしない", async () => {
+        const { env, points } = createEnv();
+        const edge =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
+        await handleUsageRequest(usageRequest(matchEnd, { "User-Agent": edge }), env);
+        expect(points[0]?.blobs?.[3]).toBe("0");
+    });
 });

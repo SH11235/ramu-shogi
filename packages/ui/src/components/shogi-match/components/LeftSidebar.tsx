@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Switch } from "../../switch";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { PlayerIcon } from "./PlayerIcon";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
@@ -470,46 +471,12 @@ export function LeftSidebar({
                 </button>
             )}
 
-            {/* 起動中外部エンジンの設定 */}
-            {onOpenEngineSettings && (
-                <>
-                    {(["sente", "gote"] as const).map((side) => {
-                        const setting = sides[side];
-                        if (setting.role !== "engine") return null;
-                        const engineId = setting.engineId;
-                        const engine = engineOptions?.find((e) => e.id === engineId);
-                        if (engine?.kind !== "external") return null;
-                        const sideLabel = side === "sente" ? "先手" : "後手";
-                        return (
-                            <button
-                                key={`engine-settings-${side}`}
-                                type="button"
-                                onClick={() => onOpenEngineSettings(side)}
-                                className="w-full text-left px-3 py-2 rounded-lg text-sm text-wafuu-sumi bg-wafuu-washi border-2 border-border shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-wafuu-kincha transition-all flex items-center gap-2"
-                            >
-                                <span>{side === "sente" ? "☗" : "☖"}</span>
-                                <span>
-                                    {sideLabel} {engine.label} 設定
-                                </span>
-                            </button>
-                        );
-                    })}
-                    {(() => {
-                        const aEngine = engineOptions?.find((e) => e.id === analysisEngineId);
-                        if (aEngine?.kind !== "external") return null;
-                        return (
-                            <button
-                                type="button"
-                                onClick={() => onOpenEngineSettings("analysis")}
-                                className="w-full text-left px-3 py-2 rounded-lg text-sm text-wafuu-sumi bg-wafuu-washi border-2 border-border shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-wafuu-kincha transition-all flex items-center gap-2"
-                            >
-                                <span>🔍</span>
-                                <span>解析 {aEngine.label} 設定</span>
-                            </button>
-                        );
-                    })()}
-                </>
-            )}
+            <ActiveEngineSettingsButtons
+                sides={sides}
+                analysisEngineId={analysisEngineId}
+                engineOptions={engineOptions}
+                onOpenEngineSettings={onOpenEngineSettings}
+            />
 
             {/* 表示設定 */}
             <div className="overflow-hidden rounded-lg border-2 border-border bg-wafuu-washi shadow-sm">

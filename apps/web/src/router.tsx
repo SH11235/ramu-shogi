@@ -36,12 +36,6 @@ const indexRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/LandingPage")),
 });
 
-// 対局盤。以前は `/` に置いていたが、トップは迎える面(LandingPage)に譲り、
-// 盤そのものは `/play` へ移設した。App は起動時に sessionStorage `ramu_review_kifu`
-// を読んで検討を復元する処理を持つ(書き込み側は棋譜ビューアの「この局面から対局」と、
-// オンライン対局の終局後の「棋譜を検討する」。lib/playHandoff)
-// ため、その読み取りごと App が /play へ移動している。shogi-match chunk(~420KB) を
-// 必要とする唯一の非観戦ページなので lazy のまま。
 const playRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/play",
@@ -80,7 +74,7 @@ async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
 
     if (
         handleLoaderResponse(response, {
-            errorMessage: "棋譜一覧の取得に失敗しました",
+            errorMessage: "マイ棋譜の取得に失敗しました",
             onUnauthorized: "return_needs_auth",
         }) === "needs_auth"
     ) {
@@ -119,7 +113,7 @@ const gameDetailRoute = createRoute({
     notFoundComponent: () => (
         <NotFoundPage
             title="棋譜が見つかりません"
-            destination={{ to: "/games", label: "棋譜一覧" }}
+            destination={{ to: "/games", label: "マイ棋譜" }}
         />
     ),
     loader: async ({ params: { gameId }, location }) => {
@@ -225,15 +219,27 @@ const rshogiViewerListRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiViewerListPage")),
 });
 
+const readPageNumber = (raw: unknown): number | undefined => {
+    const page = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    return typeof page === "number" && Number.isSafeInteger(page) && page > 1 ? page : undefined;
+};
+
 const rshogiPlayerRankingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/players",
+    validateSearch: (raw: Record<string, unknown>): { page?: number } => ({
+        page: readPageNumber(raw.page),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerRankingPage")),
 });
 
 const rshogiPlayerDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/players/$playerId",
+    validateSearch: (raw: Record<string, unknown>): { page?: number; rankingPage?: number } => ({
+        page: readPageNumber(raw.page),
+        rankingPage: readPageNumber(raw.rankingPage),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerDetailPage")),
 });
 

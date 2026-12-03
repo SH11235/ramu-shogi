@@ -36,7 +36,7 @@ export default function RshogiViewerLivePage(): ReactElement {
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
-                    { label: "rshogi viewer", to: "/rshogi-viewer" },
+                    { label: "観戦", to: "/rshogi-viewer" },
                     { label: `観戦: ${gameId}` },
                 ]}
                 right={<HeaderNav />}

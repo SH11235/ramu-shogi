@@ -7,8 +7,9 @@ import { DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
 import { formatEval, MATE_WITHOUT_PLY } from "../utils/kifFormat";
 import { importKifuText } from "../utils/kifuImport";
+import type { FinishedMatch } from "./useBoardState";
 import { useImportedKifuPlayers } from "./useImportedKifuPlayers";
-import { useKifuImportExport } from "./useKifuImportExport";
+import { type ReviewRecordInfo, useKifuImportExport } from "./useKifuImportExport";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import { useKifuTextImport } from "./useKifuTextImport";
 
@@ -44,7 +45,11 @@ interface AddMoveCall {
     options?: { elapsedMs?: number; eval?: KifuEval };
 }
 
-const makeHarness = () => {
+const makeHarness = (
+    record?: ReviewRecordInfo,
+    localResult?: FinishedMatch,
+    startSfen = "startpos",
+) => {
     const addMoveCalls: AddMoveCall[] = [];
     const mutate = vi.fn();
     const loadTree = vi.fn((_tree: KifuTree) => {});
@@ -58,7 +63,9 @@ const makeHarness = () => {
         state: { currentPly: 0, totalPly: 0 },
     } as unknown as UseKifuNavigationResult;
 
-    const { importSfen, importKif } = useKifuImportExport({
+    const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+        record,
+        localResult,
         navigation,
         passRightsSettings: DEFAULT_PASS_RIGHTS_SETTINGS,
         clearLegalCache: mutate,
@@ -66,7 +73,7 @@ const makeHarness = () => {
         kifMoves: [],
         boardHistory: [],
         sides: { sente: { role: "human" }, gote: { role: "human" } },
-        startSfen: "startpos",
+        startSfen,
         setLastMove: mutate,
         setSelection: mutate,
         setMessage: mutate,
@@ -79,8 +86,56 @@ const makeHarness = () => {
         setIsMatchRunning: mutate,
     });
 
-    return { importSfen, importKif, addMoveCalls, mutate, loadTree };
+    return { handleCopyKif, importSfen, importKif, addMoveCalls, mutate, loadTree };
 };
+
+describe("観戦のKIF出力", () => {
+    it("元対局の先後と開始・終了日時を保存する", () => {
+        const { handleCopyKif } = makeHarness({
+            senteName: "先手の棋士",
+            goteName: "後手の棋士",
+            startedAtMs: new Date(2025, 0, 3, 10, 2, 3).getTime(),
+            endedAtMs: new Date(2025, 0, 3, 10, 18, 0).getTime(),
+        });
+        const text = handleCopyKif();
+        expect(text).toContain("先手：先手の棋士");
+        expect(text).toContain("後手：後手の棋士");
+        expect(text).toContain("開始日時：2025/01/03 10:02:03");
+        expect(text).toContain("終了日時：2025/01/03 10:18:00");
+    });
+
+    it("記録された終局語と勝者を棋譜の末尾に出す", () => {
+        const text = makeHarness({
+            ending: { specialMove: "投了", summary: "後手の勝ち" },
+        }).handleCopyKif();
+        expect(text).toContain("投了");
+        expect(text).toContain("まで0手で後手の勝ち");
+        expect(makeHarness({}).handleCopyKif()).not.toContain("まで0手");
+    });
+
+    it("後手番開始のローカル対局で後手が投了すると先手勝ちを記録する", () => {
+        const startSfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+        const result: FinishedMatch = {
+            startSfen,
+            moves: [],
+            winner: "sente",
+            reason: { kind: "resignation", loser: "gote" },
+            totalMoves: 0,
+        };
+        const text = makeHarness(undefined, result, startSfen).handleCopyKif();
+        expect(text).toContain("1 投了");
+        expect(text).toContain("まで0手で先手の勝ち");
+        expect(makeHarness(undefined, result).handleCopyKif()).not.toContain("投了");
+    });
+
+    it("開始時刻や対局者が不明な観戦棋譜に、操作時刻やローカル対局者を補わない", () => {
+        const text = makeHarness({ endedAtMs: Number.NaN }).handleCopyKif();
+        expect(text).not.toContain("開始日時");
+        expect(text).not.toContain("終了日時");
+        expect(text).not.toContain("人間");
+        expect(makeHarness().handleCopyKif()).toContain("先手：人間");
+    });
+});
 
 describe("importSfen: initialReview.moveData スレッディング", () => {
     beforeEach(() => {

@@ -7,7 +7,7 @@ import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
 
 const HEADER_BUTTON_CLASS =
-    "flex h-10 shrink-0 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
+    "flex h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
 
 function TitleInput({
     title,
@@ -56,6 +56,7 @@ function TitleInput({
 
 /** PC・タブレットの表題の行（表題・共有・解析の設定）と、出典・保存先の行。 */
 export function StudyWorkspaceHeader({
+    navigation,
     title,
     locked,
     readOnly,
@@ -66,6 +67,7 @@ export function StudyWorkspaceHeader({
     onOpenSettings,
     metaRow,
 }: {
+    navigation?: ReactNode;
     title: string;
     locked: boolean;
     readOnly: boolean;
@@ -79,8 +81,11 @@ export function StudyWorkspaceHeader({
     metaRow: ReactNode;
 }): ReactElement {
     return (
-        <header className="flex flex-col gap-1">
+        <header className="flex flex-col gap-1 border-b border-border pb-2">
             <div className="flex items-center gap-2">
+                {navigation && (
+                    <div className="shrink-0 border-r border-border pr-2">{navigation}</div>
+                )}
                 {readOnly ? (
                     <h1 className="min-w-0 flex-1 truncate font-display text-lg font-bold text-wafuu-sumi md:text-xl">
                         {title}
@@ -95,6 +100,7 @@ export function StudyWorkspaceHeader({
                 )}
                 {onOpenNewNote && (
                     <button
+                        data-usage-action="study.new_note"
                         type="button"
                         onClick={onOpenNewNote}
                         aria-haspopup="dialog"
@@ -106,6 +112,7 @@ export function StudyWorkspaceHeader({
                 )}
                 {onOpenShare && (
                     <button
+                        data-usage-action="study.share"
                         type="button"
                         onClick={onOpenShare}
                         aria-haspopup="dialog"
@@ -119,15 +126,20 @@ export function StudyWorkspaceHeader({
                     いまの値を見せ、押せば変えられるようにする。 */}
                 {!readOnly && (
                     <button
+                        data-usage-action="study.analysis_settings"
                         type="button"
                         onClick={onOpenSettings}
                         aria-haspopup="dialog"
                         disabled={locked}
+                        title={`${settingsSummary.aiName}・${settingsSummary.threads} スレッド`}
                         className={cn(HEADER_BUTTON_CLASS, "max-w-[45%]")}
                     >
                         <SettingsIcon />
-                        <span className="text-xs text-muted-foreground">解析の設定</span>
-                        <StudySettingsSummary summary={settingsSummary} className="font-medium" />
+                        <span className="shrink-0">解析の設定</span>
+                        <StudySettingsSummary
+                            summary={settingsSummary}
+                            className={cn("font-medium", navigation && "max-lg:sr-only")}
+                        />
                     </button>
                 )}
             </div>

@@ -7,7 +7,7 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     type StudyDocument,
-    type StudyLayerSpec,
+    type StudyLayerSpecV1,
     type StudyOp,
     type StudyScore,
     studyChildNodeId,
@@ -17,7 +17,7 @@ import {
 /** 本譜（平手から 4 手）。 */
 const TEST_MOVES = ["7g7f", "3c3d", "2g2f", "8c8d"];
 
-export const TEST_LAYER_SPEC: StudyLayerSpec = buildStudyLayerSpec({
+export const TEST_LAYER_SPEC: StudyLayerSpecV1 = buildStudyLayerSpec({
     engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
     appVersion: "0.0.0",
     nnue: { sha256: "a".repeat(64), fvScale: 24 },
@@ -87,7 +87,7 @@ export function createTestStudy(scores?: Array<StudyScore | null>): {
 }
 
 /** 「読む」の結果を保存する設定（時間・深さで見分ける）。 */
-function testReadLayerSpec(multiPv = 3): StudyLayerSpec {
+function testReadLayerSpec(multiPv = 3): StudyLayerSpecV1 {
     return buildStudyLayerSpec({
         engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
         appVersion: "0.0.0",

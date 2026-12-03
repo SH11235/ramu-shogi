@@ -1,6 +1,7 @@
 import type { GameResult } from "@shogi/match-client";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useId, useRef } from "react";
+import { useClipboardCopy } from "../../hooks/useClipboardCopy";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../dialog";
 import { formatGameEndReason, formatGameResultTitle } from "./gameResultText";
 
@@ -32,7 +33,7 @@ export function GameEndDialog({
             <DialogContent
                 ref={contentRef}
                 hasDescription
-                // 先頭のボタンへ移すと、終局の直後に押した Enter やスペースで「棋譜を検討する」が押されてしまう
+                // 先頭のボタンへ移すと、終局の直後に押した Enter やスペースで「棋譜を開く」が押されてしまう
                 onOpenAutoFocus={(e) => {
                     e.preventDefault();
                     contentRef.current?.focus();
@@ -59,12 +60,8 @@ function GameEndDialogBody({
     onExit,
     onDismiss,
 }: Omit<GameEndDialogProps, "open">): ReactElement {
-    const [kifuCopied, setKifuCopied] = useState(false);
-    useEffect(() => {
-        if (!kifuCopied) return;
-        const timerId = setTimeout(() => setKifuCopied(false), 2000);
-        return () => clearTimeout(timerId);
-    }, [kifuCopied]);
+    const reviewDescriptionId = useId();
+    const { result: copyResult, copy } = useClipboardCopy();
 
     const bAnalysisCount = analysisLog.filter((e) => e.seat === "b").length;
     const wAnalysisCount = analysisLog.filter((e) => e.seat === "w").length;
@@ -97,25 +94,28 @@ function GameEndDialogBody({
 
             <div className="flex flex-col gap-2">
                 {onStartReview && (
-                    <button
-                        type="button"
-                        onClick={onStartReview}
-                        className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                    >
-                        棋譜を検討する
-                    </button>
+                    <>
+                        <button
+                            type="button"
+                            onClick={onStartReview}
+                            aria-describedby={reviewDescriptionId}
+                            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                        >
+                            棋譜を開く
+                        </button>
+                        <p id={reviewDescriptionId} className="text-xs text-muted-foreground">
+                            保存済みの棋譜を開けない場合は、この対局の研究ノートを作成します。
+                        </p>
+                    </>
                 )}
                 {kifu && (
                     <>
                         <button
                             type="button"
-                            onClick={async () => {
-                                await navigator.clipboard.writeText(kifu);
-                                setKifuCopied(true);
-                            }}
+                            onClick={() => void copy(kifu)}
                             className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
                         >
-                            {kifuCopied ? "コピーしました！" : "棋譜をコピー"}
+                            {copyResult === "copied" ? "コピーしました！" : "棋譜をコピー"}
                         </button>
                         <button
                             type="button"
@@ -124,6 +124,13 @@ function GameEndDialogBody({
                         >
                             棋譜をダウンロード
                         </button>
+                        <p
+                            role={copyResult === "failed" ? "alert" : undefined}
+                            aria-hidden={copyResult !== "failed"}
+                            className={`text-xs text-destructive ${copyResult === "failed" ? "" : "invisible"}`}
+                        >
+                            コピーできませんでした。棋譜をダウンロードしてください。
+                        </p>
                     </>
                 )}
                 {onExit && (

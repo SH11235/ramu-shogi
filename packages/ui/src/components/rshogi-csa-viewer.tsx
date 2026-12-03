@@ -24,8 +24,16 @@ import {
 } from "@shogi/match-client";
 import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Button } from "./button";
+import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
-import { resolveDisplayedResult } from "./rshogi-csa-result";
+import { RshogiNotFound } from "./rshogi-csa-not-found";
+import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
+import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
+import {
+    formatRshogiEventLabel,
+    formatRshogiTimeControl,
+    rshogiEventRepeatsVenueAndClock,
+} from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,
@@ -33,7 +41,6 @@ import {
     useShownPosition,
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
@@ -58,7 +65,10 @@ interface RshogiCsaViewerProps {
      * PC では左の対局情報の下に出す。スマホでは盤の下の評価値の行に `compact: true` で出す
      * （最初の画面で見えるように）。対局情報のシートの中にも出す。
      */
-    renderGameAction?: (game: RshogiGame, options: { compact: boolean }) => ReactNode;
+    renderGameAction?: (
+        game: RshogiGame,
+        options: { compact: boolean; getPosition: () => PlayFromPosition },
+    ) => ReactNode;
     /** 棋譜の読み込みに成功したときに 1 回呼ぶ（ページの題名を対局者名にするのに使う）。 */
     onGameLoaded?: (game: RshogiGame) => void;
     /**
@@ -67,11 +77,13 @@ interface RshogiCsaViewerProps {
      * 指定したときだけボタンを出す（`renderGameAction` の操作のすぐ下）。
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
+    /** 棋譜が見つからないときに出す、次の行き先 (観戦の一覧へのリンクなど)。 */
+    notFoundAction?: ReactNode;
 }
 
 interface LoadState {
     checkmatedSide?: Player;
-    status: "loading" | "ready" | "not-found" | "error";
+    status: "loading" | "ready" | "not-found" | "error" | "parse-error";
     game?: RshogiGame;
     /** 開始局面の SFEN。平手なら `"startpos"`。 */
     startSfen?: string;
@@ -98,43 +110,6 @@ const formatTimestampMs = (value: number | undefined): string => {
     return date.toLocaleString("ja-JP");
 };
 
-const formatMainTime = (seconds: number): string => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    if (minutes === 0) return `${remainingSeconds}秒`;
-    if (remainingSeconds === 0) return `${minutes}分`;
-    return `${minutes}分${remainingSeconds}秒`;
-};
-
-const formatTimeControl = (value: RshogiGame["meta"]["timeControl"]): string => {
-    if (!value) return "持ち時間: 不明";
-    const main = formatMainTime(value.mainSeconds);
-    // byoyomiSeconds は ms からの丸め値なので、秒未満の秒読み (countdown_msec) は
-    // ms 側を優先して 0.25秒 のように表示する
-    const byoyomiValue =
-        value.byoyomiMilliseconds !== undefined && value.byoyomiMilliseconds > 0
-            ? value.byoyomiMilliseconds / 1000
-            : value.byoyomiSeconds;
-    const byoyomi = byoyomiValue > 0 ? ` + 秒読み${byoyomiValue}秒` : "";
-    const inc =
-        value.incrementSeconds && value.incrementSeconds > 0
-            ? ` + 加算${value.incrementSeconds}秒`
-            : "";
-    return `持ち時間: ${main}${byoyomi}${inc}`;
-};
-
-const RESULT_KIND_LABEL: Record<NonNullable<RshogiGame["meta"]["result"]>["kind"], string> = {
-    resignation: "投了",
-    checkmate: "詰み",
-    time_expired: "時間切れ",
-    draw: "千日手",
-    jishogi: "入玉勝ち",
-    oute_sennichite: "連続王手千日手",
-    abort: "中断",
-    max_moves: "最大手数",
-    abnormal: "異常終了",
-};
-
 const formatResult = (meta: RshogiGame["meta"]): string => {
     const result = meta.result;
     if (!result) return "結果: 不明";
@@ -144,12 +119,10 @@ const formatResult = (meta: RshogiGame["meta"]): string => {
             ? `先手 (${meta.senteName}) 勝ち`
             : result.winner === "gote"
               ? `後手 (${meta.goteName}) 勝ち`
-              : result.kind === "draw" || result.kind === "max_moves"
+              : isRshogiDraw(result)
                 ? "引き分け"
                 : "勝敗なし";
-    const reason =
-        result.endReason === "ILLEGAL" ? "反則" : (RESULT_KIND_LABEL[result.kind] ?? "終局");
-    return `結果: ${winnerLabel} (${reason})`;
+    return `結果: ${winnerLabel} (${rshogiResultReason(result)})`;
 };
 
 /**
@@ -204,7 +177,7 @@ function RshogiPlayersBar({
                     </span>
                     {rate !== undefined && (
                         <span className="flex-none text-xs tabular-nums text-muted-foreground">
-                            R{Math.round(rate)}
+                            レート {Math.round(rate)}
                         </span>
                     )}
                     {winner === side && (
@@ -289,16 +262,22 @@ function RshogiGameMetaPanel({
                     </span>
                 </div>
             )}
-            {meta.event && (
-                <div className="flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">イベント</span>
-                    {eventMeta ? (
-                        <RshogiEventMetaDetail meta={eventMeta} />
-                    ) : (
-                        <span>{meta.event}</span>
-                    )}
-                </div>
-            )}
+            {meta.event &&
+                (eventMeta ||
+                    !rshogiEventRepeatsVenueAndClock(
+                        meta.event,
+                        meta.source,
+                        meta.timeControl,
+                    )) && (
+                    <div className="flex flex-col gap-1">
+                        <span className="text-xs text-muted-foreground">イベント</span>
+                        {eventMeta ? (
+                            <RshogiEventMetaDetail meta={eventMeta} />
+                        ) : (
+                            <span>{formatRshogiEventLabel(meta.event)}</span>
+                        )}
+                    </div>
+                )}
             {originUrl && (
                 <a
                     href={originUrl}
@@ -314,7 +293,7 @@ function RshogiGameMetaPanel({
                 <span>終了: {formatTimestampMs(meta.endedAtMs)}</span>
             </div>
             <div className="text-xs text-muted-foreground">
-                {formatTimeControl(meta.timeControl)}
+                {`持ち時間: ${meta.timeControl ? formatRshogiTimeControl(meta.timeControl) : "不明"}`}
             </div>
             <div className="text-sm">
                 {formatResult({
@@ -340,10 +319,12 @@ export function RshogiCsaViewer({
     renderGameAction,
     onGameLoaded,
     onPlayFromPosition,
+    notFoundAction,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
+    const [request, setRequest] = useState({ gameId });
+    if (request.gameId !== gameId) setRequest({ gameId });
     const isMobile = useIsMobile();
-    const [isMetaSheetOpen, setIsMetaSheetOpen] = useState(false);
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     const shownPosition = useShownPosition();
     const resetShownPosition = useEffectEvent(shownPosition.reset);
@@ -355,7 +336,7 @@ export function RshogiCsaViewer({
         resetShownPosition();
         void (async () => {
             try {
-                const game = await fetchRshogiGame(gameId, {
+                const game = await fetchRshogiGame(request.gameId, {
                     baseUrl: apiBaseUrl,
                     fetchImpl: fetchOverride,
                     signal: controller.signal,
@@ -366,7 +347,7 @@ export function RshogiCsaViewer({
                     record = parseCsaGameRecord(game.csa);
                 } catch (parseError) {
                     setState({
-                        status: "error",
+                        status: "parse-error",
                         errorMessage: `CSA の解析に失敗しました: ${
                             parseError instanceof Error ? parseError.message : String(parseError)
                         }`,
@@ -401,7 +382,7 @@ export function RshogiCsaViewer({
         return () => {
             controller.abort();
         };
-    }, [gameId, apiBaseUrl, fetchOverride]);
+    }, [request, apiBaseUrl, fetchOverride]);
 
     // イベントのメタデータ（大会の正式名称・公式ページなど）。棋譜とは別のリクエストで、
     // 取れなくても棋譜の表示は妨げない（イベントのタグだけを出す）。
@@ -439,18 +420,32 @@ export function RshogiCsaViewer({
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                <p className="text-destructive">
-                    対局 ID「{gameId}」の棋譜が見つかりませんでした。
-                </p>
+                <RshogiNotFound
+                    title="この棋譜は見つかりません"
+                    description={`対局 ID「${gameId}」の棋譜が見つかりませんでした。URL が正しいか確かめてください。`}
+                    action={notFoundAction}
+                />
             </div>
         );
     }
 
-    if (state.status === "error") {
+    if (state.status === "error" || state.status === "parse-error") {
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                <p className="text-destructive">{state.errorMessage}</p>
+                {state.status === "error" && <p>棋譜を読み込めませんでした。</p>}
+                <p role="alert" className="text-destructive">
+                    {state.errorMessage}
+                </p>
+                {state.status === "error" && (
+                    <Button
+                        className="self-start"
+                        variant="outline"
+                        onClick={() => setRequest({ gameId })}
+                    >
+                        再試行
+                    </Button>
+                )}
             </div>
         );
     }
@@ -487,11 +482,13 @@ export function RshogiCsaViewer({
                 eventMeta={findRshogiEventMeta(events, game.meta.event, game.meta.source)}
             />
             {/* 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。 */}
-            {renderGameAction?.(game, { compact: false })}
+            {renderGameAction?.(game, {
+                compact: false,
+                getPosition: () => shownPosition.getShownPosition(startSfen),
+            })}
             {renderGameAction && (
-                // この画面は棋譜を見るだけ。「（整備中）」は、研究ノートの本格実装が済んだら外す。
                 <p className="text-xs text-muted-foreground">
-                    解析や変化の検討は、研究ノート（整備中）でできます。
+                    解析や変化の検討は、研究ノートでできます。
                 </p>
             )}
             {onPlayFromPosition && (
@@ -499,8 +496,14 @@ export function RshogiCsaViewer({
                     onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
                 />
             )}
-            <Button type="button" variant="outline" size="sm" onClick={handleDownloadCsa}>
-                CSA ダウンロード
+            <Button
+                data-usage-action="viewer.download_csa"
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadCsa}
+            >
+                棋譜をダウンロード（CSA 形式）
             </Button>
         </div>
     );
@@ -520,7 +523,13 @@ export function RshogiCsaViewer({
                     gote: { role: "human" },
                 }}
                 // 棋譜は最初から並べて見るので、開始局面から開く（最終手ではなく）。
-                initialReview={{ sfen: startSfen, moves, moveData, openAt: "start" }}
+                initialReview={{
+                    sfen: startSfen,
+                    moves,
+                    moveData,
+                    openAt: "start",
+                    record: rshogiReviewRecord(game.meta, startSfen, moves.length),
+                }}
                 reviewMode={true}
                 // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
@@ -539,35 +548,20 @@ export function RshogiCsaViewer({
                 mobileReviewActions={
                     isMobile ? (
                         <>
-                            {renderGameAction?.(game, { compact: true })}
-                            <button
-                                type="button"
-                                onClick={() => setIsMetaSheetOpen(true)}
-                                aria-haspopup="dialog"
-                                className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
-                            >
-                                対局情報
-                            </button>
+                            {renderGameAction?.(game, {
+                                compact: true,
+                                getPosition: () => shownPosition.getShownPosition(startSfen),
+                            })}
+                            <MobileGameInfo>
+                                <div className="flex flex-col gap-3">
+                                    {playersBar}
+                                    {metaContent}
+                                </div>
+                            </MobileGameInfo>
                         </>
                     ) : undefined
                 }
             />
-            {/* 対局者の全文・対局場所・レート・元棋譜へのリンク・CSA ダウンロードなどは、
-                スマホではシートで開く。 */}
-            {isMobile && (
-                <BottomSheet
-                    open={isMetaSheetOpen}
-                    onOpenChange={setIsMetaSheetOpen}
-                    title="対局情報"
-                    height="auto"
-                >
-                    <div className="flex flex-col gap-3">
-                        <RshogiVenueBadge source={game.meta.source} />
-                        {playersBar}
-                        {metaContent}
-                    </div>
-                </BottomSheet>
-            )}
         </div>
     );
 }

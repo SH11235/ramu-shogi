@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { USAGE_UI_ACTIONS } from "../../worker/usage-events";
 import { createUsageClient } from "../platform/usage";
 import { useUsageTracking } from "./useUsageTracking";
 
@@ -116,5 +117,52 @@ describe("useUsageTracking", () => {
         });
         expect(sent.map((body) => (body.props as { route: string }).route)).toEqual(["/"]);
         expect(sent[0]).not.toHaveProperty("loggedIn");
+    });
+
+    it("印の付いた要素の中を押すと、操作を送る。押せない要素と印の無い要素は送らない", async () => {
+        const { router, sent } = setup();
+        await act(async () => {
+            render(<RouterProvider router={router} />);
+            await router.load();
+        });
+        const area = document.createElement("div");
+        area.innerHTML = `
+            <button data-usage-action="play.undo"><span id="inner">待った</span></button>
+            <button data-usage-action="play.pause" disabled>一時停止</button>
+            <button data-usage-action="play.resume" aria-disabled="true">再開</button>
+            <button id="plain">印なし</button>`;
+        // 部品が伝播を止めても数える
+        area.addEventListener("click", (event) => event.stopPropagation());
+        document.body.append(area);
+        for (const selector of [
+            "#inner",
+            "[data-usage-action='play.pause']",
+            "[aria-disabled]",
+            "#plain",
+        ]) {
+            area.querySelector<HTMLElement>(selector)?.click();
+        }
+        area.remove();
+        expect(sent.filter((body) => body.event === "ui_action").map((body) => body.props)).toEqual(
+            [{ route: "/", action: "play.undo" }],
+        );
+    });
+
+    // 画面側の印は文字列で書くので、Worker の一覧との食い違いを型では止められない
+    it("Worker が受け付ける操作の ID と、画面の部品に付けた ID が一致する", () => {
+        const sources = import.meta.glob<string>(
+            [
+                "../**/*.{ts,tsx}",
+                "../../../../packages/ui/src/**/*.{ts,tsx}",
+                "!**/*.test.{ts,tsx}",
+            ],
+            { query: "?raw", import: "default", eager: true },
+        );
+        const literal = /data-usage-action="([^"]+)"|usageAction: "([^"]+)"/g;
+        const used = new Set<string>();
+        for (const text of Object.values(sources)) {
+            for (const match of text.matchAll(literal)) used.add(match[1] ?? match[2] ?? "");
+        }
+        expect([...used].sort()).toEqual([...USAGE_UI_ACTIONS].sort());
     });
 });

@@ -34,9 +34,11 @@ function useConditionRows(): ConditionRow[] {
     const { kifMoves, kifuTree } = useNavigation();
     if (!play) return [];
 
+    // 設定の画面・対局者の帯と同じく、AI は「1手30秒」、人は「秒読み30秒」と書く。
     const timeText = (side: Player): string => {
         const rule = timeSettings[side];
-        return rule.enabled ? formatTimeRule(rule, { perMove: true }) : "時間無制限";
+        if (!rule.enabled) return "時間無制限";
+        return formatTimeRule(rule, { perMove: sides[side].role === "engine" });
     };
     const engineSides = (["sente", "gote"] as const).filter(
         (side) => sides[side].role === "engine",

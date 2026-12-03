@@ -1,4 +1,11 @@
-import { applyStudyOps, STUDY_LIMITS, type StudyDocument, type StudyOp } from "@shogi/app-core";
+import type { GetGameResponse } from "@shogi/api-contract";
+import {
+    applyStudyOps,
+    STUDY_LIMITS,
+    type StudyDocument,
+    type StudyMeta,
+    type StudyOp,
+} from "@shogi/app-core";
 import {
     createStudyApiClient,
     isStudyAnalysisOp,
@@ -13,6 +20,7 @@ import type {
     StudyWorkspaceViewState,
 } from "@shogi/ui";
 import { downloadTextFile, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
+import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
@@ -99,6 +107,7 @@ const LIMIT_MESSAGE: Record<string, string> = {
     layersPerStudy: "解析の設定が多すぎます（1 つのノートに 8 種類まで）。",
     titleLength: "表題が長すぎます。",
     treeBytes: "棋譜と変化が大きすぎます。これ以上、手やコメントを足せません。",
+    aliasesPerLayer: "この AI にまとめられる解析設定の数を超えています。",
     layerResultsBytes:
         "この設定の解析結果が保存できる上限に達しました。解析を止めました（ここまでの結果は残っています）。",
 };
@@ -246,6 +255,11 @@ export default function StudyPage(): ReactElement {
     // ノートを開いたときに戻した書きかけの内容（ノート → 手 → 内容）。この画面が引き継いだ
     // 書きかけとして、置き換え・破棄のときに一緒に片付ける（別のタブの書きかけと区別する）。
     const restoredDraftsRef = useRef(new Map<string, Map<string, string>>());
+    const savedGameEndingRef = useRef<{
+        id: string;
+        owner: string;
+        meta: Promise<StudyMeta>;
+    } | null>(null);
 
     // 非同期の処理から、いまの画面の状態を見るための写し。
     const stateRef = useRef(state);
@@ -316,7 +330,49 @@ export default function StudyPage(): ReactElement {
                 });
                 return true;
             }
-            const { doc, owner } = stored;
+            const { owner } = stored;
+            let doc = stored.doc;
+            if (
+                owner &&
+                sync.getSession()?.userId === owner &&
+                !sync.isUnauthorized() &&
+                doc.origin.kind === "game_record" &&
+                doc.origin.ref &&
+                doc.meta.termination &&
+                !doc.meta.kifEndingNodeId
+            ) {
+                const gameId = doc.origin.ref;
+                let cached = savedGameEndingRef.current;
+                if (cached?.id !== gameId || cached.owner !== owner) {
+                    const meta: Promise<StudyMeta> = fetch(
+                        `/api/games/${encodeURIComponent(gameId)}`,
+                        {
+                            credentials: "same-origin",
+                            signal: AbortSignal.timeout(3000),
+                        },
+                    )
+                        .then(async (response) => {
+                            if (response.status === 404) return {};
+                            if (!response.ok) throw new Error("元の対局を読み込めませんでした");
+                            const { game } = (await response.json()) as GetGameResponse;
+                            return game.id === gameId ? gameRecordStudyEndingMeta(game) : {};
+                        })
+                        .catch(() => {
+                            if (savedGameEndingRef.current?.meta === meta) {
+                                savedGameEndingRef.current = null;
+                            }
+                            return {};
+                        });
+                    cached = { id: gameId, owner, meta };
+                    savedGameEndingRef.current = cached;
+                }
+                const metadata = await cached.meta;
+                if (isCancelled()) return true;
+                if (writes.seq !== seq) continue;
+                if (sync.getSession()?.userId === owner && !sync.isUnauthorized()) {
+                    doc = { ...doc, meta: { ...doc.meta, ...metadata } };
+                }
+            }
             // サーバーが 401 を返してから、ログイン状態を確かめ直せるまで（同期エンジンに
             // 伝え直されるまで）は、アカウントのノートの編集を止めたままにする。確かめ直しに
             // 失敗すると、認証の状態には前のユーザーが残るので、ノートは読めてしまう。
@@ -325,6 +381,14 @@ export default function StudyPage(): ReactElement {
             const locked =
                 owner !== null &&
                 (sync.isUnauthorized() || (sync.getSession()?.userId ?? null) !== owner);
+            let viewerNodeId: string | null = null;
+            const entry = window.history?.state?.studyViewerEntry;
+            if (mode === "open" && entry?.studyId === targetId) {
+                if (Object.hasOwn(doc.tree.nodes, entry.nodeId)) viewerNodeId = entry.nodeId;
+                const nextState = { ...window.history.state };
+                delete nextState.studyViewerEntry;
+                window.history.replaceState(nextState, "");
+            }
             setState((previous) => {
                 if (previous.status === "ready" && previous.studyId === targetId) {
                     // 開いている画面の更新。表示の状態と書きかけは、画面が持っているものを使う。
@@ -346,11 +410,13 @@ export default function StudyPage(): ReactElement {
                     status: "ready",
                     studyId: targetId,
                     doc,
-                    view: resumable
-                        ? {
-                              currentNodeId: resumable.nodeId,
-                          }
-                        : view,
+                    view: viewerNodeId
+                        ? { currentNodeId: viewerNodeId, rememberOnOpen: true }
+                        : resumable
+                          ? {
+                                currentNodeId: resumable.nodeId,
+                            }
+                          : view,
                     ownerId: owner,
                     locked,
                     drafts,
@@ -709,7 +775,7 @@ export default function StudyPage(): ReactElement {
               : null;
 
     return (
-        <>
+        <div className="flex flex-col min-[1024px]:h-dvh [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
@@ -774,11 +840,12 @@ export default function StudyPage(): ReactElement {
                 </StudyStateCard>
             )}
             {state.status === "public" && state.studyId === studyId && (
-                <div className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
                         key={studyId}
                         doc={state.doc}
                         readOnly
+                        fillDesktopHeight="wide-or-short-tablet"
                         newNote={newNote}
                         onApplyOps={() => Promise.resolve(false)}
                         saveStatus={saveStatus}
@@ -792,10 +859,12 @@ export default function StudyPage(): ReactElement {
             )}
             {state.status === "ready" && state.studyId === studyId && (
                 // 画面の中央寄せは、ここ（親）で行う。
-                <div className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
                         key={studyId}
                         doc={state.doc}
+                        onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
+                        fillDesktopHeight="wide-or-short-tablet"
                         onApplyOps={(ops, options) => applyOpsTo(studyId, ops, options)}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}
@@ -810,6 +879,7 @@ export default function StudyPage(): ReactElement {
                         newNote={newNote}
                         originLink={renderOriginLink(state.doc.origin)}
                         onPlayFromPosition={playFromPosition}
+                        bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
                         titleDialog={{
                             open: isTitleDialogOpen,
@@ -853,6 +923,6 @@ export default function StudyPage(): ReactElement {
                 fallbackIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}
                 account={nnueAccount}
             />
-        </>
+        </div>
     );
 }

@@ -14,8 +14,10 @@ function setup() {
     const loadModel = vi.fn();
     const setEventHandler = vi.fn();
 
+    const initWasm = vi.fn(async () => ({ memory }));
     createEngineWorker({
-        initWasm: async () => ({ memory }),
+        initWasm,
+        defaultWasmModule: new Uint8Array(),
         applyMoves: vi.fn(),
         disposeEngine: vi.fn(),
         initEngine: vi.fn(),
@@ -45,6 +47,8 @@ function setup() {
     }
 
     return {
+        scope,
+        initWasm,
         allocNnueBuffer,
         freeNnueBuffer,
         load,
@@ -65,6 +69,38 @@ function mockStream(contentLength: number) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("コンパイルした応答を最初の記録要求でだけハッシュ化し、適用した条件を返す", async () => {
+    const response = new Response(new TextEncoder().encode("abc"));
+    const source = new Response(new TextEncoder().encode("abc"));
+    const clone = vi.spyOn(response, "clone");
+    const readBytes = vi.spyOn(source, "arrayBuffer");
+    const fetchBytes = vi.fn().mockResolvedValueOnce(response).mockResolvedValueOnce(source);
+    vi.stubGlobal("fetch", fetchBytes);
+    const worker = setup();
+    const send = async (type: string, requestId: string, args: object = {}) => {
+        worker.scope.onmessage?.({ data: { type, requestId, ...args } });
+        await vi.waitFor(() =>
+            expect(worker.postMessage).toHaveBeenCalledWith({ type: "ack", requestId }),
+        );
+    };
+    await send("init", "run", { wasmModule: "/engine.wasm", opts: { threads: 1, ttSizeMb: 32 } });
+    expect(worker.initWasm).toHaveBeenCalledWith({ module_or_path: response });
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    expect(clone).not.toHaveBeenCalled();
+    expect(readBytes).not.toHaveBeenCalled();
+    await send("setOption", "set", { name: "MultiPV", value: 3 });
+    await send("bookEngineInfo", "first");
+    await send("bookEngineInfo", "second");
+    expect(worker.postMessage).toHaveBeenCalledWith({
+        type: "bookEngineInfo",
+        sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        options: { Threads: "1", MaterialLevel: "9", MultiPV: "3", USI_Hash: "32" },
+    });
+    expect(fetchBytes).toHaveBeenCalledTimes(2);
+    expect(fetchBytes).toHaveBeenLastCalledWith("/engine.wasm", { cache: "force-cache" });
+    expect(readBytes).toHaveBeenCalledTimes(1);
+});
 
 describe("worker NNUE direct write", () => {
     it("reports allocation failure without loading, freeing or locking the stream", async () => {

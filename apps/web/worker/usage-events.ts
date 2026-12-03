@@ -38,6 +38,57 @@ export const USAGE_ROUTES: readonly string[] = [
     "/studies/new",
 ];
 
+/**
+ * 押された回数を数える画面の操作。画面側は要素に `data-usage-action="<ID>"` を付ける
+ * （ここに無い ID や、ここにあってどこにも付いていない ID はテストで検出する）。
+ * ID は `<画面の領域>.<機能>`。対局の開始・解析の開始など、項目付きのイベントで数えている操作は重ねない。
+ */
+export const USAGE_UI_ACTIONS: readonly string[] = [
+    "home.play",
+    "home.online",
+    "home.studies",
+    "home.nnue",
+    "home.games",
+    "home.viewer",
+    "play.undo",
+    "play.pause",
+    "play.resume",
+    "play.flip_board",
+    "play.open_study",
+    "play.change_settings",
+    "play.pass_rights",
+    "play.nnue_manager",
+    "play.engine_manager",
+    "studies.import_toggle",
+    "studies.from_viewer",
+    "studies.from_my_games",
+    "study.read_mode.read",
+    "study.read_mode.pass",
+    "study.read_mode.mate",
+    "study.read_mode.stop",
+    "study.full_analysis_open",
+    "study.tree_read",
+    "study.tree_view",
+    "study.back_to_main",
+    "study.promote_variation",
+    "study.delete_variation",
+    "study.comment_toggle",
+    "study.flip_board",
+    "study.new_note",
+    "study.share",
+    "study.analysis_settings",
+    "study.book_export",
+    "study.play_from_position",
+    "viewer.search",
+    "viewer.search_detail",
+    "viewer.load_more",
+    "viewer.download_csa",
+    "nnue.add_file",
+    "nnue.upload_account",
+    "online.create_open",
+    "online.join_by_id",
+];
+
 /** 配布 AI 以外の対局相手。`material` は組み込みの駒得 AI、`custom` は利用者が入れた NNUE */
 export const USAGE_FIXED_AI_NAMES: readonly string[] = ["material", "custom"];
 
@@ -48,6 +99,7 @@ type UsageContext = { aiNames: ReadonlySet<string> };
 const isAi = (value: string, context: UsageContext) => context.aiNames.has(value);
 const isHost = (value: string) => value.length <= 253 && HOST.test(value);
 const isRoute = (value: string) => USAGE_ROUTES.includes(value);
+const isUiAction = (value: string) => USAGE_UI_ACTIONS.includes(value);
 const oneOf =
     (...values: readonly string[]) =>
     (value: string) =>
@@ -126,6 +178,13 @@ const EVENT_SPECS = {
     },
     nnue_download: {
         text: [{ key: "ai", valid: isAi, required: true, fallback: "other" }],
+        numbers: [],
+    },
+    ui_action: {
+        text: [
+            { key: "route", valid: isRoute, required: true },
+            { key: "action", valid: isUiAction, required: true },
+        ],
         numbers: [],
     },
 } as const satisfies Record<string, EventSpec>;

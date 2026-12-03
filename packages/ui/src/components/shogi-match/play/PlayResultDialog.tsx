@@ -179,6 +179,7 @@ function ResultDialogBody({
             <div className={cn("grid gap-2", openStudy ? "grid-cols-2" : "grid-cols-1")}>
                 {openStudy && (
                     <Button
+                        data-usage-action="play.open_study"
                         type="button"
                         variant="outline"
                         className={cn(
@@ -187,10 +188,11 @@ function ResultDialogBody({
                         )}
                         onClick={closeThen(openStudy)}
                     >
-                        ノート
+                        研究ノートで開く
                     </Button>
                 )}
                 <Button
+                    data-usage-action="play.change_settings"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}

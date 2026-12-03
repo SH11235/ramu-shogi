@@ -3,6 +3,7 @@ import { cardVariants } from "@shogi/ui/components/card";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { buildLoginHref } from "../lib/loginReturn";
+import { SECTION_TITLE_CLASS } from "./PageHeading";
 
 interface AuthRequiredCardProps {
     title: string;
@@ -22,7 +23,7 @@ export function AuthRequiredCard({
     return (
         <section className={cn(cardVariants({ elevation: "raised" }), "p-5")}>
             <div className="flex flex-col gap-4">
-                <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+                <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
 
                 <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                     {details.map((detail) => (
