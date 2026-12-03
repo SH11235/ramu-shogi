@@ -211,6 +211,32 @@ describe("PositionPresetSelector の SFEN 直接入力", () => {
     });
 });
 
+describe("PositionPresetSelector の説明とわけ", () => {
+    it("先頭の sfen や後ろの moves が付いたまま貼ったら、盤面の段の数ではなくそれを外すよう伝える", () => {
+        const onChange = vi.fn();
+        const input = renderCustomInput(onChange);
+        onChange.mockClear();
+
+        fireEvent.change(input, { target: { value: `sfen ${SFEN} moves 7g7f` } });
+
+        expect(screen.getByText(/先頭の sfen や後ろの moves は外してください/)).toBeTruthy();
+        expect(screen.queryByText(/9段必要/)).toBeNull();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("SFEN 直接入力では、入力の誤りが無ければ渡されたわけを出す", () => {
+        render(
+            <PositionPresetSelector value={SFEN} onChange={vi.fn()} problem="使えない局面です" />,
+        );
+        expect(screen.getByText("使えない局面です")).toBeTruthy();
+    });
+
+    it("わけも誤りも無いときは、SFEN の説明を出す", () => {
+        renderCustomInput(vi.fn());
+        expect(screen.getByText(/盤面・手番・持ち駒・手数を 1 行で書いたもの/)).toBeTruthy();
+    });
+});
+
 describe("onlineStartSfenProblem", () => {
     const FORMAT = "オンライン対局では読み取れない局面です。SFEN の書き方を確認してください";
     const KINGS = "オンライン対局では、先手と後手の玉が 1 枚ずつある局面だけ使えます";
@@ -251,5 +277,19 @@ describe("onlineStartSfenProblem", () => {
         ["長すぎる文字列", `4k4/9/9/9/9/9/9/9/4K4 b - 1${" ".repeat(512)}`, FORMAT],
     ])("%s", (_label, value, expected) => {
         expect(onlineStartSfenProblem(value)).toBe(expected);
+    });
+});
+
+describe("PositionPresetSelector の無効化", () => {
+    it("disabled のあいだは、選択と SFEN の欄のどちらも操作できない", () => {
+        render(<PositionPresetSelector value={SFEN} onChange={vi.fn()} disabled />);
+
+        expect(
+            (screen.getByRole("combobox", { name: "開始局面を選択" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
+        expect(
+            (screen.getByRole("textbox", { name: "開始局面の SFEN" }) as HTMLInputElement).disabled,
+        ).toBe(true);
     });
 });

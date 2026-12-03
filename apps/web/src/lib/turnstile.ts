@@ -70,6 +70,7 @@ export function requestTurnstileToken(
     container: HTMLElement,
     sitekey: string,
     signal?: AbortSignal,
+    onInteractive?: () => void,
 ): Promise<string | undefined> {
     if (signal?.aborted) return Promise.resolve(undefined);
     return new Promise((resolve) => {
@@ -98,7 +99,10 @@ export function requestTurnstileToken(
                 "error-callback": () => finish(undefined),
                 "timeout-callback": () => finish(undefined),
                 "unsupported-callback": () => finish(undefined),
-                "before-interactive-callback": () => clearTimeout(deadline),
+                "before-interactive-callback": () => {
+                    clearTimeout(deadline);
+                    onInteractive?.();
+                },
             });
         } catch {
             finish(undefined);

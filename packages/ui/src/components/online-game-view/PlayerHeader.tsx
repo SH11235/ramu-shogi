@@ -12,6 +12,8 @@ interface PlayerHeaderProps {
     seat: "b" | "w";
     isMyTurn: boolean;
     remainMs: number;
+    /** 時間切れの無い対局。残り時間は常に 0 なので、時計の代わりに「無制限」と出す */
+    unlimited?: boolean;
     isOffline: boolean;
     /** undefined = パス権機能が無効、数値 = 残りパス権数 */
     passRightsCount?: number;
@@ -22,6 +24,7 @@ export function PlayerHeader({
     seat,
     isMyTurn,
     remainMs,
+    unlimited = false,
     isOffline,
     passRightsCount,
 }: PlayerHeaderProps): ReactElement {
@@ -45,10 +48,22 @@ export function PlayerHeader({
                     </span>
                 )}
             </div>
+            {/* 「無制限」は時計の「00:00」を見えない形で重ねたセルに置き、枠の幅と高さを時計と同じに保つ */}
             <span
-                className={`shrink-0 font-mono text-base tabular-nums md:text-sm ${isMyTurn ? "text-primary font-bold" : "text-muted-foreground"}`}
+                className={`grid shrink-0 font-mono text-base tabular-nums md:text-sm ${isMyTurn ? "text-primary font-bold" : "text-muted-foreground"}`}
             >
-                {formatMs(remainMs)}
+                {unlimited ? (
+                    <>
+                        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                            {formatMs(0)}
+                        </span>
+                        <span className="col-start-1 row-start-1 self-center justify-self-end font-sans text-xs">
+                            無制限
+                        </span>
+                    </>
+                ) : (
+                    formatMs(remainMs)
+                )}
             </span>
         </div>
     );

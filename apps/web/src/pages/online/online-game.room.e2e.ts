@@ -237,7 +237,7 @@ async function closeAll(...contexts: BrowserContext[]): Promise<void> {
 // ─── テスト ───────────────────────────────────────────────────────────────────
 
 test.describe("オンライン対局", () => {
-    test("対局設定画面で作成したルームに 2 人が参加すると対局が始まる", async ({ browser }) => {
+    test("部屋を作る画面で作った部屋に 2 人が参加すると対局が始まる", async ({ browser }) => {
         const contextB = await newContext(browser, 1);
         const contextW = await newContext(browser, 2);
         const b = await contextB.newPage();
@@ -245,9 +245,10 @@ test.describe("オンライン対局", () => {
 
         await b.goto("/online/create");
         await b.getByLabel("あなたの名前").fill(NAMES.b);
+        await expect(b.getByRole("button", { name: "部屋を作る" })).toBeEnabled();
         test.setTimeout(test.info().timeout + RATE_LIMIT_RETRY_MS * RATE_LIMIT_MAX_RETRIES);
         await expect(async () => {
-            const createButton = b.getByRole("button", { name: "部屋を作成する" });
+            const createButton = b.getByRole("button", { name: "部屋を作る" });
             if (await createButton.isVisible()) {
                 await createButton.click();
             }

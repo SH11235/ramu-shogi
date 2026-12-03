@@ -239,6 +239,25 @@ describe("RoomPage", () => {
         });
     });
 
+    it.each([
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 0 }, "無制限"],
+        [{ type: "fischer", initialMs: 0, fischerIncrementMs: 10_000 }, "無制限"],
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 30_000 }, "0 分 + 秒読み 30 秒"],
+        [
+            { type: "fischer", initialMs: 300_000, fischerIncrementMs: 10_000 },
+            "フィッシャー 5 分 + 10 秒",
+        ],
+    ])("時計 %o は「%s」と出す", async (timeControl, label) => {
+        const previous = ROOM_INFO.settings.timeControl;
+        ROOM_INFO.settings.timeControl = timeControl as typeof previous;
+        try {
+            render(<RoomPage />);
+            expect(await screen.findByText(label)).toBeTruthy();
+        } finally {
+            ROOM_INFO.settings.timeControl = previous;
+        }
+    });
+
     it("終了した対局の招待URLには終了案内とオンライン対局へのリンクを表示する", () => {
         const previousStatus = ROOM_INFO.status;
         ROOM_INFO.status = "finished";
@@ -1507,6 +1526,29 @@ describe("RoomPage", () => {
             expect(squareLabel("2b")).toBe("2b 空マス");
             expect(squareLabel("8b")).toMatch(/^8b 後手の飛/);
             expect(getLegalMoves).not.toHaveBeenCalled();
+        });
+
+        it("無制限の部屋で対局が始まったら、両者の時計の位置に「無制限」と出す", async () => {
+            const socket = await joinAndWait("b");
+            await receive(socket, [
+                eventMessage({
+                    kind: "game_start",
+                    eventId: 1,
+                    serverTs: Date.now(),
+                    settings: {
+                        ...SETTINGS,
+                        timeControl: { type: "byoyomi", initialMs: 0, byoyomiMs: 0 },
+                    },
+                    players: {
+                        b: { name: "Alice", online: true },
+                        w: { name: "Bob", online: true },
+                    },
+                }),
+            ]);
+
+            expect(screen.queryByText("接続しました。対局開始を待っています...")).toBeNull();
+            expect(screen.getAllByText("無制限", { selector: "span" })).toHaveLength(2);
+            expect(screen.queryByText("00:00", { ignore: "[aria-hidden='true']" })).toBeNull();
         });
 
         it("開始局面を何度変更しても、後手は最後に選ばれた角落ちの局面から初手を指せる", async () => {

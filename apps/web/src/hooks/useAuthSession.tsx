@@ -66,7 +66,10 @@ export async function syncProfileDisplayNameIfNeeded(
     });
 
     if (!response.ok) {
-        throw new Error(await parseApiError(response));
+        // 呼び出し側がログイン切れ（401）を他の失敗と分けて案内できるよう、状態コードも持たせる
+        throw Object.assign(new Error(await parseApiError(response)), {
+            status: response.status,
+        });
     }
 
     dispatchAuthSessionSyncEvent();

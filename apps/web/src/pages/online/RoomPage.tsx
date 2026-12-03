@@ -15,6 +15,7 @@ import {
     PositionPresetSelector,
     useRoomConnection,
 } from "@shogi/ui";
+import { isUnlimitedTimeControl } from "@shogi/ui/components/online-game-state";
 import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
 import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -255,12 +256,14 @@ function GameSettingsSection({
             {joined && currentStatus === "waiting" && (
                 <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
                     <span className="text-sm font-semibold text-foreground">開始局面を変更</span>
-                    <PositionPresetSelector value={displayStartSfen} onChange={onUpdateStartSfen} />
-                    {startSfenProblem && (
-                        <p className="text-xs text-destructive">
-                            {startSfenProblem}。この局面は相手に送っていません。
-                        </p>
-                    )}
+                    <PositionPresetSelector
+                        value={displayStartSfen}
+                        onChange={onUpdateStartSfen}
+                        problem={
+                            startSfenProblem &&
+                            `${startSfenProblem}。この局面は相手に送っていません。`
+                        }
+                    />
                 </div>
             )}
             <div className="rounded-lg border border-border bg-card p-4">
@@ -539,6 +542,7 @@ export default function RoomPage(): ReactElement {
 
     const timeControlLabel = (() => {
         const tc = roomInfo.settings.timeControl;
+        if (isUnlimitedTimeControl(tc)) return "無制限";
         if (tc.type === "byoyomi") {
             const min = tc.initialMs / 60_000;
             const sec = (tc.byoyomiMs ?? 0) / 1000;

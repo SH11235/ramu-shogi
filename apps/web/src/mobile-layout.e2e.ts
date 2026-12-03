@@ -322,7 +322,7 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
 // 入力欄とボタンを横に並べた行・盤・パンくずが、いちばん狭い幅でも横にはみ出さないこと。
 for (const [path, settled] of [
     ["/online", "ルームID を入力して参加"],
-    ["/online/create", "部屋を作成する"],
+    ["/online/create", "持ち時間（先手・後手で同じ）"],
     ["/studies", "研究ノートを作る"],
     // 節の番号は改訂で変わるので、見出しの言葉だけで待つ。
     ["/privacy", /^\d+\. ポリシーの変更$/],
@@ -343,4 +343,40 @@ test("ルームID の「参加する」が縦書きに折れない", async ({ pa
     await page.goto("/online");
     const box = await page.getByRole("button", { name: "参加する", exact: true }).boundingBox();
     expect(box?.height).toBeLessThanOrEqual(48);
+});
+
+test("ルームを作る画面で、AI サポートやパス権を切り替えても作成ボタンの位置が変わらない", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/online/create");
+    await page.getByPlaceholder("プレイヤー名").fill("Alice");
+    await page.getByRole("checkbox", { name: "AI サポート" }).check();
+    for (const side of ["先手（▲）", "後手（△）"]) {
+        await page
+            .getByRole("group", { name: `${side}が AI に聞ける回数` })
+            .getByRole("radio", { name: "回数を決める" })
+            .check();
+        await page.getByRole("spinbutton", { name: `${side}が AI に聞ける回数` }).fill("-1");
+    }
+    await page.getByRole("spinbutton", { name: "1 回に考える時間" }).fill("1.2345");
+
+    const submit = page.getByRole("button", { name: "部屋を作る", exact: true });
+    const submitY = async () => (await submit.boundingBox())?.y;
+    const initialY = await submitY();
+    expect(initialY).toBeDefined();
+
+    await page
+        .getByRole("group", { name: "先手（▲）が AI に聞ける回数" })
+        .getByRole("radio", { name: "何回でも" })
+        .check();
+    expect(await submitY()).toBe(initialY);
+
+    await page.getByRole("checkbox", { name: "AI サポート" }).uncheck();
+    expect(await submitY()).toBe(initialY);
+
+    await page.getByRole("radio", { name: "あり", exact: true }).check();
+    expect(await submitY()).toBe(initialY);
+    await page.getByRole("radio", { name: "なし", exact: true }).check();
+    expect(await submitY()).toBe(initialY);
 });

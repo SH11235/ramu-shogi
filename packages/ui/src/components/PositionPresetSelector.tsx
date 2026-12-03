@@ -2,7 +2,7 @@
 // ローカル対局・オンライン対局で共通使用
 
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Input } from "./input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 
@@ -34,7 +34,12 @@ export const POSITION_PRESETS: PositionPreset[] = [
         label: "飛車角落ち",
         description: "後手（上手）が飛車と角行を落とし、最初に指します。",
     },
-    { value: "custom", label: "SFEN 直接入力" },
+    {
+        value: "custom",
+        label: "SFEN 直接入力",
+        description:
+            "局面を SFEN（盤面・手番・持ち駒・手数を 1 行で書いたもの）で貼り付けます。将棋ソフトの「局面のコピー」などで得られます。",
+    },
 ];
 
 const CUSTOM_VALUE = "custom";
@@ -121,6 +126,9 @@ function validateCustomSfen(sfen: string): string | null {
 
     // SFEN形式: 「盤面 手番 持駒 手数」をスペース区切りで
     const parts = sfen.trim().split(/\s+/);
+    // USI の position コマンドや棋譜ソフトの出力をそのまま貼ると、先頭の sfen や後ろの moves が付く
+    if (parts[0] === "position" || parts[0] === "sfen" || parts.includes("moves"))
+        return ONLINE_FIELD_COUNT_MESSAGE;
     if (parts.length < 3)
         return "有効な局面ではありません（例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1）";
 
@@ -149,6 +157,12 @@ interface PositionPresetSelectorProps {
     value: string;
     /** 変更時コールバック（startSfen 文字列を渡す） */
     onChange: (sfen: string) => void;
+    /** 書式は読めるが、この画面では使えない局面のわけ。入力の誤りより後ろに置く */
+    problem?: string | null;
+    /** SFEN 直接入力の欄の誤りが変わったときに呼ぶ。誤りのあいだ value は直前の正しい局面のまま残る */
+    onInputErrorChange?: (error: string | null) => void;
+    /** 選択肢は外側の fieldset の外に描かれるので、fieldset の disabled では止まらない */
+    disabled?: boolean;
 }
 
 /**
@@ -159,7 +173,11 @@ interface PositionPresetSelectorProps {
 export function PositionPresetSelector({
     value,
     onChange,
+    problem = null,
+    onInputErrorChange,
+    disabled = false,
 }: PositionPresetSelectorProps): ReactElement {
+    const messageId = useId();
     // プリセットの中に一致するものがあるかチェック
     const isPreset = POSITION_PRESETS.some((p) => p.value !== CUSTOM_VALUE && p.value === value);
     const selectValue = isPreset ? value : CUSTOM_VALUE;
@@ -193,6 +211,12 @@ export function PositionPresetSelector({
         else if (!editing) syncCustomSfen(value);
     }
     const selectedPreset = POSITION_PRESETS.find((p) => p.value === selectValue);
+    const shownError = selectValue === CUSTOM_VALUE ? (sfenError ?? problem) : null;
+    const inputError = selectValue === CUSTOM_VALUE ? sfenError : null;
+
+    useEffect(() => {
+        onInputErrorChange?.(inputError);
+    }, [inputError, onInputErrorChange]);
 
     function handleSelectChange(selected: string): void {
         // 戻ったときに入力欄に残っている不正な文字列は通知しないので、その理由を出し直す
@@ -219,37 +243,51 @@ export function PositionPresetSelector({
 
     return (
         <div className="flex flex-col gap-2">
-            <Select value={selectValue} onValueChange={handleSelectChange}>
+            <Select value={selectValue} onValueChange={handleSelectChange} disabled={disabled}>
                 <SelectTrigger aria-label="開始局面を選択">
                     <SelectValue placeholder="開始局面を選択..." />
                 </SelectTrigger>
                 <SelectContent>
                     {POSITION_PRESETS.map((preset) => (
-                        <SelectItem key={preset.value} value={preset.value}>
+                        <SelectItem
+                            key={preset.value}
+                            value={preset.value}
+                            className="min-h-10 text-sm"
+                        >
                             {preset.label}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
-            {selectedPreset?.description && (
-                <p className="text-xs text-muted-foreground">{selectedPreset.description}</p>
-            )}
             {selectValue === CUSTOM_VALUE && (
-                <>
-                    <Input
-                        placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
-                        value={customSfen}
-                        onChange={(e) => handleCustomInput(e.target.value)}
-                        onFocus={() => setEditing(true)}
-                        onBlur={() => {
-                            setEditing(false);
-                            if (value !== syncedValue) syncCustomSfen(value);
-                        }}
-                        className={`font-mono text-xs ${sfenError ? "border-destructive focus-visible:ring-destructive" : ""}`}
-                        aria-invalid={sfenError !== null}
-                    />
-                    {sfenError && <p className="text-xs text-destructive">{sfenError}</p>}
-                </>
+                <Input
+                    aria-label="開始局面の SFEN"
+                    disabled={disabled}
+                    aria-describedby={messageId}
+                    placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
+                    value={customSfen}
+                    onChange={(e) => handleCustomInput(e.target.value)}
+                    onFocus={() => setEditing(true)}
+                    onBlur={() => {
+                        setEditing(false);
+                        if (value !== syncedValue) syncCustomSfen(value);
+                    }}
+                    className={`font-mono text-xs ${shownError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                    aria-invalid={shownError !== null}
+                />
+            )}
+            {/* 説明と誤りを同じ枠で入れ替え、打っている間に下の欄を動かさない。狭い画面で 3 行になる説明の高さを取っておく */}
+            {(shownError || selectedPreset?.description) && (
+                <p
+                    id={messageId}
+                    aria-live="polite"
+                    // 誤りに添える SFEN の例は空白の無い長い文字列なので、狭い幅では途中で折り返す
+                    className={`text-xs wrap-anywhere ${selectValue === CUSTOM_VALUE ? "min-h-12" : ""} ${
+                        shownError ? "text-destructive" : "text-muted-foreground"
+                    }`}
+                >
+                    {shownError ?? selectedPreset?.description}
+                </p>
             )}
         </div>
     );
