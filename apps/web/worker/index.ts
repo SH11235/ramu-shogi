@@ -438,21 +438,33 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     // 静的アセットを取得
     const response = await env.ASSETS.fetch(request);
+    if (response.status !== 404) {
+        return withStandardHeaders(response, resolveRobotsTag(hostname, pathname));
+    }
 
-    // /assets/* への SPA fallback（text/html）は本来存在しないファイルへのリクエスト
-    // MIME type エラーを防ぐため 404 を返す
-    if (
-        pathname.startsWith("/assets/") &&
-        response.headers.get("content-type")?.includes("text/html")
-    ) {
+    // /assets/* は run_worker_first で外しているので通常はここに来ない。外し忘れたときも、欠けた
+    // ハッシュ付きファイルに index.html を返さない（デプロイ後の古い画面の自動再読み込みが 404 を見ている）
+    if (pathname.startsWith("/assets/")) {
         return new Response("Not Found", {
             status: 404,
             headers: { "cache-control": "no-store" },
         });
     }
 
-    // レスポンスヘッダーを追加（WASM SharedArrayBuffer対応）
-    return withStandardHeaders(response, resolveRobotsTag(hostname, pathname));
+    // not_found_handling = "none" なので、画面のパスには SPA の index.html をここで返す
+    if (request.method === "GET" || request.method === "HEAD") {
+        const shell = await env.ASSETS.fetch(
+            new Request(new URL("/", url.origin), {
+                method: request.method,
+                headers: request.headers,
+            }),
+        );
+        return withStandardHeaders(shell, resolveRobotsTag(hostname, pathname));
+    }
+    return new Response("Method Not Allowed", {
+        status: 405,
+        headers: { allow: "GET, HEAD", "cache-control": "no-store" },
+    });
 }
 
 export default {
