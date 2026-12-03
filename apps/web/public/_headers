@@ -1,3 +1,7 @@
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+
+# Vite が出力するファイルは名前に内容のハッシュを含むので、中身が変わらず長くキャッシュできる
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
