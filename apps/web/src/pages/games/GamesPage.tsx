@@ -1,6 +1,5 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
-import { cn } from "@shogi/design-system";
-import { cardVariants } from "@shogi/ui/components/card";
+import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/components/list-row";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { AuthRequiredCard } from "../../components/AuthRequiredCard";
@@ -8,7 +7,6 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
-import { Section } from "../../components/Section";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
 
 import { useGameListPages } from "./useGameListPages";
@@ -31,10 +29,7 @@ export default function GamesPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer>
-                <PageHeading
-                    title="マイ棋譜"
-                    description="自分が保存した棋譜や、参加したオンライン対局の棋譜を見返せます。"
-                >
+                <PageHeading title="マイ棋譜">
                     {!needsAuth && (
                         <p className="text-xs text-wafuu-sumi-light">{games.length}件を表示中</p>
                     )}
@@ -43,40 +38,32 @@ export default function GamesPage(): ReactElement {
                 {needsAuth && (
                     <AuthRequiredCard
                         title="ログインすると棋譜を保存して確認できます"
-                        details={[
-                            "オンライン対局で保存した棋譜もここに並びます。",
-                            "別の端末から同じアカウントでログインしても棋譜を参照できます。",
-                            "公開設定を切り替えて共有リンクを管理できます。",
-                        ]}
+                        detail="オンライン対局の棋譜が並び、別の端末からも見られます。"
                         nextPath="/games"
                         loginLabel="Googleでログインして棋譜を見る"
                     />
                 )}
 
                 {!needsAuth && games.length === 0 && (
-                    <Section>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            まだ保存済みの棋譜はありません。
-                        </p>
-                    </Section>
+                    <p className="text-sm text-wafuu-sumi-light">
+                        まだ保存済みの棋譜はありません。
+                    </p>
                 )}
 
                 {!needsAuth && games.length > 0 && (
-                    <div className="grid gap-4">
+                    <ListRows>
                         {games.map((game) => (
-                            <Link
-                                key={game.id}
-                                to="/games/$gameId"
-                                params={{ gameId: game.id }}
-                                className={cn(
-                                    cardVariants({ elevation: "raised", interactive: true }),
-                                    "p-5",
-                                )}
-                            >
-                                <GameRecordSummaryContent game={game} />
-                            </Link>
+                            <ListRow key={game.id}>
+                                <Link
+                                    to="/games/$gameId"
+                                    params={{ gameId: game.id }}
+                                    className={listRowTargetClassName}
+                                >
+                                    <GameRecordSummaryContent game={game} />
+                                </Link>
+                            </ListRow>
                         ))}
-                    </div>
+                    </ListRows>
                 )}
 
                 {!needsAuth && loadFailed && (

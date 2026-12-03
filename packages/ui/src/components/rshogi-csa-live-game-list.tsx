@@ -6,11 +6,12 @@
  *
  * 入力データ (`RshogiLiveGameSummary`) は match-client の decode 層通過後の
  * camelCase + epoch_ms 形式で受け取る前提。終局済一覧 (`RshogiCsaGameList`) と
- * 異なり、進行中対局には結果・手数が無いため「対局中」バッジを出す。
+ * 異なり、進行中対局には結果・手数が無いため「対局中」と出す。
  */
 
 import type { RshogiLiveGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
+import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-row";
 import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
@@ -57,21 +58,17 @@ export function RshogiCsaLiveGameList({
     return (
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-wafuu-sumi-light">
+                <p className="text-sm text-wafuu-sumi-light">
                     {emptyMessage ?? "進行中の対局はありません。"}
-                </div>
+                </p>
             )}
 
-            {empty && isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-wafuu-sumi-light">
-                    読み込み中...
-                </div>
-            )}
+            {empty && isLoading && <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>}
 
             {!empty && (
-                <ul className="flex flex-col gap-2" aria-label="進行中の対局一覧">
+                <ListRows aria-label="進行中の対局一覧">
                     {games.map((game) => (
-                        <li key={game.gameId}>
+                        <ListRow key={game.gameId}>
                             <button
                                 type="button"
                                 onClick={() => onSelectGame(game.gameId)}
@@ -80,30 +77,25 @@ export function RshogiCsaLiveGameList({
                                         ? returnFocus.ref
                                         : undefined
                                 }
-                                className="flex w-full flex-col gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-left transition-colors hover:bg-wafuu-kincha/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu"
+                                className={listRowTargetClassName}
                             >
-                                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <span className="text-sm font-semibold text-wafuu-sumi">
-                                        ☗ {game.senteName} vs ☖ {game.goteName}
-                                    </span>
-                                    <span className="text-xs text-wafuu-sumi-light">
-                                        {formatStartedAt(game.startedAtMs)}
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-3 text-xs text-wafuu-sumi-light">
-                                    <span className="rounded-full bg-wafuu-shu/15 px-2 py-0.5 font-semibold text-wafuu-shu">
-                                        対局中
-                                    </span>
-                                    <RshogiVenueBadge source={game.source} />
-                                    <span>{formatClockSummary(game.timeControl)}</span>
-                                </div>
-                                <div className="text-xs font-mono text-wafuu-sumi-light/80">
-                                    {game.gameId}
-                                </div>
+                                <ListRowText
+                                    title={`☗ ${game.senteName} vs ☖ ${game.goteName}`}
+                                    aside={formatStartedAt(game.startedAtMs)}
+                                    meta={
+                                        <>
+                                            <span className="font-medium text-wafuu-shu">
+                                                対局中
+                                            </span>
+                                            <RshogiVenueBadge source={game.source} />
+                                            <span>{formatClockSummary(game.timeControl)}</span>
+                                        </>
+                                    }
+                                />
                             </button>
-                        </li>
+                        </ListRow>
                     ))}
-                </ul>
+                </ListRows>
             )}
 
             {hasMore && onLoadMore && (

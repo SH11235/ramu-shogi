@@ -165,7 +165,6 @@ export function StudiesView({
                         formBusyRef.current = busy;
                         setFormBusy(busy);
                     }}
-                    sideBySide
                     storageNote="読んだ棋譜は、この端末の中で研究ノートになります。"
                 />
             </section>

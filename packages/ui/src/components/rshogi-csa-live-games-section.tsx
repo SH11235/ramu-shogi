@@ -8,6 +8,7 @@
 
 import type { ReactElement } from "react";
 import { useRshogiLiveGameList } from "../hooks/useRshogiLiveGameList";
+import { SECTION_TITLE_CLASS } from "./heading-styles";
 import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiCsaLiveGameList } from "./rshogi-csa-live-game-list";
 
@@ -35,10 +36,7 @@ export function RshogiCsaLiveGamesSection({
     return (
         <section aria-labelledby="rshogi-live-games-heading" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2
-                    id="rshogi-live-games-heading"
-                    className="text-base font-semibold text-wafuu-sumi"
-                >
+                <h2 id="rshogi-live-games-heading" className={SECTION_TITLE_CLASS}>
                     進行中の対局
                 </h2>
                 <div className="flex items-center gap-3">
@@ -49,7 +47,7 @@ export function RshogiCsaLiveGamesSection({
                         type="button"
                         onClick={refresh}
                         disabled={isLoading}
-                        className="rounded-md border border-border px-3 py-1 text-xs text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {isLoading ? "更新中..." : "更新"}
                     </button>

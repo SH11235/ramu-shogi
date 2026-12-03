@@ -143,7 +143,8 @@ const openGamesList =
     async (page: Page): Promise<void> => {
         await page.route(api, (route) => route.fulfill(response));
         await page.goto(path);
-        await page.getByRole("heading", { level: 2 }).first().waitFor();
+        // 一覧の行か、ログインを求める欄の見出しが出るまで待つ。
+        await page.locator("main li, main h2").first().waitFor();
     };
 
 const SCENES: Scene[] = [

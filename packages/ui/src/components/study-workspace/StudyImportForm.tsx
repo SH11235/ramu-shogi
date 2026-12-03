@@ -24,7 +24,7 @@ const MAX_JSON_FILE_BYTES = 16 * 1024 * 1024;
 interface StudyImportFormProps {
     /** 取り込んだ棋譜で研究ノートを作る。失敗時は例外を投げると、その文言を表示する。 */
     onImport: (source: StudyKifuSource) => Promise<void>;
-    /** 取り込んだ棋譜がどこに保存されるかの説明（既定は、ブラウザの中）。 */
+    /** 取り込んだ棋譜がどこに保存されるかの 1 行（画面の他の場所で伝えていないときに渡す）。 */
     storageNote?: string;
     /** フォームを開き直したときに引き継ぐ取り込み操作。 */
     activeOperation?: StudyImportOperation | null;
@@ -43,25 +43,20 @@ interface StudyImportFormProps {
     onErrorChange?: (error: string | null) => void;
     /** 貼り付けた棋譜で作るボタンの文言。 */
     submitLabel?: string;
-    /** 広い画面で、貼り付けの欄とファイルの枠を横に並べる（狭い画面では縦に積む）。 */
-    sideBySide?: boolean;
     className?: string;
 }
 
-/** 受け付ける拡張子の一覧（画面に出す）。 */
-const ACCEPT_LABEL = STUDY_FILE_ACCEPT.split(",").join(" ");
 export type StudyImportOperation = "paste" | "pick" | "drop";
 
 export function StudyImportForm({
     onImport,
-    storageNote = "読んだ棋譜は、このブラウザの中で研究ノートになります。",
+    storageNote,
     activeOperation,
     onOperationChange,
     busy = false,
     error: errorProp,
     onErrorChange,
     submitLabel = "研究ノートを作る",
-    sideBySide = false,
     className,
 }: StudyImportFormProps): ReactElement {
     const [text, setText] = useState("");
@@ -141,7 +136,25 @@ export function StudyImportForm({
                 void submit(text);
             }}
         >
-            <div className={cn("flex flex-col gap-3", sideBySide && "md:grid md:grid-cols-2")}>
+            {/* 貼り付けの欄にファイルを落としても読み込む。落とした時点で読む（貼り付けと違い、読む前に中身を直すことが無いので）。 */}
+            <fieldset
+                onDragEnter={(event) => {
+                    event.preventDefault();
+                    setIsDragOver(true);
+                }}
+                onDragOver={(event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "copy";
+                }}
+                onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setIsDragOver(false);
+                    }
+                }}
+                onDrop={dropFile}
+                className="m-0 min-w-0 border-0 p-0"
+            >
+                <legend className="sr-only">棋譜のファイル</legend>
                 <textarea
                     aria-label="棋譜のテキスト"
                     value={text}
@@ -151,77 +164,54 @@ export function StudyImportForm({
                     }}
                     rows={5}
                     placeholder={
-                        "棋譜を貼り付けてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
+                        "棋譜を貼り付けるか、ファイルを落としてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
                     }
-                    className="w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
-                />
-                {/* 落とした時点で読み込む（貼り付けと違い、読む前に中身を直すことが無いので）。 */}
-                <fieldset
-                    onDragEnter={(event) => {
-                        event.preventDefault();
-                        setIsDragOver(true);
-                    }}
-                    onDragOver={(event) => {
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = "copy";
-                    }}
-                    onDragLeave={(event) => {
-                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                            setIsDragOver(false);
-                        }
-                    }}
-                    onDrop={dropFile}
                     className={cn(
-                        "m-0 flex min-w-0 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed px-3 py-4 text-center text-sm text-wafuu-sumi-light transition-colors",
-                        isDragOver
-                            ? "border-wafuu-kin bg-wafuu-kin/10"
-                            : "border-wafuu-border bg-background",
+                        "w-full resize-y rounded-md border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 transition-colors focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
+                        isDragOver ? "border-wafuu-kin bg-wafuu-kin/10" : "border-border",
                     )}
-                >
-                    <legend className="sr-only">棋譜のファイル</legend>
-                    <span className="font-medium text-wafuu-sumi">
-                        {operation === "drop" ? "取り込み中…" : "ファイルをここに落とす"}
-                    </span>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isBusy}
-                        onClick={() => fileInputRef.current?.click()}
-                    >
-                        {operation === "pick" ? "取り込み中…" : "ファイルを選ぶ"}
-                    </Button>
-                    <span className="text-xs">{ACCEPT_LABEL}</span>
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept={STUDY_FILE_ACCEPT}
-                        onChange={(event) => {
-                            const input = event.target;
-                            const file = input.files?.[0];
-                            // 同じファイルを続けて選び直しても change が発火するよう、選択を消しておく。
-                            input.value = "";
-                            if (file) void readFile(file, "pick");
-                        }}
-                        className="sr-only"
-                        aria-label={`棋譜のファイル（${STUDY_FILE_ACCEPT.split(",").join(" / ")}）`}
-                        tabIndex={-1}
-                    />
-                </fieldset>
-            </div>
+                />
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={STUDY_FILE_ACCEPT}
+                    onChange={(event) => {
+                        const input = event.target;
+                        const file = input.files?.[0];
+                        // 同じファイルを続けて選び直しても change が発火するよう、選択を消しておく。
+                        input.value = "";
+                        if (file) void readFile(file, "pick");
+                    }}
+                    className="sr-only"
+                    aria-label={`棋譜のファイル（${STUDY_FILE_ACCEPT.split(",").join(" / ")}）`}
+                    tabIndex={-1}
+                />
+            </fieldset>
             {error && (
                 <p role="alert" className="text-sm text-destructive">
                     {error}
                 </p>
             )}
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-                <Button
-                    type="submit"
-                    disabled={isBusy || !text.trim()}
-                    aria-describedby={needsText ? emptyHintId : undefined}
-                >
-                    {operation === "paste" ? "取り込み中…" : submitLabel}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        type="submit"
+                        disabled={isBusy || !text.trim()}
+                        aria-describedby={needsText ? emptyHintId : undefined}
+                    >
+                        {operation === "paste" ? "取り込み中…" : submitLabel}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={() => fileInputRef.current?.click()}
+                    >
+                        {operation === "pick" || operation === "drop"
+                            ? "取り込み中…"
+                            : "ファイルを選ぶ"}
+                    </Button>
+                </div>
                 {/* 押せない理由を、押せるようになっても場所ごと残し、下の行が上下に動かないようにする。 */}
                 <p
                     id={emptyHintId}
@@ -230,7 +220,7 @@ export function StudyImportForm({
                     棋譜を貼り付けると押せます
                 </p>
             </div>
-            <p className="mt-1 text-xs text-wafuu-sumi-light">{storageNote}</p>
+            {storageNote && <p className="text-xs text-wafuu-sumi-light">{storageNote}</p>}
         </form>
     );
 }

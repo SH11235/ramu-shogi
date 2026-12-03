@@ -1,7 +1,7 @@
 import type { GameRecordSummary, GetGameResponse, ListGamesResponse } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
 import { fetchRshogiGame } from "@shogi/match-client";
-import { cardVariants } from "@shogi/ui/components/card";
+import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/components/list-row";
 import {
     RshogiCsaGameBrowser,
     type RshogiGameBrowserSearch,
@@ -263,10 +263,7 @@ function OwnGamesPicker({
         return (
             <AuthRequiredCard
                 title="ログインすると、マイ棋譜から研究ノートを作れます"
-                details={[
-                    "保存済みのオンライン対局を選んで、そのまま研究ノートで振り返れます。",
-                    "別の端末から同じアカウントでログインしても、同じノートを開けます。",
-                ]}
+                detail="保存済みのオンライン対局を選んで、そのまま研究ノートで振り返れます。"
                 nextPath="/studies/new?from=games"
                 loginLabel="Googleでログインして対局を選ぶ"
             />
@@ -284,32 +281,22 @@ function OwnGamesPicker({
     }
     return (
         <div className="flex flex-col gap-4">
-            <ul className="grid gap-3">
+            <ListRows>
                 {state.games.map((game) => (
-                    <li
-                        key={game.id}
-                        className={cn(
-                            cardVariants({ elevation: "raised", interactive: true }),
-                            "relative p-5",
-                        )}
-                    >
-                        <GameRecordSummaryContent game={game} />
-                        {/* 見出しを含む中身はボタンの中に置けないので、カード全体を覆うボタンにする。 */}
+                    <ListRow key={game.id}>
                         <button
                             type="button"
                             onClick={() => onSelectGame(game.id)}
-                            className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label={`${game.participants
+                                .map((participant) => participant.displayNameSnapshot)
+                                .join(" 対 ")}を研究ノートで開く`}
+                            className={listRowTargetClassName}
                         >
-                            <span className="sr-only">
-                                {game.participants
-                                    .map((participant) => participant.displayNameSnapshot)
-                                    .join(" 対 ")}
-                                を研究ノートで開く
-                            </span>
+                            <GameRecordSummaryContent game={game} />
                         </button>
-                    </li>
+                    </ListRow>
                 ))}
-            </ul>
+            </ListRows>
             {state.nextCursor && (
                 <div className="flex flex-col items-center gap-2">
                     {loadMoreFailed && (

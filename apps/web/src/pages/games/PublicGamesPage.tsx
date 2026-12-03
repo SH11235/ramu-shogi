@@ -1,14 +1,12 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
-import { cn } from "@shogi/design-system";
-import { cardVariants } from "@shogi/ui/components/card";
+import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/components/list-row";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
-import { Section } from "../../components/Section";
-import { formatGameDate, formatGameResult } from "./gameResultUtils";
+import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
 
 import { useGameListPages } from "./useGameListPages";
 
@@ -31,55 +29,28 @@ export default function PublicGamesPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer>
-                <PageHeading
-                    title="公開棋譜"
-                    description="ユーザーが公開設定にした棋譜の一覧です。"
-                />
+                <PageHeading title="公開棋譜" />
 
                 {games.length === 0 && (
-                    <Section>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            公開されている棋譜はまだありません。
-                        </p>
-                    </Section>
+                    <p className="text-sm text-wafuu-sumi-light">
+                        公開されている棋譜はまだありません。
+                    </p>
                 )}
 
                 {games.length > 0 && (
-                    <div className="grid gap-4">
+                    <ListRows>
                         {games.map((game) => (
-                            <Link
-                                key={game.publicId ?? game.id}
-                                to="/public/games/$publicId"
-                                params={{ publicId: game.publicId ?? "" }}
-                                className={cn(
-                                    cardVariants({ elevation: "raised", interactive: true }),
-                                    "p-5",
-                                )}
-                            >
-                                <div className="flex flex-col gap-3">
-                                    <div className="flex flex-col gap-1">
-                                        <h2 className="text-base font-semibold text-wafuu-sumi">
-                                            {game.participants
-                                                .map(
-                                                    (participant) =>
-                                                        participant.displayNameSnapshot,
-                                                )
-                                                .join(" vs ")}
-                                        </h2>
-                                        <p className="text-sm text-wafuu-sumi-light">
-                                            {formatGameResult(game)}
-                                        </p>
-                                    </div>
-
-                                    <div className="flex flex-wrap gap-4 text-xs text-wafuu-sumi-light">
-                                        <span>
-                                            終了: {formatGameDate(game.finishedAt, "未完了")}
-                                        </span>
-                                    </div>
-                                </div>
-                            </Link>
+                            <ListRow key={game.publicId ?? game.id}>
+                                <Link
+                                    to="/public/games/$publicId"
+                                    params={{ publicId: game.publicId ?? "" }}
+                                    className={listRowTargetClassName}
+                                >
+                                    <GameRecordSummaryContent game={game} showOwnership={false} />
+                                </Link>
+                            </ListRow>
                         ))}
-                    </div>
+                    </ListRows>
                 )}
 
                 {loadFailed && (
