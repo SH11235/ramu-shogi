@@ -592,6 +592,8 @@ export default function CreateRoomPage(): ReactElement {
                                         </label>
                                         <input
                                             id="byoyomi-seconds"
+                                            // 方式のラジオ「秒読み」と名前が重ならないよう、欄の名前だけ「秒読みの秒数」にする
+                                            aria-label="秒読みの秒数"
                                             type="number"
                                             inputMode="decimal"
                                             min={0}

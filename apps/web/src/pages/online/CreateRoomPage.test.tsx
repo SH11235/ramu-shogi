@@ -412,8 +412,8 @@ describe("CreateRoomPage", () => {
     it.each([
         ["持ち時間が空", "byoyomi", "持ち時間", "", /持ち時間は 0 以上の数で入れてください/],
         ["持ち時間が負", "byoyomi", "持ち時間", "-1", /持ち時間は 0 以上の数/],
-        ["秒読みが負", "byoyomi", "秒読み", "-1", /秒読みは 0 以上の数/],
-        ["秒読みで両方 0", "byoyomi", "秒読み", "0", null],
+        ["秒読みが負", "byoyomi", "秒読みの秒数", "-1", /秒読みは 0 以上の数/],
+        ["秒読みで両方 0", "byoyomi", "秒読みの秒数", "0", null],
         ["フィッシャーで持ち時間 0", "fischer", "持ち時間", "0", /「無制限」を選んでください/],
         ["加算が空", "fischer", "1 手ごとに加算", "", /加算は 0 以上の数/],
     ] as const)("%s のときは部屋を作らず、理由を出す", (_case, type, field, value, expected) => {
@@ -520,9 +520,9 @@ describe("CreateRoomPage", () => {
             "秒読み",
             [
                 ["持ち時間", "0"],
-                ["秒読み", "0"],
+                ["秒読みの秒数", "0"],
             ],
-            ["持ち時間", "秒読み"],
+            ["持ち時間", "秒読みの秒数"],
         ],
     ] as const)("%s は、止める欄に誤りの印を付ける", (_case, type, inputs, invalid) => {
         render(<CreateRoomPage />);
@@ -545,12 +545,12 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "-1" },
         });
-        fireEvent.change(screen.getByRole("spinbutton", { name: "秒読み" }), {
+        fireEvent.change(screen.getByRole("spinbutton", { name: "秒読みの秒数" }), {
             target: { value: "-1" },
         });
 
         expect(describedText("持ち時間")).toMatch(/^持ち時間は 0 以上の数で入れてください/);
-        expect(describedText("秒読み")).toMatch(/^秒読みは 0 以上の数で入れてください/);
+        expect(describedText("秒読みの秒数")).toMatch(/^秒読みは 0 以上の数で入れてください/);
         expect(submitButton().disabled).toBe(true);
     });
 
@@ -561,18 +561,18 @@ describe("CreateRoomPage", () => {
             target: { value: "-1" },
         });
 
-        const byoyomi = screen.getByRole("spinbutton", { name: "秒読み" });
+        const byoyomi = screen.getByRole("spinbutton", { name: "秒読みの秒数" });
         expect(byoyomi.getAttribute("aria-invalid")).toBe("false");
-        expect(describedText("秒読み")).toMatch(/秒読みの時間内で指します/);
+        expect(describedText("秒読みの秒数")).toMatch(/秒読みの時間内で指します/);
     });
 
     it("秒読みで両方 0 は、共通の理由を両方の欄に結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
-        for (const name of ["持ち時間", "秒読み"]) {
+        for (const name of ["持ち時間", "秒読みの秒数"]) {
             fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "0" } });
         }
-        for (const name of ["持ち時間", "秒読み"]) {
+        for (const name of ["持ち時間", "秒読みの秒数"]) {
             expect(describedText(name)).toMatch(/両方 0 にはできません/);
         }
     });
@@ -731,21 +731,21 @@ describe("CreateRoomPage", () => {
     ])("秒読み %s 秒はミリ秒にした値で上限を調べる", (value, expected) => {
         render(<CreateRoomPage />);
         enterName();
-        const field = screen.getByRole("spinbutton", { name: "秒読み" });
+        const field = screen.getByRole("spinbutton", { name: "秒読みの秒数" });
         fireEvent.change(field, { target: { value } });
 
         if (expected === null) {
             expect(field.getAttribute("aria-invalid")).toBe("false");
             expect(submitButton().disabled).toBe(false);
         } else {
-            expect(describedText("秒読み")).toBe(expected);
+            expect(describedText("秒読みの秒数")).toBe(expected);
             expect(submitButton().disabled).toBe(true);
         }
     });
 
     it.each([
         ["持ち時間", "0.00001", "持ち時間の小数は 0.001 分単位までにしてください"],
-        ["秒読み", "1.2345", "秒読みの小数は 0.001 秒単位までにしてください"],
+        ["秒読みの秒数", "1.2345", "秒読みの小数は 0.001 秒単位までにしてください"],
         ["1 回に考える時間", "1.2345", "考える時間の小数は 0.001 秒単位までにしてください"],
     ])("%s に %s のようにミリ秒で端数が出る値は、桁の理由を出す", (name, value, expected) => {
         render(<CreateRoomPage />);
@@ -759,7 +759,7 @@ describe("CreateRoomPage", () => {
 
     it.each([
         ["持ち時間", "分"],
-        ["秒読み", "秒"],
+        ["秒読みの秒数", "秒"],
         ["1 回に考える時間", "秒"],
     ])("%s の欄は、誤りがあっても単位「%s」を説明に結ぶ", (name, unit) => {
         render(<CreateRoomPage />);
@@ -842,7 +842,7 @@ describe("CreateRoomPage", () => {
             target: { value: minutes },
         });
         if (type === "秒読み") {
-            fireEvent.change(screen.getByRole("spinbutton", { name: "秒読み" }), {
+            fireEvent.change(screen.getByRole("spinbutton", { name: "秒読みの秒数" }), {
                 target: { value: "0" },
             });
         }
