@@ -150,11 +150,11 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         presetState.error = new NnueError("NNUE_DOWNLOAD_STALLED", "stalled");
         presetState.failedKey = "coco";
         render(<NnueLibrary />);
-        const status = screen.getByTestId("preset-row-status");
-        expect(status.textContent).toContain("通信が止まりました");
+        const alerts = screen.getAllByRole("alert").filter((alert) => alert.textContent);
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0]?.textContent).toContain("通信が止まりました");
         fireEvent.click(screen.getByRole("button", { name: "再試行" }));
         expect(presetState.download).toHaveBeenCalledWith("coco");
-        expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
     it.each([
         {
@@ -180,15 +180,14 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
             presetState.error = new NnueError(code, "detail");
             presetState.failedKey = "coco";
             render(<NnueLibrary />);
-            const alerts = screen.getAllByRole("alert");
+            const alerts = screen.getAllByRole("alert").filter((alert) => alert.textContent);
             expect(alerts).toHaveLength(1);
-            expect(alerts[0]?.textContent).toContain(label);
-            expect(screen.getByText(guide)).toBeTruthy();
+            expect(alerts[0]?.textContent).toBe(`${label}${guide}`);
             expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
         },
     );
 
-    it("初めてのダウンロードでも削除の枠を見えないまま確保し、終わったらフォーカスを完了の表示へ移す", () => {
+    it("初めてのダウンロードでも削除の枠を見えないまま確保し、終わってもフォーカスを同じボタンに残す", () => {
         presetState.presets = [preset({ status: "not-downloaded" })];
         presetState.downloadingKey = "coco";
         const { rerender } = render(<NnueLibrary />);
@@ -204,7 +203,42 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         rerender(<NnueLibrary />);
         expect(document.querySelector('[aria-label="「COCO」を削除"]')).toBe(slot);
         expect(slot?.className).not.toContain("invisible");
-        expect(document.activeElement?.textContent).toBe("保存済み");
+        expect(document.activeElement).toBe(stop);
+        expect(screen.getByRole("button", { name: "保存済み" })).toBe(stop);
+        expect(stop.getAttribute("aria-disabled")).toBe("true");
+        expect(stop.tabIndex).toBe(-1);
+        fireEvent.click(stop);
+        expect(presetState.download).not.toHaveBeenCalled();
+    });
+
+    it("取得中に別の場所へ移ったフォーカスは、取得が終わっても動かさず、終わったことを読み上げる", () => {
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        presetState.downloadingKey = "coco";
+        const { rerender } = render(
+            <>
+                <NnueLibrary />
+                <input aria-label="ほかの欄" />
+            </>,
+        );
+        const elsewhere = screen.getByRole("textbox", { name: "ほかの欄" });
+        elsewhere.focus();
+        const live = screen
+            .getByTestId("preset-row-status")
+            .parentElement?.querySelector('[aria-live="polite"]');
+        expect(live?.textContent).not.toContain("保存しました");
+
+        const saved = meta({ id: "coco-1", source: "preset", presetKey: "coco" });
+        storage.nnueList = [saved];
+        presetState.downloadingKey = null;
+        presetState.presets = [preset({ status: "latest", localMetas: [saved] })];
+        rerender(
+            <>
+                <NnueLibrary />
+                <input aria-label="ほかの欄" />
+            </>,
+        );
+        expect(document.activeElement).toBe(elsewhere);
+        expect(live?.textContent).toBe("COCOを保存しました");
     });
 
     it("旧版のある行は、更新・やめる・再試行を同じボタンで出し、進捗中も削除の枠を見えないまま残す", async () => {
@@ -307,11 +341,17 @@ describe("NnueLibrary", () => {
     });
 
     it("配布 AI の操作の列は、ダウンロード前・中・後で同じ高さを確保する", () => {
+        // 見えないまま重ねて高さを取る文が、状態によらず同じであることを確かめる。
         const statusClass = (): string => {
             const { unmount } = render(<NnueLibrary />);
-            const className = screen.getByTestId("preset-row-status").className;
+            const column = screen.getByTestId("preset-row-status").parentElement;
+            const reserved = [
+                ...(column?.querySelectorAll(":not(button)[aria-hidden].invisible") ?? []),
+            ]
+                .map((el) => el.textContent)
+                .join("|");
             unmount();
-            return className;
+            return reserved;
         };
         presetState.presets = [preset({ status: "not-downloaded" })];
         const before = statusClass();
@@ -322,7 +362,8 @@ describe("NnueLibrary", () => {
             preset({ localMetas: [meta({ source: "preset", presetKey: "coco" })] }),
         ];
         const after = statusClass();
-        expect(before).toContain("h-9");
+        expect(before).toContain("ダウンロード");
+        expect(before).toContain("ファイルを確かめられませんでした");
         expect(during).toBe(before);
         expect(after).toBe(before);
     });

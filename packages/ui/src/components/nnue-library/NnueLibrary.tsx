@@ -461,7 +461,7 @@ export function NnueLibrary({
                         />
                     )
                 ) : (
-                    <ul className="grid gap-3">
+                    <ul className="grid grid-cols-1 gap-3">
                         {addedMetas.map((meta) => {
                             const accountFile = accountFileOf(meta);
                             return (
@@ -603,7 +603,8 @@ export function NnueLibrary({
                     {presets.length === 0 ? (
                         <p className="text-sm text-muted-foreground">読み込み中...</p>
                     ) : (
-                        <ul className="grid gap-3">
+                        // 列の幅を中身の最小幅まで広げない（狭い幅や大きな文字で、行が画面からはみ出さない）
+                        <ul className="grid grid-cols-1 gap-3">
                             {presets.map((preset) => (
                                 <PresetRow
                                     key={preset.config.presetKey}
@@ -805,32 +806,43 @@ function LibrarySection({
     );
 }
 
-/** 行の中に出すダウンロードの失敗。対処の違う失敗を短い言葉で分け、対処を 1 行の案内にする。 */
+const FAILURE_NOTICES = {
+    stalled: { label: "通信が止まりました", guide: "ネットワークを確認して、再試行してください" },
+    storageFull: {
+        label: "容量が足りません",
+        guide: "使っていない AI を削除して、空きを作ってください",
+    },
+    storageFailed: {
+        label: "保存できませんでした",
+        guide: "使っていない AI を削除して、空きを作ってください",
+    },
+    unverified: {
+        label: "ファイルを確かめられませんでした",
+        guide: "時間をおいて再試行してください",
+    },
+    other: { label: "失敗しました", guide: "ネットワークを確認して、再試行してください" },
+} as const;
+
+const FAILURE_NOTICES_LIST = Object.values(FAILURE_NOTICES);
+
+/** 操作のボタンと進み具合に出しうる文。見えないまま重ねて、いちばん大きいものの高さを取る。 */
+const PRIMARY_LABELS = ["ダウンロード", "更新", "やめる", "再試行", "保存済み", "削除中..."];
+const PROGRESS_LABELS = ["ダウンロード中... 100%", "確認して保存中..."];
+
+/** 行に出すダウンロードの失敗。対処の違う失敗を短い言葉で分け、対処を案内する。 */
 function downloadFailureNotice(failure: NnueError): { label: string; guide: string } {
     switch (failure.code) {
         case "NNUE_DOWNLOAD_STALLED":
-            return {
-                label: "通信が止まりました",
-                guide: "ネットワークを確認して、再試行してください",
-            };
+            return FAILURE_NOTICES.stalled;
         case "NNUE_STORAGE_FULL":
-            return {
-                label: "容量が足りません",
-                guide: "使っていない AI を削除して、空きを作ってください",
-            };
+            return FAILURE_NOTICES.storageFull;
         case "NNUE_HASH_MISMATCH":
         case "NNUE_SIZE_MISMATCH":
-            return {
-                label: "ファイルを確かめられませんでした",
-                guide: "時間をおいて再試行してください",
-            };
+            return FAILURE_NOTICES.unverified;
         case "NNUE_STORAGE_FAILED":
-            return {
-                label: "保存できませんでした",
-                guide: "使っていない AI を削除して、空きを作ってください",
-            };
+            return FAILURE_NOTICES.storageFailed;
         default:
-            return { label: "失敗しました", guide: "ネットワークを確認して、再試行してください" };
+            return FAILURE_NOTICES.other;
     }
 }
 
@@ -869,14 +881,7 @@ function PresetRow({
     const saving = progress?.phase === "saving";
     const notice = failure ? downloadFailureNotice(failure) : null;
     const removable = preset.localMetas.length > 0 && !downloading;
-    // 取得が終わると操作ボタンが完了の表示に替わる。ボタンにあったフォーカスは外さず、完了の表示へ移す。
-    const doneRef = useRef<HTMLSpanElement>(null);
-    const wasLatest = useRef(status === "latest");
-    useEffect(() => {
-        const becameLatest = status === "latest" && !wasLatest.current;
-        wasLatest.current = status === "latest";
-        if (becameLatest && document.activeElement === document.body) doneRef.current?.focus();
-    }, [status]);
+    const done = !downloading && status === "latest";
     return (
         <li
             className={cn(
@@ -913,80 +918,74 @@ function PresetRow({
                     {speedLine}
                 </div>
             </div>
-            {/* 操作の列。進み具合・知らせ・ボタン・案内の枠を状態によらず確保し、押した結果で並びが動かない
-                ようにする。ダウンロード・更新・やめる・再試行は同じボタン（同じ幅・同じ位置で、押してもフォーカスが
-                外れない）。削除の枠も進捗中に残し、「やめる」があった位置に「削除」が出ないようにする。狭い画面では
-                枠の幅を列の割合で決め、文字を大きくしても列からはみ出さない。 */}
+            {/* 操作の列。ボタンの行の下に、進み具合と失敗の知らせが入れ替わって出る枠を置く。どの枠も、出しうる
+                文のうち最も長いものを見えないまま重ねて高さを取っておくので、幅や文字の大きさによらず、押した
+                結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し（同じ幅・
+                同じ位置で、押してもフォーカスが外れない）、削除の枠も進捗中に残して、「やめる」があった位置に
+                「削除」が出ないようにする。 */}
             <div className="flex shrink-0 flex-col gap-1 sm:w-80">
+                {/* 狭い幅や大きな文字で 2 つが並ばないときは、削除を次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
                 <div
                     data-testid="preset-row-status"
-                    className="flex h-9 items-center justify-end gap-2"
+                    className="flex flex-wrap items-stretch justify-end gap-2"
                 >
-                    <div className="flex min-w-0 flex-1 flex-col gap-1" aria-live="polite">
-                        {progress ? (
-                            <>
-                                <Progress
-                                    value={progress.phase === "downloading" ? percent : undefined}
-                                />
-                                <span className="text-xs text-muted-foreground">
-                                    {progress.phase === "downloading"
-                                        ? `ダウンロード中... ${percent}%`
-                                        : "確認して保存中..."}
+                    {/* 取得が終わっても要素が替わらないので、ボタンにあったフォーカスはそのまま残り、ほかの場所に
+                        あれば動かない。取得済みのときは押せず、Tab でも止まらない。 */}
+                    <Button
+                        size="sm"
+                        variant={done ? "ghost" : "outline"}
+                        className={cn(
+                            "h-auto min-h-8 min-w-0 flex-[1_1_7rem] whitespace-normal sm:w-28 sm:flex-none",
+                            done
+                                ? "pointer-events-none border border-transparent text-status-success"
+                                : "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+                        )}
+                        // 保存中・取得済みは押せないが、無効にはしない（無効にするとフォーカスが外れる）。
+                        disabled={!downloading && !done && disabled}
+                        aria-disabled={saving || done || undefined}
+                        tabIndex={done ? -1 : undefined}
+                        aria-label={
+                            downloading
+                                ? `「${config.displayName}」のダウンロードをやめる`
+                                : undefined
+                        }
+                        onClick={() => {
+                            if (done) return;
+                            if (!downloading) onDownload();
+                            else if (!saving) onStop();
+                        }}
+                    >
+                        <span className="grid items-center">
+                            {PRIMARY_LABELS.map((label) => (
+                                <span
+                                    key={label}
+                                    aria-hidden
+                                    className="invisible col-start-1 row-start-1"
+                                >
+                                    {label}
                                 </span>
-                            </>
-                        ) : notice ? (
-                            <span
-                                role="alert"
-                                className="line-clamp-2 text-right text-xs leading-4 font-semibold text-destructive"
-                            >
-                                {notice.label}
-                                <span className="sr-only">。{notice.guide}</span>
+                            ))}
+                            <span className="col-start-1 row-start-1">
+                                {done
+                                    ? isDeleting
+                                        ? "削除中..."
+                                        : "保存済み"
+                                    : downloading
+                                      ? "やめる"
+                                      : notice
+                                        ? "再試行"
+                                        : status === "update-available"
+                                          ? "更新"
+                                          : "ダウンロード"}
                             </span>
-                        ) : null}
-                    </div>
-                    {/* 取得済みの行は、操作ボタンの枠に完了の表示を出す（並びと幅は変わらない）。 */}
-                    {!downloading && status === "latest" ? (
-                        <span
-                            ref={doneRef}
-                            tabIndex={-1}
-                            className="w-2/5 shrink-0 text-center sm:w-28 text-xs leading-4 text-status-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                            {isDeleting ? "削除中..." : "保存済み"}
                         </span>
-                    ) : (
-                        // 保存中は押せないが、無効にはしない（無効にするとフォーカスが外れる）。
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-auto min-h-8 w-2/5 shrink-0 whitespace-normal sm:w-28 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                            disabled={!downloading && disabled}
-                            aria-disabled={saving || undefined}
-                            aria-label={
-                                downloading
-                                    ? `「${config.displayName}」のダウンロードをやめる`
-                                    : undefined
-                            }
-                            onClick={() => {
-                                if (!downloading) onDownload();
-                                else if (!saving) onStop();
-                            }}
-                        >
-                            {downloading
-                                ? "やめる"
-                                : notice
-                                  ? "再試行"
-                                  : status === "update-available"
-                                    ? "更新"
-                                    : "ダウンロード"}
-                        </Button>
-                    )}
-                    {/* 削除の枠は、消すものが無いとき・取得中も見えないまま確保する（取得が終わって「削除」が
-                        出ても、「やめる」があった位置には来ない）。旧版だけが残っているときも消せる。 */}
+                    </Button>
+                    {/* 削除の枠は、消すものが無いとき・取得中も見えないまま確保する。旧版だけが残っているときも消せる。 */}
                     <Button
                         size="sm"
                         variant="ghost"
                         className={cn(
-                            "h-auto min-h-8 w-1/5 shrink-0 whitespace-normal sm:w-14",
+                            "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
                             !removable && "invisible",
                         )}
                         disabled={!removable || disabled || Boolean(lockedReason)}
@@ -999,15 +998,61 @@ function PresetRow({
                         削除
                     </Button>
                 </div>
-                {/* 対処の案内は、ボタンの下に確保した 2 行分の枠に出す（狭い幅や大きな文字で折り返しても、行の高さが変わらない）。
-                    読み上げは上の知らせに含めるので、ここは読ませない。 */}
-                <p
-                    aria-hidden
-                    title={failure ? getNnueErrorMessage(failure) : undefined}
-                    className="line-clamp-2 h-8 text-xs leading-4 text-destructive sm:text-right"
-                >
-                    {notice?.guide}
-                </p>
+                <div className="grid text-xs leading-4 sm:text-right">
+                    {FAILURE_NOTICES_LIST.map((variant) => (
+                        <p
+                            key={variant.label}
+                            aria-hidden
+                            className="invisible col-start-1 row-start-1 flex flex-col"
+                        >
+                            <span className="font-semibold">{variant.label}</span>
+                            <span>{variant.guide}</span>
+                        </p>
+                    ))}
+                    {PROGRESS_LABELS.map((label) => (
+                        <p
+                            key={label}
+                            aria-hidden
+                            className="invisible col-start-1 row-start-1 flex flex-col gap-1"
+                        >
+                            <span className="h-2" />
+                            <span>{label}</span>
+                        </p>
+                    ))}
+                    <div
+                        aria-live="polite"
+                        className="col-start-1 row-start-1 flex flex-col gap-1 text-muted-foreground"
+                    >
+                        {progress && (
+                            <>
+                                <Progress
+                                    value={progress.phase === "downloading" ? percent : undefined}
+                                />
+                                <span>
+                                    {progress.phase === "downloading"
+                                        ? `ダウンロード中... ${percent}%`
+                                        : "確認して保存中..."}
+                                </span>
+                            </>
+                        )}
+                        {/* 取得が終わったことは、フォーカスがどこにあってもここで読み上げる。 */}
+                        {done && (
+                            <span className="sr-only">{`${config.displayName}を保存しました`}</span>
+                        )}
+                    </div>
+                    <p
+                        role="alert"
+                        title={failure ? getNnueErrorMessage(failure) : undefined}
+                        className="col-start-1 row-start-1 flex flex-col text-destructive"
+                    >
+                        {notice && (
+                            <>
+                                <span className="font-semibold">{notice.label}</span>
+                                <span>{notice.guide}</span>
+                            </>
+                        )}
+                    </p>
+                </div>
             </div>
         </li>
     );

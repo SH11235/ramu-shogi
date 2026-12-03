@@ -344,34 +344,37 @@ export function NnueSpeedTable({
                     )}
                 </div>
             )}
-            <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
-                <thead>
-                    <tr className="border-b border-border">
-                        <th className="py-1 pr-4 font-normal">スレッド数</th>
-                        <th className="py-1 pr-4 font-normal">NPS</th>
-                        <th className="py-1 font-normal">対局での実測</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {tableRows.map((row) => (
-                        <tr key={row.threads} className="text-foreground">
-                            <td className="py-1 pr-4">{row.threads}</td>
-                            <td className="py-1 pr-4">
-                                {running?.threads === row.threads
-                                    ? "測定中"
-                                    : row.benchmarkNps === null
-                                      ? "—"
-                                      : `約 ${formatNodesPerSecond(row.benchmarkNps)}`}
-                            </td>
-                            <td className="py-1">
-                                {row.observedNps === null
-                                    ? "—"
-                                    : `約 ${formatNodesPerSecond(row.observedNps)}・${row.observedCount} 回`}
-                            </td>
+            {/* 狭い幅や大きな文字では、表だけを横に送る（行の幅を表の幅まで広げない） */}
+            <div className="max-w-full overflow-x-auto">
+                <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
+                    <thead>
+                        <tr className="border-b border-border">
+                            <th className="py-1 pr-4 font-normal">スレッド数</th>
+                            <th className="py-1 pr-4 font-normal">NPS</th>
+                            <th className="py-1 font-normal">対局での実測</th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {tableRows.map((row) => (
+                            <tr key={row.threads} className="text-foreground">
+                                <td className="py-1 pr-4">{row.threads}</td>
+                                <td className="py-1 pr-4">
+                                    {running?.threads === row.threads
+                                        ? "測定中"
+                                        : row.benchmarkNps === null
+                                          ? "—"
+                                          : `約 ${formatNodesPerSecond(row.benchmarkNps)}`}
+                                </td>
+                                <td className="py-1">
+                                    {row.observedNps === null
+                                        ? "—"
+                                        : `約 ${formatNodesPerSecond(row.observedNps)}・${row.observedCount} 回`}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
             {canMeasure && keptNote && (
                 <p className={noteVisible ? undefined : "invisible"} aria-hidden={!noteVisible}>
                     {keptNote}
