@@ -27,7 +27,7 @@ const clonePositionState = (pos: PositionState): PositionState => ({
 });
 
 /** 内蔵AIの評価関数を使う側。外部エンジンは使わない。未指定IDは既定エンジンに合わせる。 */
-export function getBuiltinEngineSides(
+function getBuiltinEngineSides(
     sides: Record<Player, SideSetting>,
     engineOptions: Pick<EngineOption, "id" | "kind">[],
 ): Player[] {

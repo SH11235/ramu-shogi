@@ -151,7 +151,7 @@ export function missingNnueSelectionOption(
 }
 
 /** 選んだ AI がこの端末にあり、そのままエンジンに渡せるか（駒得はいつでも使える）。 */
-export function isNnueSelectionUsable(selection: NnueSelection, nnueList: NnueMeta[]): boolean {
+function isNnueSelectionUsable(selection: NnueSelection, nnueList: NnueMeta[]): boolean {
     if (selection.presetKey) {
         const meta = latestPresetMeta(nnueList, selection.presetKey);
         return meta !== null && findNnueMetaProblem(meta) === null;
