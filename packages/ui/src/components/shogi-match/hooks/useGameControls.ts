@@ -9,9 +9,10 @@ import {
     type Square,
 } from "@shogi/app-core";
 import type { MutableRefObject } from "react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { Message, PassRightsSettings } from "../types";
 import { cloneHandsState, missingKingReason } from "../utils/boardUtils";
+import { whenDocumentVisible } from "../utils/documentVisibility";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
 /** PositionState を深くコピーする */
@@ -201,6 +202,17 @@ export function useGameControls({
 }: UseGameControlsProps): UseGameControlsReturn {
     // 非同期処理の二重実行防止用フラグ
     const isTransitioningRef = useRef(false);
+    // 開始を表に戻るまで待っている間に、一時停止・画面を離れたら、その待ちを打ち切る。
+    const visibilityWaitRef = useRef<AbortController | null>(null);
+    useEffect(() => () => visibilityWaitRef.current?.abort(), []);
+    /** タブが表に戻るまで待つ。待つ間に打ち切られたら false（対局を始めない）。 */
+    const waitUntilVisible = async (): Promise<boolean> => {
+        const controller = new AbortController();
+        visibilityWaitRef.current = controller;
+        const visible = await whenDocumentVisible(controller.signal);
+        if (visibilityWaitRef.current === controller) visibilityWaitRef.current = null;
+        return visible;
+    };
 
     /**
      * 編集済み局面を確定する
@@ -225,6 +237,7 @@ export function useGameControls({
      * 対局を一時停止する
      */
     const pauseAutoPlay = async () => {
+        visibilityWaitRef.current?.abort();
         setIsMatchRunning(false);
         setIsPaused(true);
         stopTicking();
@@ -276,6 +289,7 @@ export function useGameControls({
                     setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
                     return;
                 }
+                if (!(await waitUntilVisible())) return;
                 if (refuseKingless()) return;
                 setIsPaused(false);
                 setIsMatchRunning(true);
@@ -319,6 +333,8 @@ export function useGameControls({
                 setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
                 return;
             }
+            // 準備の間にタブが隠れたら、表に戻るまで時計を動かさない（見ていない間に持ち時間を減らさない）。
+            if (!(await waitUntilVisible())) return;
             if (refuseKingless()) return;
 
             setIsMatchRunning(true);
