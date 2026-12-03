@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import headersFile from "../public/_headers?raw";
 import wranglerToml from "../wrangler.toml?raw";
 
 // [assets] と [env.stg.assets] の節の本文を取り出す。次の [ 見出しまでを節とする
@@ -32,5 +33,11 @@ describe.each(["[assets]", "[env.stg.assets]"])("wrangler.toml の %s", (header)
             "!/ramu.jpeg",
             "!/apple-touch-icon.png",
         ]);
+    });
+});
+
+describe("public/_headers", () => {
+    it("静的配信の 404 にも付くので、長いキャッシュを指定しない", () => {
+        expect(headersFile).not.toMatch(/max-age=[1-9]|immutable/);
     });
 });
