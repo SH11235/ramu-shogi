@@ -140,7 +140,7 @@ interface UseGameControlsReturn {
     /** 一時停止中から編集モードに移行する */
     enterEditModeFromPaused: () => void;
     /** 対局を開始/再開する */
-    resumeAutoPlay: () => Promise<void>;
+    resumeAutoPlay: (waitForQuitConfirmation?: QuitConfirmationWait) => Promise<void>;
     /** 進行中の開始を打ち切り、それが局面や時計を書き換えなくなるまで待つ */
     cancelPendingStart: () => Promise<void>;
     /** 検討モードを開始する */
@@ -152,6 +152,8 @@ interface UseGameControlsReturn {
     /** 平手初期局面にリセットする */
     handleResetToStartpos: () => Promise<void>;
 }
+
+type QuitConfirmationWait = (signal: AbortSignal) => Promise<void> | undefined;
 
 /**
  * 対局制御を管理するカスタムフック
@@ -260,7 +262,7 @@ export function useGameControls({
     /**
      * 対局を開始/再開する
      */
-    const resumeAutoPlay = async () => {
+    const resumeAutoPlay = async (waitForQuitConfirmation?: QuitConfirmationWait) => {
         if (isTransitioningRef.current) {
             console.warn("Already transitioning, ignoring duplicate resumeAutoPlay call");
             return;
@@ -305,12 +307,20 @@ export function useGameControls({
                     return;
                 }
                 // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
-                if (!(await whenDocumentVisible(signal))) return;
-                if (signal.aborted || refuseKingless()) return;
-                setIsPaused(false);
-                setIsMatchRunning(true);
-                turnStartTimeRef.current = Date.now();
-                startTicking(position.turn);
+                while (await whenDocumentVisible(signal)) {
+                    if (signal.aborted) return;
+                    const confirmation = waitForQuitConfirmation?.(signal);
+                    if (confirmation) {
+                        await confirmation;
+                        continue;
+                    }
+                    if (refuseKingless()) return;
+                    setIsPaused(false);
+                    setIsMatchRunning(true);
+                    turnStartTimeRef.current = Date.now();
+                    startTicking(position.turn);
+                    return;
+                }
                 return;
             }
 

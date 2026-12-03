@@ -86,6 +86,24 @@ describe("createWasmEngineClient", () => {
             await initPromise;
         });
 
+        it("Worker の応答を待っている初期化を中断できる", async () => {
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            const events: EngineEvent[] = [];
+            client.subscribe((event) => events.push(event));
+            const init = client.init();
+            const oldHandler = mockWorker.onmessage;
+            const [{ requestId }] = mockWorker.postMessage.mock.calls[0];
+
+            client.cancelInitialization?.();
+            oldHandler?.({ data: { type: "ack", requestId } } as MessageEvent);
+
+            await expect(init).rejects.toThrow("engine initialization cancelled");
+            expect(mockWorker.terminate).toHaveBeenCalledTimes(1);
+            expect(mockWorkerFactory).toHaveBeenCalledTimes(1);
+            expect(events).toEqual([]);
+            await client.dispose();
+        });
+
         it("Threads の setOption は Worker に送らず次回 init に反映する", async () => {
             const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
 

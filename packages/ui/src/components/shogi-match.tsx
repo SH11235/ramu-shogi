@@ -1343,7 +1343,7 @@ export function ShogiMatch({
         handleDecrementHand: boardLockedInViewer ? () => {} : handleDecrementHand,
         handleResetToStartpos,
         pauseAutoPlay,
-        resumeAutoPlay,
+        resumeAutoPlay: () => void resumeAutoPlay(),
         handleStartReview,
         handleEnterEditMode,
         enterEditModeFromPaused,
