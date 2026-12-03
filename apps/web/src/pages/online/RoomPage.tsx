@@ -26,6 +26,7 @@ import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { useOnlineAnalysis } from "../../hooks/useOnlineAnalysis";
+import { isUnauthorizedError, SESSION_EXPIRED_MESSAGE } from "../../lib/sessionExpiredMessage";
 import { usageClient } from "../../platform/usage";
 
 const nnueManifestUrl: string = (() => {
@@ -172,19 +173,12 @@ function PlayersStatusSection({
 }
 
 const NAME_SAVE_FAILED = "名前を保存できませんでした。もう一度お試しください";
-const SESSION_EXPIRED =
-    "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください";
-
-function isUnauthorized(error: unknown): boolean {
-    return error instanceof Error && "status" in error && error.status === 401;
-}
-
 // 枠に出る文のうち長いもの。これが収まる高さを枠に取る
 const JOIN_MESSAGE_SIZERS = [
     "同期エラーが発生しました。ページを再読み込みしてください",
     "接続タイムアウト。再度お試しください。",
     NAME_SAVE_FAILED,
-    SESSION_EXPIRED,
+    SESSION_EXPIRED_MESSAGE,
 ];
 
 function JoinFormSection({
@@ -460,7 +454,9 @@ export default function RoomPage(): ReactElement {
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
         } catch (saveError) {
-            setNameSaveError(isUnauthorized(saveError) ? SESSION_EXPIRED : NAME_SAVE_FAILED);
+            setNameSaveError(
+                isUnauthorizedError(saveError) ? SESSION_EXPIRED_MESSAGE : NAME_SAVE_FAILED,
+            );
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
         }
