@@ -718,9 +718,14 @@ export default function CreateRoomPage(): ReactElement {
                                     inputMode="numeric"
                                     min={1}
                                     max={MAX_PASS_RIGHTS}
+                                    id="pass-rights-count"
                                     disabled={settings.passRightsCount === null}
                                     aria-label="パス権の回数"
-                                    value={numberValue(settings.passRightsCount)}
+                                    value={
+                                        settings.passRightsCount === null
+                                            ? ""
+                                            : numberValue(settings.passRightsCount)
+                                    }
                                     onChange={(e) =>
                                         set("passRightsCount", parseNumberField(e.target.value))
                                     }
@@ -877,9 +882,12 @@ export default function CreateRoomPage(): ReactElement {
                                 </span>
                             </div>
                             {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
-                                使わないときは理由を出さないが、使うときに出る理由を見えないまま重ねて枠の高さを保ち、
-                                切り替えで下のボタンを動かさない */}
+                                使わないときは理由を出さない。説明と、使うときに出る理由を見えないまま重ねて、
+                                高いほうを枠の高さにし、切り替えで下のボタンを動かさない */}
                             <div className="grid min-h-8 text-xs">
+                                <p aria-hidden="true" className="invisible col-start-1 row-start-1">
+                                    {AI_SUPPORT_HINT}
+                                </p>
                                 {!settings.aiSupportEnabled && (
                                     <div
                                         aria-hidden="true"

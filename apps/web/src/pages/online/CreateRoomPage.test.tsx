@@ -966,15 +966,17 @@ describe("CreateRoomPage", () => {
     });
 
     it("パス権を「なし」にしても回数の欄は場所を取ったまま、隠して無効にする", () => {
-        render(<CreateRoomPage />);
-        const count = screen.getByRole("spinbutton", { name: "パス権の回数", hidden: true });
-        expect((count as HTMLInputElement).disabled).toBe(true);
-        expect(count.closest("[aria-hidden='true']")).not.toBeNull();
+        const { container } = render(<CreateRoomPage />);
+        const hidden = container.querySelector<HTMLInputElement>("#pass-rights-count");
+        expect(hidden?.disabled).toBe(true);
+        expect(hidden?.value).toBe("");
+        expect(hidden?.closest("[aria-hidden='true']")).not.toBeNull();
 
         fireEvent.click(screen.getByRole("radio", { name: "あり" }));
 
-        expect((count as HTMLInputElement).disabled).toBe(false);
-        expect(screen.getByRole("spinbutton", { name: "パス権の回数" })).toBe(count);
+        const count = screen.getByRole("spinbutton", { name: "パス権の回数" }) as HTMLInputElement;
+        expect(count.disabled).toBe(false);
+        expect(count.value).toBe("1");
     });
 
     it("AI サポートを外すと理由は出さないが、使うときに出る理由で枠の高さを取っておく", () => {
