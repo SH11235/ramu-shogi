@@ -323,6 +323,28 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         expect(screen.queryByRole("link")).toBeNull();
     });
 
+    it("持ち時間の欄があれば、Floodgate のイベント名は重ねて出さない", async () => {
+        vi.mocked(fetchRshogiGame).mockResolvedValue({
+            ...WDOOR_GAME,
+            meta: {
+                ...WDOOR_GAME.meta,
+                timeControl: {
+                    kind: "fischer",
+                    mainSeconds: 300,
+                    byoyomiSeconds: 0,
+                    incrementSeconds: 10,
+                },
+            },
+        });
+
+        renderViewer();
+
+        const panel = await screen.findByRole("region", { name: "対局情報" });
+        expect(within(panel).getByText("持ち時間: 5分 + 1手10秒加算")).toBeTruthy();
+        expect(within(panel).queryByText("イベント")).toBeNull();
+        expect(within(panel).queryByText("Floodgate 5分 + 1手10秒加算")).toBeNull();
+    });
+
     it("upload の対局場所は「その他」で、イベント名は別の項目に出す", async () => {
         vi.mocked(fetchRshogiGame).mockResolvedValue({
             meta: { ...GAME.meta, source: "upload", event: "WCSC36" },

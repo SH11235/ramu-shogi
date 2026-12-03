@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatRshogiEventLabel, formatRshogiTimeControl } from "./rshogi-csa-time-control";
+import {
+    formatRshogiEventLabel,
+    formatRshogiTimeControl,
+    isRshogiFloodgateEvent,
+} from "./rshogi-csa-time-control";
 
 describe("formatRshogiTimeControl", () => {
     it("加算・秒読み・切れ負けを書き分ける", () => {
@@ -47,6 +51,22 @@ describe("formatRshogiTimeControl", () => {
         ).toBe("1手5秒加算");
     });
 
+    it("ストップウォッチ方式は通常の秒読みと区別できる書き方にする", () => {
+        const countdown = formatRshogiTimeControl({
+            kind: "countdown",
+            mainSeconds: 1800,
+            byoyomiSeconds: 60,
+        });
+        const stopwatch = formatRshogiTimeControl({
+            kind: "stopwatch",
+            mainSeconds: 1800,
+            byoyomiSeconds: 60,
+        });
+        expect(countdown).toBe("30分 + 秒読み60秒");
+        expect(stopwatch).toBe("30分 + 秒読み60秒（ストップウォッチ）");
+        expect(stopwatch).not.toBe(countdown);
+    });
+
     it("kind が無くても加算があれば加算として書く", () => {
         expect(
             formatRshogiTimeControl({ mainSeconds: 60, byoyomiSeconds: 0, incrementSeconds: 2 }),
@@ -58,6 +78,11 @@ describe("formatRshogiEventLabel", () => {
     it("Floodgate のイベント名を持ち時間に直す", () => {
         expect(formatRshogiEventLabel("floodgate-300-10F")).toBe("Floodgate 5分 + 1手10秒加算");
         expect(formatRshogiEventLabel("floodgate-600-10")).toBe("Floodgate 10分 + 秒読み10秒");
+    });
+
+    it("Floodgate の持ち時間から組み立てたイベント名かを判定する", () => {
+        expect(isRshogiFloodgateEvent("floodgate-300-10F")).toBe(true);
+        expect(isRshogiFloodgateEvent("WCSC36")).toBe(false);
     });
 
     it("それ以外のイベント名はそのまま返す", () => {

@@ -114,6 +114,32 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         expect(screen.queryByText("floodgate-300-10F")).toBeNull();
     });
 
+    it("持ち時間が出ているカードでは、Floodgate のイベント名を繰り返さない", () => {
+        const withClock: RshogiGameSummary = {
+            ...EXTERNAL_GAMES[0],
+            timeControl: {
+                kind: "fischer",
+                mainSeconds: 300,
+                byoyomiSeconds: 0,
+                incrementSeconds: 10,
+            },
+        };
+        const { unmount } = render(
+            <RshogiCsaGameList games={[withClock]} onSelect={vi.fn()} onSelectEvent={vi.fn()} />,
+        );
+        const tag = screen.getByRole("button", {
+            name: "イベント「Floodgate 5分 + 1手10秒加算」で絞り込む",
+        });
+        expect(tag.textContent).toBe("同じ持ち時間で絞り込む");
+        expect(screen.getAllByText(/5分 \+ 1手10秒加算/)).toHaveLength(1);
+        unmount();
+
+        // 押せないときは、場所と持ち時間の繰り返しになるだけなのでタグを出さない。
+        render(<RshogiCsaGameList games={[withClock]} onSelect={vi.fn()} />);
+        expect(screen.queryByText(/イベント:/)).toBeNull();
+        expect(screen.getAllByText(/5分 \+ 1手10秒加算/)).toHaveLength(1);
+    });
+
     it("onSelectEvent が無ければタグは押せないラベルとして出す", () => {
         render(<RshogiCsaGameList games={EXTERNAL_GAMES} onSelect={vi.fn()} />);
         expect(screen.getByText("WCSC36")).toBeDefined();

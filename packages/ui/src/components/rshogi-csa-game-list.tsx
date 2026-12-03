@@ -11,7 +11,11 @@
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
-import { formatRshogiEventLabel, formatRshogiTimeControl } from "./rshogi-csa-time-control";
+import {
+    formatRshogiEventLabel,
+    formatRshogiTimeControl,
+    isRshogiFloodgateEvent,
+} from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 export interface RshogiGameRowFocus {
@@ -77,11 +81,17 @@ const EVENT_TAG_CLASS =
 function RshogiEventTag({
     event,
     onSelect,
+    hasTimeControl,
 }: {
     event: string;
     onSelect?: (event: string) => void;
-}): ReactElement {
+    hasTimeControl: boolean;
+}): ReactElement | null {
+    // Floodgate のイベント名は場所と持ち時間からできていて、カードの同じ行に両方が出ている。
+    // 名前は繰り返さず、押せるときだけ「同じ持ち時間」で絞り込む操作として出す。
+    const repeatsMeta = hasTimeControl && isRshogiFloodgateEvent(event);
     if (!onSelect) {
+        if (repeatsMeta) return null;
         return (
             <span className={EVENT_TAG_CLASS}>
                 <span className="sr-only">イベント: </span>
@@ -96,7 +106,9 @@ function RshogiEventTag({
             aria-label={`イベント「${formatRshogiEventLabel(event)}」で絞り込む`}
             className={`${EVENT_TAG_CLASS} relative z-10 transition-colors hover:border-wafuu-shu hover:text-wafuu-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu`}
         >
-            <span className="truncate">{formatRshogiEventLabel(event)}</span>
+            <span className="truncate">
+                {repeatsMeta ? "同じ持ち時間で絞り込む" : formatRshogiEventLabel(event)}
+            </span>
         </button>
     );
 }
@@ -202,7 +214,11 @@ export function RshogiCsaGameList({
                             )}
                             {game.event && (
                                 <div className="flex flex-wrap gap-2">
-                                    <RshogiEventTag event={game.event} onSelect={onSelectEvent} />
+                                    <RshogiEventTag
+                                        event={game.event}
+                                        onSelect={onSelectEvent}
+                                        hasTimeControl={game.timeControl !== undefined}
+                                    />
                                 </div>
                             )}
                             {/* 対局 ID はスマホの幅では出さない（一覧が縦に長くなるだけで、押す先でも分かる）。 */}

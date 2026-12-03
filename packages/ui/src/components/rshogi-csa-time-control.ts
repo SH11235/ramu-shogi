@@ -26,8 +26,14 @@ const byoyomiSecondsOf = (timeControl: RshogiTimeControl): number =>
 /**
  * 持ち時間を「5分 + 1手10秒加算」「10分 + 秒読み30秒」「5分 (切れ負け)」の形にする。
  * 持ち時間が 0 で秒読み・加算だけの対局は「1手30秒」「1手10秒加算」とする。
+ * ストップウォッチ方式は秒読みの数え方が違うので、末尾に方式を添えて区別する。
  */
 export function formatRshogiTimeControl(timeControl: RshogiTimeControl): string {
+    const text = formatClockAmounts(timeControl);
+    return timeControl.kind === "stopwatch" ? `${text}（ストップウォッチ）` : text;
+}
+
+function formatClockAmounts(timeControl: RshogiTimeControl): string {
     const increment = timeControl.incrementSeconds ?? 0;
     const byoyomi = byoyomiSecondsOf(timeControl);
     const isFischer = timeControl.kind === "fischer" || (increment > 0 && byoyomi <= 0);
@@ -43,6 +49,11 @@ export function formatRshogiTimeControl(timeControl: RshogiTimeControl): string 
 
 /** Floodgate のイベント名。`floodgate-300-10F` は持ち時間 300 秒・1 手 10 秒加算、末尾に F が無ければ秒読み。 */
 const FLOODGATE_EVENT = /^floodgate-(\d+)-(\d+)(F?)$/;
+
+/** 持ち時間から組み立てた Floodgate のイベント名か。場所・持ち時間と同じ文字列になるので、重ねて出さない判断に使う。 */
+export function isRshogiFloodgateEvent(event: string): boolean {
+    return FLOODGATE_EVENT.test(event);
+}
 
 /**
  * イベント名を画面に出す言葉にする。Floodgate の内部の名前は持ち時間に直し、
