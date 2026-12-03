@@ -86,7 +86,7 @@ interface UseGameControlsProps {
     /** 両サイドのエンジンを初期化して探索可能な状態にする。全サイド成功で true */
     prepareEngines: () => Promise<boolean>;
     /** 必要なAIを確認し、未取得ならダウンロード承認を待つ */
-    ensureMatchNnue: (selections: NnueSelection[]) => Promise<boolean>;
+    ensureMatchNnue: (selections: NnueSelection[], signal?: AbortSignal) => Promise<boolean>;
     /** 合法手キャッシュをクリアする */
     clearLegalCache: () => void;
     /** SFENを更新する */
@@ -291,7 +291,7 @@ export function useGameControls({
                 sente: senteNnueSelection,
                 gote: goteNnueSelection,
             });
-            if (!(await ensureMatchNnue(selections)) || signal.aborted) return;
+            if (!(await ensureMatchNnue(selections, signal)) || signal.aborted) return;
             matchEndedRef.current = false;
 
             // 一時停止からの再開：棋譜を保持したまま再開
