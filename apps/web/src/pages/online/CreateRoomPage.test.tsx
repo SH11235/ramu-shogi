@@ -66,6 +66,14 @@ function enterName(): void {
     });
 }
 
+function describedText(name: string): string | undefined {
+    const field = screen.getByRole("spinbutton", { name });
+    return (
+        document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent ??
+        undefined
+    );
+}
+
 function submitButton(): HTMLButtonElement {
     return screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
 }
@@ -515,6 +523,86 @@ describe("CreateRoomPage", () => {
             );
         }
         expect(submitButton().disabled).toBe(true);
+    });
+
+    it("持ち時間と秒読みが同時に範囲外なら、それぞれの欄にその欄の理由を結ぶ", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+            target: { value: "181" },
+        });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "秒読み" }), {
+            target: { value: "301" },
+        });
+
+        expect(describedText("持ち時間")).toBe("持ち時間は 0〜180 分の整数で入れてください");
+        expect(describedText("秒読み")).toBe("秒読みは 0〜300 秒の整数で入れてください");
+        expect(submitButton().disabled).toBe(true);
+    });
+
+    it("持ち時間だけが範囲外なら、秒読みの欄は誤りにせず方式の説明に結ぶ", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+            target: { value: "181" },
+        });
+
+        const byoyomi = screen.getByRole("spinbutton", { name: "秒読み" });
+        expect(byoyomi.getAttribute("aria-invalid")).toBe("false");
+        expect(describedText("秒読み")).toMatch(/秒読みの時間内で指します/);
+    });
+
+    it("秒読みで両方 0 は、共通の理由を両方の欄に結ぶ", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        for (const name of ["持ち時間", "秒読み"]) {
+            fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "0" } });
+        }
+        for (const name of ["持ち時間", "秒読み"]) {
+            expect(describedText(name)).toMatch(/両方 0 にはできません/);
+        }
+    });
+
+    it("AI の欄に正しい欄と誤りの欄が混ざっても、正しい欄は共通の説明に結んだまま", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
+        fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
+            target: { value: "21" },
+        });
+
+        expect(describedText("先手（▲）が AI に聞ける回数")).toBe(
+            "先手の回数は 0〜20 回の整数で入れてください",
+        );
+        const searchTime = screen.getByRole("spinbutton", { name: "1 回に考える時間" });
+        expect(searchTime.getAttribute("aria-invalid")).toBe("false");
+        expect(describedText("1 回に考える時間")).toMatch(/考える時間は 1〜10 秒/);
+    });
+
+    it("Turnstile が操作を求めたら、確認欄を見える位置に寄せて確認が必要と伝える", async () => {
+        vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        let interactive: (() => void) | undefined;
+        window.turnstile = {
+            render: (_container, options) => {
+                interactive = options["before-interactive-callback"];
+                return "widget-1";
+            },
+            remove: () => undefined,
+        };
+        vi.stubGlobal("fetch", vi.fn());
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(interactive).toBeDefined());
+
+        act(() => interactive?.());
+
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+        expect(screen.getByRole("status").textContent).toMatch(/確認が必要です/);
     });
 
     it("サーバーの英語の理由はそのまま出さない", async () => {

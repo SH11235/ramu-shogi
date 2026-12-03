@@ -127,43 +127,45 @@ function minInitialMinutesFor(timeType: TimeType): number {
     return timeType === "fischer" ? 1 : 0;
 }
 
-/** 欄ごとの誤り。秒読みで両方 0 は組み合わせの誤りとして両方の欄に付ける。 */
-function timeFieldsInvalid(settings: RoomFormState): { initialMinutes: boolean; perMove: boolean } {
-    if (settings.timeType === "unlimited") return { initialMinutes: false, perMove: false };
-    const initialOk = isIntegerIn(
-        settings.initialMinutes,
-        minInitialMinutesFor(settings.timeType),
-        MAX_INITIAL_MINUTES,
-    );
-    const perMove =
+interface TimeProblems {
+    initialMinutes: string | null;
+    perMove: string | null;
+    /** 秒読みで両方 0 のように、欄それぞれは正しくても組み合わせで止めるときの理由。両方の欄に結ぶ */
+    combination: string | null;
+}
+
+const TIME_ERROR_IDS: Record<keyof TimeProblems, string> = {
+    initialMinutes: "time-initial-error",
+    perMove: "time-per-move-error",
+    combination: "time-combination-error",
+};
+
+function timeProblems(settings: RoomFormState): TimeProblems {
+    const none = { initialMinutes: null, perMove: null, combination: null };
+    if (settings.timeType === "unlimited") return none;
+    const min = minInitialMinutesFor(settings.timeType);
+    const initialMinutes =
+        settings.timeType === "fischer" && settings.initialMinutes === 0
+            ? "フィッシャーでは持ち時間を 1 分以上にしてください。時間を決めずに指すなら「無制限」を選んでください"
+            : isIntegerIn(settings.initialMinutes, min, MAX_INITIAL_MINUTES)
+              ? null
+              : `持ち時間は ${min}〜${MAX_INITIAL_MINUTES} 分の整数で入れてください`;
+    const perMoveValue =
         settings.timeType === "byoyomi"
             ? settings.byoyomiSeconds
             : settings.fischerIncrementSeconds;
-    const perMoveOk = isIntegerIn(perMove, 0, MAX_PER_MOVE_SECONDS);
-    const bothZero =
+    const perMove = isIntegerIn(perMoveValue, 0, MAX_PER_MOVE_SECONDS)
+        ? null
+        : settings.timeType === "byoyomi"
+          ? `秒読みは 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`
+          : `1 手ごとの加算は 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`;
+    const combination =
         settings.timeType === "byoyomi" &&
         settings.initialMinutes === 0 &&
-        settings.byoyomiSeconds === 0;
-    return { initialMinutes: !initialOk || bothZero, perMove: !perMoveOk || bothZero };
-}
-
-function timeProblem(settings: RoomFormState): string | null {
-    if (settings.timeType === "unlimited") return null;
-    if (settings.timeType === "fischer" && settings.initialMinutes === 0)
-        return "フィッシャーでは持ち時間を 1 分以上にしてください。時間を決めずに指すなら「無制限」を選んでください";
-    const min = minInitialMinutesFor(settings.timeType);
-    if (!isIntegerIn(settings.initialMinutes, min, MAX_INITIAL_MINUTES))
-        return `持ち時間は ${min}〜${MAX_INITIAL_MINUTES} 分の整数で入れてください`;
-    if (settings.timeType === "byoyomi") {
-        if (!isIntegerIn(settings.byoyomiSeconds, 0, MAX_PER_MOVE_SECONDS))
-            return `秒読みは 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`;
-        if (settings.initialMinutes === 0 && settings.byoyomiSeconds === 0)
-            return "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください";
-        return null;
-    }
-    if (!isIntegerIn(settings.fischerIncrementSeconds, 0, MAX_PER_MOVE_SECONDS))
-        return `1 手ごとの加算は 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`;
-    return null;
+        settings.byoyomiSeconds === 0
+            ? "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
+            : null;
+    return { initialMinutes, perMove, combination };
 }
 
 function passRightsProblem(settings: RoomFormState): string | null {
@@ -242,6 +244,7 @@ export default function CreateRoomPage(): ReactElement {
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [verificationNeeded, setVerificationNeeded] = useState(false);
     const didAutofillNameRef = useRef(false);
     const turnstileContainerRef = useRef<HTMLDivElement>(null);
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
@@ -282,9 +285,15 @@ export default function CreateRoomPage(): ReactElement {
             const api = await loadTurnstile();
             const container = turnstileContainerRef.current;
             if (!container || signal.aborted) return undefined;
-            return await requestTurnstileToken(api, container, sitekey, signal);
+            return await requestTurnstileToken(api, container, sitekey, signal, () => {
+                // 確認欄はボタンの後ろに出るので、画面の外なら見える位置まで寄せる
+                setVerificationNeeded(true);
+                container.scrollIntoView?.({ block: "nearest" });
+            });
         } catch {
             return undefined;
+        } finally {
+            setVerificationNeeded(false);
         }
     }
 
@@ -293,9 +302,21 @@ export default function CreateRoomPage(): ReactElement {
     const startSfenMissing = settings.startSfen === "";
     const startSfenProblem = onlineStartSfenProblem(settings.startSfen);
 
-    const currentTimeProblem = timeProblem(settings);
+    const timeFieldProblems = timeProblems(settings);
+    const timeProblemList = (Object.keys(TIME_ERROR_IDS) as (keyof TimeProblems)[])
+        .map((key) => [TIME_ERROR_IDS[key], timeFieldProblems[key]] as const)
+        .filter((entry): entry is readonly [string, string] => entry[1] !== null);
+    const currentTimeProblem = timeProblemList.length > 0;
+    // 欄の誤りを先に、組み合わせの誤りを次に結び、どちらも無ければ方式の説明に結ぶ
+    const timeFieldDescription = (field: "initialMinutes" | "perMove") =>
+        timeFieldProblems[field]
+            ? TIME_ERROR_IDS[field]
+            : timeFieldProblems.combination
+              ? TIME_ERROR_IDS.combination
+              : "time-hint";
+    const timeFieldInvalid = (field: "initialMinutes" | "perMove") =>
+        timeFieldProblems[field] !== null || timeFieldProblems.combination !== null;
     const currentPassRightsProblem = passRightsProblem(settings);
-    const timeInvalid = timeFieldsInvalid(settings);
     const minInitialMinutes = minInitialMinutesFor(settings.timeType);
     const aiProblems = aiSupportProblems(settings);
     const aiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
@@ -471,8 +492,8 @@ export default function CreateRoomPage(): ReactElement {
                                 onChange={(e) =>
                                     set("initialMinutes", parseNumberField(e.target.value))
                                 }
-                                aria-invalid={timeInvalid.initialMinutes}
-                                aria-describedby="time-hint"
+                                aria-invalid={timeFieldInvalid("initialMinutes")}
+                                aria-describedby={timeFieldDescription("initialMinutes")}
                                 className={`w-20 ${numberInputClass}`}
                             />
                             <span className="text-sm text-muted-foreground">分</span>
@@ -491,8 +512,8 @@ export default function CreateRoomPage(): ReactElement {
                                         onChange={(e) =>
                                             set("byoyomiSeconds", parseNumberField(e.target.value))
                                         }
-                                        aria-invalid={timeInvalid.perMove}
-                                        aria-describedby="time-hint"
+                                        aria-invalid={timeFieldInvalid("perMove")}
+                                        aria-describedby={timeFieldDescription("perMove")}
                                         className={`w-20 ${numberInputClass}`}
                                     />
                                     <span className="text-sm text-muted-foreground">秒</span>
@@ -515,8 +536,8 @@ export default function CreateRoomPage(): ReactElement {
                                                 parseNumberField(e.target.value),
                                             )
                                         }
-                                        aria-invalid={timeInvalid.perMove}
-                                        aria-describedby="time-hint"
+                                        aria-invalid={timeFieldInvalid("perMove")}
+                                        aria-describedby={timeFieldDescription("perMove")}
                                         className={`w-20 ${numberInputClass}`}
                                     />
                                     <span className="text-sm text-muted-foreground">秒</span>
@@ -524,14 +545,21 @@ export default function CreateRoomPage(): ReactElement {
                             )}
                         </div>
                     )}
-                    {/* 方式の説明と押せない理由を同じ枠で入れ替え、長い理由の 2 行分を先に取っておく */}
-                    <p
-                        id="time-hint"
-                        aria-live="polite"
-                        className={`min-h-8 ${problemClass(currentTimeProblem)}`}
-                    >
-                        {currentTimeProblem ?? TIME_TYPE_HINTS[settings.timeType]}
-                    </p>
+                    {/* 方式の説明と欄ごとの理由を同じ枠で入れ替え、長い理由の 2 行分を先に取っておく。
+                        正しい欄が結ぶ説明は、理由が出ているあいだも読み上げ用に残す */}
+                    <div aria-live="polite" className="min-h-8 text-xs">
+                        <p
+                            id="time-hint"
+                            className={currentTimeProblem ? "sr-only" : "text-muted-foreground"}
+                        >
+                            {TIME_TYPE_HINTS[settings.timeType]}
+                        </p>
+                        {timeProblemList.map(([id, message]) => (
+                            <p key={id} id={id} className="text-destructive">
+                                {message}
+                            </p>
+                        ))}
+                    </div>
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -705,19 +733,21 @@ export default function CreateRoomPage(): ReactElement {
                                 />
                                 <span className="text-sm text-muted-foreground">秒</span>
                             </div>
-                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに分け、それぞれの欄に結ぶ */}
+                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す */}
                             <div aria-live="polite" className="min-h-8 text-xs">
-                                {aiProblemList.length === 0 ? (
-                                    <p id="ai-support-hint" className="text-muted-foreground">
-                                        {`回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
+                                <p
+                                    id="ai-support-hint"
+                                    className={
+                                        currentAiProblem ? "sr-only" : "text-muted-foreground"
+                                    }
+                                >
+                                    {`回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
+                                </p>
+                                {aiProblemList.map(([id, message]) => (
+                                    <p key={id} id={id} className="text-destructive">
+                                        {message}
                                     </p>
-                                ) : (
-                                    aiProblemList.map(([id, message]) => (
-                                        <p key={id} id={id} className="text-destructive">
-                                            {message}
-                                        </p>
-                                    ))
-                                )}
+                                ))}
                             </div>
                         </div>
                     )}
@@ -756,6 +786,11 @@ export default function CreateRoomPage(): ReactElement {
                     </button>
                     {/* 確認が必要と判定されたときだけ Turnstile がチェックボックスを出す。ボタンの後ろに置いてボタンを動かさない */}
                     <div ref={turnstileContainerRef} />
+                    <p role="status" className="sr-only">
+                        {verificationNeeded
+                            ? "部屋を作る前に確認が必要です。ボタンの下のチェックボックスを押してください"
+                            : ""}
+                    </p>
                 </div>
             </PageContainer>
         </>
