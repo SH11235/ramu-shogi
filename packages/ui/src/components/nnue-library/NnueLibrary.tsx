@@ -827,6 +827,19 @@ function PresetRow({
     const downloadSize = config.size + (config.progressCoefficients?.size ?? 0);
     const percent =
         progress && progress.total > 0 ? Math.round((progress.loaded / progress.total) * 100) : 0;
+    // 押したボタンが消えるとフォーカスが外れるので、入れ替わったボタンへ移す
+    // （ダウンロードを始めたら「やめる」、止めた・止まったら「ダウンロード」「再試行」）。
+    const downloading = progress !== null;
+    const stopRef = useRef<HTMLButtonElement>(null);
+    const downloadRef = useRef<HTMLButtonElement>(null);
+    const wasDownloading = useRef(downloading);
+    useEffect(() => {
+        if (wasDownloading.current === downloading) return;
+        const hadFocus = document.activeElement === document.body;
+        wasDownloading.current = downloading;
+        if (!hadFocus) return;
+        (downloading ? stopRef : downloadRef).current?.focus();
+    }, [downloading]);
     return (
         <li
             className={cn(
@@ -882,6 +895,7 @@ function PresetRow({
                             </span>
                         </div>
                         <Button
+                            ref={stopRef}
                             size="sm"
                             variant="ghost"
                             disabled={progress.phase === "saving"}
@@ -904,6 +918,7 @@ function PresetRow({
                             </span>
                         ) : (
                             <Button
+                                ref={downloadRef}
                                 size="sm"
                                 variant="outline"
                                 disabled={disabled}

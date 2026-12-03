@@ -8,6 +8,7 @@ vi.mock("../../../hooks/usePresetManager", () => ({
         presets: [{ config: { presetKey: "ramu", displayName: "RAMU" } }],
         isLoading: false,
         hasFetchedPresets: true,
+        hasLoadedPresets: true,
     }),
 }));
 

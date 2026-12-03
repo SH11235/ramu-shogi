@@ -134,6 +134,16 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(presetState.cancelDownload).toHaveBeenCalledOnce();
     });
 
+    it("「やめる」で止めたら、フォーカスを「ダウンロード」へ移す", () => {
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        presetState.downloadingKey = "coco";
+        const { rerender } = render(<NnueLibrary />);
+        screen.getByRole("button", { name: "「COCO」のダウンロードをやめる" }).focus();
+        presetState.downloadingKey = null;
+        rerender(<NnueLibrary />);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "ダウンロード" }));
+    });
+
     it("通信が止まったら、上ではなくその行で知らせて再試行を出す", async () => {
         const { NnueError } = await import("@shogi/app-core");
         presetState.presets = [preset({ status: "not-downloaded" })];

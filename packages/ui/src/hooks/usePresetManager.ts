@@ -35,6 +35,8 @@ interface UsePresetManagerReturn {
     isConfigured: boolean;
     /** プリセット取得の試行済みフラグ */
     hasFetchedPresets: boolean;
+    /** プリセット一覧の取得に成功したか（失敗・期限切れの空の一覧と区別する） */
+    hasLoadedPresets: boolean;
 }
 
 interface UsePresetManagerOptions {
@@ -66,6 +68,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
     const [error, setError] = useState<NnueError | null>(null);
     const [hasFetchedPresets, setHasFetchedPresets] = useState(false);
     const [failedKey, setFailedKey] = useState<string | null>(null);
+    const [hasLoadedPresets, setHasLoadedPresets] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
     const [manager, setManager] = useState<PresetManager | null>(null);
 
@@ -102,6 +105,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             const manifest = await manager.getManifest();
             const statuses = await manager.getPresetStatuses();
             setPresets(statuses);
+            setHasLoadedPresets(true);
             if (statuses.length === 0) {
                 console.warn("[nnue] preset list empty", {
                     manifestUrl,
@@ -266,6 +270,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         clearError,
         isConfigured,
         hasFetchedPresets,
+        hasLoadedPresets,
     };
 }
 

@@ -167,6 +167,15 @@ export function useMatchNnueDownload({
         setCompletedBytes(0);
         const controller = new AbortController();
         abortRef.current = controller;
+        // 端末にそろった AI（前から有ったもの・今回保存したもの）。止めた・失敗したときも一覧に反映し、
+        // 確認には残りだけを出す。
+        const ready = new Set<string>();
+        let savedAny = false;
+        const keepOnlyRemaining = () => {
+            const remaining = presets.filter((preset) => !ready.has(preset.presetKey));
+            // すべてそろった後に止めたときは、同じ AI のまま確認に戻す（もう一度押せばすぐ始まる）。
+            if (remaining.length > 0 && remaining.length < presets.length) setPresets(remaining);
+        };
         try {
             let completed = 0;
             for (const preset of presets) {
@@ -183,20 +192,32 @@ export function useMatchNnueDownload({
                         },
                         { signal: controller.signal },
                     );
+                    savedAny = true;
                     track("nnue_download", { ai: preset.presetKey });
                 }
+                ready.add(preset.presetKey);
                 if (!mounted.current) return;
                 completed += presetDownloadSize(preset);
                 setProgress(null);
                 setCompletedBytes(completed);
             }
             await context.refreshList();
+            savedAny = false;
             for (const preset of presets)
                 await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
+            // 最後の確認を待つ間に「やめる」が押されたら、始めずに確認へ戻す。
+            if (controller.signal.aborted) {
+                if (mounted.current) backToConfirm();
+                return;
+            }
             if (mounted.current) finish(true);
         } catch (failure) {
+            if (savedAny) await context.refreshList().catch(() => {});
+            if (!mounted.current) return;
+            keepOnlyRemaining();
             // 取り消したときは、ダウンロードするかの確認に戻す（失敗としては出さない）。
-            if (mounted.current && !controller.signal.aborted)
+            if (controller.signal.aborted) backToConfirm();
+            else
                 setError(
                     failure instanceof Error ? failure.message : "ダウンロードに失敗しました。",
                 );
@@ -205,6 +226,10 @@ export function useMatchNnueDownload({
             busyRef.current = false;
             if (mounted.current) setBusy(false);
         }
+    };
+    const backToConfirm = () => {
+        setProgress(null);
+        setCompletedBytes(0);
     };
     /** 進めているダウンロードを取り消す。 */
     const stop = (): void => {

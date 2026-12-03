@@ -1,4 +1,4 @@
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
 import {
     Dialog,
@@ -78,6 +78,18 @@ export function MatchNnueDownloadDialog({
     const loaded = Math.min(total, completedBytes + (progress?.loaded ?? 0));
     const percent = total > 0 ? Math.floor((loaded / total) * 100) : 0;
     const names = presets.map((preset) => preset.displayName).join("・");
+    const saving = progress?.phase === "saving";
+
+    // 押したボタンが押せなくなる・入れ替わるとフォーカスが外れるので、次に押すボタンへ移す。
+    const primaryRef = useRef<HTMLButtonElement>(null);
+    const stopRef = useRef<HTMLButtonElement>(null);
+    const wasBusy = useRef(busy);
+    useEffect(() => {
+        if (!open || wasBusy.current === busy) return;
+        wasBusy.current = busy;
+        (busy ? stopRef : primaryRef).current?.focus();
+    }, [open, busy]);
+
     return (
         <Dialog
             open={open}
@@ -117,58 +129,59 @@ export function MatchNnueDownloadDialog({
                             ))}
                         </ul>
                     )}
-                    {/* 進み具合と失敗の知らせを同じ枠で入れ替える（通信が止まって失敗に変わっても、ボタンが動かない）。 */}
-                    {(busy || error) && (
-                        <div className="flex min-h-16 flex-col gap-2" aria-live="polite">
-                            {busy ? (
-                                <>
-                                    <progress
-                                        aria-label="AIのダウンロード進捗"
-                                        value={loaded}
-                                        max={total || 1}
-                                        className="h-2 w-full accent-wafuu-shu"
-                                    />
+                    {/* 進み具合と失敗の知らせは同じ枠で入れ替え、確認の段階から高さを確保しておく
+                        （状態が変わってもボタンが動かない）。 */}
+                    <div className="flex min-h-16 flex-col gap-2" aria-live="polite">
+                        {busy ? (
+                            <>
+                                <progress
+                                    aria-label="AIのダウンロード進捗"
+                                    value={loaded}
+                                    max={total || 1}
+                                    className="h-2 w-full accent-wafuu-shu"
+                                />
+                                <p className="text-sm text-muted-foreground">
+                                    {percent}% · {mb(loaded)} / {mb(total)} MB
+                                </p>
+                                {progress?.phase === "validating" && (
                                     <p className="text-sm text-muted-foreground">
-                                        {percent}% · {mb(loaded)} / {mb(total)} MB
+                                        ファイルを確認しています…
                                     </p>
-                                    {progress?.phase === "validating" && (
-                                        <p className="text-sm text-muted-foreground">
-                                            ファイルを確認しています…
-                                        </p>
-                                    )}
-                                    {progress?.phase === "saving" && (
-                                        <p className="text-sm text-muted-foreground">
-                                            端末に保存しています…
-                                        </p>
-                                    )}
-                                </>
-                            ) : (
+                                )}
+                                {saving && (
+                                    <p className="text-sm text-muted-foreground">
+                                        端末に保存しています…
+                                    </p>
+                                )}
+                            </>
+                        ) : (
+                            error && (
                                 <p role="alert" className="text-sm text-destructive">
                                     {error}
                                 </p>
-                            )}
-                        </div>
-                    )}
-                    {busy ? (
-                        <DialogFooter>
+                            )
+                        )}
+                    </div>
+                    {/* ボタンはどの状態でも同じ 2 つの枠に置く（狭い幅で段の数が変わらないように）。 */}
+                    <DialogFooter>
+                        {busy ? (
                             <Button
+                                ref={stopRef}
                                 variant="outline"
                                 onClick={stop}
-                                disabled={progress?.phase === "saving"}
+                                disabled={saving}
                             >
                                 ダウンロードをやめる
                             </Button>
-                        </DialogFooter>
-                    ) : (
-                        <DialogFooter>
+                        ) : (
                             <Button variant="outline" onClick={cancel}>
                                 キャンセル
                             </Button>
-                            <Button onClick={() => void download()}>
-                                {error ? "再試行" : text.action}
-                            </Button>
-                        </DialogFooter>
-                    )}
+                        )}
+                        <Button ref={primaryRef} onClick={() => void download()} disabled={busy}>
+                            {busy ? "ダウンロードしています…" : error ? "再試行" : text.action}
+                        </Button>
+                    </DialogFooter>
                     {/* ダウンロード中も枠を残す（消すとダイアログの高さが変わり、やめるボタンが動く）。 */}
                     {alternative && (
                         <button

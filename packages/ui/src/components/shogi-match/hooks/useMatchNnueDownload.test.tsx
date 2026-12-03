@@ -425,3 +425,96 @@ describe("ダウンロードの取り消しと通信の停止", () => {
         expect(hook.result.current.presets).toHaveLength(1);
     });
 });
+
+describe("止めたときに、保存できた AI を残す", () => {
+    it("最後の AI を保存した後の確認中に止めると、対局を始めずに確認へ戻る", async () => {
+        let available = false;
+        let releaseCheck: () => void = () => {};
+        const resolveNnue = vi.fn(async () => {
+            if (!available) throw missing();
+            // 保存した後の最後の確認を待たせる。
+            await new Promise<void>((resolve) => {
+                releaseCheck = resolve;
+            });
+            return null;
+        });
+        mocks.download.mockImplementationOnce(async () => {
+            available = true;
+        });
+        const hook = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+            }),
+        );
+        let approved: Promise<boolean> = Promise.resolve(true);
+        await act(async () => {
+            approved = hook.result.current.ensureMatchNnue([selection("COCO")]);
+        });
+        let finished: Promise<void> = Promise.resolve();
+        await act(async () => {
+            finished = hook.result.current.download();
+            await vi.waitFor(() => expect(mocks.refreshList).toHaveBeenCalled());
+        });
+        await act(async () => {
+            hook.result.current.stop();
+            releaseCheck();
+            await finished;
+        });
+
+        expect(hook.result.current.busy).toBe(false);
+        expect(hook.result.current.error).toBeNull();
+        expect(hook.result.current.presets.map((p) => p.presetKey)).toEqual(["COCO"]);
+        let settled = false;
+        void approved.then(() => {
+            settled = true;
+        });
+        await act(async () => {});
+        expect(settled).toBe(false);
+    });
+
+    it("先手用を保存した後に後手用を止めると、一覧を更新し、確認には残りだけを出す", async () => {
+        const saved = new Set<string>();
+        const resolveNnue = vi.fn(async ({ presetKey }: { presetKey: string | null }) => {
+            if (!presetKey || !saved.has(presetKey)) throw missing();
+            return null;
+        });
+        mocks.download.mockImplementation(async (key: string) => {
+            if (key === "COCO") {
+                saved.add(key);
+                return;
+            }
+            await new Promise((_, reject) => {
+                const abort = () => reject(new DOMException("aborted", "AbortError"));
+                if (mocks.signal?.aborted) abort();
+                mocks.signal?.addEventListener("abort", abort);
+            });
+        });
+        const hook = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+            }),
+        );
+        await act(async () => {
+            void hook.result.current.ensureMatchNnue([selection("COCO"), selection("RAMU")]);
+        });
+        let finished: Promise<void> = Promise.resolve();
+        await act(async () => {
+            finished = hook.result.current.download();
+            await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledWith("RAMU"));
+        });
+        await act(async () => {
+            hook.result.current.stop();
+            await finished;
+        });
+
+        expect(mocks.refreshList).toHaveBeenCalled();
+        expect(hook.result.current.busy).toBe(false);
+        expect(hook.result.current.error).toBeNull();
+        expect(hook.result.current.presets.map((p) => p.presetKey)).toEqual(["RAMU"]);
+        mocks.download.mockReset();
+    });
+});
