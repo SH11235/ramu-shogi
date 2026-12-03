@@ -62,6 +62,7 @@ interface UsePlayScreenOptions
     setHintMultiPv: (multiPv: number) => void;
     stopAllEngines: () => Promise<void>;
     resumeAutoPlay: () => Promise<void>;
+    cancelPendingStart: () => Promise<void>;
     handleResetToStartpos: () => Promise<void>;
     handleEnterEditMode: () => Promise<void>;
     handleStartReview: () => Promise<void>;
@@ -115,6 +116,7 @@ export function usePlayScreen({
     setHintMultiPv,
     stopAllEngines,
     resumeAutoPlay,
+    cancelPendingStart,
     handleResetToStartpos,
     handleEnterEditMode,
     handleStartReview,
@@ -208,6 +210,8 @@ export function usePlayScreen({
         }
     };
     const resetForNewGameUnguarded = async () => {
+        // 一時停止から再開しかけていたら、その再開に戻した盤を元の棋譜で動かされないよう、先に止め切る。
+        await cancelPendingStart();
         matchEndedRef.current = false;
         setGameResult(null);
         setShowResultDialog(false);

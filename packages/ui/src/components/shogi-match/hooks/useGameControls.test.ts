@@ -58,15 +58,27 @@ const setVisibility = (state: DocumentVisibilityState) => {
     document.dispatchEvent(new Event("visibilitychange"));
 };
 
-function renderControls() {
+/** テスト側で好きな時に解決できる Promise。 */
+function deferred<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((r) => {
+        resolve = r;
+    });
+    return { promise, resolve };
+}
+
+function renderControls({ isPaused = false }: { isPaused?: boolean } = {}) {
     const position: PositionState = {
         board: createInitialBoard(),
         hands: createEmptyHands(),
         turn: "sente",
         ply: 1,
     };
+    const nnue = deferred<boolean>();
+    const engines = deferred<boolean>();
     const startTicking = vi.fn();
     const setIsMatchRunning = vi.fn();
+    const setIsPaused = vi.fn();
     const props = {
         position,
         positionRef: { current: position },
@@ -75,7 +87,7 @@ function renderControls() {
             reset: vi.fn(),
         } as unknown as UseKifuNavigationResult,
         isMatchRunning: false,
-        isPaused: false,
+        isPaused,
         isEditMode: false,
         positionReady: true,
         startSfen: "startpos",
@@ -93,12 +105,12 @@ function renderControls() {
         startTicking,
         resetClocks: vi.fn(),
         stopAllEngines: vi.fn(async () => {}),
-        prepareEngines: vi.fn(async () => true),
-        ensureMatchNnue: vi.fn(async () => true),
+        prepareEngines: vi.fn(() => engines.promise),
+        ensureMatchNnue: vi.fn(() => nnue.promise),
         clearLegalCache: vi.fn(),
         refreshStartSfen: vi.fn(async () => "startpos"),
         setIsMatchRunning,
-        setIsPaused: vi.fn(),
+        setIsPaused,
         setIsEditMode: vi.fn(),
         setPosition: vi.fn(),
         setBasePosition: vi.fn(),
@@ -118,56 +130,115 @@ function renderControls() {
         setEditPieceType: vi.fn(),
     } as unknown as Parameters<typeof useGameControls>[0];
     const hook = renderHook(() => useGameControls(props));
-    return { hook, startTicking, setIsMatchRunning };
+    let starting: Promise<void> = Promise.resolve();
+    const start = async () => {
+        await act(async () => {
+            starting = hook.result.current.resumeAutoPlay();
+        });
+        return () => starting;
+    };
+    const settle = async (fn: () => void) => {
+        await act(async () => {
+            fn();
+            await Promise.resolve();
+        });
+    };
+    return {
+        hook,
+        nnue,
+        engines,
+        start,
+        settle,
+        startTicking,
+        setIsMatchRunning,
+        setIsPaused,
+        props,
+    };
 }
 
-describe("starting a match from a hidden tab", () => {
+describe("starting a match", () => {
     afterEach(() => setVisibility("visible"));
 
-    it("starts the clock only after the tab comes back", async () => {
-        const { hook, startTicking, setIsMatchRunning } = renderControls();
+    it.each([
+        ["a new match", false],
+        ["a paused match", true],
+    ])("starts the clock of %s only after a hidden tab comes back", async (_, isPaused) => {
+        const c = renderControls({ isPaused });
         setVisibility("hidden");
-        let starting: Promise<void> = Promise.resolve();
-        await act(async () => {
-            starting = hook.result.current.resumeAutoPlay();
-        });
-        expect(startTicking).not.toHaveBeenCalled();
-        expect(setIsMatchRunning).not.toHaveBeenCalled();
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        await c.settle(() => c.engines.resolve(true));
+        expect(c.startTicking).not.toHaveBeenCalled();
+        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
 
         await act(async () => {
             setVisibility("visible");
-            await starting;
+            await started();
         });
-        expect(setIsMatchRunning).toHaveBeenCalledWith(true);
-        expect(startTicking).toHaveBeenCalledWith("sente");
+        expect(c.setIsMatchRunning).toHaveBeenCalledWith(true);
+        expect(c.startTicking).toHaveBeenCalledWith("sente");
     });
 
-    it("does not start when the screen is left while waiting", async () => {
-        const { hook, startTicking, setIsMatchRunning } = renderControls();
+    it("gives up while the tab stays hidden when the screen is left", async () => {
+        const c = renderControls();
         setVisibility("hidden");
-        let starting: Promise<void> = Promise.resolve();
-        await act(async () => {
-            starting = hook.result.current.resumeAutoPlay();
-        });
-        hook.unmount();
-        setVisibility("visible");
-        await starting;
-        expect(setIsMatchRunning).not.toHaveBeenCalled();
-        expect(startTicking).not.toHaveBeenCalled();
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        await c.settle(() => c.engines.resolve(true));
+        c.hook.unmount();
+        await started();
+        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
+        expect(c.startTicking).not.toHaveBeenCalled();
     });
 
-    it("does not start when the match is paused while waiting", async () => {
-        const { hook, startTicking } = renderControls();
-        setVisibility("hidden");
-        let starting: Promise<void> = Promise.resolve();
+    it("does not prepare engines when the screen is left while the model is still loading", async () => {
+        const c = renderControls();
+        const started = await c.start();
+        c.hook.unmount();
+        c.nnue.resolve(true);
+        c.engines.resolve(true);
+        await started();
+        expect(c.props.prepareEngines).not.toHaveBeenCalled();
+        expect(c.startTicking).not.toHaveBeenCalled();
+    });
+
+    it("does not start the clock when paused before the engines finish preparing", async () => {
+        const c = renderControls();
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
         await act(async () => {
-            starting = hook.result.current.resumeAutoPlay();
+            await c.hook.result.current.pauseAutoPlay();
         });
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.setIsMatchRunning).not.toHaveBeenCalledWith(true);
+        expect(c.startTicking).not.toHaveBeenCalled();
+    });
+
+    it("lets quitting wait for a pending resume and keeps it from restarting the old game", async () => {
+        const c = renderControls({ isPaused: true });
+        const started = await c.start();
+        let cancelled = false;
         await act(async () => {
-            await hook.result.current.pauseAutoPlay();
-            setVisibility("visible");
-            await starting;
+            void c.hook.result.current.cancelPendingStart().then(() => {
+                cancelled = true;
+            });
+            await Promise.resolve();
         });
-        expect(startTicking).not.toHaveBeenCalled();
+        // 打ち切った試みが評価関数の確認を待っている間は、やめる処理も待つ。
+        expect(cancelled).toBe(false);
+        await c.settle(() => c.nnue.resolve(true));
+        await started();
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(cancelled).toBe(true);
+        expect(c.props.prepareEngines).not.toHaveBeenCalled();
+        expect(c.setIsPaused).not.toHaveBeenCalledWith(false);
+        expect(c.startTicking).not.toHaveBeenCalled();
+
+        // 打ち切ったあとは、次の操作が二重実行の防止に阻まれない。
+        await c.start();
+        expect(c.props.ensureMatchNnue).toHaveBeenCalledTimes(2);
     });
 });
