@@ -48,6 +48,11 @@ interface StudyImportFormProps {
 
 export type StudyImportOperation = "paste" | "pick" | "drop";
 
+/** 文字だけのドラッグ（外から棋譜の文字を落とす・欄の中で動かす）は、貼り付けの欄の既定の動作に任せる。 */
+function carriesFiles(event: DragEvent): boolean {
+    return Array.from(event.dataTransfer.types).includes("Files");
+}
+
 export function StudyImportForm({
     onImport,
     storageNote,
@@ -115,6 +120,7 @@ export function StudyImportForm({
         });
 
     const dropFile = (event: DragEvent<HTMLFieldSetElement>): void => {
+        if (!carriesFiles(event)) return;
         event.preventDefault();
         setIsDragOver(false);
         if (event.dataTransfer.files.length > 1) {
@@ -139,10 +145,12 @@ export function StudyImportForm({
             {/* 貼り付けの欄にファイルを落としても読み込む。落とした時点で読む（貼り付けと違い、読む前に中身を直すことが無いので）。 */}
             <fieldset
                 onDragEnter={(event) => {
+                    if (!carriesFiles(event)) return;
                     event.preventDefault();
                     setIsDragOver(true);
                 }}
                 onDragOver={(event) => {
+                    if (!carriesFiles(event)) return;
                     event.preventDefault();
                     event.dataTransfer.dropEffect = "copy";
                 }}

@@ -6,8 +6,8 @@ import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
 describe("StudyImportForm", () => {
     const dropFile = (file: File): void => {
         const zone = screen.getByRole("group", { name: "棋譜のファイル" });
-        fireEvent.dragEnter(zone, { dataTransfer: { files: [file] } });
-        fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+        fireEvent.dragEnter(zone, { dataTransfer: { files: [file], types: ["Files"] } });
+        fireEvent.drop(zone, { dataTransfer: { files: [file], types: ["Files"] } });
     };
 
     it("棋譜が空で押せない間は、作るボタンに押せる条件を説明として結び付ける", () => {
@@ -105,6 +105,27 @@ describe("StudyImportForm", () => {
         ).toBe(false);
     });
 
+    it("文字だけのドラッグは止めず、貼り付けの欄の既定の動作に任せる", () => {
+        const onImport = vi.fn().mockResolvedValue(undefined);
+        render(<StudyImportForm onImport={onImport} />);
+        const zone = screen.getByRole("group", { name: "棋譜のファイル" });
+        const textOnly = { dataTransfer: { files: [], types: ["text/plain"], dropEffect: "none" } };
+        // fireEvent は preventDefault されると false を返す。
+        expect(fireEvent.dragEnter(zone, textOnly)).toBe(true);
+        expect(fireEvent.dragOver(zone, textOnly)).toBe(true);
+        expect(fireEvent.drop(zone, textOnly)).toBe(true);
+        expect(onImport).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("ファイルのドラッグは既定の動作を止める", () => {
+        render(<StudyImportForm onImport={vi.fn()} />);
+        const zone = screen.getByRole("group", { name: "棋譜のファイル" });
+        const withFile = { dataTransfer: { files: [], types: ["Files"], dropEffect: "none" } };
+        expect(fireEvent.dragEnter(zone, withFile)).toBe(false);
+        expect(fireEvent.dragOver(zone, withFile)).toBe(false);
+    });
+
     it("複数のファイルを落としたら、取り込まずに 1 つずつ落とすよう知らせる", () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
@@ -113,7 +134,7 @@ describe("StudyImportForm", () => {
             new File(["V2.2"], "a.csa", { type: "text/plain" }),
             new File(["V2.2"], "b.csa", { type: "text/plain" }),
         ];
-        fireEvent.drop(zone, { dataTransfer: { files } });
+        fireEvent.drop(zone, { dataTransfer: { files, types: ["Files"] } });
         expect(screen.getByRole("alert").textContent).toBe("ファイルは 1 つずつ落としてください。");
         expect(onImport).not.toHaveBeenCalled();
     });
