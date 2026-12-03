@@ -20,7 +20,14 @@ import {
     fetchRshogiGameList,
     fetchRshogiGameSearch,
 } from "@shogi/match-client";
-import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import {
+    type FormEvent,
+    type ReactElement,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
@@ -308,6 +315,15 @@ export function RshogiCsaGameBrowser({
     const resultsRef = useRef<HTMLFieldSetElement>(null);
     const keepDetailStateRef = useRef(false);
     const [lastSearchFailed, setLastSearchFailed] = useState(false);
+    /** 条件を外したときの結果欄の画面上の上端。上のイベント情報が消えても同じ位置に保つ。 */
+    // 再検索のあいだ結果欄が縮むとページが短くなり、スクロールの位置を保てない。元の高さを確保しておく。
+    const [resultsMinHeight, setResultsMinHeight] = useState<number | undefined>(undefined);
+    const settledKeyRef = useRef<string | null>(null);
+    const resultsAnchorRef = useRef<{
+        top: number;
+        fromKey: string;
+        sawLoading: boolean;
+    } | null>(null);
     // ボタン操作に対応する取得結果だけでフォーカスする。
     const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
         null,
@@ -329,6 +345,28 @@ export function RshogiCsaGameBrowser({
     // 条件の中身が同じなら、呼び出し側がオブジェクトを作り直しても検索し直さない。
     const appliedSearch = normalizeRshogiGameBrowserSearch({ ...search });
     const searchKey = JSON.stringify(appliedSearch);
+
+    // 描画のたびに (再検索の完了まで) ずれを戻す。ページの高さが足りないときはずれが残る。
+    useLayoutEffect(() => {
+        const anchor = resultsAnchorRef.current;
+        const results = resultsRef.current;
+        if (!anchor) {
+            if (resultsMinHeight !== undefined && searchKey !== settledKeyRef.current) {
+                setResultsMinHeight(undefined);
+            }
+            return;
+        }
+        if (!results) return;
+        const delta = results.getBoundingClientRect().top - anchor.top;
+        if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+        if (searchKey === anchor.fromKey) return;
+        if (isSearchLoading) anchor.sawLoading = true;
+        else if (!isSearchMode || anchor.sawLoading) {
+            // 結果が短くなってもページの下端で位置がずれないよう、高さの確保は次に条件が変わるまで残す。
+            resultsAnchorRef.current = null;
+            settledKeyRef.current = searchKey;
+        }
+    });
     const { page: _page, ...appliedConditions } = appliedSearch;
     const conditionsKey = JSON.stringify(appliedConditions);
     const isSearchMode = hasSearchCondition(appliedSearch);
@@ -570,6 +608,18 @@ export function RshogiCsaGameBrowser({
 
     // 範囲を直したら、検索を押し直さなくてもメッセージは消える。
     const dateRangeErrorVisible = showDateRangeError && isDateRangeReversed;
+
+    const anchorResults = (): void => {
+        const results = resultsRef.current;
+        if (!results) return;
+        results.focus({ preventScroll: true });
+        setResultsMinHeight(results.getBoundingClientRect().height);
+        resultsAnchorRef.current = {
+            top: results.getBoundingClientRect().top,
+            fromKey: searchKey,
+            sawLoading: false,
+        };
+    };
 
     const handleClear = (options?: RshogiGameBrowserChangeOptions): void => {
         setSearchForm(toFormValues({}));
@@ -817,7 +867,8 @@ export function RshogiCsaGameBrowser({
                     ref={resultsRef}
                     tabIndex={-1}
                     aria-label={isSearchMode ? "検索結果" : "棋譜一覧"}
-                    className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-wafuu-shu focus-visible:ring-offset-2"
+                    style={resultsMinHeight ? { minHeight: resultsMinHeight } : undefined}
+                    className="min-w-0 rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-wafuu-shu focus-visible:ring-offset-2"
                 >
                     {/* 検索に失敗したときは上のエラーだけを出し、0 件と取り違える表示をしない。 */}
                     {!(isSearchMode && !isSearchLoading && !showSearchResult) && (
@@ -839,13 +890,13 @@ export function RshogiCsaGameBrowser({
                                         conditions={describeConditions(appliedConditions, events)}
                                         onRemove={(key) => {
                                             // 押したチップは再検索のあいだ消えるので、残る結果欄へフォーカスを移す。
-                                            resultsRef.current?.focus({ preventScroll: true });
+                                            anchorResults();
                                             keepDetailStateRef.current = true;
                                             const { [key]: _removed, ...rest } = appliedConditions;
                                             onSearchChange(rest, { keepScroll: true });
                                         }}
                                         onClear={() => {
-                                            resultsRef.current?.focus({ preventScroll: true });
+                                            anchorResults();
                                             handleClear({ keepScroll: true });
                                         }}
                                     />
