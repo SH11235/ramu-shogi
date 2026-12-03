@@ -141,6 +141,7 @@ import {
     type StudyStructureTree,
     studyBestCandidate,
     studyCandidateArrowPlan,
+    studyDisplayResults,
     studyFirstMoveLabel,
     studyMoveLabel,
     studyOriginLabel,
@@ -712,27 +713,8 @@ function StudyWorkspaceContent({
     });
 
     // --- 悪手・疑問手・解析の状態 ---
-    const insights = deriveStudyPositionInsights({
-        doc,
-        visibleNodes: tree.nodes,
-        currentNodeId,
-        displayLayerId,
-    });
-    const {
-        highlightKinds,
-        displayLayer,
-        positionResult: savedPicked,
-        results,
-        hasResults,
-    } = insights;
-    const reviewItems = buildStudyReviewItems({
-        doc,
-        tree,
-        line,
-        highlights: insights.highlights,
-        visibleMainLine,
-        results,
-    });
+    const displayLayer = doc.layers.find((layer) => layer.id === displayLayerId);
+    const results = studyDisplayResults(doc, displayLayerId);
     const live = analysis.live ?? undefined;
     const belongsToDisplay = (search: NonNullable<typeof live>) =>
         displayLayer
@@ -749,6 +731,25 @@ function StudyWorkspaceContent({
             compareStudyAnalysisPriority(displayLive.preview, storedLiveResult) >= 0)
             ? displayLive.preview
             : null;
+    const displayedAi = displayLayer ?? displayLive?.layer;
+    const liveRead =
+        displayLive && livePreview ? { nodeId: displayLive.nodeId, result: livePreview } : null;
+    const insights = deriveStudyPositionInsights({
+        doc,
+        visibleNodes: tree.nodes,
+        currentNodeId,
+        results,
+        live: liveRead,
+    });
+    const { highlightKinds, positionResult: savedPicked, hasResults } = insights;
+    const reviewItems = buildStudyReviewItems({
+        doc,
+        tree,
+        line,
+        highlights: insights.highlights,
+        visibleMainLine,
+        shownResults: insights.shownResults,
+    });
     const rootMoveCount = useStudyRootMoveCount({
         enabled: liveHere !== undefined,
         startSfen: tree.startSfen,
@@ -760,8 +761,6 @@ function StudyWorkspaceContent({
     const lastLive = useStudyLastLive(liveHere, currentNodeId);
     const currentPreview = liveHere ? livePreview : null;
     const currentResult = currentPreview ?? savedPicked?.result ?? null;
-    const displayedAi = displayLayer ?? displayLive?.layer;
-    const liveRead = live && livePreview ? { nodeId: live.nodeId, result: livePreview } : null;
     const liveScore = liveRead
         ? { nodeId: liveRead.nodeId, score: studyBestCandidate(liveRead.result)?.score ?? null }
         : undefined;

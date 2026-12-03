@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { deriveStudyPositionInsights } from "./studyPositionInsights";
-import { buildStudyViewTree } from "./studyView";
+import { buildStudyViewTree, studyDisplayResults } from "./studyView";
 
 const spec = (nnue: { sha256: string; fvScale: number } | null, timeMs: number) =>
     buildStudyLayerSpec({
@@ -18,6 +18,46 @@ const OTHER_AI_SPEC = spec(null, 10_000);
 const OTHER_AI_ID = studyLayerId(OTHER_AI_SPEC);
 
 describe("局面ごとの表示結果", () => {
+    it.each([
+        { saved: 0, preview: -2000, marked: true },
+        { saved: -2000, preview: 0, marked: false },
+    ])(
+        "保存値 $saved を途中の値 $preview で表示すると悪手の印は $marked",
+        ({ saved, preview, marked }) => {
+            const { doc, ids } = createTestStudy([cp(0), cp(saved)]);
+            const nodeId = ids[1];
+            const results = studyDisplayResults(doc, TEST_LAYER_ID);
+            const record = results.get(nodeId);
+            const view = deriveStudyPositionInsights({
+                doc,
+                results,
+                currentNodeId: nodeId,
+                live: { nodeId, result: putScoreOp(nodeId, cp(preview)).result },
+            });
+            expect(view.highlights.map((highlight) => highlight.nodeId)).toEqual(
+                marked ? [nodeId] : [],
+            );
+            expect(view.highlightKinds.get(nodeId)).toBe(marked ? "blunder" : undefined);
+            expect(view.positionResult).toBe(record);
+            expect(results.get(nodeId)).toBe(record);
+        },
+    );
+
+    it("途中の値だけがある局面は保存結果に数えない", () => {
+        const { doc, ids } = createTestStudy();
+        const nodeId = ids[1];
+        const view = deriveStudyPositionInsights({
+            doc,
+            results: studyDisplayResults(doc, null),
+            currentNodeId: nodeId,
+            live: { nodeId, result: putScoreOp(nodeId, cp(50)).result },
+        });
+        expect(view.hasResults).toBe(false);
+        expect(view.shownResults.has(nodeId)).toBe(true);
+        expect(view.positionResult).toBeNull();
+        expect(view.results.size).toBe(0);
+    });
+
     it.each([false, true])("パス表示 %s のとき、表示する局面の結果だけを検出する", (enabled) => {
         const { doc, ids } = createTestStudy([]);
         const branched = applyStudyOps(doc, [
@@ -34,7 +74,7 @@ describe("局面ごとの表示結果", () => {
                 doc: analyzed,
                 visibleNodes: tree.nodes,
                 currentNodeId: ids[0],
-                displayLayerId: TEST_LAYER_ID,
+                results: studyDisplayResults(analyzed, TEST_LAYER_ID),
             }),
         ).toMatchObject({ hasResults: enabled });
     });
@@ -47,7 +87,7 @@ describe("局面ごとの表示結果", () => {
         ]);
         const view = deriveStudyPositionInsights({
             doc: withOther,
-            displayLayerId: TEST_LAYER_ID,
+            results: studyDisplayResults(withOther, TEST_LAYER_ID),
             currentNodeId: ids[4],
         });
         expect(view.positionResult).toBeNull();
@@ -69,7 +109,7 @@ describe("局面ごとの表示結果", () => {
         ]);
         const view = deriveStudyPositionInsights({
             doc: withRead,
-            displayLayerId: TEST_LAYER_ID,
+            results: studyDisplayResults(withRead, TEST_LAYER_ID),
             currentNodeId: ids[1],
         });
         expect(view.positionResult?.layer.id).toBe(SAME_AI_ID);
@@ -92,7 +132,7 @@ describe("局面ごとの表示結果", () => {
         ]);
         const insights = deriveStudyPositionInsights({
             doc: deep,
-            displayLayerId: TEST_LAYER_ID,
+            results: studyDisplayResults(deep, TEST_LAYER_ID),
             currentNodeId: ids[0],
         });
         expect(insights.positionResult?.layer.id).toBe(TEST_LAYER_ID);
