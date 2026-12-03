@@ -306,7 +306,8 @@ export function RshogiCsaGameBrowser({
     /** 終了日の範囲が逆のまま検索を押したか。押すまでは、入力の途中でメッセージを出さない。 */
     const [showDateRangeError, setShowDateRangeError] = useState(false);
     const resultsRef = useRef<HTMLFieldSetElement>(null);
-    const keepDetailStateRef = useRef(false);
+    /** チップで外した条件。外した欄だけを空にし、他の欄の未送信の入力と詳細条件の開閉は残す。 */
+    const removedConditionRef = useRef<keyof SearchFormValues | null>(null);
     const [lastSearchFailed, setLastSearchFailed] = useState(false);
     // ボタン操作に対応する取得結果だけでフォーカスする。
     const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
@@ -480,11 +481,16 @@ export function RshogiCsaGameBrowser({
         const conditions = JSON.parse(conditionsKey) as RshogiGameBrowserSearch;
         displayedConditionsRef.current = null;
         setSearchPage(null);
+        const removed = removedConditionRef.current;
+        removedConditionRef.current = null;
+        if (removed) {
+            // 開閉も利用者が選んだままにする (開くと結果が下へ動く)。
+            setSearchForm((form) => ({ ...form, [removed]: "" }));
+            return;
+        }
         setSearchForm(toFormValues(conditions));
         // リンクやイベントタグから詳細条件が入ったとき、絞り込み内容を見えるようにする。
-        // 条件を外したときは、利用者が選んだ開閉のままにする (開くと結果が下へ動く)。
-        if (keepDetailStateRef.current) keepDetailStateRef.current = false;
-        else if (countDetailConditions(conditions) > 0) setIsDetailOpen(true);
+        if (countDetailConditions(conditions) > 0) setIsDetailOpen(true);
     }, [conditionsKey]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: 条件は中身 (searchKey) で比較する。runSearch は毎レンダー作り直されるので依存に入れない。
@@ -595,6 +601,16 @@ export function RshogiCsaGameBrowser({
     // ページ送りの失敗では前のページを残す。0 件の表示は、今の条件の直近の検索が成功したときだけ。
     const showSearchResult =
         searchPage !== null && !(lastSearchFailed && searchPage.totalCount === 0);
+    // ページ送りでは前のページを残すので、件数が変わらない限り読み上げない。
+    const searchStatus = !isSearchMode
+        ? ""
+        : searchPage === null
+          ? isSearchLoading
+              ? "検索しています。"
+              : ""
+          : !showSearchResult
+            ? ""
+            : `検索結果は ${searchPage.totalCount} 件です。`;
     const displayedGames = isSearchMode ? (searchPage?.games ?? []) : games;
     const rangeStart =
         searchPage && searchPage.totalCount > 0
@@ -819,6 +835,10 @@ export function RshogiCsaGameBrowser({
                     aria-label={isSearchMode ? "検索結果" : "棋譜一覧"}
                     className="min-w-0 rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-wafuu-shu focus-visible:ring-offset-2"
                 >
+                    {/* 条件を外したあとの再検索の結果も伝わるよう、常に置いておく。 */}
+                    <p role="status" className="sr-only">
+                        {searchStatus}
+                    </p>
                     {/* 検索に失敗したときは上のエラーだけを出し、0 件と取り違える表示をしない。 */}
                     {!(isSearchMode && !isSearchLoading && !showSearchResult) && (
                         <RshogiCsaGameList
@@ -840,7 +860,7 @@ export function RshogiCsaGameBrowser({
                                         onRemove={(key) => {
                                             // 押したチップは再検索のあいだ消えるので、残る結果欄へフォーカスを移す。
                                             resultsRef.current?.focus({ preventScroll: true });
-                                            keepDetailStateRef.current = true;
+                                            removedConditionRef.current = key;
                                             const { [key]: _removed, ...rest } = appliedConditions;
                                             onSearchChange(rest, { keepScroll: true });
                                         }}

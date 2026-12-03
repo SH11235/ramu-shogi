@@ -889,32 +889,68 @@ describe("RshogiCsaGameBrowser", () => {
             );
         });
 
-        it("条件を外すと、再検索のあいだも結果欄にフォーカスを残し、詳細条件の開閉を変えない", async () => {
-            let finish: ((page: unknown) => void) | undefined;
-            fetchRshogiGameSearch
-                .mockResolvedValueOnce({ games: [], page: 1, pageSize: 20, totalCount: 0 })
-                .mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finish = resolve;
-                        }),
+        it.each([
+            ["1 件", { games: [game("found")], page: 1, pageSize: 20, totalCount: 1 }],
+            ["再び 0 件", { games: [], page: 1, pageSize: 20, totalCount: 0 }],
+        ] as const)(
+            "条件を外すと、再検索のあいだも結果欄にフォーカスを残し、詳細条件の開閉を変えず、結果 (%s) を読み上げる",
+            async (_label, finished) => {
+                let finish: ((page: unknown) => void) | undefined;
+                fetchRshogiGameSearch
+                    .mockResolvedValueOnce({ games: [], page: 1, pageSize: 20, totalCount: 0 })
+                    .mockImplementationOnce(
+                        () =>
+                            new Promise((resolve) => {
+                                finish = resolve;
+                            }),
+                    );
+                render(<Harness initial={{ name: "RAMU", result: "resignation" }} />);
+                const detailToggle = screen.getByRole("button", { name: /詳細条件/ });
+                const status = screen.getByRole("status");
+                await screen.findByRole("list", { name: "効いている条件" });
+                expect(status.textContent).toBe("検索結果は 0 件です。");
+                // 条件から開いた詳細条件を、利用者が閉じる。
+                expect(detailToggle.getAttribute("aria-expanded")).toBe("true");
+                fireEvent.click(detailToggle);
+                expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
+
+                fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
+
+                await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2));
+                expect(document.activeElement).toBe(
+                    screen.getByRole("group", { name: "検索結果" }),
                 );
-            render(<Harness initial={{ name: "RAMU", result: "resignation" }} />);
-            const detailToggle = screen.getByRole("button", { name: /詳細条件/ });
+                expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
+                expect(screen.getByRole("status")).toBe(status);
+                expect(status.textContent).toBe("検索しています。");
+                finish?.(finished);
+                await waitFor(() =>
+                    expect(status.textContent).toBe(`検索結果は ${finished.totalCount} 件です。`),
+                );
+                expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
+            },
+        );
+
+        it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [],
+                page: 1,
+                pageSize: 20,
+                totalCount: 0,
+            });
+            render(<Harness initial={{ name: "RAMU", venue: "floodgate" }} />);
             await screen.findByRole("list", { name: "効いている条件" });
-            // 条件から開いた詳細条件を、利用者が閉じる。
-            expect(detailToggle.getAttribute("aria-expanded")).toBe("true");
-            fireEvent.click(detailToggle);
-            expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
+            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "OTHER" } });
 
-            fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
+            fireEvent.click(screen.getByRole("button", { name: "対局場所: Floodgate を外す" }));
 
-            await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2));
-            expect(document.activeElement).toBe(screen.getByRole("group", { name: "検索結果" }));
-            expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
-            finish?.({ games: [game("found")], page: 1, pageSize: 20, totalCount: 1 });
-            await screen.findByText("☗ found-sente vs ☖ found-gote");
-            expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
+            await waitFor(() =>
+                expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ name: "RAMU", source: undefined }),
+                ),
+            );
+            expect((screen.getByLabelText("名前") as HTMLInputElement).value).toBe("OTHER");
+            expect((screen.getByLabelText("対局場所") as HTMLSelectElement).value).toBe("");
         });
 
         it("最後の条件を外すと条件の無い一覧に戻り、1 つだけならクリアはチップの横に出さない", async () => {
