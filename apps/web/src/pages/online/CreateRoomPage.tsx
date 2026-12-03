@@ -253,6 +253,8 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
     };
 }
 
+const NAME_HINT = "相手と観戦する人に表示されます";
+const NAME_REQUIRED_HINT = `必ず入れてください。${NAME_HINT}`;
 const AI_SUPPORT_HINT = `回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`;
 const CREATE_LABEL = "部屋を作る";
 const CREATING_LABEL = "作成中...";
@@ -523,11 +525,15 @@ export default function CreateRoomPage(): ReactElement {
                             aria-describedby="player-name-hint"
                             className={inputClass}
                         />
-                        <p id="player-name-hint" className={hintClass}>
-                            {trimmedName
-                                ? "相手と観戦する人に表示されます"
-                                : "必ず入れてください。相手と観戦する人に表示されます"}
-                        </p>
+                        {/* 長いほうの文を見えないまま重ねて枠の高さにし、名前を入れて文が短くなっても下の欄を動かさない */}
+                        <div className={`grid ${hintClass}`}>
+                            <p aria-hidden="true" className="invisible col-start-1 row-start-1">
+                                {NAME_REQUIRED_HINT}
+                            </p>
+                            <p id="player-name-hint" className="col-start-1 row-start-1">
+                                {trimmedName ? NAME_HINT : NAME_REQUIRED_HINT}
+                            </p>
+                        </div>
                     </div>
 
                     <div className="flex flex-col gap-2">
