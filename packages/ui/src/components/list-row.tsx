@@ -58,14 +58,16 @@ export function ListRowText({
             {leading && <span className="flex shrink-0 items-center">{leading}</span>}
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-base font-medium text-wafuu-sumi">{title}</span>
-                {meta && (
+                {(meta || aside) && (
                     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-wafuu-sumi-light">
+                        {/* 狭い幅では主題の幅を空けるため、右端の値を meta の先頭に移す。 */}
+                        {aside && <span className="tabular-nums sm:hidden">{aside}</span>}
                         {meta}
                     </span>
                 )}
             </span>
             {aside && (
-                <span className="shrink-0 font-mono text-xs text-wafuu-sumi-light tabular-nums">
+                <span className="hidden shrink-0 text-xs text-wafuu-sumi-light tabular-nums sm:inline">
                     {aside}
                 </span>
             )}

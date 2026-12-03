@@ -97,6 +97,14 @@ export function publicGameKifEnding(
         : { summary: "引き分け", comment: result.reason };
 }
 
+/** 一覧の行に出す、秒を落とした日時。 */
+export function formatGameDateShort(value: string | null, missing = "不明"): string {
+    const date = value ? parseGameRecordDate(value) : null;
+    return date
+        ? date.toLocaleString("ja-JP", { dateStyle: "short", timeStyle: "short" })
+        : missing;
+}
+
 export function formatGameDate(value: string | null, missing = "不明"): string {
     return value ? (parseGameRecordDate(value)?.toLocaleString("ja-JP") ?? "不明") : missing;
 }

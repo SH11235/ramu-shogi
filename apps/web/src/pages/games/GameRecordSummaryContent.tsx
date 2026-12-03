@@ -2,7 +2,7 @@ import type { GameRecordSummary } from "@shogi/api-contract";
 import { ListRowText } from "@shogi/ui/components/list-row";
 import type { ReactElement } from "react";
 import {
-    formatGameDate,
+    formatGameDateShort,
     formatGameResult,
     SOURCE_LABELS,
     VISIBILITY_LABELS,
@@ -23,15 +23,15 @@ export function GameRecordSummaryContent({
     return (
         <ListRowText
             title={gamePlayersLabel(game)}
+            // 終わった対局は終了日時だけ（作成日時は対局を始めた時刻でほぼ同じ）。
+            aside={
+                game.finishedAt
+                    ? formatGameDateShort(game.finishedAt)
+                    : `作成 ${formatGameDateShort(game.createdAt)}`
+            }
             meta={
                 <>
                     <span>{formatGameResult(game)}</span>
-                    {/* 終わった対局は終了日時だけ（作成日時は対局を始めた時刻でほぼ同じ）。 */}
-                    <span>
-                        {game.finishedAt
-                            ? formatGameDate(game.finishedAt)
-                            : `作成 ${formatGameDate(game.createdAt)}`}
-                    </span>
                     {showOwnership && <span>{VISIBILITY_LABELS[game.visibility]}</span>}
                     {showOwnership && <span>{SOURCE_LABELS[game.source]}</span>}
                 </>

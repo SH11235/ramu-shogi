@@ -219,7 +219,7 @@ function RshogiGameRowTitle({ game }: { game: RshogiGameSummary }): ReactElement
                 <BreakableName name={game.senteName} /> vs ☖{"\u00a0"}
                 <BreakableName name={game.goteName} />
             </span>
-            <span className="shrink-0 font-mono text-xs text-wafuu-sumi-light tabular-nums">
+            <span className="hidden shrink-0 text-xs text-wafuu-sumi-light tabular-nums sm:inline">
                 {formatStartedAt(game.startedAtMs)}
             </span>
         </>
@@ -299,6 +299,10 @@ export function RshogiCsaGameList({
                                 </button>
                             )}
                             <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-wafuu-sumi-light">
+                                {/* 狭い幅では主題の幅を空けるため、日時を meta の先頭に移す。 */}
+                                <span className="tabular-nums sm:hidden">
+                                    {formatStartedAt(game.startedAtMs)}
+                                </span>
                                 <RshogiVenueBadge source={game.source} />
                                 <RshogiResultSummary game={game} />
                                 <span>{formatClockSummary(game.timeControl)}</span>
