@@ -36,6 +36,11 @@ describe("PlayResultHeadline", () => {
         const moves = screen.getByText("12手まで");
         expect(reason).not.toBe(moves);
         expect(reason.contains(moves)).toBe(false);
+        // 省かれても全文を確かめられるよう、title と読み上げには名前つきの全文を渡す。
+        const full = screen.getByText("先手の連続王手の千日手");
+        expect(full.className).toContain("sr-only");
+        expect(reason.closest("p")?.getAttribute("title")).toBe("先手の連続王手の千日手");
+        expect(screen.getByText("☖勝").getAttribute("aria-hidden")).toBe("true");
     });
 
     it("keeps the hint count out of the row and has a short headline for narrow widths", () => {
@@ -52,9 +57,9 @@ describe("PlayResultHeadline", () => {
         );
         expect(screen.getByText("12手まで").textContent).toBe("12手まで");
         expect(screen.queryByText(/ヒント/)).toBeNull();
-        const heading = screen.getByRole("heading");
-        expect(heading.textContent).toBe("あなたの負け負け");
-        expect(screen.getByText("負け").className).toContain("max-[359px]:inline");
+        // 短い形への切り替えは結果の欄の幅（コンテナクエリ）で決め、読み上げは常に長い形にする。
+        expect(screen.getByRole("heading", { name: "あなたの負け" })).toBeTruthy();
+        expect(screen.getByText("負け").className).toContain("@max-[15rem]:inline");
         sides.gote.role = "human";
     });
 });

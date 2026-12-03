@@ -16,7 +16,7 @@ import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 /**
  * 結果の見出し。人が片方だけなら「あなたの勝ち／負け」、それ以外は「先手の勝ち」など。
- * `short` は狭い幅の結果の行に出す短い形（「勝ち」「先手勝ち」）。
+ * `short` は狭い幅の結果の行に出す短い形（「勝ち」「☗勝」「引分」）。文字を大きくした 320px 幅でも 3 桁の手数と並べて省かれない 2 文字にする。
  */
 export function useResultHeadline(result: GameResult): {
     text: string;
@@ -32,8 +32,8 @@ export function useResultHeadline(result: GameResult): {
             ? { text: "あなたの勝ち", short: "勝ち", tone: "win" }
             : { text: "あなたの負け", short: "負け", tone: "lose" };
     }
-    const text = getWinnerLabel(result.winner);
-    return { text, short: text.replace("の勝ち", "勝ち"), tone: "plain" };
+    const short = result.winner === null ? "引分" : `${result.winner === "sente" ? "☗" : "☖"}勝`;
+    return { text: getWinnerLabel(result.winner), short, tone: "plain" };
 }
 
 /**
@@ -214,34 +214,44 @@ function ResultHeadlineLine({
 }): ReactElement {
     const headline = useResultHeadline(result);
     const reasonText = useReasonText(result, { omitSide: true });
+    const fullReason = useReasonText(result);
     return (
         <section
             aria-label="対局結果"
             aria-live="polite"
-            className={cn(
-                "flex h-9 min-w-0 items-center gap-2 overflow-hidden max-[359px]:gap-1",
-                className,
-            )}
+            className={cn("@container h-9 min-w-0 overflow-hidden", className)}
         >
-            {/* 幅が足りないときに縮めて省くのは見出しの方。360px 未満の幅では見出しを短い形（「負け」）にし、
-                文字と間も詰めて、勝敗・理由・手数を省かずに収める。 */}
-            <h1
-                data-play-heading
-                tabIndex={-1}
-                className={cn(
-                    "min-w-0 truncate font-display text-xl font-semibold leading-9 outline-none max-[359px]:text-lg",
-                    winnerColorClass(result),
-                )}
-            >
-                <span className="max-[359px]:hidden">{headline.text}</span>
-                <span className="hidden max-[359px]:inline">{headline.short}</span>
-            </h1>
-            {/* 欄の幅は手数の行で決め、縮めない（文字を大きくした狭い幅でも手数を全部読めるようにする）。
-                理由は w-0 で幅の計算から外し、その幅に収まらない分だけ省く。2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
-            <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi max-[359px]:text-xs">
-                <p className="w-0 min-w-full truncate">{reasonText}</p>
-                {/* ヒントの回数は終局ダイアログに出し、この行は手数だけにして幅を取らせない。 */}
-                <p className="whitespace-nowrap">{result.totalMoves}手まで</p>
+            {/* 短い形に切り替えるのは、この欄が使える幅で決める（画面幅だと、文字を大きくしたときに合わない）。
+                15rem は「あなたの負け」と「連続王手の千日手」が並んで収まる幅で、文字の大きさと一緒に伸びる。 */}
+            <div className="flex h-full items-center gap-2 @max-[15rem]:gap-1">
+                {/* 幅が足りないときに縮めて省くのは見出しの方。読み上げには常に長い形を渡す。 */}
+                <h1
+                    data-play-heading
+                    tabIndex={-1}
+                    className={cn(
+                        "min-w-0 truncate font-display text-xl font-semibold leading-9 outline-none @max-[15rem]:text-lg",
+                        winnerColorClass(result),
+                    )}
+                >
+                    <span className="sr-only">{headline.text}</span>
+                    <span aria-hidden className="@max-[15rem]:hidden">
+                        {headline.text}
+                    </span>
+                    <span aria-hidden className="hidden @max-[15rem]:inline">
+                        {headline.short}
+                    </span>
+                </h1>
+                {/* 欄の幅は手数の行で決め、縮めない（文字を大きくした狭い幅でも手数を全部読めるようにする）。
+                    理由は w-0 で幅の計算から外し、その幅に収まらない分だけ省く。2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
+                <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi @max-[15rem]:text-xs">
+                    {/* 省いても全文を確かめられるよう、title と読み上げには名前つきの全文を渡す。 */}
+                    <p className="w-0 min-w-full truncate" title={fullReason}>
+                        <span className="sr-only">{fullReason}</span>
+                        <span aria-hidden>{reasonText}</span>
+                    </p>
+                    {/* ヒントの回数は終局ダイアログに出し、この行は手数だけにして幅を取らせない。 */}
+                    <p className="whitespace-nowrap">{result.totalMoves}手まで</p>
+                </div>
             </div>
         </section>
     );
