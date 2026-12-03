@@ -55,6 +55,9 @@ import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { determinePromotion } from "./shogi-match/utils/promotionLogic";
 
+// 横 22 ドットの絵を幅 16px に縮め、置き換える前の絵文字と同じくらいの幅に収める
+const AI_ICON_DOT_SIZE = 16 / 22;
+
 const BOARD_DISPLAY_SETTINGS = {
     highlightLastMove: true,
     squareNotation: "none" as const,
@@ -867,10 +870,15 @@ export function OnlineGameView({
                         <button
                             type="button"
                             onClick={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
-                            className="md:hidden inline-flex items-center gap-1.5 rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
+                            className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
                             aria-label="AI解析"
                         >
-                            <RamRunningIcon dotSize={1} running={false} />
+                            {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
+                            <RamRunningIcon
+                                dotSize={AI_ICON_DOT_SIZE}
+                                running={false}
+                                className="mr-1 align-middle"
+                            />
                             AI解析
                         </button>
                     )}
