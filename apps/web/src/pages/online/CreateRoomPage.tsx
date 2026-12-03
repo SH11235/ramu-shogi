@@ -76,13 +76,13 @@ function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
             : settings.timeType === "byoyomi"
               ? {
                     type: "byoyomi" as const,
-                    initialMs: toMs(settings.initialMinutes, 60_000) ?? 0,
-                    byoyomiMs: toMs(settings.byoyomiSeconds, 1000) ?? 0,
+                    initialMs: sendMs(settings.initialMinutes, 60_000),
+                    byoyomiMs: sendMs(settings.byoyomiSeconds, 1000),
                 }
               : {
                     type: "fischer" as const,
-                    initialMs: toMs(settings.initialMinutes, 60_000) ?? 0,
-                    fischerIncrementMs: toMs(settings.fischerIncrementSeconds, 1000) ?? 0,
+                    initialMs: sendMs(settings.initialMinutes, 60_000),
+                    fischerIncrementMs: sendMs(settings.fischerIncrementSeconds, 1000),
                 };
 
     return {
@@ -107,7 +107,7 @@ function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
                               settings.aiWMode === "limited" ? settings.aiWLimitCount : null,
                       },
                       searchDepth: null,
-                      searchTimeMs: toMs(settings.aiSearchSeconds, 1000) ?? 0,
+                      searchTimeMs: sendMs(settings.aiSearchSeconds, 1000),
                   }
                 : null,
         },
@@ -124,15 +124,41 @@ function isIntegerIn(value: number, min: number, max: number): boolean {
 }
 
 // 時間の欄は、入れた値をミリ秒に変えて整数になれば受け付ける（0.5 分や 0.5 秒も送れる）。
-// 0.3 × 1000 のような小数の誤差は丸めて、整数として扱う
-function toMs(value: number, unitMs: number): number | null {
+// 0.3 × 1000 のような小数の誤差は丸めて整数として扱い、安全な整数を超える値はサーバーが拒むので止める
+type MsReading =
+    | { kind: "ok"; ms: number }
+    | { kind: "invalid" }
+    | { kind: "too-large" }
+    | { kind: "too-precise" };
+
+function readMs(value: number, unitMs: number): MsReading {
+    if (Number.isNaN(value) || value < 0) return { kind: "invalid" };
     const ms = value * unitMs;
     const rounded = Math.round(ms);
-    return Number.isFinite(ms) && Math.abs(ms - rounded) < 1e-6 ? rounded : null;
+    if (!Number.isSafeInteger(rounded)) return { kind: "too-large" };
+    if (Math.abs(ms - rounded) >= 1e-6) return { kind: "too-precise" };
+    return { kind: "ok", ms: rounded };
 }
 
-function isNonNegativeMs(ms: number | null): ms is number {
-    return ms !== null && ms >= 0;
+function msOf(reading: MsReading): number | null {
+    return reading.kind === "ok" ? reading.ms : null;
+}
+
+function sendMs(value: number, unitMs: number): number {
+    return msOf(readMs(value, unitMs)) ?? 0;
+}
+
+function msProblem(reading: MsReading, label: string, unit: "分" | "秒"): string | null {
+    switch (reading.kind) {
+        case "ok":
+            return null;
+        case "invalid":
+            return `${label}は 0 以上の数で入れてください（0.5 ${unit}のような小数も使えます）`;
+        case "too-large":
+            return `${label}が大きすぎます。もっと小さい数で入れてください`;
+        case "too-precise":
+            return `${label}の小数は 0.001 ${unit}単位までにしてください`;
+    }
 }
 
 interface TimeProblems {
@@ -151,25 +177,27 @@ const TIME_ERROR_IDS: Record<keyof TimeProblems, string> = {
 function timeProblems(settings: RoomFormState): TimeProblems {
     const none = { initialMinutes: null, perMove: null, combination: null };
     if (settings.timeType === "unlimited") return none;
-    const initialMs = toMs(settings.initialMinutes, 60_000);
-    const perMoveMs = toMs(
+    const initialReading = readMs(settings.initialMinutes, 60_000);
+    const perMoveReading = readMs(
         settings.timeType === "byoyomi"
             ? settings.byoyomiSeconds
             : settings.fischerIncrementSeconds,
         1000,
     );
+    const initialMs = msOf(initialReading);
+    const perMoveMs = msOf(perMoveReading);
     // 0 かどうかは送る値（ミリ秒）で決める。持ち時間 0 のフィッシャーや、持ち時間・秒読みとも 0 の
     // 秒読みは、サーバーが時間切れの無い対局として扱ってしまう
-    const initialMinutes = !isNonNegativeMs(initialMs)
-        ? "持ち時間は 0 以上の数で入れてください（0.5 分のような小数も使えます）"
-        : settings.timeType === "fischer" && initialMs === 0
-          ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
-          : null;
-    const perMove = isNonNegativeMs(perMoveMs)
-        ? null
-        : settings.timeType === "byoyomi"
-          ? "秒読みは 0 以上の数で入れてください（0.5 秒のような小数も使えます）"
-          : "1 手ごとの加算は 0 以上の数で入れてください（0.5 秒のような小数も使えます）";
+    const initialMinutes =
+        msProblem(initialReading, "持ち時間", "分") ??
+        (settings.timeType === "fischer" && initialMs === 0
+            ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
+            : null);
+    const perMove = msProblem(
+        perMoveReading,
+        settings.timeType === "byoyomi" ? "秒読み" : "1 手ごとの加算",
+        "秒",
+    );
     const combination =
         settings.timeType === "byoyomi" && initialMs === 0 && perMoveMs === 0
             ? "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
@@ -201,21 +229,33 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
         return { aiBLimitCount: null, aiWLimitCount: null, aiSearchSeconds: null };
     // 0 回は「その側は AI に聞けない」設定としてサーバーが受け付ける
     const countProblem = (side: string, mode: RoomFormState["aiBMode"], count: number) =>
-        mode === "limited" && !(Number.isInteger(count) && count >= 0)
-            ? `${side}の回数は 0 以上の整数で入れてください`
-            : null;
-    const searchTimeMs = toMs(settings.aiSearchSeconds, 1000);
+        mode !== "limited"
+            ? null
+            : !(Number.isInteger(count) && count >= 0)
+              ? `${side}の回数は 0 以上の整数で入れてください`
+              : !Number.isSafeInteger(count)
+                ? `${side}の回数が大きすぎます。もっと小さい数で入れてください`
+                : null;
+    const searchTimeReading = readMs(settings.aiSearchSeconds, 1000);
+    const searchTimeMs = msOf(searchTimeReading);
     return {
         aiBLimitCount: countProblem("先手", settings.aiBMode, settings.aiBLimitCount),
         aiWLimitCount: countProblem("後手", settings.aiWMode, settings.aiWLimitCount),
         aiSearchSeconds:
-            searchTimeMs !== null &&
-            searchTimeMs >= 1000 &&
-            searchTimeMs <= MAX_AI_SEARCH_SECONDS * 1000
-                ? null
-                : `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒で入れてください（1.5 秒のような小数も使えます）`,
+            searchTimeReading.kind === "too-precise"
+                ? "考える時間の小数は 0.001 秒単位までにしてください"
+                : searchTimeMs !== null &&
+                    searchTimeMs >= 1000 &&
+                    searchTimeMs <= MAX_AI_SEARCH_SECONDS * 1000
+                  ? null
+                  : `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒で入れてください（1.5 秒のような小数も使えます）`,
     };
 }
+
+const CREATE_LABEL = "部屋を作る";
+const CREATING_LABEL = "作成中...";
+const VERIFICATION_NEEDED_LABEL = "下の確認を済ませてください";
+const SUBMIT_BUTTON_LABELS = [CREATE_LABEL, CREATING_LABEL, VERIFICATION_NEEDED_LABEL];
 
 const RETRY_LATER_MESSAGE = "部屋を作れませんでした。時間をおいてもう一度お試しください";
 const ACCESS_CHECK_FAILED_MESSAGE =
@@ -835,11 +875,25 @@ export default function CreateRoomPage(): ReactElement {
                         disabled={isCreating || blockingReason !== null}
                         className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
-                        {verificationNeeded
-                            ? "下の確認を済ませてください"
-                            : isCreating
-                              ? "作成中..."
-                              : "部屋を作る"}
+                        {/* どの文言に替わってもボタンの高さを変えないよう、全部を見えない形で重ねて高さを取る */}
+                        <span className="grid">
+                            {SUBMIT_BUTTON_LABELS.map((label) => (
+                                <span
+                                    key={label}
+                                    aria-hidden="true"
+                                    className="invisible col-start-1 row-start-1"
+                                >
+                                    {label}
+                                </span>
+                            ))}
+                            <span className="col-start-1 row-start-1">
+                                {verificationNeeded
+                                    ? VERIFICATION_NEEDED_LABEL
+                                    : isCreating
+                                      ? CREATING_LABEL
+                                      : CREATE_LABEL}
+                            </span>
+                        </span>
                     </button>
                     {/* 確認が必要と判定されたときだけ Turnstile がチェックボックスを出す。ボタンの後ろに置いてボタンを動かさない */}
                     <div ref={turnstileContainerRef} />

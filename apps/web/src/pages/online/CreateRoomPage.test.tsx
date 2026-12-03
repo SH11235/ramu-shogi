@@ -680,6 +680,77 @@ describe("CreateRoomPage", () => {
         });
     });
 
+    function enableLimitedAi(side: "先手（▲）" | "後手（△）"): void {
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
+        fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
+    }
+
+    it("AI の回数は安全な整数の上限ちょうどまで送れる", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        enableLimitedAi("先手（▲）");
+        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
+            target: { value: String(Number.MAX_SAFE_INTEGER) },
+        });
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.aiSupport.b.limitCount).toBe(Number.MAX_SAFE_INTEGER);
+    });
+
+    it("AI の回数が安全な整数の上限を超えたら、その欄に理由を出して作らない", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        enableLimitedAi("先手（▲）");
+        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
+            target: { value: String(Number.MAX_SAFE_INTEGER + 1) },
+        });
+
+        expect(describedText("先手（▲）が AI に聞ける回数")).toBe(
+            "先手の回数が大きすぎます。もっと小さい数で入れてください",
+        );
+        expect(submitButton().disabled).toBe(true);
+    });
+
+    // 9007199254740 秒は 9007199254740000 ミリ秒で安全な整数に収まり、1 秒増やすと上限を超える
+    it.each([
+        ["9007199254740", null],
+        ["9007199254741", "秒読みが大きすぎます。もっと小さい数で入れてください"],
+    ])("秒読み %s 秒はミリ秒にした値で上限を調べる", (value, expected) => {
+        render(<CreateRoomPage />);
+        enterName();
+        const field = screen.getByRole("spinbutton", { name: "秒読み" });
+        fireEvent.change(field, { target: { value } });
+
+        if (expected === null) {
+            expect(field.getAttribute("aria-invalid")).toBe("false");
+            expect(submitButton().disabled).toBe(false);
+        } else {
+            expect(describedText("秒読み")).toBe(expected);
+            expect(submitButton().disabled).toBe(true);
+        }
+    });
+
+    it.each([
+        ["持ち時間", "0.00001", "持ち時間の小数は 0.001 分単位までにしてください"],
+        ["秒読み", "1.2345", "秒読みの小数は 0.001 秒単位までにしてください"],
+        ["1 回に考える時間", "1.2345", "考える時間の小数は 0.001 秒単位までにしてください"],
+    ])("%s に %s のようにミリ秒で端数が出る値は、桁の理由を出す", (name, value, expected) => {
+        render(<CreateRoomPage />);
+        enterName();
+        if (name === "1 回に考える時間") enableLimitedAi("先手（▲）");
+        fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
+
+        expect(describedText(name)).toBe(expected);
+        expect(submitButton().disabled).toBe(true);
+    });
+
     it("フィッシャーの加算も 0.5 秒のような小数をミリ秒にして送る", async () => {
         const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
             Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
