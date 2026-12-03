@@ -5,8 +5,12 @@ import type { PlayScreenConfig } from "../ShogiMatchContext";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
 import { PlayResultHeadline } from "./PlayResult";
 
+const sides = vi.hoisted(() => ({
+    sente: { role: "human" },
+    gote: { role: "human" },
+}));
 vi.mock("../contexts/MatchStateContext", () => ({
-    useMatchState: () => ({ sides: { sente: { role: "human" }, gote: { role: "human" } } }),
+    useMatchState: () => ({ sides }),
 }));
 
 const PERPETUAL: GameResult = {
@@ -32,5 +36,25 @@ describe("PlayResultHeadline", () => {
         const moves = screen.getByText("12手まで");
         expect(reason).not.toBe(moves);
         expect(reason.contains(moves)).toBe(false);
+    });
+
+    it("keeps the hint count out of the row and has a short headline for narrow widths", () => {
+        sides.gote.role = "engine";
+        const play = {
+            gameResult: PERPETUAL,
+            hintCount: 1,
+            playerNames: { sente: "あなた", gote: "簡易AI" },
+        } as unknown as PlayScreenConfig;
+        render(
+            <ShogiMatchProvider config={{ play }}>
+                <PlayResultHeadline />
+            </ShogiMatchProvider>,
+        );
+        expect(screen.getByText("12手まで").textContent).toBe("12手まで");
+        expect(screen.queryByText(/ヒント/)).toBeNull();
+        const heading = screen.getByRole("heading");
+        expect(heading.textContent).toBe("あなたの負け負け");
+        expect(screen.getByText("負け").className).toContain("max-[359px]:inline");
+        sides.gote.role = "human";
     });
 });

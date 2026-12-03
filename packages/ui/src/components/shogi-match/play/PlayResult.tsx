@@ -14,9 +14,13 @@ import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { KifuCopyButtons, KifuCopySheetButton } from "./PlayKifuCopy";
 import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
-/** 結果の見出し。人が片方だけなら「あなたの勝ち／負け」、それ以外は「先手の勝ち」など。 */
+/**
+ * 結果の見出し。人が片方だけなら「あなたの勝ち／負け」、それ以外は「先手の勝ち」など。
+ * `short` は狭い幅の結果の行に出す短い形（「勝ち」「先手勝ち」）。
+ */
 export function useResultHeadline(result: GameResult): {
     text: string;
+    short: string;
     tone: "win" | "lose" | "plain";
 } {
     const { sides } = useMatchState();
@@ -25,10 +29,11 @@ export function useResultHeadline(result: GameResult): {
     if (senteIsHuman !== goteIsHuman && result.winner) {
         const mySide = senteIsHuman ? "sente" : "gote";
         return result.winner === mySide
-            ? { text: "あなたの勝ち", tone: "win" }
-            : { text: "あなたの負け", tone: "lose" };
+            ? { text: "あなたの勝ち", short: "勝ち", tone: "win" }
+            : { text: "あなたの負け", short: "負け", tone: "lose" };
     }
-    return { text: getWinnerLabel(result.winner), tone: "plain" };
+    const text = getWinnerLabel(result.winner);
+    return { text, short: text.replace("の勝ち", "勝ち"), tone: "plain" };
 }
 
 /**
@@ -207,7 +212,6 @@ function ResultHeadlineLine({
     result: GameResult;
     className?: string;
 }): ReactElement {
-    const { play } = useShogiMatchConfig();
     const headline = useResultHeadline(result);
     const reasonText = useReasonText(result, { omitSide: true });
     return (
@@ -219,8 +223,8 @@ function ResultHeadlineLine({
                 className,
             )}
         >
-            {/* 幅が足りないときに縮めて省くのは見出しの方。360px 未満の幅では見出しと理由を一段小さく・間を詰め、
-                「あなたの負け」と「連続王手の千日手」が並んでも省かずに収める。 */}
+            {/* 幅が足りないときに縮めて省くのは見出しの方。360px 未満の幅では見出しを短い形（「負け」）にし、
+                文字と間も詰めて、勝敗・理由・手数を省かずに収める。 */}
             <h1
                 data-play-heading
                 tabIndex={-1}
@@ -229,16 +233,15 @@ function ResultHeadlineLine({
                     winnerColorClass(result),
                 )}
             >
-                {headline.text}
+                <span className="max-[359px]:hidden">{headline.text}</span>
+                <span className="hidden max-[359px]:inline">{headline.short}</span>
             </h1>
             {/* 欄の幅は手数の行で決め、縮めない（文字を大きくした狭い幅でも手数を全部読めるようにする）。
                 理由は w-0 で幅の計算から外し、その幅に収まらない分だけ省く。2 行で帯と同じ高さに収め、終局で盤を動かさない。 */}
             <div className="flex grow shrink-0 flex-col text-[0.8125rem] font-medium leading-[1.125rem] text-wafuu-sumi max-[359px]:text-xs">
                 <p className="w-0 min-w-full truncate">{reasonText}</p>
-                <p className="whitespace-nowrap">
-                    {result.totalMoves}手まで
-                    {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
-                </p>
+                {/* ヒントの回数は終局ダイアログに出し、この行は手数だけにして幅を取らせない。 */}
+                <p className="whitespace-nowrap">{result.totalMoves}手まで</p>
             </div>
         </section>
     );
