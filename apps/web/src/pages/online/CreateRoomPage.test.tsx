@@ -94,6 +94,13 @@ afterEach(() => {
     delete window.turnstile;
 });
 
+// 枠の高さを取るために見えないまま重ねた AI サポートの理由（疑似要素の文字として持つ）
+function reservedAiMessages(container: HTMLElement): string[] {
+    return [...container.querySelectorAll<HTMLElement>("[aria-hidden='true'] [data-text]")].map(
+        (el) => el.dataset.text ?? "",
+    );
+}
+
 describe("CreateRoomPage", () => {
     it("SFEN 直接入力が空のあいだは部屋を作らず、平手として送らない", () => {
         const fetchMock = vi.fn();
@@ -758,6 +765,39 @@ describe("CreateRoomPage", () => {
     });
 
     it.each([
+        ["0.9999999999", "考える時間の小数は 0.001 秒単位までにしてください"],
+        ["0.999", SEARCH_TIME_MESSAGE],
+    ])("考える時間 %s 秒は 1 秒に丸めず、理由を出す", (value, expected) => {
+        render(<CreateRoomPage />);
+        enterName();
+        enableLimitedAi("先手（▲）");
+        fireEvent.change(screen.getByRole("spinbutton", { name: "1 回に考える時間" }), {
+            target: { value },
+        });
+
+        expect(describedText("1 回に考える時間")).toBe(expected);
+        expect(submitButton().disabled).toBe(true);
+    });
+
+    it("考える時間ちょうど 1 秒は 1000 ミリ秒で送る", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "1 回に考える時間" }), {
+            target: { value: "1" },
+        });
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.aiSupport.searchTimeMs).toBe(1000);
+    });
+
+    it.each([
         ["持ち時間", "分"],
         ["秒読みの秒数", "秒"],
         ["1 回に考える時間", "秒"],
@@ -823,14 +863,11 @@ describe("CreateRoomPage", () => {
     });
 
     it.each([
-        ["秒読みで、ミリ秒にすると両方 0", "秒読み", "1e-11", /両方 0 にはできません/],
-        [
-            "フィッシャーで、ミリ秒にすると持ち時間 0",
-            "フィッシャー",
-            "1e-11",
-            /「無制限」を選んでください/,
-        ],
-    ] as const)("%s になる値では作らない", (_case, type, minutes, expected) => {
+        ["秒読み", "1e-11", /0\.001 分単位まで/],
+        ["フィッシャー", "1e-11", /0\.001 分単位まで/],
+        ["秒読み", "0", /両方 0 にはできません/],
+        ["フィッシャー", "0", /「無制限」を選んでください/],
+    ] as const)("%s で持ち時間 %s 分では作らず、理由を出す", (type, minutes, expected) => {
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
@@ -991,9 +1028,22 @@ describe("CreateRoomPage", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
 
         expect(screen.queryByText(message, { selector: "p.text-destructive" })).toBeNull();
-        const sizer = [...container.querySelectorAll("[aria-hidden='true'].invisible")].find((el) =>
-            message.test(el.textContent ?? ""),
-        );
-        expect(sizer).toBeTruthy();
+        expect(reservedAiMessages(container).some((text) => message.test(text))).toBe(true);
+    });
+
+    it("回数を「何回でも」に戻しても、入れてある回数で出うる理由の分だけ枠の高さを取っておく", () => {
+        const { container } = render(<CreateRoomPage />);
+        enableLimitedAi("先手（▲）");
+        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
+            target: { value: "-1" },
+        });
+        const message = "先手の回数は 0 以上の整数で入れてください";
+        expect(screen.getByText(message, { selector: "p.text-destructive" })).toBeTruthy();
+
+        const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
+        fireEvent.click(within(group).getByRole("radio", { name: "何回でも" }));
+
+        expect(screen.queryByText(message, { selector: "p.text-destructive" })).toBeNull();
+        expect(reservedAiMessages(container)).toContain(message);
     });
 });

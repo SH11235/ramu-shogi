@@ -125,7 +125,8 @@ function isIntegerIn(value: number, min: number, max: number): boolean {
 }
 
 // 時間の欄は、入れた値をミリ秒に変えて整数になれば受け付ける（0.5 分や 0.5 秒も送れる）。
-// 0.3 × 1000 のような小数の誤差は丸めて整数として扱い、安全な整数を超える値はサーバーが拒むので止める
+// 浮動小数の掛け算で丸めると 0.9999999999 秒が 1000 ミリ秒になって下限をすり抜けるので、
+// 値を十進の桁のまま掛けて割り切れるかを見る。安全な整数を超える値はサーバーが拒むので止める
 type MsReading =
     | { kind: "ok"; ms: number }
     | { kind: "invalid" }
@@ -134,11 +135,23 @@ type MsReading =
 
 function readMs(value: number, unitMs: number): MsReading {
     if (Number.isNaN(value) || value < 0) return { kind: "invalid" };
-    const ms = value * unitMs;
-    const rounded = Math.round(ms);
-    if (!Number.isSafeInteger(rounded)) return { kind: "too-large" };
-    if (Math.abs(ms - rounded) >= 1e-6) return { kind: "too-precise" };
-    return { kind: "ok", ms: rounded };
+    if (!Number.isFinite(value)) return { kind: "too-large" };
+    // String は値を一意に戻せる最短の十進表記を返す（1e-7 のような指数表記も含む）
+    const match = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
+    if (!match) return { kind: "invalid" };
+    const [, intPart, fracPart = "", expPart = "0"] = match;
+    const exponent = Number(expPart) - fracPart.length;
+    const scaled = BigInt(intPart + fracPart) * BigInt(unitMs);
+    let ms: bigint;
+    if (exponent >= 0) {
+        ms = scaled * 10n ** BigInt(exponent);
+    } else {
+        const divisor = 10n ** BigInt(-exponent);
+        if (scaled % divisor !== 0n) return { kind: "too-precise" };
+        ms = scaled / divisor;
+    }
+    if (ms > BigInt(Number.MAX_SAFE_INTEGER)) return { kind: "too-large" };
+    return { kind: "ok", ms: Number(ms) };
 }
 
 function msOf(reading: MsReading): number | null {
@@ -398,8 +411,13 @@ export default function CreateRoomPage(): ReactElement {
         .map((key) => [AI_ERROR_IDS[key], aiProblems[key]] as const)
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const currentAiProblem = aiProblemList.length > 0;
-    // 使わないあいだも、使うときに出る理由の分だけ枠の高さを取っておく
-    const potentialAiProblems = aiSupportProblems({ ...settings, aiSupportEnabled: true });
+    // 使わないあいだや「何回でも」のあいだも、入れてある値で出うる理由の分だけ枠の高さを取っておく
+    const potentialAiProblems = aiSupportProblems({
+        ...settings,
+        aiSupportEnabled: true,
+        aiBMode: "limited",
+        aiWMode: "limited",
+    });
     const potentialAiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
         .map((key) => [AI_ERROR_IDS[key], potentialAiProblems[key]] as const)
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
@@ -882,22 +900,25 @@ export default function CreateRoomPage(): ReactElement {
                                 </span>
                             </div>
                             {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
-                                使わないときは理由を出さない。説明と、使うときに出る理由を見えないまま重ねて、
-                                高いほうを枠の高さにし、切り替えで下のボタンを動かさない */}
+                                説明と、入れてある値で出うる理由をすべて見えないまま重ねて高いほうを枠の高さにし、
+                                AI サポートや回数の決め方を切り替えても下のボタンを動かさない。
+                                重ねる理由は疑似要素の文字にし、本文の理由と同じ文が二重に読み取られないようにする */}
                             <div className="grid min-h-8 text-xs">
                                 <p aria-hidden="true" className="invisible col-start-1 row-start-1">
                                     {AI_SUPPORT_HINT}
                                 </p>
-                                {!settings.aiSupportEnabled && (
-                                    <div
-                                        aria-hidden="true"
-                                        className="invisible col-start-1 row-start-1"
-                                    >
-                                        {potentialAiProblemList.map(([id, message]) => (
-                                            <p key={id}>{message}</p>
-                                        ))}
-                                    </div>
-                                )}
+                                <div
+                                    aria-hidden="true"
+                                    className="invisible col-start-1 row-start-1"
+                                >
+                                    {potentialAiProblemList.map(([id, message]) => (
+                                        <p
+                                            key={id}
+                                            data-text={message}
+                                            className="before:content-[attr(data-text)]"
+                                        />
+                                    ))}
+                                </div>
                                 <div aria-live="polite" className="col-start-1 row-start-1">
                                     <p
                                         id="ai-support-hint"
