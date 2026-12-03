@@ -85,4 +85,36 @@ describe("useStudyAnalysis の AI の選択待ち", () => {
         expect(mocks.ensureMatchNnue).toHaveBeenCalledTimes(1);
         expect(mocks.ensureMatchNnue).toHaveBeenCalledWith([RAMU]);
     });
+
+    it("設定の画面で簡易 AI を選び直して始めた全体の解析は、自動の選択を待たない", async () => {
+        mocks.decide.length = 0;
+        mocks.ensureMatchNnue.mockClear();
+        const { doc } = createTestStudy();
+        const { tree } = buildStudyViewTree(doc, null);
+        const { result } = renderHook(() =>
+            useStudyAnalysis({
+                doc,
+                tree,
+                engineOptions: [engineOption],
+                manifestUrl: "/presets.json",
+                engine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "1.2.3" },
+                onApplyOps: () => undefined,
+                setMessage: () => {},
+            }),
+        );
+        const MATERIAL: NnueSelection = { presetKey: null, nnueId: null };
+        const { form } = result.current.controller;
+        await act(async () => {
+            await result.current.controller.startFull({
+                draft: {
+                    settings: form.settings,
+                    engineId: form.engineId,
+                    nnueSelection: MATERIAL,
+                    nnueChosen: true,
+                },
+            });
+        });
+        expect(mocks.decide).toHaveLength(0);
+        expect(mocks.ensureMatchNnue).toHaveBeenCalledWith([MATERIAL]);
+    });
 });

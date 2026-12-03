@@ -486,6 +486,7 @@ describe("useStudyAnalysis", () => {
                 draft: {
                     engineId: "other",
                     nnueSelection: { presetKey: null, nnueId: "missing" },
+                    nnueChosen: true,
                     settings: { ...form.settings, batchAnalysisTimeMs: 3000 },
                 },
                 onNotStarted,
@@ -526,6 +527,26 @@ describe("useStudyAnalysis", () => {
             batchAnalysisTimeMs: 3000,
         });
         await waitFor(() => expect(result.current.flushCount).toBe(1));
+    });
+
+    it.each([
+        ["選び直さずに始めたら、自動で決めた選択の印を残す", false, true],
+        ["選び直して始めたら、利用者の選択として保存する", true, undefined],
+    ])("全体の解析の AI は、%s", async (_, nnueChosen, auto) => {
+        localStorage.setItem(
+            "shogi:analysisNnueSelection",
+            JSON.stringify({ presetKey: null, nnueId: null, auto: true }),
+        );
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        const { form } = result.current.controller;
+        await act(async () => {
+            await result.current.controller.startFull({ draft: { ...form, nnueChosen } });
+        });
+        await waitFor(() => expect(result.current.doc.layers).toHaveLength(1));
+        const stored = JSON.parse(localStorage.getItem("shogi:analysisNnueSelection") ?? "null");
+        expect(stored.auto).toBe(auto);
     });
 
     it("準備後に対象局面が残っていなければ確認画面の設定を保存しない", async () => {

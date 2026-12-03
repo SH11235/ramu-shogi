@@ -56,7 +56,6 @@ import {
 } from "../shogi-match/types";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
-import { isSameNnueSelection } from "../shogi-match/utils/nnueSelectionUtils";
 import { resolveStudyThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
 import { studyBookRecorder, trackStudyEngine } from "./studyBookRecording";
 import {
@@ -175,7 +174,10 @@ export interface StudyApplyOpsOptions {
 
 /** 全体の解析を始めるときの指定（「読む」を切って始めるときに使う）。 */
 export interface StudyFullStartOptions {
-    draft?: Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId">;
+    draft?: Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId"> & {
+        /** 設定の画面で AI を選び直した（選び直していなければ、解析の AI の選択に従う） */
+        nnueChosen?: boolean;
+    };
     /** 始められると分かった（設定を確かめ終えた）ときに、深く解析の読みを止める前に呼ぶ。 */
     onCommit?: () => void;
     /**
@@ -890,8 +892,9 @@ export function useStudyAnalysis({
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
     const fullMultiPv = 1;
     /** AI を準備し、解析レイヤーを決める。準備できなければ null（理由は画面に出す）。 */
+    /** `selection` が null のときは、解析の AI の選択（自動で決まる値）に従う。 */
     const prepareLayer = async (
-        selection: NnueSelection,
+        selection: NnueSelection | null,
         limits: { timeMs: number; depth: number },
         multiPv: number,
         mode: "full" | "read",
@@ -903,14 +906,15 @@ export function useStudyAnalysis({
         try {
             // 外部エンジンには評価関数を渡さないので、用意もしない。
             if (option?.kind !== "external") {
-                // 自動の選択が決まる前に始めたときは、決まった解析の AI で確かめて準備する。
-                const analysisAtStart = analysisNnueSelection;
-                const decided = await waitForNnueSelection(["analysis"]);
-                // 待つ間に中止・始め直しがあれば、古い要求ではダウンロードの確認を開かない。
-                if (!isCurrent()) return null;
-                const target = isSameNnueSelection(selection, analysisAtStart)
-                    ? decided.analysis
-                    : selection;
+                // 解析の AI の選択に従うときは、自動の選択が決まるのを待ち、決まった AI で確かめて準備する
+                // （AI を指定した開始は待たない）。
+                let target = selection;
+                if (!target) {
+                    const decided = await waitForNnueSelection(["analysis"]);
+                    // 待つ間に中止・始め直しがあれば、古い要求ではダウンロードの確認を開かない。
+                    if (!isCurrent()) return null;
+                    target = decided.analysis;
+                }
                 if (!(await download.ensureMatchNnue([target]))) return null;
                 resolved = await resolveNnue(target);
                 if (resolved) {
@@ -1052,8 +1056,9 @@ export function useStudyAnalysis({
         runRef.current = run;
     });
 
+    /** `selection` が null のときは、解析の AI の選択に従う（設定の画面で AI を選び直していない）。 */
     const startFullWith = (
-        selection: NnueSelection,
+        selection: NnueSelection | null,
         afterCancel = false,
         options?: StudyFullStartOptions,
     ): Promise<void> =>
@@ -1133,7 +1138,8 @@ export function useStudyAnalysis({
                             batchAnalysisTimeMs: draft.settings.batchAnalysisTimeMs,
                             studyThreads: draft.settings.studyThreads,
                         }));
-                        form.onNnueSelectionChange(selection);
+                        // 選び直した AI だけを保存する（そのまま始めたなら、自動の選択の印を残す）。
+                        if (selection) form.onNnueSelectionChange(selection);
                         if (option.id !== startedEngineIdRef.current)
                             form.onEngineIdChange(option.id, true);
                     });
@@ -1173,13 +1179,20 @@ export function useStudyAnalysis({
     };
 
     const deepMultiPv = Math.min(STUDY_LIMITS.multiPv, Math.max(1, settings.deepMultiPv));
+    /** `selection` が null のときは、解析の AI の選択に従う。 */
     const startDeepWith = (
         nodeId: string,
-        selection: NnueSelection,
+        selection: NnueSelection | null,
         afterCancel = false,
     ): Promise<void> =>
         withPreparation(
-            { kind: "deep", nodeId, selection, multiPv: deepMultiPv, threads: cpuThreads },
+            {
+                kind: "deep",
+                nodeId,
+                selection: selection ?? analysisNnueSelection,
+                multiPv: deepMultiPv,
+                threads: cpuThreads,
+            },
             async (isCurrent) => {
                 const limits = { timeMs: STUDY_DEEP_TIME_MS, depth: STUDY_DEEP_DEPTH };
                 const prepared = await prepareLayer(
@@ -1292,7 +1305,7 @@ export function useStudyAnalysis({
 
     const startDeep = async (nodeId: string): Promise<void> => {
         if (activeMode !== "deep" && requestRef.current?.kind !== "deep" && !stoppingRef.current) {
-            return startDeepWith(nodeId, analysisNnueSelection);
+            return startDeepWith(nodeId, null);
         }
         // 深く解析している読みは 1 つだけにする。止めた読みの結果は「途中まで」として残る。
         // `cancel` は世代を同期で進めるので、止め終わるまでに別の中止・開始があれば世代が変わる。
@@ -1300,7 +1313,7 @@ export function useStudyAnalysis({
         const generation = generationRef.current;
         await stopped;
         if (!mountedRef.current || generationRef.current !== generation) return;
-        await startDeepWith(nodeId, analysisNnueSelection, true);
+        await startDeepWith(nodeId, null, true);
     };
 
     /**
@@ -1500,7 +1513,7 @@ export function useStudyAnalysis({
                 afterStoppingDeep(
                     (afterCancel) =>
                         startFullWith(
-                            options?.draft?.nnueSelection ?? analysisNnueSelection,
+                            options?.draft?.nnueChosen ? options.draft.nnueSelection : null,
                             afterCancel,
                             options,
                         ),
