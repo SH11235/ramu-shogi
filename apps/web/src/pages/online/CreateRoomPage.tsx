@@ -27,8 +27,9 @@ const TIME_TYPE_HINTS: Record<TimeType, string> = {
     unlimited: "時間切れの無い対局です",
 };
 
-const MAX_INITIAL_MINUTES = 180;
-const MAX_PER_MOVE_SECONDS = 300;
+// 入力欄の矢印で動かせる範囲。送る値の上限ではないので、検査には使わない
+const SPINNER_MAX_INITIAL_MINUTES = 180;
+const SPINNER_MAX_PER_MOVE_SECONDS = 300;
 const MAX_PASS_RIGHTS = 10;
 const MAX_AI_LIMIT_COUNT = 20;
 const MAX_AI_SEARCH_SECONDS = 10;
@@ -130,8 +131,8 @@ function toMs(value: number, unitMs: number): number | null {
     return Number.isFinite(ms) && Math.abs(ms - rounded) < 1e-6 ? rounded : null;
 }
 
-function msInRange(ms: number | null, maxMs: number): ms is number {
-    return ms !== null && ms >= 0 && ms <= maxMs;
+function isNonNegativeMs(ms: number | null): ms is number {
+    return ms !== null && ms >= 0;
 }
 
 interface TimeProblems {
@@ -159,16 +160,16 @@ function timeProblems(settings: RoomFormState): TimeProblems {
     );
     // 0 かどうかは送る値（ミリ秒）で決める。持ち時間 0 のフィッシャーや、持ち時間・秒読みとも 0 の
     // 秒読みは、サーバーが時間切れの無い対局として扱ってしまう
-    const initialMinutes = !msInRange(initialMs, MAX_INITIAL_MINUTES * 60_000)
-        ? `持ち時間は 0〜${MAX_INITIAL_MINUTES} 分で入れてください（0.5 分のような小数も使えます）`
+    const initialMinutes = !isNonNegativeMs(initialMs)
+        ? "持ち時間は 0 以上の数で入れてください（0.5 分のような小数も使えます）"
         : settings.timeType === "fischer" && initialMs === 0
           ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
           : null;
-    const perMove = msInRange(perMoveMs, MAX_PER_MOVE_SECONDS * 1000)
+    const perMove = isNonNegativeMs(perMoveMs)
         ? null
         : settings.timeType === "byoyomi"
-          ? `秒読みは 0〜${MAX_PER_MOVE_SECONDS} 秒で入れてください（0.5 秒のような小数も使えます）`
-          : `1 手ごとの加算は 0〜${MAX_PER_MOVE_SECONDS} 秒で入れてください（0.5 秒のような小数も使えます）`;
+          ? "秒読みは 0 以上の数で入れてください（0.5 秒のような小数も使えます）"
+          : "1 手ごとの加算は 0 以上の数で入れてください（0.5 秒のような小数も使えます）";
     const combination =
         settings.timeType === "byoyomi" && initialMs === 0 && perMoveMs === 0
             ? "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
@@ -516,7 +517,7 @@ export default function CreateRoomPage(): ReactElement {
                                     type="number"
                                     inputMode="decimal"
                                     min={0}
-                                    max={MAX_INITIAL_MINUTES}
+                                    max={SPINNER_MAX_INITIAL_MINUTES}
                                     step="any"
                                     value={numberValue(settings.initialMinutes)}
                                     onChange={(e) =>
@@ -540,7 +541,7 @@ export default function CreateRoomPage(): ReactElement {
                                             type="number"
                                             inputMode="decimal"
                                             min={0}
-                                            max={MAX_PER_MOVE_SECONDS}
+                                            max={SPINNER_MAX_PER_MOVE_SECONDS}
                                             step="any"
                                             value={numberValue(settings.byoyomiSeconds)}
                                             onChange={(e) =>
@@ -568,7 +569,7 @@ export default function CreateRoomPage(): ReactElement {
                                             type="number"
                                             inputMode="decimal"
                                             min={0}
-                                            max={MAX_PER_MOVE_SECONDS}
+                                            max={SPINNER_MAX_PER_MOVE_SECONDS}
                                             step="any"
                                             value={numberValue(settings.fischerIncrementSeconds)}
                                             onChange={(e) =>

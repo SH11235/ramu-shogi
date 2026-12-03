@@ -401,12 +401,12 @@ describe("CreateRoomPage", () => {
     });
 
     it.each([
-        ["持ち時間が空", "byoyomi", "持ち時間", "", /持ち時間は 0〜180 分で入れてください/],
-        ["持ち時間が範囲外", "byoyomi", "持ち時間", "181", /持ち時間は 0〜180 分/],
-        ["秒読みが範囲外", "byoyomi", "秒読み", "301", /秒読みは 0〜300 秒/],
+        ["持ち時間が空", "byoyomi", "持ち時間", "", /持ち時間は 0 以上の数で入れてください/],
+        ["持ち時間が負", "byoyomi", "持ち時間", "-1", /持ち時間は 0 以上の数/],
+        ["秒読みが負", "byoyomi", "秒読み", "-1", /秒読みは 0 以上の数/],
         ["秒読みで両方 0", "byoyomi", "秒読み", "0", null],
         ["フィッシャーで持ち時間 0", "fischer", "持ち時間", "0", /「無制限」を選んでください/],
-        ["加算が空", "fischer", "1 手ごとに加算", "", /加算は 0〜300 秒/],
+        ["加算が空", "fischer", "1 手ごとに加算", "", /加算は 0 以上の数/],
     ] as const)("%s のときは部屋を作らず、理由を出す", (_case, type, field, value, expected) => {
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
@@ -528,26 +528,26 @@ describe("CreateRoomPage", () => {
         expect(submitButton().disabled).toBe(true);
     });
 
-    it("持ち時間と秒読みが同時に範囲外なら、それぞれの欄にその欄の理由を結ぶ", () => {
+    it("持ち時間と秒読みが同時に誤りなら、それぞれの欄にその欄の理由を結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
-            target: { value: "181" },
+            target: { value: "-1" },
         });
         fireEvent.change(screen.getByRole("spinbutton", { name: "秒読み" }), {
-            target: { value: "301" },
+            target: { value: "-1" },
         });
 
-        expect(describedText("持ち時間")).toMatch(/^持ち時間は 0〜180 分で入れてください/);
-        expect(describedText("秒読み")).toMatch(/^秒読みは 0〜300 秒で入れてください/);
+        expect(describedText("持ち時間")).toMatch(/^持ち時間は 0 以上の数で入れてください/);
+        expect(describedText("秒読み")).toMatch(/^秒読みは 0 以上の数で入れてください/);
         expect(submitButton().disabled).toBe(true);
     });
 
-    it("持ち時間だけが範囲外なら、秒読みの欄は誤りにせず方式の説明に結ぶ", () => {
+    it("持ち時間だけが誤りなら、秒読みの欄は誤りにせず方式の説明に結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
-            target: { value: "181" },
+            target: { value: "-1" },
         });
 
         const byoyomi = screen.getByRole("spinbutton", { name: "秒読み" });
@@ -651,6 +651,27 @@ describe("CreateRoomPage", () => {
             type: "fischer",
             initialMs: 30_000,
             fischerIncrementMs: 1000,
+        });
+    });
+
+    it("持ち時間の長さに上限は設けず、240 分もミリ秒にして送る", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+            target: { value: "240" },
+        });
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.timeControl).toEqual({
+            type: "byoyomi",
+            initialMs: 14_400_000,
+            byoyomiMs: 30_000,
         });
     });
 
