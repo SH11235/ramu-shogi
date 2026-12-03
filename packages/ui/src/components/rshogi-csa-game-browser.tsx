@@ -203,10 +203,9 @@ function countDetailConditions(search: RshogiGameBrowserSearch): number {
 
 type ConditionKey = Exclude<keyof RshogiGameBrowserSearch, "page">;
 
-/** 効いている条件を「対局場所: Floodgate」のような言葉にする。 */
 function describeConditions(
     conditions: RshogiGameBrowserSearch,
-    eventOptions: { event: string; label: string }[],
+    events: RshogiGameEventSummary[],
 ): { key: ConditionKey; label: string }[] {
     const items: { key: ConditionKey; label: string }[] = [];
     if (conditions.venue) {
@@ -215,9 +214,7 @@ function describeConditions(
     }
     if (conditions.name) items.push({ key: "name", label: `対局者名: ${conditions.name}` });
     if (conditions.event) {
-        const option = eventOptions.find((entry) => entry.event === conditions.event);
-        // 選択肢の件数は他の条件を含まない数なので、ここでは名前だけを出す。
-        const label = option?.label.replace(/（\d+局）$/, "") ?? conditions.event;
+        const label = findRshogiEventMeta(events, conditions.event)?.title ?? conditions.event;
         items.push({ key: "event", label: `イベント: ${label}` });
     }
     if (conditions.result) {
@@ -229,7 +226,6 @@ function describeConditions(
     return items;
 }
 
-/** 0 件のとき、効いている条件を並べ、1 つずつ外すか全部外せるようにする。 */
 function AppliedConditions({
     conditions,
     onRemove,
@@ -244,15 +240,20 @@ function AppliedConditions({
             <p className="text-xs">条件を外すと見つかるかもしれません。</p>
             <ul aria-label="効いている条件" className="flex flex-wrap items-center gap-2">
                 {conditions.map((condition) => (
-                    <li key={condition.key}>
+                    <li key={condition.key} className="min-w-0 max-w-full">
                         <button
                             type="button"
                             onClick={() => onRemove(condition.key)}
                             aria-label={`${condition.label} を外す`}
-                            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
+                            className="flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-left text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
                         >
-                            {condition.label}
-                            <span aria-hidden="true">×</span>
+                            {/* 空白の無い長い名前でも幅に収まるよう、途中で折り返す。 */}
+                            <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {condition.label}
+                            </span>
+                            <span aria-hidden="true" className="flex-none">
+                                ×
+                            </span>
                         </button>
                     </li>
                 ))}
@@ -263,7 +264,7 @@ function AppliedConditions({
                             onClick={onClear}
                             className="min-h-8 rounded-md px-2 text-xs text-wafuu-sumi underline underline-offset-2"
                         >
-                            条件をすべて外す
+                            クリア
                         </button>
                     </li>
                 )}
@@ -298,6 +299,7 @@ export function RshogiCsaGameBrowser({
     /** 終了日の範囲が逆のまま検索を押したか。押すまでは、入力の途中でメッセージを出さない。 */
     const [showDateRangeError, setShowDateRangeError] = useState(false);
     const resultsRef = useRef<HTMLFieldSetElement>(null);
+    const keepDetailStateRef = useRef(false);
     // ボタン操作に対応する取得結果だけでフォーカスする。
     const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
         null,
@@ -470,7 +472,9 @@ export function RshogiCsaGameBrowser({
         setSearchPage(null);
         setSearchForm(toFormValues(conditions));
         // リンクやイベントタグから詳細条件が入ったとき、絞り込み内容を見えるようにする。
-        if (countDetailConditions(conditions) > 0) setIsDetailOpen(true);
+        // 条件を外したときは、利用者が選んだ開閉のままにする (開くと結果が下へ動く)。
+        if (keepDetailStateRef.current) keepDetailStateRef.current = false;
+        else if (countDetailConditions(conditions) > 0) setIsDetailOpen(true);
     }, [conditionsKey]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: 条件は中身 (searchKey) で比較する。runSearch は毎レンダー作り直されるので依存に入れない。
@@ -633,7 +637,7 @@ export function RshogiCsaGameBrowser({
                                     venue: event.target.value as SearchFormValues["venue"],
                                 })
                             }
-                            className="h-9 w-auto text-sm"
+                            className="h-9 w-full text-sm sm:w-auto"
                         >
                             {/* 選んだ後も何の欄か分かるよう、どの選択肢にも「対局場所:」を付ける。 */}
                             <option value="">対局場所: すべて</option>
@@ -778,7 +782,7 @@ export function RshogiCsaGameBrowser({
                                 role="alert"
                                 className="col-span-full text-xs text-destructive"
                             >
-                                「この日から」が「この日まで」より後になっています。
+                                「この日から」が「この日まで」より後です。
                             </p>
                         )}
                     </div>
@@ -801,29 +805,40 @@ export function RshogiCsaGameBrowser({
                     aria-label={isSearchMode ? "検索結果" : "棋譜一覧"}
                     className="min-w-0 outline-none"
                 >
-                    <RshogiCsaGameList
-                        returnFocus={returnFocus?.live ? undefined : returnFocus}
-                        games={displayedGames}
-                        onSelect={(gameId) => onSelectGame(gameId)}
-                        getGameHref={getGameHref}
-                        onSelectEvent={handleSelectEvent}
-                        onLoadMore={isSearchMode ? undefined : () => void handleLoadMore()}
-                        isLoading={isSearchMode ? isSearchLoading : isLoading}
-                        hasMore={!isSearchMode && nextCursor !== undefined}
-                        emptyMessage={isSearchMode ? "この条件に合う棋譜はありません。" : undefined}
-                        emptyActions={
-                            isSearchMode ? (
-                                <AppliedConditions
-                                    conditions={describeConditions(appliedConditions, eventOptions)}
-                                    onRemove={(key) => {
-                                        const { [key]: _removed, ...rest } = appliedConditions;
-                                        onSearchChange(rest);
-                                    }}
-                                    onClear={handleClear}
-                                />
-                            ) : undefined
-                        }
-                    />
+                    {/* 検索に失敗したときは上のエラーだけを出し、0 件と取り違える表示をしない。 */}
+                    {!(isSearchMode && !searchPage && !isSearchLoading) && (
+                        <RshogiCsaGameList
+                            returnFocus={returnFocus?.live ? undefined : returnFocus}
+                            games={displayedGames}
+                            onSelect={(gameId) => onSelectGame(gameId)}
+                            getGameHref={getGameHref}
+                            onSelectEvent={handleSelectEvent}
+                            onLoadMore={isSearchMode ? undefined : () => void handleLoadMore()}
+                            isLoading={isSearchMode ? isSearchLoading : isLoading}
+                            hasMore={!isSearchMode && nextCursor !== undefined}
+                            emptyMessage={
+                                isSearchMode ? "この条件に合う棋譜はありません。" : undefined
+                            }
+                            emptyActions={
+                                isSearchMode && searchPage?.totalCount === 0 ? (
+                                    <AppliedConditions
+                                        conditions={describeConditions(appliedConditions, events)}
+                                        onRemove={(key) => {
+                                            // 押したチップは再検索のあいだ消えるので、残る結果欄へフォーカスを移す。
+                                            resultsRef.current?.focus({ preventScroll: true });
+                                            keepDetailStateRef.current = true;
+                                            const { [key]: _removed, ...rest } = appliedConditions;
+                                            onSearchChange(rest);
+                                        }}
+                                        onClear={() => {
+                                            resultsRef.current?.focus({ preventScroll: true });
+                                            handleClear();
+                                        }}
+                                    />
+                                ) : undefined
+                            }
+                        />
+                    )}
                 </fieldset>
 
                 {isSearchMode && searchPage && searchPage.totalCount > 0 && (
