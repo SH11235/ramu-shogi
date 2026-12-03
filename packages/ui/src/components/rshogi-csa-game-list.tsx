@@ -303,8 +303,8 @@ export function RshogiCsaGameList({
                                 <span className="tabular-nums sm:hidden">
                                     {formatStartedAt(game.startedAtMs)}
                                 </span>
-                                <RshogiVenueBadge source={game.source} />
                                 <RshogiResultSummary game={game} />
+                                <RshogiVenueBadge source={game.source} />
                                 <span>{formatClockSummary(game.timeControl)}</span>
                                 {game.movesCount !== undefined && <span>{game.movesCount}手</span>}
                                 {game.event &&
