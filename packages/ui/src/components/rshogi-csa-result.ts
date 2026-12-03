@@ -42,14 +42,15 @@ export function rshogiReviewRecord(
     return result ? { ...meta, ending: observedEnding(result, startSfen, plyCount) } : meta;
 }
 
-/** CSA の投了記録は保持し、勝敗と最終局面が一致するときだけ詰みと表示する。 */
+/** ライブの CSA 終局通知では、詰まされた側が投了して対局が終わる。 */
 export function resolveDisplayedResult(
     result: RshogiGameResult | undefined,
     checkmatedSide: Player | undefined,
+    source: "recorded" | "live" = "recorded",
 ): RshogiGameResult | undefined {
     if (
         result?.kind === "resignation" &&
-        result.endReason === "RESIGN" &&
+        result.endReason === (source === "live" ? "RESIGN" : undefined) &&
         checkmatedSide !== undefined &&
         result.winner === (checkmatedSide === "sente" ? "gote" : "sente")
     ) {

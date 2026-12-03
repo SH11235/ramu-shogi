@@ -390,7 +390,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         "+0052KI",
     ];
 
-    it.each([false, true])("詰みの終局を表示する (保存済み棋譜: %s)", async (saved) => {
+    it.each([false, true])("終局理由を表示する (保存済み棋譜: %s)", async (saved) => {
         const csa = ["PI", "+", ...checkmateMoves, "%TORYO"].join("\n");
         // 厳密な CSA 検証を通し、平手からの USI 再生でも同じ詰みになることを確認する。
         const record = parseCsaGameRecord(csa);
@@ -418,7 +418,9 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         await waitFor(() => expect(fetchOverride).toHaveBeenCalled());
         if (saved)
             await screen.findByText("ライブ接続は終了済みのため、保存済み棋譜を表示しています。");
-        expect(await screen.findByText("先手 (alice) 勝ち (詰み)")).toBeTruthy();
+        expect(
+            await screen.findByText(`先手 (alice) 勝ち (${saved ? "投了" : "詰み"})`),
+        ).toBeTruthy();
     });
 
     it.each([false, true])(

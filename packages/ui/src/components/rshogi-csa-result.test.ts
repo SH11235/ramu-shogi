@@ -63,28 +63,37 @@ describe("resolveDisplayedResult", () => {
         winner: "sente",
     };
 
-    it("投了と詰みと勝者が一致すると表示だけ詰みにする", () => {
-        expect(resolveDisplayedResult(resignation, "gote")).toEqual({
-            ...resignation,
+    it("保存済み棋譜の明示的な投了は、最終局面が詰みでも保持する", () => {
+        expect(resolveDisplayedResult(resignation, "gote")).toBe(resignation);
+    });
+
+    it("保存済み棋譜の理由が欠け、詰みと勝者が一致すると表示だけ詰みにする", () => {
+        const withoutReason = { kind: "resignation", winner: "sente" } as const;
+        expect(resolveDisplayedResult(withoutReason, "gote")).toEqual({
+            ...withoutReason,
             kind: "checkmate",
         });
-        expect(resignation.kind).toBe("resignation");
-        expect(resolveDisplayedResult({ ...resignation, winner: "gote" }, "sente")?.kind).toBe(
+        expect(withoutReason.kind).toBe("resignation");
+        expect(resolveDisplayedResult({ ...withoutReason, winner: "gote" }, "sente")?.kind).toBe(
             "checkmate",
         );
     });
 
+    it("ライブの投了は、詰みと勝者が一致すると詰みと表示する", () => {
+        expect(resolveDisplayedResult(resignation, "gote", "live")?.kind).toBe("checkmate");
+    });
+
     it("詰みでない場合と勝者が食い違う場合は元の結果を返す", () => {
-        expect(resolveDisplayedResult(resignation, undefined)).toBe(resignation);
-        expect(resolveDisplayedResult(resignation, "sente")).toBe(resignation);
-        const unknownWinner = { ...resignation, winner: undefined };
+        const withoutReason = { kind: "resignation", winner: "sente" } as const;
+        expect(resolveDisplayedResult(withoutReason, undefined)).toBe(withoutReason);
+        expect(resolveDisplayedResult(withoutReason, "sente")).toBe(withoutReason);
+        const unknownWinner = { ...withoutReason, winner: undefined };
         expect(resolveDisplayedResult(unknownWinner, "gote")).toBe(unknownWinner);
         expect(resolveDisplayedResult(undefined, "gote")).toBeUndefined();
     });
 
     it.each([
         { ...resignation, endReason: "ILLEGAL" },
-        { ...resignation, endReason: undefined },
         { ...resignation, kind: "time_expired", endReason: "TIME_UP" },
         { ...resignation, kind: "draw", endReason: "SENNICHITE" },
         { ...resignation, kind: "abort", endReason: "CHUDAN" },

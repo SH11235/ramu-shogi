@@ -1321,7 +1321,7 @@ function LiveViewerSession({
         );
     }
 
-    const displayedResult = resolveDisplayedResult(state.result, state.checkmatedSide);
+    const displayedResult = resolveDisplayedResult(state.result, state.checkmatedSide, "live");
     // not-found 文言は「初期 snapshot 待機中」と「snapshot 取得済み」の両ブランチで
     // 表示するため、一度だけ組み立てて使い回す。
     const staticFallbackNotFoundText =
