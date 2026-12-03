@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RATE_LIMITED_MESSAGE } from "../../lib/rateLimitMessage";
@@ -111,19 +111,22 @@ describe("CreateRoomPage", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("パス権の回数は 1〜10 回に収める", () => {
-        const { container } = render(<CreateRoomPage />);
-        const passRightsOn = container.querySelectorAll<HTMLInputElement>(
-            'input[name="pass-rights"]',
-        )[1];
-        if (!passRightsOn) throw new Error("パス権の「あり」が無い");
-        fireEvent.click(passRightsOn);
+    it.each(["15", "0", "1.5", ""])("パス権の回数 %s は部屋を作らず、欄に理由を結ぶ", (value) => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("radio", { name: "あり" }));
         const count = screen.getByRole("spinbutton", { name: "パス権の回数" }) as HTMLInputElement;
 
-        fireEvent.change(count, { target: { value: "15" } });
-        expect(count.value).toBe("10");
-        fireEvent.change(count, { target: { value: "0" } });
-        expect(count.value).toBe("1");
+        fireEvent.change(count, { target: { value } });
+
+        expect(count.getAttribute("aria-invalid")).toBe("true");
+        const hint = document.getElementById(count.getAttribute("aria-describedby") ?? "");
+        expect(hint?.textContent).toBe("パス権の回数は 1〜10 回の整数で入れてください");
+        expect(submitButton().disabled).toBe(true);
+        fireEvent.click(submitButton());
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("部屋の作成がレート制限で拒まれたら、本文の英語ではなく日本語の文言を出す", async () => {
@@ -202,7 +205,7 @@ describe("CreateRoomPage", () => {
 
         expect(
             await screen.findByText(
-                "この設定では部屋を作れません。設定を見直してもう一度お試しください",
+                "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください",
             ),
         ).toBeTruthy();
     });
@@ -415,20 +418,76 @@ describe("CreateRoomPage", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("AI に聞ける回数が 0 のときは部屋を作らず、理由を出す", () => {
+    it("AI に聞ける回数は片側だけ 0 回にでき、先後それぞれの回数を送る", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        const aiSupport = screen.getAllByRole("checkbox", { name: "使えるようにする" })[1];
-        if (!aiSupport) throw new Error("AI サポートの欄が無い");
-        fireEvent.click(aiSupport);
-        const [limitedB] = screen.getAllByRole("radio", { name: "回数を決める" });
-        if (!limitedB) throw new Error("回数を決める選択肢が無い");
-        fireEvent.click(limitedB);
-        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
-            target: { value: "0" },
-        });
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        for (const [side, value] of [
+            ["先手（▲）", "0"],
+            ["後手（△）", "3"],
+        ] as const) {
+            const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
+            fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
+            fireEvent.change(
+                screen.getByRole("spinbutton", { name: `${side}が AI に聞ける回数` }),
+                { target: { value } },
+            );
+        }
+        fireEvent.click(submitButton());
 
-        expect(screen.getByText("回数は 1〜20 回の整数で入れてください")).toBeTruthy();
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.aiSupport.b).toEqual({ mode: "limited", limitCount: 0 });
+        expect(body.settings.aiSupport.w).toEqual({ mode: "limited", limitCount: 3 });
+        expect(body.settings.aiSupport.searchTimeMs).toBe(5000);
+    });
+
+    it.each([
+        ["先手（▲）が AI に聞ける回数", "21", "回数は 0〜20 回の整数で入れてください"],
+        ["先手（▲）が AI に聞ける回数", "2.5", "回数は 0〜20 回の整数で入れてください"],
+        ["1 回に考える時間", "1.5", "考える時間は 1〜10 秒の整数で入れてください"],
+    ])("%s に %s は部屋を作らず、理由を出す", (field, value, message) => {
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
+        fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: field }), { target: { value } });
+
+        expect(screen.getByText(message)).toBeTruthy();
+        expect(screen.getByText("AI サポートの設定を直すと部屋を作れます")).toBeTruthy();
         expect(submitButton().disabled).toBe(true);
+    });
+
+    it("サーバーの英語の理由はそのまま出さない", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () =>
+                Response.json(
+                    { error: "CREATE_FAILED", message: "Durable object exploded" },
+                    { status: 500 },
+                ),
+            ),
+        );
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+
+        expect(
+            await screen.findByText("部屋を作れませんでした。時間をおいてもう一度お試しください"),
+        ).toBeTruthy();
+        expect(screen.queryByText(/Durable object/)).toBeNull();
+    });
+
+    it("待ったと AI サポートのチェックボックスは機能の名前で区別できる", () => {
+        render(<CreateRoomPage />);
+        expect(screen.getByRole("checkbox", { name: "待ったを使えるようにする" })).toBeTruthy();
+        expect(
+            screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }),
+        ).toBeTruthy();
     });
 });

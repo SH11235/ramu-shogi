@@ -2,7 +2,7 @@
 // ローカル対局・オンライン対局で共通使用
 
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Input } from "./input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 
@@ -159,6 +159,8 @@ interface PositionPresetSelectorProps {
     onChange: (sfen: string) => void;
     /** 書式は読めるが、この画面では使えない局面のわけ。入力の誤りより後ろに置く */
     problem?: string | null;
+    /** SFEN 直接入力の欄の誤りが変わったときに呼ぶ。誤りのあいだ value は直前の正しい局面のまま残る */
+    onInputErrorChange?: (error: string | null) => void;
 }
 
 /**
@@ -170,7 +172,9 @@ export function PositionPresetSelector({
     value,
     onChange,
     problem = null,
+    onInputErrorChange,
 }: PositionPresetSelectorProps): ReactElement {
+    const messageId = useId();
     // プリセットの中に一致するものがあるかチェック
     const isPreset = POSITION_PRESETS.some((p) => p.value !== CUSTOM_VALUE && p.value === value);
     const selectValue = isPreset ? value : CUSTOM_VALUE;
@@ -205,6 +209,11 @@ export function PositionPresetSelector({
     }
     const selectedPreset = POSITION_PRESETS.find((p) => p.value === selectValue);
     const shownError = selectValue === CUSTOM_VALUE ? (sfenError ?? problem) : null;
+    const inputError = selectValue === CUSTOM_VALUE ? sfenError : null;
+
+    useEffect(() => {
+        onInputErrorChange?.(inputError);
+    }, [inputError, onInputErrorChange]);
 
     function handleSelectChange(selected: string): void {
         // 戻ったときに入力欄に残っている不正な文字列は通知しないので、その理由を出し直す
@@ -249,6 +258,8 @@ export function PositionPresetSelector({
             </Select>
             {selectValue === CUSTOM_VALUE && (
                 <Input
+                    aria-label="開始局面の SFEN"
+                    aria-describedby={messageId}
                     placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
                     value={customSfen}
                     onChange={(e) => handleCustomInput(e.target.value)}
@@ -264,6 +275,7 @@ export function PositionPresetSelector({
             {/* 説明と誤りを同じ枠で入れ替え、打っている間に下の欄を動かさない。狭い画面で 3 行になる説明の高さを取っておく */}
             {(shownError || selectedPreset?.description) && (
                 <p
+                    id={messageId}
                     aria-live="polite"
                     className={`text-xs ${selectValue === CUSTOM_VALUE ? "min-h-12" : ""} ${
                         shownError ? "text-destructive" : "text-muted-foreground"
