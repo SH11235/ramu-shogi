@@ -156,19 +156,63 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(presetState.download).toHaveBeenCalledWith("coco");
         expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
-    it("通信が切れて失敗しても、上ではなくその行で知らせて再試行を出す", async () => {
+    it.each([
+        {
+            code: "NNUE_DOWNLOAD_FAILED",
+            label: "失敗しました",
+            guide: "ネットワークを確認して、再試行してください",
+        },
+        {
+            code: "NNUE_STORAGE_FULL",
+            label: "容量が足りません",
+            guide: "使っていない AI を削除して、空きを作ってください",
+        },
+    ] as const)(
+        "$code の失敗は、その行で「$label」と対処の案内を出す",
+        async ({ code, label, guide }) => {
+            const { NnueError } = await import("@shogi/app-core");
+            presetState.presets = [preset({ status: "not-downloaded" })];
+            presetState.error = new NnueError(code, "detail");
+            presetState.failedKey = "coco";
+            render(<NnueLibrary />);
+            const alerts = screen.getAllByRole("alert");
+            expect(alerts).toHaveLength(1);
+            expect(alerts[0]?.textContent).toContain(label);
+            expect(screen.getByText(guide)).toBeTruthy();
+            expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
+        },
+    );
+
+    it("旧版のある行は、更新・やめる・再試行を同じボタンで出し、進捗中も削除の枠を見えないまま残す", async () => {
         const { NnueError } = await import("@shogi/app-core");
-        presetState.presets = [preset({ status: "not-downloaded" })];
-        presetState.error = new NnueError("NNUE_DOWNLOAD_FAILED", "ダウンロードに失敗しました");
-        presetState.failedKey = "coco";
-        render(<NnueLibrary />);
-        const status = screen.getByTestId("preset-row-status");
-        expect(status.textContent).toContain("失敗しました");
-        expect(screen.getAllByRole("alert")).toHaveLength(1);
-        expect(status.querySelector("[role=alert]")?.textContent).toContain(
-            "ダウンロードに失敗しました",
+        const old = meta({ id: "old-coco", source: "preset", presetKey: "coco" });
+        storage.nnueList = [old];
+        presetState.presets = [preset({ status: "update-available", localMetas: [old] })];
+        const { rerender } = render(<NnueLibrary />);
+        const primary = screen.getByRole("button", { name: "更新" });
+        primary.focus();
+        const remove = screen.getByRole("button", { name: "「COCO」を削除" });
+
+        presetState.downloadingKey = "coco";
+        rerender(<NnueLibrary />);
+        expect(screen.getByRole("button", { name: "「COCO」のダウンロードをやめる" })).toBe(
+            primary,
         );
-        expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
+        expect(document.activeElement).toBe(primary);
+        const hidden = document.querySelector('[aria-label="「COCO」を削除"]');
+        expect(hidden).toBe(remove);
+        if (!(hidden instanceof HTMLButtonElement)) throw new Error("削除の枠が無い");
+        expect(hidden.className).toContain("invisible");
+        expect(hidden.disabled).toBe(true);
+        expect(hidden.getAttribute("aria-hidden")).toBe("true");
+
+        presetState.downloadingKey = null;
+        presetState.error = new NnueError("NNUE_DOWNLOAD_STALLED", "stalled");
+        presetState.failedKey = "coco";
+        rerender(<NnueLibrary />);
+        expect(screen.getByRole("button", { name: "再試行" })).toBe(primary);
+        expect(document.activeElement).toBe(primary);
+        expect(remove.className).not.toContain("invisible");
     });
 });
 

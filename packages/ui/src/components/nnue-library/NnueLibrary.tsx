@@ -1,10 +1,11 @@
-import type {
-    LayerStacksConfig,
-    NnueDownloadProgress,
-    NnueError,
-    NnueMeta,
-    PresetConfig,
-    PresetWithStatus,
+import {
+    getNnueErrorMessage,
+    type LayerStacksConfig,
+    type NnueDownloadProgress,
+    type NnueError,
+    type NnueMeta,
+    type PresetConfig,
+    type PresetWithStatus,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement, ReactNode } from "react";
@@ -805,6 +806,29 @@ function LibrarySection({
     );
 }
 
+/** 行の中に出すダウンロードの失敗。対処の違う失敗を短い言葉で分け、対処を 1 行の案内にする。 */
+function downloadFailureNotice(failure: NnueError): { label: string; guide: string } {
+    switch (failure.code) {
+        case "NNUE_DOWNLOAD_STALLED":
+            return {
+                label: "通信が止まりました",
+                guide: "ネットワークを確認して、再試行してください",
+            };
+        case "NNUE_STORAGE_FULL":
+            return {
+                label: "容量が足りません",
+                guide: "使っていない AI を削除して、空きを作ってください",
+            };
+        case "NNUE_STORAGE_FAILED":
+            return {
+                label: "保存できませんでした",
+                guide: "使っていない AI を削除して、空きを作ってください",
+            };
+        default:
+            return { label: "失敗しました", guide: "ネットワークを確認して、再試行してください" };
+    }
+}
+
 function PresetRow({
     preset,
     deviceLabel,
@@ -838,19 +862,9 @@ function PresetRow({
     const downloadSize = config.size + (config.progressCoefficients?.size ?? 0);
     const percent =
         progress && progress.total > 0 ? Math.round((progress.loaded / progress.total) * 100) : 0;
-    // 押したボタンが消えるとフォーカスが外れるので、入れ替わったボタンへ移す
-    // （ダウンロードを始めたら「やめる」、止めた・止まったら「ダウンロード」「再試行」）。
     const downloading = progress !== null;
-    const stopRef = useRef<HTMLButtonElement>(null);
-    const downloadRef = useRef<HTMLButtonElement>(null);
-    const wasDownloading = useRef(downloading);
-    useEffect(() => {
-        if (wasDownloading.current === downloading) return;
-        const hadFocus = document.activeElement === document.body;
-        wasDownloading.current = downloading;
-        if (!hadFocus) return;
-        (downloading ? stopRef : downloadRef).current?.focus();
-    }, [downloading]);
+    const saving = progress?.phase === "saving";
+    const notice = failure ? downloadFailureNotice(failure) : null;
     return (
         <li
             className={cn(
@@ -887,84 +901,92 @@ function PresetRow({
                     {speedLine}
                 </div>
             </div>
-            {/* ボタン・進捗・「あります」の行で高さが違う。狭い画面で列が下に回ったとき、
-                状態が変わるたびにカードと下の行が動かないよう、ボタン（h-9）の高さに揃える。 */}
-            <div
-                data-testid="preset-row-status"
-                className="flex h-9 shrink-0 items-center justify-end gap-2 sm:w-48"
-            >
-                {progress ? (
-                    <>
-                        <div className="flex min-w-0 flex-1 flex-col gap-1" aria-live="polite">
-                            <Progress
-                                value={progress.phase === "downloading" ? percent : undefined}
-                            />
-                            <span className="text-xs text-muted-foreground">
-                                {progress.phase === "downloading"
-                                    ? `ダウンロード中... ${percent}%`
-                                    : "確認して保存中..."}
-                            </span>
-                        </div>
-                        <Button
-                            ref={stopRef}
-                            size="sm"
-                            variant="ghost"
-                            disabled={progress.phase === "saving"}
-                            aria-label={`「${config.displayName}」のダウンロードをやめる`}
-                            onClick={onStop}
-                        >
-                            やめる
-                        </Button>
-                    </>
-                ) : (
-                    <>
-                        {/* 行の高さに収まる短い言葉で出し、詳しい理由は読み上げとツールチップで伝える。 */}
-                        {failure && (
+            {/* 操作の列。進み具合・知らせ・ボタン・案内の枠を状態によらず確保し、押した結果で並びが動かない
+                ようにする。ダウンロード・更新・やめる・再試行は同じボタン（同じ幅・同じ位置で、押してもフォーカスが
+                外れない）。削除の枠も進捗中に残し、「やめる」があった位置に「削除」が出ないようにする。 */}
+            <div className="flex shrink-0 flex-col gap-1 sm:w-80">
+                <div
+                    data-testid="preset-row-status"
+                    className="flex h-9 items-center justify-end gap-2"
+                >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1" aria-live="polite">
+                        {progress ? (
+                            <>
+                                <Progress
+                                    value={progress.phase === "downloading" ? percent : undefined}
+                                />
+                                <span className="text-xs text-muted-foreground">
+                                    {progress.phase === "downloading"
+                                        ? `ダウンロード中... ${percent}%`
+                                        : "確認して保存中..."}
+                                </span>
+                            </>
+                        ) : notice ? (
                             <span
                                 role="alert"
-                                title={failure.message}
-                                className="text-xs text-destructive"
+                                className="text-right text-xs font-semibold text-destructive"
                             >
-                                {failure.code === "NNUE_DOWNLOAD_STALLED"
-                                    ? "通信が止まりました"
-                                    : "失敗しました"}
-                                <span className="sr-only">（{failure.message}）</span>
+                                {notice.label}
+                                <span className="sr-only">。{notice.guide}</span>
                             </span>
-                        )}
-                        {status === "latest" ? (
-                            <span className="text-xs text-status-success">
+                        ) : status === "latest" ? (
+                            <span className="text-right text-xs text-status-success">
                                 {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
                             </span>
-                        ) : (
-                            <Button
-                                ref={downloadRef}
-                                size="sm"
-                                variant="outline"
-                                disabled={disabled}
-                                onClick={onDownload}
-                            >
-                                {failure
-                                    ? "再試行"
-                                    : status === "update-available"
-                                      ? "更新"
-                                      : "ダウンロード"}
-                            </Button>
-                        )}
-                        {/* 旧版だけが残っている（更新できない）ときも消せるようにする */}
-                        {preset.localMetas.length > 0 && (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={disabled || Boolean(lockedReason)}
-                                title={lockedReason}
-                                aria-label={`「${config.displayName}」を削除`}
-                                onClick={onDelete}
-                            >
-                                削除
-                            </Button>
-                        )}
-                    </>
-                )}
+                        ) : null}
+                    </div>
+                    {(downloading || status !== "latest") && (
+                        // 保存中は押せないが、無効にはしない（無効にするとフォーカスが外れる）。
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="w-28 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                            disabled={!downloading && disabled}
+                            aria-disabled={saving || undefined}
+                            aria-label={
+                                downloading
+                                    ? `「${config.displayName}」のダウンロードをやめる`
+                                    : undefined
+                            }
+                            onClick={() => {
+                                if (!downloading) onDownload();
+                                else if (!saving) onStop();
+                            }}
+                        >
+                            {downloading
+                                ? "やめる"
+                                : notice
+                                  ? "再試行"
+                                  : status === "update-available"
+                                    ? "更新"
+                                    : "ダウンロード"}
+                        </Button>
+                    )}
+                    {/* 旧版だけが残っている（更新できない）ときも消せるようにする */}
+                    {preset.localMetas.length > 0 && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            className={cn("w-14", downloading && "invisible")}
+                            disabled={downloading || disabled || Boolean(lockedReason)}
+                            aria-hidden={downloading || undefined}
+                            title={lockedReason}
+                            aria-label={`「${config.displayName}」を削除`}
+                            onClick={onDelete}
+                        >
+                            削除
+                        </Button>
+                    )}
+                </div>
+                {/* 対処の案内は、ボタンの下に確保した 1 行に出す（失敗しても行の高さが変わらない）。
+                    読み上げは上の知らせに含めるので、ここは読ませない。 */}
+                <p
+                    aria-hidden
+                    title={failure ? getNnueErrorMessage(failure) : undefined}
+                    className="min-h-4 truncate text-xs leading-4 text-destructive sm:text-right"
+                >
+                    {notice?.guide}
+                </p>
             </div>
         </li>
     );
