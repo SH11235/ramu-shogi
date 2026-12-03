@@ -20,6 +20,11 @@ vi.mock("@shogi/match-client", () => ({
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
     useNavigate: () => navigate,
+    useRouter: () => ({
+        buildLocation: ({ params }: { params: { gameId: string } }) => ({
+            href: `/rshogi-viewer/${params.gameId}`,
+        }),
+    }),
     useLocation: () => ({ state: { __TSR_key: entryKey } }),
     getRouteApi: () => ({ useSearch: () => currentSearch }),
 }));
@@ -87,14 +92,23 @@ describe("RshogiViewerListPage", () => {
             params: { gameId: "live-1" },
         });
 
-        const row = (await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote")).closest(
-            "button",
-        );
-        if (row) fireEvent.click(row);
+        const row = await screen.findByRole("link", { name: /recent-1-sente/ });
+        expect(row.getAttribute("href")).toBe("/rshogi-viewer/recent-1");
+        fireEvent.click(row);
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer/$gameId",
             params: { gameId: "recent-1" },
         });
+    });
+
+    it("終局済みの棋譜を Ctrl・中クリックで押したときは、ページ内で遷移せずブラウザに任せる", async () => {
+        render(<RshogiViewerListPage />);
+        const row = await screen.findByRole("link", { name: /recent-1-sente/ });
+
+        expect(fireEvent.click(row, { ctrlKey: true })).toBe(true);
+        expect(fireEvent.click(row, { metaKey: true })).toBe(true);
+        expect(fireEvent.click(row, { button: 1 })).toBe(true);
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it("進行中の対局から戻ったとき、操作を始めた検索欄からフォーカスを奪わない", async () => {
@@ -124,7 +138,7 @@ describe("RshogiViewerListPage", () => {
             .mockResolvedValueOnce({ games: [game("third")] });
         const initial = render(<RshogiViewerListPage />);
         fireEvent.click(await screen.findByRole("button", { name: "もっと読み込む" }));
-        const second = await screen.findByRole("button", { name: /second-sente/ });
+        const second = await screen.findByRole("link", { name: /second-sente/ });
         fireEvent.click(second);
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer/$gameId",
@@ -133,25 +147,25 @@ describe("RshogiViewerListPage", () => {
         initial.unmount();
 
         const restored = render(<RshogiViewerListPage />);
-        const restoredSecond = await screen.findByRole("button", { name: /second-sente/ });
+        const restoredSecond = await screen.findByRole("link", { name: /second-sente/ });
         expect(document.activeElement).toBe(restoredSecond);
         expect(fetchRshogiGameList).toHaveBeenCalledTimes(2);
         fireEvent.click(screen.getByRole("button", { name: "もっと読み込む" }));
-        await screen.findByRole("button", { name: /third-sente/ });
+        await screen.findByRole("link", { name: /third-sente/ });
         expect(fetchRshogiGameList).toHaveBeenLastCalledWith(
             expect.objectContaining({ cursor: "c3" }),
         );
         restored.unmount();
 
         const fromAnotherPage = render(<RshogiViewerListPage />);
-        const secondAgain = await screen.findByRole("button", { name: /second-sente/ });
+        const secondAgain = await screen.findByRole("link", { name: /second-sente/ });
         expect(document.activeElement).not.toBe(secondAgain);
         fromAnotherPage.unmount();
 
         entryKey = crypto.randomUUID();
         render(<RshogiViewerListPage />);
-        await screen.findByRole("button", { name: /recent-1-sente/ });
-        expect(screen.queryByRole("button", { name: /second-sente/ })).toBeNull();
+        await screen.findByRole("link", { name: /recent-1-sente/ });
+        expect(screen.queryByRole("link", { name: /second-sente/ })).toBeNull();
     });
 
     it("進行中一覧ページへのリンクは無く、一覧の上に説明文やレーティングへのリンクを置かない", async () => {

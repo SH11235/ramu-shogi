@@ -4,7 +4,7 @@ import {
     RshogiCsaGameBrowser,
     type RshogiGameBrowserSearch,
 } from "@shogi/ui/components/rshogi-csa-game-browser";
-import { getRouteApi, useLocation, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
@@ -37,6 +37,7 @@ let expandedRecent:
  */
 export default function RshogiViewerListPage(): ReactElement {
     const navigate = useNavigate();
+    const router = useRouter();
     const search = routeApi.useSearch();
     const apiBaseUrl = resolveApiBaseUrl();
     const entryKey = useLocation().state.__TSR_key;
@@ -47,10 +48,10 @@ export default function RshogiViewerListPage(): ReactElement {
         }
     }, [returnTo, entryKey]);
     const restoredFocus = useRef(false);
-    const restoreFocus = (button: HTMLButtonElement | null) => {
-        if (!button || restoredFocus.current) return;
+    const restoreFocus = (element: HTMLElement | null) => {
+        if (!element || restoredFocus.current) return;
         restoredFocus.current = true;
-        if (document.activeElement === document.body) button.focus();
+        if (document.activeElement === document.body) element.focus();
     };
     const openGame = (gameId: string, live: boolean) => {
         if (entryKey) lastOpenedGame = { entryKey, gameId, live };
@@ -110,6 +111,10 @@ export default function RshogiViewerListPage(): ReactElement {
                     search={search}
                     onSearchChange={handleSearchChange}
                     onSelectGame={(gameId) => openGame(gameId, false)}
+                    getGameHref={(gameId) =>
+                        router.buildLocation({ to: "/rshogi-viewer/$gameId", params: { gameId } })
+                            .href
+                    }
                     onSelectLiveGame={(gameId) => openGame(gameId, true)}
                 />
             </PageContainer>

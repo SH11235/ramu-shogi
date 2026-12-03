@@ -3,7 +3,7 @@ import type { RshogiPlayerDetail } from "@shogi/match-client";
 import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
 import { Card, cardVariants } from "@shogi/ui/components/card";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -29,6 +29,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const navigatePage = routeApi.useNavigate();
     const rankingSearch = rankingPage ? { page: rankingPage } : undefined;
     const navigate = useNavigate();
+    const router = useRouter();
     const archiveReturn = usePlayerListReturn();
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const nnueLabBaseUrl = resolveNnueLabBaseUrl();
@@ -316,13 +317,19 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                           }
                                         : undefined
                                 }
-                                onSelect={(gameId, button) => {
-                                    archiveReturn.remember(gameId, button);
+                                onSelect={(gameId, element) => {
+                                    archiveReturn.remember(gameId, element);
                                     void navigate({
                                         to: "/rshogi-viewer/$gameId",
                                         params: { gameId },
                                     });
                                 }}
+                                getGameHref={(gameId) =>
+                                    router.buildLocation({
+                                        to: "/rshogi-viewer/$gameId",
+                                        params: { gameId },
+                                    }).href
+                                }
                                 isLoading={isLoading}
                                 emptyMessage="該当する棋譜はありません。"
                             />

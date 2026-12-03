@@ -15,13 +15,18 @@ import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
 export interface RshogiGameRowFocus {
     gameId: string;
-    ref: (button: HTMLButtonElement | null) => void;
+    ref: (element: HTMLElement | null) => void;
 }
 
 interface RshogiCsaGameListProps {
     returnFocus?: RshogiGameRowFocus;
     games: RshogiGameSummary[];
-    onSelect: (gameId: string, button: HTMLButtonElement) => void;
+    onSelect: (gameId: string, element: HTMLElement) => void;
+    /**
+     * 対局の URL。渡すとカードをリンクにし、新しいタブで開く・リンクをコピーできるようにする
+     * （修飾キーなしの左クリックは `onSelect` に任せる）。
+     */
+    getGameHref?: (gameId: string) => string;
     /**
      * イベントタグ押下時にイベント名を返す。渡すとタグがボタンになり、
      * 渡さなければ押せないラベルとして表示する。
@@ -118,10 +123,35 @@ function RshogiEventTag({
     );
 }
 
+const CARD_TARGET_CLASS =
+    "flex w-full flex-col gap-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-wafuu-shu";
+
+function RshogiGameCardBody({ game }: { game: RshogiGameSummary }): ReactElement {
+    return (
+        <>
+            <span className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold text-wafuu-sumi">
+                    ☗ {game.senteName} vs ☖ {game.goteName}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                    {formatStartedAt(game.startedAtMs)}
+                </span>
+            </span>
+            <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                <RshogiVenueBadge source={game.source} />
+                <span>{formatResultSummary(game)}</span>
+                <span>{formatClockSummary(game.timeControl)}</span>
+                {game.movesCount !== undefined && <span>{game.movesCount}手</span>}
+            </span>
+        </>
+    );
+}
+
 export function RshogiCsaGameList({
     returnFocus,
     games,
     onSelect,
+    getGameHref,
     onSelectEvent,
     onLoadMore,
     isLoading,
@@ -151,35 +181,47 @@ export function RshogiCsaGameList({
                             key={game.gameId}
                             className="relative flex flex-col gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-3 transition-colors hover:bg-wafuu-kincha/10"
                         >
-                            {/* カード全体を押せるよう、ボタンの ::after をカードいっぱいに広げる。
+                            {/* カード全体を押せるよう、リンク（ボタン）の ::after をカードいっぱいに広げる。
                                 イベントタグは別のボタンとして手前 (z-10) に置き、入れ子にしない。 */}
-                            <button
-                                type="button"
-                                onClick={(event) => onSelect(game.gameId, event.currentTarget)}
-                                ref={
-                                    returnFocus?.gameId === game.gameId
-                                        ? returnFocus.ref
-                                        : undefined
-                                }
-                                className="flex w-full flex-col gap-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-wafuu-shu"
-                            >
-                                <span className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <span className="text-sm font-semibold text-wafuu-sumi">
-                                        ☗ {game.senteName} vs ☖ {game.goteName}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {formatStartedAt(game.startedAtMs)}
-                                    </span>
-                                </span>
-                                <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                                    <RshogiVenueBadge source={game.source} />
-                                    <span>{formatResultSummary(game)}</span>
-                                    <span>{formatClockSummary(game.timeControl)}</span>
-                                    {game.movesCount !== undefined && (
-                                        <span>{game.movesCount}手</span>
-                                    )}
-                                </span>
-                            </button>
+                            {getGameHref ? (
+                                <a
+                                    href={getGameHref(game.gameId)}
+                                    onClick={(event) => {
+                                        // 中クリック・修飾キー付きのクリックはブラウザに任せて新しいタブなどで開く。
+                                        if (
+                                            event.button !== 0 ||
+                                            event.metaKey ||
+                                            event.ctrlKey ||
+                                            event.shiftKey ||
+                                            event.altKey
+                                        )
+                                            return;
+                                        event.preventDefault();
+                                        onSelect(game.gameId, event.currentTarget);
+                                    }}
+                                    ref={
+                                        returnFocus?.gameId === game.gameId
+                                            ? returnFocus.ref
+                                            : undefined
+                                    }
+                                    className={CARD_TARGET_CLASS}
+                                >
+                                    <RshogiGameCardBody game={game} />
+                                </a>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={(event) => onSelect(game.gameId, event.currentTarget)}
+                                    ref={
+                                        returnFocus?.gameId === game.gameId
+                                            ? returnFocus.ref
+                                            : undefined
+                                    }
+                                    className={CARD_TARGET_CLASS}
+                                >
+                                    <RshogiGameCardBody game={game} />
+                                </button>
+                            )}
                             {game.event && (
                                 <div className="flex flex-wrap gap-2">
                                     <RshogiEventTag event={game.event} onSelect={onSelectEvent} />
