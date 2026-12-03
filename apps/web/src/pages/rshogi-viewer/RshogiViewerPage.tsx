@@ -1,6 +1,6 @@
 import type { EngineOption } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
@@ -66,6 +66,14 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                 )}
                 // いま表示している局面を `/play` へ引き継ぐ（対局は始めず、設定を選べる状態で開く）。
                 onPlayFromPosition={playFromPosition}
+                notFoundAction={
+                    <Link
+                        to="/rshogi-viewer"
+                        className="inline-flex min-h-9 items-center rounded-md border border-current px-3 font-medium"
+                    >
+                        観戦の一覧へ
+                    </Link>
+                }
             />
         </>
     );

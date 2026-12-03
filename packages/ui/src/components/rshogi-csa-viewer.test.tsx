@@ -92,6 +92,38 @@ it("存在しない対局の案内には再試行を表示しない", async () =
     expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
 });
 
+it("存在しない対局では見出しと、渡された次の行き先を出す", async () => {
+    vi.mocked(fetchRshogiGame).mockRejectedValueOnce(new RshogiGameNotFoundError(GAME_ID));
+    render(
+        <RshogiCsaViewer
+            gameId={GAME_ID}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            notFoundAction={<a href="/rshogi-viewer">観戦の一覧へ</a>}
+        />,
+    );
+    const notice = await screen.findByRole("alert");
+    expect(within(notice).getByRole("heading", { name: "この棋譜は見つかりません" })).toBeTruthy();
+    expect(notice.textContent).toContain(GAME_ID);
+    expect(within(notice).getByRole("link", { name: "観戦の一覧へ" }).getAttribute("href")).toBe(
+        "/rshogi-viewer",
+    );
+});
+
+it("読み込みに失敗したときは、一覧へのリンクではなく再試行を出す", async () => {
+    vi.mocked(fetchRshogiGame).mockRejectedValueOnce(new Error("503"));
+    render(
+        <RshogiCsaViewer
+            gameId={GAME_ID}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            notFoundAction={<a href="/rshogi-viewer">観戦の一覧へ</a>}
+        />,
+    );
+    expect(await screen.findByRole("button", { name: "再試行" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "観戦の一覧へ" })).toBeNull();
+});
+
 it("再試行中に別の対局へ移ったら、古い対局を通知しない", async () => {
     let finishFirstGame!: (game: RshogiGame) => void;
     const pending = new Promise<RshogiGame>((resolve) => {

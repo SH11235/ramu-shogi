@@ -26,6 +26,7 @@ import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState 
 import { Button } from "./button";
 import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
+import { RshogiNotFound } from "./rshogi-csa-not-found";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
@@ -71,6 +72,8 @@ interface RshogiCsaViewerProps {
      * 指定したときだけボタンを出す（`renderGameAction` の操作のすぐ下）。
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
+    /** 棋譜が見つからないときに出す、次の行き先 (観戦の一覧へのリンクなど)。 */
+    notFoundAction?: ReactNode;
 }
 
 interface LoadState {
@@ -330,6 +333,7 @@ export function RshogiCsaViewer({
     renderGameAction,
     onGameLoaded,
     onPlayFromPosition,
+    notFoundAction,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [request, setRequest] = useState({ gameId });
@@ -430,9 +434,11 @@ export function RshogiCsaViewer({
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                <p className="text-destructive">
-                    対局 ID「{gameId}」の棋譜が見つかりませんでした。
-                </p>
+                <RshogiNotFound
+                    title="この棋譜は見つかりません"
+                    description={`対局 ID「${gameId}」の棋譜が見つかりませんでした。URL が正しいか確かめてください。`}
+                    action={notFoundAction}
+                />
             </div>
         );
     }
