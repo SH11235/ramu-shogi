@@ -161,6 +161,8 @@ interface PositionPresetSelectorProps {
     problem?: string | null;
     /** SFEN 直接入力の欄の誤りが変わったときに呼ぶ。誤りのあいだ value は直前の正しい局面のまま残る */
     onInputErrorChange?: (error: string | null) => void;
+    /** 選択肢は外側の fieldset の外に描かれるので、fieldset の disabled では止まらない */
+    disabled?: boolean;
 }
 
 /**
@@ -173,6 +175,7 @@ export function PositionPresetSelector({
     onChange,
     problem = null,
     onInputErrorChange,
+    disabled = false,
 }: PositionPresetSelectorProps): ReactElement {
     const messageId = useId();
     // プリセットの中に一致するものがあるかチェック
@@ -240,7 +243,7 @@ export function PositionPresetSelector({
 
     return (
         <div className="flex flex-col gap-2">
-            <Select value={selectValue} onValueChange={handleSelectChange}>
+            <Select value={selectValue} onValueChange={handleSelectChange} disabled={disabled}>
                 <SelectTrigger aria-label="開始局面を選択">
                     <SelectValue placeholder="開始局面を選択..." />
                 </SelectTrigger>
@@ -259,6 +262,7 @@ export function PositionPresetSelector({
             {selectValue === CUSTOM_VALUE && (
                 <Input
                     aria-label="開始局面の SFEN"
+                    disabled={disabled}
                     aria-describedby={messageId}
                     placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
                     value={customSfen}

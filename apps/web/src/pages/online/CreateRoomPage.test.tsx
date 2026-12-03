@@ -539,7 +539,7 @@ describe("CreateRoomPage", () => {
         });
 
         expect(describedText("持ち時間")).toMatch(/^持ち時間は 0〜180 分で入れてください/);
-        expect(describedText("秒読み")).toBe("秒読みは 0〜300 秒の整数で入れてください");
+        expect(describedText("秒読み")).toMatch(/^秒読みは 0〜300 秒で入れてください/);
         expect(submitButton().disabled).toBe(true);
     });
 
@@ -652,6 +652,60 @@ describe("CreateRoomPage", () => {
             initialMs: 30_000,
             fischerIncrementMs: 1000,
         });
+    });
+
+    it("フィッシャーの加算も 0.5 秒のような小数をミリ秒にして送る", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("radio", { name: "フィッシャー" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+            target: { value: "0.5" },
+        });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "1 手ごとに加算" }), {
+            target: { value: "0.5" },
+        });
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.timeControl).toEqual({
+            type: "fischer",
+            initialMs: 30_000,
+            fischerIncrementMs: 500,
+        });
+    });
+
+    it.each([
+        ["秒読みで、ミリ秒にすると両方 0", "秒読み", "1e-11", /両方 0 にはできません/],
+        [
+            "フィッシャーで、ミリ秒にすると持ち時間 0",
+            "フィッシャー",
+            "1e-11",
+            /「無制限」を選んでください/,
+        ],
+    ] as const)("%s になる値では作らない", (_case, type, minutes, expected) => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("radio", { name: type }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+            target: { value: minutes },
+        });
+        if (type === "秒読み") {
+            fireEvent.change(screen.getByRole("spinbutton", { name: "秒読み" }), {
+                target: { value: "0" },
+            });
+        }
+
+        expect(describedText("持ち時間")).toMatch(expected);
+        expect(submitButton().disabled).toBe(true);
+        fireEvent.click(submitButton());
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     // jsdom は fieldset の disabled を中の欄の :disabled に反映しないので、包む fieldset で確かめる

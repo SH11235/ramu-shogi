@@ -279,3 +279,17 @@ describe("onlineStartSfenProblem", () => {
         expect(onlineStartSfenProblem(value)).toBe(expected);
     });
 });
+
+describe("PositionPresetSelector の無効化", () => {
+    it("disabled のあいだは、選択と SFEN の欄のどちらも操作できない", () => {
+        render(<PositionPresetSelector value={SFEN} onChange={vi.fn()} disabled />);
+
+        expect(
+            (screen.getByRole("combobox", { name: "開始局面を選択" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
+        expect(
+            (screen.getByRole("textbox", { name: "開始局面の SFEN" }) as HTMLInputElement).disabled,
+        ).toBe(true);
+    });
+});

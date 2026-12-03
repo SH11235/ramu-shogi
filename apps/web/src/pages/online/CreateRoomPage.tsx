@@ -75,13 +75,13 @@ function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
             : settings.timeType === "byoyomi"
               ? {
                     type: "byoyomi" as const,
-                    initialMs: minutesToMs(settings.initialMinutes) ?? 0,
-                    byoyomiMs: settings.byoyomiSeconds * 1000,
+                    initialMs: toMs(settings.initialMinutes, 60_000) ?? 0,
+                    byoyomiMs: toMs(settings.byoyomiSeconds, 1000) ?? 0,
                 }
               : {
                     type: "fischer" as const,
-                    initialMs: minutesToMs(settings.initialMinutes) ?? 0,
-                    fischerIncrementMs: settings.fischerIncrementSeconds * 1000,
+                    initialMs: toMs(settings.initialMinutes, 60_000) ?? 0,
+                    fischerIncrementMs: toMs(settings.fischerIncrementSeconds, 1000) ?? 0,
                 };
 
     return {
@@ -122,11 +122,16 @@ function isIntegerIn(value: number, min: number, max: number): boolean {
     return Number.isInteger(value) && value >= min && value <= max;
 }
 
-// 0.5 分のような小数も、ミリ秒にして整数になるなら送れる
-function minutesToMs(minutes: number): number | null {
-    const ms = minutes * 60_000;
+// 時間の欄は、入れた値をミリ秒に変えて整数になれば受け付ける（0.5 分や 0.5 秒も送れる）。
+// 0.3 × 1000 のような小数の誤差は丸めて、整数として扱う
+function toMs(value: number, unitMs: number): number | null {
+    const ms = value * unitMs;
     const rounded = Math.round(ms);
     return Number.isFinite(ms) && Math.abs(ms - rounded) < 1e-6 ? rounded : null;
+}
+
+function msInRange(ms: number | null, maxMs: number): ms is number {
+    return ms !== null && ms >= 0 && ms <= maxMs;
 }
 
 interface TimeProblems {
@@ -145,27 +150,27 @@ const TIME_ERROR_IDS: Record<keyof TimeProblems, string> = {
 function timeProblems(settings: RoomFormState): TimeProblems {
     const none = { initialMinutes: null, perMove: null, combination: null };
     if (settings.timeType === "unlimited") return none;
-    const initialMs = minutesToMs(settings.initialMinutes);
-    // 持ち時間 0 のフィッシャーは、サーバーが時間切れの無い対局として扱ってしまう
-    const initialMinutes =
-        settings.timeType === "fischer" && initialMs === 0
-            ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
-            : initialMs !== null && initialMs >= 0 && initialMs <= MAX_INITIAL_MINUTES * 60_000
-              ? null
-              : `持ち時間は 0〜${MAX_INITIAL_MINUTES} 分で入れてください（0.5 分のような小数も使えます）`;
-    const perMoveValue =
+    const initialMs = toMs(settings.initialMinutes, 60_000);
+    const perMoveMs = toMs(
         settings.timeType === "byoyomi"
             ? settings.byoyomiSeconds
-            : settings.fischerIncrementSeconds;
-    const perMove = isIntegerIn(perMoveValue, 0, MAX_PER_MOVE_SECONDS)
+            : settings.fischerIncrementSeconds,
+        1000,
+    );
+    // 0 かどうかは送る値（ミリ秒）で決める。持ち時間 0 のフィッシャーや、持ち時間・秒読みとも 0 の
+    // 秒読みは、サーバーが時間切れの無い対局として扱ってしまう
+    const initialMinutes = !msInRange(initialMs, MAX_INITIAL_MINUTES * 60_000)
+        ? `持ち時間は 0〜${MAX_INITIAL_MINUTES} 分で入れてください（0.5 分のような小数も使えます）`
+        : settings.timeType === "fischer" && initialMs === 0
+          ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
+          : null;
+    const perMove = msInRange(perMoveMs, MAX_PER_MOVE_SECONDS * 1000)
         ? null
         : settings.timeType === "byoyomi"
-          ? `秒読みは 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`
-          : `1 手ごとの加算は 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`;
+          ? `秒読みは 0〜${MAX_PER_MOVE_SECONDS} 秒で入れてください（0.5 秒のような小数も使えます）`
+          : `1 手ごとの加算は 0〜${MAX_PER_MOVE_SECONDS} 秒で入れてください（0.5 秒のような小数も使えます）`;
     const combination =
-        settings.timeType === "byoyomi" &&
-        settings.initialMinutes === 0 &&
-        settings.byoyomiSeconds === 0
+        settings.timeType === "byoyomi" && initialMs === 0 && perMoveMs === 0
             ? "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
             : null;
     return { initialMinutes, perMove, combination };
@@ -473,6 +478,7 @@ export default function CreateRoomPage(): ReactElement {
                         <span className={labelClass}>開始局面</span>
                         <PositionPresetSelector
                             value={settings.startSfen}
+                            disabled={isCreating}
                             onChange={(v) => set("startSfen", v)}
                             problem={startSfenProblem}
                             onInputErrorChange={(inputError) => {
@@ -532,9 +538,10 @@ export default function CreateRoomPage(): ReactElement {
                                         <input
                                             id="byoyomi-seconds"
                                             type="number"
-                                            inputMode="numeric"
+                                            inputMode="decimal"
                                             min={0}
                                             max={MAX_PER_MOVE_SECONDS}
+                                            step="any"
                                             value={numberValue(settings.byoyomiSeconds)}
                                             onChange={(e) =>
                                                 set(
@@ -559,9 +566,10 @@ export default function CreateRoomPage(): ReactElement {
                                         <input
                                             id="fischer-increment"
                                             type="number"
-                                            inputMode="numeric"
+                                            inputMode="decimal"
                                             min={0}
                                             max={MAX_PER_MOVE_SECONDS}
+                                            step="any"
                                             value={numberValue(settings.fischerIncrementSeconds)}
                                             onChange={(e) =>
                                                 set(
