@@ -203,6 +203,7 @@ const ROOM_INFO = {
 };
 
 const { default: RoomPage } = await import("./RoomPage");
+const { syncProfileDisplayNameIfNeeded } = await import("../../hooks/useAuthSession");
 vi.mock("../../lib/studyEntry", () => ({
     openStudyFromGameRecord: vi.fn(),
     openStudyAtLastMove: vi.fn(),
@@ -298,7 +299,13 @@ describe("RoomPage", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("名前を保存できなければ、例外の文ではなく定型の理由を名前欄に結ぶ", async () => {
+    function describedTexts(field: HTMLElement): (string | null | undefined)[] {
+        return (field.getAttribute("aria-describedby") ?? "")
+            .split(" ")
+            .map((id) => document.getElementById(id)?.textContent);
+    }
+
+    it("名前を保存できなければ、例外の文ではなく定型の理由を説明と並べて名前欄に結ぶ", async () => {
         const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
             throw new Error("QuotaExceededError: storage full");
         });
@@ -310,15 +317,36 @@ describe("RoomPage", () => {
             });
 
             const nameField = screen.getByLabelText(/名前/);
-            expect(nameField.getAttribute("aria-invalid")).toBe("true");
-            expect(
-                document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
-                    ?.textContent,
-            ).toBe("名前を保存できませんでした。もう一度お試しください");
+            expect(nameField.getAttribute("aria-invalid")).toBeNull();
+            expect(describedTexts(nameField)).toEqual([
+                "相手と観戦する人に表示されます",
+                "名前を保存できませんでした。もう一度お試しください",
+            ]);
             expect(screen.queryByText(/QuotaExceededError/)).toBeNull();
         } finally {
             setItem.mockRestore();
         }
+    });
+
+    it("プロフィールの更新がログイン切れで断られたら、ログインし直すよう案内する", async () => {
+        currentSession = { authenticated: true, user: { displayName: "Alice" } };
+        // ログイン中は解析用の NNUE 一覧も読みに行くので、空の応答を返しておく
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ files: [] })),
+        );
+        vi.mocked(syncProfileDisplayNameIfNeeded).mockRejectedValueOnce(
+            Object.assign(new Error("Unauthorized"), { status: 401 }),
+        );
+        render(<RoomPage />);
+        fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Bob" } });
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+        });
+
+        expect(describedTexts(screen.getByLabelText(/名前/))[1]).toBe(
+            "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください",
+        );
     });
 
     describe("対局画面への復帰", () => {
@@ -1802,7 +1830,7 @@ describe("RoomPage", () => {
                     screen.getByText("この席はすでに埋まっています").getAttribute("aria-live"),
                 ).toBe("assertive");
                 const nameField = screen.getByLabelText(/名前/);
-                expect(nameField.getAttribute("aria-invalid")).toBe("false");
+                expect(nameField.getAttribute("aria-invalid")).toBeNull();
                 expect(
                     document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
                         ?.textContent,

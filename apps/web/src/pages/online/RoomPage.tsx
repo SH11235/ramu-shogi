@@ -172,12 +172,19 @@ function PlayersStatusSection({
 }
 
 const NAME_SAVE_FAILED = "名前を保存できませんでした。もう一度お試しください";
+const SESSION_EXPIRED =
+    "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください";
+
+function isUnauthorized(error: unknown): boolean {
+    return error instanceof Error && "status" in error && error.status === 401;
+}
 
 // 枠に出る文のうち長いもの。これが収まる高さを枠に取る
 const JOIN_MESSAGE_SIZERS = [
     "同期エラーが発生しました。ページを再読み込みしてください",
     "接続タイムアウト。再度お試しください。",
     NAME_SAVE_FAILED,
+    SESSION_EXPIRED,
 ];
 
 function JoinFormSection({
@@ -185,7 +192,7 @@ function JoinFormSection({
     onJoinNameChange,
     isJoining,
     joinSeat,
-    nameSaveFailed,
+    nameSaveError,
     joinError,
     isSeatTaken,
     onJoin,
@@ -194,12 +201,12 @@ function JoinFormSection({
     onJoinNameChange: (name: string) => void;
     isJoining: boolean;
     joinSeat: "b" | "w" | "s";
-    nameSaveFailed: boolean;
+    nameSaveError: string | null;
     joinError: string | null;
     isSeatTaken: (seat: "b" | "w") => boolean;
     onJoin: (seat: "b" | "w" | "s") => void;
 }): ReactElement {
-    const message = nameSaveFailed ? NAME_SAVE_FAILED : joinError;
+    const message = nameSaveError ?? joinError;
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
             <h2 className="text-sm font-semibold text-foreground">参加する</h2>
@@ -215,12 +222,13 @@ function JoinFormSection({
                     placeholder="プレイヤー名を入力してください"
                     maxLength={20}
                     disabled={isJoining}
-                    aria-describedby={nameSaveFailed ? "join-name-error" : "join-name-hint"}
-                    aria-invalid={nameSaveFailed}
+                    aria-describedby={
+                        nameSaveError ? "join-name-hint join-name-error" : "join-name-hint"
+                    }
                     className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
                 {/* 名前の説明と失敗の理由を同じ枠で入れ替える。長い理由を見えない形で重ねて高さにし、
-                    理由が出てもボタンを動かさない。名前欄が誤りになるのは名前の保存に失敗したときだけ */}
+                    理由が出てもボタンを動かさない。名前欄に結ぶのは名前の保存に失敗した理由だけ */}
                 <div className="grid text-xs">
                     {JOIN_MESSAGE_SIZERS.map((message) => (
                         <p
@@ -386,7 +394,7 @@ export default function RoomPage(): ReactElement {
     // 「棋譜を開く」で棋譜のページを開けるか確かめている間だけ持つ
     const openingReviewRef = useRef<{ roomId: string; controller: AbortController } | null>(null);
     const didAutofillNameRef = useRef(false);
-    const [nameSaveFailed, setNameSaveFailed] = useState(false);
+    const [nameSaveError, setNameSaveError] = useState<string | null>(null);
     const [isPreparingJoin, setIsPreparingJoin] = useState(false);
     const [pendingJoinSeat, setPendingJoinSeat] = useState<"b" | "w" | "s" | null>(null);
     // 参加のフォームから対局者として参加を求めた部屋。切れたあとの再接続や、別の部屋への自動の復帰は数えない
@@ -436,7 +444,7 @@ export default function RoomPage(): ReactElement {
         const trimmedName = joinName.trim();
         if (!trimmedName) return;
 
-        setNameSaveFailed(false);
+        setNameSaveError(null);
         setIsPreparingJoin(true);
         setPendingJoinSeat(seat);
 
@@ -451,8 +459,8 @@ export default function RoomPage(): ReactElement {
             // 参加フォームへ戻ったときに入力もボタンも無効のままになる
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
-        } catch {
-            setNameSaveFailed(true);
+        } catch (saveError) {
+            setNameSaveError(isUnauthorized(saveError) ? SESSION_EXPIRED : NAME_SAVE_FAILED);
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
         }
@@ -653,12 +661,12 @@ export default function RoomPage(): ReactElement {
                     <JoinFormSection
                         joinName={joinName}
                         onJoinNameChange={(name) => {
-                            setNameSaveFailed(false);
+                            setNameSaveError(null);
                             setJoinName(name);
                         }}
                         isJoining={isJoining || isPreparingJoin}
                         joinSeat={pendingJoinSeat ?? joinSeat}
-                        nameSaveFailed={nameSaveFailed}
+                        nameSaveError={nameSaveError}
                         joinError={joinError}
                         isSeatTaken={isSeatTaken}
                         onJoin={(seat) => void handleJoinWithProfileSync(seat)}
