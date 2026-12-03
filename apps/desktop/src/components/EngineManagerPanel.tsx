@@ -260,8 +260,8 @@ export function EngineManagerPanel({
     return (
         <div className="flex flex-col gap-3">
             <section className="flex flex-col items-start gap-2 border-b border-border pb-4">
-                <h3 className="font-semibold text-foreground">内蔵 rshogi</h3>
-                <p className="text-sm text-muted-foreground">
+                <h3 className="font-semibold text-wafuu-sumi">内蔵 rshogi</h3>
+                <p className="text-sm text-wafuu-sumi-light">
                     対局や解析に使う評価関数（.nnue / .bin）をライブラリに追加できます。
                 </p>
                 <Button variant="outline" size="sm" onClick={onOpenNnueLibrary}>
@@ -269,8 +269,8 @@ export function EngineManagerPanel({
                 </Button>
             </section>
             <div className="flex flex-col items-start gap-2">
-                <h3 className="font-semibold text-foreground">外部 USI エンジン</h3>
-                <p className="text-sm text-muted-foreground">
+                <h3 className="font-semibold text-wafuu-sumi">外部 USI エンジン</h3>
+                <p className="text-sm text-wafuu-sumi-light">
                     YaneuraOu などの実行ファイルを登録すると、対局や解析で選べます。
                 </p>
                 <Button
@@ -299,12 +299,12 @@ export function EngineManagerPanel({
             {/* Engine list */}
             <div className="flex flex-col gap-1">
                 {engines.length === 0 ? (
-                    <div className="text-xs text-muted-foreground py-2">
+                    <div className="text-xs text-wafuu-sumi-light py-2">
                         外部 USI エンジンは未登録です。
                     </div>
                 ) : (
                     <>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-wafuu-sumi-light">
                             登録済みのエンジンを選ぶと設定を開きます。
                         </p>
                         {engines.map((engine) => (
@@ -324,7 +324,7 @@ export function EngineManagerPanel({
                                     <span className="truncate font-medium">
                                         {engine.displayName}
                                     </span>
-                                    <span className="text-xs text-muted-foreground truncate">
+                                    <span className="text-xs text-wafuu-sumi-light truncate">
                                         {engine.author}
                                     </span>
                                 </button>
@@ -364,7 +364,7 @@ export function EngineManagerPanel({
                         />
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             {isPreviewReady
                                 ? "オプション（即時反映 + 保存）"
                                 : "オプション（次回起動時に適用）"}

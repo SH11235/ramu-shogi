@@ -11,7 +11,7 @@ interface SkillLevelSelectorProps {
     disabled?: boolean;
 }
 
-const labelClassName = "flex flex-col gap-1 text-[13px]";
+const labelClassName = "flex flex-col gap-1 text-sm";
 
 /**
  * エンジンの強さ（レベル）を選択するコンポーネント
@@ -43,7 +43,7 @@ export function SkillLevelSelector({
                 disabled={disabled}
                 className="w-full accent-wafuu-shu"
             />
-            <span className="flex justify-between text-[11px] text-muted-foreground">
+            <span className="flex justify-between text-xs text-wafuu-sumi-light">
                 <span>弱い</span>
                 <span>強い</span>
             </span>

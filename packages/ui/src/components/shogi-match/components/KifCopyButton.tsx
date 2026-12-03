@@ -44,10 +44,10 @@ export function KifCopyButton({
                     <TooltipTrigger asChild>
                         <button
                             type="button"
-                            className={`w-7 h-7 flex items-center justify-center text-[14px] rounded border cursor-pointer transition-colors duration-150 ${
+                            className={`w-7 h-7 flex items-center justify-center text-sm rounded border cursor-pointer transition-colors duration-150 ${
                                 copySuccess
                                     ? "bg-status-success text-status-success-fg border-status-success"
-                                    : "bg-background text-foreground border-border hover:bg-muted"
+                                    : "bg-background text-wafuu-sumi border-border hover:bg-muted"
                             }`}
                             onClick={handleCopy}
                             disabled={disabled}
@@ -57,7 +57,7 @@ export function KifCopyButton({
                         </button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">
-                        <div className="text-[11px]">
+                        <div className="text-xs">
                             {copySuccess ? "コピー完了!" : "KIF形式でコピー"}
                         </div>
                     </TooltipContent>

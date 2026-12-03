@@ -15,7 +15,7 @@ function PolicySection({
     return (
         <section className="flex flex-col gap-2">
             <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
-            <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
+            <div className="text-sm leading-relaxed text-wafuu-sumi-light">{children}</div>
         </section>
     );
 }
@@ -104,7 +104,7 @@ export default function PrivacyPage(): ReactElement {
                                 href="https://policies.google.com/privacy"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                                className="text-wafuu-sumi underline underline-offset-2 hover:text-wafuu-sumi-light"
                             >
                                 Google のプライバシーポリシー
                             </a>
@@ -120,7 +120,7 @@ export default function PrivacyPage(): ReactElement {
                                 href="https://www.cloudflare.com/privacypolicy/"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                                className="text-wafuu-sumi underline underline-offset-2 hover:text-wafuu-sumi-light"
                             >
                                 Cloudflareのプライバシーポリシー
                             </a>
@@ -173,7 +173,7 @@ export default function PrivacyPage(): ReactElement {
                                 href="https://x.com/ramu_shogi"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                                className="text-wafuu-sumi underline underline-offset-2 hover:text-wafuu-sumi-light"
                             >
                                 @ramu_shogi
                             </a>

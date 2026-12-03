@@ -10,11 +10,11 @@ export function getEvalClassName(row: {
     evalCp?: number;
     evalMate?: number;
 }): string {
-    const baseClass = "text-[11px] text-right min-w-12 font-mono tabular-nums";
+    const baseClass = "text-xs text-right min-w-12 font-mono tabular-nums";
     const hasEval =
         (row.evalMate !== undefined && row.evalMate !== null) ||
         (row.evalCp !== undefined && row.evalCp !== null);
-    if (!hasEval) return `${baseClass} text-muted-foreground`;
+    if (!hasEval) return `${baseClass} text-wafuu-sumi-light`;
     const mover = row.mover ?? (row.ply % 2 === 1 ? "sente" : "gote");
     return mover === "sente" ? `${baseClass} text-wafuu-shu` : `${baseClass} text-wafuu-ai`;
 }

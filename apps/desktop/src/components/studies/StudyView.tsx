@@ -296,17 +296,17 @@ function OpenStudyView({
         <div className="flex flex-col min-[768px]:h-dvh">
             {state.status !== "ready" && <div className="px-3 py-1">{navigation}</div>}
             {state.status === "loading" && (
-                <p aria-live="polite" className="px-4 text-sm text-muted-foreground">
+                <p aria-live="polite" className="px-4 text-sm text-wafuu-sumi-light">
                     研究ノートを読み込み中...
                 </p>
             )}
             {state.status === "not_found" && (
-                <p className="px-4 text-sm text-muted-foreground">
+                <p className="px-4 text-sm text-wafuu-sumi-light">
                     この研究ノートは、この端末にありません。削除された可能性があります。
                 </p>
             )}
             {state.status === "removed" && (
-                <p className="px-4 text-sm text-muted-foreground">
+                <p className="px-4 text-sm text-wafuu-sumi-light">
                     この研究ノートは削除されました。
                 </p>
             )}

@@ -81,7 +81,7 @@ export function MobileKifuBar({
                     "h-9 flex items-center justify-center text-sm rounded",
                     isWafuu
                         ? "bg-wafuu-washi-warm text-wafuu-sumi-light"
-                        : "text-muted-foreground bg-muted/30",
+                        : "text-wafuu-sumi-light bg-muted/30",
                     className,
                 )}
             >
@@ -122,14 +122,14 @@ export function MobileKifuBar({
                                 ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi ring-1 ring-inset ring-wafuu-kin"
                                 : isWafuu
                                   ? "text-wafuu-sumi"
-                                  : "text-foreground",
+                                  : "text-wafuu-sumi",
                             onPlySelect && !isCurrent && "hover:bg-muted",
                             !onPlySelect && "cursor-default",
                         )}
                     >
                         <span
                             className={cn(
-                                "text-[10px] mr-0.5 tabular-nums",
+                                "text-xs mr-0.5 tabular-nums",
                                 isCurrent ? "opacity-80" : "opacity-50",
                             )}
                         >
@@ -140,7 +140,7 @@ export function MobileKifuBar({
                         {move.mark && (
                             <span
                                 className={cn(
-                                    "ml-1 rounded border px-0.5 text-[10px] font-semibold leading-4",
+                                    "ml-1 rounded border px-0.5 text-xs font-semibold leading-4",
                                     move.mark === "blunder"
                                         ? "border-study-blunder-border bg-study-blunder-bg text-study-blunder"
                                         : "border-study-dubious-border bg-study-dubious-bg text-study-dubious",

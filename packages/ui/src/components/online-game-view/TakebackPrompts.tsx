@@ -25,7 +25,7 @@ export function TakebackPendingBanner({
                 type="button"
                 onClick={onCancel}
                 disabled={!canCancel}
-                className="ml-3 text-xs text-muted-foreground underline hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+                className="ml-3 text-xs text-wafuu-sumi-light underline hover:text-wafuu-sumi disabled:opacity-50 disabled:cursor-not-allowed"
             >
                 取り消す
             </button>

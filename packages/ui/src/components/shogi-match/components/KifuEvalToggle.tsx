@@ -43,13 +43,13 @@ export function KifuEvalToggle({
             )}
             <span
                 className={`
-                    text-[12px] font-medium transition-colors
+                    text-xs font-medium transition-colors
                     ${
                         evalDataExists && !showEval
                             ? "text-wafuu-kin"
                             : showEval
-                              ? "text-foreground"
-                              : "text-muted-foreground"
+                              ? "text-wafuu-sumi"
+                              : "text-wafuu-sumi-light"
                     }
                 `}
             >
@@ -69,9 +69,9 @@ export function KifuEvalToggle({
                         className="
                             inline-flex items-center justify-center
                             w-4 h-4 rounded-full
-                            text-[10px] text-muted-foreground
-                            border border-muted-foreground/30
-                            hover:bg-muted hover:text-foreground
+                            text-xs text-wafuu-sumi-light
+                            border border-wafuu-sumi-light/30
+                            hover:bg-muted hover:text-wafuu-sumi
                             cursor-help transition-colors
                             bg-transparent
                         "
@@ -81,19 +81,19 @@ export function KifuEvalToggle({
                     </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-[220px]">
-                    <div className="space-y-1.5 text-[11px]">
+                    <div className="space-y-1.5 text-xs">
                         <div className="font-medium">評価値の見方</div>
                         <div className="space-y-0.5">
                             <div>
                                 <span className="text-wafuu-shu">+値</span>
-                                <span className="text-muted-foreground ml-1">☗先手有利</span>
+                                <span className="text-wafuu-sumi-light ml-1">☗先手有利</span>
                             </div>
                             <div>
                                 <span className="text-wafuu-ai">-値</span>
-                                <span className="text-muted-foreground ml-1">☖後手有利</span>
+                                <span className="text-wafuu-sumi-light ml-1">☖後手有利</span>
                             </div>
                         </div>
-                        <div className="text-muted-foreground text-[10px] pt-1 border-t border-border">
+                        <div className="text-wafuu-sumi-light text-xs pt-1 border-t border-border">
                             各評価値にホバーで詳細表示
                         </div>
                     </div>

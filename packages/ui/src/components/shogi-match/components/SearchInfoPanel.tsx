@@ -46,7 +46,7 @@ export function SearchInfoPanel({
                 <span>hash {info.hashfull === undefined ? "-" : `${info.hashfull}‰`}</span>
             </div>
             {info.pv && info.pv.length > 0 && (
-                <div className="truncate pt-1 text-muted-foreground">
+                <div className="truncate pt-1 text-wafuu-sumi-light">
                     PV {info.pv.slice(0, 8).join(" ")}
                 </div>
             )}
@@ -73,7 +73,7 @@ export function SearchInfoPanel({
         );
     }
     return (
-        <aside className="fixed bottom-3 left-1/2 z-40 w-[min(44rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-lg border border-border bg-card/95 p-2 text-foreground shadow-panel">
+        <aside className="fixed bottom-3 left-1/2 z-40 w-[min(44rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-lg border border-border bg-card/95 p-2 text-wafuu-sumi shadow-panel">
             {details}
         </aside>
     );

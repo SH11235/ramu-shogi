@@ -109,7 +109,7 @@ export function StudySaveIndicator({
         <div
             className={cn(
                 "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-xs",
-                view.attention ? "text-destructive" : "text-muted-foreground",
+                view.attention ? "text-destructive" : "text-wafuu-sumi-light",
                 className,
             )}
         >

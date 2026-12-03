@@ -57,13 +57,13 @@ export function RshogiCsaLiveGameList({
     return (
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
+                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-wafuu-sumi-light">
                     {emptyMessage ?? "進行中の対局はありません。"}
                 </div>
             )}
 
             {empty && isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
+                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-wafuu-sumi-light">
                     読み込み中...
                 </div>
             )}
@@ -86,18 +86,18 @@ export function RshogiCsaLiveGameList({
                                     <span className="text-sm font-semibold text-wafuu-sumi">
                                         ☗ {game.senteName} vs ☖ {game.goteName}
                                     </span>
-                                    <span className="text-xs text-muted-foreground">
+                                    <span className="text-xs text-wafuu-sumi-light">
                                         {formatStartedAt(game.startedAtMs)}
                                     </span>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-wafuu-sumi-light">
                                     <span className="rounded-full bg-wafuu-shu/15 px-2 py-0.5 font-semibold text-wafuu-shu">
                                         対局中
                                     </span>
                                     <RshogiVenueBadge source={game.source} />
                                     <span>{formatClockSummary(game.timeControl)}</span>
                                 </div>
-                                <div className="text-[11px] font-mono text-muted-foreground/80">
+                                <div className="text-xs font-mono text-wafuu-sumi-light/80">
                                     {game.gameId}
                                 </div>
                             </button>

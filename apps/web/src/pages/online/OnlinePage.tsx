@@ -47,12 +47,12 @@ export default function OnlinePage(): ReactElement {
 
                 <div className="flex items-center gap-3">
                     <div className="h-px flex-1 bg-border" />
-                    <span className="text-sm text-muted-foreground">または</span>
+                    <span className="text-sm text-wafuu-sumi-light">または</span>
                     <div className="h-px flex-1 bg-border" />
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <label htmlFor="join-room-id" className="text-sm font-medium text-foreground">
+                    <label htmlFor="join-room-id" className="text-sm font-medium text-wafuu-sumi">
                         招待リンクまたはルーム ID で参加
                     </label>
                     <div className="flex gap-2">
@@ -91,7 +91,7 @@ export default function OnlinePage(): ReactElement {
                             className={`col-start-1 row-start-1 ${
                                 parsed.kind === "invalid"
                                     ? "text-destructive"
-                                    : "text-muted-foreground"
+                                    : "text-wafuu-sumi-light"
                             }`}
                         >
                             {parsed.kind === "invalid"
@@ -102,7 +102,7 @@ export default function OnlinePage(): ReactElement {
                         </p>
                     </div>
                 </div>
-                <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+                <p className="border-t border-border pt-4 text-sm text-wafuu-sumi-light">
                     ログインして参加した対局は、
                     <Link
                         to="/games"

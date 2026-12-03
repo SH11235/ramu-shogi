@@ -37,7 +37,7 @@ export function PageHeading({
             >
                 {title}
             </h1>
-            {description && <p className="text-sm text-muted-foreground">{description}</p>}
+            {description && <p className="text-sm text-wafuu-sumi-light">{description}</p>}
             {children}
         </div>
     );

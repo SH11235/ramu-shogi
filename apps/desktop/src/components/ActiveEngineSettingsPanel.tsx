@@ -162,7 +162,7 @@ export function ActiveEngineSettingsPanel({
                     <SheetTitle className="text-sm font-semibold text-wafuu-sumi">
                         {label}
                     </SheetTitle>
-                    <DialogClose className="shrink-0 text-xs text-muted-foreground hover:text-foreground">
+                    <DialogClose className="shrink-0 text-xs text-wafuu-sumi-light hover:text-wafuu-sumi">
                         閉じる
                     </DialogClose>
                 </header>
@@ -174,7 +174,7 @@ export function ActiveEngineSettingsPanel({
                         </div>
                     )}
 
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-wafuu-sumi-light">
                         {isLoading
                             ? "オプションを読み込み中..."
                             : "オプション変更はセッションに即時反映されます"}

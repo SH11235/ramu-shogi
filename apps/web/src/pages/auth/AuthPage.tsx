@@ -37,7 +37,7 @@ function AuthenticatedProfileSection({
             <div className="flex items-center justify-between gap-3">
                 <div>
                     <h2 className={SECTION_TITLE_CLASS}>ユーザー名設定</h2>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-wafuu-sumi-light">
                         ログイン後のオンライン対局で自動入力される名前です。
                     </p>
                 </div>
@@ -45,7 +45,7 @@ function AuthenticatedProfileSection({
                     type="button"
                     onClick={() => void onRefreshSession()}
                     disabled={isLoadingSession || isSubmitting}
-                    className="rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                    className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                 >
                     再読み込み
                 </button>
@@ -59,7 +59,7 @@ function AuthenticatedProfileSection({
                 className="flex flex-col gap-3"
             >
                 <label className="flex flex-col gap-1 text-sm">
-                    <span className="font-medium text-foreground">ユーザー名</span>
+                    <span className="font-medium text-wafuu-sumi">ユーザー名</span>
                     <input
                         type="text"
                         value={profileDisplayName}
@@ -67,7 +67,7 @@ function AuthenticatedProfileSection({
                         autoComplete="nickname"
                         maxLength={50}
                         required
-                        className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-wafuu-sumi-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     />
                 </label>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -240,7 +240,7 @@ export default function AuthPage(): ReactElement {
                     <Section className="gap-4">
                         <div className="space-y-1">
                             <h2 className={SECTION_TITLE_CLASS}>Google でログイン</h2>
-                            <p className="text-sm text-muted-foreground">
+                            <p className="text-sm text-wafuu-sumi-light">
                                 {returnPath === null
                                     ? "Google アカウントでログインすると、トップページに移動します。"
                                     : "Google アカウントでログインすると、元のページに戻ります。"}
@@ -250,17 +250,17 @@ export default function AuthPage(): ReactElement {
                         <button
                             type="button"
                             onClick={handleGoogleLogin}
-                            className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                            className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                         >
                             {loginError
                                 ? "もう一度 Google でログイン"
                                 : "Google アカウントでログイン"}
                         </button>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-wafuu-sumi-light">
                             ログインすることで{" "}
                             <Link
                                 to="/privacy"
-                                className="relative underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:text-foreground"
+                                className="relative underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:text-wafuu-sumi"
                             >
                                 プライバシーポリシー
                             </Link>
@@ -271,7 +271,7 @@ export default function AuthPage(): ReactElement {
 
                 {isLoadingSession ? (
                     <Section>
-                        <p className="text-sm text-muted-foreground">読み込み中...</p>
+                        <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>
                     </Section>
                 ) : session?.authenticated ? (
                     <AuthenticatedProfileSection
@@ -285,7 +285,7 @@ export default function AuthPage(): ReactElement {
                     />
                 ) : (
                     <Section>
-                        <p className="text-sm text-muted-foreground">未ログインです。</p>
+                        <p className="text-sm text-wafuu-sumi-light">未ログインです。</p>
                     </Section>
                 )}
             </PageContainer>

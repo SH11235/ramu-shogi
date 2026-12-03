@@ -296,7 +296,7 @@ export function NnueSpeedTable({
     if (!canMeasure && rows.length === 0) return null;
 
     return (
-        <div className="flex flex-col items-start gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-col items-start gap-2 text-xs text-wafuu-sumi-light">
             {canMeasure && (
                 <div className="flex w-full min-w-0 items-center gap-2">
                     <NativeSelect
@@ -365,7 +365,7 @@ export function NnueSpeedTable({
                     </thead>
                     <tbody>
                         {tableRows.map((row) => (
-                            <tr key={row.threads} className="text-foreground">
+                            <tr key={row.threads} className="text-wafuu-sumi">
                                 <td className="py-1 pr-4">{row.threads}</td>
                                 <td className="py-1 pr-4">
                                     {running?.threads === row.threads

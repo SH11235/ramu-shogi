@@ -97,7 +97,7 @@ const MULTI_PV_OPTIONS = [1, 2, 3, 4, 5].map((count) => ({ value: count, label: 
 function Field({ label, children }: { label: string; children: ReactElement }): ReactElement {
     return (
         <fieldset className="flex min-w-0 flex-col">
-            <legend className="pb-1.5 text-xs text-muted-foreground">{label}</legend>
+            <legend className="pb-1.5 text-xs text-wafuu-sumi-light">{label}</legend>
             {children}
         </fieldset>
     );
@@ -190,7 +190,7 @@ function SettingsBody({
     return (
         <div className="flex flex-col gap-4">
             {showNotice && (
-                <div className="grid rounded-md border border-border bg-muted p-2 text-xs text-muted-foreground">
+                <div className="grid rounded-md border border-border bg-muted p-2 text-xs text-wafuu-sumi-light">
                     <span className="invisible col-start-1 row-start-1" aria-hidden="true">
                         {FULL_ANALYSIS_NOTICE}
                     </span>
@@ -289,7 +289,7 @@ function SettingsBody({
                         <label htmlFor={passId} className="text-sm font-medium">
                             パスを使う
                         </label>
-                        <p id={descriptionId} className="text-xs text-muted-foreground">
+                        <p id={descriptionId} className="text-xs text-wafuu-sumi-light">
                             読み方に「パス」を加え、パスの変化を表示します。
                             {passSetting.hiddenCount > 0 &&
                                 `このノートのパスの変化 ${passSetting.hiddenCount} 本を隠しています。`}
@@ -309,7 +309,7 @@ function SettingsBody({
                         <label className="text-sm font-medium" htmlFor={`${passId}-book`}>
                             定跡に渡す記録をとる
                         </label>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-wafuu-sumi-light">
                             rshogi の定跡ツールに渡すため、読むたびに読みの条件
                             (エンジン・評価関数・スレッド数など)
                             と結果を、この端末に別に残します。研究ノートの解析の結果は今までどおりです。記録はサーバーに送りません。
@@ -391,7 +391,7 @@ function StartFooter({
     return (
         <div className="flex flex-col gap-3">
             {start.reason && (
-                <p role="note" className="text-xs text-muted-foreground">
+                <p role="note" className="text-xs text-wafuu-sumi-light">
                     {start.reason}
                 </p>
             )}

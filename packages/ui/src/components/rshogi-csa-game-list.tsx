@@ -218,11 +218,11 @@ function RshogiGameCardBody({ game }: { game: RshogiGameSummary }): ReactElement
                     <BreakableName name={game.senteName} /> vs ☖{"\u00a0"}
                     <BreakableName name={game.goteName} />
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-wafuu-sumi-light">
                     {formatStartedAt(game.startedAtMs)}
                 </span>
             </span>
-            <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span className="flex flex-wrap items-center gap-3 text-xs text-wafuu-sumi-light">
                 <RshogiVenueBadge source={game.source} />
                 <RshogiResultSummary game={game} />
                 <span>{formatClockSummary(game.timeControl)}</span>
@@ -249,14 +249,14 @@ export function RshogiCsaGameList({
     return (
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
-                <div className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
+                <div className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-wafuu-sumi-light">
                     <p>{emptyMessage ?? "棋譜がまだありません。"}</p>
                     {emptyActions}
                 </div>
             )}
 
             {empty && isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
+                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-wafuu-sumi-light">
                     読み込み中...
                 </div>
             )}
@@ -324,7 +324,7 @@ export function RshogiCsaGameList({
                                     </div>
                                 )}
                             {/* 対局 ID はスマホの幅では出さない（一覧が縦に長くなるだけで、押す先でも分かる）。 */}
-                            <div className="hidden text-[11px] font-mono text-muted-foreground/80 sm:block">
+                            <div className="hidden text-xs font-mono text-wafuu-sumi-light/80 sm:block">
                                 {game.gameId}
                             </div>
                         </li>

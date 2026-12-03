@@ -92,9 +92,9 @@ export function BatchAnalysisDropdown({
                 <button
                     type="button"
                     disabled={isDisabled}
-                    className={`relative w-7 h-7 flex items-center justify-center text-[14px] rounded border transition-colors duration-150 ${
+                    className={`relative w-7 h-7 flex items-center justify-center text-sm rounded border transition-colors duration-150 ${
                         isDisabled
-                            ? "cursor-not-allowed opacity-40 bg-muted text-muted-foreground border-border"
+                            ? "cursor-not-allowed opacity-40 bg-muted text-wafuu-sumi-light border-border"
                             : "cursor-pointer bg-primary/10 text-primary border-primary/30 hover:bg-primary/20"
                     }`}
                     aria-label={
@@ -111,12 +111,12 @@ export function BatchAnalysisDropdown({
             <PopoverContent side="bottom" align="end" className="w-64 p-3">
                 <div className="space-y-3">
                     <div className="font-medium text-sm">一括解析</div>
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-wafuu-sumi-light">
                         読み筋がない{movesWithoutPv}手を解析します
                     </div>
                     {showNnueSelector && (
                         <div className="space-y-1.5">
-                            <div className="text-xs font-medium text-foreground">分析NNUE</div>
+                            <div className="text-xs font-medium text-wafuu-sumi">分析NNUE</div>
                             <NativeSelect
                                 value={selectedValue}
                                 onChange={(e) =>
@@ -140,7 +140,7 @@ export function BatchAnalysisDropdown({
                     {/* 解析対象の選択（分岐がある場合のみ表示） */}
                     {hasBranches && onStartTreeBatchAnalysis && (
                         <div className="space-y-1.5">
-                            <div className="text-xs font-medium text-foreground">解析対象</div>
+                            <div className="text-xs font-medium text-wafuu-sumi">解析対象</div>
                             <div className="flex gap-1 flex-wrap">
                                 <button
                                     type="button"
@@ -148,7 +148,7 @@ export function BatchAnalysisDropdown({
                                     className={`px-2 py-1 rounded text-xs transition-colors ${
                                         analysisTarget === "mainOnly"
                                             ? "bg-primary text-primary-foreground"
-                                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                            : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                     }`}
                                 >
                                     本譜のみ
@@ -159,7 +159,7 @@ export function BatchAnalysisDropdown({
                                     className={`px-2 py-1 rounded text-xs transition-colors ${
                                         analysisTarget === "includeBranches"
                                             ? "bg-primary text-primary-foreground"
-                                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                            : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                     }`}
                                 >
                                     分岐を含む
@@ -170,7 +170,7 @@ export function BatchAnalysisDropdown({
 
                     {/* 並列数設定 */}
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-foreground">並列数</div>
+                        <div className="text-xs font-medium text-wafuu-sumi">並列数</div>
                         {nativeBatchParallelism !== undefined ? (
                             <BatchParallelismSelect
                                 limit={nativeBatchParallelism}
@@ -187,7 +187,7 @@ export function BatchAnalysisDropdown({
                                         className={`px-2 py-1 rounded text-xs transition-colors ${
                                             analysisSettings.parallelWorkers === opt.value
                                                 ? "bg-primary text-primary-foreground"
-                                                : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                                : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                         }`}
                                     >
                                         {opt.value === 0
@@ -201,7 +201,7 @@ export function BatchAnalysisDropdown({
 
                     {/* 解析時間設定 */}
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-foreground">1手あたり解析時間</div>
+                        <div className="text-xs font-medium text-wafuu-sumi">1手あたり解析時間</div>
                         <div className="flex gap-1 flex-wrap">
                             {ANALYSIS_TIME_OPTIONS.map((opt) => (
                                 <button
@@ -211,7 +211,7 @@ export function BatchAnalysisDropdown({
                                     className={`px-2 py-1 rounded text-xs transition-colors ${
                                         analysisSettings.batchAnalysisTimeMs === opt.value
                                             ? "bg-primary text-primary-foreground"
-                                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                            : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                     }`}
                                 >
                                     {opt.label}
@@ -222,7 +222,7 @@ export function BatchAnalysisDropdown({
 
                     {/* 候補手数（MultiPV）設定 */}
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-foreground">候補手数</div>
+                        <div className="text-xs font-medium text-wafuu-sumi">候補手数</div>
                         <div className="flex gap-1 flex-wrap">
                             {[1, 2, 3, 4, 5].map((n) => (
                                 <button
@@ -237,19 +237,17 @@ export function BatchAnalysisDropdown({
                                     className={`px-2 py-1 rounded text-xs transition-colors ${
                                         analysisSettings.multiPv === n
                                             ? "bg-primary text-primary-foreground"
-                                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                            : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                     }`}
                                 >
                                     {n}
                                 </button>
                             ))}
                         </div>
-                        <div className="text-[10px] text-muted-foreground">
-                            各手で表示する候補の数
-                        </div>
+                        <div className="text-xs text-wafuu-sumi-light">各手で表示する候補の数</div>
                     </div>
 
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-xs text-wafuu-sumi-light">
                         検出コア数: {parallelismConfig.detectedConcurrency}
                     </div>
 

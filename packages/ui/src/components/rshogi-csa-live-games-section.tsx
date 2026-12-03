@@ -42,7 +42,7 @@ export function RshogiCsaLiveGamesSection({
                     進行中の対局
                 </h2>
                 <div className="flex items-center gap-3">
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-wafuu-sumi-light">
                         {errorMessage ? "最新の状態を取得できませんでした" : "60 秒ごとに自動更新"}
                     </span>
                     <button

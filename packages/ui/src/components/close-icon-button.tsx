@@ -40,7 +40,7 @@ export function CloseIconButton({
             type="button"
             aria-label={ariaLabel}
             className={cn(
-                "inline-flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                "inline-flex shrink-0 items-center justify-center text-wafuu-sumi-light transition-colors hover:bg-muted hover:text-wafuu-sumi",
                 SIZE_CLASS[size].button,
                 className,
             )}

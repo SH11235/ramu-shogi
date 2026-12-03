@@ -793,18 +793,18 @@ export default function StudyPage(): ReactElement {
             />
             {state.status === "loading" && (
                 <PageContainer width="narrow">
-                    <p aria-live="polite" className="text-sm text-muted-foreground">
+                    <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
                         研究ノートを読み込み中...
                     </p>
                 </PageContainer>
             )}
             {state.status === "not_found" && (
                 <StudyStateCard title="研究ノートが見つかりません">
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-wafuu-sumi-light">
                         このブラウザにも、アカウントにも、この研究ノートはありません。削除されたか、別のアカウントのノートの可能性があります。
                     </p>
                     {userId === null && (
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-wafuu-sumi-light">
                             アカウントに保存したノートは、
                             <a
                                 href={loginHref(studyId)}
@@ -819,14 +819,14 @@ export default function StudyPage(): ReactElement {
             )}
             {state.status === "unavailable" && (
                 <StudyStateCard title="研究ノートを読み込めませんでした">
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-wafuu-sumi-light">
                         通信できなかった可能性があります。接続を確かめて、もう一度お試しください。
                     </p>
-                    <p className="text-xs text-muted-foreground">{state.message}</p>
+                    <p className="text-xs text-wafuu-sumi-light">{state.message}</p>
                     <button
                         type="button"
                         onClick={handleReload}
-                        className="self-start rounded-md border border-input px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                        className="self-start rounded-md border border-input px-4 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                     >
                         もう一度読み込む
                     </button>
@@ -834,7 +834,7 @@ export default function StudyPage(): ReactElement {
             )}
             {state.status === "removed" && (
                 <StudyStateCard title="この研究ノートは削除されました">
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-wafuu-sumi-light">
                         このノートは、このブラウザから削除されました。
                     </p>
                 </StudyStateCard>

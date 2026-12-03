@@ -257,7 +257,7 @@ function OwnGamesPicker({
     };
 
     if (state.status === "loading") {
-        return <p className="text-sm text-muted-foreground">読み込み中…</p>;
+        return <p className="text-sm text-wafuu-sumi-light">読み込み中…</p>;
     }
     if (state.status === "needsAuth") {
         return (
@@ -280,7 +280,7 @@ function OwnGamesPicker({
         );
     }
     if (state.games.length === 0) {
-        return <p className="text-sm text-muted-foreground">まだ保存済みの対局はありません。</p>;
+        return <p className="text-sm text-wafuu-sumi-light">まだ保存済みの対局はありません。</p>;
     }
     return (
         <div className="flex flex-col gap-4">
@@ -321,7 +321,7 @@ function OwnGamesPicker({
                         type="button"
                         onClick={() => void loadMore()}
                         disabled={isLoadingMore}
-                        className="rounded-md border border-input px-6 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                        className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                     >
                         {isLoadingMore ? "読み込み中…" : "もっと見る"}
                     </button>

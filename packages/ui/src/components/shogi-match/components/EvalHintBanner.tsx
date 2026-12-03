@@ -30,7 +30,7 @@ export function EvalHintBanner({
                     type="button"
                     onClick={onEnable}
                     className="
-                        flex items-center gap-2 text-[12px] font-medium
+                        flex items-center gap-2 text-xs font-medium
                         text-wafuu-sumi
                         hover:text-wafuu-shu transition-colors
                         bg-transparent border-none cursor-pointer p-0

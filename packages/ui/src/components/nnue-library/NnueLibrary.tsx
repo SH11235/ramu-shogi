@@ -592,7 +592,7 @@ export function NnueLibrary({
                     </ul>
                 )}
                 {account?.isAuthenticated && account.isLoading && (
-                    <p className="text-xs text-muted-foreground">アカウントの AI を読み込み中...</p>
+                    <p className="text-xs text-wafuu-sumi-light">アカウントの AI を読み込み中...</p>
                 )}
             </LibrarySection>
 
@@ -606,7 +606,7 @@ export function NnueLibrary({
                     }
                 >
                     {presets.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">読み込み中...</p>
+                        <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>
                     ) : (
                         // 列の幅を中身の最小幅まで広げない（狭い幅や大きな文字で、行が画面からはみ出さない）
                         <ul className="grid grid-cols-1 gap-3">
@@ -647,7 +647,7 @@ export function NnueLibrary({
                 </LibrarySection>
             )}
 
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-wafuu-sumi-light">
                 {deviceLabel}に保存している AI: {formatFileSize(totalSize)}
                 {storageUsage?.quota
                     ? `（使える容量の目安 ${formatFileSize(storageUsage.quota)}）`
@@ -658,7 +658,7 @@ export function NnueLibrary({
                     href={SUPPORT_ISSUES_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-foreground"
+                    className="underline underline-offset-2 hover:text-wafuu-sumi"
                 >
                     GitHub Issues
                 </a>
@@ -667,7 +667,7 @@ export function NnueLibrary({
                     href={SUPPORT_X_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-foreground"
+                    className="underline underline-offset-2 hover:text-wafuu-sumi"
                 >
                     @ramu_shogi
                 </a>{" "}
@@ -801,8 +801,8 @@ function LibrarySection({
                     <h2 className="mb-1 font-display text-xl font-semibold leading-snug text-wafuu-sumi">
                         {title}
                     </h2>
-                    <p className="text-sm text-muted-foreground">{description}</p>
-                    {note && <p className="text-xs text-muted-foreground">{note}</p>}
+                    <p className="text-sm text-wafuu-sumi-light">{description}</p>
+                    {note && <p className="text-xs text-wafuu-sumi-light">{note}</p>}
                 </div>
                 {action && <div className="shrink-0">{action}</div>}
             </div>
@@ -914,7 +914,7 @@ function PresetRow({
                 )}
                 <div className="flex min-w-0 flex-col gap-1">
                     {/* 名前の横に用途・形式・大きさを並べる。幅が足りなければ折り返す。 */}
-                    <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-foreground">
+                    <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-wafuu-sumi">
                         {config.displayName}
                         {[
                             config.usageLabel,
@@ -925,13 +925,13 @@ function PresetRow({
                             .map((label) => (
                                 <span
                                     key={label}
-                                    className="text-xs font-normal text-muted-foreground"
+                                    className="text-xs font-normal text-wafuu-sumi-light"
                                 >
                                     {label}
                                 </span>
                             ))}
                     </h3>
-                    <p className="text-sm text-muted-foreground">{config.description}</p>
+                    <p className="text-sm text-wafuu-sumi-light">{config.description}</p>
                     {speedLine}
                 </div>
             </div>
@@ -1038,7 +1038,7 @@ function PresetRow({
                     ))}
                     <div
                         aria-live="polite"
-                        className="col-start-1 row-start-1 flex flex-col gap-1 text-muted-foreground"
+                        className="col-start-1 row-start-1 flex flex-col gap-1 text-wafuu-sumi-light"
                     >
                         {progress && (
                             <>
@@ -1103,8 +1103,8 @@ function AddedRow({
             )}
         >
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h3 className="truncate text-base font-semibold text-foreground">{title}</h3>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <h3 className="truncate text-base font-semibold text-wafuu-sumi">{title}</h3>
+                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
                     {details.filter(Boolean).map((detail) => (
                         <span key={detail}>{detail}</span>
                     ))}
@@ -1113,7 +1113,7 @@ function AddedRow({
                 {speedLine}
                 {warning && <p className="text-xs text-wafuu-shu">{warning}</p>}
                 {busyLabel && (
-                    <p aria-live="polite" className="text-xs text-muted-foreground">
+                    <p aria-live="polite" className="text-xs text-wafuu-sumi-light">
                         {busyLabel}
                     </p>
                 )}
@@ -1145,7 +1145,7 @@ function DropZone({
                 active ? "border-wafuu-shu bg-wafuu-shu/5" : "border-border",
             )}
         >
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-sm font-medium text-wafuu-sumi">
                 {isAdding
                     ? "追加しています..."
                     : canDrop
@@ -1162,7 +1162,7 @@ function DropZone({
 
 function FreeResources(): ReactElement {
     return (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-wafuu-sumi-light">
             公開されている評価関数の例:{" "}
             {FREE_NNUE_RESOURCES.map((resource, index) => (
                 <span key={resource.name}>
@@ -1171,7 +1171,7 @@ function FreeResources(): ReactElement {
                         href={resource.downloadUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline underline-offset-2 hover:text-foreground"
+                        className="underline underline-offset-2 hover:text-wafuu-sumi"
                     >
                         {resource.name}
                     </a>
@@ -1220,7 +1220,7 @@ function DeleteDialog({
                     {hasAccountCopy && (
                         // 「削除」と書くとアカウントそのものを消すと読まれるので、この端末から「外す」と言う。
                         <AlertDialogAction
-                            className="border border-input bg-background text-foreground shadow-none hover:bg-muted/50"
+                            className="border border-input bg-background text-wafuu-sumi shadow-none hover:bg-muted/50"
                             onClick={() => onConfirm("device")}
                         >
                             {deviceLabel}から外す

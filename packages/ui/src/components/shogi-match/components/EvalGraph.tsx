@@ -542,7 +542,7 @@ export function EvalGraph({
                     .map((label) => (
                         <span
                             key={label.value}
-                            className="absolute left-0 font-mono text-[10px] text-muted-foreground tabular-nums -translate-y-1/2 w-7 text-right pr-1"
+                            className="absolute left-0 font-mono text-xs text-wafuu-sumi-light tabular-nums -translate-y-1/2 w-7 text-right pr-1"
                             style={{ top: label.position }}
                         >
                             {label.value}
@@ -606,7 +606,7 @@ export function EvalGraph({
                 )}
 
                 {/* X軸ラベル（手数） */}
-                <div className="flex justify-between ml-8 mt-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                <div className="flex justify-between ml-8 mt-0.5 font-mono text-xs text-wafuu-sumi-light tabular-nums">
                     {xAxisLabels.map((ply) => (
                         <span key={ply}>{ply}手</span>
                     ))}
@@ -796,7 +796,7 @@ export function EvalGraph({
                 {onPlySelect && onClick && (
                     <button
                         type="button"
-                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent/50 rounded transition-colors"
+                        className="p-1 text-wafuu-sumi-light hover:text-wafuu-sumi hover:bg-accent/50 rounded transition-colors"
                         onClick={onClick}
                         aria-label="評価値グラフを拡大表示"
                         title="拡大表示"
@@ -820,19 +820,19 @@ export function EvalGraph({
             <div className="relative w-full" style={{ height }}>
                 {/* 左側ラベル */}
                 <span
-                    className="absolute font-mono text-[10px] text-muted-foreground tabular-nums left-0 -translate-y-1/2"
+                    className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 -translate-y-1/2"
                     style={{ top: padding.top }}
                 >
                     +{displayMax}
                 </span>
                 <span
-                    className="absolute font-mono text-[10px] text-muted-foreground tabular-nums left-0 -translate-y-1/2"
+                    className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 -translate-y-1/2"
                     style={{ top: padding.top + graphHeight / 2 }}
                 >
                     0
                 </span>
                 <span
-                    className="absolute font-mono text-[10px] text-muted-foreground tabular-nums left-0 translate-y-1/2"
+                    className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 translate-y-1/2"
                     style={{ bottom: padding.bottom }}
                 >
                     -{displayMax}
@@ -871,8 +871,8 @@ export function EvalGraph({
 
             {/* 手数表示 */}
             <div className="flex justify-between mt-1 ml-5">
-                <span className="font-mono text-[10px] text-muted-foreground tabular-nums">0</span>
-                <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                <span className="font-mono text-xs text-wafuu-sumi-light tabular-nums">0</span>
+                <span className="font-mono text-xs text-wafuu-sumi-light tabular-nums">
                     {Math.max(evalHistory.length - 1, 0)}手
                 </span>
             </div>

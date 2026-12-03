@@ -101,7 +101,7 @@ function OptionRow({
 }): ReactElement {
     const controlId = useId();
     const modified = isModified(opt, values);
-    const labelClass = `text-xs ${modified ? "text-wafuu-shu font-semibold" : "text-muted-foreground"}`;
+    const labelClass = `text-xs ${modified ? "text-wafuu-shu font-semibold" : "text-wafuu-sumi-light"}`;
 
     switch (opt.type) {
         case "check": {

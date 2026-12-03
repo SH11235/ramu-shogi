@@ -431,7 +431,7 @@ describe("StudyWorkspaceView のAI 比較", () => {
         expect(
             boxes[2].parentElement
                 ?.querySelector("[title]")
-                ?.classList.contains("text-muted-foreground"),
+                ?.classList.contains("text-wafuu-sumi-light"),
         ).toBe(true);
         expect(list.getByRole("button", { name: /bの評価値 -20/ })).toBeTruthy();
         expect(list.getByText("-20").classList.contains("font-bold")).toBe(true);

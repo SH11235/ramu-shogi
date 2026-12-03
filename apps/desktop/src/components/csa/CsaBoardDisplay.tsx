@@ -55,7 +55,7 @@ export function CsaBoardDisplay({
         return <div className="text-xs text-destructive">SFEN 解析エラー: {error}</div>;
     }
     if (!position) {
-        return <div className="text-xs text-muted-foreground">局面読込中...</div>;
+        return <div className="text-xs text-wafuu-sumi-light">局面読込中...</div>;
     }
 
     const lastMove = lastMoveUsi ? deriveLastMove(lastMoveUsi) : undefined;

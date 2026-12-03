@@ -19,8 +19,8 @@ type SideKey = "sente" | "gote";
 const EVAL_FILE_MANAGER_LABEL = "AI（評価関数）";
 const SETTINGS_LOCKED_MESSAGE = "対局中は変更不可";
 const sectionClassName = "flex flex-col gap-3";
-const labelClassName = "flex flex-col gap-1 text-xs text-muted-foreground";
-const inputClassName = "border border-border bg-wafuu-washi text-sm text-xs";
+const labelClassName = "flex flex-col gap-1 text-xs text-wafuu-sumi-light";
+const inputClassName = "border border-border bg-wafuu-washi text-xs";
 
 /**
  * 左サイドバーコンポーネント
@@ -312,7 +312,7 @@ export function LeftSidebar({
                         />
                     ) : (
                         <div className="flex items-center justify-between gap-2 w-full">
-                            <span className="text-xs text-muted-foreground">時間制限</span>
+                            <span className="text-xs text-wafuu-sumi-light">時間制限</span>
                             <Switch
                                 checked={timeSettings[side].enabled}
                                 onCheckedChange={(enabled) =>
@@ -347,7 +347,7 @@ export function LeftSidebar({
                                 </option>
                             ))}
                         </NativeSelect>
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             0 = 自動。外部エンジンの自動は登録時の設定に従います
                         </span>
                     </div>
@@ -423,7 +423,7 @@ export function LeftSidebar({
                                 ? SETTINGS_LOCKED_MESSAGE
                                 : "先手と後手の設定を入れ替える"
                         }
-                        className="px-1.5 py-0.5 text-sm text-muted-foreground hover:text-wafuu-kincha hover:bg-wafuu-kincha/10 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-1.5 py-0.5 text-sm text-wafuu-sumi-light hover:text-wafuu-kincha hover:bg-wafuu-kincha/10 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         ⇄
                     </button>
@@ -447,7 +447,7 @@ export function LeftSidebar({
                     <span>
                         変則ルール
                         {passRightsSettings.enabled && (
-                            <span className="ml-2 text-xs text-muted-foreground">
+                            <span className="ml-2 text-xs text-wafuu-sumi-light">
                                 (パス権: ☗{passRightsSettings.senteInitialCount}/☖
                                 {passRightsSettings.goteInitialCount})
                             </span>

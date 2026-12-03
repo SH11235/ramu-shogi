@@ -76,7 +76,7 @@ const chipClass =
     "inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-full border px-2 text-xs";
 const missingScore = (
     <>
-        <span aria-hidden="true" className="text-muted-foreground/60">
+        <span aria-hidden="true" className="text-wafuu-sumi-light/60">
             —
         </span>
         <span className="sr-only">値なし</span>
@@ -84,7 +84,7 @@ const missingScore = (
 );
 
 const sideClass = (side: "sente" | "gote" | null): string =>
-    side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
+    side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
 
 const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; className: string }> = {
     blunder: {
@@ -213,7 +213,7 @@ export function StudyMoveList({
                 className={cn(
                     "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
                     onMainLine
-                        ? "bg-wafuu-washi text-muted-foreground"
+                        ? "bg-wafuu-washi text-wafuu-sumi-light"
                         : "bg-wafuu-washi-warm text-wafuu-sumi",
                 )}
             >
@@ -271,9 +271,7 @@ export function StudyMoveList({
                             >
                                 <StudyAiBadge ai={ai} />
                                 <span className="truncate text-wafuu-sumi">{ai.name}</span>
-                                <span className="shrink-0 text-[10px] text-muted-foreground">
-                                    固定
-                                </span>
+                                <span className="shrink-0 text-xs text-wafuu-sumi-light">固定</span>
                             </span>
                         ) : (
                             <label
@@ -283,7 +281,7 @@ export function StudyMoveList({
                                     "relative cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                                     ai.selected
                                         ? [ai.badgeClass, "border-current bg-wafuu-washi"]
-                                        : "border-border text-muted-foreground",
+                                        : "border-border text-wafuu-sumi-light",
                                 )}
                             >
                                 <input
@@ -319,7 +317,7 @@ export function StudyMoveList({
                     style={style}
                     className={cn(
                         rowGrid,
-                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-2 pb-1 text-[11px] text-muted-foreground",
+                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-2 pb-1 text-xs text-wafuu-sumi-light",
                     )}
                     aria-hidden={comparing ? undefined : true}
                 >
@@ -384,7 +382,7 @@ export function StudyMoveList({
                                         isCurrent && "border-border bg-wafuu-kin/20",
                                     )}
                                 >
-                                    <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                                    <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
                                         {index === 0 ? "" : index}
                                     </span>
                                     {hasMarks && (
@@ -395,7 +393,7 @@ export function StudyMoveList({
                                                     aria-label={KIND_MARK[kind].label}
                                                     title={KIND_MARK[kind].label}
                                                     className={cn(
-                                                        "flex h-4 w-4 items-center justify-center rounded border text-[10px] font-semibold leading-none",
+                                                        "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
                                                         KIND_MARK[kind].className,
                                                     )}
                                                 >
@@ -414,7 +412,7 @@ export function StudyMoveList({
                                                             ? "木で読む印"
                                                             : undefined
                                                     }
-                                                    className="inline-block w-5 text-center text-xs text-muted-foreground"
+                                                    className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
                                                 >
                                                     {treeRequests.includes(nodeId) ? "木" : ""}
                                                 </span>
@@ -429,7 +427,7 @@ export function StudyMoveList({
                                                         ? "コメントの書きかけがあります（保存されていません）"
                                                         : "コメントが長すぎて保存されていません"
                                                 }
-                                                className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-[10px] font-semibold leading-4 text-status-warning"
+                                                className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-xs font-semibold leading-4 text-status-warning"
                                             >
                                                 未保存
                                             </span>
@@ -440,7 +438,7 @@ export function StudyMoveList({
                                                 aria-label="コメントあり"
                                                 className="shrink-0"
                                             >
-                                                <CommentIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                                                <CommentIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />
                                             </span>
                                         )}
                                     </span>
@@ -511,7 +509,7 @@ export function StudyMoveList({
                                                         <span
                                                             aria-hidden="true"
                                                             className={cn(
-                                                                "shrink-0 text-right font-mono text-[11px] tabular-nums text-muted-foreground/60",
+                                                                "shrink-0 text-right font-mono text-xs tabular-nums text-wafuu-sumi-light/60",
                                                                 comparing ? "w-5" : "w-7",
                                                             )}
                                                         >
@@ -520,10 +518,10 @@ export function StudyMoveList({
                                                         <button
                                                             type="button"
                                                             onClick={() => onSelect(siblingId)}
-                                                            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-muted-foreground transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                         >
                                                             <BranchIcon className="h-3.5 w-3.5" />
-                                                            <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-[10px]">
+                                                            <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-xs">
                                                                 {isMain ? "本譜" : "変化"}
                                                             </span>
                                                             <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
@@ -536,7 +534,7 @@ export function StudyMoveList({
                                                                                 ? "木で読む印"
                                                                                 : undefined
                                                                         }
-                                                                        className="inline-block w-5 text-center text-xs text-muted-foreground"
+                                                                        className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
                                                                     >
                                                                         {treeRequests.includes(
                                                                             siblingId,

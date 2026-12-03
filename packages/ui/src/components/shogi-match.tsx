@@ -1433,7 +1433,7 @@ export function ShogiMatch({
                     ? "棋譜から研究ノートを作る"
                     : "局面から研究ノートを作る"}
             </button>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-wafuu-sumi-light">
                 {navigation.tree.nodes.size > 1
                     ? `いま開いている棋譜（${navigation.state.totalPly} 手）`
                     : "いまの局面"}

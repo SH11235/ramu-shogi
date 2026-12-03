@@ -25,12 +25,12 @@ export function KifuViewModeTabs({
                 type="button"
                 onClick={() => onChange("main")}
                 className={`
-                    flex-1 py-1.5 text-[12px] transition-all duration-150
+                    flex-1 py-1.5 text-xs transition-all duration-150
                     relative
                     ${
                         viewMode === "main"
                             ? "text-wafuu-shu font-medium"
-                            : "text-muted-foreground hover:text-foreground hover:bg-wafuu-washi"
+                            : "text-wafuu-sumi-light hover:text-wafuu-sumi hover:bg-wafuu-washi"
                     }
                 `}
             >
@@ -44,17 +44,17 @@ export function KifuViewModeTabs({
                 type="button"
                 onClick={() => onChange("branches")}
                 className={`
-                    flex-1 py-1.5 text-[12px] transition-all duration-150
+                    flex-1 py-1.5 text-xs transition-all duration-150
                     relative
                     ${
                         viewMode === "branches"
                             ? "text-wafuu-shu font-medium"
-                            : "text-muted-foreground hover:text-foreground hover:bg-wafuu-washi"
+                            : "text-wafuu-sumi-light hover:text-wafuu-sumi hover:bg-wafuu-washi"
                     }
                 `}
             >
                 分岐一覧
-                <span className="ml-1 text-[10px] text-muted-foreground">({branchCount})</span>
+                <span className="ml-1 text-xs text-wafuu-sumi-light">({branchCount})</span>
                 {viewMode === "branches" && (
                     <span className="absolute bottom-[-1px] left-[20%] right-[20%] h-0.5 bg-wafuu-shu rounded-t" />
                 )}
@@ -65,12 +65,12 @@ export function KifuViewModeTabs({
                     type="button"
                     onClick={() => onChange("selectedBranch")}
                     className={`
-                        flex-1 py-1.5 text-[12px] transition-all duration-150
+                        flex-1 py-1.5 text-xs transition-all duration-150
                         relative max-w-[40%] truncate
                         ${
                             viewMode === "selectedBranch"
                                 ? "text-wafuu-shu font-medium"
-                                : "text-muted-foreground hover:text-foreground hover:bg-wafuu-washi"
+                                : "text-wafuu-sumi-light hover:text-wafuu-sumi hover:bg-wafuu-washi"
                         }
                     `}
                     title={selectedBranch.tabLabel}

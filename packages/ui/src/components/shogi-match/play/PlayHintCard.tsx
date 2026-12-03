@@ -338,7 +338,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
             {moves.length > 0 ? (
                 <>
                     <HintCandidateList moves={moves} />
-                    <p className="text-[11px] text-wafuu-sumi-light">
+                    <p className="text-xs text-wafuu-sumi-light">
                         候補を押すと、読み筋を盤で見られます。
                     </p>
                 </>
@@ -376,7 +376,7 @@ export function PlayHintButton({ className }: { className?: string }): ReactElem
             <Button
                 type="button"
                 variant="outline"
-                className={cn(PLAY_OUTLINE_BUTTON, className, "max-[449px]:text-[11px]")}
+                className={cn(PLAY_OUTLINE_BUTTON, className, "max-[449px]:text-xs")}
                 onClick={() => play?.stopHint()}
             >
                 読みを止める
@@ -493,7 +493,7 @@ export function PlayHintLine({
                         )}
                     </div>
                     <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
-                    <p className="text-[11px] text-wafuu-sumi-light">
+                    <p className="text-xs text-wafuu-sumi-light">
                         候補を押すと、読み筋を盤で見られます。
                     </p>
                 </div>

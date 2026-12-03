@@ -105,7 +105,7 @@ export function StudyReadModeGroup({
                             index > 0 && "border-l border-border",
                             selected
                                 ? option.mode === "stop"
-                                    ? "bg-muted font-semibold text-foreground ring-1 ring-inset ring-border"
+                                    ? "bg-muted font-semibold text-wafuu-sumi ring-1 ring-inset ring-border"
                                     : "bg-wafuu-sumi font-bold text-wafuu-washi"
                                 : "font-medium text-wafuu-sumi hover:bg-wafuu-washi-warm",
                         )}

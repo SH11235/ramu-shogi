@@ -53,7 +53,7 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
     }, [inviteUrl]);
     return (
         <div className="flex flex-col gap-1">
-            <label htmlFor="room-invite-url" className="text-sm font-medium text-foreground">
+            <label htmlFor="room-invite-url" className="text-sm font-medium text-wafuu-sumi">
                 招待リンク
             </label>
             <div className="flex gap-2">
@@ -62,7 +62,7 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                     ref={inputRef}
                     readOnly
                     value={inviteUrl}
-                    className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-muted-foreground"
+                    className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-wafuu-sumi-light"
                 />
                 <button
                     type="button"
@@ -119,7 +119,7 @@ function PlayersStatusSection({
                         <span className="text-sm font-medium text-wafuu-shu">
                             先手（▲）:{" "}
                             {snapshotPlayers.b?.name ?? (
-                                <span className="text-muted-foreground">待機中...</span>
+                                <span className="text-wafuu-sumi-light">待機中...</span>
                             )}
                         </span>
                         {snapshotPlayers.b?.online && (
@@ -130,7 +130,7 @@ function PlayersStatusSection({
                         <span className="text-sm font-medium text-wafuu-ai">
                             後手（△）:{" "}
                             {snapshotPlayers.w?.name ?? (
-                                <span className="text-muted-foreground">待機中...</span>
+                                <span className="text-wafuu-sumi-light">待機中...</span>
                             )}
                         </span>
                         {snapshotPlayers.w?.online && (
@@ -149,22 +149,22 @@ function PlayersStatusSection({
                     <span className="text-sm font-medium text-wafuu-shu">
                         先手（▲）:{" "}
                         {roomInfoPlayers.b?.name ?? (
-                            <span className="text-muted-foreground">待機中...</span>
+                            <span className="text-wafuu-sumi-light">待機中...</span>
                         )}
                     </span>
                     {roomInfoPlayers.b && (
-                        <span className="text-xs text-muted-foreground">✓ 登録済み</span>
+                        <span className="text-xs text-wafuu-sumi-light">✓ 登録済み</span>
                     )}
                 </div>
                 <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-wafuu-ai">
                         後手（△）:{" "}
                         {roomInfoPlayers.w?.name ?? (
-                            <span className="text-muted-foreground">待機中...</span>
+                            <span className="text-wafuu-sumi-light">待機中...</span>
                         )}
                     </span>
                     {roomInfoPlayers.w && (
-                        <span className="text-xs text-muted-foreground">✓ 登録済み</span>
+                        <span className="text-xs text-wafuu-sumi-light">✓ 登録済み</span>
                     )}
                 </div>
             </div>
@@ -203,9 +203,9 @@ function JoinFormSection({
     const message = nameSaveError ?? joinError;
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-            <h2 className="text-sm font-semibold text-foreground">参加する</h2>
+            <h2 className="text-sm font-semibold text-wafuu-sumi">参加する</h2>
             <div className="flex flex-col gap-1">
-                <label htmlFor="join-name" className="text-sm text-foreground">
+                <label htmlFor="join-name" className="text-sm text-wafuu-sumi">
                     名前 <span className="text-destructive">*</span>
                 </label>
                 <input
@@ -236,7 +236,7 @@ function JoinFormSection({
                     <p
                         id="join-name-hint"
                         className={
-                            message ? "sr-only" : "col-start-1 row-start-1 text-muted-foreground"
+                            message ? "sr-only" : "col-start-1 row-start-1 text-wafuu-sumi-light"
                         }
                     >
                         相手と観戦する人に表示されます
@@ -311,7 +311,7 @@ function GameSettingsSection({
         <>
             {joined && currentStatus === "waiting" && (
                 <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
-                    <span className="text-sm font-semibold text-foreground">開始局面を変更</span>
+                    <span className="text-sm font-semibold text-wafuu-sumi">開始局面を変更</span>
                     <PositionPresetSelector
                         value={displayStartSfen}
                         onChange={onUpdateStartSfen}
@@ -323,8 +323,8 @@ function GameSettingsSection({
                 </div>
             )}
             <div className="rounded-lg border border-border bg-card p-4">
-                <h2 className="mb-3 text-sm font-semibold text-foreground">対局設定</h2>
-                <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                <h2 className="mb-3 text-sm font-semibold text-wafuu-sumi">対局設定</h2>
+                <div className="flex flex-col gap-1 text-sm text-wafuu-sumi-light">
                     <div className="flex justify-between">
                         <span>持ち時間</span>
                         <span>{timeControlLabel}</span>

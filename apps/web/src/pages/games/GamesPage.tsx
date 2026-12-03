@@ -36,7 +36,7 @@ export default function GamesPage(): ReactElement {
                     description="自分が保存した棋譜や、参加したオンライン対局の棋譜を見返せます。"
                 >
                     {!needsAuth && (
-                        <p className="text-xs text-muted-foreground">{games.length}件を表示中</p>
+                        <p className="text-xs text-wafuu-sumi-light">{games.length}件を表示中</p>
                     )}
                 </PageHeading>
 
@@ -55,7 +55,7 @@ export default function GamesPage(): ReactElement {
 
                 {!needsAuth && games.length === 0 && (
                     <Section>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-wafuu-sumi-light">
                             まだ保存済みの棋譜はありません。
                         </p>
                     </Section>
@@ -91,7 +91,7 @@ export default function GamesPage(): ReactElement {
                             type="button"
                             onClick={() => void handleLoadMore()}
                             disabled={isLoadingMore}
-                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                         >
                             {isLoadingMore ? "読み込み中..." : "もっと見る"}
                         </button>

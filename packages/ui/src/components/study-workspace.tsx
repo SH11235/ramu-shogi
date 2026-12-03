@@ -1824,7 +1824,7 @@ function StudyWorkspaceContent({
         <div className="flex w-full items-center justify-between gap-2">
             <output className="flex min-w-0 items-baseline gap-2">
                 <span className="truncate text-sm font-semibold text-wafuu-sumi">{moveTitle}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="shrink-0 text-xs text-wafuu-sumi-light">
                     {position.turn === "sente" ? "☗先手番" : "☖後手番"}
                 </span>
             </output>
@@ -2126,7 +2126,7 @@ function StudyWorkspaceContent({
         />
     );
     const metaRow = (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
@@ -2144,7 +2144,7 @@ function StudyWorkspaceContent({
     // 取り込んだ経路の名前（「貼り付けた棋譜」など）は、狭いメニューでは何の情報か読み取れないので
     // 出さない。元の棋譜へのリンクがあるときだけ置く。
     const mobileMenuInfo = (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
@@ -2583,7 +2583,7 @@ function StudyWorkspaceContent({
                             <button
                                 type="button"
                                 id={treeSettingsId}
-                                className="flex min-w-0 items-center justify-center text-xs text-muted-foreground hover:underline"
+                                className="flex min-w-0 items-center justify-center text-xs text-wafuu-sumi-light hover:underline"
                                 onClick={() => setIsSettingsOpen(true)}
                             >
                                 <span className="shrink-0">解析の設定：</span>

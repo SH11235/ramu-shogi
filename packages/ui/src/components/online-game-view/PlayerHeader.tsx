@@ -42,7 +42,7 @@ export function PlayerHeader({
                 {isOffline && <span className="text-xs text-destructive">● 切断中</span>}
                 {passRightsCount !== undefined && (
                     <span
-                        className={`text-xs ${passRightsCount > 0 ? "text-muted-foreground" : "text-muted-foreground/50"}`}
+                        className={`text-xs ${passRightsCount > 0 ? "text-wafuu-sumi-light" : "text-wafuu-sumi-light/50"}`}
                     >
                         パス権: {passRightsCount}
                     </span>
@@ -50,7 +50,7 @@ export function PlayerHeader({
             </div>
             {/* 「無制限」は時計の「00:00」を見えない形で重ねたセルに置き、枠の幅と高さを時計と同じに保つ */}
             <span
-                className={`grid shrink-0 font-mono text-base tabular-nums md:text-sm ${isMyTurn ? "text-primary font-bold" : "text-muted-foreground"}`}
+                className={`grid shrink-0 font-mono text-base tabular-nums md:text-sm ${isMyTurn ? "text-primary font-bold" : "text-wafuu-sumi-light"}`}
             >
                 {unlimited ? (
                     <>

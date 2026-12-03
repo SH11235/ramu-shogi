@@ -45,7 +45,7 @@ export function PassRightsSettingsDialog({
                                 disabled={settingsLocked}
                             />
                         </div>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-wafuu-sumi-light">
                             王手されていない時に手番をパスできます
                         </p>
 
@@ -190,7 +190,7 @@ export function PassRightsSettingsDialog({
                                     disabled={settingsLocked || !passRightsSettings.enabled}
                                     className="w-28 rounded border border-border bg-card px-2 py-1 text-sm disabled:opacity-50"
                                 />
-                                <span className="text-xs text-muted-foreground">
+                                <span className="text-xs text-wafuu-sumi-light">
                                     0で即時、時間が多ければ確認
                                 </span>
                             </div>

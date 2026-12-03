@@ -155,7 +155,7 @@ function RshogiPlayersBar({
                         : "items-end border-r-4 border-wafuu-ai text-right",
                 )}
             >
-                <span className="text-xs text-muted-foreground">{isSente ? "先手" : "後手"}</span>
+                <span className="text-xs text-wafuu-sumi-light">{isSente ? "先手" : "後手"}</span>
                 <div
                     className={cn(
                         // 収まらないときは、後ろの要素（勝ちの印・レート）から次の行へ送り、名前に幅を譲る。
@@ -176,12 +176,12 @@ function RshogiPlayersBar({
                         {name}
                     </span>
                     {rate !== undefined && (
-                        <span className="flex-none text-xs tabular-nums text-muted-foreground">
+                        <span className="flex-none text-xs tabular-nums text-wafuu-sumi-light">
                             レート {Math.round(rate)}
                         </span>
                     )}
                     {winner === side && (
-                        <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1.5 text-[11px] font-bold leading-4 text-wafuu-sumi">
+                        <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1.5 text-xs font-bold leading-4 text-wafuu-sumi">
                             勝ち
                         </span>
                     )}
@@ -218,7 +218,7 @@ function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactEleme
                     {isSente ? meta.senteName : meta.goteName}
                 </span>
                 {winner === side && (
-                    <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-[10px] font-bold leading-4">
+                    <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-xs font-bold leading-4">
                         勝
                     </span>
                 )}
@@ -256,7 +256,7 @@ function RshogiGameMetaPanel({
             {/* 対局 ID はページ上部のパンくずに出ているので、ここには出さない。 */}
             {meta.source && (
                 <div className="flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">対局場所</span>
+                    <span className="text-xs text-wafuu-sumi-light">対局場所</span>
                     <span className="text-sm">
                         <RshogiVenueBadge source={meta.source} withLabelPrefix={false} />
                     </span>
@@ -270,7 +270,7 @@ function RshogiGameMetaPanel({
                         meta.timeControl,
                     )) && (
                     <div className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">イベント</span>
+                        <span className="text-xs text-wafuu-sumi-light">イベント</span>
                         {eventMeta ? (
                             <RshogiEventMetaDetail meta={eventMeta} />
                         ) : (
@@ -288,11 +288,11 @@ function RshogiGameMetaPanel({
                     元の棋譜を開く（Floodgate）
                 </a>
             )}
-            <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+            <div className="flex flex-col gap-0.5 text-xs text-wafuu-sumi-light">
                 <span>開始: {formatTimestampMs(meta.startedAtMs)}</span>
                 <span>終了: {formatTimestampMs(meta.endedAtMs)}</span>
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-xs text-wafuu-sumi-light">
                 {`持ち時間: ${meta.timeControl ? formatRshogiTimeControl(meta.timeControl) : "不明"}`}
             </div>
             <div className="text-sm">
@@ -409,7 +409,7 @@ export function RshogiCsaViewer({
 
     if (state.status === "loading") {
         return (
-            <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-muted-foreground">
+            <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-wafuu-sumi-light">
                 {header}
                 <p>棋譜を読み込み中...</p>
             </div>
@@ -487,7 +487,7 @@ export function RshogiCsaViewer({
                 getPosition: () => shownPosition.getShownPosition(startSfen),
             })}
             {renderGameAction && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-wafuu-sumi-light">
                     解析や変化の検討は、研究ノートでできます。
                 </p>
             )}

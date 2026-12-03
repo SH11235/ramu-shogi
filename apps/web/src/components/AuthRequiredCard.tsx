@@ -25,7 +25,7 @@ export function AuthRequiredCard({
             <div className="flex flex-col gap-4">
                 <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
 
-                <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                <ul className="list-disc space-y-1 pl-5 text-sm text-wafuu-sumi-light">
                     {details.map((detail) => (
                         <li key={detail}>{detail}</li>
                     ))}
@@ -40,7 +40,7 @@ export function AuthRequiredCard({
                     </a>
                     <Link
                         to="/"
-                        className="inline-flex h-10 items-center justify-center rounded-md border border-input px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                        className="inline-flex h-10 items-center justify-center rounded-md border border-input px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                     >
                         トップへ戻る
                     </Link>

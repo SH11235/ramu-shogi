@@ -282,7 +282,7 @@ export function KifuPanel({
                 <div className="font-bold mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-center gap-2">
                         <span>棋譜</span>
-                        <span className="text-[13px] text-muted-foreground">
+                        <span className="text-sm text-wafuu-sumi-light">
                             {kifMoves.length === 0 ? "開始局面" : `${kifMoves.length}手`}
                         </span>
                     </div>
@@ -404,7 +404,7 @@ export function KifuPanel({
                         className="max-h-[var(--kifu-panel-max-h,70vh)] overflow-auto [scrollbar-gutter:stable] my-2"
                     >
                         {kifMoves.length === 0 ? (
-                            <div className="text-[13px] text-muted-foreground text-center py-4">
+                            <div className="text-sm text-wafuu-sumi-light text-center py-4">
                                 まだ指し手がありません
                             </div>
                         ) : (

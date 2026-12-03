@@ -38,7 +38,7 @@ const FORMAT_BUTTON_CLASS =
     "h-9 min-w-12 rounded-md border border-border bg-card px-2 text-xs font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card";
 const TRIGGER_CLASS =
     "inline-flex h-10 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-md border border-border bg-background text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const ICON_SLOT_CLASS = "flex w-4 shrink-0 justify-center text-muted-foreground";
+const ICON_SLOT_CLASS = "flex w-4 shrink-0 justify-center text-wafuu-sumi-light";
 const DIVIDER_CLASS = "mt-1 border-t border-border pt-1";
 
 /**
@@ -153,7 +153,7 @@ function renderItem(
             <span className={ICON_SLOT_CLASS}>{icon}</span>
             <span className="flex-1 whitespace-nowrap">{label}</span>
             {note && (
-                <span className="flex min-w-0 justify-end text-xs text-muted-foreground">
+                <span className="flex min-w-0 justify-end text-xs text-wafuu-sumi-light">
                     {note}
                 </span>
             )}
@@ -198,7 +198,7 @@ export function StudyMobileCopyMenu({
             triggerId={triggerId}
             triggerLabel={title}
             triggerContent={<CopyIcon />}
-            triggerTrailingIcon={<ChevronDownIcon className="h-3.5 w-3.5 text-muted-foreground" />}
+            triggerTrailingIcon={<ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />}
             onOpenChange={onOpenChange}
         >
             {(close) => {
@@ -269,7 +269,7 @@ export function StudyMobileCopyMenu({
                             </div>
                         )}
                         {csaUnavailableReason && (
-                            <p className="px-3 pt-1 pb-1 pl-[2.375rem] text-xs text-muted-foreground">
+                            <p className="px-3 pt-1 pb-1 pl-[2.375rem] text-xs text-wafuu-sumi-light">
                                 {csaUnavailableReason}
                             </p>
                         )}

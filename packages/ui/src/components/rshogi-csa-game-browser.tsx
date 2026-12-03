@@ -826,7 +826,7 @@ export function RshogiCsaGameBrowser({
                             <button
                                 type="button"
                                 onClick={() => handleClear()}
-                                className="h-9 rounded-md px-2 text-sm text-muted-foreground underline-offset-2 hover:underline"
+                                className="h-9 rounded-md px-2 text-sm text-wafuu-sumi-light underline-offset-2 hover:underline"
                             >
                                 クリア
                             </button>
@@ -999,7 +999,7 @@ export function RshogiCsaGameBrowser({
                         className="flex flex-wrap items-center justify-between gap-3"
                         aria-label="検索結果のページネーション"
                     >
-                        <span className="text-sm text-muted-foreground" aria-live="polite">
+                        <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
                             {searchPage.totalCount}件中 {rangeStart}-{rangeEnd}件
                         </span>
                         <div className="flex gap-2">

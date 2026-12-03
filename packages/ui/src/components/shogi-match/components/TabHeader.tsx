@@ -56,7 +56,7 @@ export function TabHeader<T extends string>({
                             "flex-1 py-2 text-sm font-medium transition-colors",
                             selected
                                 ? "border-b-2 border-wafuu-kincha text-wafuu-kincha"
-                                : "text-muted-foreground hover:text-foreground",
+                                : "text-wafuu-sumi-light hover:text-wafuu-sumi",
                         )}
                     >
                         {tab.label}

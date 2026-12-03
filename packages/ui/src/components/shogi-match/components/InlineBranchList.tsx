@@ -23,7 +23,7 @@ export function InlineBranchList({
                 return (
                     <div key={branch.nodeId} className="flex items-center gap-1 py-0.5">
                         {/* ツリー罫線 */}
-                        <span className="text-[11px] text-muted-foreground/60 font-mono">
+                        <span className="text-xs text-wafuu-sumi-light/60 font-mono">
                             {isLast ? "└─" : "├─"}
                         </span>
                         {/* 分岐ボタン */}
@@ -35,7 +35,7 @@ export function InlineBranchList({
                             }}
                             className="
                                 flex items-center gap-1.5
-                                text-[12px] text-left
+                                text-xs text-left
                                 px-1.5 py-0.5 rounded
                                 hover:bg-wafuu-washi
                                 transition-colors cursor-pointer
@@ -43,7 +43,7 @@ export function InlineBranchList({
                             "
                         >
                             <span className="font-medium text-wafuu-shu">{branch.displayText}</span>
-                            <span className="text-[10px] text-muted-foreground">
+                            <span className="text-xs text-wafuu-sumi-light">
                                 ({branch.branchLength}手)
                             </span>
                         </button>
@@ -55,7 +55,7 @@ export function InlineBranchList({
                                     e.stopPropagation();
                                     onAnalyzeBranch(branch.nodeId);
                                 }}
-                                className="text-[10px] px-1 py-0.5 rounded bg-muted hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                                className="text-xs px-1 py-0.5 rounded bg-muted hover:bg-accent text-wafuu-sumi-light hover:text-wafuu-sumi transition-colors"
                                 title="この分岐を一括解析"
                             >
                                 解析

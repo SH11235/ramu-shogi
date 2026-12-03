@@ -25,7 +25,7 @@ const SheetOverlay = forwardRef<
 });
 
 const sheetVariants = cva(
-    "fixed z-modal gap-4 bg-card p-6 text-foreground shadow-modal transition motion-reduce:transition-none ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none",
+    "fixed z-modal gap-4 bg-card p-6 text-wafuu-sumi shadow-modal transition motion-reduce:transition-none ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none",
     {
         variants: {
             side: {
@@ -66,7 +66,7 @@ export const SheetTitle = forwardRef<
 >(function SheetTitle({ className, ...props }, ref): ReactElement {
     return (
         <DialogPrimitive.Title
-            className={cn("text-lg font-semibold text-foreground", className)}
+            className={cn("text-lg font-semibold text-wafuu-sumi", className)}
             ref={ref}
             {...props}
         />

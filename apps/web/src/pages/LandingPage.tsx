@@ -25,7 +25,7 @@ export default function LandingPage(): ReactElement {
                                 aria-describedby={`home-${path.slice(1)}`}
                                 className="group flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-wafuu-washi-warm/60 p-3 max-[359px]:px-2.5 text-left transition-colors hover:border-wafuu-shu hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:p-5"
                             >
-                                <span className="flex items-baseline justify-between gap-2 font-display text-lg font-semibold leading-snug text-wafuu-sumi max-[359px]:text-[15px] sm:text-xl">
+                                <span className="flex items-baseline justify-between gap-2 font-display text-lg font-semibold leading-snug text-wafuu-sumi max-[359px]:text-base sm:text-xl">
                                     {label}
                                     <span
                                         aria-hidden="true"
@@ -36,7 +36,7 @@ export default function LandingPage(): ReactElement {
                                 </span>
                                 <span
                                     id={`home-${path.slice(1)}`}
-                                    className="text-pretty text-[13px] leading-relaxed text-wafuu-sumi-light sm:text-sm"
+                                    className="text-pretty text-sm leading-relaxed text-wafuu-sumi-light sm:text-sm"
                                 >
                                     {description}
                                 </span>

@@ -98,7 +98,7 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
                             ? "開始局面"
                             : `${(node.position.ply ?? 1) - 1}手目 ${moveLabel(graph.tree, node)}`}
                     </output>
-                    <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground lg:block">
+                    <p className="hidden min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light lg:block">
                         矢印キーで手を移り、Ctrl＋ホイールで拡大縮小、Esc で閉じます。
                     </p>
                     <DialogClose asChild>

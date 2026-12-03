@@ -476,7 +476,7 @@ const CONNECTION_BADGE_CLASS: Record<RshogiLiveConnectionState, string> = {
     connecting: "bg-wafuu-kincha/30 text-wafuu-sumi",
     connected: "bg-wafuu-ai/20 text-wafuu-ai",
     reconnecting: "bg-wafuu-kincha/40 text-wafuu-sumi",
-    closed: "bg-muted text-muted-foreground",
+    closed: "bg-muted text-wafuu-sumi-light",
 };
 
 const formatResultText = (meta: RshogiGameMeta | undefined, result: RshogiGameResult): string => {
@@ -606,14 +606,14 @@ function ScoreboardSide({
                 {isSente ? "☗" : "☖"}
             </span>
             <div className="min-w-0">
-                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                <div className="text-xs uppercase tracking-widest text-wafuu-sumi-light">
                     {isSente ? "先手" : "後手"}
                 </div>
                 <div className="truncate text-base font-bold text-wafuu-sumi">
                     {name || (isSente ? "先手" : "後手")}
                 </div>
                 {ownEvalCp !== undefined && (
-                    <div className="text-[11px] font-semibold tabular-nums text-muted-foreground">
+                    <div className="text-xs font-semibold tabular-nums text-wafuu-sumi-light">
                         評価値 {formatOwnEval(ownEvalCp)}
                     </div>
                 )}
@@ -710,10 +710,10 @@ export function RshogiLiveScoreboard({
             <div className="flex flex-row items-center justify-between gap-3 border-y border-border bg-wafuu-washi px-4 py-2 sm:min-w-[7.5rem] sm:flex-col sm:justify-center sm:gap-1 sm:border-x sm:border-y-0">
                 <span className="text-xl font-bold tabular-nums leading-none text-wafuu-sumi">
                     {moveCount}
-                    <span className="ml-0.5 text-xs font-semibold text-muted-foreground">手</span>
+                    <span className="ml-0.5 text-xs font-semibold text-wafuu-sumi-light">手</span>
                 </span>
                 {isConnected && !result ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-wafuu-shu/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-wafuu-shu">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-wafuu-shu/10 px-2.5 py-0.5 text-xs font-bold tracking-wider text-wafuu-shu">
                         <span
                             className="h-1.5 w-1.5 rounded-full bg-wafuu-shu animate-pulse motion-reduce:animate-none"
                             aria-hidden="true"
@@ -721,7 +721,7 @@ export function RshogiLiveScoreboard({
                         LIVE
                     </span>
                 ) : (
-                    <span className="rounded-full bg-wafuu-sumi/5 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                    <span className="rounded-full bg-wafuu-sumi/5 px-2.5 py-0.5 text-xs font-semibold text-wafuu-sumi-light">
                         {result
                             ? "対局終了"
                             : waiting
@@ -729,14 +729,14 @@ export function RshogiLiveScoreboard({
                               : CONNECTION_LABEL[connectionState]}
                     </span>
                 )}
-                <span className="text-xs text-muted-foreground">{turnLabel}</span>
+                <span className="text-xs text-wafuu-sumi-light">{turnLabel}</span>
                 {meta.timeControl && (
-                    <span className="text-center text-[11px] leading-tight text-muted-foreground">
+                    <span className="text-center text-xs leading-tight text-wafuu-sumi-light">
                         {formatLiveTimeControl(meta.timeControl)}
                     </span>
                 )}
                 {lastMoveElapsedSec !== undefined && (
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
+                    <span className="text-xs tabular-nums text-wafuu-sumi-light">
                         直前手 {lastMoveElapsedSec}秒
                     </span>
                 )}
@@ -802,12 +802,12 @@ export function RshogiLiveMobileHeader({
                     {(isSente ? meta.senteName : meta.goteName) || (isSente ? "先手" : "後手")}
                 </span>
                 {result?.winner === side && (
-                    <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-[10px] font-bold leading-4">
+                    <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-xs font-bold leading-4">
                         勝
                     </span>
                 )}
                 {isSente && status && (
-                    <span className="ml-auto flex-none text-[11px] text-muted-foreground">
+                    <span className="ml-auto flex-none text-xs text-wafuu-sumi-light">
                         {status}
                     </span>
                 )}
@@ -816,7 +816,7 @@ export function RshogiLiveMobileHeader({
                         className={cn(
                             "flex-none tabular-nums",
                             isSente && status ? "ml-2" : "ml-auto",
-                            active ? "font-bold text-wafuu-shu" : "text-muted-foreground",
+                            active ? "font-bold text-wafuu-shu" : "text-wafuu-sumi-light",
                         )}
                     >
                         {active && <span className="sr-only">手番 </span>}
@@ -866,18 +866,18 @@ export function RshogiLiveMetaPanel({
             className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-sm text-wafuu-sumi"
         >
             <div className="flex flex-col gap-1">
-                <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
                     対局 ID
                 </span>
                 <span className="break-all font-mono text-xs text-wafuu-sumi">{meta.gameId}</span>
             </div>
             {pvText && (
                 <div className="flex flex-col gap-1">
-                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
                         読み筋
                     </span>
                     <span
-                        className="truncate font-mono text-xs text-muted-foreground"
+                        className="truncate font-mono text-xs text-wafuu-sumi-light"
                         title={pvFullText}
                     >
                         {pvText}
@@ -1275,7 +1275,7 @@ function LiveViewerSession({
         return (
             <div className="flex flex-col gap-2">
                 {header}
-                <div className="px-4 pt-2 text-xs text-muted-foreground">
+                <div className="px-4 pt-2 text-xs text-wafuu-sumi-light">
                     {state.staticFallback.reason === "not-started"
                         ? "この対局は中継していないため、保存済み棋譜を表示しています。"
                         : "ライブ接続は終了済みのため、保存済み棋譜を表示しています。"}
@@ -1338,7 +1338,7 @@ function LiveViewerSession({
         // `packages/ui/AGENTS.md` の規約に従い、コンポーネント自身は margin
         // (`mx-auto` 等) を持たず、配置は親側に任せる。
         return (
-            <div className="flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-muted-foreground">
+            <div className="flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-wafuu-sumi-light">
                 {header}
                 <div className="flex items-center gap-2">
                     <span
@@ -1392,7 +1392,7 @@ function LiveViewerSession({
                 <div className="px-4 pt-2 text-xs text-destructive">{state.lastError}</div>
             )}
             {state.staticFallback?.status === "loading" && (
-                <div className="px-4 pt-2 text-xs text-muted-foreground">
+                <div className="px-4 pt-2 text-xs text-wafuu-sumi-light">
                     終局済み棋譜を読み込み中...
                 </div>
             )}

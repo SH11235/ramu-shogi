@@ -427,7 +427,7 @@ export function PlayPositionEditorPanel({
             )}
             {/* スマホ（操作を下端に留める形）では、盤と操作を 1 画面に収めるため、操作の説明を省く。 */}
             {!stickyPrimary && (
-                <p className="text-[13px] leading-relaxed text-wafuu-sumi-light">
+                <p className="text-sm leading-relaxed text-wafuu-sumi-light">
                     駒はドラッグで動かし、盤の外へ出すと取り除けます（成・不成は 2 回押し）。
                 </p>
             )}

@@ -38,7 +38,7 @@ export default function PublicGamesPage(): ReactElement {
 
                 {games.length === 0 && (
                     <Section>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-wafuu-sumi-light">
                             公開されている棋譜はまだありません。
                         </p>
                     </Section>
@@ -58,7 +58,7 @@ export default function PublicGamesPage(): ReactElement {
                             >
                                 <div className="flex flex-col gap-3">
                                     <div className="flex flex-col gap-1">
-                                        <h2 className="text-base font-semibold text-foreground">
+                                        <h2 className="text-base font-semibold text-wafuu-sumi">
                                             {game.participants
                                                 .map(
                                                     (participant) =>
@@ -66,12 +66,12 @@ export default function PublicGamesPage(): ReactElement {
                                                 )
                                                 .join(" vs ")}
                                         </h2>
-                                        <p className="text-sm text-muted-foreground">
+                                        <p className="text-sm text-wafuu-sumi-light">
                                             {formatGameResult(game)}
                                         </p>
                                     </div>
 
-                                    <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                                    <div className="flex flex-wrap gap-4 text-xs text-wafuu-sumi-light">
                                         <span>
                                             終了: {formatGameDate(game.finishedAt, "未完了")}
                                         </span>
@@ -94,7 +94,7 @@ export default function PublicGamesPage(): ReactElement {
                             type="button"
                             onClick={() => void handleLoadMore()}
                             disabled={isLoadingMore}
-                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                         >
                             {isLoadingMore ? "読み込み中..." : "もっと見る"}
                         </button>

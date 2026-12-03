@@ -56,7 +56,7 @@ export function OpenStudyButton({
                         : "px-4 py-2 text-sm",
                     variant === "primary"
                         ? "bg-primary text-primary-foreground shadow hover:bg-primary/90"
-                        : "border border-input bg-background text-foreground hover:bg-muted/50",
+                        : "border border-input bg-background text-wafuu-sumi hover:bg-muted/50",
                     className,
                 )}
             >

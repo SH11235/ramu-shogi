@@ -141,11 +141,11 @@ function PvCandidateItem({
         >
             {/* ヘッダー: 候補番号 + 評価値 */}
             <div className="flex items-center gap-2 mb-1">
-                <span className="text-[11px] font-medium bg-muted px-1.5 py-0.5 rounded">
+                <span className="text-xs font-medium bg-muted px-1.5 py-0.5 rounded">
                     候補{pv.multipv}
                 </span>
                 <span
-                    className={`font-medium font-mono tabular-nums text-[13px] ${
+                    className={`font-medium font-mono tabular-nums text-sm ${
                         evalInfo.advantage === "sente"
                             ? "text-wafuu-shu"
                             : evalInfo.advantage === "gote"
@@ -155,14 +155,12 @@ function PvCandidateItem({
                 >
                     {formatEval(pv.evalCp, pv.evalMate, ply)}
                 </span>
-                {pv.depth && (
-                    <span className="text-[10px] text-muted-foreground">深さ{pv.depth}</span>
-                )}
+                {pv.depth && <span className="text-xs text-wafuu-sumi-light">深さ{pv.depth}</span>}
             </div>
 
             {/* 読み筋 */}
             {hasPv && (
-                <div className="flex flex-wrap gap-1 text-[12px] font-mono tabular-nums mb-2">
+                <div className="flex flex-wrap gap-1 text-xs font-mono tabular-nums mb-2">
                     {pvDisplay.map((m, index) => (
                         <span
                             key={m.usiMove}
@@ -170,7 +168,7 @@ function PvCandidateItem({
                         >
                             {m.displayText}
                             {index < pvDisplay.length - 1 && (
-                                <span className="text-muted-foreground mx-0.5">→</span>
+                                <span className="text-wafuu-sumi-light mx-0.5">→</span>
                             )}
                         </span>
                     ))}
@@ -185,7 +183,7 @@ function PvCandidateItem({
                             type="button"
                             onClick={() => onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate)}
                             className="
-                                flex-1 px-2 py-1 text-[11px]
+                                flex-1 px-2 py-1 text-xs
                                 bg-muted hover:bg-muted/80
                                 rounded border border-border
                                 transition-colors cursor-pointer
@@ -202,8 +200,8 @@ function PvCandidateItem({
                                 {pvComparison?.type === "identical" && (
                                     <div
                                         className="
-                                            flex-1 px-2 py-1 text-[11px] text-center
-                                            bg-muted/50 text-muted-foreground
+                                            flex-1 px-2 py-1 text-xs text-center
+                                            bg-muted/50 text-wafuu-sumi-light
                                             rounded border border-border
                                         "
                                     >
@@ -218,8 +216,8 @@ function PvCandidateItem({
                                     (existingBranchNodeId ? (
                                         <div
                                             className="
-                                                flex-1 px-2 py-1 text-[11px] text-center
-                                                bg-muted/50 text-muted-foreground
+                                                flex-1 px-2 py-1 text-xs text-center
+                                                bg-muted/50 text-wafuu-sumi-light
                                                 rounded border border-border
                                             "
                                         >
@@ -245,7 +243,7 @@ function PvCandidateItem({
                                                 }
                                             }}
                                             className="
-                                                flex-1 px-2 py-1 text-[11px]
+                                                flex-1 px-2 py-1 text-xs
                                                 bg-wafuu-kin/10 hover:bg-wafuu-kin/20
                                                 text-wafuu-sumi
                                                 rounded border border-wafuu-kin/30
@@ -261,8 +259,8 @@ function PvCandidateItem({
                                     (existingBranchNodeId ? (
                                         <div
                                             className="
-                                                flex-1 px-2 py-1 text-[11px] text-center
-                                                bg-muted/50 text-muted-foreground
+                                                flex-1 px-2 py-1 text-xs text-center
+                                                bg-muted/50 text-wafuu-sumi-light
                                                 rounded border border-border
                                             "
                                         >
@@ -274,7 +272,7 @@ function PvCandidateItem({
                                             type="button"
                                             onClick={() => onAddBranch(ply, pv.pv ?? [])}
                                             className="
-                                                flex-1 px-2 py-1 text-[11px]
+                                                flex-1 px-2 py-1 text-xs
                                                 bg-muted hover:bg-muted/80
                                                 rounded border border-border
                                                 transition-colors cursor-pointer
@@ -288,8 +286,8 @@ function PvCandidateItem({
                         ) : (
                             <div
                                 className="
-                                    flex-1 px-2 py-1 text-[11px] text-center
-                                    bg-muted/30 text-muted-foreground
+                                    flex-1 px-2 py-1 text-xs text-center
+                                    bg-muted/30 text-wafuu-sumi-light
                                     rounded border border-border/50
                                 "
                                 title="分岐上にいるため、本譜への分岐追加は利用できません"
@@ -395,10 +393,10 @@ export function MoveDetailWindow({
             title={
                 <div className="flex items-center gap-2">
                     <span className="font-semibold text-sm">詳細</span>
-                    <span className="text-[11px] text-muted-foreground">{move.ply}手目</span>
-                    <span className="text-[13px] font-medium">{move.displayText}</span>
+                    <span className="text-xs text-wafuu-sumi-light">{move.ply}手目</span>
+                    <span className="text-sm font-medium">{move.displayText}</span>
                     {move.elapsedMs !== undefined && (
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-wafuu-sumi-light">
                             消費 {formatElapsedTime(move.elapsedMs)}
                         </span>
                     )}
@@ -420,7 +418,7 @@ export function MoveDetailWindow({
             {/* 評価値サマリー */}
             <div className="flex items-center gap-2 mb-3 p-2 bg-wafuu-washi rounded-lg">
                 <span
-                    className={`font-medium text-[14px] ${
+                    className={`font-medium text-sm ${
                         evalInfo.advantage === "sente"
                             ? "text-wafuu-shu"
                             : evalInfo.advantage === "gote"
@@ -431,11 +429,11 @@ export function MoveDetailWindow({
                     {evalInfo.description}
                 </span>
                 {hasMultiplePv && (
-                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                    <span className="text-xs text-wafuu-sumi-light bg-muted px-1.5 py-0.5 rounded">
                         {pvList.length}候補
                     </span>
                 )}
-                <div className="text-muted-foreground text-[10px] ml-auto space-x-1.5">
+                <div className="text-wafuu-sumi-light text-xs ml-auto space-x-1.5">
                     {evalInfo.detail && <span>{evalInfo.detail}</span>}
                     {evalInfo.depthText && <span>{evalInfo.depthText}</span>}
                 </div>
@@ -443,7 +441,7 @@ export function MoveDetailWindow({
 
             {showSearchInfo && searchStats && (
                 // Desktop の記録には、届かなかった項目が null で入っていることがある。
-                <div className="mb-3 grid grid-cols-2 gap-1 text-[11px] tabular-nums text-muted-foreground">
+                <div className="mb-3 grid grid-cols-2 gap-1 text-xs tabular-nums text-wafuu-sumi-light">
                     <span>
                         深さ {typeof searchStats.depth === "number" ? searchStats.depth : "—"}
                         {typeof searchStats.seldepth === "number" &&
@@ -496,12 +494,10 @@ export function MoveDetailWindow({
             {onAnalyze && (
                 <div className={hasPv ? "pt-2 border-t border-border mt-2 space-y-2" : "space-y-2"}>
                     {!hasPv && (
-                        <div className="text-[11px] text-muted-foreground mb-2">
-                            読み筋がありません
-                        </div>
+                        <div className="text-xs text-wafuu-sumi-light mb-2">読み筋がありません</div>
                     )}
                     {showNnueSelector && (
-                        <label className="flex flex-col gap-1 text-[10px] text-muted-foreground">
+                        <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                             <span>分析に使うAI</span>
                             <NativeSelect
                                 value={selectedValue}
@@ -527,13 +523,13 @@ export function MoveDetailWindow({
                         onClick={() => onAnalyze(move.ply)}
                         disabled={isThisPlyAnalyzing}
                         className={`
-                                w-full px-3 py-2 text-[12px]
+                                w-full px-3 py-2 text-xs
                                 disabled:opacity-50 disabled:cursor-not-allowed
                                 rounded border border-border
                                 transition-colors cursor-pointer
                                 ${
                                     hasPv
-                                        ? "bg-muted hover:bg-muted/80 text-foreground"
+                                        ? "bg-muted hover:bg-muted/80 text-wafuu-sumi"
                                         : "bg-primary text-primary-foreground hover:bg-primary/90"
                                 }
                             `}
@@ -549,7 +545,7 @@ export function MoveDetailWindow({
                     </button>
                     {/* 解析エラー表示 */}
                     {analysisError && analysisError.ply === move.ply && (
-                        <div className="mt-2 px-2 py-1.5 rounded bg-destructive/10 border border-destructive/30 text-destructive text-[11px]">
+                        <div className="mt-2 px-2 py-1.5 rounded bg-destructive/10 border border-destructive/30 text-destructive text-xs">
                             {analysisError.message}
                         </div>
                     )}
@@ -558,7 +554,7 @@ export function MoveDetailWindow({
 
             {/* 読み筋もなく解析機能もない場合のメッセージ */}
             {!hasPv && !onAnalyze && (
-                <div className="text-[12px] text-muted-foreground text-center py-4">
+                <div className="text-xs text-wafuu-sumi-light text-center py-4">
                     この手には詳細情報がありません
                 </div>
             )}

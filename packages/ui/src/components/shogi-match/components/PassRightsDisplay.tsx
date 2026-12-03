@@ -77,9 +77,9 @@ export function PassRightsDisplay({
                 className,
             )}
         >
-            <span className={cn("text-xs text-muted-foreground", compact && "sr-only")}>パス</span>
+            <span className={cn("text-xs text-wafuu-sumi-light", compact && "sr-only")}>パス</span>
             <div className="flex items-center gap-0.5">{dots}</div>
-            {!compact && <span className="text-xs text-muted-foreground">({remaining})</span>}
+            {!compact && <span className="text-xs text-wafuu-sumi-light">({remaining})</span>}
         </div>
     );
 

@@ -79,8 +79,8 @@ function GameInfoPanel({
     return (
         <div className="flex flex-col gap-3">
             <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
-            <div className="text-sm text-muted-foreground">{formatGameResult(game)}</div>
-            <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <div className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</div>
+            <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                 <span>開始: {formatGameDate(game.startedAt)}</span>
                 <span>終了: {formatGameDate(game.finishedAt)}</span>
             </div>
@@ -114,7 +114,7 @@ function OpenAsStudy({
                     };
                 }}
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-wafuu-sumi-light">
                 解析や変化の検討は、研究ノートでできます。
             </p>
         </div>

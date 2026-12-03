@@ -100,7 +100,7 @@ function MobilePvCandidateItem({
                         {formatEval(pv.evalCp, pv.evalMate, ply)}
                     </span>
                 </div>
-                {pv.depth && <span className="text-xs text-muted-foreground">深さ{pv.depth}</span>}
+                {pv.depth && <span className="text-xs text-wafuu-sumi-light">深さ{pv.depth}</span>}
             </div>
 
             {/* 読み筋 */}
@@ -113,7 +113,7 @@ function MobilePvCandidateItem({
                         >
                             {m.displayText}
                             {index < pvDisplay.length - 1 && (
-                                <span className="text-muted-foreground mx-0.5">→</span>
+                                <span className="text-wafuu-sumi-light mx-0.5">→</span>
                             )}
                         </span>
                     ))}
@@ -250,13 +250,13 @@ export function MobileAnalysisSheet({
                                 </span>
                             )}
                             {move.elapsedMs !== undefined && (
-                                <span className="text-xs text-muted-foreground">
+                                <span className="text-xs text-wafuu-sumi-light">
                                     消費 {formatElapsedTime(move.elapsedMs)}
                                 </span>
                             )}
                         </>
                     ) : (
-                        <span className="text-muted-foreground">開始局面</span>
+                        <span className="text-wafuu-sumi-light">開始局面</span>
                     )}
                 </div>
                 <MobileNavigation
@@ -287,7 +287,7 @@ export function MobileAnalysisSheet({
                         ))}
                     </div>
                 ) : (
-                    <div className="py-3 text-center text-sm text-muted-foreground">
+                    <div className="py-3 text-center text-sm text-wafuu-sumi-light">
                         この手の読み筋はありません
                     </div>
                 )}

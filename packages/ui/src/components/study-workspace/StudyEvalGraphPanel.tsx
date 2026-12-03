@@ -142,7 +142,7 @@ export function buildStudyEvalGraph({
 }
 
 const sideTextClass = (side: "sente" | "gote" | null): string =>
-    side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
+    side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
 
 /** 主の線（手番で色分けした実線）の見本。 */
 function PrimaryLineSwatch(): ReactElement {
@@ -185,7 +185,7 @@ function MobileGraphHeader({
     // 対局時の評価値がある棋譜では、どの手でもその欄を出す（値の無い手で欄が消えると、左の表示が動く）。
     const noteHasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
     return (
-        <div className="flex h-7 items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex h-7 items-center justify-between gap-2 text-xs text-wafuu-sumi-light">
             <h2 className="sr-only">評価値グラフ</h2>
             <div className="flex min-w-0 items-baseline gap-3">
                 <span className="flex min-w-0 items-baseline gap-1">
@@ -262,7 +262,7 @@ function DesktopGraphHeader({
                         ))}
                         {graph.secondaryHistory && (
                             <span className="flex items-center gap-1 text-xs">
-                                <span className="w-4 border-t border-dashed border-muted-foreground" />
+                                <span className="w-4 border-t border-dashed border-wafuu-sumi-light" />
                                 取込値
                             </span>
                         )}
@@ -289,7 +289,7 @@ function DesktopGraphHeader({
                                         "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                         isPrimary
                                             ? "bg-muted font-medium text-wafuu-sumi"
-                                            : "text-muted-foreground hover:bg-muted/60",
+                                            : "text-wafuu-sumi-light hover:bg-muted/60",
                                     )}
                                 >
                                     {isPrimary ? (
@@ -297,7 +297,7 @@ function DesktopGraphHeader({
                                     ) : (
                                         <span
                                             aria-hidden="true"
-                                            className="w-4 shrink-0 border-t-[1.5px] border-dashed border-muted-foreground"
+                                            className="w-4 shrink-0 border-t-[1.5px] border-dashed border-wafuu-sumi-light"
                                         />
                                     )}
                                     <span className="truncate">{label}</span>
@@ -307,7 +307,7 @@ function DesktopGraphHeader({
                     </fieldset>
                 ) : (
                     // 線が 1 本だけのときも、2 本のときの切り替えと同じ見本で、何の線かを示す。
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light">
                         {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                         <span className="truncate">
                             {graph.hasSourceGraph

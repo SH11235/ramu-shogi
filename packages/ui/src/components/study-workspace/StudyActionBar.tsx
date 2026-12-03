@@ -82,7 +82,7 @@ function CopyButton({
                 {/* 結果はアイコンだけで返し、文字と幅は変えない。幅が変わると行が折り返し、盤の大きさまで変わる。 */}
                 {copied ? <CheckIcon className="text-status-success" /> : <CopyIcon />}
                 {text}
-                {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+                {hint && <span className="text-xs text-wafuu-sumi-light">{hint}</span>}
             </Button>
             <span role="status" className="sr-only">
                 {copied ? COPIED_LABEL : ""}

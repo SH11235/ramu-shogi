@@ -105,7 +105,7 @@ export function PlayResultDialog({ variant }: PlayResultDialogProps): ReactEleme
                     aria-describedby={undefined}
                     onOpenAutoFocus={focusPrimary}
                     onCloseAutoFocus={focusHeading}
-                    className="fixed inset-x-0 bottom-0 z-modal max-h-[calc(100dvh-16px)] overflow-y-auto rounded-t-2xl border-t border-border bg-background px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-2 text-foreground shadow-modal outline-none duration-300 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom motion-reduce:animate-none"
+                    className="fixed inset-x-0 bottom-0 z-modal max-h-[calc(100dvh-16px)] overflow-y-auto rounded-t-2xl border-t border-border bg-background px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-2 text-wafuu-sumi shadow-modal outline-none duration-300 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom motion-reduce:animate-none"
                 >
                     <div className="flex flex-col gap-2">
                         <div aria-hidden className="h-1 w-9 self-center rounded-full bg-border" />
@@ -141,7 +141,7 @@ function ResultDialogBody({
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <DialogPrimitive.Title
                         className={cn(
-                            "font-display text-[28px] font-semibold leading-tight",
+                            "font-display text-3xl font-semibold leading-tight",
                             winnerColorClass(result),
                         )}
                     >
@@ -155,7 +155,7 @@ function ResultDialogBody({
                 <DialogPrimitive.Close asChild>
                     <button
                         type="button"
-                        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-sm px-1 text-[13px] text-wafuu-sumi-light hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-sm px-1 text-sm text-wafuu-sumi-light hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         盤を見る
                         <CloseIcon className="size-3.5" />

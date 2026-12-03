@@ -27,7 +27,7 @@ export function ConnectionNotices({
                 </div>
             )}
             {!isGameOver && connection.state === "reconnecting" && (
-                <output className="rounded-lg border border-border bg-card px-4 py-2 text-sm text-muted-foreground shadow-panel">
+                <output className="rounded-lg border border-border bg-card px-4 py-2 text-sm text-wafuu-sumi-light shadow-panel">
                     再接続中...
                 </output>
             )}

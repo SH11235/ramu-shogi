@@ -24,7 +24,7 @@ export function BatchAnalysisProgressBanner({
             aria-label={`一括解析中: ${currentIndex}/${totalCount}手完了`}
         >
             <div className="flex items-center justify-between gap-2 mb-1.5">
-                <div className="flex items-center gap-2 text-[12px] text-primary font-medium">
+                <div className="flex items-center gap-2 text-xs text-primary font-medium">
                     <span className="animate-pulse">●</span>
                     <span>
                         一括解析中... {currentIndex}/{totalCount}
@@ -35,7 +35,7 @@ export function BatchAnalysisProgressBanner({
                     <button
                         type="button"
                         onClick={onCancel}
-                        className="px-2 py-0.5 text-[11px] rounded border cursor-pointer transition-colors bg-background text-foreground border-border hover:bg-muted"
+                        className="px-2 py-0.5 text-xs rounded border cursor-pointer transition-colors bg-background text-wafuu-sumi border-border hover:bg-muted"
                     >
                         キャンセル
                     </button>

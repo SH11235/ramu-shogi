@@ -50,7 +50,7 @@ export function PlayTimeRulesHelp({
                         "relative inline-flex shrink-0 items-center justify-center rounded-full border border-wafuu-sumi-light bg-background font-semibold text-wafuu-sumi-light transition-colors hover:bg-wafuu-washi-warm hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         // 見た目は小さく、押せる範囲は指の大きさに広げる。
                         "after:absolute after:-inset-3 after:content-['']",
-                        variant === "icon" ? "h-5 w-5 text-[11px]" : "h-7 gap-1 px-2.5 text-xs",
+                        variant === "icon" ? "h-5 w-5 text-xs" : "h-7 gap-1 px-2.5 text-xs",
                         className,
                     )}
                 >

@@ -132,10 +132,10 @@ export default function GameDetailPage(): ReactElement {
                 <Section>
                     <div className="flex flex-col gap-3">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="rounded-full bg-muted px-2 py-1 text-muted-foreground">
+                            <span className="rounded-full bg-muted px-2 py-1 text-wafuu-sumi-light">
                                 {VISIBILITY_LABELS[game.visibility]}
                             </span>
-                            <span className="rounded-full bg-muted px-2 py-1 text-muted-foreground">
+                            <span className="rounded-full bg-muted px-2 py-1 text-wafuu-sumi-light">
                                 {SOURCE_LABELS[game.source]}
                             </span>
                         </div>
@@ -146,12 +146,12 @@ export default function GameDetailPage(): ReactElement {
                                     .map((participant) => participant.displayNameSnapshot)
                                     .join(" vs ")}
                             </h1>
-                            <p className="text-sm text-muted-foreground">
+                            <p className="text-sm text-wafuu-sumi-light">
                                 {formatGameResult(game)}
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                        <div className="flex flex-wrap gap-4 text-sm text-wafuu-sumi-light">
                             <span>開始: {formatGameDate(game.startedAt)}</span>
                             <span>終了: {formatGameDate(game.finishedAt)}</span>
                         </div>
@@ -164,7 +164,7 @@ export default function GameDetailPage(): ReactElement {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <h2 className={SECTION_TITLE_CLASS}>研究ノート</h2>
-                                <p className="text-sm text-muted-foreground">
+                                <p className="text-sm text-wafuu-sumi-light">
                                     この対局を AI
                                     で解析して、見直すべき手を調べます。解析結果・変化・コメントは自動で保存されます。
                                 </p>
@@ -177,7 +177,7 @@ export default function GameDetailPage(): ReactElement {
                 <Section>
                     <div>
                         <h2 className={SECTION_TITLE_CLASS}>公開設定</h2>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-wafuu-sumi-light">
                             限定公開・公開への変更はメール確認済みアカウントのみできます。
                         </p>
                     </div>
@@ -209,10 +209,10 @@ export default function GameDetailPage(): ReactElement {
                                 disabled={isUpdatingVisibility || game.visibility === value}
                                 className="flex items-start gap-3 rounded-md border border-input px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                             >
-                                <span className="mt-0.5 shrink-0 text-sm font-medium text-foreground">
+                                <span className="mt-0.5 shrink-0 text-sm font-medium text-wafuu-sumi">
                                     {label}
                                 </span>
-                                <span className="text-sm text-muted-foreground">{description}</span>
+                                <span className="text-sm text-wafuu-sumi-light">{description}</span>
                             </button>
                         ))}
                     </div>
@@ -222,12 +222,12 @@ export default function GameDetailPage(): ReactElement {
                     <Section>
                         <div>
                             <h2 className={SECTION_TITLE_CLASS}>共有リンク</h2>
-                            <p className="text-sm text-muted-foreground">
+                            <p className="text-sm text-wafuu-sumi-light">
                                 このリンクを知っている人は棋譜を閲覧できます。
                             </p>
                         </div>
                         <div className="flex items-center gap-2">
-                            <span className="flex-1 truncate rounded-md bg-muted/40 px-3 py-2 text-sm text-foreground">
+                            <span className="flex-1 truncate rounded-md bg-muted/40 px-3 py-2 text-sm text-wafuu-sumi">
                                 {publicUrl}
                             </span>
                             <button
@@ -242,7 +242,7 @@ export default function GameDetailPage(): ReactElement {
                                             setError("共有リンクのコピーに失敗しました。");
                                         });
                                 }}
-                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                             >
                                 コピー
                             </button>
@@ -251,7 +251,7 @@ export default function GameDetailPage(): ReactElement {
                                 params={{ publicId: game.publicId }}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                             >
                                 開く
                             </Link>
@@ -277,12 +277,12 @@ export default function GameDetailPage(): ReactElement {
                                         setError("棋譜のコピーに失敗しました。");
                                     });
                             }}
-                            className="rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:opacity-50"
+                            className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:opacity-50"
                         >
                             コピー
                         </button>
                     </div>
-                    <pre className="overflow-x-auto rounded-md bg-muted/40 p-4 text-xs text-foreground">
+                    <pre className="overflow-x-auto rounded-md bg-muted/40 p-4 text-xs text-wafuu-sumi">
                         {kifText ?? "KIF を作成中..."}
                     </pre>
                 </Section>

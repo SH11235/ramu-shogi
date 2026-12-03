@@ -41,11 +41,11 @@ export function GameResultDialog({
 
                     <div className="h-px w-full bg-border" />
 
-                    <DialogDescription className="text-base text-foreground">
+                    <DialogDescription className="text-base text-wafuu-sumi">
                         {reasonText}
                     </DialogDescription>
 
-                    <div className="text-sm text-muted-foreground">{result.totalMoves}手まで</div>
+                    <div className="text-sm text-wafuu-sumi-light">{result.totalMoves}手まで</div>
                 </div>
 
                 <DialogFooter className="justify-center">

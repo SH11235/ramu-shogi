@@ -78,8 +78,8 @@ function GameEndDialogBody({
             {/* 解析ログ開示 */}
             {analysisLog.length > 0 && (
                 <div className="mb-4 rounded-md border border-border bg-muted/30 p-3">
-                    <p className="mb-2 text-xs font-semibold text-foreground">AI 解析使用回数</p>
-                    <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                    <p className="mb-2 text-xs font-semibold text-wafuu-sumi">AI 解析使用回数</p>
+                    <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                         <div className="flex justify-between">
                             <span className="text-wafuu-shu">▲ {playerNames.b}</span>
                             <span>{bAnalysisCount} 回</span>
@@ -103,7 +103,7 @@ function GameEndDialogBody({
                         >
                             棋譜を開く
                         </button>
-                        <p id={reviewDescriptionId} className="text-xs text-muted-foreground">
+                        <p id={reviewDescriptionId} className="text-xs text-wafuu-sumi-light">
                             保存済みの棋譜を開けない場合は、この対局の研究ノートを作成します。
                         </p>
                     </>
@@ -145,7 +145,7 @@ function GameEndDialogBody({
                 <button
                     type="button"
                     onClick={onDismiss}
-                    className="w-full rounded-lg border border-border bg-card py-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-full rounded-lg border border-border bg-card py-2 text-sm font-semibold text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     盤面を見る
                 </button>

@@ -497,7 +497,7 @@ it("一覧を明示的に開くとフォーカスし、同じ出口を押し直�
 it.each([
     [32, "text-wafuu-shu"],
     [-32, "text-wafuu-ai"],
-    [0, "text-foreground"],
+    [0, "text-wafuu-sumi"],
 ] as const)("読みの値 %i を先手・後手の色で表示する", (value, color) => {
     const { props } = fixture();
     render(

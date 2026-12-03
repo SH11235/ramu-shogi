@@ -39,13 +39,13 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
                 <div className="flex flex-col gap-6 mt-4">
                     {/* アプリ名 */}
                     <div className="text-center">
-                        <h2 className="text-xl font-bold text-foreground">Ramu Shogi</h2>
+                        <h2 className="text-xl font-bold text-wafuu-sumi">Ramu Shogi</h2>
                     </div>
 
                     {/* ライセンス情報 */}
                     <section className="space-y-2">
-                        <h3 className="font-semibold text-foreground">ライセンス</h3>
-                        <p className="text-sm text-muted-foreground">
+                        <h3 className="font-semibold text-wafuu-sumi">ライセンス</h3>
+                        <p className="text-sm text-wafuu-sumi-light">
                             このアプリケーションは GNU General Public License v3.0
                             の下でライセンスされています。
                         </p>
@@ -71,8 +71,8 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
 
                     {/* NNUEファイルに関する注意 */}
                     <section className="space-y-2">
-                        <h3 className="font-semibold text-foreground">NNUEファイルについて</h3>
-                        <p className="text-sm text-muted-foreground">
+                        <h3 className="font-semibold text-wafuu-sumi">NNUEファイルについて</h3>
+                        <p className="text-sm text-wafuu-sumi-light">
                             アップロードされたNNUEファイルはユーザー提供コンテンツです。
                             そのライセンスは本アプリケーションでは管理・検証されません。
                             NNUEファイルの使用権を確認の上、ご利用ください。
@@ -81,8 +81,8 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
 
                     {/* 駒画像のクレジット */}
                     <section className="space-y-2">
-                        <h3 className="font-semibold text-foreground">駒画像</h3>
-                        <p className="text-sm text-muted-foreground">
+                        <h3 className="font-semibold text-wafuu-sumi">駒画像</h3>
+                        <p className="text-sm text-wafuu-sumi-light">
                             駒画像は sunfish-shogi 氏が CC0 1.0
                             Universal（パブリックドメイン）で公開している素材を使用しています。
                         </p>
@@ -108,16 +108,16 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
 
                     {/* 英語版 */}
                     <section className="space-y-2 pt-4 border-t border-border">
-                        <h3 className="font-semibold text-foreground">License</h3>
-                        <p className="text-sm text-muted-foreground">
+                        <h3 className="font-semibold text-wafuu-sumi">License</h3>
+                        <p className="text-sm text-wafuu-sumi-light">
                             This application is licensed under the GNU General Public License v3.0.
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-wafuu-sumi-light">
                             Uploaded NNUE files are user-provided content. Their licenses are not
                             managed or verified by this application. Please ensure you have the
                             right to use the NNUE file.
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-wafuu-sumi-light">
                             Piece images are provided by sunfish-shogi under CC0 1.0 Universal
                             (Public Domain).
                         </p>

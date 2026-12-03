@@ -189,7 +189,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 )}
                 {isLoading && !detail && (
                     <div
-                        className="rounded-xl border border-border bg-wafuu-washi-warm px-5 py-16 text-center text-sm text-muted-foreground"
+                        className="rounded-xl border border-border bg-wafuu-washi-warm px-5 py-16 text-center text-sm text-wafuu-sumi-light"
                         aria-live="polite"
                     >
                         対局記録を読み込み中…
@@ -210,7 +210,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                             <div className="flex flex-wrap items-center gap-2 text-xs tracking-[0.18em] text-wafuu-kincha">
                                                 RATING RECORD
                                                 {player.legacy && (
-                                                    <span className="rounded-sm border border-wafuu-kincha/50 px-1.5 py-0.5 text-[10px]">
+                                                    <span className="rounded-sm border border-wafuu-kincha/50 px-1.5 py-0.5 text-xs">
                                                         LEGACY
                                                     </span>
                                                 )}
@@ -218,7 +218,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                             <h1 className="truncate font-serif text-3xl font-bold sm:text-4xl">
                                                 {player.displayName}
                                             </h1>
-                                            <code className="truncate text-[11px] text-wafuu-washi-warm/45 sm:text-xs">
+                                            <code className="truncate text-xs text-wafuu-washi-warm/45">
                                                 {player.playerId}
                                             </code>
                                         </div>
@@ -231,13 +231,13 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         </Link>
                                     </div>
                                     <div className="flex flex-col justify-center gap-1 border-t border-border px-6 py-7 lg:border-l lg:border-t-0">
-                                        <span className="text-xs tracking-[0.2em] text-muted-foreground">
+                                        <span className="text-xs tracking-[0.2em] text-wafuu-sumi-light">
                                             ELO RATING
                                         </span>
                                         <strong className="font-mono text-5xl font-bold tabular-nums text-wafuu-shu">
                                             {Math.round(player.rating).toLocaleString("ja-JP")}
                                         </strong>
-                                        <span className="mt-2 text-xs text-muted-foreground">
+                                        <span className="mt-2 text-xs text-wafuu-sumi-light">
                                             初期値 1500 · K=32
                                         </span>
                                     </div>
@@ -253,7 +253,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                             key={label}
                                             className="flex flex-col items-center gap-1 px-2 py-4"
                                         >
-                                            <dt className="text-[11px] tracking-widest text-muted-foreground">
+                                            <dt className="text-xs tracking-widest text-wafuu-sumi-light">
                                                 {label}
                                             </dt>
                                             <dd className="font-mono text-xl tabular-nums text-wafuu-sumi">
@@ -276,7 +276,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                 )}
                             >
                                 <span className="min-w-0">
-                                    <span className="block text-[11px] font-semibold tracking-[0.2em] text-wafuu-shu">
+                                    <span className="block text-xs font-semibold tracking-[0.2em] text-wafuu-shu">
                                         NNUE EXPERIMENT
                                     </span>
                                     <span className="block truncate font-serif font-bold">
@@ -292,7 +292,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                         <section className="flex flex-col gap-3">
                             <div className="flex items-end justify-between gap-4 border-b border-border pb-2">
                                 <div>
-                                    <p className="text-[11px] font-semibold tracking-[0.2em] text-wafuu-shu">
+                                    <p className="text-xs font-semibold tracking-[0.2em] text-wafuu-shu">
                                         GAME ARCHIVE
                                     </p>
                                     <h2
@@ -303,7 +303,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         対局記録
                                     </h2>
                                 </div>
-                                <span className="text-xs text-muted-foreground">
+                                <span className="text-xs text-wafuu-sumi-light">
                                     全 {detail.totalCount} 局
                                 </span>
                             </div>
@@ -346,7 +346,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                     >
                                         ← 新しい対局
                                     </button>
-                                    <span className="font-mono text-xs text-muted-foreground">
+                                    <span className="font-mono text-xs text-wafuu-sumi-light">
                                         {displayedPage} / {totalPages}
                                     </span>
                                     <button

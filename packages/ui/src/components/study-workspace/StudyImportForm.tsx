@@ -153,7 +153,7 @@ export function StudyImportForm({
                     placeholder={
                         "棋譜を貼り付けてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
                     }
-                    className="w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-base text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
+                    className="w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
                 />
                 {/* 落とした時点で読み込む（貼り付けと違い、読む前に中身を直すことが無いので）。 */}
                 <fieldset
@@ -172,7 +172,7 @@ export function StudyImportForm({
                     }}
                     onDrop={dropFile}
                     className={cn(
-                        "m-0 flex min-w-0 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed px-3 py-4 text-center text-sm text-muted-foreground transition-colors",
+                        "m-0 flex min-w-0 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed px-3 py-4 text-center text-sm text-wafuu-sumi-light transition-colors",
                         isDragOver
                             ? "border-wafuu-kin bg-wafuu-kin/10"
                             : "border-wafuu-border bg-background",
@@ -225,12 +225,12 @@ export function StudyImportForm({
                 {/* 押せない理由を、押せるようになっても場所ごと残し、下の行が上下に動かないようにする。 */}
                 <p
                     id={emptyHintId}
-                    className={cn("text-xs text-muted-foreground", !needsText && "invisible")}
+                    className={cn("text-xs text-wafuu-sumi-light", !needsText && "invisible")}
                 >
                     棋譜を貼り付けると押せます
                 </p>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">{storageNote}</p>
+            <p className="mt-1 text-xs text-wafuu-sumi-light">{storageNote}</p>
         </form>
     );
 }

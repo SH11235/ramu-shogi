@@ -71,7 +71,7 @@ export function EvalPanel({
                     <div className="font-bold text-sm flex items-center gap-2">
                         <span>評価値グラフ</span>
                         {!isOpen && (
-                            <span className="text-[11px] text-muted-foreground font-normal">
+                            <span className="text-xs text-wafuu-sumi-light font-normal">
                                 （クリックで展開）
                             </span>
                         )}

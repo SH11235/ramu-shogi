@@ -720,7 +720,7 @@ export function OnlineGameView({
                         />
                     ) : (
                         <div className="flex h-64 items-center justify-center">
-                            <p className="text-muted-foreground">局面を読み込み中...</p>
+                            <p className="text-wafuu-sumi-light">局面を読み込み中...</p>
                         </div>
                     )
                 ) : // === PC: PCBoardContent（オフラインと共通） ===
@@ -754,7 +754,7 @@ export function OnlineGameView({
                     </div>
                 ) : (
                     <div className="flex h-64 items-center justify-center rounded-lg border border-border bg-card">
-                        <p className="text-muted-foreground">局面を読み込み中...</p>
+                        <p className="text-wafuu-sumi-light">局面を読み込み中...</p>
                     </div>
                 )}
 
@@ -864,7 +864,7 @@ export function OnlineGameView({
                     <button
                         type="button"
                         onClick={() => dispatchUI({ type: "set_kifu_sheet_open", open: true })}
-                        className="md:hidden rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                        className="md:hidden rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-wafuu-sumi hover:bg-muted"
                         aria-label="棋譜"
                     >
                         棋譜
@@ -905,7 +905,7 @@ export function OnlineGameView({
 
                 {/* 観戦者数 */}
                 {snapshot.spectators > 0 && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-wafuu-sumi-light">
                         観戦者: {snapshot.spectators} 人
                     </p>
                 )}

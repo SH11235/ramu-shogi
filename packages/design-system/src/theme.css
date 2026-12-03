@@ -29,23 +29,24 @@
     :root {
         color-scheme: light;
         --background: 0 0% 100%;
-        --foreground: 222.2 47.4% 11.2%;
+        --foreground: var(--wafuu-sumi);
         /* 中立の面・枠は和紙の系統の値を指す（同じ役割に 2 系統の色を持たない）。 */
         --muted: var(--wafuu-washi);
         --muted-foreground: 215.4 16.3% 46.9%;
         --popover: 0 0% 100%;
-        --popover-foreground: 222.2 47.4% 11.2%;
+        --popover-foreground: var(--wafuu-sumi);
         --border: var(--wafuu-border);
         --input: var(--wafuu-border);
         --card: 0 0% 100%;
-        --primary: 15 86% 55%;
-        --primary-foreground: 355.7 100% 97.3%;
+        /* 主操作の朱は先手の朱と同じ色にする（近い朱を 2 つ並べない）。 */
+        --primary: var(--wafuu-shu);
+        --primary-foreground: var(--wafuu-shu-fg);
         --secondary: var(--wafuu-washi-warm);
         --secondary-foreground: var(--wafuu-sumi);
         --accent: 37 94% 50%;
         --destructive: 0 72% 51%;
         --destructive-foreground: 0 0% 100%;
-        --ring: 15 86% 55%;
+        --ring: var(--wafuu-shu);
         --radius: 0.65rem;
         /* 型3役: body(sans) / 見出し(display 明朝) / 数値(mono 等幅) */
         --font-sans:

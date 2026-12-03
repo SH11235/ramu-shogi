@@ -283,7 +283,7 @@ export function PositionPresetSelector({
                     aria-live="polite"
                     // 誤りに添える SFEN の例は空白の無い長い文字列なので、狭い幅では途中で折り返す
                     className={`text-xs wrap-anywhere ${selectValue === CUSTOM_VALUE ? "min-h-12" : ""} ${
-                        shownError ? "text-destructive" : "text-muted-foreground"
+                        shownError ? "text-destructive" : "text-wafuu-sumi-light"
                     }`}
                 >
                     {shownError ?? selectedPreset?.description}

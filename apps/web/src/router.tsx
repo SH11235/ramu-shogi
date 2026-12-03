@@ -312,7 +312,7 @@ const createRoomRoute = createRoute({
 function DefaultPendingComponent() {
     return (
         <div aria-live="polite" className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 py-10">
-            <p className="text-muted-foreground">読み込み中...</p>
+            <p className="text-wafuu-sumi-light">読み込み中...</p>
         </div>
     );
 }
@@ -333,18 +333,18 @@ function ErrorContent({
             <p className="text-destructive">
                 ページの読み込みに失敗しました。ネットワークを確認して再読み込みしてください。
             </p>
-            <p className="text-xs text-muted-foreground">{message}</p>
+            <p className="text-xs text-wafuu-sumi-light">{message}</p>
             <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="inline-flex min-h-10 items-center self-start text-sm text-muted-foreground hover:text-foreground"
+                className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
             >
                 再読み込み
             </button>
             {showOnlineLink && (
                 <Link
                     to="/online"
-                    className="inline-flex min-h-10 items-center self-start text-sm text-muted-foreground hover:text-foreground"
+                    className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
                 >
                     オンライン対局
                 </Link>
@@ -405,7 +405,7 @@ const roomRoute = createRoute({
                 </p>
             }
             note={
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-wafuu-sumi-light">
                     ログインして参加した対局は、
                     <Link
                         to="/games"

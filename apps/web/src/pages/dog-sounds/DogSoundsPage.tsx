@@ -131,7 +131,7 @@ export default function DogSoundsPage(): ReactElement {
                 </ul>
                 {recordings.map((recording) => (
                     <section key={recording} className="flex flex-col gap-2">
-                        <h2 className="text-base font-semibold text-foreground">
+                        <h2 className="text-base font-semibold text-wafuu-sumi">
                             録音 {recording}
                         </h2>
                         <ul className="flex flex-col divide-y divide-border border-y border-border">
@@ -169,7 +169,7 @@ export default function DogSoundsPage(): ReactElement {
                                             </button>
                                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                    <span className="font-medium text-foreground">
+                                                    <span className="font-medium text-wafuu-sumi">
                                                         {sound.voice}
                                                     </span>
                                                     {used.map((usage) => (
@@ -185,7 +185,7 @@ export default function DogSoundsPage(): ReactElement {
                                                         再生できませんでした。再試行できます。
                                                     </span>
                                                 ) : (
-                                                    <span className="text-xs text-muted-foreground tabular-nums">
+                                                    <span className="text-xs text-wafuu-sumi-light tabular-nums">
                                                         {sound.id} ・ {sound.startSec.toFixed(1)}{" "}
                                                         秒から ・ {sound.durationMs} ms
                                                         {sound.note ? ` ・ ${sound.note}` : ""}

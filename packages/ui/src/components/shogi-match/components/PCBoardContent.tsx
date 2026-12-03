@@ -218,7 +218,7 @@ export function PCBoardContent({
         />
     );
     const note = candidateNote ? (
-        <div className="text-xs text-muted-foreground text-center">{candidateNote}</div>
+        <div className="text-xs text-wafuu-sumi-light text-center">{candidateNote}</div>
     ) : null;
 
     const bottomHandBlock = (

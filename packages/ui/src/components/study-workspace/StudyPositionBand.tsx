@@ -29,7 +29,7 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
         ? "text-wafuu-shu"
         : side === "gote"
           ? "text-wafuu-ai"
-          : "text-foreground";
+          : "text-wafuu-sumi";
 }
 
 /**
@@ -174,13 +174,13 @@ export function StudyPositionBand({
                     {shownNotice !== null ? (
                         <span
                             aria-hidden="true"
-                            className="truncate text-xs text-wafuu-sumi max-[359px]:text-[11px]"
+                            className="truncate text-xs text-wafuu-sumi max-[359px]:text-xs"
                             title={shownNotice}
                         >
                             {noticeShort ?? shownNotice}
                         </span>
                     ) : showsProgress ? (
-                        <span className="flex h-[1.1rem] min-w-0 items-baseline gap-1.5 text-xs tabular-nums text-muted-foreground max-[359px]:gap-1">
+                        <span className="flex h-[1.1rem] min-w-0 items-baseline gap-1.5 text-xs tabular-nums text-wafuu-sumi-light max-[359px]:gap-1">
                             {/* 上の段の手の表記と左端をそろえる。 */}
                             <span className="w-[2.5em] shrink-0 max-[359px]:w-[2.2em]" />
                             <span className="min-w-0 truncate">{progressText}</span>
@@ -188,7 +188,7 @@ export function StudyPositionBand({
                     ) : null}
                 </output>
                 {showsProgress && (
-                    <span className="flex h-full w-14 shrink-0 items-center justify-end border-l border-border pr-2.5 text-xs tabular-nums text-muted-foreground max-[359px]:w-12 max-[359px]:pr-2">
+                    <span className="flex h-full w-14 shrink-0 items-center justify-end border-l border-border pr-2.5 text-xs tabular-nums text-wafuu-sumi-light max-[359px]:w-12 max-[359px]:pr-2">
                         <span className="sr-only">読んだ時間 </span>
                         {elapsedMs !== null ? formatStudyClock(elapsedMs) : ""}
                     </span>
@@ -240,12 +240,12 @@ function BandRow({
     const bestMove = line?.bestMove ?? null;
     const rowClass = cn(
         "flex min-w-0 items-baseline gap-1.5 max-[359px]:gap-1",
-        !primary && "text-muted-foreground",
+        !primary && "text-wafuu-sumi-light",
     );
     const content = (
         <>
             {label !== null && (
-                <span className="flex w-[2.5em] shrink-0 text-[11px] text-muted-foreground max-[359px]:w-[2.2em] max-[359px]:text-[10px]">
+                <span className="flex w-[2.5em] shrink-0 text-xs text-wafuu-sumi-light max-[359px]:w-[2.2em] max-[359px]:text-xs">
                     {label}
                 </span>
             )}
@@ -256,11 +256,11 @@ function BandRow({
                     // 押せる段は、手に薄い下線を引いて示す。
                     onPlay &&
                         bestMove &&
-                        "underline decoration-muted-foreground decoration-dotted underline-offset-4",
+                        "underline decoration-wafuu-sumi-light decoration-dotted underline-offset-4",
                     primary
                         ? bestMove
                             ? "text-wafuu-sumi"
-                            : "text-muted-foreground"
+                            : "text-wafuu-sumi-light"
                         : "max-[399px]:text-xs",
                 )}
                 title={bestMove ?? undefined}
@@ -282,7 +282,7 @@ function BandRow({
                         {scoreText}
                     </span>
                     {/* 読み始めの浅い値は振れるので、どれだけ読んだ値かを添える。 */}
-                    <span className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-muted-foreground max-[359px]:min-w-0">
+                    <span className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light max-[359px]:min-w-0">
                         {line.depth !== null && `深さ ${line.depth}`}
                     </span>
                 </span>
