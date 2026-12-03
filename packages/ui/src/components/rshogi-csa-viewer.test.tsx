@@ -155,17 +155,19 @@ it("再試行中に別の対局へ移ったら、古い対局を通知しない"
     expect(onGameLoaded.mock.calls.map(([game]) => game.meta.gameId)).toEqual(["another"]);
 });
 
-describe("RshogiCsaViewer: 詰みの表示", () => {
+describe("RshogiCsaViewer: 終局理由の表示", () => {
+    const checkmate = "P+53KI00KI\nP-51OU\n+\n+0052KI\n%TORYO";
     it.each([
-        ["P+53KI00KI\nP-51OU\n+\n+0052KI\n%TORYO", "詰み"],
-        ["PI\n+\n+7776FU\n%TORYO", "投了"],
-    ])("最終局面から終局理由を表示する: %s", async (csa, label) => {
+        [checkmate, "RESIGN", "投了"],
+        [checkmate, undefined, "詰み"],
+        ["PI\n+\n+7776FU\n%TORYO", undefined, "投了"],
+    ])("棋譜 %s の理由 %s を %s と表示する", async (csa, endReason, label) => {
         vi.mocked(fetchRshogiGame).mockResolvedValue({
             ...GAME,
             csa,
             meta: {
                 ...GAME.meta,
-                result: { kind: "resignation", endReason: "RESIGN", winner: "sente" },
+                result: { kind: "resignation", endReason, winner: "sente" },
             },
         });
         renderViewer();
