@@ -49,7 +49,7 @@ describe("NavDrawer", () => {
         expect(screen.queryByRole("link", { name: "公開棋譜" })).toBeNull();
     });
 
-    it("観戦ページと棋譜ページは「観戦・棋譜一覧」を現在地にし、レーティングはメニューに出さない", () => {
+    it("観戦ページと棋譜ページは「観戦」を現在地にし、レーティングはメニューに出さない", () => {
         const findViewerItem = (pathname: string) =>
             buildNavSections(pathname)
                 .flatMap((section) => section.items)
@@ -70,9 +70,9 @@ describe("NavDrawer", () => {
         render(<NavDrawer />);
         fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
 
-        expect(
-            screen.getByRole("link", { name: "観戦・棋譜一覧" }).getAttribute("aria-current"),
-        ).toBe("page");
+        expect(screen.getByRole("link", { name: "観戦" }).getAttribute("aria-current")).toBe(
+            "page",
+        );
         // レーティングは運営者向けなので、メニューには出さない。
         expect(screen.queryByRole("link", { name: "レーティング" })).toBeNull();
     });
@@ -84,7 +84,7 @@ describe("NavDrawer", () => {
         fireEvent.click(trigger);
         expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
-        fireEvent.click(screen.getByRole("link", { name: "対局" }));
+        fireEvent.click(screen.getByRole("link", { name: "AI対局" }));
 
         await waitFor(() => {
             expect(trigger.getAttribute("aria-expanded")).toBe("false");

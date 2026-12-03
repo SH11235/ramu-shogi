@@ -95,6 +95,7 @@ impl Analysis {
                         Message::Finished(serde_json::json!({
                             "sessionId": result_id, "runId": finished.run_id, "reason": reason,
                             "resumable": finished.resumable, "completedDepth": finished.result.depth,
+                            "bestmove": (!finished.result.best_move.is_none()).then(|| finished.result.best_move.to_usi()),
                             "nodes": finished.result.nodes, "timeMs": finished.time_ms,
                             "totalTimeMs": finished.total_time_ms, "totalNodes": finished.total_nodes,
                             "workerDepths": finished.worker_depths,

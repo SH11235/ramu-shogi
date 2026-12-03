@@ -102,8 +102,8 @@ impl BatchEngines {
             .ok_or_else(|| "Batch worker is unavailable".to_string())
     }
 
-    pub(crate) fn worker_threads(&mut self, id: &str) -> Result<usize, String> {
-        Ok(self.worker(id)?.inner.options.num_threads)
+    pub(crate) fn worker_options(&mut self, id: &str) -> Result<&EngineOptions, String> {
+        Ok(&self.worker(id)?.inner.options)
     }
 
     fn prepare_worker(
@@ -508,6 +508,8 @@ mod tests {
         .unwrap();
         let first_result = rx.recv_timeout(Duration::from_secs(20)).unwrap();
         assert_eq!(first_result["reason"], "budgetReached");
+        let bestmove = first_result["bestmove"].as_str().unwrap();
+        assert!(parse_position("startpos", Some(vec![bestmove.to_string()]), None).is_ok());
         let first_nodes = first_result["totalNodes"].as_u64().unwrap();
         let old_id = first.run_id();
         let session = first.reclaim().unwrap();

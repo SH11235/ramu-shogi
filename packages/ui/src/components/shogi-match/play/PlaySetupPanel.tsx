@@ -248,6 +248,14 @@ interface PlaySetupPanelProps {
     className?: string;
 }
 
+/** 待ちの文言のすべて。見えないまま同じ升に重ね、どの文言でも一番高い高さを押す前から取っておく。 */
+const BUSY_TEXTS = [
+    "対局を準備しています…",
+    "AI を準備しています…",
+    "盤を並べ直しています…",
+    "局面を読み込んでいます…",
+] as const;
+
 export function PlaySetupPanel({
     renderAdvancedSettings,
     rows = false,
@@ -276,9 +284,13 @@ export function PlaySetupPanel({
         setLimitDialogTarget({ target, kind });
         setLimitDialogOpen(true);
     };
+    // 「ダウンロードせずに簡易AI と指す」で相手が替わると注記が消える。開始の試みが決着するまでその高さを
+    // 空けておき、スマホで下端の開始ボタンの位置を動かさない。
+    const [heldNote, setHeldNote] = useState<{ label?: string; mb: number } | null>(null);
     const startMatch = useEffectEvent(() => {
-        play?.startMatch(pendingNotice);
+        const started = play?.startMatch(pendingNotice) ?? Promise.resolve();
         setPendingNotice(undefined);
+        void started.finally(() => setHeldNote(null));
     });
     // 先後や相手を書き換えた直後は、その設定が行き渡ってから始める。
     useEffect(() => {
@@ -305,10 +317,13 @@ export function PlaySetupPanel({
             setPendingStart(true);
             return;
         }
-        play?.startMatch();
+        void play?.startMatch();
     };
 
     const handleQuickStart = () => {
+        if (downloadMb !== null) {
+            setHeldNote({ label: setup.opponent?.label, mb: downloadMb });
+        }
         if (isVsAi && randomSide) {
             // 先後と相手は 1 回の更新で決める（別々に替えると、あとの更新が相手を元に戻す）。
             const side = Math.random() < 0.5 ? "sente" : "gote";
@@ -340,27 +355,85 @@ export function PlaySetupPanel({
             {passRightsSettings.goteInitialCount} 回）
         </p>
     );
+    const busyText =
+        play?.busyReason === "starting"
+            ? setup.kind === "humans"
+                ? "対局を準備しています…"
+                : "AI を準備しています…"
+            : play?.busyReason === "resetting"
+              ? "盤を並べ直しています…"
+              : play?.busyReason === "loading"
+                ? "局面を読み込んでいます…"
+                : null;
     const startButton = (
-        <Button
-            type="button"
-            size="lg"
-            onClick={handleStart}
-            disabled={play?.busy}
-            className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
-        >
-            対局開始
-        </Button>
+        <>
+            <Button
+                type="button"
+                size="lg"
+                onClick={handleStart}
+                disabled={play?.busy}
+                aria-busy={busyText !== null}
+                className={cn(
+                    "h-auto min-h-12 w-full whitespace-normal px-3 py-1.5 text-base font-semibold sm:px-8",
+                    // 待つ間は理由が読めるよう薄くせず、朱をやめて枠の無い沈んだ地にし、押せるボタンと見分ける。
+                    busyText === null
+                        ? PLAY_PRIMARY_BUTTON
+                        : "bg-border/60 text-wafuu-sumi shadow-none disabled:opacity-100",
+                )}
+            >
+                {/* 設定が灰色になっている理由を、ボタンの文言の入れ替えで知らせる。どの文言も同じ升に重ねて置き、
+                    文字を大きくして行数が文言ごとに違っても、押す前から同じ高さを取って並びを動かさない。 */}
+                <span className="grid w-full place-items-center">
+                    <span
+                        aria-hidden={busyText !== null || undefined}
+                        className={cn("col-start-1 row-start-1", busyText !== null && "invisible")}
+                    >
+                        対局開始
+                    </span>
+                    {BUSY_TEXTS.map((text) => (
+                        <span
+                            key={text}
+                            aria-hidden={busyText !== text || undefined}
+                            className={cn(
+                                "col-start-1 row-start-1 flex items-center justify-center gap-2 text-center leading-snug",
+                                busyText !== text && "invisible",
+                            )}
+                        >
+                            <span
+                                aria-hidden
+                                className="size-5 shrink-0 rounded-full border-[3px] border-wafuu-shu border-r-transparent motion-safe:animate-spin"
+                            />
+                            <span>{text}</span>
+                        </span>
+                    ))}
+                </span>
+            </Button>
+            {/* 押せなくなったボタンからはフォーカスが外れうるので、理由はボタンの外の常設の領域でも読み上げる。 */}
+            <span role="status" className="sr-only">
+                {busyText ?? ""}
+            </span>
+        </>
     );
+    const noteSource =
+        downloadMb !== null
+            ? { label: setup.opponent?.label, mb: downloadMb, held: false }
+            : heldNote && { ...heldNote, held: true };
     const downloadNote =
-        downloadMb === null ? null : (
-            <p className="text-center text-xs leading-relaxed text-wafuu-sumi-light">
+        noteSource === null ? null : (
+            <p
+                aria-hidden={noteSource.held || undefined}
+                className={cn(
+                    "text-center text-xs leading-relaxed text-wafuu-sumi-light",
+                    noteSource.held && "invisible",
+                )}
+            >
                 <span className="inline-block">
-                    {setup.opponent?.label} は、初回だけ約 {downloadMb}MB のダウンロードがあります。
+                    {noteSource.label} は、初回だけ約 {noteSource.mb}MB のダウンロードがあります。
                 </span>{" "}
                 <button
                     type="button"
                     onClick={handleQuickStart}
-                    disabled={locked}
+                    disabled={locked || noteSource.held}
                     className={cn(
                         TEXT_LINK_CLASS,
                         "font-medium text-wafuu-ai hover:text-wafuu-ai-light disabled:opacity-50",
@@ -564,7 +637,7 @@ export function PlaySetupPanel({
                     className={cn(PLAY_HEADING, "outline-none", rows && "text-xl")}
                 >
                     {setup.kind === "vs-ai"
-                        ? "AI と対局する"
+                        ? "AI対局"
                         : setup.kind === "humans"
                           ? "人と人で対局する"
                           : "AI 同士の対局を見る"}

@@ -11,7 +11,8 @@
 
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { EvalChartIcon, FlipBoardIcon } from "../../line-icons";
 import { BottomSheet } from "../components/BottomSheet";
 import { ClockDisplay } from "../components/ClockDisplay";
 import { CurrentPositionAiHintPanel } from "../components/CurrentPositionAiHintPanel";
@@ -149,6 +150,7 @@ export function MobileLayout({
         onEngineThreadsChange,
         settingsLocked,
         onOpenEngineManager,
+        onOpenEngineSettings,
         onOpenNnueManager,
         onPassRightsSettingsChange,
     } = matchSettings;
@@ -197,6 +199,7 @@ export function MobileLayout({
 
     // 「グラフ・読み筋」シートの状態。指し手を押しただけでは開かない（評価値の行のボタンから開く）。
     const [isAnalysisSheetOpen, setIsAnalysisSheetOpen] = useState(false);
+    const analysisSheetTrigger = useRef<HTMLButtonElement>(null);
     // いま見ている手と、その手が指された後の局面（シートの読み筋用）。
     // ply は 1 始まり、positionHistory は「その手が指された後の局面」を 0 始まりで持つ。
     const currentMove = fullKifMoves?.find((m) => m.ply === currentPly) ?? null;
@@ -225,11 +228,14 @@ export function MobileLayout({
             <button
                 type="button"
                 onClick={handleFlipBoard}
-                className="flex items-center justify-center w-8 h-8 rounded hover:bg-muted text-sm"
+                aria-pressed={flipBoard}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    flipBoard ? "bg-wafuu-kin/20" : "bg-card"
+                }`}
                 title="盤面を反転"
                 aria-label="盤面を反転"
             >
-                🔄
+                <FlipBoardIcon className="h-[18px] w-[18px]" />
             </button>
             <SoundToggle />
             {/* 時計を並べる画面では、この行に余裕が無いので評価値の行に置く。 */}
@@ -278,6 +284,7 @@ export function MobileLayout({
                 )}
             >
                 <MobileBoardSection
+                    readOnly={viewerMode}
                     grid={grid}
                     position={position}
                     flipBoard={flipBoard}
@@ -367,6 +374,7 @@ export function MobileLayout({
                                 moves={kifMoves}
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
+                                arrowNavigation
                             />
                         )}
                         <div className="flex justify-center gap-2 py-1">
@@ -403,6 +411,7 @@ export function MobileLayout({
                                 moves={kifMoves}
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
+                                arrowNavigation
                             />
                         )}
                         {/* 現在の評価値（コンパクト表示） */}
@@ -419,11 +428,15 @@ export function MobileLayout({
                                 <button
                                     type="button"
                                     onClick={() => setIsAnalysisSheetOpen(true)}
+                                    ref={analysisSheetTrigger}
                                     aria-haspopup="dialog"
                                     // 行の高さは変えず（盤を最初の画面に収めるため）、押せる範囲だけ上下に広げる。
                                     className="relative px-2 py-0.5 text-xs rounded bg-muted hover:bg-muted/80 active:scale-95 transition-all after:absolute after:inset-x-0 after:-inset-y-1.5"
                                 >
-                                    📊 グラフ・読み筋
+                                    <span className="inline-flex items-center gap-1">
+                                        <EvalChartIcon className="h-3.5 w-3.5" />
+                                        グラフ・読み筋
+                                    </span>
                                 </button>
                                 {/* 棋譜を見るだけの画面では、解析（ヒント）は出さない。 */}
                                 {!viewerMode && (
@@ -540,6 +553,7 @@ export function MobileLayout({
                     engineThreads={engineThreads}
                     onEngineThreadsChange={onEngineThreadsChange}
                     onOpenEngineManager={onOpenEngineManager}
+                    onOpenEngineSettings={onOpenEngineSettings}
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={onPassRightsSettingsChange}
                     isMatchRunning={isMatchRunning}
@@ -583,6 +597,12 @@ export function MobileLayout({
             <MobileAnalysisSheet
                 open={isReviewMode && isAnalysisSheetOpen}
                 onOpenChange={setIsAnalysisSheetOpen}
+                onCloseAutoFocus={(event) => {
+                    if (analysisSheetTrigger.current) {
+                        event.preventDefault();
+                        analysisSheetTrigger.current.focus();
+                    }
+                }}
                 evalHistory={displayEvalHistory}
                 currentPly={currentPly}
                 totalPly={totalPly}

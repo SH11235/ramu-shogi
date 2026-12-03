@@ -19,8 +19,9 @@ const desktopEngineSpeedEnvironment: EngineSpeedEnvironment = {
 const resolveContentHash = async (nnueId: string) =>
     (await nnueStorage.getMeta(nnueId))?.contentHashSha256 ?? null;
 
-const createRawClient = () =>
+const createRawClient = (defaultMaterialLevel?: number) =>
     createTauriEngineClient({
+        defaultMaterialLevel,
         stopMode: "terminate",
         useMockOnError: false,
         debug: true,
@@ -39,7 +40,7 @@ const createBatchClient = () => recordSpeed(createTauriBatchEngineClient());
 export const builtinEngineOption = (maxParallel: number): EngineOption => ({
     id: "native",
     label: "内蔵エンジン",
-    createClient: createEngineClient,
+    createClient: () => recordSpeed(createRawClient(9)),
     kind: "internal",
     maxParallel: 1,
     createDeepAnalysisClient: createBatchClient,

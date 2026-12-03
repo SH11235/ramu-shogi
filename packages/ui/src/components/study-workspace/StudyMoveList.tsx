@@ -29,6 +29,7 @@ import {
 } from "./studyView";
 
 interface StudyMoveListProps {
+    treeRequests?: readonly string[];
     comparison: StudyAiComparison;
     doc: StudyDocument;
     live?: { nodeId: string; score: StudyScore | null };
@@ -52,8 +53,8 @@ interface StudyMoveListProps {
     /** 変化（そのノードと配下）の削除を求める。確認は呼び出し側で行う。 */
     onRequestDeleteVariation?: (nodeId: string, opener: HTMLButtonElement) => void;
     currentMoveButtonRef?: Ref<HTMLButtonElement>;
-    /** 本譜と変化を木の図で開く（押されたボタンを渡す。閉じたらそこへフォーカスを戻す）。 */
-    onOpenTree?: (opener: HTMLElement) => void;
+    treeButtonRef?: Ref<HTMLButtonElement>;
+    onOpenTree?: () => void;
     className?: string;
 }
 
@@ -68,6 +69,19 @@ const ROW_GRIDS = {
     marksSource:
         "grid grid-cols-[1.75rem_1.25rem_minmax(0,1fr)_3.75rem_3.75rem] items-baseline gap-x-1",
 } as const;
+
+const actionClass =
+    "inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2 text-xs font-medium text-wafuu-sumi hover:bg-muted md:h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const chipClass =
+    "inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-full border px-2 text-xs";
+const missingScore = (
+    <>
+        <span aria-hidden="true" className="text-muted-foreground/60">
+            —
+        </span>
+        <span className="sr-only">値なし</span>
+    </>
+);
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
@@ -86,6 +100,7 @@ const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; class
 };
 
 export function StudyMoveList({
+    treeRequests,
     comparison,
     doc,
     live,
@@ -100,6 +115,7 @@ export function StudyMoveList({
     onPromoteToMainLine,
     onRequestDeleteVariation,
     currentMoveButtonRef,
+    treeButtonRef,
     onOpenTree,
     className,
 }: StudyMoveListProps): ReactElement {
@@ -134,21 +150,37 @@ export function StudyMoveList({
     // いま見ている枝の、直近の分岐点から先（本譜は消せないので、本譜の上なら null）。
     const deletableHeadId = studyDeletableBranchHead(doc.tree, currentNodeId, mainLineIds);
 
-    const listRef = useRef<HTMLOListElement | null>(null);
+    const listRef = useRef<HTMLDivElement | null>(null);
+    const headerRef = useRef<HTMLDivElement>(null);
     const currentRowRef = useRef<HTMLLIElement | null>(null);
     // biome-ignore lint/correctness/useExhaustiveDependencies: いま見ている手が変わったら、その行が見える位置まで送る
     useEffect(() => {
         // `scrollIntoView` はページ全体まで動かしてしまうので、一覧の中だけを送る。
         const list = listRef.current;
-        const row = currentRowRef.current;
+        // 行の下に分岐が並ぶと <li> は一覧より高くなるので、手そのもののボタンを見える範囲に入れる。
+        const row = currentRowRef.current?.querySelector(":scope > button");
         if (!list || !row) return;
-        const listRect = list.getBoundingClientRect();
-        const rowRect = row.getBoundingClientRect();
-        if (rowRect.top < listRect.top) {
-            list.scrollTop -= listRect.top - rowRect.top + 4;
-        } else if (rowRect.bottom > listRect.bottom) {
-            list.scrollTop += rowRect.bottom - listRect.bottom + 4;
-        }
+        const reveal = () => {
+            const listRect = list.getBoundingClientRect();
+            const rowRect = row.getBoundingClientRect();
+            // 列見出しは一覧の上端に貼り付くので、見えている範囲はその下から。
+            const visibleTop = headerRef.current?.getBoundingClientRect().bottom ?? listRect.top;
+            const visibleHeight = listRect.bottom - visibleTop;
+            if (visibleHeight <= 0 || !rowRect.height) return;
+            const margin = Math.max(
+                0,
+                Math.min(rowRect.height, (visibleHeight - rowRect.height) / 2),
+            );
+            if (rowRect.top < visibleTop + margin) {
+                list.scrollTop -= visibleTop + margin - rowRect.top;
+            } else if (rowRect.bottom > listRect.bottom - margin) {
+                list.scrollTop += rowRect.bottom - listRect.bottom + margin;
+            }
+        };
+        reveal();
+        const observer = new ResizeObserver(reveal);
+        observer.observe(list);
+        return () => observer.disconnect();
     }, [currentNodeId]);
 
     return (
@@ -161,47 +193,58 @@ export function StudyMoveList({
                 className,
             )}
         >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                    <h2 className="font-display text-base font-semibold text-wafuu-sumi">
-                        棋譜と変化
-                    </h2>
-                    {onOpenTree && (
-                        <button
-                            type="button"
-                            onClick={(event) => onOpenTree(event.currentTarget)}
-                            title="本譜と変化を木の図で画面いっぱいに見る"
-                            className="flex min-h-8 items-center gap-1 rounded-md border border-border px-2 text-xs text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                            <BranchIcon className="h-3.5 w-3.5" />
-                            木で見る
-                        </button>
-                    )}
-                </div>
+            <div className="flex shrink-0 items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold text-wafuu-sumi">棋譜と変化</h2>
+                {onOpenTree && (
+                    <button
+                        data-usage-action="study.tree_view"
+                        type="button"
+                        ref={treeButtonRef}
+                        onClick={onOpenTree}
+                        title="本譜と変化を木の図で画面いっぱいに見る"
+                        className={actionClass}
+                    >
+                        <BranchIcon className="h-3.5 w-3.5" />
+                        木で見る
+                    </button>
+                )}
+            </div>
+            <div
+                className={cn(
+                    "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
+                    onMainLine
+                        ? "bg-wafuu-washi text-muted-foreground"
+                        : "bg-wafuu-washi-warm text-wafuu-sumi",
+                )}
+            >
+                <span className="flex min-w-0 items-center gap-1">
+                    {!onMainLine && <BranchIcon className="h-3.5 w-3.5 shrink-0" />}
+                    <span className="truncate">{onMainLine ? "本譜を表示中" : "変化を表示中"}</span>
+                </span>
                 {!onMainLine && (
-                    <div className="flex items-center gap-1">
-                        <span className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
-                            <BranchIcon className="h-3.5 w-3.5" />
-                            変化を表示中
-                        </span>
+                    <div className="flex shrink-0 items-center gap-1">
                         <button
+                            data-usage-action="study.back_to_main"
                             type="button"
                             onClick={onBackToMainLine}
-                            className="min-h-10 rounded-md px-2 text-xs font-medium text-wafuu-ai underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={actionClass}
                         >
                             本譜に戻る
                         </button>
                         {onPromoteToMainLine && (
                             <button
+                                data-usage-action="study.promote_variation"
                                 type="button"
                                 onClick={onPromoteToMainLine}
-                                className="min-h-10 rounded-md px-2 text-xs font-medium text-wafuu-ai underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className={actionClass}
                             >
                                 本譜と入れ替える
                             </button>
                         )}
                         {deletableHeadId && onRequestDeleteVariation && (
                             <StudyIconButton
+                                data-usage-action="study.delete_variation"
+                                className="border-border bg-background md:h-8 md:w-8"
                                 label="いま見ている変化を削除"
                                 onClick={(event) =>
                                     onRequestDeleteVariation(deletableHeadId, event.currentTarget)
@@ -213,236 +256,325 @@ export function StudyMoveList({
                     </div>
                 )}
             </div>
-
             {comparing && (
-                <div className="flex max-h-32 min-h-0 shrink-0 flex-col overflow-y-auto">
-                    {comparison.ais.map((ai) => (
-                        <label key={ai.key} className="flex min-w-0 items-center gap-1.5 text-xs">
-                            <input
-                                type="checkbox"
-                                aria-label={`${ai.name} を並べる`}
-                                checked={ai.selected}
-                                disabled={ai.number === 1}
-                                onChange={() => comparison.toggle(ai.key)}
-                            />
-                            <StudyAiBadge ai={ai} />
-                            <span className="truncate" title={ai.name}>
-                                {ai.name}
+                <div className="flex max-h-32 shrink-0 flex-wrap gap-1.5 overflow-y-auto p-0.5">
+                    {comparison.ais.map((ai) =>
+                        ai.number === 1 ? (
+                            <span
+                                key={ai.key}
+                                className={cn(
+                                    chipClass,
+                                    ai.badgeClass,
+                                    "border-current bg-wafuu-washi",
+                                )}
+                                title="解析の設定で選んだ AI。外せず、いつも並べます"
+                            >
+                                <StudyAiBadge ai={ai} />
+                                <span className="truncate text-wafuu-sumi">{ai.name}</span>
+                                <span className="shrink-0 text-[10px] text-muted-foreground">
+                                    固定
+                                </span>
                             </span>
-                        </label>
-                    ))}
+                        ) : (
+                            <label
+                                key={ai.key}
+                                className={cn(
+                                    chipClass,
+                                    "relative cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                                    ai.selected
+                                        ? [ai.badgeClass, "border-current bg-wafuu-washi"]
+                                        : "border-border text-muted-foreground",
+                                )}
+                            >
+                                <input
+                                    className="sr-only"
+                                    type="checkbox"
+                                    aria-label={`${ai.name} を並べる`}
+                                    checked={ai.selected}
+                                    onChange={() => comparison.toggle(ai.key)}
+                                />
+                                <StudyAiBadge ai={ai} />
+                                <span className="truncate" title={ai.name}>
+                                    {ai.name}
+                                </span>
+                                <span
+                                    aria-hidden="true"
+                                    className={ai.selected ? "shrink-0" : "invisible shrink-0"}
+                                >
+                                    ✓
+                                </span>
+                            </label>
+                        ),
+                    )}
                 </div>
             )}
             <div
-                style={style}
-                className={cn(
-                    rowGrid,
-                    "border-b border-border px-2 pb-1 text-[11px] text-muted-foreground",
-                )}
-                aria-hidden={comparing ? undefined : true}
-            >
-                <span className="text-right">手</span>
-                {hasMarks && <span />}
-                <span>指し手</span>
-                {comparing ? (
-                    comparison.selected.map((ai) => (
-                        <span key={ai.key} className="text-right">
-                            <StudyAiBadge ai={ai} includeName />
-                        </span>
-                    ))
-                ) : (
-                    <span className="text-right">解析</span>
-                )}
-                {hasSource && <span className="text-right">取込値</span>}
-            </div>
-
-            <ol
                 ref={listRef}
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+                style={{ scrollbarGutter: "stable" }}
+                className="min-h-10 flex-1 scroll-pt-6 overflow-y-auto overscroll-contain md:min-h-0"
             >
-                {line.map((nodeId, index) => {
-                    const node = tree.nodes.get(nodeId);
-                    if (!node) return null;
-                    const stored = Object.hasOwn(doc.tree.nodes, nodeId)
-                        ? doc.tree.nodes[nodeId]
-                        : undefined;
-                    const isCurrent = nodeId === currentNodeId;
-                    const parent = node.parentId ? tree.nodes.get(node.parentId) : undefined;
-                    const siblings = parent
-                        ? parent.children.filter((childId) => childId !== nodeId)
-                        : [];
-                    const kind = highlightKinds.get(nodeId);
-                    const analysisText =
-                        live?.nodeId === nodeId
-                            ? formatStudyScore(live.score)
-                            : formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
-                    // 評価値の色は符号ではなく、その手を指した側で決める (評価値グラフの線と同じ対応)。
-                    const mover: "sente" | "gote" | null =
-                        node.ply === 0
-                            ? null
-                            : node.positionAfter.turn === "sente"
-                              ? "gote"
-                              : "sente";
-                    const scores = comparison.selected.map((ai) => {
-                        if (ai.number === 1 && live?.nodeId === nodeId) return live.score;
-                        const result = ai.results.get(nodeId)?.result;
-                        return result ? studyBestCandidate(result)?.score : null;
-                    });
-                    const primarySide = studyScoreSide(scores[0]);
-                    const sourceScore = stored?.source?.score ?? null;
-                    const label = index === 0 ? "開始局面" : studyMoveLabel(tree, nodeId);
-                    return (
-                        <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
-                            <button
-                                type="button"
-                                style={style}
-                                onClick={() => onSelect(nodeId)}
-                                ref={isCurrent ? currentMoveButtonRef : undefined}
-                                aria-current={isCurrent ? "true" : undefined}
-                                className={cn(
-                                    rowGrid,
-                                    "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                    isCurrent && "border-border bg-wafuu-kin/20",
-                                )}
-                            >
-                                <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                                    {index === 0 ? "" : index}
-                                </span>
-                                {hasMarks && (
-                                    <span className="flex justify-center">
-                                        {kind && (
+                <div
+                    ref={headerRef}
+                    data-move-list-header=""
+                    style={style}
+                    className={cn(
+                        rowGrid,
+                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-2 pb-1 text-[11px] text-muted-foreground",
+                    )}
+                    aria-hidden={comparing ? undefined : true}
+                >
+                    <span className="text-right">手</span>
+                    {hasMarks && <span />}
+                    <span>指し手</span>
+                    {comparing ? (
+                        comparison.selected.map((ai) => (
+                            <span key={ai.key} className="flex justify-end">
+                                <StudyAiBadge ai={ai} includeName />
+                            </span>
+                        ))
+                    ) : (
+                        <span className="text-right">解析</span>
+                    )}
+                    {hasSource && <span className="text-right">取込値</span>}
+                </div>
+
+                <ol>
+                    {line.map((nodeId, index) => {
+                        const node = tree.nodes.get(nodeId);
+                        if (!node) return null;
+                        const stored = Object.hasOwn(doc.tree.nodes, nodeId)
+                            ? doc.tree.nodes[nodeId]
+                            : undefined;
+                        const isCurrent = nodeId === currentNodeId;
+                        const parent = node.parentId ? tree.nodes.get(node.parentId) : undefined;
+                        const siblings = parent
+                            ? parent.children.filter((childId) => childId !== nodeId)
+                            : [];
+                        const kind = highlightKinds.get(nodeId);
+                        const analysisText =
+                            live?.nodeId === nodeId
+                                ? formatStudyScore(live.score)
+                                : formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
+                        // 評価値の色は符号ではなく、その手を指した側で決める (評価値グラフの線と同じ対応)。
+                        const mover: "sente" | "gote" | null =
+                            node.ply === 0
+                                ? null
+                                : node.positionAfter.turn === "sente"
+                                  ? "gote"
+                                  : "sente";
+                        const scores = comparison.selected.map((ai) => {
+                            if (ai.number === 1 && live?.nodeId === nodeId) return live.score;
+                            const result = ai.results.get(nodeId)?.result;
+                            return result ? studyBestCandidate(result)?.score : null;
+                        });
+                        const primarySide = studyScoreSide(scores[0]);
+                        const sourceScore = stored?.source?.score ?? null;
+                        const label = index === 0 ? "開始局面" : studyMoveLabel(tree, nodeId);
+                        return (
+                            <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
+                                <button
+                                    type="button"
+                                    style={style}
+                                    onClick={() => onSelect(nodeId)}
+                                    ref={isCurrent ? currentMoveButtonRef : undefined}
+                                    aria-current={isCurrent ? "true" : undefined}
+                                    className={cn(
+                                        rowGrid,
+                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        isCurrent && "border-border bg-wafuu-kin/20",
+                                    )}
+                                >
+                                    <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                                        {index === 0 ? "" : index}
+                                    </span>
+                                    {hasMarks && (
+                                        <span className="flex justify-center">
+                                            {kind && (
+                                                <span
+                                                    role="img"
+                                                    aria-label={KIND_MARK[kind].label}
+                                                    title={KIND_MARK[kind].label}
+                                                    className={cn(
+                                                        "flex h-4 w-4 items-center justify-center rounded border text-[10px] font-semibold leading-none",
+                                                        KIND_MARK[kind].className,
+                                                    )}
+                                                >
+                                                    {KIND_MARK[kind].text}
+                                                </span>
+                                            )}
+                                        </span>
+                                    )}
+                                    {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
+                                    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                                        <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
+                                            {treeRequests && (
+                                                <span
+                                                    title={
+                                                        treeRequests.includes(nodeId)
+                                                            ? "木で読む印"
+                                                            : undefined
+                                                    }
+                                                    className="inline-block w-5 text-center text-xs text-muted-foreground"
+                                                >
+                                                    {treeRequests.includes(nodeId) ? "木" : ""}
+                                                </span>
+                                            )}
+                                            {label}
+                                        </span>
+                                        {unsavedComments?.has(nodeId) && (
                                             <span
                                                 role="img"
-                                                aria-label={KIND_MARK[kind].label}
-                                                title={KIND_MARK[kind].label}
-                                                className={cn(
-                                                    "flex h-4 w-4 items-center justify-center rounded border text-[10px] font-semibold leading-none",
-                                                    KIND_MARK[kind].className,
-                                                )}
+                                                aria-label={
+                                                    unsavedComments.get(nodeId) === "conflict"
+                                                        ? "コメントの書きかけがあります（保存されていません）"
+                                                        : "コメントが長すぎて保存されていません"
+                                                }
+                                                className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-[10px] font-semibold leading-4 text-status-warning"
                                             >
-                                                {KIND_MARK[kind].text}
+                                                未保存
                                             </span>
                                         )}
-                                    </span>
-                                )}
-                                {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
-                                <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                                    <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                                        {label}
-                                    </span>
-                                    {unsavedComments?.has(nodeId) && (
-                                        <span
-                                            role="img"
-                                            aria-label={
-                                                unsavedComments.get(nodeId) === "conflict"
-                                                    ? "コメントの書きかけがあります（保存されていません）"
-                                                    : "コメントが長すぎて保存されていません"
-                                            }
-                                            className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-[10px] font-semibold leading-4 text-status-warning"
-                                        >
-                                            未保存
-                                        </span>
-                                    )}
-                                    {stored && stored.comment !== "" && (
-                                        <span
-                                            role="img"
-                                            aria-label="コメントあり"
-                                            className="shrink-0"
-                                        >
-                                            <CommentIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                                        </span>
-                                    )}
-                                </span>
-                                {comparing ? (
-                                    comparison.selected.map((ai, i) => {
-                                        const side = studyScoreSide(scores[i]);
-                                        return (
+                                        {stored && stored.comment !== "" && (
                                             <span
-                                                key={ai.key}
-                                                className={cn(
-                                                    "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                                    primarySide &&
-                                                        side &&
-                                                        primarySide !== side &&
-                                                        "font-bold",
-                                                )}
+                                                role="img"
+                                                aria-label="コメントあり"
+                                                className="shrink-0"
                                             >
-                                                <span className="sr-only">{ai.name}の評価値 </span>
-                                                {formatStudyScore(scores[i])}
+                                                <CommentIcon className="h-3.5 w-3.5 text-muted-foreground" />
                                             </span>
-                                        );
-                                    })
-                                ) : (
-                                    <span
-                                        className={cn(
-                                            "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                            sideClass(mover),
-                                        )}
-                                    >
-                                        {analysisText || (
-                                            <span className="text-muted-foreground/60">—</span>
                                         )}
                                     </span>
-                                )}
-                                {hasSource && (
-                                    <span
-                                        className={cn(
-                                            "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
-                                            sideClass(mover),
-                                        )}
-                                    >
-                                        {formatStudyScore(sourceScore)}
-                                    </span>
-                                )}
-                            </button>
-                            {siblings.length > 0 && (
-                                <ul className="flex flex-col gap-0.5 py-0.5 pl-8 pr-1">
-                                    {siblings.map((siblingId) => {
-                                        // 「本譜」と呼ぶのは対局の本譜だけ。変化の中の枝は、どれも変化。
-                                        const isMain = mainLineIds.has(siblingId);
-                                        const length = studyVariationLength(tree, siblingId);
-                                        const siblingLabel = studyMoveLabel(tree, siblingId);
-                                        return (
-                                            <li
-                                                key={siblingId}
-                                                className="flex items-center gap-1 text-xs"
-                                            >
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onSelect(siblingId)}
-                                                    className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-muted-foreground transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    {comparing ? (
+                                        comparison.selected.map((ai, i) => {
+                                            const side = studyScoreSide(scores[i]);
+                                            return (
+                                                <span
+                                                    key={ai.key}
+                                                    className={cn(
+                                                        "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                                        primarySide &&
+                                                            side &&
+                                                            primarySide !== side &&
+                                                            "font-bold",
+                                                    )}
                                                 >
-                                                    <BranchIcon className="h-3.5 w-3.5" />
-                                                    <span className="shrink-0">
-                                                        {isMain ? "本譜" : "変化"}
+                                                    <span className="sr-only">
+                                                        {ai.name}の評価値{" "}
                                                     </span>
-                                                    <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                                                        {siblingLabel}
-                                                    </span>
-                                                    <span className="shrink-0">{length} 手</span>
-                                                </button>
-                                                {!isMain && onRequestDeleteVariation && (
-                                                    <StudyIconButton
-                                                        label={`変化 ${siblingLabel} を削除`}
-                                                        onClick={(event) =>
-                                                            onRequestDeleteVariation(
-                                                                siblingId,
-                                                                event.currentTarget,
-                                                            )
-                                                        }
+                                                    {formatStudyScore(scores[i]) || missingScore}
+                                                </span>
+                                            );
+                                        })
+                                    ) : (
+                                        <span
+                                            className={cn(
+                                                "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                                sideClass(mover),
+                                            )}
+                                        >
+                                            <span className="sr-only">解析の評価値 </span>
+                                            {analysisText || missingScore}
+                                        </span>
+                                    )}
+                                    {hasSource && (
+                                        <span
+                                            className={cn(
+                                                "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
+                                                sideClass(mover),
+                                            )}
+                                        >
+                                            <span className="sr-only">取り込んだ評価値 </span>
+                                            {formatStudyScore(sourceScore) || missingScore}
+                                        </span>
+                                    )}
+                                </button>
+                                {siblings.length > 0 && (
+                                    // 分岐は同じ手数の別の手なので、親子に見える線は引かず、同じ手数を薄く添えて並べる。
+                                    <div>
+                                        <ul className="flex flex-col gap-0.5 py-0.5">
+                                            {siblings.map((siblingId) => {
+                                                // 「本譜」と呼ぶのは対局の本譜だけ。変化の中の枝は、どれも変化。
+                                                const isMain = mainLineIds.has(siblingId);
+                                                const length = studyVariationLength(
+                                                    tree,
+                                                    siblingId,
+                                                );
+                                                const siblingLabel = studyMoveLabel(
+                                                    tree,
+                                                    siblingId,
+                                                );
+                                                return (
+                                                    <li
+                                                        key={siblingId}
+                                                        className="flex items-center gap-1 border border-transparent pl-2 text-xs"
                                                     >
-                                                        <TrashIcon />
-                                                    </StudyIconButton>
-                                                )}
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                            )}
-                        </li>
-                    );
-                })}
-            </ol>
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className={cn(
+                                                                "shrink-0 text-right font-mono text-[11px] tabular-nums text-muted-foreground/60",
+                                                                comparing ? "w-5" : "w-7",
+                                                            )}
+                                                        >
+                                                            {index}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onSelect(siblingId)}
+                                                            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-muted-foreground transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                        >
+                                                            <BranchIcon className="h-3.5 w-3.5" />
+                                                            <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-[10px]">
+                                                                {isMain ? "本譜" : "変化"}
+                                                            </span>
+                                                            <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
+                                                                {treeRequests && (
+                                                                    <span
+                                                                        title={
+                                                                            treeRequests.includes(
+                                                                                siblingId,
+                                                                            )
+                                                                                ? "木で読む印"
+                                                                                : undefined
+                                                                        }
+                                                                        className="inline-block w-5 text-center text-xs text-muted-foreground"
+                                                                    >
+                                                                        {treeRequests.includes(
+                                                                            siblingId,
+                                                                        )
+                                                                            ? "木"
+                                                                            : ""}
+                                                                    </span>
+                                                                )}
+                                                                {siblingLabel}
+                                                            </span>
+                                                            <span className="shrink-0">
+                                                                {length} 手
+                                                            </span>
+                                                        </button>
+                                                        {!isMain && onRequestDeleteVariation && (
+                                                            <StudyIconButton
+                                                                label={`変化 ${siblingLabel} を削除`}
+                                                                onClick={(event) =>
+                                                                    onRequestDeleteVariation(
+                                                                        siblingId,
+                                                                        event.currentTarget,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <TrashIcon />
+                                                            </StudyIconButton>
+                                                        )}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ol>
+            </div>
         </section>
     );
 }

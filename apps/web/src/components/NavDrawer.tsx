@@ -33,7 +33,7 @@ function buildNavSections(pathname: string): NavSection[] {
         {
             label: "指す",
             items: [
-                { to: "/play", label: "対局", active: pathname.startsWith("/play") },
+                { to: "/play", label: "AI対局", active: pathname.startsWith("/play") },
                 {
                     to: "/online",
                     label: "オンライン対局",
@@ -47,8 +47,7 @@ function buildNavSections(pathname: string): NavSection[] {
                 // 棋譜を AI で解析して残す。未ログインでも使える（ブラウザ内に保存）。
                 {
                     to: "/studies",
-                    // 「（整備中）」は、研究ノートの本格実装が済んだら外す。
-                    label: "研究ノート（整備中）",
+                    label: "研究ノート",
                     active: pathname.startsWith("/studies"),
                 },
                 {
@@ -57,16 +56,11 @@ function buildNavSections(pathname: string): NavSection[] {
                     active: pathname.startsWith("/games"),
                     requiresAuth: true,
                 },
-            ],
-        },
-        {
-            label: "観戦",
-            items: [
                 // 進行中の対局と終局済みの棋譜は同じ一覧に出る。単局の観戦ページ
                 // (`/rshogi-viewer/live/$gameId`) もこの項目の配下として扱う。
                 {
                     to: "/rshogi-viewer",
-                    label: "観戦・棋譜一覧",
+                    label: "観戦",
                     active:
                         (pathname === "/rshogi-viewer" || pathname.startsWith("/rshogi-viewer/")) &&
                         !isPlayers,

@@ -24,6 +24,7 @@ export type {
     RshogiGame,
     RshogiGameEventMeta,
     RshogiGameEventSummary,
+    RshogiGameListPage,
     RshogiGameMeta,
     RshogiGameResult,
     RshogiGameResultKind,
@@ -44,6 +45,7 @@ export {
     fetchRshogiPlayerDetail,
     fetchRshogiPlayerList,
     RshogiGameNotFoundError,
+    RshogiPlayerNotFoundError,
 } from "./rshogi-csa/client";
 export type {
     RshogiLiveCallbacks,

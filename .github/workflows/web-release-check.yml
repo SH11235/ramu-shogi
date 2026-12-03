@@ -1,0 +1,18 @@
+name: Web release verification
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/deploy-web.yml"
+      - ".github/workflows/web-release-check.yml"
+      - "scripts/deploy-web.sh"
+      - "scripts/verify-web-release.py"
+      - "scripts/test-verify-web-release.py"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - run: bash -n scripts/deploy-web.sh
+      - run: python3 scripts/test-verify-web-release.py

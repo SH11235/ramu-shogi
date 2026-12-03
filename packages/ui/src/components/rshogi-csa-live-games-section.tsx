@@ -8,9 +8,11 @@
 
 import type { ReactElement } from "react";
 import { useRshogiLiveGameList } from "../hooks/useRshogiLiveGameList";
+import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiCsaLiveGameList } from "./rshogi-csa-live-game-list";
 
 interface RshogiCsaLiveGamesSectionProps {
+    returnFocus?: RshogiGameRowFocus;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
     apiBaseUrl?: string;
     /** 行クリック時に gameId を返す (観戦ページへ進む)。 */
@@ -18,6 +20,7 @@ interface RshogiCsaLiveGamesSectionProps {
 }
 
 export function RshogiCsaLiveGamesSection({
+    returnFocus,
     apiBaseUrl,
     onSelectGame,
 }: RshogiCsaLiveGamesSectionProps): ReactElement | null {
@@ -53,6 +56,7 @@ export function RshogiCsaLiveGamesSection({
                 </div>
             </div>
             <RshogiCsaLiveGameList
+                returnFocus={returnFocus}
                 games={games}
                 onSelectGame={onSelectGame}
                 onLoadMore={() => void loadMore()}

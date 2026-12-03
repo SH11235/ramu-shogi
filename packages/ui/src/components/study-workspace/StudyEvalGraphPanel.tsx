@@ -69,7 +69,8 @@ export function buildStudyEvalGraph({
     line: readonly string[];
     highlights: readonly StudyHighlight[];
     hasResults: boolean;
-    primaryChoice: StudyGraphSeries;
+    /** 利用者が選んだ主の線。null なら、表示中の手順を解析が覆っているかで決める。 */
+    primaryChoice: StudyGraphSeries | null;
     liveRead: { nodeId: string; result: StudyAnalysisResult } | null;
     currentResult: StudyAnalysisResult | null;
 }): StudyEvalGraphData {
@@ -91,11 +92,19 @@ export function buildStudyEvalGraph({
     const hasAnalysis =
         hasResults ||
         analysisHistory.some((entry) => entry.evalCp !== null || entry.evalMate !== null);
+    const hasPoint = (entry: EvalHistory | undefined) =>
+        entry !== undefined && (entry.evalCp !== null || entry.evalMate !== null);
+    // 読み途中の解析は点がまばらなので、取込値のある局面すべてに解析の値がそろうまでは取込値を主の線にする。
+    const automatic: StudyGraphSeries = sourceHistory.every(
+        (entry, index) => !hasPoint(entry) || hasPoint(analysisHistory[index]),
+    )
+        ? "analysis"
+        : "source";
     const primary: StudyGraphSeries = !hasSourceGraph
         ? "analysis"
         : !hasAnalysis
           ? "source"
-          : primaryChoice;
+          : (primaryChoice ?? automatic);
     const history = primary === "source" ? sourceHistory : analysisHistory;
     const secondaryHistory =
         hasSourceGraph && hasAnalysis
@@ -238,6 +247,13 @@ function DesktopGraphHeader({
                                 key={ai.key}
                                 className="flex min-w-0 max-w-full items-center gap-1 text-xs"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        "w-4 shrink-0 border-t-2 border-current",
+                                        ai.badgeClass,
+                                    )}
+                                />
                                 <StudyAiBadge ai={ai} />
                                 <span title={ai.name} className="max-w-28 truncate">
                                     {ai.name}
@@ -258,8 +274,8 @@ function DesktopGraphHeader({
                         <legend className="sr-only">主に描く評価値</legend>
                         {(
                             [
-                                { series: "source", label: "取込値" },
                                 { series: "analysis", label: analysisLabel },
+                                { series: "source", label: "取込値" },
                             ] as const
                         ).map(({ series, label }) => {
                             const isPrimary = graph.primary === series;

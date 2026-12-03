@@ -2,6 +2,81 @@ import { expect, test } from "@playwright/test";
 
 test.use({ isMobile: true, hasTouch: true });
 
+test("320pxの研究ノートで両端の手送りをすべて表示する", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/studies");
+    await page.locator("input[type=file]").setInputFiles({
+        name: "game.kif",
+        mimeType: "text/plain",
+        buffer: Buffer.from(
+            "手合割：平手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)\n",
+        ),
+    });
+    await page.getByRole("tab", { name: "棋譜", exact: true }).tap();
+    await page.addStyleTag({
+        content: 'div:has(> nav[aria-label="局面の移動"]) { max-width: 266px; }',
+    });
+    const navigation = page.getByRole("navigation", { name: "局面の移動" });
+    expect((await navigation.boundingBox())?.width).toBeLessThanOrEqual(266);
+    const start = navigation.getByRole("button", { name: "最初へ" });
+    const end = navigation.getByRole("button", { name: "最後へ" });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(end).toBeInViewport({ ratio: 1 });
+    await end.tap();
+    await expect(navigation.getByRole("status")).toHaveText("2/2");
+    await start.tap();
+    await expect(navigation.getByRole("status")).toHaveText("0/2");
+});
+
+test("800×600の研究ノートで棋譜を選んでも盤と操作欄が画面に残る", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.goto("/studies");
+    await page.locator("input[type=file]").setInputFiles({
+        name: "game.kif",
+        mimeType: "text/plain",
+        buffer: Buffer.from(
+            "開始日時：2026/11/15 04:08:26\n終了日時：2026/11/15 04:13:34\n場所：東京\n手合割：平手\n先手：先手\n後手：後手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)\n",
+        ),
+    });
+    await page.locator("summary:visible").filter({ hasText: "対局情報" }).click();
+    const moves = page.getByRole("region", { name: "棋譜と変化" });
+    const first = moves.getByRole("button", { name: /^1 .*7六歩/ });
+    await first.click();
+    await expect(first).toHaveAttribute("aria-current", "true");
+    await expect(page.locator('[data-square="3c"]:visible')).toHaveAccessibleName(/後手の歩/);
+    for (const control of [
+        first,
+        page.locator('[data-square="9a"]:visible'),
+        page.locator('[data-square="1i"]:visible'),
+        page.getByRole("button", { name: "最後の局面へ" }),
+        page.getByRole("button", { name: "棋譜をファイルに保存（KIF）" }),
+    ]) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("760pxの研究ノートで盤と棋譜を見ながら指し手を選べる", async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.goto("/");
+    await page
+        .getByRole("navigation", { name: "主な機能" })
+        .getByRole("link", { name: "研究ノート" })
+        .tap();
+    await page.getByRole("button", { name: "平手から研究ノートを作る" }).tap();
+    await page.getByRole("tab", { name: "棋譜", exact: true }).tap();
+    await page.locator('[data-square="7g"]:visible').tap();
+    await page.locator('[data-square="7f"]:visible').tap();
+    await page.locator('[data-square="3c"]:visible').tap();
+    await page.locator('[data-square="3d"]:visible').tap();
+
+    const moves = page.getByRole("region", { name: "棋譜と変化" });
+    const first = moves.getByRole("button", { name: /^1 .*7六歩/ });
+    await first.tap();
+    await expect(first).toHaveAttribute("aria-current", "true");
+    await expect(page.locator('[data-square="3c"]:visible')).toHaveAccessibleName(/後手の歩/);
+});
+
 for (const viewport of [
     { width: 320, height: 568 },
     { width: 375, height: 667 },
@@ -216,15 +291,27 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
     await page.getByRole("button", { name: "投了する", exact: true }).click();
     const result = page.getByRole("dialog", { name: "あなたの負け" });
     await expect(result).toBeVisible();
-    await expect(result.getByRole("button", { name: "ノート", exact: true })).toBeInViewport();
+    await expect(
+        result.getByRole("button", { name: "研究ノートで開く", exact: true }),
+    ).toBeInViewport();
     expect((await square.boundingBox())?.y).toBe(boardTop);
 
     // 閉じると、結果は盤の上の行と下端の操作に残る。
     await result.getByRole("button", { name: "盤を見る" }).click();
     await expect(result).toBeHidden();
     await expect(page.getByRole("heading", { name: "あなたの負け" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "ノート", exact: true })).toBeInViewport();
+    await expect(
+        page.getByRole("button", { name: "研究ノートで開く", exact: true }),
+    ).toBeInViewport();
     expect((await square.boundingBox())?.y).toBe(boardTop);
+
+    const hand = await page.locator('[data-zone="hand-sente"]:visible').boundingBox();
+    const firstMove = page.getByRole("button", { name: /^1.*7六歩/ });
+    const move = await firstMove.boundingBox();
+    if (!hand || !move) throw new Error("持ち駒または棋譜が画面にありません");
+    expect(hand.y + hand.height).toBeLessThanOrEqual(move.y);
+    await firstMove.tap();
+    await expect(page.getByText("1/2", { exact: true })).toBeVisible();
 
     // もう一局は、同じ設定ですぐ始まる。
     await page.getByRole("button", { name: "もう一局", exact: true }).click();
@@ -235,8 +322,8 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
 // 入力欄とボタンを横に並べた行・盤・パンくずが、いちばん狭い幅でも横にはみ出さないこと。
 for (const [path, settled] of [
     ["/online", "ルームID を入力して参加"],
-    ["/online/create", "部屋を作成する"],
-    ["/studies", "研究ノートにする"],
+    ["/online/create", "持ち時間（先手・後手で同じ）"],
+    ["/studies", "研究ノートを作る"],
     // 節の番号は改訂で変わるので、見出しの言葉だけで待つ。
     ["/privacy", /^\d+\. ポリシーの変更$/],
 ] as const) {
@@ -256,4 +343,40 @@ test("ルームID の「参加する」が縦書きに折れない", async ({ pa
     await page.goto("/online");
     const box = await page.getByRole("button", { name: "参加する", exact: true }).boundingBox();
     expect(box?.height).toBeLessThanOrEqual(48);
+});
+
+test("ルームを作る画面で、AI サポートやパス権を切り替えても作成ボタンの位置が変わらない", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/online/create");
+    await page.getByPlaceholder("プレイヤー名").fill("Alice");
+    await page.getByRole("checkbox", { name: "AI サポート" }).check();
+    for (const side of ["先手（▲）", "後手（△）"]) {
+        await page
+            .getByRole("group", { name: `${side}が AI に聞ける回数` })
+            .getByRole("radio", { name: "回数を決める" })
+            .check();
+        await page.getByRole("spinbutton", { name: `${side}が AI に聞ける回数` }).fill("-1");
+    }
+    await page.getByRole("spinbutton", { name: "1 回に考える時間" }).fill("1.2345");
+
+    const submit = page.getByRole("button", { name: "部屋を作る", exact: true });
+    const submitY = async () => (await submit.boundingBox())?.y;
+    const initialY = await submitY();
+    expect(initialY).toBeDefined();
+
+    await page
+        .getByRole("group", { name: "先手（▲）が AI に聞ける回数" })
+        .getByRole("radio", { name: "何回でも" })
+        .check();
+    expect(await submitY()).toBe(initialY);
+
+    await page.getByRole("checkbox", { name: "AI サポート" }).uncheck();
+    expect(await submitY()).toBe(initialY);
+
+    await page.getByRole("radio", { name: "あり", exact: true }).check();
+    expect(await submitY()).toBe(initialY);
+    await page.getByRole("radio", { name: "なし", exact: true }).check();
+    expect(await submitY()).toBe(initialY);
 });

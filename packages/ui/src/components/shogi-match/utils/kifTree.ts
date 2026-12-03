@@ -15,9 +15,11 @@ export function buildKifTree(
     startSfen: string,
     mainLine: readonly KifMoveData[],
     variations: readonly KifVariation[] = [],
+    rootComment?: string,
 ): KifuTree {
     const tree = createKifuTree(startPosition, startSfen);
     const root = getCurrentNode(tree);
+    if (rootComment !== undefined) root.comment = rootComment;
     const importedNodes: KifuNode[] = [];
 
     // 取り込み中の木は外に出さないため、着手ごとのノードマップの複製は不要。

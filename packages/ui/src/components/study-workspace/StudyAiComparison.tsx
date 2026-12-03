@@ -1,13 +1,6 @@
-import type { KifuNode, StudyAnalysisResult, StudyDocument } from "@shogi/app-core";
+import type { StudyDocument } from "@shogi/app-core";
 import { useState } from "react";
-import { convertPvToDisplay } from "../shogi-match/utils/kifFormat";
-import { visibleStudyPv } from "./studyPassVisibility";
-import {
-    studyBestCandidate,
-    studyComparisonLayers,
-    studyDisplayResults,
-    studyFirstMoveLabel,
-} from "./studyView";
+import { studyComparisonLayers, studyDisplayResults } from "./studyView";
 import { studyLayerAiName } from "./useStudyAnalysis";
 
 const colors = [
@@ -73,84 +66,10 @@ export function StudyAiBadge({ ai, includeName = false }: { ai: Ai; includeName?
     return (
         <span
             title={ai.name}
-            className={`${ai.selected ? `${ai.badgeClass} border-current` : "text-muted-foreground border-border"} inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border px-0.5 font-mono text-[11px] font-semibold tabular-nums`}
+            className={`${ai.selected ? `${ai.badgeClass} border-current` : "text-muted-foreground border-border"} inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border px-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums`}
         >
             {ai.number}
             {includeName && <span className="sr-only"> {ai.name}</span>}
         </span>
-    );
-}
-
-export function StudyBestMoves({
-    selected,
-    currentResult,
-    node,
-    title,
-    visibleMainLine,
-}: {
-    selected: StudyAiComparison["selected"];
-    currentResult: StudyAnalysisResult | null;
-    node: KifuNode;
-    title: string;
-    visibleMainLine: ReadonlySet<string> | null;
-}) {
-    if (!selected.length) return null;
-    const rows = selected.map((ai) => {
-        const result = ai.number === 1 ? currentResult : ai.results.get(node.id)?.result;
-        if (!result) return { ai, unread: true, pv: "－" };
-        const best = studyBestCandidate(result);
-        const pv = visibleStudyPv(node.id, best?.pv ?? [], visibleMainLine).slice(0, 5);
-        const first = studyFirstMoveLabel(node, pv)?.replace(/\(\d{2}\)$/, "");
-        const continuation = convertPvToDisplay(pv, node.positionAfter)
-            .slice(1)
-            .map((move) => move.displayText.replace(/\(\d{2}\)$/, ""))
-            .join(" ");
-        return { ai, depth: best?.depth ?? result.depth, move: pv[0], first, pv: continuation };
-    });
-    const primaryMove = rows.find((row) => row.ai.number === 1)?.move;
-    return (
-        <table className="w-full table-fixed whitespace-nowrap text-left text-xs">
-            <caption className="truncate pb-1 text-left font-semibold">
-                {node.ply === 0 ? "開始局面の最善手" : `${title} の最善手`}
-            </caption>
-            <colgroup>
-                <col className="w-6" />
-                <col className="w-20" />
-                <col className="w-14" />
-                <col />
-            </colgroup>
-            <thead className="sr-only">
-                <tr>
-                    {["AI", "最善手", "深さ", "読み筋"].map((label) => (
-                        <th scope="col" key={label}>
-                            {label}
-                        </th>
-                    ))}
-                </tr>
-            </thead>
-            <tbody>
-                {rows.map((row) => (
-                    <tr key={row.ai.key}>
-                        <th scope="row">
-                            <StudyAiBadge ai={row.ai} includeName />
-                            {row.unread && <span className="sr-only">未解析</span>}
-                        </th>
-                        <td
-                            className={
-                                primaryMove && row.move && row.move !== primaryMove
-                                    ? "text-wafuu-shu"
-                                    : undefined
-                            }
-                        >
-                            {row.first ?? "－"}
-                        </td>
-                        <td>{row.depth == null ? "－" : `深さ ${row.depth}`}</td>
-                        <td className="truncate" title={row.pv}>
-                            {row.pv}
-                        </td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
     );
 }

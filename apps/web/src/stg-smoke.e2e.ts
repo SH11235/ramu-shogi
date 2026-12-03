@@ -11,7 +11,7 @@ test.describe("stg smoke", () => {
         await expect(page.getByRole("heading", { name: "アカウント設定" })).toBeVisible();
 
         await page.goto("/games");
-        await expect(page.getByRole("heading", { name: "棋譜一覧" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "マイ棋譜" })).toBeVisible();
 
         await page.goto("/nnue");
         await expect(page.getByRole("heading", { name: "AI（評価関数）" })).toBeVisible();

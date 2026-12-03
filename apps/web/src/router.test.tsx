@@ -2,6 +2,11 @@ import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tans
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// lazyRouteComponent が重いページまで先読みすると、エラー画面の検証がタイムアウトする。
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    lazyRouteComponent: () => () => null,
+}));
 vi.mock("./AppProviders", () => ({ AppProviders: () => <Outlet /> }));
 vi.mock("./components/NavDrawer", () => ({ NavDrawer: () => <nav>メニュー</nav> }));
 
@@ -32,7 +37,7 @@ describe("見つからないページ", () => {
             "noindex",
         );
         for (const [name, href] of [
-            ["対局する", "/play"],
+            ["AI対局", "/play"],
             ["観戦", "/rshogi-viewer"],
             ["トップ", "/"],
         ]) {
@@ -46,7 +51,7 @@ describe("見つからないページ", () => {
         [
             "/games/11111111-2222-4333-8444-555555555555",
             "棋譜が見つかりません",
-            "棋譜一覧",
+            "マイ棋譜",
             "/games",
         ],
         ["/public/games/missing", "棋譜が見つかりません", "公開棋譜一覧", "/public/games"],

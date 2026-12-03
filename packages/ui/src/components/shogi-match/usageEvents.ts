@@ -66,14 +66,17 @@ export function matchStartEvent({
 export function matchEndEvent(result: GameResult, sides: Sides): UsageEvents["match_end"] {
     const humanSide = humanSideOf(sides);
     return {
-        result: humanSide
-            ? result.winner === humanSide
-                ? "win"
-                : "loss"
-            : result.winner === "sente"
-              ? "sente_win"
-              : "gote_win",
-        reason: result.reason.kind,
+        result:
+            result.winner === null
+                ? "draw"
+                : humanSide
+                  ? result.winner === humanSide
+                      ? "win"
+                      : "loss"
+                  : result.winner === "sente"
+                    ? "sente_win"
+                    : "gote_win",
+        reason: result.reason.kind === "perpetual_check" ? "illegal_move" : result.reason.kind,
         plies: result.totalMoves,
     };
 }

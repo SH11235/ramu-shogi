@@ -87,7 +87,7 @@ describe("useCsaGame start", () => {
 
         expect(result.current.state).toMatchObject({
             status: "error",
-            error: "start: engine busy",
+            error: "engine busy",
         });
 
         act(() => result.current.reset());

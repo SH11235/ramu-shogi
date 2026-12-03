@@ -67,7 +67,7 @@ describe("studyReadingDepth", () => {
         expect(studyReadingDepth(snapshot({ depth: 3 }))).toBe(4);
         // MultiPV 3 で 1 本目しか届いていなければ、その段はまだ揃っていない（合法手が 1 つなら揃う）。
         const first = result(45, [candidate(1, 45, "7g7f")]);
-        const layer = { spec: { multiPv: 3 } };
+        const layer = { runtime: { multiPv: 3 } };
         expect(studyReadingDepth(snapshot({ preview: first, layer }))).toBe(45);
         expect(studyReadingDepth(snapshot({ preview: first, layer }), 1)).toBe(46);
     });

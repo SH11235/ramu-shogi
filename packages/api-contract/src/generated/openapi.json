@@ -863,26 +863,183 @@
                 ]
             },
             "StudyLayer": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/StudyLayerV1"
+                    },
+                    {
+                        "$ref": "#/components/schemas/StudyLayerV2"
+                    }
+                ]
+            },
+            "StudyLayerV1": {
                 "type": "object",
                 "properties": {
                     "id": {
                         "type": "string",
                         "pattern": "^[0-9a-f]{32}$"
                     },
-                    "spec": {
-                        "$ref": "#/components/schemas/StudyLayerSpec"
-                    },
                     "display": {
                         "$ref": "#/components/schemas/StudyLayerDisplay"
                     },
                     "results": {
                         "$ref": "#/components/schemas/StudyLayerResults"
+                    },
+                    "spec": {
+                        "$ref": "#/components/schemas/StudyLayerSpecV1"
                     }
                 },
-                "required": ["id", "spec", "display", "results"],
+                "required": ["id", "display", "results", "spec"],
                 "additionalProperties": false
             },
-            "StudyLayerSpec": {
+            "StudyLayerDisplay": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    }
+                },
+                "required": ["label"],
+                "additionalProperties": {}
+            },
+            "StudyLayerResults": {
+                "type": "object",
+                "additionalProperties": {
+                    "$ref": "#/components/schemas/StudyAnalysisResult"
+                }
+            },
+            "StudyAnalysisResult": {
+                "type": "object",
+                "properties": {
+                    "request": {
+                        "$ref": "#/components/schemas/StudyAnalysisRequest"
+                    },
+                    "runId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    },
+                    "completion": {
+                        "type": "string",
+                        "enum": ["completed", "aborted"]
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "nodes": {
+                        "type": ["integer", "null"],
+                        "minimum": 0
+                    },
+                    "timeMs": {
+                        "type": ["integer", "null"],
+                        "minimum": 0
+                    },
+                    "execution": {
+                        "type": "object",
+                        "properties": {
+                            "threads": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            },
+                            "hashMb": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            },
+                            "parallelWorkers": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            }
+                        },
+                        "required": ["threads", "hashMb", "parallelWorkers"],
+                        "additionalProperties": false
+                    },
+                    "candidates": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudyAnalysisCandidate"
+                        },
+                        "minItems": 1
+                    },
+                    "coverage": {
+                        "type": "object",
+                        "properties": {
+                            "fullTimeMs": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            },
+                            "read": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": ["fullTimeMs", "read"],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "runId",
+                    "completion",
+                    "depth",
+                    "nodes",
+                    "timeMs",
+                    "execution",
+                    "candidates"
+                ],
+                "additionalProperties": false,
+                "description": "Version 2 layers require request. Create preserves the supplied coverage, including its absence. Only completed results may have coverage. Version 1 layers omit both fields."
+            },
+            "StudyAnalysisRequest": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": ["wasm", "native", "external"]
+                    },
+                    "build": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                    },
+                    "timeMs": {
+                        "type": ["integer", "null"],
+                        "minimum": 0
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["full", "read"]
+                    }
+                },
+                "required": ["kind", "build", "timeMs", "mode"],
+                "additionalProperties": false
+            },
+            "StudyAnalysisCandidate": {
+                "type": "object",
+                "properties": {
+                    "rank": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "score": {
+                        "$ref": "#/components/schemas/StudyScore"
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "seldepth": {
+                        "type": ["integer", "null"],
+                        "minimum": 0
+                    },
+                    "pv": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": ["rank", "score", "depth", "seldepth", "pv"],
+                "additionalProperties": false
+            },
+            "StudyLayerSpecV1": {
                 "type": "object",
                 "properties": {
                     "version": {
@@ -957,110 +1114,117 @@
                 "required": ["version", "engine", "evaluation", "limits", "multiPv", "rules"],
                 "additionalProperties": false
             },
-            "StudyLayerDisplay": {
+            "StudyLayerV2": {
                 "type": "object",
                 "properties": {
-                    "label": {
-                        "type": "string"
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "display": {
+                        "$ref": "#/components/schemas/StudyLayerDisplay"
+                    },
+                    "results": {
+                        "$ref": "#/components/schemas/StudyLayerResults"
+                    },
+                    "spec": {
+                        "$ref": "#/components/schemas/StudyLayerSpecV2"
+                    },
+                    "aliases": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string",
+                                    "enum": ["wasm", "native", "external"]
+                                },
+                                "build": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "timeMs": {
+                                    "type": ["integer", "null"],
+                                    "minimum": 0
+                                },
+                                "mode": {
+                                    "type": "string",
+                                    "enum": ["full", "read"]
+                                }
+                            },
+                            "required": ["kind", "build", "timeMs", "mode"],
+                            "additionalProperties": false
+                        },
+                        "description": "Each alias request is limited to layerSpecBytes UTF-8 bytes of canonical JSON."
                     }
                 },
-                "required": ["label"],
-                "additionalProperties": {}
+                "required": ["id", "display", "results", "spec", "aliases"],
+                "additionalProperties": false
             },
-            "StudyLayerResults": {
-                "type": "object",
-                "additionalProperties": {
-                    "$ref": "#/components/schemas/StudyAnalysisResult"
-                }
-            },
-            "StudyAnalysisResult": {
+            "StudyLayerSpecV2": {
                 "type": "object",
                 "properties": {
-                    "runId": {
-                        "type": "string",
-                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    "version": {
+                        "type": "number",
+                        "enum": [2]
                     },
-                    "completion": {
-                        "type": "string",
-                        "enum": ["completed", "aborted"]
+                    "engine": {
+                        "oneOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": ["builtin"]
+                                    }
+                                },
+                                "required": ["kind"],
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": ["external"]
+                                    },
+                                    "id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4096
+                                    }
+                                },
+                                "required": ["kind", "id"],
+                                "additionalProperties": false
+                            }
+                        ]
                     },
-                    "depth": {
-                        "type": "integer",
-                        "minimum": 0
-                    },
-                    "nodes": {
-                        "type": ["integer", "null"],
-                        "minimum": 0
-                    },
-                    "timeMs": {
-                        "type": ["integer", "null"],
-                        "minimum": 0
-                    },
-                    "execution": {
+                    "evaluation": {
                         "type": "object",
                         "properties": {
-                            "threads": {
-                                "type": ["integer", "null"],
-                                "minimum": 0
+                            "nnueSha256": {
+                                "type": ["string", "null"],
+                                "pattern": "^[0-9a-f]{64}$"
                             },
-                            "hashMb": {
-                                "type": ["integer", "null"],
-                                "minimum": 0
+                            "fvScale": {
+                                "type": ["integer", "null"]
                             },
-                            "parallelWorkers": {
-                                "type": ["integer", "null"],
-                                "minimum": 0
-                            }
+                            "progressSha256": {
+                                "type": ["string", "null"],
+                                "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "layerStacks": {}
                         },
-                        "required": ["threads", "hashMb", "parallelWorkers"],
+                        "required": ["nnueSha256", "fvScale", "progressSha256", "layerStacks"],
                         "additionalProperties": false
                     },
-                    "candidates": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/StudyAnalysisCandidate"
-                        },
-                        "minItems": 1
+                    "rules": {
+                        "$ref": "#/components/schemas/StudyRules"
                     }
                 },
-                "required": [
-                    "runId",
-                    "completion",
-                    "depth",
-                    "nodes",
-                    "timeMs",
-                    "execution",
-                    "candidates"
-                ],
-                "additionalProperties": false
-            },
-            "StudyAnalysisCandidate": {
-                "type": "object",
-                "properties": {
-                    "rank": {
-                        "type": "integer",
-                        "minimum": 1
-                    },
-                    "score": {
-                        "$ref": "#/components/schemas/StudyScore"
-                    },
-                    "depth": {
-                        "type": "integer",
-                        "minimum": 0
-                    },
-                    "seldepth": {
-                        "type": ["integer", "null"],
-                        "minimum": 0
-                    },
-                    "pv": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    }
-                },
-                "required": ["rank", "score", "depth", "seldepth", "pv"],
-                "additionalProperties": false
+                "required": ["version", "engine", "evaluation", "rules"],
+                "additionalProperties": false,
+                "description": "External engines require every evaluation field to be null."
             },
             "ListUserSettingsResponse": {
                 "type": "object",
@@ -1427,6 +1591,10 @@
                         "type": "integer",
                         "minimum": 0
                     },
+                    "aliasesPerLayer": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
                     "layerResultsBytes": {
                         "type": "integer",
                         "minimum": 0
@@ -1478,6 +1646,7 @@
                     "lineLength",
                     "layersPerStudy",
                     "treeBytes",
+                    "aliasesPerLayer",
                     "layerResultsBytes",
                     "layerSpecBytes",
                     "layerDisplayBytes",
@@ -1557,6 +1726,7 @@
                     "lineLength",
                     "layersPerStudy",
                     "treeBytes",
+                    "aliasesPerLayer",
                     "layerResultsBytes",
                     "layerSpecBytes",
                     "layerDisplayBytes",
@@ -1620,12 +1790,49 @@
                     "display": {
                         "$ref": "#/components/schemas/StudyLayerDisplay"
                     },
+                    "aliases": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string",
+                                    "enum": ["wasm", "native", "external"]
+                                },
+                                "build": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "timeMs": {
+                                    "type": ["integer", "null"],
+                                    "minimum": 0
+                                },
+                                "mode": {
+                                    "type": "string",
+                                    "enum": ["full", "read"]
+                                }
+                            },
+                            "required": ["kind", "build", "timeMs", "mode"],
+                            "additionalProperties": false
+                        },
+                        "description": "Each alias request is limited to layerSpecBytes UTF-8 bytes of canonical JSON."
+                    },
                     "results": {
                         "$ref": "#/components/schemas/StudyLayerResults"
                     }
                 },
                 "required": ["spec", "display", "results"],
                 "additionalProperties": false
+            },
+            "StudyLayerSpec": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/StudyLayerSpecV1"
+                    },
+                    {
+                        "$ref": "#/components/schemas/StudyLayerSpecV2"
+                    }
+                ]
             },
             "GetStudyResponse": {
                 "type": "object",
@@ -1820,10 +2027,32 @@
                                 "pattern": "^[0-9a-f]{32}$"
                             },
                             "result": {
-                                "$ref": "#/components/schemas/StudyAnalysisResult"
+                                "$ref": "#/components/schemas/StudyWriteAnalysisResult"
                             }
                         },
                         "required": ["type", "layerId", "nodeId", "result"],
+                        "additionalProperties": false
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": ["convertLayer"]
+                            },
+                            "from": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{32}$"
+                            },
+                            "mode": {
+                                "type": "string",
+                                "enum": ["full", "read"]
+                            },
+                            "display": {
+                                "$ref": "#/components/schemas/StudyLayerDisplay"
+                            }
+                        },
+                        "required": ["type", "from", "mode"],
                         "additionalProperties": false
                     },
                     {
@@ -1856,6 +2085,70 @@
                         "additionalProperties": false
                     }
                 ]
+            },
+            "StudyWriteAnalysisResult": {
+                "type": "object",
+                "properties": {
+                    "request": {
+                        "$ref": "#/components/schemas/StudyAnalysisRequest"
+                    },
+                    "runId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    },
+                    "completion": {
+                        "type": "string",
+                        "enum": ["completed", "aborted"]
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "nodes": {
+                        "type": ["integer", "null"],
+                        "minimum": 0
+                    },
+                    "timeMs": {
+                        "type": ["integer", "null"],
+                        "minimum": 0
+                    },
+                    "execution": {
+                        "type": "object",
+                        "properties": {
+                            "threads": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            },
+                            "hashMb": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            },
+                            "parallelWorkers": {
+                                "type": ["integer", "null"],
+                                "minimum": 0
+                            }
+                        },
+                        "required": ["threads", "hashMb", "parallelWorkers"],
+                        "additionalProperties": false
+                    },
+                    "candidates": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudyAnalysisCandidate"
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "runId",
+                    "completion",
+                    "depth",
+                    "nodes",
+                    "timeMs",
+                    "execution",
+                    "candidates"
+                ],
+                "additionalProperties": false
             },
             "SetStudyVisibilityRequest": {
                 "type": "object",

@@ -38,6 +38,7 @@ interface InteractiveAnalysisOptions {
     createClient: () => EngineClient;
     /** 初回開始時に一度だけ NNUE・Threads・Hash・MultiPV 等を設定する。 */
     prepare: (client: EngineClient) => Promise<void>;
+    onBeforeStart?: (client: EngineClient, target: AnalysisTarget, sessionId: string) => void;
     onState: (state: InteractiveAnalysisState) => void;
     onInfo: (target: AnalysisTarget, sessionId: string, info: EngineInfoEvent) => void;
     onFinished: (target: AnalysisTarget, result: AnalysisFinished) => void;
@@ -201,6 +202,7 @@ export function createAnalysisController(options: InteractiveAnalysisOptions) {
                 options.onInfo(copyTarget(session.target), session.sessionId, info);
             }
         };
+        options.onBeforeStart?.(client, copyTarget(session.target), session.sessionId);
         let run: AnalysisRun;
         try {
             run = await (resume ? analysis.resume : analysis.start)(

@@ -27,8 +27,8 @@ interface ControlledEngine {
     holdInit: { wait: Promise<void> } | null;
 }
 
-/** 局面読込・初期化を途中で止められるエンジン。探索は 5 ms 後に評価値つきで終わる。 */
-function controlledEngine(): ControlledEngine {
+/** 局面読込・初期化を途中で止められるエンジン。探索は評価値と最善手を通知する。 */
+function controlledEngine({ emitBestmove = true } = {}): ControlledEngine {
     const engine: ControlledEngine = {
         clients: [],
         searches: [],
@@ -60,17 +60,21 @@ function controlledEngine(): ControlledEngine {
                 async search() {
                     const position = loaded;
                     engine.searches.push(position);
-                    const timer = setTimeout(() => {
+                    let cancelled = false;
+                    queueMicrotask(() => {
+                        if (cancelled) return;
                         for (const listener of [...listeners]) {
                             listener({ type: "info", depth: 10, scoreCp: 30, multipv: 1 });
                         }
-                        for (const listener of [...listeners]) {
-                            listener({ type: "bestmove", move: "7g7f" });
+                        if (emitBestmove) {
+                            for (const listener of [...listeners]) {
+                                listener({ type: "bestmove", move: "7g7f" });
+                            }
                         }
-                    }, 5);
+                    });
                     return {
                         async cancel() {
-                            clearTimeout(timer);
+                            cancelled = true;
                         },
                     };
                 },
@@ -85,12 +89,16 @@ function controlledEngine(): ControlledEngine {
 const layer = (label: string): StudyLayerRef => ({
     layerId: `layer-${label}`,
     spec: {
-        version: 1,
-        engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
+        version: 2,
+        engine: { kind: "builtin" },
         evaluation: { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null },
-        limits: { timeMs: 100, depth: 12, nodes: null },
-        multiPv: 1,
         rules: { variant: "standard" },
+    },
+    runtime: {
+        engineName: "rshogi",
+        nodesLimit: null,
+        multiPv: 1,
+        request: { kind: "wasm", build: "0.8.1", timeMs: 100, mode: "full" },
     },
     display: { label },
 });
@@ -105,43 +113,47 @@ const job = (nodeId: string, moves: string[]) => ({
     sideToMove: "sente" as const,
 });
 
-const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 describe("useEnginePool: 中止とやり直し", () => {
-    it("局面読込の待機中に中止したら、読込が終わっても探索を始めず、結果も通知しない", async () => {
-        const engine = controlledEngine();
-        const analyzed: StudyAnalysisCompletion[] = [];
-        const onComplete = vi.fn();
-        const { result } = renderHook(() =>
-            useEnginePool({
-                createClient: engine.createClient,
-                workerCount: 1,
-                onPositionAnalyzed: (completion) => analyzed.push(completion),
-                onComplete,
-            }),
-        );
+    it.each([true, false])(
+        "局面読込を待たずに中止し、読込後も探索しない（ワーカー解放 %s）",
+        async (releaseWorkersAfterRun) => {
+            const engine = controlledEngine();
+            const analyzed: StudyAnalysisCompletion[] = [];
+            const onComplete = vi.fn();
+            const { result } = renderHook(() =>
+                useEnginePool({
+                    createClient: engine.createClient,
+                    releaseWorkersAfterRun,
+                    workerCount: 1,
+                    onPositionAnalyzed: (completion) => analyzed.push(completion),
+                    onComplete,
+                }),
+            );
 
-        const gate = createGate();
-        engine.holdLoad = gate;
-        act(() => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
-        await waitFor(() => expect(engine.clients[0]?.loadPosition).toHaveBeenCalledTimes(1));
+            const gate = createGate();
+            engine.holdLoad = gate;
+            act(() => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
+            await waitFor(() => expect(engine.clients[0]?.loadPosition).toHaveBeenCalledTimes(1));
 
-        // 読込を待っている間に中止する（この時点では、止める探索がまだ無い）。
-        await act(async () => {
-            await result.current.cancel();
-        });
-        expect(result.current.isRunning).toBe(false);
+            // 読込を待っている間に中止する（この時点では、止める探索がまだ無い）。
+            await act(async () => {
+                await result.current.cancel();
+            });
+            expect(result.current.isRunning).toBe(false);
+            expect(engine.clients[0].dispose).not.toHaveBeenCalled();
 
-        // 読込が終わっても、探索は始まらない。
-        await act(async () => {
-            gate.open();
-            await settle();
-        });
-        expect(engine.searches).toEqual([]);
-        expect(analyzed).toEqual([]);
-        expect(onComplete).not.toHaveBeenCalled();
-        expect(result.current.isRunning).toBe(false);
-    });
+            // 読込が終わっても、探索は始まらない。
+            await act(async () => {
+                gate.open();
+                await vi.mocked(engine.clients[0].loadPosition).mock.results[0].value;
+            });
+            expect(engine.searches).toEqual([]);
+            expect(engine.clients[0].dispose).toHaveBeenCalledTimes(releaseWorkersAfterRun ? 1 : 0);
+            expect(analyzed).toEqual([]);
+            expect(onComplete).not.toHaveBeenCalled();
+            expect(result.current.isRunning).toBe(false);
+        },
+    );
 
     it("中止の直後に別の解析を始めても、前の実行の探索・結果が混ざらない", async () => {
         const engine = controlledEngine();
@@ -172,7 +184,7 @@ describe("useEnginePool: 中止とやり直し", () => {
         act(() => result.current.start([job("b", ["2g2f"])], { layer: layer("B") }));
         await act(async () => {
             gate.open();
-            await settle(60);
+            await gate.wait;
         });
         await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
 
@@ -207,7 +219,7 @@ describe("useEnginePool: 中止とやり直し", () => {
         act(() => result.current.start([job("b", ["2g2f"])], { layer: layer("B") }));
         await act(async () => {
             gate.open();
-            await settle(60);
+            await gate.wait;
         });
         await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
 
@@ -218,8 +230,7 @@ describe("useEnginePool: 中止とやり直し", () => {
 
         // 破棄は、作ったワーカーをすべて片付ける。
         unmount();
-        await settle();
-        expect(engine.clients[0]?.dispose).toHaveBeenCalled();
+        await waitFor(() => expect(engine.clients[0]?.dispose).toHaveBeenCalled());
     });
 
     it("探索の開始を待つ間に中止したら、開始した探索を止める", async () => {
@@ -252,7 +263,7 @@ describe("useEnginePool: 中止とやり直し", () => {
         });
         await act(async () => {
             gate.open();
-            await settle();
+            await vi.mocked(engine.clients[0].search).mock.results[0].value;
         });
 
         expect(cancelSearch).toHaveBeenCalledTimes(1);
@@ -265,7 +276,8 @@ describe("useEnginePool: 中止とやり直し", () => {
         // 実物のエンジンと同じく、停止は「その探索」ではなく「いま動いている探索」を止める。
         const listeners = new Set<EngineEventHandler>();
         let loaded: string[] = [];
-        let running: { position: string[]; timer: ReturnType<typeof setTimeout> } | null = null;
+        let running: string[] | null = null;
+        const secondBestmove = createGate();
         const started: string[][] = [];
         const stoppedWhile: Array<string[] | null> = [];
         const firstSearchGate = createGate();
@@ -286,26 +298,22 @@ describe("useEnginePool: 中止とやり直し", () => {
                 const position = loaded;
                 const isFirst = searchCalls++ === 0;
                 started.push(position);
-                const timer = setTimeout(
-                    () => {
+                running = position;
+                if (isFirst) {
+                    await firstSearchGate.wait;
+                } else {
+                    void secondBestmove.wait.then(() => {
+                        if (running !== position) return;
                         running = null;
                         for (const listener of [...listeners]) {
                             listener({ type: "info", depth: 10, scoreCp: 30, multipv: 1 });
-                        }
-                        for (const listener of [...listeners]) {
                             listener({ type: "bestmove", move: "7g7f" });
                         }
-                        // 1 回目（A）の探索は、止めない限り終わらない長さにする。
-                    },
-                    isFirst ? 5000 : 40,
-                );
-                running = { position, timer };
-                // 1 回目の探索だけ、開始の応答を遅らせる。
-                if (isFirst) await firstSearchGate.wait;
+                    });
+                }
                 return {
                     async cancel() {
-                        stoppedWhile.push(running?.position ?? null);
-                        if (running) clearTimeout(running.timer);
+                        stoppedWhile.push(running);
                         running = null;
                     },
                 };
@@ -328,10 +336,7 @@ describe("useEnginePool: 中止とやり直し", () => {
         await act(async () => {
             await result.current.cancel();
         });
-        act(() => result.current.start([job("b", ["2g2f"])], { layer: layer("B") }));
-        await act(async () => {
-            await settle(20);
-        });
+        await act(async () => result.current.start([job("b", ["2g2f"])], { layer: layer("B") }));
         // A の開始応答が返るまで、このワーカーでは B を始めない。
         expect(client.loadPosition).toHaveBeenCalledTimes(1);
         expect(started).toEqual([["7g7f"]]);
@@ -339,8 +344,10 @@ describe("useEnginePool: 中止とやり直し", () => {
         // A の応答が後から届く。A の後始末（停止）が済んでから B が始まり、B は止まらない。
         await act(async () => {
             firstSearchGate.open();
-            await settle(120);
+            await firstSearchGate.wait;
         });
+        await waitFor(() => expect(started).toEqual([["7g7f"], ["2g2f"]]));
+        await act(async () => secondBestmove.open());
         await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
 
         expect(started).toEqual([["7g7f"], ["2g2f"]]);
@@ -388,7 +395,7 @@ describe("useEnginePool: 実行中の評価関数の変更", () => {
         rerender({ nnueId: "nnue-b" });
         await act(async () => {
             gate.open();
-            await settle(60);
+            await gate.wait;
         });
         await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
 
@@ -420,14 +427,11 @@ describe("useEnginePool: 実行中の評価関数の変更", () => {
         await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
 
         rerender({ nnueId: "nnue-a" });
-        await act(async () => {
-            await settle();
-        });
-        expect(engine.clients[0]?.dispose).not.toHaveBeenCalled();
 
         act(() => result.current.start([job("b", ["2g2f"])], { layer: layer("A") }));
         await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(2));
         expect(engine.clients).toHaveLength(1);
+        expect(engine.clients[0]?.dispose).not.toHaveBeenCalled();
         expect(analyzed.map((completion) => completion.runtimeNodeId)).toEqual(["a", "b"]);
     });
 
@@ -444,24 +448,17 @@ describe("useEnginePool: 実行中の評価関数の変更", () => {
     });
 
     it("実行中に評価関数が変わってから中止したら、前のワーカーを手放す", async () => {
-        const engine = controlledEngine();
+        const engine = controlledEngine({ emitBestmove: false });
         const { result, rerender } = renderPool(engine, [], vi.fn(), "nnue-a");
 
-        const gate = createGate();
-        engine.holdLoad = gate;
-        act(() => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
-        await waitFor(() => expect(engine.clients[0]?.loadPosition).toHaveBeenCalledTimes(1));
+        await act(async () => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
+        expect(engine.searches).toEqual([["7g7f"]]);
 
-        rerender({ nnueId: "nnue-b" });
-        await act(async () => {
-            await settle(5);
-        });
+        await act(async () => rerender({ nnueId: "nnue-b" }));
         expect(engine.clients[0]?.dispose).not.toHaveBeenCalled();
 
         await act(async () => {
             await result.current.cancel();
-            gate.open();
-            await settle();
         });
         await waitFor(() => expect(engine.clients[0]?.dispose).toHaveBeenCalled());
     });
@@ -475,14 +472,13 @@ describe("useEnginePool: 実行中の評価関数の変更", () => {
         act(() => result.current.start([job("a", ["7g7f"])], { layer: layer("A") }));
         await waitFor(() => expect(engine.clients[0]?.init).toHaveBeenCalledTimes(1));
         await act(async () => {
-            void result.current.cancel();
-            await settle(5);
+            await result.current.cancel();
         });
 
         rerender({ nnueId: "nnue-b" });
         await act(async () => {
             gate.open();
-            await settle();
+            await gate.wait;
         });
         await waitFor(() => expect(engine.clients[0]?.dispose).toHaveBeenCalled());
     });

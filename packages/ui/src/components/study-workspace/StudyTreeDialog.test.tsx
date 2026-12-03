@@ -5,8 +5,7 @@ import { ShogiBoard } from "../shogi-board";
 import { StudyTreeDialog } from "./StudyTreeDialog";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import * as exits from "./studyExits";
-import * as studyView from "./studyView";
-import { buildStudyViewTree } from "./studyView";
+import { buildStudyViewTree, formatStudyScore } from "./studyView";
 
 beforeEach(() => {
     localStorage.removeItem("shogi:studyTreePosition");
@@ -52,25 +51,17 @@ const graph = () => within(screen.getByRole("region", { name: "変化の木" }))
 
 it("出口を開いたときだけ列挙し、読みの途中値は選択と独立して一つの出口に重ねる", () => {
     const enumerate = vi.spyOn(exits, "studyExits");
-    const format = vi.spyOn(studyView, "formatStudyScore");
-    const arrange = vi.spyOn(exits, "exitView");
     const { props, a, b } = fixture();
-    const view = render(<StudyTreeDialog {...props} />);
+    const view = render(
+        <StudyTreeDialog {...props} currentNodeId={b} live={{ nodeId: a, score: null }} />,
+    );
     expect(enumerate).not.toHaveBeenCalled();
     click("出口");
     expect(enumerate).toHaveBeenCalledTimes(1);
     expect(candidates().getAttribute("aria-checked")).toBe("true");
     expect(table().getAllByRole("row")).toHaveLength(2);
     fireEvent.click(candidates());
-    const arrangements = arrange.mock.calls.length;
-    function reading(selected: string, nodeId: string, value: number | null, expected: number) {
-        view.rerender(
-            <StudyTreeDialog
-                {...props}
-                currentNodeId={selected}
-                live={{ nodeId, score: value === null ? null : cp(value) }}
-            />,
-        );
+    function expectReading(label: string, expected: number) {
         expect(table().getAllByText("●")).toHaveLength(1);
         expect(table().getByRole("cell", { name: `読み中 +${expected}` })).toBeTruthy();
         const dotted = graph()
@@ -78,14 +69,17 @@ it("出口を開いたときだけ列挙し、読みの途中値は選択と独�
             .filter((card) => card.classList.contains("border-dotted"));
         expect(dotted).toHaveLength(1);
         expect(dotted[0].getAttribute("aria-label")).toContain(`評価値 +${expected}、読み中`);
-        expect(dotted[0].textContent).toContain(nodeId === a ? "7六歩" : "5六歩");
+        expect(dotted[0].textContent).toContain(label);
     }
-    reading(b, a, null, 30);
-    expect(screen.queryByText(/並びはそのまま/)).toBeNull();
-    format.mockClear();
-    reading(b, a, 90, 90);
-    expect(format).not.toHaveBeenCalledWith(cp(20));
-    reading(a, b, 110, 110);
+    expectReading("7六歩", 30);
+    view.rerender(
+        <StudyTreeDialog {...props} currentNodeId={b} live={{ nodeId: a, score: cp(90) }} />,
+    );
+    expect(graph().getByRole("button", { name: /7六歩.*評価値 \+90、読み中/ })).toBeTruthy();
+    view.rerender(
+        <StudyTreeDialog {...props} currentNodeId={a} live={{ nodeId: b, score: cp(110) }} />,
+    );
+    expectReading("5六歩", 110);
     expect(table().getByRole("cell", { name: "+30" })).toBeTruthy();
     expect(
         graph()
@@ -93,14 +87,6 @@ it("出口を開いたときだけ列挙し、読みの途中値は選択と独�
             .classList.contains("border-dotted"),
     ).toBe(false);
     expect(enumerate).toHaveBeenCalledTimes(1);
-    expect(arrange).toHaveBeenCalledTimes(arrangements);
-    expect(screen.getByText(/解析の値が変わった出口があります/)).toBeTruthy();
-    click("解析 ▼");
-    expect(table().getAllByRole("row")[1].textContent).toContain("5六歩");
-    expect(screen.queryByText(/並びはそのまま/)).toBeNull();
-    click("解析 ▼");
-    expect(table().getAllByRole("row")[1].textContent).toContain("7六歩");
-    expect(screen.getByRole("button", { name: "解析 ▲" })).toBeTruthy();
 });
 
 it("枝の増減で番号が変わっても解析順、絞り込み、フォーカスを保つ", () => {
@@ -522,7 +508,5 @@ it.each([
     );
     click("局面");
     const summary = within(screen.getByRole("status", { name: "局面の読み" }));
-    expect(summary.getByText(studyView.formatStudyScore(cp(value))).classList.contains(color)).toBe(
-        true,
-    );
+    expect(summary.getByText(formatStudyScore(cp(value))).classList.contains(color)).toBe(true);
 });

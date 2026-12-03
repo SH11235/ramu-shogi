@@ -24,7 +24,7 @@ export function MobileSettingsActions({
     const isNavigation = variant === "navigation";
     const isHeader = variant === "header";
     const headerButtonClassName =
-        "flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-muted";
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
     const navButtonBase = "w-10 h-10 flex items-center justify-center rounded-lg text-lg";
     const fabButtonClassName =
         "w-9 h-9 rounded-full bg-background/60 backdrop-blur-sm border border-border/30 shadow-sm flex items-center justify-center text-muted-foreground/70 hover:text-muted-foreground hover:bg-background/80 active:scale-95 transition-all";

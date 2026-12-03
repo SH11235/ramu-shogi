@@ -138,3 +138,24 @@ describe("MobileSettingsSheet", () => {
         expect(onEngineThreadsChange).toHaveBeenLastCalledWith({ sente: 1, gote: 0 });
     });
 });
+
+it("狭幅で先手と解析に選んだ外部エンジンの設定を別々に開く", () => {
+    const onOpenEngineSettings = vi.fn();
+    renderSheet({
+        sides: { sente: { role: "engine", engineId: "usi" }, gote: { role: "human" } },
+        analysisEngineId: "usi",
+        isMatchRunning: true,
+        settingsLocked: true,
+        onOpenEngineSettings,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "先手 外部エンジン 設定" }));
+    fireEvent.click(screen.getByRole("button", { name: "解析 外部エンジン 設定" }));
+    expect(onOpenEngineSettings.mock.calls).toEqual([["sente"], ["analysis"]]);
+    expect(screen.queryByRole("button", { name: /後手.*設定/ })).toBeNull();
+});
+
+it("起動前のエンジン設定を押すとシート内で案内する", () => {
+    renderSheet({ analysisEngineId: "usi", onOpenEngineSettings: () => false });
+    fireEvent.click(screen.getByRole("button", { name: "解析 外部エンジン 設定" }));
+    expect(screen.getByRole("status").textContent).toContain("エンジン起動後");
+});

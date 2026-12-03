@@ -2,6 +2,7 @@
 
 import type { RoomInfo } from "@shogi/api-contract";
 import {
+    type GameResult,
     removeStoredResumeToken,
     removeStoredSeat,
     type Seat,
@@ -14,16 +15,18 @@ import {
     PositionPresetSelector,
     useRoomConnection,
 } from "@shogi/ui";
-import { getRouteApi, useNavigate, useParams } from "@tanstack/react-router";
+import { isUnlimitedTimeControl } from "@shogi/ui/components/online-game-state";
+import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
+import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
+import { alertDialog } from "../../components/AppDialogs";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { useOnlineAnalysis } from "../../hooks/useOnlineAnalysis";
-import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { usageClient } from "../../platform/usage";
 
 const nnueManifestUrl: string = (() => {
@@ -40,32 +43,49 @@ const routeApi = getRouteApi("/online/$roomId");
 
 // ─── サブコンポーネント ───────────────────────────────────────────────────────
 
-function InviteLinkSection({
-    inviteUrl,
-    copied,
-    onCopy,
-}: {
-    inviteUrl: string;
-    copied: boolean;
-    onCopy: () => void;
-}): ReactElement {
+function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
+    const inputRef = useRef<HTMLInputElement>(null);
+    const { result, copy } = useClipboardCopy();
     return (
         <div className="flex flex-col gap-1">
-            <span className="text-sm font-medium text-foreground">招待リンク</span>
+            <label htmlFor="room-invite-url" className="text-sm font-medium text-foreground">
+                招待リンク
+            </label>
             <div className="flex gap-2">
                 <input
+                    id="room-invite-url"
+                    ref={inputRef}
                     readOnly
                     value={inviteUrl}
-                    className="flex h-10 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-muted-foreground"
+                    className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-muted-foreground"
                 />
                 <button
                     type="button"
-                    onClick={onCopy}
-                    className="rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
+                    onClick={(event) => {
+                        const previousFocus = document.activeElement;
+                        const button = event.currentTarget;
+                        void copy(inviteUrl, () => {
+                            if (
+                                document.activeElement !== previousFocus &&
+                                document.activeElement !== button
+                            )
+                                return;
+                            inputRef.current?.focus();
+                            inputRef.current?.select();
+                        });
+                    }}
+                    className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
                 >
-                    {copied ? "コピーしました！" : "コピー"}
+                    {result === "copied" ? "コピーしました！" : "コピー"}
                 </button>
             </div>
+            <p
+                role={result === "failed" ? "alert" : undefined}
+                aria-hidden={result !== "failed"}
+                className={`text-xs text-destructive ${result === "failed" ? "" : "invisible"}`}
+            >
+                コピーできませんでした。招待リンクを手動でコピーしてください。
+            </p>
         </div>
     );
 }
@@ -236,12 +256,14 @@ function GameSettingsSection({
             {joined && currentStatus === "waiting" && (
                 <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
                     <span className="text-sm font-semibold text-foreground">開始局面を変更</span>
-                    <PositionPresetSelector value={displayStartSfen} onChange={onUpdateStartSfen} />
-                    {startSfenProblem && (
-                        <p className="text-xs text-destructive">
-                            {startSfenProblem}。この局面は相手に送っていません。
-                        </p>
-                    )}
+                    <PositionPresetSelector
+                        value={displayStartSfen}
+                        onChange={onUpdateStartSfen}
+                        problem={
+                            startSfenProblem &&
+                            `${startSfenProblem}。この局面は相手に送っていません。`
+                        }
+                    />
                 </div>
             )}
             <div className="rounded-lg border border-border bg-card p-4">
@@ -307,8 +329,7 @@ export default function RoomPage(): ReactElement {
     const nnueAccount = useAccountNnue();
 
     const navigate = useNavigate();
-    const playFromPosition = usePlayFromPosition();
-    // 「棋譜を検討する」で棋譜のページを開けるか確かめている間だけ持つ
+    // 「棋譜を開く」で棋譜のページを開けるか確かめている間だけ持つ
     const openingReviewRef = useRef<{ roomId: string; controller: AbortController } | null>(null);
     const didAutofillNameRef = useRef(false);
     const [joinActionError, setJoinActionError] = useState<string | null>(null);
@@ -334,13 +355,6 @@ export default function RoomPage(): ReactElement {
         requestFullSnapshot,
         handleUpdateStartSfen,
     } = useRoomConnection({ roomId });
-
-    const [copied, setCopied] = useState(false);
-    useEffect(() => {
-        if (!copied) return;
-        const timerId = setTimeout(() => setCopied(false), 2000);
-        return () => clearTimeout(timerId);
-    }, [copied]);
 
     useEffect(() => {
         if (didAutofillNameRef.current || joined) return;
@@ -404,6 +418,9 @@ export default function RoomPage(): ReactElement {
         sfen: string;
         moves: string[];
         gameRecordId: string | null;
+        moveElapsedMs?: number[];
+        playerNames: { b: string; w: string };
+        result: GameResult;
     }): Promise<void> {
         // 確かめている間にもう一度押されても、遷移を 2 回起こさない
         if (openingReviewRef.current) return;
@@ -427,8 +444,37 @@ export default function RoomPage(): ReactElement {
                 void navigate({ to: "/games/$gameId", params: { gameId: gameRecordId } });
                 return;
             }
-            // 引き継げずに留まるなら、席へ戻れるように席の記憶は消さない
-            if (playFromPosition({ sfen: data.sfen, moves: data.moves })) forgetSeat();
+            const { openStudyFromGameRecord, openStudyAtLastMove } = await import(
+                "../../lib/studyEntry"
+            );
+            if (signal.aborted) return;
+            const { studyId } = await openStudyFromGameRecord(
+                {
+                    id: null,
+                    initialSfen: data.sfen,
+                    moves: data.moves,
+                    metadata: { moveElapsedMs: data.moveElapsedMs },
+                    participants: [
+                        { seat: "b", displayNameSnapshot: data.playerNames.b },
+                        { seat: "w", displayNameSnapshot: data.playerNames.w },
+                    ],
+                    result: data.result,
+                    startedAt: null,
+                },
+                { shouldCreate: () => !signal.aborted },
+            );
+            if (signal.aborted) return;
+            await openStudyAtLastMove(studyId);
+            if (signal.aborted) return;
+            await navigate({ to: "/studies/$studyId", params: { studyId } });
+            forgetSeat();
+        } catch (error) {
+            if (!signal.aborted) {
+                void alertDialog({
+                    title: "棋譜を開けませんでした",
+                    description: error instanceof Error ? error.message : String(error),
+                });
+            }
         } finally {
             if (openingReviewRef.current === opening) openingReviewRef.current = null;
         }
@@ -447,17 +493,6 @@ export default function RoomPage(): ReactElement {
 
     function isSeatTaken(seat: "b" | "w"): boolean {
         return (snapshot?.players ?? roomInfo?.players)?.[seat] != null;
-    }
-
-    // ─── コピー処理 ────────────────────────────────────────────────────────────
-
-    async function handleCopyLink(): Promise<void> {
-        try {
-            await navigator.clipboard.writeText(inviteUrl);
-            setCopied(true);
-        } catch {
-            // フォールバック: 選択状態にする
-        }
     }
 
     // ─── レンダリング ──────────────────────────────────────────────────────────
@@ -507,6 +542,7 @@ export default function RoomPage(): ReactElement {
 
     const timeControlLabel = (() => {
         const tc = roomInfo.settings.timeControl;
+        if (isUnlimitedTimeControl(tc)) return "無制限";
         if (tc.type === "byoyomi") {
             const min = tc.initialMs / 60_000;
             const sec = (tc.byoyomiMs ?? 0) / 1000;
@@ -531,6 +567,7 @@ export default function RoomPage(): ReactElement {
         return displayStartSfen === "" ? `${label}（SFEN 入力待ち）` : label;
     })();
     const currentStatus = snapshot?.status ?? roomInfo.status;
+    const finished = currentStatus === "finished";
 
     return (
         <>
@@ -543,20 +580,24 @@ export default function RoomPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                <h1 className="text-xl font-bold text-foreground">対局ルーム</h1>
+                <h1 className="text-xl font-bold text-foreground">
+                    {finished ? "この対局は終了しました" : "対局ルーム"}
+                </h1>
 
-                <InviteLinkSection
-                    inviteUrl={inviteUrl}
-                    copied={copied}
-                    onCopy={() => void handleCopyLink()}
-                />
+                {finished ? (
+                    <Link to="/online" className="w-fit text-sm text-primary underline">
+                        オンライン対局へ戻る
+                    </Link>
+                ) : (
+                    <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
+                )}
 
                 <PlayersStatusSection
                     roomInfoPlayers={roomInfo.players}
                     snapshotPlayers={snapshot?.players}
                 />
 
-                {!joined && (
+                {!finished && !joined && (
                     <JoinFormSection
                         joinName={joinName}
                         onJoinNameChange={(name) => {
@@ -571,7 +612,7 @@ export default function RoomPage(): ReactElement {
                     />
                 )}
 
-                {joined && (
+                {!finished && joined && (
                     <div className="rounded-lg border border-status-success-border bg-status-success-bg p-4 text-sm text-status-success">
                         接続しました。対局開始を待っています...
                     </div>

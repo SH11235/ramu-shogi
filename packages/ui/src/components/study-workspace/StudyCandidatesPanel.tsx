@@ -106,6 +106,7 @@ export type StudyElsewhereActivity =
 
 /** ある局面の候補手のまとまり。 */
 interface StudyCandidatesPanelProps {
+    treeRequest?: { enabled: boolean; toggle: () => void };
     visibleMainLine?: ReadonlySet<string> | null;
     /** いま見ている局面のノード。 */
     node: KifuNode;
@@ -178,7 +179,13 @@ const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-foreground";
 
 function resultNote({ layer, result }: StudyPositionResult): string {
-    const source = isStudyAutoReadLayer(layer) ? "読む" : "全体の解析";
+    const source = (
+        layer.spec.version === 2
+            ? result.request?.mode === "read"
+            : isStudyAutoReadLayer(layer)
+    )
+        ? "読む"
+        : "全体の解析";
     return [
         studyLayerAiName(layer),
         `${source}（深さ ${result.depth}）`,
@@ -541,6 +548,7 @@ function CandidateRow({
 }
 
 export function StudyCandidatesPanel({
+    treeRequest,
     node,
     visibleMainLine = null,
     positionResult,
@@ -564,7 +572,7 @@ export function StudyCandidatesPanel({
     elsewhere,
     controlsLast = false,
     className,
-}: StudyCandidatesPanelProps): ReactElement {
+}: StudyCandidatesPanelProps): ReactElement | null {
     const arrowSwitchId = useId();
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
@@ -657,7 +665,7 @@ export function StudyCandidatesPanel({
         </div>
     );
 
-    const controls = (
+    const controls = (elsewhere || (mate?.state && onAddPvAsVariation)) && (
         <>
             {elsewhere && <ElsewhereActivityLine activity={elsewhere} />}
 
@@ -676,6 +684,18 @@ export function StudyCandidatesPanel({
         </>
     );
 
+    const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
+    if (
+        !treeRequest &&
+        !band &&
+        !controls &&
+        !shownLive &&
+        !autoPreparing &&
+        !mainResult &&
+        !hasSource
+    ) {
+        return null;
+    }
     return (
         <section
             aria-label="候補手"
@@ -685,8 +705,25 @@ export function StudyCandidatesPanel({
                 className,
             )}
         >
-            {/* 欄の名前は見出しとして画面に出さない（PC は欄の並び、スマートフォンはタブで分かる）。 */}
-            <h2 className="sr-only">候補手</h2>
+            {treeRequest ? (
+                <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-medium">読み</h2>
+                    <Button
+                        data-usage-action="study.tree_read"
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-pressed={treeRequest.enabled}
+                        aria-label={treeRequest.enabled ? "✓ この先を木で読む" : "この先を木で読む"}
+                        onClick={treeRequest.toggle}
+                    >
+                        <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
+                        この先を木で読む
+                    </Button>
+                </div>
+            ) : (
+                <h2 className="sr-only">候補手</h2>
+            )}
             {band}
             {!controlsLast && controls}
             {/* 読んでいる途中の候補。満足したら「止める」で、その時点の結果を残せる。止めたあとは、止めた
@@ -744,42 +781,35 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
-            {((!shownLive && !autoPreparing) || (mainResult && !showLiveCandidates)) && (
+            {mainResult && ((!shownLive && !autoPreparing) || !showLiveCandidates) && (
                 <div className="flex flex-col gap-1">
-                    {mainResult &&
-                        resultHeader(
-                            // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
-                            <p className="truncate" title={mainNote ?? undefined}>
-                                {mainNote}
-                            </p>,
-                            true,
-                        )}
-                    {mainResult ? (
-                        <ol className="flex flex-col">
-                            {mainResult.result.candidates.map((candidate) => (
-                                <CandidateRow
-                                    key={candidate.rank}
-                                    node={node}
-                                    candidate={candidate}
-                                    visibleMainLine={visibleMainLine}
-                                    stale={isStudyCandidateStale(mainResult.result, candidate)}
-                                    groupLabel=""
-                                    arrowEmphasis={arrowEmphasisOf(candidate.rank)}
-                                    onDisabledReason={onDisabledReason}
-                                    onPreviewPv={onPreviewPv}
-                                    onAddPvAsVariation={onAddPvAsVariation}
-                                />
-                            ))}
-                        </ol>
-                    ) : (
-                        <p className="px-1 text-sm text-muted-foreground">
-                            この局面はまだ解析していません。
-                        </p>
+                    {resultHeader(
+                        // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
+                        <p className="truncate" title={mainNote ?? undefined}>
+                            {mainNote}
+                        </p>,
+                        true,
                     )}
+                    <ol className="flex flex-col">
+                        {mainResult.result.candidates.map((candidate) => (
+                            <CandidateRow
+                                key={candidate.rank}
+                                node={node}
+                                candidate={candidate}
+                                visibleMainLine={visibleMainLine}
+                                stale={isStudyCandidateStale(mainResult.result, candidate)}
+                                groupLabel=""
+                                arrowEmphasis={arrowEmphasisOf(candidate.rank)}
+                                onDisabledReason={onDisabledReason}
+                                onPreviewPv={onPreviewPv}
+                                onAddPvAsVariation={onAddPvAsVariation}
+                            />
+                        ))}
+                    </ol>
                 </div>
             )}
 
-            {source && (sourceText !== "" || source.pv) && (
+            {hasSource && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
                     <span>取込値</span>
                     {sourceText !== "" && (
@@ -808,7 +838,7 @@ export function StudyCandidatesPanel({
                     )}
                 </div>
             )}
-            {controlsLast && (
+            {controlsLast && controls && (
                 <div className="flex flex-col gap-3 border-t border-border pt-3">{controls}</div>
             )}
         </section>

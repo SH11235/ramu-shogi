@@ -275,7 +275,7 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
             return {
                 ...state,
                 status: "error",
-                error: `${event.kind}: ${event.message}`,
+                error: event.message,
             };
 
         default:

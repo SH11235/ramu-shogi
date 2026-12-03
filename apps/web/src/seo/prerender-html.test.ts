@@ -29,8 +29,8 @@ describe("renderPublicPageHtml", () => {
 
     it("ページの title・説明・正規 URL を入れる", () => {
         const html = renderPublicPageHtml(SHELL, metaFor("/play")) ?? "";
-        expect(html).toContain("<title>AI と対局 | ラム将棋</title>");
-        expect(html).toContain('<meta property="og:title" content="AI と対局 | ラム将棋" />');
+        expect(html).toContain("<title>AI対局 | ラム将棋</title>");
+        expect(html).toContain('<meta property="og:title" content="AI対局 | ラム将棋" />');
         expect(html).toContain(
             '<link rel="canonical" href="https://ramu-shogi.sh11235.com/play" />',
         );

@@ -1,7 +1,7 @@
 import type { GameRecordDetail } from "@shogi/api-contract";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
 const exportGameRecordKif = vi.fn();
@@ -10,7 +10,10 @@ vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useLoaderData }),
     Link: ({ children }: { children: ReactNode }) => <a href="/public/games/example">{children}</a>,
 }));
-vi.mock("@shogi/ui/components/online-game-state", () => ({ exportGameRecordKif }));
+vi.mock(import("@shogi/ui/components/online-game-state"), async (load) => ({
+    ...(await load()),
+    exportGameRecordKif,
+}));
 vi.mock("../../lib/studyEntry", () => ({
     canOpenGameRecordAsStudy: () => false,
     openStudyFromGameRecord: vi.fn(),
@@ -55,6 +58,34 @@ function game(overrides: Partial<GameRecordDetail> = {}): GameRecordDetail {
 
 const kifText = () => screen.getByText(/KIF/, { selector: "pre" }).textContent;
 
+describe("GameDetailPage の公開設定", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("通信切断後も限定公開のまま表示し、非公開への変更を再試行できる", async () => {
+        const record = game({ source: "import", visibility: "unlisted", publicId: "shared" });
+        useLoaderData.mockReturnValue(record);
+        const request = vi
+            .spyOn(globalThis, "fetch")
+            .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+            .mockResolvedValueOnce(
+                Response.json({ game: { visibility: "private", publicId: null } }),
+            );
+
+        render(<GameDetailPage />);
+        const makePrivate = screen.getByRole("button", { name: /^非公開/ });
+        fireEvent.click(makePrivate);
+        expect((await screen.findByRole("alert")).textContent).toContain("もう一度");
+        expect(makePrivate).toHaveProperty("disabled", false);
+        expect(screen.getByRole("heading", { name: "共有リンク" })).toBeTruthy();
+
+        fireEvent.click(makePrivate);
+        expect((await screen.findByRole("status")).textContent).toContain("公開設定を更新");
+        expect(screen.queryByRole("heading", { name: "共有リンク" })).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(request).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("GameDetailPage の KIF テキスト", () => {
     beforeEach(() => {
         useLoaderData.mockReset();
@@ -63,7 +94,9 @@ describe("GameDetailPage の KIF テキスト", () => {
 
     it("対局ルームの棋譜は開始局面と指し手から作った KIF を出す", async () => {
         exportGameRecordKif.mockResolvedValue("#KIF version=2.0\n手合割：角落ち");
-        useLoaderData.mockReturnValue(game());
+        useLoaderData.mockReturnValue(
+            game({ startedAt: "2026-04-01T16:02:03Z", finishedAt: "2026-04-01T16:12:03Z" }),
+        );
 
         render(<GameDetailPage />);
 
@@ -71,6 +104,8 @@ describe("GameDetailPage の KIF テキスト", () => {
         expect(exportGameRecordKif).toHaveBeenCalledWith(
             {
                 initialSfen: HANDICAP_SFEN,
+                startedAt: "2026-04-01T16:02:03Z",
+                finishedAt: "2026-04-01T16:12:03Z",
                 moves: ["3c3d", "7g7f"],
                 result: { winner: "w", reason: "resign" },
             },

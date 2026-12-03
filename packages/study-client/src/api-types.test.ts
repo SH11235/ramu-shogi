@@ -61,6 +61,7 @@ describe("手書きの型と、backend の OpenAPI から生成した型の整�
         expect([names, table]).toEqual([true, true]);
         expect(Object.keys(STUDY_LIMITS).sort()).toEqual(
             [
+                "aliasesPerLayer",
                 "commentBytes",
                 "createBodyBytes",
                 "layerDisplayBytes",

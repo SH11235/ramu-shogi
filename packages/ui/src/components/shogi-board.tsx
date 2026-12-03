@@ -1,11 +1,11 @@
 import type { PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
 import type { SquareNotation } from "./shogi-match/types";
-import { getPieceImagePath, PIECE_LABELS } from "./shogi-match/utils/constants";
+import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
 import { formatSquare, getBoardLabels } from "./shogi-match/utils/coordinateFormat";
 
 type ShogiBoardOwner = "sente" | "gote";
@@ -135,6 +135,36 @@ export function ShogiBoard({
         : false;
 
     const boardRef = useRef<HTMLDivElement>(null);
+    const [focusedSquare, setFocusedSquare] = useState<string>();
+    const tabStop = focusedSquare ?? grid[0]?.[0]?.id;
+
+    function focusSquare(id: string) {
+        boardRef.current?.querySelector<HTMLButtonElement>(`[data-square="${id}"]`)?.focus();
+    }
+
+    function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        switch (event.key) {
+            case "ArrowUp":
+                row--;
+                break;
+            case "ArrowDown":
+                row++;
+                break;
+            case "ArrowLeft":
+                column--;
+                break;
+            case "ArrowRight":
+                column++;
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const target = grid[row]?.[column];
+        if (target) focusSquare(target.id);
+    }
     function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
         if (event.key !== "Escape") return;
         if (onCancelSelection) {
@@ -151,11 +181,7 @@ export function ShogiBoard({
         event.preventDefault();
         event.stopPropagation();
         if (promotionSquare && !event.currentTarget.dataset.square) {
-            boardRef.current
-                ?.querySelector<HTMLButtonElement>(
-                    `[data-square="${selectedSquare ?? promotionSquare}"]`,
-                )
-                ?.focus();
+            focusSquare(selectedSquare ?? promotionSquare);
         }
     }
 
@@ -197,6 +223,13 @@ export function ShogiBoard({
                             const isLastMoveFrom =
                                 cell.id === lastMove?.from && lastMove?.from !== null;
                             const isPromotionSquare = promotionSquare === cell.id;
+                            const promotionHint =
+                                !readOnly &&
+                                cell.piece &&
+                                !cell.piece.promoted &&
+                                isPromotable(cell.piece.type)
+                                    ? "。Shift+クリックで成って移動"
+                                    : "";
                             const isShadowTarget = shadow?.targets.has(cell.id) ?? false;
                             const isHintTo = hintMove?.to === cell.id;
                             const isHintFrom = hintMove?.from === cell.id;
@@ -234,6 +267,8 @@ export function ShogiBoard({
                                         type="button"
                                         disabled={readOnly}
                                         data-square={cell.id}
+                                        tabIndex={cell.id === tabStop ? 0 : -1}
+                                        onFocus={() => setFocusedSquare(cell.id)}
                                         data-move-shadow={isShadowTarget ? "" : undefined}
                                         onPointerDown={(e) => {
                                             lastPointerTypeRef.current = e.pointerType;
@@ -266,12 +301,13 @@ export function ShogiBoard({
                                                 e.preventDefault();
                                                 onSelect?.(cell.id, true);
                                             } else {
+                                                moveFocus(e, rowIndex, columnIndex);
                                                 cancelOnEscape(e);
                                             }
                                         }}
                                         aria-label={
                                             cell.piece
-                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}${readOnly ? "" : "。Shift+クリックで成って移動"}`
+                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}${promotionHint}`
                                                 : `${cell.id} 空マス`
                                         }
                                         className={cn(
@@ -359,6 +395,7 @@ export function ShogiBoard({
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
                                                         e.stopPropagation();
+                                                        focusSquare(cell.id);
                                                         onPromotionChoice(true);
                                                     } else {
                                                         cancelOnEscape(e);
@@ -379,6 +416,7 @@ export function ShogiBoard({
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
                                                         e.stopPropagation();
+                                                        focusSquare(cell.id);
                                                         onPromotionChoice(false);
                                                     } else {
                                                         cancelOnEscape(e);

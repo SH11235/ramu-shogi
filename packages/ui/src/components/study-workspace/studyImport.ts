@@ -19,13 +19,20 @@ import {
     parseSelfplayJsonl,
     parseStudySfen,
     type SelfplayJsonlLog,
+    STANDARD_STUDY_RULES,
     type StudyImportAnnotation,
     StudyLimitError,
+    type StudyMeta,
+    studyChildNodeId,
+    studyRootNodeId,
 } from "@shogi/app-core";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import {
+    KIF_SUMMARY,
     type KifMoveData,
     type KifVariation,
+    namedKifHandicapSfen,
+    numberedKifEnding,
     parseKif,
     parseSfen,
 } from "../shogi-match/utils/kifParser";
@@ -34,10 +41,13 @@ import { decodeKifuFileBytes, detectKifuTextFormat } from "../shogi-match/utils/
 /** 研究ノートを作る材料。`title` は棋譜の見出し・ファイル名から決めた表題（無ければ取り込む側が決める）。 */
 export type StudyKifuSource =
     /** CSA 棋譜の全文（対局者名・評価値・読み筋・消費時間ごと取り込む）。 */
-    | { kind: "csa"; csa: string; title?: string }
+    | { kind: "csa"; csa: string; title?: string; meta?: StudyMeta }
     /** 開始局面と本譜の手順（KIF・SFEN）。 */
     | {
           kind: "moves";
+          meta?: StudyMeta;
+          rootComment?: string;
+          comments?: (string | undefined)[];
           title?: string;
           startSfen: string;
           moves: string[];
@@ -48,6 +58,8 @@ export type StudyKifuSource =
       }
     | {
           kind: "kif";
+          meta?: StudyMeta;
+          rootComment?: string;
           title?: string;
           startSfen: string;
           moveData: KifMoveData[];
@@ -131,7 +143,7 @@ const CSA_NON_MOVE_STATEMENT =
  * それ以外の文がある（指し手らしい行があるのに読めなかった・終局の指示のあとに指し手が続く、
  * など）棋譜は、局面だけの入力としては扱わない（指し手を黙って捨てない）。
  */
-const isCsaPositionOnly = (text: string): boolean => {
+export const isCsaPositionOnly = (text: string): boolean => {
     const statements: string[] = [];
     for (const line of text.split(/\r?\n/)) {
         // カンマで文を区切るのは、指し手・手番・消費時間・指示の行だけ（CSA の解析と同じ）。
@@ -158,13 +170,12 @@ const isCsaPositionOnly = (text: string): boolean => {
 const KIF_START_POSITION_LINE =
     /^開始局面[：:]\s*(?:startpos|(?:sfen\s+)?[^\s]+\s+[bw]\s+[^\s]+(?:\s+\d+)?)$/;
 /**
- * KIF の見出しのうち、局面だけの入力に書かれていてよいもの。手合割は「その他」だけを認める
- * （平手や駒落ちの手合割があると、KIF の解析は開始局面の行よりそちらを優先するため）。
+ * 局面だけの入力に併記できる見出し。平手・駒落ちの指定は開始局面として別に確かめる。
  */
 const KIF_HEADER_LINE =
     /^(?:手合割[：:]\s*その他\s*$|(?:先手|後手|下手|上手|開始日時|終了日時|棋戦|場所|持ち時間|加算時間|消費時間|戦型|表題)[：:])/;
 
-/** KIF の、指し手ではない行（空行・コメント・決まった見出し・手数の区切り・「まで〜」）か。 */
+/** KIF の、指し手ではない行（空行・コメント・決まった見出し・手数の区切り）か。 */
 const isKifNonMoveLine = (line: string): boolean => {
     const trimmed = line.trim();
     return (
@@ -172,7 +183,8 @@ const isKifNonMoveLine = (line: string): boolean => {
         trimmed.startsWith("#") ||
         trimmed.startsWith("*") ||
         /^手数-+指手-+(?:消費時間-+)?$/.test(trimmed) ||
-        /^まで\d+手で(?:中断|(?:先手|後手|下手|上手)の勝ち|千日手|持将棋)$/.test(trimmed) ||
+        numberedKifEnding(trimmed, 1) !== undefined ||
+        KIF_SUMMARY.exec(trimmed)?.[1] === "0" ||
         KIF_HEADER_LINE.test(trimmed) ||
         KIF_START_POSITION_LINE.test(trimmed) ||
         KIF_BOD_LINE.test(trimmed)
@@ -193,7 +205,7 @@ const KIF_HIRATE_LINE = /^手合割[：:][\s　]*平手[\s　]*$/;
 
 /**
  * KIF が「開始局面だけ」の入力か。開始局面が局面だけの形で明示されている（「開始局面：〜」、
- * または「手合割：平手」。両方あるものは、どちらの局面か決められないので認めない）うえで、
+ * または既知の手合割。平手と異なる開始局面を併記したものは認めない）うえで、
  * 指し手ではない行しか無いとき。それ以外の行がある（指し手らしい行があるのに 1 つも読めなかった）棋譜は、
  * 局面だけの入力としては扱わない（指し手を黙って捨てない）。
  */
@@ -203,12 +215,14 @@ const isKifPositionOnly = (text: string): boolean => {
     const hasStartPosition =
         hasBod || lines.some((line) => KIF_START_POSITION_LINE.test(line.trim()));
     const hasHirate = !hasBod && lines.some((line) => KIF_HIRATE_LINE.test(line.trim()));
+    const hasHandicap = lines.some((line) => namedKifHandicapSfen(line) !== undefined);
     return (
-        hasStartPosition !== hasHirate &&
+        (hasStartPosition || hasHandicap) !== hasHirate &&
         lines.every(
             (line) =>
                 isKifNonMoveLine(line) ||
                 KIF_HIRATE_LINE.test(line.trim()) ||
+                namedKifHandicapSfen(line) !== undefined ||
                 // 局面図のある KIF の手合割（駒落ちも）は飾りなので、どれでもよい。
                 (hasBod && KIF_HANDICAP_LINE.test(line.trim())),
         )
@@ -224,25 +238,65 @@ const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
     }
 };
 
-/** KIF の見出しのうち、表題に使うもの。 */
-const KIF_TITLE_HEADER = /^(表題|棋戦|先手|後手|下手|上手)[：:](.*)$/;
+const KIF_HEADER = /^(表題|棋戦|先手|後手|下手|上手|開始日時|終了日時)[：:](.*)$/;
 
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
-function kifTitle(text: string): string | undefined {
+function kifHeaders(
+    text: string,
+    source: Extract<StudyKifuSource, { kind: "moves" | "kif" }>,
+): { title?: string; meta?: StudyMeta } {
     const headers = new Map<string, string>();
+    const meta: StudyMeta = {};
+    const moves =
+        source.kind === "moves" ? source.moves : source.moveData.map((move) => move.usiMove);
+    const moveCount = moves.length;
+    let endingMove: string | undefined;
+    let summaryLine: string | undefined;
     for (const line of text.split(/\r?\n/)) {
-        const match = KIF_TITLE_HEADER.exec(line.trim());
+        const trimmed = line.trim();
+        if (/^変化[:：]/.test(trimmed)) break;
+        const match = KIF_HEADER.exec(trimmed);
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
+        const ending = numberedKifEnding(trimmed, moveCount + 1);
+        if (ending) {
+            meta.termination = ending;
+            endingMove = `${moveCount + 1} ${ending}`;
+        }
+        const summary = KIF_SUMMARY.exec(trimmed);
+        if (!summary || Number(summary[1]) !== moveCount) continue;
+        summaryLine = trimmed;
+        const [, , reason, side, outcome, draw] = summary;
+        if (side) {
+            const black = side === "先手" || side === "下手";
+            meta.result = black === (outcome === "勝ち") ? "WIN_BLACK" : "WIN_WHITE";
+        } else if (draw !== "中断") {
+            meta.result = "引き分け";
+        }
+        if (reason || draw) meta.termination = reason || draw;
     }
     // 駒落ちの棋譜は、先手・後手の代わりに下手・上手と書く（下手が先手の側）。
     const sente = headers.get("先手") ?? headers.get("下手");
     const gote = headers.get("後手") ?? headers.get("上手");
-    return (
+    const title =
         headers.get("表題") ??
         (sente && gote ? `${sente} 対 ${gote}` : undefined) ??
-        headers.get("棋戦")
-    );
+        headers.get("棋戦");
+    if (sente) meta.blackName = sente;
+    if (gote) meta.whiteName = gote;
+    const playedAt = headers.get("開始日時");
+    const finishedAt = headers.get("終了日時");
+    if (playedAt) meta.playedAt = playedAt;
+    if (finishedAt) meta.finishedAt = finishedAt;
+    if (endingMove || summaryLine) {
+        const root = studyRootNodeId(
+            normalizeStudyStartSfen(source.startSfen),
+            STANDARD_STUDY_RULES,
+        );
+        meta.kifEndingNodeId = moves.reduce(studyChildNodeId, root);
+        meta.kifEndingText = [endingMove, summaryLine].filter(Boolean).join("\n");
+    }
+    return { title, ...(Object.keys(meta).length > 0 && { meta }) };
 }
 
 /** CSA の対局者名から表題を決める（両方あるときだけ）。 */
@@ -294,10 +348,12 @@ export function parseKifuTextForStudy(
     const source = parseKifuSource(text, sourceName);
     if (source.kind === "selfplay_jsonl") return source;
     const format = detectKifuTextFormat(text);
-    const title =
-        (format === "kif" ? kifTitle(text) : format === "csa" ? csaTitle(text) : undefined) ??
-        fileTitle(sourceName);
-    return title ? { ...source, title } : source;
+    const headers =
+        format === "kif" && (source.kind === "moves" || source.kind === "kif")
+            ? kifHeaders(text, source)
+            : undefined;
+    const title = (format === "csa" ? csaTitle(text) : headers?.title) ?? fileTitle(sourceName);
+    return { ...source, ...(title && { title }), ...(headers?.meta && { meta: headers.meta }) };
 }
 
 /** 上限を超えた棋譜を取り込もうとしたときの説明。 */
@@ -337,15 +393,27 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             if (!isCsaPositionOnly(text)) {
                 throw new Error("CSA の解析に失敗しました: 指し手を読み取れませんでした");
             }
-            return positionOnlySource(record.startSfen);
+            const rootComment = record.positionComments?.[0];
+            const meta = {
+                ...(record.senteName && { blackName: record.senteName }),
+                ...(record.goteName && { whiteName: record.goteName }),
+                ...(record.playedAt && { playedAt: record.playedAt }),
+                ...(record.finishedAt && { finishedAt: record.finishedAt }),
+            };
+            return {
+                ...positionOnlySource(record.startSfen),
+                ...(rootComment && { rootComment }),
+                ...(Object.keys(meta).length > 0 && { meta }),
+            };
         }
         return { kind: "csa", csa: text };
     }
     if (format === "kif") {
         const result = parseKif(text);
+        const root = result.rootComment ? { rootComment: result.rootComment } : {};
         // 開始局面だけが書かれていれば、その局面から始めるノートにする。
         if (result.moves.length === 0 && result.startSfen && isKifPositionOnly(text)) {
-            return positionOnlySource(result.startSfen);
+            return { ...positionOnlySource(result.startSfen), ...root };
         }
         if (!result.success) {
             throw new Error(result.error ?? "KIF の解析に失敗しました");
@@ -361,6 +429,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
                 startSfen,
                 moveData: result.moveData,
                 variations: result.variations,
+                ...root,
             };
         }
         const annotations = result.moveData.map((data): StudyImportAnnotation | null => {
@@ -381,6 +450,10 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             kind: "moves",
             startSfen,
             moves: result.moves,
+            ...root,
+            ...(result.moveData.some((move) => move.comment !== undefined)
+                ? { comments: result.moveData.map((move) => move.comment) }
+                : {}),
             ...(annotations.some((annotation) => annotation !== null)
                 ? { annotations, sourceKind: "kif" }
                 : {}),

@@ -15,8 +15,8 @@ const BUTTON_BASE_CLASS =
 
 const SIZE_CLASS = {
     md: { button: "h-8 w-8", icon: "h-5 w-5" },
-    // 盤の横に 1 つだけ置くとき。犬（ラム）はこのアプリの顔なので、はっきり見える大きさにする。
-    lg: { button: "h-11 w-11", icon: "h-8 w-8" },
+    // PC の盤の上の段に置くとき。犬（ラム）はこのアプリの顔なので、枠いっぱいに近い大きさで見せる。
+    lg: { button: "h-9 w-9", icon: "h-7 w-7" },
 } as const;
 
 const MODE_OPTIONS: Array<{ mode: SoundMode; label: string }> = [
@@ -154,9 +154,27 @@ export function SoundToggle({ size = "md" }: { size?: "md" | "lg" }): ReactEleme
                     type="button"
                     aria-label={`着手音: ${current?.label}`}
                     title={`着手音: ${current?.label}（クリックで変更）`}
-                    className={cn(buttonClass, "data-[state=open]:bg-border")}
+                    className={cn(buttonClass, "relative data-[state=open]:bg-border")}
                 >
                     <SoundIcon mode={mode} className={sizeClass.icon} />
+                    {/* 犬の顔だけでは相手のアイコンと紛れるので、音の設定だと分かる小さな印を添える。 */}
+                    {mode === "dog" && (
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-border bg-card text-wafuu-sumi"
+                        >
+                            <svg
+                                viewBox="0 0 24 24"
+                                className="h-2.5 w-2.5"
+                                strokeWidth="2.6"
+                                aria-hidden="true"
+                                {...ICON_PROPS}
+                            >
+                                <path d="M11 5 6 9H3v6h3l5 4Z" />
+                                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                            </svg>
+                        </span>
+                    )}
                 </button>
             </PopoverTrigger>
             <PopoverContent

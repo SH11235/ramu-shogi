@@ -26,6 +26,8 @@ interface UseBoardStateParams {
     initialPosition: PositionState;
 }
 
+export type FinishedMatch = GameResult & { startSfen: string; moves: readonly string[] };
+
 interface UseBoardStateResult {
     // 局面状態
     position: PositionState;
@@ -46,8 +48,8 @@ interface UseBoardStateResult {
     // メッセージ・結果
     message: Message | null;
     setMessage: (message: Message | null) => void;
-    gameResult: GameResult | null;
-    setGameResult: (result: GameResult | null) => void;
+    gameResult: FinishedMatch | null;
+    setGameResult: (result: FinishedMatch | null) => void;
     showResultDialog: boolean;
     setShowResultDialog: (show: boolean) => void;
 
@@ -89,7 +91,7 @@ export function useBoardState({ initialPosition }: UseBoardStateParams): UseBoar
 
     // メッセージ・結果
     const [message, setMessage] = useState<Message | null>(null);
-    const [gameResult, setGameResult] = useState<GameResult | null>(null);
+    const [gameResult, setGameResult] = useState<FinishedMatch | null>(null);
     const [showResultDialog, setShowResultDialog] = useState(false);
 
     // 編集モード状態

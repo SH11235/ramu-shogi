@@ -1,23 +1,32 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchRshogiPlayerList = vi.fn();
 
 vi.mock("@shogi/match-client", () => ({ fetchRshogiPlayerList }));
-vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children }: { children: ReactNode }) => <a href="/target">{children}</a>,
-}));
+vi.mock("../../AppProviders", () => ({ AppProviders: () => <Outlet /> }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("../../components/StatusBanner", () => ({
-    StatusBanner: ({ children }: { children: ReactNode }) => <div role="alert">{children}</div>,
-}));
 
-const { default: RshogiPlayerRankingPage } = await import("./RshogiPlayerRankingPage");
+vi.mock("./RshogiPlayerDetailPage", () => ({ default: () => <h1>選手詳細</h1> }));
+
+const { router } = await import("../../router");
+
+async function showRanking(path = "/rshogi-viewer/players") {
+    const testRouter = createRouter({
+        ...router.options,
+        history: createMemoryHistory({ initialEntries: [path] }),
+        defaultPendingMinMs: 0,
+    });
+    await testRouter.load();
+    render(<RouterProvider router={testRouter} />);
+    return testRouter;
+}
 
 const rankingResponse = {
     players: [
@@ -70,7 +79,7 @@ describe("RshogiPlayerRankingPage", () => {
     });
 
     it("Elo順のレーティングと集計値を表示する", async () => {
-        render(<RshogiPlayerRankingPage />);
+        const testRouter = await showRanking();
 
         expect(screen.getByRole("heading", { name: "レーティング" })).toBeTruthy();
         expect(screen.getByText("集計対象")).toBeTruthy();
@@ -98,10 +107,34 @@ describe("RshogiPlayerRankingPage", () => {
         const list = screen.getByRole("list", { name: "レーティング一覧" });
         await waitFor(() => expect(list.getAttribute("start")).toBe("51"));
         expect(screen.getByText("51").className).not.toContain("text-wafuu-shu");
+        fireEvent.click(screen.getByRole("link", { name: /51.*銀将/ }));
+        await screen.findByRole("heading", { name: "選手詳細" });
+        act(() => testRouter.history.back());
+        await waitFor(() =>
+            expect(
+                screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start"),
+            ).toBe("51"),
+        );
+        expect(screen.getByRole("link", { name: /51.*銀将/ })).toBe(document.activeElement);
+    });
+
+    it("複数のランキング履歴にそれぞれ選んだ選手を戻す", async () => {
+        const testRouter = await showRanking();
+        fireEvent.click(await screen.findByRole("link", { name: /01.*銀将/ }));
+        await screen.findByRole("heading", { name: "選手詳細" });
+        await act(() => testRouter.navigate({ to: "/rshogi-viewer/players", search: { page: 2 } }));
+        const second = await screen.findByRole("link", { name: /52.*桂馬/ });
+        expect(document.activeElement).not.toBe(second);
+        fireEvent.click(second);
+        await screen.findByRole("heading", { name: "選手詳細" });
+        act(() => testRouter.history.back());
+        expect(await screen.findByRole("link", { name: /52.*桂馬/ })).toBe(document.activeElement);
+        act(() => testRouter.history.go(-2));
+        expect(await screen.findByRole("link", { name: /01.*銀将/ })).toBe(document.activeElement);
     });
 
     it("下位ページの取得失敗時は成功済みページを表示して再試行できる", async () => {
-        render(<RshogiPlayerRankingPage />);
+        await showRanking();
         await screen.findByText("桂馬");
 
         fetchRshogiPlayerList.mockRejectedValueOnce(new Error("page unavailable"));
@@ -123,7 +156,23 @@ describe("RshogiPlayerRankingPage", () => {
 
     it("取得失敗をエラー表示する", async () => {
         fetchRshogiPlayerList.mockRejectedValueOnce(new Error("rating unavailable"));
-        render(<RshogiPlayerRankingPage />);
+        await showRanking("/rshogi-viewer/players?page=2");
         expect((await screen.findByRole("alert")).textContent).toContain("rating unavailable");
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        await waitFor(() =>
+            expect(
+                screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start"),
+            ).toBe("51"),
+        );
+    });
+
+    it("保存したURLのページが範囲外なら現在の最終ページを開く", async () => {
+        const testRouter = await showRanking("/rshogi-viewer/players?page=99");
+        await waitFor(() =>
+            expect(
+                screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start"),
+            ).toBe("51"),
+        );
+        expect(testRouter.state.location.searchStr).toBe("?page=2");
     });
 });

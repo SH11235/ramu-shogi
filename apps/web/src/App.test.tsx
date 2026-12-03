@@ -53,7 +53,7 @@ describe("/play (App): 引き継がれた局面", () => {
 
     it("対局画面のタイトルを指定する", () => {
         render(<App />);
-        expect(document.title).toBe("AI と対局 | ラム将棋");
+        expect(document.title).toBe("AI対局 | ラム将棋");
     });
 
     it("引き継がれた局面があれば、その開始局面と手順を読み込んで開く", async () => {
@@ -148,6 +148,18 @@ describe("/play (App): 対局中にページを離れるときの確認", () => 
         act(() => screen.getByRole("button", { name: "対局に戻る" }).click());
         await expect(first).resolves.toBe(true);
         await expect(second).resolves.toBe(true);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("離脱確認中の終局は確認を閉じ、結果画面にとどまる", async () => {
+        await startMatch();
+        let pending = Promise.resolve(false);
+        await act(async () => {
+            pending = shouldBlock?.() ?? pending;
+        });
+        expect(screen.getByRole("alertdialog")).toBeTruthy();
+        act(() => capturedProps.at(-1)?.onPlayPhaseChange?.("finished"));
+        await expect(pending).resolves.toBe(true);
         expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 

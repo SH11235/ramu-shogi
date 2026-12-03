@@ -182,7 +182,7 @@ jobs:
       # ユニットテスト (vitest): build 済みの dist / wasm pkg を再利用するため build job 内に配置。
       # tauri/wasm 前提や test 無しのパッケージは対象外。
       - name: Test (unit)
-        run: pnpm turbo test --filter=web --filter=@shogi/match-client --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/study-client --filter=@shogi/ui -- --run
+        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/study-client --filter=@shogi/ui -- --run
       - name: Save threaded wasm target
         if: github.ref == 'refs/heads/main' && steps.threaded-target.outputs.cache-hit != 'true'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5

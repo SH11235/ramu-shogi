@@ -170,7 +170,7 @@ async function expectBoard(page: Page): Promise<void> {
 /** マスに指定の駒がある（piece が null なら空マス）ことを確かめる */
 async function expectSquare(page: Page, id: string, piece: string | null): Promise<void> {
     await expect(square(page, id)).toHaveAccessibleName(
-        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}。`),
+        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}(?:。|$)`),
     );
 }
 
@@ -186,7 +186,7 @@ async function playMove(page: Page, from: string, to: string, piece: string): Pr
     await expect(async () => {
         await square(page, from).click();
         await square(page, to).click();
-        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}。`), {
+        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}(?:。|$)`), {
             timeout: 1_000,
         });
     }).toPass({ timeout: 20_000 });
@@ -237,7 +237,7 @@ async function closeAll(...contexts: BrowserContext[]): Promise<void> {
 // ─── テスト ───────────────────────────────────────────────────────────────────
 
 test.describe("オンライン対局", () => {
-    test("対局設定画面で作成したルームに 2 人が参加すると対局が始まる", async ({ browser }) => {
+    test("部屋を作る画面で作った部屋に 2 人が参加すると対局が始まる", async ({ browser }) => {
         const contextB = await newContext(browser, 1);
         const contextW = await newContext(browser, 2);
         const b = await contextB.newPage();
@@ -245,9 +245,10 @@ test.describe("オンライン対局", () => {
 
         await b.goto("/online/create");
         await b.getByLabel("あなたの名前").fill(NAMES.b);
+        await expect(b.getByRole("button", { name: "部屋を作る" })).toBeEnabled();
         test.setTimeout(test.info().timeout + RATE_LIMIT_RETRY_MS * RATE_LIMIT_MAX_RETRIES);
         await expect(async () => {
-            const createButton = b.getByRole("button", { name: "部屋を作成する" });
+            const createButton = b.getByRole("button", { name: "部屋を作る" });
             if (await createButton.isVisible()) {
                 await createButton.click();
             }
@@ -693,7 +694,7 @@ test.describe("オンライン対局", () => {
         for (const page of [match.b, match.w]) {
             await expect(resultDialogHeading(page, "w")).toBeVisible();
             await expect(page.getByText("投了", { exact: true })).toBeVisible();
-            await expect(page.getByRole("button", { name: "棋譜を検討する" })).toBeVisible();
+            await expect(page.getByRole("button", { name: "棋譜を開く" })).toBeVisible();
             await expect(page.getByRole("button", { name: "投了" })).toHaveCount(0);
         }
         // 棋譜保存の完了通知など、終局後に届くメッセージでダイアログが増えないこと
@@ -717,14 +718,22 @@ test.describe("オンライン対局", () => {
 
         await match.w.reload();
         await expectBoard(match.w);
-        await expectSquare(match.w, "8d", "後手の歩");
+        await expect(square(match.w, "8d")).toHaveAttribute("aria-label", /^8d 後手の歩。/);
         await expectPly(match.w, 4, 4);
-
         await expect(resultDialogHeading(match.w, "w")).toHaveCount(1);
         await expect(match.w.getByText("投了", { exact: true })).toBeVisible();
-        await match.w.getByRole("button", { name: "棋譜を検討する" }).click();
-        // 棋譜が保存されるのはログイン中の対局者がいる対局だけ
-        await expect(match.w).toHaveURL(useDevLogin ? /\/games\/[^/]+$/ : /\/play$/);
+        await match.w.getByRole("button", { name: "棋譜を開く" }).click();
+        if (useDevLogin) {
+            await expect(match.w).toHaveURL(/\/games\/[^/]+$/);
+        } else {
+            await expect(match.w).toHaveURL(/\/studies\/[^/]+$/);
+            await expectSquare(match.w, "8d", "後手の歩");
+            await match.w.getByRole("button", { name: "木で見る" }).click();
+            const tree = match.w.getByRole("dialog");
+            await expect(tree.locator("output").first()).toContainText("4手目 ☖8四歩");
+            await match.w.keyboard.press("ArrowLeft");
+            await expect(tree.locator("output").first()).toContainText("3手目 ☗2六歩");
+        }
 
         await closeAll(match.contexts.b, match.contexts.w);
     });

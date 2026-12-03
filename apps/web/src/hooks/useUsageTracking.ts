@@ -28,4 +28,18 @@ export function useUsageTracking(client: UsageClient = usageClient): void {
             if (nextRoute) client.trackPageView(nextRoute, toLocation.pathname);
         });
     }, [client, isLoadingSession, router]);
+
+    // 画面の部品は `data-usage-action` を付けるだけにし、送るのはここでまとめる。部品が伝播を止めても
+    // 拾えるよう捕捉の段階で聞く。押せない状態の要素は数えない
+    useEffect(() => {
+        const onClick = (event: MouseEvent) => {
+            if (!(event.target instanceof Element)) return;
+            const element = event.target.closest<HTMLElement>("[data-usage-action]");
+            if (!element || element.matches(":disabled, [aria-disabled='true']")) return;
+            const action = element.dataset.usageAction;
+            if (action) client.trackAction(action);
+        };
+        document.addEventListener("click", onClick, { capture: true });
+        return () => document.removeEventListener("click", onClick, { capture: true });
+    }, [client]);
 }

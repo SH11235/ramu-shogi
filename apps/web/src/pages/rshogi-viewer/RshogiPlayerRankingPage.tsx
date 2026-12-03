@@ -1,6 +1,6 @@
 import type { RshogiPlayerList, RshogiPlayerSummary } from "@shogi/match-client";
 import { fetchRshogiPlayerList } from "@shogi/match-client";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -8,8 +8,10 @@ import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBanner } from "../../components/StatusBanner";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
+import { usePlayerListReturn } from "./usePlayerListReturn";
 
 const PAGE_SIZE = 50;
+const routeApi = getRouteApi("/rshogi-viewer/players");
 
 const formatRate = (rating: number): string => Math.round(rating).toLocaleString("ja-JP");
 
@@ -33,8 +35,11 @@ const lastPlayed = (value: number | undefined): string => {
 
 export default function RshogiPlayerRankingPage(): ReactElement {
     const apiBaseUrl = resolveRshogiApiBaseUrl();
+    const { page = 1 } = routeApi.useSearch();
+    const navigate = routeApi.useNavigate();
+    const rankingReturn = usePlayerListReturn();
     const [ranking, setRanking] = useState<RshogiPlayerList | null>(null);
-    const [pageRequest, setPageRequest] = useState({ page: 1, attempt: 0 });
+    const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -44,12 +49,22 @@ export default function RshogiPlayerRankingPage(): ReactElement {
         setErrorMessage(null);
         void fetchRshogiPlayerList({
             baseUrl: apiBaseUrl,
-            page: pageRequest.page,
+            page,
             pageSize: PAGE_SIZE,
             signal: controller.signal,
         })
             .then((response) => {
-                if (!controller.signal.aborted) setRanking(response);
+                if (controller.signal.aborted) return;
+                const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
+                if (page > lastPage) {
+                    void navigate({
+                        search: lastPage > 1 ? { page: lastPage } : {},
+                        replace: true,
+                        resetScroll: false,
+                    });
+                    return;
+                }
+                setRanking(response);
             })
             .catch((error: unknown) => {
                 if (!controller.signal.aborted) {
@@ -64,7 +79,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 if (!controller.signal.aborted) setIsLoading(false);
             });
         return () => controller.abort();
-    }, [apiBaseUrl, pageRequest]);
+    }, [apiBaseUrl, page, navigate, attempt]);
 
     const players = ranking?.players ?? [];
     // player.games の合計を 2 で割る方法は全対局が二人制という前提に依存するため、
@@ -76,9 +91,10 @@ export default function RshogiPlayerRankingPage(): ReactElement {
     };
     const totalPages = ranking ? Math.max(1, Math.ceil(ranking.totalCount / ranking.pageSize)) : 1;
     const firstRank = ranking ? (ranking.page - 1) * ranking.pageSize + 1 : 1;
-    const displayedPage = ranking?.page ?? pageRequest.page;
+    const displayedPage = ranking?.page ?? page;
     const requestPage = (nextPage: number): void => {
-        setPageRequest((current) => ({ page: nextPage, attempt: current.attempt + 1 }));
+        if (nextPage === page) setAttempt((current) => current + 1);
+        else void navigate({ search: nextPage > 1 ? { page: nextPage } : {}, resetScroll: false });
     };
 
     return (
@@ -86,7 +102,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
-                    { label: "rshogi viewer", to: "/rshogi-viewer" },
+                    { label: "観戦", to: "/rshogi-viewer" },
                     { label: "レーティング" },
                 ]}
                 right={<HeaderNav />}
@@ -119,7 +135,11 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     </div>
                 </section>
 
-                {errorMessage && <StatusBanner variant="error">{errorMessage}</StatusBanner>}
+                {errorMessage && (
+                    <StatusBanner variant="error" onRetry={() => requestPage(page)}>
+                        {errorMessage}
+                    </StatusBanner>
+                )}
 
                 <section
                     className="grid grid-cols-3 overflow-hidden rounded-xl border border-border bg-wafuu-washi-warm"
@@ -184,7 +204,32 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                     <li key={player.playerId}>
                                         <Link
                                             to="/rshogi-viewer/players/$playerId"
+                                            search={
+                                                displayedPage > 1
+                                                    ? { rankingPage: displayedPage }
+                                                    : {}
+                                            }
                                             params={{ playerId: player.playerId }}
+                                            ref={
+                                                displayedPage === page &&
+                                                rankingReturn.selectedId === player.playerId
+                                                    ? rankingReturn.restore
+                                                    : undefined
+                                            }
+                                            onClick={(event) => {
+                                                if (
+                                                    event.button === 0 &&
+                                                    !event.metaKey &&
+                                                    !event.ctrlKey &&
+                                                    !event.altKey &&
+                                                    !event.shiftKey
+                                                ) {
+                                                    rankingReturn.remember(
+                                                        player.playerId,
+                                                        event.currentTarget,
+                                                    );
+                                                }
+                                            }}
                                             className="group grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center px-3 py-3 transition-colors hover:bg-wafuu-kincha/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5 sm:py-4"
                                         >
                                             <span

@@ -11,6 +11,13 @@ fi
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO_ROOT"
 
+if [[ "$MODE" == "prod" && "${GITHUB_ACTIONS:-}" != "true" ]]; then
+  if [[ -n "$(git status --porcelain --untracked-files=all -- apps/web packages tooling scripts pnpm-lock.yaml package.json)" || "${ALLOW_LOCAL_RSHOGI:-}" == "1" ]]; then
+    echo "本番の版を記録するには、配信対象がコミットどおりの作業ツリーを使用してください。" >&2
+    exit 1
+  fi
+fi
+
 RUST_LOCKFILE="packages/rust-core/Cargo.lock"
 RUST_CARGO_CONFIG="packages/rust-core/.cargo/config.toml"
 
@@ -86,6 +93,13 @@ elif [[ -e apps/web/dist/storybook ]]; then
   exit 1
 fi
 
+if [[ "$MODE" == "prod" ]]; then
+  printf '{"app":"ramu-shogi","sha":"%s"}\n' "$(git rev-parse HEAD)" > apps/web/dist/ramu-release.json
+  if ! grep -Fxq '/ramu-release.json' apps/web/dist/_headers; then
+    printf '\n/ramu-release.json\n  Cache-Control: no-store\n' >> apps/web/dist/_headers
+  fi
+fi
+
 # 5. デプロイ (wrangler は apps/web の devDependency の版を使う)
 if [[ "$MODE" == "stg" ]]; then
   (cd apps/web && pnpm exec wrangler deploy --env stg)
@@ -106,9 +120,19 @@ if [[ "$MODE" == "stg" ]]; then
   expected_hash=$(sha256_of apps/web/dist/storybook/iframe.html)
   served_hash=""
   # 配信側は `.html` 付きの URL を拡張子なしの URL へ 307 で転送するので、転送を追う。
-  if curl -sfL -A 'Mozilla/5.0' -o "$served_storybook" "$SITE_URL/storybook/iframe.html"; then
-    served_hash=$(sha256_of "$served_storybook")
-  fi
+  for attempt in 1 2 3 4 5 6; do
+    served_hash=""
+    if response=$(curl -sSL --max-time 15 -A 'Mozilla/5.0' -o "$served_storybook" \
+      -w '%{http_code} %{url_effective}' "$SITE_URL/storybook/iframe.html"); then
+      served_hash=$(sha256_of "$served_storybook")
+      if [[ "$response" == "200 "* && "$served_hash" == "$expected_hash" ]]; then
+        break
+      fi
+    fi
+    echo "Storybook 配信確認 $attempt/6: 応答=$response 期待=$expected_hash 配信=$served_hash" >&2
+    served_hash=""
+    if [[ "$attempt" != 6 ]]; then sleep 5; fi
+  done
   rm -f "$served_storybook"
   if [[ -z "$expected_hash" || "$served_hash" != "$expected_hash" ]]; then
     echo "$SITE_URL/storybook/ に、ビルドした Storybook が配信されていません。" >&2
@@ -142,3 +166,7 @@ for f in "${wasm_files[@]}"; do
   fi
   echo "verified: $url"
 done
+
+if [[ "$MODE" == "prod" && "${GITHUB_ACTIONS:-}" != "true" ]]; then
+  CANDIDATE=$(git rev-parse HEAD) python3 scripts/verify-web-release.py --check-live
+fi

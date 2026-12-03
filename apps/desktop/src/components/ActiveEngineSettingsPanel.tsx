@@ -5,13 +5,8 @@ import type {
     OptionValue,
 } from "@shogi/engine-tauri";
 import { Button } from "@shogi/ui/components/button";
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from "@shogi/ui/components/dialog";
+import { DialogClose } from "@shogi/ui/components/dialog";
+import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/components/sheet";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { UsiOptionForm } from "./UsiOptionForm";
@@ -35,6 +30,7 @@ export function ActiveEngineSettingsPanel({
     registryService,
     sessionService,
 }: ActiveEngineSettingsPanelProps): ReactElement | null {
+    const opener = useRef<HTMLElement | null>(null);
     const [savedValues, setSavedValues] = useState<OptionValue[]>([]);
     const [currentValues, setCurrentValues] = useState<OptionValue[]>([]);
     const [applyError, setApplyError] = useState<string | null>(null);
@@ -108,15 +104,10 @@ export function ActiveEngineSettingsPanel({
 
     const handleOptionChange = (name: string, value: string | number | boolean) => {
         setApplyError(null);
-        // Update local state
-        const newValues = [...currentValues];
-        const idx = newValues.findIndex((v) => v.name === name);
-        if (idx >= 0) {
-            newValues[idx] = { name, value };
-        } else {
-            newValues.push({ name, value });
-        }
-        setCurrentValues(newValues);
+        setCurrentValues((previous) => [
+            ...previous.filter((item) => item.name !== name),
+            { name, value },
+        ]);
 
         // Debounced live apply（string/spin型はキーストロークごとにIPCが飛ぶのを防止）
         const existing = debounceTimers.current.get(name);
@@ -150,19 +141,31 @@ export function ActiveEngineSettingsPanel({
         }) || savedValues.some((sv) => !currentValues.find((cv) => cv.name === sv.name));
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent
-                className="fixed right-0 top-0 bottom-0 left-auto h-full w-96 max-w-full rounded-none border-l border-border bg-wafuu-washi-warm p-0 translate-x-0 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right duration-300"
-                overlayClassName="bg-overlay-light"
+        <Sheet open={open} onOpenChange={onOpenChange}>
+            <SheetContent
+                side="right"
+                onOpenAutoFocus={() => {
+                    opener.current =
+                        document.activeElement instanceof HTMLElement
+                            ? document.activeElement
+                            : null;
+                }}
+                onCloseAutoFocus={(event) => {
+                    if (opener.current?.isConnected) {
+                        event.preventDefault();
+                        opener.current.focus();
+                    }
+                }}
+                className="flex w-96 max-w-full flex-col gap-0 bg-wafuu-washi-warm p-0"
             >
-                <DialogHeader className="p-4 border-b border-border">
-                    <DialogTitle className="text-sm font-semibold text-wafuu-sumi">
+                <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-4">
+                    <SheetTitle className="text-sm font-semibold text-wafuu-sumi">
                         {label}
-                    </DialogTitle>
-                    <DialogClose className="absolute right-4 top-4 text-xs text-muted-foreground hover:text-foreground">
+                    </SheetTitle>
+                    <DialogClose className="shrink-0 text-xs text-muted-foreground hover:text-foreground">
                         閉じる
                     </DialogClose>
-                </DialogHeader>
+                </header>
 
                 <div className="p-4 overflow-y-auto flex-1 flex flex-col gap-3">
                     {applyError && (
@@ -204,7 +207,7 @@ export function ActiveEngineSettingsPanel({
                         </>
                     )}
                 </div>
-            </DialogContent>
-        </Dialog>
+            </SheetContent>
+        </Sheet>
     );
 }

@@ -9,6 +9,7 @@
 #
 # production に承認を挟む場合は、GitHub の Environment `production` に Required reviewers を設定する。
 name: Deploy Web
+run-name: ${{ inputs.target == 'production' && format('Production {0} / {1}', inputs.reviewed_sha, inputs.release_request) || 'Deploy Web' }}
 
 on:
   push:
@@ -35,9 +36,20 @@ on:
           - staging
           - production
         default: staging
+      reviewed_sha:
+        description: Reviewed main commit (production only)
+        type: string
+      production_base:
+        description: Current production commit (production only)
+        type: string
+      release_request:
+        description: Release request ID (32 lowercase hexadecimal digits, production only)
+        type: string
 
 permissions:
   contents: read
+  deployments: read
+  actions: read
 
 env:
   RUST_NIGHTLY_TOOLCHAIN: nightly-2026-04-03
@@ -55,6 +67,23 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: ${{ inputs.target == 'production' && '0' || '1' }}
+      - name: Verify and select reviewed production commit
+        if: inputs.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.reviewed_sha }}
+          BASE: ${{ inputs.production_base }}
+          RAMU_LEGACY_PRODUCTION_VERSION: ${{ vars.RAMU_LEGACY_PRODUCTION_VERSION }}
+          RELEASE_REQUEST: ${{ inputs.release_request }}
+        run: |
+          python3 scripts/verify-web-release.py
+          cp scripts/verify-web-release.py "$RUNNER_TEMP/verify-web-release.py"
+          git checkout --detach "$CANDIDATE"
+          mkdir -p apps/web/public
+          printf '{"app":"ramu-shogi","sha":"%s"}\n' "$CANDIDATE" > apps/web/public/ramu-release.json
+          printf '\n/ramu-release.json\n  Cache-Control: no-store\n' >> apps/web/public/_headers
       - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
       - id: versions
         run: |
@@ -107,6 +136,11 @@ jobs:
           # sitekey は公開値。GitHub Environment ごとに variable で持つ (未設定ならトークンを付けない)
           VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: bash scripts/deploy-web.sh "$DEPLOY_MODE"
+      - name: Verify production version on the public site
+        if: inputs.target == 'production'
+        env:
+          CANDIDATE: ${{ inputs.reviewed_sha }}
+        run: python3 "$RUNNER_TEMP/verify-web-release.py" --check-live
       - name: Save threaded wasm target
         if: github.ref == 'refs/heads/main' && steps.threaded-target.outputs.cache-hit != 'true'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { studyChildNodeId, studyLayerId } from "./ids";
 import { createStudyDocumentFromMoves } from "./import";
-import { applyStudyOps, StudyOpError } from "./ops";
+import { applyStudyOps, buildStudyLayerSpecV2, StudyOpError } from "./ops";
 import {
     STUDY_LIMITS,
     type StudyAnalysisResult,
     type StudyDocument,
-    type StudyLayerSpec,
+    type StudyLayerSpecV1,
     type StudyOp,
 } from "./types";
 import {
@@ -33,7 +33,7 @@ const baseDoc = (moves: string[] = ["7g7f", "3c3d"]): StudyDocument =>
         moves,
     });
 
-const spec = (timeMs = 1000): StudyLayerSpec => ({
+const spec = (timeMs = 1000): StudyLayerSpecV1 => ({
     version: 1,
     engine: { kind: "wasm", name: "rshogi", version: "0.8.1" },
     evaluation: { nnueSha256: null, fvScale: null, progressSha256: null, layerStacks: null },
@@ -232,7 +232,7 @@ describe("操作の入力の検証（サーバーと同じ規則）", () => {
             assertStudyLayerSpec({ ...spec(), limits: { timeMs: 1000, depth: 15 } as never }),
         );
         const nest = (depth: number): unknown => (depth === 0 ? 1 : { a: nest(depth - 1) });
-        const withStacks = (layerStacks: unknown): StudyLayerSpec => ({
+        const withStacks = (layerStacks: unknown): StudyLayerSpecV1 => ({
             ...spec(),
             evaluation: { ...spec().evaluation, layerStacks: layerStacks as never },
         });
@@ -642,4 +642,148 @@ describe("操作と保存文書の形式・上限の検証", () => {
             }),
         ).not.toThrow();
     });
+});
+
+it("変換と旧 ID への遅延書き込みは同じ解析条件を使う", () => {
+    const doc = baseDoc(),
+        nodeId = doc.tree.rootId;
+    const source = {
+        ...spec(),
+        engine: { kind: "external" as const, version: "engine-id", name: "display name" },
+    };
+    const from = studyLayerId(source),
+        target = buildStudyLayerSpecV2(source);
+    const converted = applyStudyOpsStrict(doc, [
+        { type: "ensureLayer", spec: source, display: { label: "external" } },
+        { type: "putAnalysis", layerId: from, nodeId, result: result({ completion: "aborted" }) },
+        { type: "convertLayer", from, mode: "read" },
+    ]);
+    const request = { kind: "external", build: "engine-id", timeMs: null, mode: "read" } as const;
+    expect(converted.layers).toEqual([
+        {
+            id: studyLayerId(target),
+            spec: target,
+            display: { label: "external" },
+            aliases: { [from]: request },
+            results: { [nodeId]: result({ completion: "aborted", request }) },
+        },
+    ]);
+    expect(
+        applyStudyOpsStrict(converted, [
+            { type: "ensureLayer", spec: source, display: { label: "external" } },
+            { type: "convertLayer", from, mode: "read" },
+        ]),
+    ).toBe(converted);
+    const put = { type: "putAnalysis", layerId: from, nodeId, result: result() } as const;
+    expect(applyStudyOpsStrict(converted, [put]).layers[0].results[nodeId].coverage).toEqual({
+        read: true,
+        fullTimeMs: null,
+    });
+    expect(() =>
+        applyStudyOpsStrict(converted, [{ ...put, result: result({ request }) }]),
+    ).toThrow();
+    expect(() =>
+        applyStudyOpsStrict(converted, [
+            {
+                ...put,
+                layerId: studyLayerId(target),
+                result: result({ request, coverage: { read: true, fullTimeMs: null } }),
+            },
+        ]),
+    ).toThrow();
+    expect(() =>
+        applyStudyOpsStrict(converted, [
+            { type: "convertLayer", from: studyLayerId(target), mode: "full" },
+        ]),
+    ).toThrow();
+});
+
+it.each([
+    { request: { extra: 1 } },
+    { request: { timeMs: -1 } },
+    { request: { build: "" } },
+    { request: { build: "a".repeat(STUDY_LIMITS.layerSpecBytes + 1) } },
+    { request: { mode: "read", timeMs: 1 } },
+    { coverage: { fullTimeMs: null, read: false } },
+    { coverage: { fullTimeMs: 0, read: false, extra: 1 } },
+    { coverage: { fullTimeMs: -1, read: false } },
+    { completion: "aborted", coverage: { fullTimeMs: null, read: true } },
+])("不正な解析情報 %j を拒む", (fields) => {
+    const request = { kind: "native", build: "build", timeMs: 0, mode: "full", ...fields.request };
+    expect(() =>
+        assertStudyAnalysisResult({ ...result(), ...fields, request } as StudyAnalysisResult),
+    ).toThrow(StudyOpError);
+});
+it("作成時に指定されなかった完了範囲を増やさない", () => {
+    const doc = baseDoc(),
+        target = buildStudyLayerSpecV2(spec());
+    const layer = {
+        spec: target,
+        id: studyLayerId(target),
+        display: { label: "RAMU" },
+        aliases: {},
+        results: {
+            [doc.tree.rootId]: result({
+                request: { kind: "native", build: "build", mode: "full", timeMs: 1000 },
+            }),
+        },
+    };
+    validateStudyDocument({ ...doc, layers: [layer] });
+    expect(layer.results[doc.tree.rootId]).not.toHaveProperty("coverage");
+});
+
+it("8 層のノートを変換し、別名が 32 件なら次の変換を原子的に拒む", () => {
+    const base = baseDoc(),
+        sources = Array.from({ length: 8 }, (_, i) => spec(i));
+    const full = applyStudyOpsStrict(
+        base,
+        sources.map((spec) => ({ type: "ensureLayer", spec, display: { label: "RAMU" } })),
+    );
+    const converted = applyStudyOpsStrict(full, [
+        { type: "convertLayer", from: studyLayerId(sources[0]), mode: "full" },
+    ]);
+    expect(converted.layers).toHaveLength(8);
+    const target = converted.layers.at(-1);
+    if (!target?.aliases) throw new Error("変換先がありません");
+    const request = Object.values(target.aliases)[0];
+    const aliases = Object.fromEntries(
+        Array.from({ length: 32 }, (_, i) => [i.toString(16).padStart(32, "0"), request]),
+    );
+    const capped = {
+        ...converted,
+        layers: [...converted.layers.slice(0, -1), { ...target, aliases }],
+    };
+    expectLimit(
+        () =>
+            applyStudyOpsStrict(capped, [
+                { type: "convertLayer", from: studyLayerId(sources[1]), mode: "full" },
+            ]),
+        "aliasesPerLayer",
+    );
+    expect(capped.layers).toHaveLength(8);
+    expect(Object.keys(aliases)).toHaveLength(32);
+});
+
+it("変換で一時的に上限を超えても同じバッチで枝を消せば収まる", () => {
+    const base = baseDoc();
+    const from = studyLayerId(spec());
+    const child = base.tree.nodes[base.tree.rootId].children[0];
+    const old = applyStudyOps(base, [
+        { type: "ensureLayer", spec: spec(), display: { label: "AI" } },
+        { type: "putAnalysis", layerId: from, nodeId: child, result: result() },
+    ]);
+    const convert = { type: "convertLayer", from, mode: "full" } as const;
+    const previous = STUDY_LIMITS.layerResultsBytes;
+    try {
+        Object.assign(STUDY_LIMITS, {
+            layerResultsBytes: JSON.stringify(old.layers[0].results).length,
+        });
+        expectLimit(() => applyStudyOpsStrict(old, [convert]), "layerResultsBytes");
+        expect(
+            applyStudyOpsStrict(old, [convert, { type: "deleteSubtree", nodeId: child }]).layers[0]
+                .results,
+        ).toEqual({});
+    } finally {
+        Object.assign(STUDY_LIMITS, { layerResultsBytes: previous });
+    }
 });
