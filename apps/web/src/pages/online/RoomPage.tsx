@@ -45,6 +45,11 @@ const routeApi = getRouteApi("/online/$roomId");
 function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
     const inputRef = useRef<HTMLInputElement>(null);
     const { result, copy } = useClipboardCopy();
+    // 狭い幅では URL の全体が入らないので、見分けに使う末尾の部屋の ID が見える位置に寄せておく
+    useEffect(() => {
+        const input = inputRef.current;
+        if (input) input.scrollLeft = input.scrollWidth;
+    }, [inviteUrl]);
     return (
         <div className="flex flex-col gap-1">
             <label htmlFor="room-invite-url" className="text-sm font-medium text-foreground">
