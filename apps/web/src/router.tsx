@@ -17,6 +17,7 @@ import {
     redirect,
 } from "@tanstack/react-router";
 import { AppProviders } from "./AppProviders";
+import { HeaderNav } from "./components/HeaderNav";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
@@ -303,6 +304,8 @@ const studyRoute = createRoute({
 const createRoomRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/online/create",
+    // 部屋の ID は大文字小文字を区別するので、「Create」のような ID の部屋をこの画面に吸い込まない
+    caseSensitive: true,
     component: lazyRouteComponent(() => import("./pages/online/CreateRoomPage")),
 });
 
@@ -392,8 +395,30 @@ const roomRoute = createRoute({
     errorComponent: ({ error }) => <DefaultErrorComponent error={error} showOnlineLink />,
     notFoundComponent: () => (
         <NotFoundPage
-            title="ルームが見つかりません"
-            destination={{ to: "/online", label: "オンライン対局" }}
+            title="部屋が見つかりません"
+            parent={{ to: "/online", label: "オンライン対局" }}
+            description={
+                <p>
+                    招待リンクや ID
+                    が正しいか確かめてください。部屋は、対局が始まらないまま、または対局が終わってから
+                    24 時間たつと消えます。
+                </p>
+            }
+            note={
+                <p className="text-sm text-muted-foreground">
+                    ログインして参加した対局は、
+                    <Link
+                        to="/games"
+                        className="font-medium text-wafuu-ai underline underline-offset-2"
+                    >
+                        マイ棋譜
+                    </Link>
+                    で見返せます。
+                </p>
+            }
+            destination={{ to: "/online", label: "ID を入れ直す" }}
+            secondaryDestination={{ to: "/online/create", label: "部屋を作る" }}
+            headerRight={<HeaderNav />}
         />
     ),
     validateSearch: (search: Record<string, unknown>) => ({

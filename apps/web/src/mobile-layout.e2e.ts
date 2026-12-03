@@ -321,7 +321,7 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
 
 // 入力欄とボタンを横に並べた行・盤・パンくずが、いちばん狭い幅でも横にはみ出さないこと。
 for (const [path, settled] of [
-    ["/online", "ルームID を入力して参加"],
+    ["/online", "招待リンクまたは部屋の ID で参加"],
     ["/online/create", "持ち時間（先手・後手で同じ）"],
     ["/studies", "研究ノートを作る"],
     // 節の番号は改訂で変わるので、見出しの言葉だけで待つ。
@@ -338,7 +338,7 @@ for (const [path, settled] of [
     });
 }
 
-test("ルームID の「参加する」が縦書きに折れない", async ({ page }) => {
+test("部屋の ID の「参加する」が縦書きに折れない", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto("/online");
     const box = await page.getByRole("button", { name: "参加する", exact: true }).boundingBox();

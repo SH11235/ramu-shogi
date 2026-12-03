@@ -9,6 +9,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("./AppProviders", () => ({ AppProviders: () => <Outlet /> }));
 vi.mock("./components/NavDrawer", () => ({ NavDrawer: () => <nav>メニュー</nav> }));
+vi.mock("./components/HeaderNav", () => ({ HeaderNav: () => <nav>ヘッダーのナビ</nav> }));
 
 const { router } = await import("./router");
 
@@ -55,7 +56,7 @@ describe("見つからないページ", () => {
             "/games",
         ],
         ["/public/games/missing", "棋譜が見つかりません", "公開棋譜一覧", "/public/games"],
-        ["/online/missing", "ルームが見つかりません", "オンライン対局", "/online"],
+        ["/online/missing", "部屋が見つかりません", "ID を入れ直す", "/online"],
     ])("%s の 404 を案内する", async (path, title, label, href) => {
         vi.stubGlobal(
             "fetch",
@@ -68,6 +69,32 @@ describe("見つからないページ", () => {
         expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
             "noindex",
         );
+    });
+
+    it("大文字を含む「Create」は作成画面ではなく部屋のルートで探す", async () => {
+        const fetchMock = vi.fn(async () => new Response(null, { status: 404 }));
+        vi.stubGlobal("fetch", fetchMock);
+        await show("/online/Create");
+        expect(await screen.findByRole("heading", { name: "部屋が見つかりません" })).toBeTruthy();
+        expect(fetchMock).toHaveBeenCalledWith("/api/rooms/Create");
+    });
+
+    it("見つからない部屋では、オンライン対局へのパンくずとヘッダーのナビを出す", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(null, { status: 404 })),
+        );
+        await show("/online/zzzzzz");
+        expect(await screen.findByRole("heading", { name: "部屋が見つかりません" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "オンライン対局" }).getAttribute("href")).toBe(
+            "/online",
+        );
+        expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
+        expect(screen.getByText(/対局が終わってから\s*24 時間たつと消えます/)).toBeTruthy();
+        expect(screen.getByRole("link", { name: "部屋を作る" }).getAttribute("href")).toBe(
+            "/online/create",
+        );
+        expect(screen.getByRole("link", { name: "マイ棋譜" }).getAttribute("href")).toBe("/games");
     });
 
     it("root のエラー画面は provider なしで描画できる", () => {
