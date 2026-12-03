@@ -11,6 +11,8 @@ interface BreadcrumbItem {
     search?: Record<string, string | number>;
     /** 現在地を押したときの操作（研究ノートの表題を変える、など）。`hint` は押すと何が起きるか。 */
     action?: { onClick: () => void; hint: string };
+    /** スマホの幅では出さない。長い現在地を見出しに任せ、上の階層を切らずに出すときに使う。 */
+    hideOnMobile?: boolean;
 }
 
 interface PageHeaderProps {
@@ -35,6 +37,12 @@ function useDocumentTitle(current: string | undefined): void {
 
 export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
     useDocumentTitle(items.at(-1)?.label);
+    // スマホの幅では 3 段以上を並べると全部が「ラ…」のように切れるので、
+    // 出せる段のうち最後の 2 つだけを出す（それより上へはメニューから行ける）。
+    const mobileIndices = items
+        .map((item, i) => (item.hideOnMobile ? -1 : i))
+        .filter((i) => i >= 0)
+        .slice(-2);
     return (
         // 横向きの iPhone では本文（#root）が左右のノッチを避けているので、帯の背景だけは画面の端まで伸ばす。
         <header className="-ml-[env(safe-area-inset-left)] -mr-[env(safe-area-inset-right)] border-b border-border bg-wafuu-washi-warm pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))]">
@@ -43,10 +51,8 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                     <NavDrawer />
                     <nav aria-label="パンくずリスト" className="flex min-w-0 items-center gap-1">
                         {items.map((item, i) => {
-                            // スマホの幅では 3 段以上を並べると全部が「ラ…」のように切れるので、
-                            // 1 つ上と現在地だけを出す（それより上へはメニューから行ける）。
-                            const hiddenOnMobile = i < items.length - 2;
-                            const firstOnMobile = i === Math.max(items.length - 2, 0);
+                            const hiddenOnMobile = !mobileIndices.includes(i);
+                            const firstOnMobile = i === mobileIndices[0];
                             return (
                                 <span
                                     // 表示名は重なりうる（表題が上の階層と同じ名前のノートなど）ので、リンク先を鍵にする。

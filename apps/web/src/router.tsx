@@ -395,8 +395,27 @@ const roomRoute = createRoute({
         <NotFoundPage
             title="部屋が見つかりません"
             parent={{ to: "/online", label: "オンライン対局" }}
-            description="招待リンクや ID が正しいか確かめてください。対局が始まらないまま 24 時間たった部屋は消えます。"
+            description={
+                <>
+                    <p>
+                        招待リンクや ID
+                        が正しいか確かめてください。部屋は、対局が始まらないまま、または対局が終わってから
+                        24 時間たつと消えます。
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                        ログインして参加した対局は、
+                        <Link
+                            to="/games"
+                            className="font-medium text-wafuu-ai underline underline-offset-2"
+                        >
+                            マイ棋譜
+                        </Link>
+                        で見返せます。
+                    </p>
+                </>
+            }
             destination={{ to: "/online", label: "ID を入れ直す" }}
+            secondaryDestination={{ to: "/online/create", label: "部屋を作る" }}
             headerRight={<HeaderNav />}
         />
     ),

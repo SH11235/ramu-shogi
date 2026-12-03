@@ -7,6 +7,9 @@ import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { parseRoomIdInput } from "./roomIdInput";
 
+const JOIN_HELP =
+    "届いた招待リンクをそのまま貼り付けるか、リンクの最後にある英数字 6 文字（例: Ab12Cd）を入れます。";
+
 export default function OnlinePage(): ReactElement {
     const navigate = useNavigate();
     const [joinInput, setJoinInput] = useState("");
@@ -76,18 +79,28 @@ export default function OnlinePage(): ReactElement {
                             参加する
                         </button>
                     </div>
-                    {/* 理由と説明を同じ枠で入れ替え、打っている間に下の並びを動かさない */}
-                    <p
-                        id="join-room-id-hint"
-                        aria-live="polite"
-                        className={`min-h-10 text-xs ${
-                            parsed.kind === "invalid" ? "text-destructive" : "text-muted-foreground"
-                        }`}
-                    >
-                        {parsed.kind === "invalid"
-                            ? parsed.message
-                            : "届いた招待リンクをそのまま貼り付けるか、リンクの最後にある英数字 6 文字（例: Ab12Cd）を入れます。"}
-                    </p>
+                    {/* 説明・確認・理由を同じ枠で入れ替える。いちばん長い説明を見えない形で重ねて
+                        枠の高さにし、文字を大きくしても入れ替えで下の案内を動かさない */}
+                    <div className="grid text-xs">
+                        <p aria-hidden="true" className="invisible col-start-1 row-start-1">
+                            {JOIN_HELP}
+                        </p>
+                        <p
+                            id="join-room-id-hint"
+                            aria-live="polite"
+                            className={`col-start-1 row-start-1 ${
+                                parsed.kind === "invalid"
+                                    ? "text-destructive"
+                                    : "text-muted-foreground"
+                            }`}
+                        >
+                            {parsed.kind === "invalid"
+                                ? parsed.message
+                                : parsed.kind === "ok"
+                                  ? `部屋 ${parsed.roomId} に参加します`
+                                  : JOIN_HELP}
+                        </p>
+                    </div>
                 </div>
                 <p className="border-t border-border pt-4 text-sm text-muted-foreground">
                     ログインして参加した対局は、

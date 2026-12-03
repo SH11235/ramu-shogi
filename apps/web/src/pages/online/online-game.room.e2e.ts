@@ -855,11 +855,11 @@ test.describe("オンライン対局", () => {
         await closeAll(contextB, contextW);
     });
 
-    test("存在しないルームを開くと「ルームが見つかりません」と表示される", async ({ page }) => {
+    test("存在しない部屋を開くと「部屋が見つかりません」と表示される", async ({ page }) => {
         await page.goto("/online/zzzzzz");
 
-        await expect(page.getByRole("heading", { name: "ルームが見つかりません" })).toBeVisible();
-        await expect(page.getByRole("link", { name: "オンライン対局" })).toHaveAttribute(
+        await expect(page.getByRole("heading", { name: "部屋が見つかりません" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "ID を入れ直す" })).toHaveAttribute(
             "href",
             "/online",
         );

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parseRoomIdInput } from "./roomIdInput";
 
+const LINK_MESSAGE = "招待リンクの形ではありません。届いたリンクをそのまま貼り付けてください";
+const ID_MESSAGE = "招待リンクか、英数字 6 文字の ID を入れてください";
+
 describe("parseRoomIdInput", () => {
     it("空白だけなら空として扱う", () => {
         expect(parseRoomIdInput("   ")).toEqual({ kind: "empty" });
@@ -12,24 +15,40 @@ describe("parseRoomIdInput", () => {
 
     it.each([
         "https://ramu.example/online/Ab12Cd",
+        "https://ramu.example/online/Ab12Cd/",
         "https://ramu.example/online/Ab12Cd?seat=w&name=x",
         "https://ramu.example/online/Ab12Cd#top",
-        "ramu.example/online/Ab12Cd/",
+        "http://localhost:5173/online/Ab12Cd",
+        "ramu.example/online/Ab12Cd",
+        "/online/Ab12Cd",
     ])("招待リンク %s から ID を取り出す", (input) => {
         expect(parseRoomIdInput(input)).toEqual({ kind: "ok", roomId: "Ab12Cd" });
     });
 
-    it("リンクの形でも ID が 6 文字の英数字でなければ、リンクを貼り直すよう伝える", () => {
-        const result = parseRoomIdInput("https://ramu.example/online/Ab12C");
-        expect(result.kind).toBe("invalid");
-        expect(result.kind === "invalid" && result.message).toMatch(/招待リンクの形ではありません/);
+    it("「..」を含むリンクは、畳んだ後に着く部屋の ID にする", () => {
+        expect(parseRoomIdInput("https://ramu.example/online/Ab12Cd/../Ef34Gh")).toEqual({
+            kind: "ok",
+            roomId: "Ef34Gh",
+        });
     });
 
-    it.each(["abc12", "abc1234", "ab-123", "部屋123"])("ID の形でない %s は断る", (input) => {
-        const result = parseRoomIdInput(input);
-        expect(result.kind).toBe("invalid");
-        expect(result.kind === "invalid" && result.message).toBe(
-            "招待リンクか、英数字 6 文字の ID を入れてください",
-        );
+    it.each([
+        "https://ramu.example/help?next=/online/Ab12Cd",
+        "https://ramu.example/online/Ab12Cd/extra",
+        "https://ramu.example/x/online/Ab12Cd",
+        "https://ramu.example/online/Ab12C",
+        "https://ramu.example/online/Ab12Cd7",
+        "https://ramu.example/online/create",
+        "https://ramu.example/online/",
+        "/online/create",
+    ])("部屋の招待リンクの形でない %s は断る", (input) => {
+        expect(parseRoomIdInput(input)).toEqual({ kind: "invalid", message: LINK_MESSAGE });
     });
+
+    it.each(["abc12", "abc1234", "ab-123", "部屋123", "create"])(
+        "ID の形でない %s は断る",
+        (input) => {
+            expect(parseRoomIdInput(input)).toEqual({ kind: "invalid", message: ID_MESSAGE });
+        },
+    );
 });

@@ -82,7 +82,11 @@ describe("見つからないページ", () => {
             "/online",
         );
         expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
-        expect(screen.getByText(/対局が始まらないまま 24 時間たった部屋は消えます/)).toBeTruthy();
+        expect(screen.getByText(/対局が終わってから\s*24 時間たつと消えます/)).toBeTruthy();
+        expect(screen.getByRole("link", { name: "部屋を作る" }).getAttribute("href")).toBe(
+            "/online/create",
+        );
+        expect(screen.getByRole("link", { name: "マイ棋譜" }).getAttribute("href")).toBe("/games");
     });
 
     it("root のエラー画面は provider なしで描画できる", () => {

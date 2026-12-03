@@ -73,6 +73,7 @@ describe("OnlinePage", () => {
                 target: { value: "https://example.com/online/Ab12Cd?seat=w" },
             },
         );
+        expect(screen.getByText("部屋 Ab12Cd に参加します")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "参加する" }));
         await waitFor(() => {
             expect(mockNavigate).toHaveBeenCalledWith({

@@ -9,19 +9,18 @@ import { PAGE_TITLE_CLASS } from "./PageHeading";
 interface NotFoundPageProps {
     title?: string;
     destination?: { to: "/games" | "/public/games" | "/online"; label: string };
-    /** パンくずで、トップと現在地のあいだに置く画面。 */
+    secondaryDestination?: { to: "/online/create"; label: string };
     parent?: { to: "/online"; label: string };
-    /** 見つからない理由の説明。省略時は URL の変更か削除を挙げる。 */
-    description?: string;
-    /** ヘッダーの右側。ほかの画面と同じナビを出す画面が渡す。 */
+    description?: ReactNode;
     headerRight?: ReactNode;
 }
 
 export function NotFoundPage({
     title = "ページが見つかりません",
     destination,
+    secondaryDestination,
     parent,
-    description = "URL が変わったか、削除された可能性があります。",
+    description = <p>URL が変わったか、削除された可能性があります。</p>,
     headerRight,
 }: NotFoundPageProps) {
     useEffect(() => {
@@ -38,17 +37,23 @@ export function NotFoundPage({
                 items={[
                     { label: "ラム将棋", to: "/" },
                     ...(parent ? [parent] : []),
-                    { label: title },
+                    // 狭い幅で長い現在地が切れないよう、そこでは上の画面までにして現在地は見出しに任せる
+                    { label: title, hideOnMobile: parent !== undefined },
                 ]}
                 right={headerRight}
             />
             <PageContainer width="form">
                 <h1 className={PAGE_TITLE_CLASS}>{title}</h1>
-                <p>{description}</p>
+                <div className="flex flex-col gap-2">{description}</div>
                 <div className="flex flex-wrap gap-2">
                     {destination && (
                         <Button asChild>
                             <Link to={destination.to}>{destination.label}</Link>
+                        </Button>
+                    )}
+                    {secondaryDestination && (
+                        <Button asChild variant="outline">
+                            <Link to={secondaryDestination.to}>{secondaryDestination.label}</Link>
                         </Button>
                     )}
                     {!destination && (
