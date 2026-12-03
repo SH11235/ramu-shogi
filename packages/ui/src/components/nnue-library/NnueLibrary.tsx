@@ -918,7 +918,8 @@ function PresetRow({
             </div>
             {/* 操作の列。進み具合・知らせ・ボタン・案内の枠を状態によらず確保し、押した結果で並びが動かない
                 ようにする。ダウンロード・更新・やめる・再試行は同じボタン（同じ幅・同じ位置で、押してもフォーカスが
-                外れない）。削除の枠も進捗中に残し、「やめる」があった位置に「削除」が出ないようにする。 */}
+                外れない）。削除の枠も進捗中に残し、「やめる」があった位置に「削除」が出ないようにする。狭い画面では
+                枠の幅を列の割合で決め、文字を大きくしても列からはみ出さない。 */}
             <div className="flex shrink-0 flex-col gap-1 sm:w-80">
                 <div
                     data-testid="preset-row-status"
@@ -939,7 +940,7 @@ function PresetRow({
                         ) : notice ? (
                             <span
                                 role="alert"
-                                className="text-right text-xs font-semibold text-destructive"
+                                className="line-clamp-2 text-right text-xs leading-4 font-semibold text-destructive"
                             >
                                 {notice.label}
                                 <span className="sr-only">。{notice.guide}</span>
@@ -951,7 +952,7 @@ function PresetRow({
                         <span
                             ref={doneRef}
                             tabIndex={-1}
-                            className="w-28 text-center text-xs leading-4 text-status-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="w-2/5 shrink-0 text-center sm:w-28 text-xs leading-4 text-status-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {isDeleting ? "削除中..." : `${deviceLabel}にあります`}
                         </span>
@@ -960,7 +961,7 @@ function PresetRow({
                         <Button
                             size="sm"
                             variant="outline"
-                            className="w-28 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                            className="h-auto min-h-8 w-2/5 shrink-0 whitespace-normal sm:w-28 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                             disabled={!downloading && disabled}
                             aria-disabled={saving || undefined}
                             aria-label={
@@ -987,7 +988,10 @@ function PresetRow({
                     <Button
                         size="sm"
                         variant="ghost"
-                        className={cn("w-14", !removable && "invisible")}
+                        className={cn(
+                            "h-auto min-h-8 w-1/5 shrink-0 whitespace-normal sm:w-14",
+                            !removable && "invisible",
+                        )}
                         disabled={!removable || disabled || Boolean(lockedReason)}
                         aria-hidden={!removable || undefined}
                         tabIndex={removable ? undefined : -1}
