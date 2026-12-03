@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { configure, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,6 +24,8 @@ vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 const { default: CreateRoomPage } = await import("./CreateRoomPage");
 
 const VALID_SFEN = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
+
+configure({ defaultIgnore: "script, style, [aria-hidden='true']" });
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -55,6 +57,27 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("断られたあとで SFEN を誤りに直したら、前の理由ではなく今の入力の理由を出す", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "RATE_LIMITED" }, { status: 429 })),
+        );
+        render(<CreateRoomPage />);
+        fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
+            target: { value: "Alice" },
+        });
+        chooseCustomSfen();
+        const sfen = screen.getByRole("textbox", { name: "開始局面の SFEN" });
+        fireEvent.change(sfen, { target: { value: VALID_SFEN } });
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
+        expect(await screen.findByText(/操作が多すぎます/)).toBeTruthy();
+
+        fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
+
+        expect(screen.queryByText(/操作が多すぎます/)).toBeNull();
+        expect(screen.getByText("開始局面の SFEN を正しく入れると部屋を作れます")).toBeTruthy();
     });
 
     it("SFEN の欄は説明と誤りの枠に結ばれている", () => {

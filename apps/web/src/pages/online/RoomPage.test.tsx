@@ -239,6 +239,25 @@ describe("RoomPage", () => {
         });
     });
 
+    it.each([
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 0 }, "無制限"],
+        [{ type: "fischer", initialMs: 0, fischerIncrementMs: 10_000 }, "無制限"],
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 30_000 }, "0 分 + 秒読み 30 秒"],
+        [
+            { type: "fischer", initialMs: 300_000, fischerIncrementMs: 10_000 },
+            "フィッシャー 5 分 + 10 秒",
+        ],
+    ])("時計 %o は「%s」と出す", async (timeControl, label) => {
+        const previous = ROOM_INFO.settings.timeControl;
+        ROOM_INFO.settings.timeControl = timeControl as typeof previous;
+        try {
+            render(<RoomPage />);
+            expect(await screen.findByText(label)).toBeTruthy();
+        } finally {
+            ROOM_INFO.settings.timeControl = previous;
+        }
+    });
+
     it("終了した対局の招待URLには終了案内とオンライン対局へのリンクを表示する", () => {
         const previousStatus = ROOM_INFO.status;
         ROOM_INFO.status = "finished";

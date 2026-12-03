@@ -245,6 +245,7 @@ test.describe("オンライン対局", () => {
 
         await b.goto("/online/create");
         await b.getByLabel("あなたの名前").fill(NAMES.b);
+        await expect(b.getByRole("button", { name: "部屋を作る" })).toBeEnabled();
         test.setTimeout(test.info().timeout + RATE_LIMIT_RETRY_MS * RATE_LIMIT_MAX_RETRIES);
         await expect(async () => {
             const createButton = b.getByRole("button", { name: "部屋を作る" });

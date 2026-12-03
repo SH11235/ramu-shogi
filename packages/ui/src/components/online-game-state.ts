@@ -272,6 +272,17 @@ const STARTPOS_SFEN = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL
 /** 観戦者数は game_start に含まれないので、対局開始時点の snapshot からは除く */
 export type GameStartSnapshot = Omit<SnapshotPayload, "spectators">;
 
+/** サーバーは持ち時間 0 で秒読みの無い時計を、時間切れの無い対局として扱う。フィッシャーは加算があっても同じ。 */
+export function isUnlimitedTimeControl(timeControl: {
+    type: string;
+    initialMs: number;
+    byoyomiMs?: number | null;
+}): boolean {
+    return (
+        timeControl.initialMs === 0 && (timeControl.type !== "byoyomi" || !timeControl.byoyomiMs)
+    );
+}
+
 /**
  * game_start から対局開始時点の snapshot を組み立てる。空白の読み方と省かれた手数の補い方はサーバーの
  * 解釈を再現しないので、空白 1 つ区切りの 4 フィールドの開始局面以外は null を返す。
@@ -284,8 +295,7 @@ export function snapshotAtGameStart(event: GameStartEvent): GameStartSnapshot | 
     if (turn !== "b" && turn !== "w") return null;
 
     const { timeControl, passRights } = settings;
-    const isUnlimited =
-        timeControl.initialMs === 0 && (timeControl.type !== "byoyomi" || !timeControl.byoyomiMs);
+    const isUnlimited = isUnlimitedTimeControl(timeControl);
     return {
         eventId: event.eventId,
         status: "playing",

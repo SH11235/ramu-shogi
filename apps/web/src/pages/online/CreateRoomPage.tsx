@@ -122,10 +122,38 @@ function isIntegerIn(value: number, min: number, max: number): boolean {
     return Number.isInteger(value) && value >= min && value <= max;
 }
 
+// 持ち時間 0 のフィッシャーは、サーバーが時間切れの無い対局として扱ってしまうので 1 分からにする
+function minInitialMinutesFor(timeType: TimeType): number {
+    return timeType === "fischer" ? 1 : 0;
+}
+
+/** 欄ごとの誤り。秒読みで両方 0 は組み合わせの誤りとして両方の欄に付ける。 */
+function timeFieldsInvalid(settings: RoomFormState): { initialMinutes: boolean; perMove: boolean } {
+    if (settings.timeType === "unlimited") return { initialMinutes: false, perMove: false };
+    const initialOk = isIntegerIn(
+        settings.initialMinutes,
+        minInitialMinutesFor(settings.timeType),
+        MAX_INITIAL_MINUTES,
+    );
+    const perMove =
+        settings.timeType === "byoyomi"
+            ? settings.byoyomiSeconds
+            : settings.fischerIncrementSeconds;
+    const perMoveOk = isIntegerIn(perMove, 0, MAX_PER_MOVE_SECONDS);
+    const bothZero =
+        settings.timeType === "byoyomi" &&
+        settings.initialMinutes === 0 &&
+        settings.byoyomiSeconds === 0;
+    return { initialMinutes: !initialOk || bothZero, perMove: !perMoveOk || bothZero };
+}
+
 function timeProblem(settings: RoomFormState): string | null {
     if (settings.timeType === "unlimited") return null;
-    if (!isIntegerIn(settings.initialMinutes, 0, MAX_INITIAL_MINUTES))
-        return `持ち時間は 0〜${MAX_INITIAL_MINUTES} 分の整数で入れてください`;
+    if (settings.timeType === "fischer" && settings.initialMinutes === 0)
+        return "フィッシャーでは持ち時間を 1 分以上にしてください。時間を決めずに指すなら「無制限」を選んでください";
+    const min = minInitialMinutesFor(settings.timeType);
+    if (!isIntegerIn(settings.initialMinutes, min, MAX_INITIAL_MINUTES))
+        return `持ち時間は ${min}〜${MAX_INITIAL_MINUTES} 分の整数で入れてください`;
     if (settings.timeType === "byoyomi") {
         if (!isIntegerIn(settings.byoyomiSeconds, 0, MAX_PER_MOVE_SECONDS))
             return `秒読みは 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`;
@@ -135,9 +163,6 @@ function timeProblem(settings: RoomFormState): string | null {
     }
     if (!isIntegerIn(settings.fischerIncrementSeconds, 0, MAX_PER_MOVE_SECONDS))
         return `1 手ごとの加算は 0〜${MAX_PER_MOVE_SECONDS} 秒の整数で入れてください`;
-    // 持ち時間 0 のフィッシャーは、サーバーが時間切れの無い対局として扱ってしまう
-    if (settings.initialMinutes === 0)
-        return "フィッシャーでは持ち時間を 1 分以上にしてください。時間を決めずに指すなら「無制限」を選んでください";
     return null;
 }
 
@@ -148,34 +173,64 @@ function passRightsProblem(settings: RoomFormState): string | null {
         : `パス権の回数は 1〜${MAX_PASS_RIGHTS} 回の整数で入れてください`;
 }
 
-function aiSupportProblem(settings: RoomFormState): string | null {
-    if (!settings.aiSupportEnabled) return null;
+interface AiSupportProblems {
+    aiBLimitCount: string | null;
+    aiWLimitCount: string | null;
+    aiSearchSeconds: string | null;
+}
+
+const AI_ERROR_IDS: Record<keyof AiSupportProblems, string> = {
+    aiBLimitCount: "ai-b-limit-error",
+    aiWLimitCount: "ai-w-limit-error",
+    aiSearchSeconds: "ai-search-time-error",
+};
+
+function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
+    if (!settings.aiSupportEnabled)
+        return { aiBLimitCount: null, aiWLimitCount: null, aiSearchSeconds: null };
     // 0 回は「その側は AI に聞けない」設定としてサーバーが受け付ける
-    const counts = [
-        settings.aiBMode === "limited" ? settings.aiBLimitCount : 0,
-        settings.aiWMode === "limited" ? settings.aiWLimitCount : 0,
-    ];
-    if (!counts.every((n) => isIntegerIn(n, 0, MAX_AI_LIMIT_COUNT)))
-        return `回数は 0〜${MAX_AI_LIMIT_COUNT} 回の整数で入れてください`;
-    if (!isIntegerIn(settings.aiSearchSeconds, 1, MAX_AI_SEARCH_SECONDS))
-        return `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒の整数で入れてください`;
-    return null;
+    const countProblem = (side: string, mode: RoomFormState["aiBMode"], count: number) =>
+        mode === "limited" && !isIntegerIn(count, 0, MAX_AI_LIMIT_COUNT)
+            ? `${side}の回数は 0〜${MAX_AI_LIMIT_COUNT} 回の整数で入れてください`
+            : null;
+    return {
+        aiBLimitCount: countProblem("先手", settings.aiBMode, settings.aiBLimitCount),
+        aiWLimitCount: countProblem("後手", settings.aiWMode, settings.aiWLimitCount),
+        aiSearchSeconds: isIntegerIn(settings.aiSearchSeconds, 1, MAX_AI_SEARCH_SECONDS)
+            ? null
+            : `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒の整数で入れてください`,
+    };
 }
 
 const RETRY_LATER_MESSAGE = "部屋を作れませんでした。時間をおいてもう一度お試しください";
+const ACCESS_CHECK_FAILED_MESSAGE =
+    "アクセスの確認に失敗しました。ページを再読み込みしてからもう一度お試しください";
+const PRESET_REJECTED_MESSAGE =
+    "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください";
+const CUSTOM_SFEN_REJECTED_MESSAGE =
+    "この開始局面では部屋を作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
+const NAME_SAVE_FAILED_MESSAGE = "名前を保存できませんでした。名前を見直してもう一度お試しください";
+const NETWORK_FAILED_MESSAGE = "部屋を作れませんでした。通信を確かめてもう一度お試しください";
+// ボタンの上の枠の高さは、出しうる文のうち最も長いものに合わせる
+const SUBMIT_MESSAGES = [
+    RETRY_LATER_MESSAGE,
+    ACCESS_CHECK_FAILED_MESSAGE,
+    PRESET_REJECTED_MESSAGE,
+    CUSTOM_SFEN_REJECTED_MESSAGE,
+    NAME_SAVE_FAILED_MESSAGE,
+    NETWORK_FAILED_MESSAGE,
+    RATE_LIMITED_MESSAGE,
+];
 
 // サーバーの理由は英語で、利用者が直す手がかりにならないので、状態コードごとに日本語の文にする。
 // 400 は理由が返らないが、画面で止めきれない誤りは開始局面か、組み合わせの設定に残る
 function describeCreateRoomError(res: Response, settings: RoomFormState): string {
     if (res.status === 429) return RATE_LIMITED_MESSAGE;
-    if (res.status === 403)
-        return "アクセスの確認に失敗しました。ページを再読み込みしてからもう一度お試しください";
+    if (res.status === 403) return ACCESS_CHECK_FAILED_MESSAGE;
     if (res.status === 400) {
         const preset =
             settings.startSfen === "startpos" || settings.startSfen.startsWith("handicap:");
-        return preset
-            ? "この設定では部屋を作れません。持ち時間・パス権・AI サポートの設定を見直してください"
-            : "この開始局面では部屋を作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
+        return preset ? PRESET_REJECTED_MESSAGE : CUSTOM_SFEN_REJECTED_MESSAGE;
     }
     return RETRY_LATER_MESSAGE;
 }
@@ -240,7 +295,13 @@ export default function CreateRoomPage(): ReactElement {
 
     const currentTimeProblem = timeProblem(settings);
     const currentPassRightsProblem = passRightsProblem(settings);
-    const currentAiProblem = aiSupportProblem(settings);
+    const timeInvalid = timeFieldsInvalid(settings);
+    const minInitialMinutes = minInitialMinutesFor(settings.timeType);
+    const aiProblems = aiSupportProblems(settings);
+    const aiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
+        .map((key) => [AI_ERROR_IDS[key], aiProblems[key]] as const)
+        .filter((entry): entry is readonly [string, string] => entry[1] !== null);
+    const currentAiProblem = aiProblemList.length > 0;
     const trimmedName = settings.name.trim();
     // 欄が画面の外にあっても何を直せばよいか分かるよう、押せない理由をボタンの上にも出す。
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
@@ -258,6 +319,9 @@ export default function CreateRoomPage(): ReactElement {
                   ? "AI サポートの設定を直すと部屋を作れます"
                   : null;
 
+    // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
+    const shownError = blockingReason ? null : error;
+
     async function handleSubmit(): Promise<void> {
         if (blockingReason) return;
         setIsCreating(true);
@@ -270,7 +334,7 @@ export default function CreateRoomPage(): ReactElement {
         try {
             await syncProfileDisplayNameIfNeeded(session, trimmedName);
         } catch {
-            setError("名前を保存できませんでした。名前を見直してもう一度お試しください");
+            setError(NAME_SAVE_FAILED_MESSAGE);
             setIsCreating(false);
             return;
         }
@@ -306,7 +370,7 @@ export default function CreateRoomPage(): ReactElement {
                 });
             })
             .catch(() => {
-                setError("部屋を作れませんでした。通信を確かめてもう一度お試しください");
+                setError(NETWORK_FAILED_MESSAGE);
                 setIsCreating(false);
             });
     }
@@ -314,8 +378,7 @@ export default function CreateRoomPage(): ReactElement {
     const labelClass = "text-sm font-medium text-foreground";
     const hintClass = "text-xs text-muted-foreground";
     const radioLabelClass = "flex min-h-9 cursor-pointer items-center gap-2";
-    // 「1 手ごとに加算」が 1 行に収まる幅で、持ち時間・秒読みの欄の左端をそろえる
-    const fieldLabelClass = "w-28 shrink-0 text-sm text-foreground";
+    const fieldLabelClass = "whitespace-nowrap text-sm text-foreground";
     const inputClass =
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     const numberInputClass =
@@ -368,7 +431,10 @@ export default function CreateRoomPage(): ReactElement {
                         value={settings.startSfen}
                         onChange={(v) => set("startSfen", v)}
                         problem={startSfenProblem}
-                        onInputErrorChange={setSfenInputError}
+                        onInputErrorChange={(inputError) => {
+                            setSfenInputError(inputError);
+                            if (inputError) setError(null);
+                        }}
                     />
                 </div>
 
@@ -390,35 +456,28 @@ export default function CreateRoomPage(): ReactElement {
                         ))}
                     </div>
                     {settings.timeType !== "unlimited" && (
-                        <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2">
-                                <label htmlFor="initial-minutes" className={fieldLabelClass}>
-                                    持ち時間
-                                </label>
-                                <input
-                                    id="initial-minutes"
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={0}
-                                    max={MAX_INITIAL_MINUTES}
-                                    value={numberValue(settings.initialMinutes)}
-                                    onChange={(e) =>
-                                        set("initialMinutes", parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={
-                                        !isIntegerIn(
-                                            settings.initialMinutes,
-                                            0,
-                                            MAX_INITIAL_MINUTES,
-                                        )
-                                    }
-                                    aria-describedby="time-hint"
-                                    className={`w-20 ${numberInputClass}`}
-                                />
-                                <span className="text-sm text-muted-foreground">分</span>
-                            </div>
+                        // ラベル列をいちばん長いラベルの幅にして、入力欄の左端をそろえる
+                        <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-2">
+                            <label htmlFor="initial-minutes" className={fieldLabelClass}>
+                                持ち時間
+                            </label>
+                            <input
+                                id="initial-minutes"
+                                type="number"
+                                inputMode="numeric"
+                                min={minInitialMinutes}
+                                max={MAX_INITIAL_MINUTES}
+                                value={numberValue(settings.initialMinutes)}
+                                onChange={(e) =>
+                                    set("initialMinutes", parseNumberField(e.target.value))
+                                }
+                                aria-invalid={timeInvalid.initialMinutes}
+                                aria-describedby="time-hint"
+                                className={`w-20 ${numberInputClass}`}
+                            />
+                            <span className="text-sm text-muted-foreground">分</span>
                             {settings.timeType === "byoyomi" ? (
-                                <div className="flex items-center gap-2">
+                                <>
                                     <label htmlFor="byoyomi-seconds" className={fieldLabelClass}>
                                         秒読み
                                     </label>
@@ -432,20 +491,14 @@ export default function CreateRoomPage(): ReactElement {
                                         onChange={(e) =>
                                             set("byoyomiSeconds", parseNumberField(e.target.value))
                                         }
-                                        aria-invalid={
-                                            !isIntegerIn(
-                                                settings.byoyomiSeconds,
-                                                0,
-                                                MAX_PER_MOVE_SECONDS,
-                                            )
-                                        }
+                                        aria-invalid={timeInvalid.perMove}
                                         aria-describedby="time-hint"
                                         className={`w-20 ${numberInputClass}`}
                                     />
                                     <span className="text-sm text-muted-foreground">秒</span>
-                                </div>
+                                </>
                             ) : (
-                                <div className="flex items-center gap-2">
+                                <>
                                     <label htmlFor="fischer-increment" className={fieldLabelClass}>
                                         1 手ごとに加算
                                     </label>
@@ -462,18 +515,12 @@ export default function CreateRoomPage(): ReactElement {
                                                 parseNumberField(e.target.value),
                                             )
                                         }
-                                        aria-invalid={
-                                            !isIntegerIn(
-                                                settings.fischerIncrementSeconds,
-                                                0,
-                                                MAX_PER_MOVE_SECONDS,
-                                            )
-                                        }
+                                        aria-invalid={timeInvalid.perMove}
                                         aria-describedby="time-hint"
                                         className={`w-20 ${numberInputClass}`}
                                     />
                                     <span className="text-sm text-muted-foreground">秒</span>
-                                </div>
+                                </>
                             )}
                         </div>
                     )}
@@ -618,14 +665,12 @@ export default function CreateRoomPage(): ReactElement {
                                                             parseNumberField(e.target.value),
                                                         )
                                                     }
-                                                    aria-invalid={
-                                                        !isIntegerIn(
-                                                            settings[countKey],
-                                                            0,
-                                                            MAX_AI_LIMIT_COUNT,
-                                                        )
+                                                    aria-invalid={aiProblems[countKey] !== null}
+                                                    aria-describedby={
+                                                        aiProblems[countKey]
+                                                            ? AI_ERROR_IDS[countKey]
+                                                            : "ai-support-hint"
                                                     }
-                                                    aria-describedby="ai-support-hint"
                                                     className={`w-16 ${numberInputClass}`}
                                                 />
                                                 <span className="text-sm text-muted-foreground">
@@ -650,39 +695,55 @@ export default function CreateRoomPage(): ReactElement {
                                     onChange={(e) =>
                                         set("aiSearchSeconds", parseNumberField(e.target.value))
                                     }
-                                    aria-invalid={
-                                        !isIntegerIn(
-                                            settings.aiSearchSeconds,
-                                            1,
-                                            MAX_AI_SEARCH_SECONDS,
-                                        )
+                                    aria-invalid={aiProblems.aiSearchSeconds !== null}
+                                    aria-describedby={
+                                        aiProblems.aiSearchSeconds
+                                            ? AI_ERROR_IDS.aiSearchSeconds
+                                            : "ai-support-hint"
                                     }
-                                    aria-describedby="ai-support-hint"
                                     className={`w-16 ${numberInputClass}`}
                                 />
                                 <span className="text-sm text-muted-foreground">秒</span>
                             </div>
-                            <p
-                                id="ai-support-hint"
-                                aria-live="polite"
-                                className={`min-h-8 ${problemClass(currentAiProblem)}`}
-                            >
-                                {currentAiProblem ??
-                                    `回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
-                            </p>
+                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに分け、それぞれの欄に結ぶ */}
+                            <div aria-live="polite" className="min-h-8 text-xs">
+                                {aiProblemList.length === 0 ? (
+                                    <p id="ai-support-hint" className="text-muted-foreground">
+                                        {`回数は 0〜${MAX_AI_LIMIT_COUNT} 回（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
+                                    </p>
+                                ) : (
+                                    aiProblemList.map(([id, message]) => (
+                                        <p key={id} id={id} className="text-destructive">
+                                            {message}
+                                        </p>
+                                    ))
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>
 
-                {/* 断られた理由と押せない理由を同じ枠で入れ替える。ふつうの理由が収まる 2 行分を取り、まれに長い文だけ枠を伸ばす */}
+                {/* 断られた理由と押せない理由を同じ枠で入れ替える。出しうる文を見えない形で重ねて枠の高さにし、
+                    どの文に替わってもボタンを動かさない */}
                 <div className="flex flex-col gap-2">
-                    <div className="flex min-h-10 items-end">
+                    <div className="grid text-sm">
+                        {SUBMIT_MESSAGES.map((message) => (
+                            <p
+                                key={message}
+                                aria-hidden="true"
+                                className="invisible col-start-1 row-start-1"
+                            >
+                                {message}
+                            </p>
+                        ))}
                         <p
-                            role={error ? "alert" : undefined}
+                            role={shownError ? "alert" : undefined}
                             aria-live="polite"
-                            className={`text-sm ${error ? "text-destructive" : "text-muted-foreground"}`}
+                            className={`col-start-1 row-start-1 self-end ${
+                                shownError ? "text-destructive" : "text-muted-foreground"
+                            }`}
                         >
-                            {error ?? blockingReason}
+                            {shownError ?? blockingReason}
                         </p>
                     </div>
                     <button

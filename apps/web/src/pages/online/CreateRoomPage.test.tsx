@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RATE_LIMITED_MESSAGE } from "../../lib/rateLimitMessage";
@@ -56,6 +56,9 @@ vi.mock("@shogi/ui", () => ({
 }));
 
 const { default: CreateRoomPage } = await import("./CreateRoomPage");
+
+// ボタンの上の枠は、高さを取るために出しうる文を見えない形で重ねている
+configure({ defaultIgnore: "script, style, [aria-hidden='true']" });
 
 function enterName(): void {
     fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
@@ -447,8 +450,8 @@ describe("CreateRoomPage", () => {
     });
 
     it.each([
-        ["先手（▲）が AI に聞ける回数", "21", "回数は 0〜20 回の整数で入れてください"],
-        ["先手（▲）が AI に聞ける回数", "2.5", "回数は 0〜20 回の整数で入れてください"],
+        ["先手（▲）が AI に聞ける回数", "21", "先手の回数は 0〜20 回の整数で入れてください"],
+        ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0〜20 回の整数で入れてください"],
         ["1 回に考える時間", "1.5", "考える時間は 1〜10 秒の整数で入れてください"],
     ])("%s に %s は部屋を作らず、理由を出す", (field, value, message) => {
         render(<CreateRoomPage />);
@@ -460,6 +463,57 @@ describe("CreateRoomPage", () => {
 
         expect(screen.getByText(message)).toBeTruthy();
         expect(screen.getByText("AI サポートの設定を直すと部屋を作れます")).toBeTruthy();
+        expect(submitButton().disabled).toBe(true);
+    });
+
+    it("AI の欄が同時にいくつも誤りなら、欄ごとの理由をその欄に結ぶ", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }));
+        for (const side of ["先手（▲）", "後手（△）"]) {
+            const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
+            fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
+        }
+        const fields = [
+            ["先手（▲）が AI に聞ける回数", "21", "先手の回数は 0〜20 回の整数で入れてください"],
+            ["後手（△）が AI に聞ける回数", "-1", "後手の回数は 0〜20 回の整数で入れてください"],
+            ["1 回に考える時間", "0", "考える時間は 1〜10 秒の整数で入れてください"],
+        ] as const;
+        for (const [name, value] of fields) {
+            fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
+        }
+
+        for (const [name, , message] of fields) {
+            const field = screen.getByRole("spinbutton", { name });
+            expect(field.getAttribute("aria-invalid")).toBe("true");
+            const described = document.getElementById(field.getAttribute("aria-describedby") ?? "");
+            expect(described?.textContent).toBe(message);
+        }
+    });
+
+    it.each([
+        ["フィッシャーで持ち時間 0", "フィッシャー", [["持ち時間", "0"]], ["持ち時間"]],
+        [
+            "秒読みで両方 0",
+            "秒読み",
+            [
+                ["持ち時間", "0"],
+                ["秒読み", "0"],
+            ],
+            ["持ち時間", "秒読み"],
+        ],
+    ] as const)("%s は、止める欄に誤りの印を付ける", (_case, type, inputs, invalid) => {
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("radio", { name: type }));
+        for (const [name, value] of inputs) {
+            fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
+        }
+        for (const name of invalid) {
+            expect(screen.getByRole("spinbutton", { name }).getAttribute("aria-invalid")).toBe(
+                "true",
+            );
+        }
         expect(submitButton().disabled).toBe(true);
     });
 
