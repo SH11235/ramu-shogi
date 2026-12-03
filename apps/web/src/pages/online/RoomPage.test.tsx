@@ -298,6 +298,29 @@ describe("RoomPage", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("名前を保存できなければ、例外の文ではなく定型の理由を名前欄に結ぶ", async () => {
+        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError: storage full");
+        });
+        try {
+            render(<RoomPage />);
+            fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+            });
+
+            const nameField = screen.getByLabelText(/名前/);
+            expect(nameField.getAttribute("aria-invalid")).toBe("true");
+            expect(
+                document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
+                    ?.textContent,
+            ).toBe("名前を保存できませんでした。もう一度お試しください");
+            expect(screen.queryByText(/QuotaExceededError/)).toBeNull();
+        } finally {
+            setItem.mockRestore();
+        }
+    });
+
     describe("対局画面への復帰", () => {
         beforeEach(() => {
             expect(realCreateRoomClient).toBeDefined();
@@ -1779,10 +1802,11 @@ describe("RoomPage", () => {
                     screen.getByText("この席はすでに埋まっています").getAttribute("aria-live"),
                 ).toBe("assertive");
                 const nameField = screen.getByLabelText(/名前/);
+                expect(nameField.getAttribute("aria-invalid")).toBe("false");
                 expect(
                     document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
                         ?.textContent,
-                ).toBe("この席はすでに埋まっています");
+                ).toBe("相手と観戦する人に表示されます");
                 expect(screen.queryByText(LOST_TEXT)).toBeNull();
                 expect((screen.getByLabelText(/名前/) as HTMLInputElement).disabled).toBe(false);
                 for (const name of [

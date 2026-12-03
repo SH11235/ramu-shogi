@@ -171,10 +171,13 @@ function PlayersStatusSection({
     );
 }
 
-// 参加の失敗で出る文のうち長いもの。これが収まる高さを枠に取る
+const NAME_SAVE_FAILED = "名前を保存できませんでした。もう一度お試しください";
+
+// 枠に出る文のうち長いもの。これが収まる高さを枠に取る
 const JOIN_MESSAGE_SIZERS = [
     "同期エラーが発生しました。ページを再読み込みしてください",
     "接続タイムアウト。再度お試しください。",
+    NAME_SAVE_FAILED,
 ];
 
 function JoinFormSection({
@@ -182,7 +185,8 @@ function JoinFormSection({
     onJoinNameChange,
     isJoining,
     joinSeat,
-    error,
+    nameSaveFailed,
+    joinError,
     isSeatTaken,
     onJoin,
 }: {
@@ -190,10 +194,12 @@ function JoinFormSection({
     onJoinNameChange: (name: string) => void;
     isJoining: boolean;
     joinSeat: "b" | "w" | "s";
-    error: string | null;
+    nameSaveFailed: boolean;
+    joinError: string | null;
     isSeatTaken: (seat: "b" | "w") => boolean;
     onJoin: (seat: "b" | "w" | "s") => void;
 }): ReactElement {
+    const message = nameSaveFailed ? NAME_SAVE_FAILED : joinError;
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
             <h2 className="text-sm font-semibold text-foreground">参加する</h2>
@@ -209,12 +215,12 @@ function JoinFormSection({
                     placeholder="プレイヤー名を入力してください"
                     maxLength={20}
                     disabled={isJoining}
-                    aria-describedby="join-name-message"
-                    aria-invalid={error !== null}
+                    aria-describedby={nameSaveFailed ? "join-name-error" : "join-name-hint"}
+                    aria-invalid={nameSaveFailed}
                     className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
-                {/* 名前の説明と参加に失敗した理由を同じ枠で入れ替える。長い理由を見えない形で重ねて高さにし、
-                    理由が出てもボタンを動かさない */}
+                {/* 名前の説明と失敗の理由を同じ枠で入れ替える。長い理由を見えない形で重ねて高さにし、
+                    理由が出てもボタンを動かさない。名前欄が誤りになるのは名前の保存に失敗したときだけ */}
                 <div className="grid text-xs">
                     {JOIN_MESSAGE_SIZERS.map((message) => (
                         <p
@@ -226,14 +232,20 @@ function JoinFormSection({
                         </p>
                     ))}
                     <p
-                        id="join-name-message"
+                        id="join-name-hint"
+                        className={
+                            message ? "sr-only" : "col-start-1 row-start-1 text-muted-foreground"
+                        }
+                    >
+                        相手と観戦する人に表示されます
+                    </p>
+                    <p
+                        id="join-name-error"
                         aria-live="assertive"
                         aria-atomic="true"
-                        className={`col-start-1 row-start-1 ${
-                            error ? "text-destructive" : "text-muted-foreground"
-                        }`}
+                        className="col-start-1 row-start-1 text-destructive"
                     >
-                        {error ?? "相手と観戦する人に表示されます"}
+                        {message}
                     </p>
                 </div>
             </div>
@@ -374,7 +386,7 @@ export default function RoomPage(): ReactElement {
     // 「棋譜を開く」で棋譜のページを開けるか確かめている間だけ持つ
     const openingReviewRef = useRef<{ roomId: string; controller: AbortController } | null>(null);
     const didAutofillNameRef = useRef(false);
-    const [joinActionError, setJoinActionError] = useState<string | null>(null);
+    const [nameSaveFailed, setNameSaveFailed] = useState(false);
     const [isPreparingJoin, setIsPreparingJoin] = useState(false);
     const [pendingJoinSeat, setPendingJoinSeat] = useState<"b" | "w" | "s" | null>(null);
     // 参加のフォームから対局者として参加を求めた部屋。切れたあとの再接続や、別の部屋への自動の復帰は数えない
@@ -424,7 +436,7 @@ export default function RoomPage(): ReactElement {
         const trimmedName = joinName.trim();
         if (!trimmedName) return;
 
-        setJoinActionError(null);
+        setNameSaveFailed(false);
         setIsPreparingJoin(true);
         setPendingJoinSeat(seat);
 
@@ -439,10 +451,8 @@ export default function RoomPage(): ReactElement {
             // 参加フォームへ戻ったときに入力もボタンも無効のままになる
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
-        } catch (nextError) {
-            setJoinActionError(
-                nextError instanceof Error ? nextError.message : "ユーザー名の保存に失敗しました",
-            );
+        } catch {
+            setNameSaveFailed(true);
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
         }
@@ -643,12 +653,13 @@ export default function RoomPage(): ReactElement {
                     <JoinFormSection
                         joinName={joinName}
                         onJoinNameChange={(name) => {
-                            setJoinActionError(null);
+                            setNameSaveFailed(false);
                             setJoinName(name);
                         }}
                         isJoining={isJoining || isPreparingJoin}
                         joinSeat={pendingJoinSeat ?? joinSeat}
-                        error={joinActionError ?? joinError}
+                        nameSaveFailed={nameSaveFailed}
+                        joinError={joinError}
                         isSeatTaken={isSeatTaken}
                         onJoin={(seat) => void handleJoinWithProfileSync(seat)}
                     />
