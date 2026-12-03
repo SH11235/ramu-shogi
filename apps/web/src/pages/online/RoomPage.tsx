@@ -1,5 +1,3 @@
-// 待機画面・対局の部屋のページ（/online/:roomId）
-
 import type { RoomInfo } from "@shogi/api-contract";
 import {
     type GameResult,
@@ -23,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { alertDialog } from "../../components/AppDialogs";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
+import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
@@ -76,7 +75,15 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                     }}
                     className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
                 >
-                    {result === "copied" ? "コピーしました！" : "コピー"}
+                    {/* 成功の文言の幅を初めから取り、押しても URL の欄を縮めない */}
+                    <span className="grid text-center">
+                        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                            コピーしました！
+                        </span>
+                        <span className="col-start-1 row-start-1">
+                            {result === "copied" ? "コピーしました！" : "コピー"}
+                        </span>
+                    </span>
                 </button>
             </div>
             <p
@@ -194,7 +201,14 @@ function JoinFormSection({
                     className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {/* 席の取り合いなどの失敗を読み上げで知らせる。枠を先に取り、出ても並びを動かさない */}
+            <p
+                aria-live="assertive"
+                aria-atomic="true"
+                className="min-h-5 text-sm text-destructive"
+            >
+                {error}
+            </p>
             <div className="flex flex-col gap-2">
                 <button
                     type="button"
@@ -533,7 +547,7 @@ export default function RoomPage(): ReactElement {
                     right={<HeaderNav />}
                 />
                 <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                    <h1 className="text-xl font-bold text-foreground">対局の部屋</h1>
+                    <h1 className={PAGE_TITLE_CLASS}>対局の部屋</h1>
                     <ConnectionLostNotice reason="seat" />
                 </div>
             </>
@@ -580,7 +594,7 @@ export default function RoomPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                <h1 className="text-xl font-bold text-foreground">
+                <h1 className={PAGE_TITLE_CLASS}>
                     {finished ? "この対局は終了しました" : "対局の部屋"}
                 </h1>
 

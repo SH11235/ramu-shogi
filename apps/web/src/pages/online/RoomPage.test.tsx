@@ -230,6 +230,12 @@ describe("RoomPage", () => {
     // ローディング中・エラー表示は TanStack Router の pendingComponent / errorComponent に移動済み
     // → router.tsx レベルでテスト対象
 
+    it("招待リンクのコピーボタンは、成功の文言の幅を初めから取る", async () => {
+        render(<RoomPage />);
+        const button = await screen.findByRole("button", { name: "コピー" });
+        expect(button.textContent).toContain("コピーしました！");
+    });
+
     it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
         render(<RoomPage />);
         await waitFor(() => {
@@ -1769,7 +1775,9 @@ describe("RoomPage", () => {
                     { v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } },
                 ]);
 
-                expect(screen.getByText("この席はすでに埋まっています")).toBeTruthy();
+                expect(
+                    screen.getByText("この席はすでに埋まっています").getAttribute("aria-live"),
+                ).toBe("assertive");
                 expect(screen.queryByText(LOST_TEXT)).toBeNull();
                 expect((screen.getByLabelText(/名前/) as HTMLInputElement).disabled).toBe(false);
                 for (const name of [
