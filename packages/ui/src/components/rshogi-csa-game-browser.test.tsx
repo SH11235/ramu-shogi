@@ -1141,6 +1141,52 @@ describe("RshogiCsaGameBrowser", () => {
             expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。");
         });
 
+        it.each([
+            ["チップを外す", "対局者名: RAMU を外す"],
+            ["チップ横のクリア", "クリア"],
+        ] as const)(
+            "%sと、結果が出るまで結果欄の高さを押した時点のまま保つ",
+            async (_label, buttonName) => {
+                const pending: ((page: unknown) => void)[] = [];
+                fetchRshogiGameSearch
+                    .mockResolvedValueOnce({ games: [], page: 1, pageSize: 20, totalCount: 0 })
+                    .mockImplementation(
+                        () =>
+                            new Promise((resolve) => {
+                                pending.push(resolve);
+                            }),
+                    );
+                fetchRshogiGameList.mockImplementation(
+                    () =>
+                        new Promise((resolve) => {
+                            pending.push(resolve);
+                        }),
+                );
+                render(<Harness initial={{ name: "RAMU", venue: "other" }} />);
+                const results = screen.getByRole("group", { name: "検索結果" });
+                const conditions = await screen.findByRole("list", { name: "効いている条件" });
+                expect(results.style.minHeight).toBe("");
+                vi.spyOn(results, "getBoundingClientRect").mockReturnValue({
+                    height: 240,
+                } as DOMRect);
+
+                fireEvent.click(within(conditions).getByRole("button", { name: buttonName }));
+
+                await waitFor(() => expect(pending).toHaveLength(1));
+                expect(results.style.minHeight).toBe("240px");
+                await act(async () => {
+                    pending[0]?.({
+                        games: [],
+                        nextCursor: undefined,
+                        page: 1,
+                        pageSize: 20,
+                        totalCount: 0,
+                    });
+                });
+                await waitFor(() => expect(results.style.minHeight).toBe(""));
+            },
+        );
+
         it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],

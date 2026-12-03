@@ -141,10 +141,12 @@ const settleStatusOperation = (
     id: number | null,
     text: string,
     setStatus: (text: string) => void,
+    setResultsMinHeight: (height: number | undefined) => void,
 ): void => {
     if (id === null || ref.current?.id !== id) return;
     ref.current = null;
     setStatus(text);
+    setResultsMinHeight(undefined);
 };
 
 const hasSearchCondition = (search: RshogiGameBrowserSearch): boolean =>
@@ -333,6 +335,9 @@ export function RshogiCsaGameBrowser({
     // その操作に対する取得が成功したときだけ件数を出し、失敗したら空にする。ページ送りは読み上げない。
     const [status, setStatus] = useState("");
     const statusOperationRef = useRef<StatusOperation | null>(null);
+    // チップ・クリアで再検索するあいだ結果欄が「読み込み中」の 1 行に縮むと、下の並びが上下する。
+    // その操作の結果が出るまで、押した時点の高さを保つ。
+    const [resultsMinHeight, setResultsMinHeight] = useState<number | undefined>(undefined);
     const statusOperationCountRef = useRef(0);
     const [lastSearchFailed, setLastSearchFailed] = useState(false);
     // ボタン操作に対応する取得結果だけでフォーカスする。
@@ -362,6 +367,13 @@ export function RshogiCsaGameBrowser({
     const isSearchMode = hasSearchCondition(appliedSearch);
 
     /** 行き先が今の条件と同じなら取得は走らないので、`rerun` (同じ条件で取り直す) 以外は始めない。 */
+    const holdResultsHeight = (): void => {
+        const results = resultsRef.current;
+        if (!results) return;
+        results.focus({ preventScroll: true });
+        setResultsMinHeight(results.getBoundingClientRect().height);
+    };
+
     const startStatusOperation = (destination: RshogiGameBrowserSearch, rerun = false): void => {
         // 呼び出し側は正規化した条件を渡し直すので、キーも種別も正規化した値から決める。
         const normalized = normalizeRshogiGameBrowserSearch({ ...destination });
@@ -380,6 +392,7 @@ export function RshogiCsaGameBrowser({
         if (!operation || operation.key === searchKey) return;
         statusOperationRef.current = null;
         setStatus("");
+        setResultsMinHeight(undefined);
     }, [searchKey]);
 
     // 要求した行き先の取得結果かどうかは参照の一致で見る。runSearch は setSearchPage に渡す値と
@@ -419,6 +432,7 @@ export function RshogiCsaGameBrowser({
                 operation,
                 `新着の棋譜を ${loaded.count} 件表示しました。`,
                 setStatus,
+                setResultsMinHeight,
             );
             return abortLoadMore;
         }
@@ -444,10 +458,17 @@ export function RshogiCsaGameBrowser({
                     operation,
                     `新着の棋譜を ${page.games.length} 件表示しました。`,
                     setStatus,
+                    setResultsMinHeight,
                 );
             } catch (error) {
                 if (controller.signal.aborted) return;
-                settleStatusOperation(statusOperationRef, operation, "", setStatus);
+                settleStatusOperation(
+                    statusOperationRef,
+                    operation,
+                    "",
+                    setStatus,
+                    setResultsMinHeight,
+                );
                 setErrorMessage(describeError(error, "棋譜一覧の取得に失敗しました"));
             } finally {
                 if (!controller.signal.aborted) setIsLoading(false);
@@ -523,6 +544,7 @@ export function RshogiCsaGameBrowser({
                 operation,
                 `検索結果は ${result.totalCount} 件です。`,
                 setStatus,
+                setResultsMinHeight,
             );
             if (result.page !== page) {
                 skipSearchKeyRef.current = destinationKey;
@@ -531,7 +553,13 @@ export function RshogiCsaGameBrowser({
         } catch (error) {
             if (controller.signal.aborted) return;
             pendingPageFocusRef.current = null;
-            settleStatusOperation(statusOperationRef, operation, "", setStatus);
+            settleStatusOperation(
+                statusOperationRef,
+                operation,
+                "",
+                setStatus,
+                setResultsMinHeight,
+            );
             setErrorMessage(describeError(error, "棋譜検索に失敗しました"));
             setLastSearchFailed(true);
             if (
@@ -906,6 +934,9 @@ export function RshogiCsaGameBrowser({
                     ref={resultsRef}
                     tabIndex={-1}
                     aria-label={isSearchMode ? "検索結果" : "棋譜一覧"}
+                    style={
+                        resultsMinHeight === undefined ? undefined : { minHeight: resultsMinHeight }
+                    }
                     className="min-w-0 rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-wafuu-shu focus-visible:ring-offset-2"
                 >
                     {/* 条件を外したあとの再検索の結果も伝わるよう、常に置いておく。 */}
@@ -932,14 +963,14 @@ export function RshogiCsaGameBrowser({
                                         conditions={describeConditions(appliedConditions, events)}
                                         onRemove={(key) => {
                                             // 押したチップは再検索のあいだ消えるので、残る結果欄へフォーカスを移す。
-                                            resultsRef.current?.focus({ preventScroll: true });
+                                            holdResultsHeight();
                                             removedConditionRef.current = key;
                                             const { [key]: _removed, ...rest } = appliedConditions;
                                             startStatusOperation(rest);
                                             onSearchChange(rest, { keepScroll: true });
                                         }}
                                         onClear={() => {
-                                            resultsRef.current?.focus({ preventScroll: true });
+                                            holdResultsHeight();
                                             handleClear({ keepScroll: true });
                                         }}
                                     />
