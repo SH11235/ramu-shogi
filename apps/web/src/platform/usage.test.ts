@@ -139,6 +139,27 @@ describe("createUsageClient", () => {
         });
     });
 
+    describe("trackAction", () => {
+        it("いま表示しているルートの型と一緒に送り、Worker の検証に通る", () => {
+            const { client, sent } = setup();
+            client.trackPageView("/studies/$studyId", "/studies/abc");
+            client.trackAction("study.share");
+            expect(sent[1]?.body).toMatchObject({
+                event: "ui_action",
+                props: { route: "/studies/$studyId", action: "study.share" },
+            });
+            expect(accepted(sent[1]?.body)).not.toBeNull();
+        });
+
+        it("ページを送る前と、一覧に無い ID は送らない", () => {
+            const { client, sent } = setup();
+            client.trackAction("study.share");
+            client.trackPageView("/play", "/play");
+            client.trackAction("play.no_such_action");
+            expect(sent.map((entry) => entry.body.event)).toEqual(["page_view"]);
+        });
+    });
+
     it("送信の失敗で例外を外に出さない", () => {
         const storage = new Map<string, string>();
         let attempts = 0;

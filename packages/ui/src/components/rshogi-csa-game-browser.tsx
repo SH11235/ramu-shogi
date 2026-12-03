@@ -579,6 +579,7 @@ export function RshogiCsaGameBrowser({
                             className="h-9 min-w-32 flex-1 text-sm sm:max-w-64"
                         />
                         <button
+                            data-usage-action="viewer.search_detail"
                             type="button"
                             onClick={() => setIsDetailOpen(!isDetailOpen)}
                             aria-expanded={isDetailOpen}
@@ -590,6 +591,7 @@ export function RshogiCsaGameBrowser({
                             <span aria-hidden="true">{isDetailOpen ? " ▴" : " ▾"}</span>
                         </button>
                         <button
+                            data-usage-action="viewer.search"
                             type="submit"
                             disabled={!formHasCondition || isSearchLoading}
                             className="h-9 rounded-md bg-wafuu-shu px-4 text-sm text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"

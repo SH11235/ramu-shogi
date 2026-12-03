@@ -16,9 +16,10 @@ export default function LandingPage(): ReactElement {
                         aria-label="主な機能"
                         className="grid auto-rows-fr grid-cols-2 gap-2.5 sm:gap-3"
                     >
-                        {HOME_FEATURES.map(({ path, label, description }) => (
+                        {HOME_FEATURES.map(({ path, label, description, usageAction }) => (
                             <Link
                                 key={path}
+                                data-usage-action={usageAction}
                                 to={path}
                                 aria-label={label}
                                 aria-describedby={`home-${path.slice(1)}`}
@@ -61,9 +62,10 @@ export default function LandingPage(): ReactElement {
                             棋譜を見る
                         </h2>
                         <div className="mt-1 grid grid-cols-2 gap-3">
-                            {HOME_RECORDS.map(({ path, label, description }) => (
+                            {HOME_RECORDS.map(({ path, label, description, usageAction }) => (
                                 <Link
                                     key={path}
+                                    data-usage-action={usageAction}
                                     to={path}
                                     aria-label={label}
                                     aria-describedby={`home-${path.slice(1)}`}

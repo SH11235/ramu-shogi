@@ -197,6 +197,7 @@ export function RshogiCsaGameList({
             {hasMore && onLoadMore && (
                 <div className="flex justify-center">
                     <button
+                        data-usage-action="viewer.load_more"
                         type="button"
                         onClick={onLoadMore}
                         disabled={isLoading}

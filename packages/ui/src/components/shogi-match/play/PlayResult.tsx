@@ -107,6 +107,7 @@ export function PlayResultCard({
                 </Button>
                 {play.openStudy && (
                     <Button
+                        data-usage-action="play.open_study"
                         type="button"
                         variant="outline"
                         className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
@@ -120,6 +121,7 @@ export function PlayResultCard({
                     </Button>
                 )}
                 <Button
+                    data-usage-action="play.change_settings"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
@@ -157,6 +159,7 @@ export function PlayResultCard({
                 <div className={cn("grid gap-2", play.openStudy ? "grid-cols-2" : "grid-cols-1")}>
                     {play.openStudy && (
                         <Button
+                            data-usage-action="play.open_study"
                             type="button"
                             variant="outline"
                             className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}
@@ -166,6 +169,7 @@ export function PlayResultCard({
                         </Button>
                     )}
                     <Button
+                        data-usage-action="play.change_settings"
                         type="button"
                         variant="outline"
                         className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}

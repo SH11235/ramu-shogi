@@ -1784,6 +1784,7 @@ function StudyWorkspaceContent({
 
     const commentButton = (
         <StudyIconButton
+            data-usage-action="study.comment_toggle"
             label={
                 commentNeedsAttention
                     ? "コメント（保存できていない書きかけがあります）"
@@ -1829,6 +1830,7 @@ function StudyWorkspaceContent({
             <div className="flex shrink-0 items-center gap-1">
                 {commentButton}
                 <StudyIconButton
+                    data-usage-action="study.flip_board"
                     label="盤面を反転"
                     pressed={flipBoard}
                     onClick={() => setFlipBoard(!flipBoard)}

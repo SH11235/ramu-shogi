@@ -30,6 +30,7 @@ export default function OnlinePage(): ReactElement {
                 <PageHeading title="オンライン対局" />
 
                 <button
+                    data-usage-action="online.create_open"
                     type="button"
                     onClick={() => void navigate({ to: "/online/create" })}
                     className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -60,6 +61,7 @@ export default function OnlinePage(): ReactElement {
                             className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                         />
                         <button
+                            data-usage-action="online.join_by_id"
                             type="button"
                             onClick={handleJoin}
                             disabled={!joinRoomId.trim()}

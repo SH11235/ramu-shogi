@@ -54,6 +54,7 @@ export function StudyCompactAnalysisAction({
     if (run.fullTargetCount !== 0) {
         return (
             <Button
+                data-usage-action="study.full_analysis_open"
                 type="button"
                 size="sm"
                 className="h-7 shrink-0 gap-1 px-2 text-xs"

@@ -504,7 +504,13 @@ export function RshogiCsaViewer({
                     onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
                 />
             )}
-            <Button type="button" variant="outline" size="sm" onClick={handleDownloadCsa}>
+            <Button
+                data-usage-action="viewer.download_csa"
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadCsa}
+            >
                 CSA ダウンロード
             </Button>
         </div>

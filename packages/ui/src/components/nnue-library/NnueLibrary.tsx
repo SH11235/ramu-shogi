@@ -420,6 +420,7 @@ export function NnueLibrary({
                     canAdd &&
                     (addedMetas.length > 0 || accountOnlyFiles.length > 0) && (
                         <Button
+                            data-usage-action="nnue.add_file"
                             size="sm"
                             onClick={() => void startAdd()}
                             disabled={controlsDisabled}
@@ -491,6 +492,7 @@ export function NnueLibrary({
                                         ) &&
                                         loadBlob && (
                                             <Button
+                                                data-usage-action="nnue.upload_account"
                                                 size="sm"
                                                 variant="outline"
                                                 disabled={controlsDisabled}
@@ -977,7 +979,7 @@ function DropZone({
                       ? "評価関数のファイル（.nnue / .bin）をここにドロップ"
                       : "評価関数のファイル（.nnue / .bin）を選んで追加"}
             </p>
-            <Button onClick={onPick} disabled={disabled}>
+            <Button data-usage-action="nnue.add_file" onClick={onPick} disabled={disabled}>
                 ファイルを選ぶ
             </Button>
             {hint}

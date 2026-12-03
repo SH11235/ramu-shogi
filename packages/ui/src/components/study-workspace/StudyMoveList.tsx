@@ -197,6 +197,7 @@ export function StudyMoveList({
                 <h2 className="font-display text-base font-semibold text-wafuu-sumi">棋譜と変化</h2>
                 {onOpenTree && (
                     <button
+                        data-usage-action="study.tree_view"
                         type="button"
                         ref={treeButtonRef}
                         onClick={onOpenTree}
@@ -222,11 +223,17 @@ export function StudyMoveList({
                 </span>
                 {!onMainLine && (
                     <div className="flex shrink-0 items-center gap-1">
-                        <button type="button" onClick={onBackToMainLine} className={actionClass}>
+                        <button
+                            data-usage-action="study.back_to_main"
+                            type="button"
+                            onClick={onBackToMainLine}
+                            className={actionClass}
+                        >
                             本譜に戻る
                         </button>
                         {onPromoteToMainLine && (
                             <button
+                                data-usage-action="study.promote_variation"
                                 type="button"
                                 onClick={onPromoteToMainLine}
                                 className={actionClass}
@@ -236,6 +243,7 @@ export function StudyMoveList({
                         )}
                         {deletableHeadId && onRequestDeleteVariation && (
                             <StudyIconButton
+                                data-usage-action="study.delete_variation"
                                 className="border-border bg-background md:h-8 md:w-8"
                                 label="いま見ている変化を削除"
                                 onClick={(event) =>

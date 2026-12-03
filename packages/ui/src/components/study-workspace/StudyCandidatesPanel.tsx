@@ -709,6 +709,7 @@ export function StudyCandidatesPanel({
                 <div className="flex items-center justify-between gap-2">
                     <h2 className="text-sm font-medium">読み</h2>
                     <Button
+                        data-usage-action="study.tree_read"
                         type="button"
                         variant="outline"
                         size="sm"
