@@ -58,38 +58,41 @@ function recordedReadingOf(move: KifMove, positionAfter: PositionState | undefin
     return { ...search, side: mover, pv, pvStart: positionAfter };
 }
 
-/** 「深さ 18（最大 26）」「52万局面」「66万局面/秒」。 */
-function statsParts(reading: EngineSearchSummary): string[] {
-    const parts: string[] = [];
+/**
+ * 「深さ 18（最大 26）」「52万局面」「66万局面/秒」。項目の中で折り返してよいところで分ける
+ * （「深さ 18」と「（最大 26）」の間）。
+ */
+function statsParts(reading: EngineSearchSummary): string[][] {
+    const parts: string[][] = [];
     if (reading.depth !== undefined) {
         parts.push(
             reading.seldepth !== undefined && reading.seldepth > reading.depth
-                ? `深さ ${reading.depth}（最大 ${reading.seldepth}）`
-                : `深さ ${reading.depth}`,
+                ? [`深さ ${reading.depth}`, `（最大 ${reading.seldepth}）`]
+                : [`深さ ${reading.depth}`],
         );
     }
-    if (reading.nodes !== undefined) parts.push(`${formatNodeCount(reading.nodes)}局面`);
+    if (reading.nodes !== undefined) parts.push([`${formatNodeCount(reading.nodes)}局面`]);
     if (reading.nps !== undefined && reading.nps > 0) {
-        parts.push(`${formatNodeCount(reading.nps)}局面/秒`);
+        parts.push([`${formatNodeCount(reading.nps)}局面/秒`]);
     }
     return parts;
 }
 
 /**
- * 読みの数字。折り返すのは「・」の前だけにして、数と単位（「202万局面/秒」）を離さず、行末に「・」を残さない。
+ * 読みの数字。折り返すのは「・」の前と「（最大 …）」の前だけにして、数と単位（「202万局面/秒」）を離さず、
+ * 行末に「・」を残さない。
  */
 export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement {
-    const parts = statsParts(reading);
-    if (parts.length === 0) return <>—</>;
+    const segments = statsParts(reading).flatMap((part, index) =>
+        part.map((text, at) => (index > 0 && at === 0 ? `・${text}` : text)),
+    );
+    if (segments.length === 0) return <>—</>;
     return (
         <>
-            {parts.map((part, index) => (
-                <Fragment key={part}>
+            {segments.map((segment, index) => (
+                <Fragment key={segment}>
                     {index > 0 && <wbr />}
-                    <span className="whitespace-nowrap">
-                        {index > 0 ? "・" : ""}
-                        {part}
-                    </span>
+                    <span className="whitespace-nowrap">{segment}</span>
                 </Fragment>
             ))}
         </>

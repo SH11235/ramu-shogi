@@ -29,3 +29,16 @@ describe("StatsText", () => {
         expect(container.querySelector("p")?.lastChild?.nodeName).toBe("SPAN");
     });
 });
+
+describe("StatsText の深さ", () => {
+    it("「深さ 18」と「（最大 26）」の間では折り返せる", () => {
+        const { container } = render(
+            <p>
+                <StatsText reading={{ depth: 18, seldepth: 26, nodes: 520_000 }} />
+            </p>,
+        );
+        const parts = [...container.querySelectorAll("span")].map((span) => span.textContent);
+        expect(parts).toEqual(["深さ 18", "（最大 26）", "・52万局面"]);
+        expect(container.querySelectorAll("wbr")).toHaveLength(2);
+    });
+});
