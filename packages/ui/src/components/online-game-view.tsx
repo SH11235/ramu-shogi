@@ -37,6 +37,7 @@ import { TakebackApprovalDialog, TakebackPendingBanner } from "./online-game-vie
 import { useOnlineAiAnalysis } from "./online-game-view/useOnlineAiAnalysis";
 import { useOnlineClock } from "./online-game-view/useOnlineClock";
 import { useOnlineGameRoom } from "./online-game-view/useOnlineGameRoom";
+import { RamRunningIcon } from "./ram-running-icon";
 import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import {
     KIFU_NAV_STEP_TEN,
@@ -866,10 +867,11 @@ export function OnlineGameView({
                         <button
                             type="button"
                             onClick={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
-                            className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
+                            className="md:hidden inline-flex items-center gap-1.5 rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
                             aria-label="AI解析"
                         >
-                            🤖 AI解析
+                            <RamRunningIcon dotSize={1} running={false} />
+                            AI解析
                         </button>
                     )}
                 </div>
