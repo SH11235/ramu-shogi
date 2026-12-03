@@ -7,11 +7,11 @@
  */
 
 import { cn } from "@shogi/design-system";
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
-import { CheckIcon, CopyIcon, DownloadIcon, PlayIcon } from "./StudyIcons";
+import { CheckIcon, CopyIcon } from "./StudyIcons";
 import type { StudyKifuFormat } from "./studyFile";
 
 const KIFU_FORMAT_STORAGE_KEY = "shogi:studyKifuFormat";
@@ -19,7 +19,7 @@ const COPIED_LABEL_MS = 2000;
 const COPIED_LABEL = "コピーしました";
 
 // 共通の Button（outline / secondary）を、盤の下の 1 段の高さと文字の太さに合わせる。
-const BUTTON_CLASS = "h-8 shrink-0 gap-1.5 px-2 font-normal shadow-none";
+const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-1 text-xs font-normal shadow-none";
 
 function useCopiedFlash(): { copied: string | null; flash: (label: string) => void } {
     const [copied, setCopied] = useState<string | null>(null);
@@ -95,10 +95,12 @@ export function StudyActionBar({
     positionKey,
     lineKey,
     onCopyKifu,
+    onBookExport,
     onSaveKifu,
     csaUnavailableReason,
     onCopySfen,
     onPlayFromPosition,
+    playButtonRef,
 }: {
     /** いまの局面の識別（ノードの ID）。 */
     positionKey: string;
@@ -107,12 +109,13 @@ export function StudyActionBar({
     /** 書き出した棋譜を写す。写せたら true。 */
     onCopyKifu: (format: StudyKifuFormat) => Promise<boolean>;
     /** 渡さなければ「ファイルに保存」を出さない（保存できない環境）。 */
+    onBookExport?: () => void;
     onSaveKifu?: (format: StudyKifuFormat) => void;
     /** CSA で書き出せない理由。あれば CSA を選べなくし、行の下に添える。 */
     csaUnavailableReason?: string;
     onCopySfen: () => Promise<boolean>;
-    /** 確認を出してから対局の画面へ移る。押したボタンを渡す（確認を閉じたときのフォーカスの戻り先）。 */
-    onPlayFromPosition?: (opener: HTMLElement) => void;
+    onPlayFromPosition?: () => void;
+    playButtonRef?: Ref<HTMLButtonElement>;
 }): ReactElement {
     const [storedFormat, setFormat] = useStudyKifuFormat();
     // 選んだ形式は書き換えずに覚えておき、CSA にできる手順へ戻ったら CSA に戻す。
@@ -120,7 +123,7 @@ export function StudyActionBar({
     const formatLabel = format.toUpperCase();
     const csaReasonId = useId();
     return (
-        <div className="flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-border pt-1.5">
+        <div className="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-t border-border pt-1.5">
             <fieldset
                 aria-label="書き出す（棋譜は表示中の手順を評価値とコメントつきで）"
                 className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-1 border-0 p-0"
@@ -137,7 +140,7 @@ export function StudyActionBar({
                                 key={option}
                                 title={disabled ? csaUnavailableReason : undefined}
                                 className={cn(
-                                    "flex min-w-10 cursor-pointer items-center justify-center border-r border-border px-2 text-xs font-medium text-wafuu-sumi-light transition-colors last:border-r-0 hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring",
+                                    "flex min-w-8 cursor-pointer items-center justify-center border-r border-border px-1 text-xs font-medium text-wafuu-sumi-light transition-colors last:border-r-0 hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring",
                                     format === option &&
                                         "bg-wafuu-kin/20 font-bold text-wafuu-sumi hover:bg-wafuu-kin/20",
                                     disabled &&
@@ -163,6 +166,13 @@ export function StudyActionBar({
                     copyKey={`${format}:${lineKey}`}
                     onCopy={() => onCopyKifu(format)}
                 />
+                <CopyButton
+                    label="局面をコピー（SFEN）"
+                    text="局面をコピー"
+                    copyKey={positionKey}
+                    hint="SFEN"
+                    onCopy={onCopySfen}
+                />
                 {onSaveKifu && (
                     <Button
                         type="button"
@@ -171,26 +181,30 @@ export function StudyActionBar({
                         className={BUTTON_CLASS}
                         onClick={() => onSaveKifu(format)}
                     >
-                        <DownloadIcon />
-                        ファイルに保存
+                        ファイル保存
                     </Button>
                 )}
-                <CopyButton
-                    label="局面をコピー（SFEN）"
-                    text="局面をコピー"
-                    copyKey={positionKey}
-                    hint="SFEN"
-                    onCopy={onCopySfen}
-                />
+                {onBookExport && (
+                    <Button
+                        data-usage-action="study.book_export"
+                        type="button"
+                        variant="outline"
+                        className={BUTTON_CLASS}
+                        onClick={onBookExport}
+                    >
+                        定跡用に書き出す
+                    </Button>
+                )}
             </fieldset>
             {onPlayFromPosition && (
                 <Button
+                    data-usage-action="study.play_from_position"
+                    ref={playButtonRef}
                     type="button"
                     variant="secondary"
                     className={BUTTON_CLASS}
-                    onClick={(event) => onPlayFromPosition(event.currentTarget)}
+                    onClick={onPlayFromPosition}
                 >
-                    <PlayIcon />
                     ここから対局…
                 </Button>
             )}

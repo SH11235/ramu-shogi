@@ -4,17 +4,33 @@ import { describe, expect, it, vi } from "vitest";
 import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
 
 describe("StudyImportForm", () => {
-    const dropFile = (name: string, text: string): void => {
-        const file = new File([text], name, { type: "text/plain" });
+    const dropFile = (file: File): void => {
         const zone = screen.getByRole("group", { name: "棋譜のファイル" });
         fireEvent.dragEnter(zone, { dataTransfer: { files: [file] } });
         fireEvent.drop(zone, { dataTransfer: { files: [file] } });
     };
 
+    it("棋譜が空で押せない間は、作るボタンに押せる条件を説明として結び付ける", () => {
+        render(<StudyImportForm onImport={vi.fn()} />);
+        const button = screen.getByRole("button", { name: "研究ノートを作る" });
+        expect(button.getAttribute("aria-describedby")).not.toBeNull();
+        expect(
+            document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+        ).toMatch(/棋譜を貼り付けると押せます/);
+        fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
+            target: { value: "+7776FU" },
+        });
+        expect(button.getAttribute("aria-describedby")).toBeNull();
+        // 押せるようになっても場所は残す（下の行を動かさない）。
+        expect(screen.getByText("棋譜を貼り付けると押せます").classList.contains("invisible")).toBe(
+            true,
+        );
+    });
+
     it("ファイルを枠に落とすと、その時点で読み込む", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
-        dropFile("game.csa", "V2.2\nPI\n+\n+7776FU\n-3334FU\n");
+        dropFile(new File(["V2.2\nPI\n+\n+7776FU\n-3334FU\n"], "game.csa"));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
         expect(onImport.mock.calls[0][0]).toMatchObject({ kind: "csa" });
     });
@@ -29,10 +45,10 @@ describe("StudyImportForm", () => {
         );
         render(<StudyImportForm onImport={onImport} />);
         const csa = "V2.2\nPI\n+\n+7776FU\n";
-        dropFile("a.csa", csa);
-        dropFile("b.csa", csa);
+        dropFile(new File([csa], "a.csa"));
+        dropFile(new File([csa], "b.csa"));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
-        dropFile("c.csa", csa);
+        dropFile(new File([csa], "c.csa"));
         finish();
         await waitFor(() =>
             expect(
@@ -42,21 +58,23 @@ describe("StudyImportForm", () => {
         expect(onImport).toHaveBeenCalledTimes(1);
     });
 
-    it("呼び出し側で保存が進んでいる間は、落としても取り込まない", async () => {
+    it("呼び出し側で保存が進んでいる間は、落としても取り込まない", () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} busy />);
         const csa = "V2.2\nPI\n+\n+7776FU\n";
         fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: csa },
         });
-        dropFile("a.csa", csa);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        const file = new File([csa], "a.csa");
+        const read = vi.spyOn(file, "arrayBuffer");
+        dropFile(file);
+        expect(read).not.toHaveBeenCalled();
         expect(onImport).not.toHaveBeenCalled();
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "ファイルを選ぶ" }).disabled,
         ).toBe(true);
         expect(
-            screen.getByRole<HTMLButtonElement>("button", { name: "研究ノートにする" }).disabled,
+            screen.getByRole<HTMLButtonElement>("button", { name: "研究ノートを作る" }).disabled,
         ).toBe(true);
         expect(screen.queryByText("取り込み中…")).toBeNull();
     });
@@ -73,7 +91,7 @@ describe("StudyImportForm", () => {
         fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: "V2.2\nPI\n+\n+7776FU\n" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートにする" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
         ).toBe(true);
@@ -82,7 +100,7 @@ describe("StudyImportForm", () => {
         ).toBe(true);
         finish();
         expect(
-            (await screen.findByRole<HTMLButtonElement>("button", { name: "研究ノートにする" }))
+            (await screen.findByRole<HTMLButtonElement>("button", { name: "研究ノートを作る" }))
                 .disabled,
         ).toBe(false);
     });
@@ -103,7 +121,7 @@ describe("StudyImportForm", () => {
     it("読めないファイルを落としたら理由を出す", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
-        dropFile("memo.txt", "これは棋譜ではありません");
+        dropFile(new File(["これは棋譜ではありません"], "memo.txt"));
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(onImport).not.toHaveBeenCalled();
     });
@@ -121,7 +139,7 @@ describe("StudyStartFromHirateButton", () => {
         const onImport = vi.fn();
         render(<StudyStartFromHirateButton onImport={onImport} busy />);
         const button = screen.getByRole<HTMLButtonElement>("button", {
-            name: "平手の盤から始める",
+            name: "平手から研究ノートを作る",
         });
         expect(button.disabled).toBe(true);
         fireEvent.click(button);
@@ -131,7 +149,7 @@ describe("StudyStartFromHirateButton", () => {
     it("平手の開始局面で、指し手の無いノートを作る", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyStartFromHirateButton onImport={onImport} />);
-        fireEvent.click(screen.getByRole("button", { name: "平手の盤から始める" }));
+        fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
         expect(onImport).toHaveBeenCalledWith({
             kind: "moves",
@@ -149,14 +167,14 @@ describe("StudyStartFromHirateButton", () => {
                 }),
         );
         render(<StudyStartFromHirateButton onImport={onImport} />);
-        fireEvent.click(screen.getByRole("button", { name: "平手の盤から始める" }));
+        fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         const busy = await screen.findByRole<HTMLButtonElement>("button", { name: "作成中…" });
         expect(busy.disabled).toBe(true);
         fireEvent.click(busy);
         expect(onImport).toHaveBeenCalledTimes(1);
         finish();
         const ready = await screen.findByRole<HTMLButtonElement>("button", {
-            name: "平手の盤から始める",
+            name: "平手から研究ノートを作る",
         });
         expect(ready.disabled).toBe(false);
     });
@@ -164,7 +182,7 @@ describe("StudyStartFromHirateButton", () => {
     it("作れなかったときは理由を出す", async () => {
         const onImport = vi.fn().mockRejectedValue(new Error("上限を超えています"));
         render(<StudyStartFromHirateButton onImport={onImport} />);
-        fireEvent.click(screen.getByRole("button", { name: "平手の盤から始める" }));
+        fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         expect((await screen.findByRole("alert")).textContent).toBe("上限を超えています");
     });
 });

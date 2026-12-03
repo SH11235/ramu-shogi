@@ -19,6 +19,22 @@ const shadow: ShogiBoardMoveShadow = {
     targets: new Set(["5e", "4e"]),
 };
 
+it("金・玉・成駒には成り操作を案内しない", () => {
+    const cells: ShogiBoardCell[][] = [
+        [
+            { id: "5a", piece: { owner: "sente", type: "K" } },
+            { id: "5b", piece: { owner: "sente", type: "G" } },
+            { id: "5c", piece: { owner: "sente", type: "P", promoted: true } },
+            { id: "5d", piece: { owner: "sente", type: "P" } },
+        ],
+    ];
+    const { container } = render(<ShogiBoard grid={cells} onSelect={vi.fn()} />);
+    for (const id of ["5a", "5b", "5c"]) {
+        expect(square(container, id).getAttribute("aria-label")).not.toContain("Shift");
+    }
+    expect(square(container, "5d").getAttribute("aria-label")).toContain("Shift");
+});
+
 const square = (container: HTMLElement, id: string): HTMLElement => {
     const el = container.querySelector<HTMLElement>(`[data-square="${id}"]`);
     if (!el) throw new Error(`square ${id} not found`);
@@ -28,6 +44,25 @@ const shadowSquares = (container: HTMLElement): string[] =>
     [...container.querySelectorAll<HTMLElement>("[data-move-shadow]")]
         .map((el) => el.dataset.square ?? "")
         .sort();
+
+it("矢印で盤の表示順に移動し、次のTabでは盤を出られる", () => {
+    const rotated = [...grid].reverse().map((row) => [...row].reverse());
+    const onSelect = vi.fn();
+    const { container } = render(<ShogiBoard grid={rotated} flipBoard onSelect={onSelect} />);
+    const corner = square(container, "1i");
+    expect(corner.tabIndex).toBe(0);
+    fireEvent.keyDown(corner, { key: "ArrowRight" });
+    const next = square(container, "2i");
+    expect(document.activeElement).toBe(next);
+    expect(corner.tabIndex).toBe(-1);
+    expect(next.tabIndex).toBe(0);
+    fireEvent.keyDown(next, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(next);
+    fireEvent.keyDown(next, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(square(container, "2h"));
+    expect(container.querySelectorAll("[data-square][tabindex='0']")).toHaveLength(1);
+    expect(onSelect).not.toHaveBeenCalled();
+});
 
 it("移動先の Escape は着手せず選択を取り消す", () => {
     const onSelect = vi.fn();
@@ -67,6 +102,19 @@ it.each(["成る", "成らない"])(
         expect(document.activeElement).toBe(square(view.container, "5c"));
     },
 );
+
+it.each([
+    ["成る", "Enter", true],
+    ["成らない", " ", false],
+] as const)("%sをキーで確定すると移動先の升にフォーカスが残る", (name, key, promote) => {
+    const choose = vi.fn();
+    const view = render(<ShogiBoard grid={grid} promotionSquare="5d" onPromotionChoice={choose} />);
+    const choice = view.getByRole("button", { name });
+    choice.focus();
+    fireEvent.keyDown(choice, { key });
+    expect(choose).toHaveBeenCalledWith(promote);
+    expect(document.activeElement).toBe(square(view.container, "5d"));
+});
 
 it("対局盤の移動先で Escape を押すと成り選択中だけ元のマスで取り消す", () => {
     const select = vi.fn();

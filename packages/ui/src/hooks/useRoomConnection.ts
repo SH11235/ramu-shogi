@@ -37,7 +37,7 @@ function errorCodeToMessage(code: ErrorCode): string {
         case "ANALYSIS_LIMIT_EXCEEDED":
             return "AI解析の使用回数が上限に達しました";
         case "AI_SUPPORT_DISABLED":
-            return "このルームではAIサポートが無効です";
+            return "このルームでは AI サポートを使えません";
         default:
             return "エラーが発生しました";
     }

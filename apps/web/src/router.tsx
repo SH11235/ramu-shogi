@@ -17,6 +17,7 @@ import {
     redirect,
 } from "@tanstack/react-router";
 import { AppProviders } from "./AppProviders";
+import { HeaderNav } from "./components/HeaderNav";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
@@ -36,12 +37,6 @@ const indexRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/LandingPage")),
 });
 
-// 対局盤。以前は `/` に置いていたが、トップは迎える面(LandingPage)に譲り、
-// 盤そのものは `/play` へ移設した。App は起動時に sessionStorage `ramu_review_kifu`
-// を読んで検討を復元する処理を持つ(書き込み側は棋譜ビューアの「この局面から対局」と、
-// オンライン対局の終局後の「棋譜を検討する」。lib/playHandoff)
-// ため、その読み取りごと App が /play へ移動している。shogi-match chunk(~420KB) を
-// 必要とする唯一の非観戦ページなので lazy のまま。
 const playRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/play",
@@ -80,7 +75,7 @@ async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
 
     if (
         handleLoaderResponse(response, {
-            errorMessage: "棋譜一覧の取得に失敗しました",
+            errorMessage: "マイ棋譜の取得に失敗しました",
             onUnauthorized: "return_needs_auth",
         }) === "needs_auth"
     ) {
@@ -119,7 +114,7 @@ const gameDetailRoute = createRoute({
     notFoundComponent: () => (
         <NotFoundPage
             title="棋譜が見つかりません"
-            destination={{ to: "/games", label: "棋譜一覧" }}
+            destination={{ to: "/games", label: "マイ棋譜" }}
         />
     ),
     loader: async ({ params: { gameId }, location }) => {
@@ -225,15 +220,27 @@ const rshogiViewerListRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiViewerListPage")),
 });
 
+const readPageNumber = (raw: unknown): number | undefined => {
+    const page = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    return typeof page === "number" && Number.isSafeInteger(page) && page > 1 ? page : undefined;
+};
+
 const rshogiPlayerRankingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/players",
+    validateSearch: (raw: Record<string, unknown>): { page?: number } => ({
+        page: readPageNumber(raw.page),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerRankingPage")),
 });
 
 const rshogiPlayerDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/players/$playerId",
+    validateSearch: (raw: Record<string, unknown>): { page?: number; rankingPage?: number } => ({
+        page: readPageNumber(raw.page),
+        rankingPage: readPageNumber(raw.rankingPage),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerDetailPage")),
 });
 
@@ -297,6 +304,8 @@ const studyRoute = createRoute({
 const createRoomRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/online/create",
+    // 部屋の ID は大文字小文字を区別するので、「Create」のような ID の部屋をこの画面に吸い込まない
+    caseSensitive: true,
     component: lazyRouteComponent(() => import("./pages/online/CreateRoomPage")),
 });
 
@@ -377,7 +386,7 @@ const roomRoute = createRoute({
     loader: async ({ params: { roomId } }) => {
         const res = await fetch(`/api/rooms/${roomId}`);
         handleLoaderResponse(res, {
-            errorMessage: "ルーム情報の取得に失敗しました",
+            errorMessage: "ルームの情報を読み込めませんでした",
             notFound: true,
         });
         return res.json() as Promise<RoomInfo>;
@@ -387,7 +396,29 @@ const roomRoute = createRoute({
     notFoundComponent: () => (
         <NotFoundPage
             title="ルームが見つかりません"
-            destination={{ to: "/online", label: "オンライン対局" }}
+            parent={{ to: "/online", label: "オンライン対局" }}
+            description={
+                <p>
+                    招待リンクや ID
+                    が正しいか確かめてください。ルームは、対局が始まらないまま、または対局が終わってから
+                    24 時間たつと消えます。
+                </p>
+            }
+            note={
+                <p className="text-sm text-muted-foreground">
+                    ログインして参加した対局は、
+                    <Link
+                        to="/games"
+                        className="font-medium text-wafuu-ai underline underline-offset-2"
+                    >
+                        マイ棋譜
+                    </Link>
+                    で見返せます。
+                </p>
+            }
+            destination={{ to: "/online", label: "ID を入れ直す" }}
+            secondaryDestination={{ to: "/online/create", label: "ルームを作る" }}
+            headerRight={<HeaderNav />}
         />
     ),
     validateSearch: (search: Record<string, unknown>) => ({

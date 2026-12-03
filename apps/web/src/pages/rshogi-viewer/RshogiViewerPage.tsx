@@ -1,12 +1,12 @@
 import type { EngineOption } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
-import { openStudyFromRshogiGame } from "../../lib/studyEntry";
+import { openStudyFromViewerPosition } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
 
 const engineOptions: EngineOption[] = [
@@ -36,7 +36,7 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
             <PageHeader
                 items={[
                     { label: "ラム将棋", to: "/" },
-                    { label: "rshogi viewer", to: "/rshogi-viewer" },
+                    { label: "観戦", to: "/rshogi-viewer" },
                     { label: title },
                 ]}
                 right={<HeaderNav />}
@@ -56,9 +56,9 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                 apiBaseUrl={apiBaseUrl}
                 // 同じ棋譜の研究ノートがあればそれを開き、無ければ対局時の評価値ごと取り込んで作る。
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
-                renderGameAction={(game, { compact }) => (
+                renderGameAction={(game, { compact, getPosition }) => (
                     <OpenStudyButton
-                        open={() => openStudyFromRshogiGame(game)}
+                        open={() => openStudyFromViewerPosition(game, getPosition())}
                         // スマホの盤の下の 1 行に収めるため、短い名前にする。
                         label={compact ? "研究ノート" : undefined}
                         size={compact ? "compact" : "default"}
@@ -66,6 +66,14 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                 )}
                 // いま表示している局面を `/play` へ引き継ぐ（対局は始めず、設定を選べる状態で開く）。
                 onPlayFromPosition={playFromPosition}
+                notFoundAction={
+                    <Link
+                        to="/rshogi-viewer"
+                        className="inline-flex min-h-9 items-center rounded-md border border-current px-3 font-medium"
+                    >
+                        観戦の一覧へ
+                    </Link>
+                }
             />
         </>
     );

@@ -1,5 +1,9 @@
 import type { RshogiGame } from "@shogi/match-client";
-import { fetchRshogiGame, fetchRshogiGameEvents } from "@shogi/match-client";
+import {
+    fetchRshogiGame,
+    fetchRshogiGameEvents,
+    RshogiGameNotFoundError,
+} from "@shogi/match-client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +70,89 @@ it("棋譜の読み込み後に対局を通知する", async () => {
         />,
     );
     await waitFor(() => expect(onGameLoaded).toHaveBeenCalledWith(GAME));
+});
+
+it("取得に失敗した棋譜を同じ対局IDで再試行する", async () => {
+    const fetchGame = vi
+        .mocked(fetchRshogiGame)
+        .mockRejectedValueOnce(new Error("503"))
+        .mockResolvedValueOnce(GAME);
+    renderViewer();
+    expect((await screen.findByRole("alert")).textContent).toContain("503");
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    await screen.findByTestId("shogi-match");
+    expect(fetchGame).toHaveBeenLastCalledWith(GAME_ID, expect.anything());
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("存在しない対局の案内には再試行を表示しない", async () => {
+    vi.mocked(fetchRshogiGame).mockRejectedValueOnce(new RshogiGameNotFoundError(GAME_ID));
+    renderViewer();
+    await screen.findByText(/見つかりませんでした/);
+    expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
+});
+
+it("存在しない対局では見出しと、渡された次の行き先を出す", async () => {
+    vi.mocked(fetchRshogiGame).mockRejectedValueOnce(new RshogiGameNotFoundError(GAME_ID));
+    render(
+        <RshogiCsaViewer
+            gameId={GAME_ID}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            notFoundAction={<a href="/rshogi-viewer">観戦の一覧へ</a>}
+        />,
+    );
+    const notice = await screen.findByRole("alert");
+    expect(
+        within(notice).getByRole("heading", { level: 1, name: "この棋譜は見つかりません" }),
+    ).toBeTruthy();
+    expect(notice.textContent).toContain(GAME_ID);
+    expect(within(notice).getByRole("link", { name: "観戦の一覧へ" }).getAttribute("href")).toBe(
+        "/rshogi-viewer",
+    );
+});
+
+it("読み込みに失敗したときは、一覧へのリンクではなく再試行を出す", async () => {
+    vi.mocked(fetchRshogiGame).mockRejectedValueOnce(new Error("503"));
+    render(
+        <RshogiCsaViewer
+            gameId={GAME_ID}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            notFoundAction={<a href="/rshogi-viewer">観戦の一覧へ</a>}
+        />,
+    );
+    expect(await screen.findByRole("button", { name: "再試行" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "観戦の一覧へ" })).toBeNull();
+});
+
+it("再試行中に別の対局へ移ったら、古い対局を通知しない", async () => {
+    let finishFirstGame!: (game: RshogiGame) => void;
+    const pending = new Promise<RshogiGame>((resolve) => {
+        finishFirstGame = resolve;
+    });
+    const fetchGame = vi
+        .mocked(fetchRshogiGame)
+        .mockRejectedValueOnce(new Error("503"))
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce({ ...GAME, meta: { ...GAME.meta, gameId: "another" } });
+    const onGameLoaded = vi.fn();
+    const viewer = (id: string) => (
+        <RshogiCsaViewer
+            gameId={id}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            onGameLoaded={onGameLoaded}
+        />
+    );
+    const page = render(viewer(GAME_ID));
+    fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(fetchGame).toHaveBeenCalledTimes(2));
+    page.rerender(viewer("another"));
+    await screen.findByTestId("shogi-match");
+    finishFirstGame(GAME);
+    await pending;
+    expect(onGameLoaded.mock.calls.map(([game]) => game.meta.gameId)).toEqual(["another"]);
 });
 
 describe("RshogiCsaViewer: 詰みの表示", () => {
@@ -167,6 +254,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
 
         const props = capturedProps.at(-1);
         expect(props?.initialReview).toEqual({
+            record: WDOOR_GAME.meta,
             sfen: "startpos",
             moves: ["7g7f", "3c3d", "2g2f"],
             moveData: [
@@ -190,6 +278,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
 
         const props = capturedProps.at(-1);
         expect(props?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: "startpos",
             moves: ["7g7f"],
             moveData: [undefined],
@@ -204,11 +293,11 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         renderViewer();
 
         expect(await screen.findByText("Floodgate")).toBeTruthy();
-        expect(screen.getByText("floodgate-300-10F")).toBeTruthy();
+        expect(screen.getByText("Floodgate 5分 + 1手10秒加算")).toBeTruthy();
         const players = within(screen.getByTestId("board-top")).getByRole("region", {
             name: "対局者",
         });
-        expect(players.textContent).toBe("先手☗RAMUR3512後手☖SampleEngineR3447");
+        expect(players.textContent).toBe("先手☗RAMUレート 3512後手☖SampleEngineレート 3447");
         const link = screen.getByRole("link", { name: "元の棋譜を開く（Floodgate）" });
         expect(link.getAttribute("href")).toBe(WDOOR_GAME.meta.originUrl);
         expect(link.getAttribute("target")).toBe("_blank");
@@ -232,6 +321,50 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
 
         await screen.findByText("Floodgate");
         expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("持ち時間の欄があれば、Floodgate のイベント名は重ねて出さない", async () => {
+        vi.mocked(fetchRshogiGame).mockResolvedValue({
+            ...WDOOR_GAME,
+            meta: {
+                ...WDOOR_GAME.meta,
+                timeControl: {
+                    kind: "fischer",
+                    mainSeconds: 300,
+                    byoyomiSeconds: 0,
+                    incrementSeconds: 10,
+                },
+            },
+        });
+
+        renderViewer();
+
+        const panel = await screen.findByRole("region", { name: "対局情報" });
+        expect(within(panel).getByText("持ち時間: 5分 + 1手10秒加算")).toBeTruthy();
+        expect(within(panel).queryByText("イベント")).toBeNull();
+        expect(within(panel).queryByText("Floodgate 5分 + 1手10秒加算")).toBeNull();
+    });
+
+    it("対局場所が Floodgate でなければ、持ち時間が同じでもイベント名を出す", async () => {
+        vi.mocked(fetchRshogiGame).mockResolvedValue({
+            ...WDOOR_GAME,
+            meta: {
+                ...WDOOR_GAME.meta,
+                source: "upload",
+                timeControl: {
+                    kind: "fischer",
+                    mainSeconds: 300,
+                    byoyomiSeconds: 0,
+                    incrementSeconds: 10,
+                },
+            },
+        });
+
+        renderViewer();
+
+        const panel = await screen.findByRole("region", { name: "対局情報" });
+        expect(within(panel).getByText("その他")).toBeTruthy();
+        expect(within(panel).getByText("Floodgate 5分 + 1手10秒加算")).toBeTruthy();
     });
 
     it("upload の対局場所は「その他」で、イベント名は別の項目に出す", async () => {
@@ -264,6 +397,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: MIDGAME_SFEN,
             moves: ["B*5e", "2e2d"],
             moveData: [{ elapsedMs: 3000, evalCp: -35, pv: ["2e2d"] }, { elapsedMs: 4000 }],
@@ -281,6 +415,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
             moves: ["3c3d"],
             moveData: [undefined],
@@ -312,6 +447,7 @@ describe("RshogiCsaViewer: 外部から取り込んだ棋譜", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({
+            record: GAME.meta,
             sfen: "4k4/9/4P4/9/9/9/9/9/9 b 2R2B4G4S4N4L17P 1",
             moves: ["G*5b"],
             moveData: [undefined],
@@ -423,7 +559,11 @@ describe("RshogiCsaViewer: 見るだけの画面と「この局面から対局�
         await screen.findByTestId("shogi-match");
 
         const labels = screen.getAllByRole("button").map((button) => button.textContent);
-        expect(labels).toEqual(["研究ノートで開く", "この局面から対局", "CSA ダウンロード"]);
+        expect(labels).toEqual([
+            "研究ノートで開く",
+            "この局面から対局",
+            "棋譜をダウンロード（CSA 形式）",
+        ]);
     });
 
     it("引き継ぎ先を渡さない画面では「この局面から対局」を出さない", async () => {
@@ -500,10 +640,10 @@ describe("RshogiCsaViewer: 対局者を盤の上に出す", () => {
         const [sente, gote] = Array.from(players.children);
         expect(players.children).toHaveLength(2);
         expect(sente?.getAttribute("data-side")).toBe("sente");
-        expect(sente?.textContent).toBe("先手☗RAMU_TFR3512");
+        expect(sente?.textContent).toBe("先手☗RAMU_TFレート 3512");
         expect(gote?.getAttribute("data-side")).toBe("gote");
         // 長い名前も省略しない（幅が足りなければ折り返す）。
-        expect(gote?.textContent).toBe("後手☖sinden3_770kai_473stb_10mR3447");
+        expect(gote?.textContent).toBe("後手☖sinden3_770kai_473stb_10mレート 3447");
         expect(within(players).getByText("sinden3_770kai_473stb_10m").className).not.toContain(
             "truncate",
         );
@@ -600,7 +740,7 @@ describe("RshogiCsaViewer: 対局者を盤の上に出す", () => {
         expect(within(info).queryByText("対局 ID")).toBeNull();
         expect(within(info).queryByText(GAME_ID)).toBeNull();
         expect(within(info).getByText("対局場所")).toBeTruthy();
-        expect(within(info).getByText("floodgate-300-10F")).toBeTruthy();
+        expect(within(info).getByText("Floodgate 5分 + 1手10秒加算")).toBeTruthy();
     });
 });
 
@@ -730,12 +870,14 @@ describe("RshogiCsaViewer: 対局情報パネル", () => {
 });
 
 describe("RshogiCsaViewer", () => {
-    it("ready 状態で CSA ダウンロードボタンを表示する", async () => {
+    it("ready 状態で棋譜のダウンロードボタンを表示する", async () => {
         vi.mocked(fetchRshogiGame).mockResolvedValue(GAME);
 
         renderViewer();
 
-        expect(await screen.findByRole("button", { name: "CSA ダウンロード" })).toBeTruthy();
+        expect(
+            await screen.findByRole("button", { name: "棋譜をダウンロード（CSA 形式）" }),
+        ).toBeTruthy();
     });
 
     it("サーバーから受け取った CSA を gameId のファイル名でダウンロードする", async () => {
@@ -755,7 +897,9 @@ describe("RshogiCsaViewer", () => {
         });
         renderViewer();
 
-        const button = await screen.findByRole("button", { name: "CSA ダウンロード" });
+        const button = await screen.findByRole("button", {
+            name: "棋譜をダウンロード（CSA 形式）",
+        });
         fireEvent.click(button);
 
         expect(createObjectUrl).toHaveBeenCalledOnce();
@@ -807,18 +951,24 @@ describe("RshogiCsaViewer: モバイル幅", () => {
         fireEvent.click(infoButton);
 
         const sheet = await screen.findByRole("dialog", { name: "対局情報" });
-        expect(within(sheet).getAllByText("Floodgate").length).toBeGreaterThan(0);
+        // 対局場所は対局情報の欄に 1 回だけ出す。
+        expect(within(sheet).getAllByText("Floodgate")).toHaveLength(1);
         // 盤の上では名前を省略しうるので、シートには対局者の全文とレートを出す。
         expect(within(sheet).getByRole("region", { name: "対局者" }).textContent).toBe(
-            "先手☗RAMUR3512後手☖SampleEngineR3447",
+            "先手☗RAMUレート 3512後手☖SampleEngineレート 3447",
         );
-        expect(within(sheet).getByText("floodgate-300-10F")).toBeTruthy();
+        expect(within(sheet).getByText("Floodgate 5分 + 1手10秒加算")).toBeTruthy();
         expect(
             within(sheet)
                 .getByRole("link", { name: "元の棋譜を開く（Floodgate）" })
                 .getAttribute("href"),
         ).toBe(WDOOR_GAME.meta.originUrl);
-        expect(within(sheet).getByRole("button", { name: "CSA ダウンロード" })).toBeTruthy();
+        expect(
+            within(sheet).getByRole("button", { name: "棋譜をダウンロード（CSA 形式）" }),
+        ).toBeTruthy();
+        expect(sheet.contains(document.activeElement)).toBe(true);
+        fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
+        await waitFor(() => expect(document.activeElement).toBe(infoButton));
     });
 
     it("PC 幅では要約の行を出さない (左カラムに出るため)", async () => {
@@ -829,7 +979,7 @@ describe("RshogiCsaViewer: モバイル幅", () => {
 
         await screen.findByTestId("shogi-match");
         expect(screen.queryByRole("button", { name: /対局情報/ })).toBeNull();
-        expect(screen.getByRole("button", { name: "CSA ダウンロード" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "棋譜をダウンロード（CSA 形式）" })).toBeTruthy();
     });
 });
 

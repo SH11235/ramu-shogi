@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { fitMobileBoard } from "./studyMobileBoardFit";
 
 describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
+    it("幅の広い縦画面で盤の下に局面の帯と棋譜行が収まる", () => {
+        const fit = fitMobileBoard(721, 765);
+        expect(765 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(320);
+    });
+
     it("小さいマスでは、持ち駒 7 種類の駒台の高さを盤の高さとして確保する", () => {
         const fit = fitMobileBoard(320, 500);
         expect(fit.scale).toBe(1);

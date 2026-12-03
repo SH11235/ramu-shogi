@@ -29,6 +29,23 @@ describe("PageHeader", () => {
         expect(document.title).toBe("ラム将棋");
     });
 
+    it("スマホの幅で出さない現在地を飛ばし、その上の 2 段を出す", () => {
+        render(
+            <PageHeader
+                items={[
+                    { label: "ラム将棋", to: "/" },
+                    { label: "オンライン対局", to: "/online" },
+                    { label: "ルームが見つかりません", hideOnMobile: true },
+                ]}
+            />,
+        );
+        const wrapper = (text: string) => screen.getByText(text).closest("span.items-center");
+        expect(wrapper("ラム将棋")?.className).toContain(" flex");
+        expect(wrapper("オンライン対局")?.className).toContain(" flex");
+        expect(wrapper("ルームが見つかりません")?.className).toContain("hidden sm:flex");
+        expect(document.title).toBe("ルームが見つかりません | ラム将棋");
+    });
+
     it("トップではサイトの説明つきの名前にする", () => {
         render(<PageHeader items={[{ label: "ラム将棋" }]} />);
         expect(document.title).toBe("ラム将棋 - ブラウザで AI と指せる無料の将棋アプリ");

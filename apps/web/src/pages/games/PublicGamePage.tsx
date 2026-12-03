@@ -1,15 +1,40 @@
 import type { GameRecordDetail } from "@shogi/api-contract";
-import { parseCsaMoves } from "@shogi/app-core";
+import {
+    normalizeStudyStartSfen,
+    parseCsaGameRecord,
+    parseCsaMoves,
+    STANDARD_STUDY_RULES,
+    studyChildNodeId,
+    studyRootNodeId,
+} from "@shogi/app-core";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
-import { getRouteApi } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
+import {
+    type PlayFromPosition,
+    useShownPosition,
+} from "@shogi/ui/components/rshogi-play-from-position";
+import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
+import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
+import {
+    canOpenGameRecordAsStudy,
+    gameRecordStudyAnnotations,
+    gameRecordStudyDetails,
+} from "@shogi/ui/components/study-workspace/studyEntry";
+import { isCsaPositionOnly } from "@shogi/ui/components/study-workspace/studyImport";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-import { formatGameResult } from "./gameResultUtils";
+import {
+    formatGameDate,
+    formatGameResult,
+    isCsaNoContest,
+    publicGameKifEnding,
+} from "./gameResultUtils";
 
 const engineOptions: EngineOption[] = [
     {
@@ -22,78 +47,145 @@ const engineOptions: EngineOption[] = [
 
 const routeApi = getRouteApi("/public/games/$publicId");
 
-function GameInfoPanel({ game, moves }: { game: GameRecordDetail; moves: string[] }): ReactElement {
+export function publicGameStudySource(game: GameRecordDetail, moves: string[]) {
+    const details = gameRecordStudyDetails(game);
+    if (game.source === "csa_relay" && game.moves.length === 0 && game.kifuText) {
+        if (game.result && isCsaNoContest(game)) {
+            details.meta.result = "無勝負";
+        }
+        return { kind: "csa" as const, csa: game.kifuText, ...details };
+    }
+    return {
+        kind: "moves" as const,
+        ...details,
+        startSfen: game.initialSfen,
+        moves,
+        annotations: gameRecordStudyAnnotations(moves, game.metadata),
+        sourceKind: game.source,
+    };
+}
+
+function playerNames(game: GameRecordDetail): string {
+    return game.participants.map((player) => player.displayNameSnapshot).join(" vs ");
+}
+
+function GameInfoPanel({
+    game,
+    children,
+}: {
+    game: GameRecordDetail;
+    children?: ReactNode;
+}): ReactElement {
     return (
         <div className="flex flex-col gap-3">
-            <div className="text-sm font-semibold text-wafuu-sumi">
-                {game.participants.map((p) => p.displayNameSnapshot).join(" vs ")}
-            </div>
+            <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
             <div className="text-sm text-muted-foreground">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                <span>
-                    開始:{" "}
-                    {game.startedAt ? new Date(game.startedAt).toLocaleString("ja-JP") : "不明"}
-                </span>
-                <span>
-                    終了:{" "}
-                    {game.finishedAt ? new Date(game.finishedAt).toLocaleString("ja-JP") : "不明"}
-                </span>
+                <span>開始: {formatGameDate(game.startedAt)}</span>
+                <span>終了: {formatGameDate(game.finishedAt)}</span>
             </div>
-            <OpenAsStudy game={game} moves={moves} />
+            {children}
         </div>
     );
 }
 
-/**
- * 「研究ノートで開く」と案内。この画面は棋譜を見るだけなので、調べたいときは研究ノートにして
- * 開く（自分のノートになる）。指し手の無い棋譜では出さない。
- */
 function OpenAsStudy({
     game,
     moves,
+    getPosition,
 }: {
     game: GameRecordDetail;
     moves: string[];
+    getPosition: () => PlayFromPosition;
 }): ReactElement | null {
-    if (moves.length === 0) return null;
     return (
         <div className="flex flex-col gap-1">
             <OpenStudyButton
-                open={() =>
-                    createStudyFromKifuSource({
-                        kind: "moves",
-                        startSfen: game.initialSfen,
-                        moves,
-                    })
-                }
+                open={async () => {
+                    const position = getPosition();
+                    const rootId = studyRootNodeId(
+                        normalizeStudyStartSfen(position.sfen),
+                        STANDARD_STUDY_RULES,
+                    );
+                    const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
+                    return {
+                        ...(await createStudyFromKifuSource(publicGameStudySource(game, moves))),
+                        viewerNodeId,
+                    };
+                }}
             />
-            {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
             <p className="text-xs text-muted-foreground">
-                解析や変化の検討は、研究ノート（整備中）でできます。
+                解析や変化の検討は、研究ノートでできます。
             </p>
         </div>
     );
 }
 
-// CSA Worker (`source: 'csa_relay'`) 由来の棋譜は backend が USI moves を持たない
-// ため `moves: []` を返す (issue #613)。viewer 側で `kifuText` (CSA V2 本文) を
-// パースして USI moves を再構築する。
-export function resolveMoves(game: GameRecordDetail): string[] {
-    if (game.moves.length > 0) return game.moves;
-    if (game.source !== "csa_relay" || !game.kifuText) return game.moves;
+export function resolvePublicReview(game: GameRecordDetail) {
+    const stored = {
+        sfen: game.initialSfen,
+        moves: game.moves,
+        moveData: gameRecordStudyAnnotations(game.moves, game.metadata),
+    };
+    if (game.moves.length > 0 || game.source !== "csa_relay") return stored;
+    if (!game.kifuText) return { ...stored, invalidCsa: true };
     try {
-        return parseCsaMoves(game.kifuText);
+        const csa = parseCsaGameRecord(game.kifuText);
+        if (!csa.moves.length && !isCsaPositionOnly(game.kifuText)) {
+            return { ...stored, invalidCsa: true };
+        }
+        return {
+            sfen: csa.startSfen,
+            moves: csa.moves,
+            moveData: csaAnnotationsToMoveData(csa.annotations),
+        };
     } catch (err) {
-        // CSA パース失敗は viewer 表示を空盤面で起動させる仕様だが、原因追跡のため
-        // 本番でも console に出力する。
-        console.error("[PublicGamePage] CSA moves parse failed:", err);
-        return [];
+        console.error("[PublicGamePage] CSA record parse failed:", err);
+        // 初期配置が不完全な旧棋譜でも、読み取れる指し手は表示する。
+        try {
+            return { ...stored, moves: parseCsaMoves(game.kifuText), invalidCsa: true };
+        } catch {
+            return { ...stored, invalidCsa: true };
+        }
     }
 }
 
 export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
-    const moves = resolveMoves(game);
+    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const storageKey = `ramu-public-game-ply:${game.id}:${entryKey}`;
+    return <PublicGameReview key={storageKey} game={game} storageKey={storageKey} />;
+}
+
+function PublicGameReview({
+    game,
+    storageKey,
+}: {
+    game: GameRecordDetail;
+    storageKey: string;
+}): ReactElement {
+    const [openAt] = useState(() => {
+        try {
+            const saved = window.sessionStorage.getItem(storageKey);
+            return saved !== null && /^\d+$/.test(saved) ? Number(saved) : undefined;
+        } catch {
+            return undefined;
+        }
+    });
+    const shownPosition = useShownPosition();
+    const review = resolvePublicReview(game);
+    const { moves } = review;
+    const hasReviewRecord =
+        moves.length > 0 ||
+        (!("invalidCsa" in review) &&
+            canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
+    const openStudy = hasReviewRecord ? (
+        <OpenAsStudy
+            game={game}
+            moves={moves}
+            getPosition={() => shownPosition.getShownPosition(review.sfen)}
+        />
+    ) : null;
     // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
     // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
     const isMobile = useIsMobile();
@@ -113,19 +205,52 @@ export default function PublicGamePage(): ReactElement {
                         gote: { role: "human" },
                     }}
                     initialReview={{
-                        sfen: game.initialSfen,
-                        moves,
+                        ...review,
+                        openAt,
+                        record: {
+                            senteName: game.participants.find((player) => player.seat === "b")
+                                ?.displayNameSnapshot,
+                            goteName: game.participants.find((player) => player.seat === "w")
+                                ?.displayNameSnapshot,
+                            startedAtMs: parseGameRecordDate(game.startedAt)?.getTime(),
+                            endedAtMs: parseGameRecordDate(game.finishedAt)?.getTime(),
+                            ending: publicGameKifEnding(game, review.sfen, moves.length),
+                        },
+                    }}
+                    onPositionSnapshot={(position) => {
+                        shownPosition.handlePositionSnapshot(position);
+                        if (position.sfen !== review.sfen) return;
+                        try {
+                            window.sessionStorage.setItem(
+                                storageKey,
+                                String(position.moves.length),
+                            );
+                        } catch {
+                            // 履歴を保存できない環境でも、盤の操作と研究ノートへの引き継ぎは続ける。
+                        }
                     }}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
-                    reviewLeftContent={<GameInfoPanel game={game} moves={moves} />}
+                    reviewLeftContent={
+                        <GameInfoPanel game={game}>
+                            {openStudy}
+                            {hasReviewRecord && moves.length === 0 && <GameInfoKifCopy />}
+                        </GameInfoPanel>
+                    }
+                    mobileHeaderContent={
+                        <span className="block truncate text-xs font-semibold">
+                            {playerNames(game)}
+                        </span>
+                    }
+                    mobileReviewActions={
+                        <MobileGameInfo>
+                            <GameInfoPanel game={game} />
+                            {hasReviewRecord && <GameInfoKifCopy />}
+                        </MobileGameInfo>
+                    }
                 />
-                {isMobile && (
-                    <div className="px-2 pb-4">
-                        <OpenAsStudy game={game} moves={moves} />
-                    </div>
-                )}
+                {isMobile && <div className="px-2 pb-4">{openStudy}</div>}
             </div>
         </>
     );

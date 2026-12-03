@@ -3,6 +3,7 @@ import {
     NNUE_DB_VERSION,
     NNUE_MAX_SIZE_BYTES,
     NNUE_PROGRESS_THROTTLE_MS,
+    sha256Hex,
 } from "@shogi/app-core";
 import type {
     AnalysisBudget,
@@ -23,7 +24,7 @@ type WasmModuleSource = WebAssembly.Module | ArrayBuffer | Uint8Array | string |
 type WasmInitInput =
     | WasmModuleSource
     | {
-          module_or_path: WasmModuleSource;
+          module_or_path: WasmModuleSource | Response;
           memory?: WebAssembly.Memory;
           thread_stack_size?: number;
       };
@@ -61,7 +62,7 @@ type WasmWorkerBindings = {
     setOption: (name: string, value: string | number | boolean) => Promise<void> | void;
     stopEngine: () => void;
     initThreadPool?: (poolSize: number) => Promise<void> | void;
-    defaultWasmModuleUrl?: URL;
+    defaultWasmModule?: WasmModuleSource;
 };
 
 type WasmExports = {
@@ -95,6 +96,7 @@ type WorkerCommand =
     | AnalysisCommand
     | MateCommand
     | InitCommand
+    | (CommandBase & { type: "bookEngineInfo" })
     | (CommandBase & {
           type: "loadPosition";
           sfen: string;
@@ -376,6 +378,9 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     let cachedModel: ModelCache | null = null;
     let lastInit: InitCommand | null = null;
     let moduleReady: Promise<void> | null = null;
+    let hashSource: string | Uint8Array | undefined;
+    let moduleHash: string | undefined;
+    let appliedOptions: Record<string, string> = {};
     let threadPoolReady: Promise<void> | null = null;
     let wasmExports: WasmExports | null = null;
 
@@ -464,9 +469,20 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
         if (!moduleReady) {
             const input =
                 wasmModule ??
-                bindings.defaultWasmModuleUrl ??
+                bindings.defaultWasmModule ??
                 new URL("../pkg/engine_wasm_bg.wasm", import.meta.url);
-            moduleReady = bindings.initWasm({ module_or_path: input }).then((exports) => {
+            const initialize = async () => {
+                if (typeof input === "string" || input instanceof URL) {
+                    const response = await fetch(input);
+                    if (!response.ok) throw new Error("エンジン本体を読み込めません");
+                    hashSource = input.toString();
+                    return bindings.initWasm({ module_or_path: response });
+                }
+                if (input instanceof ArrayBuffer) hashSource = new Uint8Array(input);
+                if (input instanceof Uint8Array) hashSource = input;
+                return bindings.initWasm({ module_or_path: input });
+            };
+            moduleReady = initialize().then((exports) => {
                 wasmExports = exports as WasmExports;
                 bindings.setEventHandler((event: EngineEvent) => {
                     if (analysisRun && event.type === "info") {
@@ -521,6 +537,9 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
         const opts = command?.opts ?? lastInit?.opts;
         await ensureThreadPool(opts);
         await bindings.initEngine(opts ?? undefined);
+        appliedOptions = { Threads: String(opts?.threads ?? 1) };
+        if (opts?.multiPv !== undefined) appliedOptions.MultiPV = String(Math.max(1, opts.multiPv));
+        if (opts?.ttSizeMb !== undefined) appliedOptions.USI_Hash = String(opts.ttSizeMb);
         engineInitialized = true;
 
         await loadModelIfNeeded(opts);
@@ -529,6 +548,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
         const modelUri = opts?.modelUri ?? opts?.nnuePath;
         if (!modelUri) {
             await bindings.setOption("MaterialLevel", 9);
+            appliedOptions.MaterialLevel = "9";
         }
     }
 
@@ -601,7 +621,11 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
         const requestId = "requestId" in command ? command.requestId : undefined;
 
         try {
-            if (!["prepareAnalysis", "runAnalysis", "releaseAnalysis"].includes(command.type))
+            if (
+                !["prepareAnalysis", "runAnalysis", "releaseAnalysis", "bookEngineInfo"].includes(
+                    command.type,
+                )
+            )
                 analysisSession = null;
             switch (command.type) {
                 case "init":
@@ -609,6 +633,28 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                     await applyInit(command);
                     postAck(requestId);
                     break;
+                case "bookEngineInfo": {
+                    if (!moduleHash) {
+                        if (!hashSource) throw new Error("エンジン本体のバイト列を確認できません");
+                        let bytes: Uint8Array;
+                        if (typeof hashSource === "string") {
+                            const response = await fetch(hashSource, { cache: "force-cache" });
+                            if (!response.ok) throw new Error("エンジン本体を読み込めません");
+                            bytes = new Uint8Array(await response.arrayBuffer());
+                        } else {
+                            bytes = hashSource;
+                        }
+                        moduleHash = sha256Hex(bytes);
+                        hashSource = undefined;
+                    }
+                    ctx.postMessage({
+                        type: "bookEngineInfo",
+                        sha256: moduleHash,
+                        options: { ...appliedOptions },
+                    });
+                    postAck(requestId);
+                    break;
+                }
                 case "loadPosition":
                     await ensureEngineReady();
                     await bindings.loadPosition(
@@ -703,6 +749,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                 case "setOption":
                     await ensureEngineReady();
                     await bindings.setOption(command.name, command.value);
+                    appliedOptions[command.name] = String(command.value);
                     postAck(requestId);
                     break;
                 case "stop":
@@ -745,6 +792,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                 ctx.postMessage(message);
             }
             postAck(requestId, error);
+            if (command.type === "bookEngineInfo") return;
             postEvent({ type: "error", message: String(error) });
         }
     }

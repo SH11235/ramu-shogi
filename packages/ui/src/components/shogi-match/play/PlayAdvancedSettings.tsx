@@ -412,6 +412,7 @@ export function PlayAdvancedSettings({
 
             <Group title="ルール・評価関数">
                 <button
+                    data-usage-action="play.pass_rights"
                     ref={passRightsButtonRef}
                     type="button"
                     disabled={settingsLocked}
@@ -425,7 +426,12 @@ export function PlayAdvancedSettings({
                             : "なし"}
                     </span>
                 </button>
-                <button type="button" onClick={onOpenNnueManager} className={ROW_BUTTON_CLASS}>
+                <button
+                    data-usage-action="play.nnue_manager"
+                    type="button"
+                    onClick={onOpenNnueManager}
+                    className={ROW_BUTTON_CLASS}
+                >
                     <span>AI（評価関数）</span>
                     <span aria-hidden className="text-wafuu-sumi-light">
                         ›
@@ -433,11 +439,12 @@ export function PlayAdvancedSettings({
                 </button>
                 {onOpenEngineManager && (
                     <button
+                        data-usage-action="play.engine_manager"
                         type="button"
                         onClick={onOpenEngineManager}
                         className={ROW_BUTTON_CLASS}
                     >
-                        <span>外部エンジンを管理</span>
+                        <span>エンジンの管理</span>
                         <span aria-hidden className="text-wafuu-sumi-light">
                             ›
                         </span>

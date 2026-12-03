@@ -323,6 +323,15 @@ export interface ThreadInfo {
 }
 
 export interface EngineClient {
+    getBookEngineInfo?(): Promise<{
+        sha256: string;
+        defaults: Record<string, string>;
+        evalSha256?: string | null;
+        options?: Record<string, string>;
+        name?: string;
+        version?: string;
+    }>;
+
     /** 実行時能力を検査する解析専用 API。未対応バックエンドでは存在しない。 */
     analysis?: AnalysisClient;
     /** 詰み探索 (df-pn)。未対応バックエンドでは存在しない。 */
@@ -480,6 +489,7 @@ export type AnalysisBudget =
     | { type: "time"; milliseconds: number }
     | { type: "nodes"; nodes: number };
 export interface AnalysisFinished {
+    bestmove?: string | null;
     sessionId: string;
     runId: number;
     reason: "paused" | "budgetReached" | "depthReached" | "terminal";
@@ -507,6 +517,7 @@ export interface AnalysisClient {
         budget: AnalysisBudget,
         onInfo: (info: EngineInfoEvent) => void,
     ): Promise<AnalysisRun>;
+    /** 保持していた探索状態を失った場合は InvalidStateError で知らせる。 */
     resume(
         sessionId: string,
         budget: AnalysisBudget,

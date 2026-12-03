@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { infinitySafeReplacer } from "../utils/infinitySafeReplacer";
-import type { ReviewMoveEval } from "./useKifuImportExport";
+import type { ReviewMoveEval, ReviewRecordInfo } from "./useKifuImportExport";
 import type { useKifuNavigation } from "./useKifuNavigation";
 
 const reviewMoveDataKeyCache = new WeakMap<(ReviewMoveEval | undefined)[], string>();
@@ -24,14 +24,15 @@ interface LoadedReviewSignature {
 }
 
 export interface InitialReviewInput {
+    record?: ReviewRecordInfo;
     sfen: string;
     moves: string[];
     moveData?: (ReviewMoveEval | undefined)[];
     /**
-     * 最初に取り込んだときに開く局面。`"start"` は開始局面、省略時は最終手（観戦は最新手を追う）。
+     * 最初に取り込んだときに開く局面。`"start"` は開始局面、数値はその手数、省略時は最終手。
      * 取り込んだ後の更新（手が伸びた・評価値が届いた）には効かない。
      */
-    openAt?: "start";
+    openAt?: "start" | number;
 }
 
 type InitialReviewSyncMode = "skip" | "import" | "diff";
@@ -56,7 +57,10 @@ const isSameReviewMoveEval = (
     a: ReviewMoveEval | undefined,
     b: ReviewMoveEval | undefined,
 ): boolean =>
-    a?.elapsedMs === b?.elapsedMs && a?.evalCp === b?.evalCp && a?.evalMate === b?.evalMate;
+    a?.elapsedMs === b?.elapsedMs &&
+    a?.evalCp === b?.evalCp &&
+    a?.evalMate === b?.evalMate &&
+    (a?.pv === b?.pv || a?.pv?.join(" ") === b?.pv?.join(" "));
 
 export const applyReviewMoveDataDiff = (
     navigation: Pick<ReturnType<typeof useKifuNavigation>, "updateMoveEvalAtPly">,
@@ -99,8 +103,10 @@ export function useInitialReviewSync({
     initialReview,
     navigation,
     importSfen,
+    onImportError,
 }: {
     positionReady: boolean;
+    onImportError?: (error: unknown) => void;
     initialReview: InitialReviewInput | undefined;
     navigation: ReturnType<typeof useKifuNavigation>;
     importSfen: (
@@ -112,7 +118,9 @@ export function useInitialReviewSync({
             moveData?: (ReviewMoveEval | undefined)[];
         },
     ) => Promise<void>;
-}): void {
+}): boolean {
+    const [settled, setSettled] = useState<LoadedReviewSignature | null>(null);
+    const reportImportError = useEffectEvent((error: unknown) => onImportError?.(error));
     const loadedReviewRef = useRef<LoadedReviewSignature | null>(null);
     const loadedReviewMoveDataRef = useRef<(ReviewMoveEval | undefined)[] | undefined>(undefined);
     const importSfenRef = useRef(importSfen);
@@ -124,6 +132,10 @@ export function useInitialReviewSync({
     const reviewMoveData = initialReview?.moveData;
     const reviewMoveDataKey = stringifyReviewMoveData(reviewMoveData);
     const getLatestReview = useEffectEvent(() => initialReview);
+    const getOpeningPly = useEffectEvent((firstImport: boolean) => {
+        if (!firstImport && settled !== null) return undefined;
+        return initialReview?.openAt === "start" ? 0 : initialReview?.openAt;
+    });
     const applyLatestReviewMoveDataDiff = useEffectEvent((moves: string[]) => {
         const nextMoveData = getLatestReview()?.moveData;
         const result = applyReviewMoveDataDiff(
@@ -166,8 +178,7 @@ export function useInitialReviewSync({
         const navState = navigationRef.current.state;
         const wasFollowingTip = navState.currentPly === navState.totalPly;
         const restorePly = navState.currentPly;
-        // 最初の取り込みだけ、開始局面から開く指定に従う。
-        const openAtStart = loaded === null && getLatestReview()?.openAt === "start";
+        const initialPly = getOpeningPly(loaded === null);
 
         // await 前に確定して StrictMode の二重実行を冪等化する。連続着手で先行 import が
         // 後着 import に追い越されたら、isStale で古い import の state 適用を中止する。
@@ -176,7 +187,7 @@ export function useInitialReviewSync({
         loadedReviewMoveDataRef.current = importMoveData;
         void importSfenRef
             .current(reviewSfen, reviewMoves, {
-                gotoPly: openAtStart ? 0 : wasFollowingTip ? undefined : restorePly,
+                gotoPly: initialPly ?? (wasFollowingTip ? undefined : restorePly),
                 moveData: importMoveData,
                 isStale: () =>
                     loadedReviewRef.current?.sfen !== reviewSfen ||
@@ -204,6 +215,7 @@ export function useInitialReviewSync({
                     ) {
                         return;
                     }
+                    setSettled(nextSignature);
                     const latestMoveData = latestReview.moveData;
                     const result = applyReviewMoveDataDiff(
                         navigationRef.current,
@@ -233,10 +245,18 @@ export function useInitialReviewSync({
                     loadedReviewRef.current?.movesKey === movesKey &&
                     loadedReviewRef.current?.moveDataKey === reviewMoveDataKey
                 ) {
+                    setSettled(nextSignature);
+                    reportImportError(err);
                     loadedReviewRef.current = null;
                     loadedReviewMoveDataRef.current = undefined;
                 }
                 console.error("[rshogi] initialReview の取り込みに失敗しました", err);
             });
     }, [positionReady, reviewSfen, reviewMoves, reviewMoveDataKey]);
+    return (
+        positionReady &&
+        (!initialReview ||
+            (settled?.sfen === initialReview.sfen &&
+                settled.movesKey === initialReview.moves.join(" ")))
+    );
 }

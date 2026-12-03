@@ -7,7 +7,7 @@
 import type { PositionState, Square } from "@shogi/app-core";
 import { applyMoveAllowingStudyPass } from "@shogi/app-core";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CloseIconButton } from "../../close-icon-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../dialog";
 import { StaticBoardView } from "../../static-board-view";
@@ -97,6 +97,7 @@ export function PvPreviewDialog({
 
     // 現在のプレビュー位置（0 = 開始局面、1 = PVの1手目後、...）
     const [previewIndex, setPreviewIndex] = useState(0);
+    const opener = useRef<HTMLElement | null>(null);
     const [pvList, setPvList] = useState<HTMLDivElement | null>(null);
     // biome-ignore lint/correctness/useExhaustiveDependencies: 見ている手が変わるたびに送り直す
     useEffect(() => {
@@ -197,7 +198,21 @@ export function PvPreviewDialog({
     return (
         <Dialog defaultOpen onOpenChange={(isOpen) => !isOpen && onClose()}>
             <DialogContent
-                onCloseAutoFocus={onCloseAutoFocus}
+                onOpenAutoFocus={() => {
+                    opener.current =
+                        document.activeElement instanceof HTMLElement
+                            ? document.activeElement
+                            : null;
+                }}
+                onCloseAutoFocus={
+                    onCloseAutoFocus ??
+                    ((event) => {
+                        if (opener.current?.isConnected) {
+                            event.preventDefault();
+                            opener.current.focus();
+                        }
+                    })
+                }
                 // 盤と送りのボタン・読み筋を 1 画面に収めるため、背の低い画面でも高さをほぼ使う。
                 className="max-h-[calc(100dvh-24px)] max-w-[500px] p-3 sm:p-6"
                 // 説明を渡したときだけ関連付ける（渡さない呼び出しは、これまでどおり）。
@@ -240,6 +255,8 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex(0)}
+                            aria-label="読み筋の最初へ"
+                            title="読み筋の最初へ"
                             aria-disabled={previewIndex === 0}
                             tabIndex={previewIndex === 0 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
@@ -249,6 +266,8 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex((prev) => Math.max(0, prev - 1))}
+                            aria-label="読み筋を1手戻る"
+                            title="読み筋を1手戻る"
                             aria-disabled={previewIndex === 0}
                             tabIndex={previewIndex === 0 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
@@ -265,6 +284,8 @@ export function PvPreviewDialog({
                             onClick={() =>
                                 setPreviewIndex((prev) => Math.min(positions.length - 1, prev + 1))
                             }
+                            aria-label="読み筋を1手進む"
+                            title="読み筋を1手進む"
                             aria-disabled={previewIndex >= positions.length - 1}
                             tabIndex={previewIndex >= positions.length - 1 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
@@ -274,6 +295,8 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex(positions.length - 1)}
+                            aria-label="読み筋の最後へ"
+                            title="読み筋の最後へ"
                             aria-disabled={previewIndex >= positions.length - 1}
                             tabIndex={previewIndex >= positions.length - 1 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"

@@ -24,12 +24,12 @@ import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
 
 const routeApi = getRouteApi("/studies/new");
 
-/** どこの棋譜から選ぶか。`rshogi` は観戦・公開の棋譜、`games` は自分の対局。 */
+/** どこの棋譜から選ぶか。`rshogi` は観戦の棋譜、`games` はマイ棋譜。 */
 export type NewStudySource = "rshogi" | "games";
 
 const SOURCES: { id: NewStudySource; label: string }[] = [
-    { id: "rshogi", label: "観戦・公開の棋譜" },
-    { id: "games", label: "自分の対局" },
+    { id: "rshogi", label: "観戦の棋譜" },
+    { id: "games", label: "マイ棋譜" },
 ];
 
 const resolveRshogiApiBaseUrl = (): string | undefined => {
@@ -38,7 +38,7 @@ const resolveRshogiApiBaseUrl = (): string | undefined => {
 };
 
 /**
- * 研究ノートにする棋譜を選ぶ画面。選んだ棋譜は、棋譜を見る画面を経ずにそのまま研究ノートで開く
+ * 研究ノートで開く棋譜を選ぶ画面。選んだ棋譜は、棋譜を見る画面を経ずにそのまま研究ノートで開く
  * （同じ棋譜のノートがあればそれを開く）。研究ノートの一覧の「ほかの棋譜から作る」から来る。
  */
 export default function NewStudyFromGamePage(): ReactElement {
@@ -66,7 +66,7 @@ export default function NewStudyFromGamePage(): ReactElement {
             if (!response.ok) throw new Error("棋譜を読み込めませんでした");
             const { game } = (await response.json()) as GetGameResponse;
             if (!canOpenGameRecordAsStudy(game)) {
-                throw new Error("この対局は研究ノートにできません（指し手が無い、など）");
+                throw new Error("この棋譜には研究ノートに取り込める手順や終局局面がありません。");
             }
             return openStudyFromGameRecord(game);
         });
@@ -103,14 +103,14 @@ export default function NewStudyFromGamePage(): ReactElement {
                 items={[
                     { label: "ラム将棋", to: "/" },
                     { label: "研究ノート", to: "/studies" },
-                    { label: "棋譜から作る" },
+                    { label: "棋譜を選ぶ" },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 <PageHeading
-                    title="研究ノートにする棋譜を選ぶ"
-                    description="選ぶと、そのまま研究ノートで開きます。"
+                    title="研究ノートで開く棋譜を選ぶ"
+                    description="この棋譜の研究ノートがすでにある場合は、そのノートを開きます。"
                 />
 
                 <div
@@ -199,7 +199,7 @@ const fetchOwnGames = async (cursor: string | null, signal?: AbortSignal) => {
     return (await response.json()) as ListGamesResponse;
 };
 
-/** 自分の対局の一覧。押すと、その対局を研究ノートで開く。 */
+/** マイ棋譜の一覧。押すと、その対局を研究ノートで開く。 */
 function OwnGamesPicker({
     onSelectGame,
 }: {
@@ -262,7 +262,7 @@ function OwnGamesPicker({
     if (state.status === "needsAuth") {
         return (
             <AuthRequiredCard
-                title="ログインすると、自分の対局から研究ノートを作れます"
+                title="ログインすると、マイ棋譜から研究ノートを作れます"
                 details={[
                     "保存済みのオンライン対局を選んで、そのまま研究ノートで振り返れます。",
                     "別の端末から同じアカウントでログインしても、同じノートを開けます。",

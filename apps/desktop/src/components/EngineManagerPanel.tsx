@@ -27,6 +27,7 @@ type RegistrationState = "idle" | "probing" | "saving" | "error";
 interface EngineManagerPanelProps {
     registryService: EngineRegistryService;
     previewSessionService: PreviewSessionService;
+    onOpenNnueLibrary: () => void;
     onEnginesChange?: (engines: EngineRegistration[]) => void;
 }
 
@@ -56,13 +57,14 @@ function PreviewStatusBadge({ status }: { status: PreviewSessionStatus }): React
 export function EngineManagerPanel({
     registryService,
     previewSessionService,
+    onOpenNnueLibrary,
     onEnginesChange,
 }: EngineManagerPanelProps): ReactElement {
     const [engines, setEngines] = useState<EngineRegistration[]>([]);
     const [state, setState] = useState<RegistrationState>("idle");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [selectedEngine, setSelectedEngine] = useState<EngineRegistration | null>(null);
-    const [optionValues, setOptionValues] = useState<OptionValue[]>([]);
+    const [optionValues, setOptionValues] = useState<OptionValue[] | null>(null);
     const [previewStatus, setPreviewStatus] = useState<PreviewSessionStatus>({ state: "idle" });
     const serviceRef = useRef(previewSessionService);
     // 非同期結果のstaleness guard: 選択中のengine.idを追跡
@@ -101,18 +103,26 @@ export function EngineManagerPanel({
 
     const handleRegister = async () => {
         setErrorMessage(null);
-        const result = await open({
-            multiple: false,
-            directory: false,
-        });
-
-        if (!result) return;
-        const path = typeof result === "string" ? result : result[0];
-        if (!path) return;
-
-        setState("probing");
         try {
-            const probeResult = await registryService.probe(path);
+            const path = await open({
+                title: "外部 USI エンジンの実行ファイルを選択",
+                multiple: false,
+                directory: false,
+            });
+            if (!path) return;
+            if (/\.nnue$/i.test(path)) {
+                throw new Error(
+                    "NNUE ファイルは「評価関数ライブラリを開く」から追加してください。",
+                );
+            }
+            setState("probing");
+            const probeResult = await registryService.probe(path).catch((error: unknown) => {
+                if (!/\.bin$/i.test(path)) throw error;
+                const detail = error instanceof Error ? error.message : String(error);
+                throw new Error(
+                    `${detail}。評価関数の .bin ファイルは「評価関数ライブラリを開く」から追加してください。`,
+                );
+            });
             const displayName = deriveDisplayName(path, probeResult.name);
 
             setState("saving");
@@ -138,7 +148,7 @@ export function EngineManagerPanel({
             await previewSessionService.dispose();
             setPreviewStatus({ state: "idle" });
             setSelectedEngine(null);
-            setOptionValues([]);
+            setOptionValues(null);
         }
         setDeleteTarget(null);
         await refreshEngines();
@@ -153,9 +163,22 @@ export function EngineManagerPanel({
         }
         debounceTimers.current.clear();
         setSelectedEngine(engine);
+        setOptionValues(null);
+        setPreviewStatus({ state: "idle" });
+        setErrorMessage(null);
         setEditName(engine.displayName);
 
-        const opts = await registryService.loadOptions(engineId);
+        let opts: OptionValue[];
+        try {
+            opts = await registryService.loadOptions(engineId);
+        } catch (error) {
+            if (selectedEngineIdRef.current === engineId) {
+                setErrorMessage(
+                    `設定を読み込めませんでした: ${error instanceof Error ? error.message : String(error)}`,
+                );
+            }
+            return;
+        }
         // Staleness check: 別エンジンが選択されていたら無視
         if (selectedEngineIdRef.current !== engineId) return;
         setOptionValues(opts);
@@ -184,7 +207,7 @@ export function EngineManagerPanel({
     };
 
     const handleOptionChange = (name: string, value: string | number | boolean) => {
-        if (!selectedEngine) return;
+        if (!selectedEngine || !optionValues) return;
         const newValues = [...optionValues];
         const idx = newValues.findIndex((v) => v.name === name);
         if (idx >= 0) {
@@ -193,19 +216,23 @@ export function EngineManagerPanel({
             newValues.push({ name, value });
         }
         setOptionValues(newValues);
+        void registryService.saveOptions(selectedEngine.id, newValues).catch((error: unknown) => {
+            setErrorMessage(
+                `設定を保存できませんでした: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        });
 
         // Debounced live apply to preview session (best-effort)
         const existing = debounceTimers.current.get(name);
         if (existing) clearTimeout(existing);
         const timer = setTimeout(() => {
             debounceTimers.current.delete(name);
-            if (previewStatus.state === "ready") {
+            const preview = previewSessionService.getStatus();
+            if (preview.state === "ready" && preview.registrationId === selectedEngine.id) {
                 previewSessionService.setOption(name, value).catch(() => {
                     setPreviewStatus(previewSessionService.getStatus());
                 });
             }
-            // Save to persistent store
-            void registryService.saveOptions(selectedEngine.id, newValues);
         }, 300);
         debounceTimers.current.set(name, timer);
     };
@@ -232,8 +259,20 @@ export function EngineManagerPanel({
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-wafuu-sumi">外部エンジン管理</span>
+            <section className="flex flex-col items-start gap-2 border-b border-border pb-4">
+                <h3 className="font-semibold text-foreground">内蔵 rshogi</h3>
+                <p className="text-sm text-muted-foreground">
+                    対局や解析に使う評価関数（.nnue / .bin）をライブラリに追加できます。
+                </p>
+                <Button variant="outline" size="sm" onClick={onOpenNnueLibrary}>
+                    評価関数ライブラリを開く
+                </Button>
+            </section>
+            <div className="flex flex-col items-start gap-2">
+                <h3 className="font-semibold text-foreground">外部 USI エンジン</h3>
+                <p className="text-sm text-muted-foreground">
+                    YaneuraOu などの実行ファイルを登録すると、対局や解析で選べます。
+                </p>
                 <Button
                     variant="outline"
                     size="sm"
@@ -244,12 +283,15 @@ export function EngineManagerPanel({
                         ? "検証中..."
                         : state === "saving"
                           ? "保存中..."
-                          : "エンジンを追加"}
+                          : "実行ファイルを登録…"}
                 </Button>
             </div>
 
             {errorMessage && (
-                <div className="text-xs text-destructive bg-destructive/10 p-2 rounded">
+                <div
+                    role="alert"
+                    className="text-xs text-destructive bg-destructive/10 p-2 rounded"
+                >
                     {errorMessage}
                 </div>
             )}
@@ -258,38 +300,45 @@ export function EngineManagerPanel({
             <div className="flex flex-col gap-1">
                 {engines.length === 0 ? (
                     <div className="text-xs text-muted-foreground py-2">
-                        登録済みの外部エンジンはありません
+                        外部 USI エンジンは未登録です。
                     </div>
                 ) : (
-                    engines.map((engine) => (
-                        <div
-                            key={engine.id}
-                            className={`flex items-center justify-between gap-2 p-2 rounded text-sm transition-colors ${
-                                selectedEngine?.id === engine.id
-                                    ? "bg-wafuu-kincha/10 border border-wafuu-kincha"
-                                    : "hover:bg-wafuu-washi border border-transparent"
-                            }`}
-                        >
-                            <button
-                                type="button"
-                                onClick={() => handleSelectEngine(engine)}
-                                className="flex flex-col min-w-0 text-left cursor-pointer flex-1"
+                    <>
+                        <p className="text-xs text-muted-foreground">
+                            登録済みのエンジンを選ぶと設定を開きます。
+                        </p>
+                        {engines.map((engine) => (
+                            <div
+                                key={engine.id}
+                                className={`flex items-center justify-between gap-2 p-2 rounded text-sm transition-colors ${
+                                    selectedEngine?.id === engine.id
+                                        ? "bg-wafuu-kincha/10 border border-wafuu-kincha"
+                                        : "hover:bg-wafuu-washi border border-transparent"
+                                }`}
                             >
-                                <span className="truncate font-medium">{engine.displayName}</span>
-                                <span className="text-xs text-muted-foreground truncate">
-                                    {engine.author}
-                                </span>
-                            </button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setDeleteTarget(engine.id)}
-                                className="text-destructive hover:text-destructive shrink-0"
-                            >
-                                削除
-                            </Button>
-                        </div>
-                    ))
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectEngine(engine)}
+                                    className="flex flex-col min-w-0 text-left cursor-pointer flex-1"
+                                >
+                                    <span className="truncate font-medium">
+                                        {engine.displayName}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground truncate">
+                                        {engine.author}
+                                    </span>
+                                </button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setDeleteTarget(engine.id)}
+                                    className="text-destructive hover:text-destructive shrink-0"
+                                >
+                                    削除
+                                </Button>
+                            </div>
+                        ))}
+                    </>
                 )}
             </div>
 
@@ -327,19 +376,21 @@ export function EngineManagerPanel({
                             </Button>
                         )}
                     </div>
-                    <UsiOptionForm
-                        options={selectedEngine.options}
-                        values={optionValues}
-                        onOptionChange={handleOptionChange}
-                        onButtonClick={isPreviewReady ? handleButtonClick : undefined}
-                        onResetAll={async () => {
-                            const defaults: OptionValue[] = selectedEngine.options
-                                .filter((o) => o.type !== "button")
-                                .map((o) => ({ name: o.name, value: o.default }));
-                            setOptionValues(defaults);
-                            await registryService.saveOptions(selectedEngine.id, defaults);
-                        }}
-                    />
+                    {optionValues && (
+                        <UsiOptionForm
+                            options={selectedEngine.options}
+                            values={optionValues}
+                            onOptionChange={handleOptionChange}
+                            onButtonClick={isPreviewReady ? handleButtonClick : undefined}
+                            onResetAll={async () => {
+                                const defaults: OptionValue[] = selectedEngine.options
+                                    .filter((o) => o.type !== "button")
+                                    .map((o) => ({ name: o.name, value: o.default }));
+                                setOptionValues(defaults);
+                                await registryService.saveOptions(selectedEngine.id, defaults);
+                            }}
+                        />
+                    )}
                 </div>
             )}
 

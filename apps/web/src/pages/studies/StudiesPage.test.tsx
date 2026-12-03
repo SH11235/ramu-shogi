@@ -1,5 +1,5 @@
 import { createMemoryStudyStore, createStudySync, type StudySync } from "@shogi/study-client";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -73,10 +73,10 @@ describe("StudiesPage", () => {
         ).toBeTruthy();
         expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
-        expect(
-            screen.getByRole("link", { name: "観戦・棋譜一覧から選ぶ" }).getAttribute("href"),
-        ).toBe("/studies/new");
-        expect(screen.getByRole("link", { name: /自分の対局から選ぶ/ }).getAttribute("href")).toBe(
+        expect(screen.getByRole("link", { name: "観戦の棋譜から選ぶ" }).getAttribute("href")).toBe(
+            "/studies/new",
+        );
+        expect(screen.getByRole("link", { name: /マイ棋譜から選ぶ/ }).getAttribute("href")).toBe(
             "/studies/new?from=games",
         );
     });
@@ -87,7 +87,7 @@ describe("StudiesPage", () => {
         fireEvent.change(await screen.findByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: CSA },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートにする" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
 
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
         const local = await currentSync.listLocal();
@@ -126,7 +126,7 @@ describe("StudiesPage", () => {
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
         ).toBe(true);
-        expect(screen.getByRole("button", { name: "研究ノートにする" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "研究ノートを作る" })).toBeTruthy();
         finish(new TextEncoder().encode(CSA).buffer);
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     });
@@ -137,7 +137,7 @@ describe("StudiesPage", () => {
         fireEvent.change(await screen.findByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: "こんにちは" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "研究ノートにする" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
 
         expect((await screen.findByRole("alert")).textContent).toContain(
             "棋譜の形式を判別できませんでした",
@@ -174,14 +174,18 @@ describe("StudiesPage", () => {
             // 取り直した結果、未ログインだった。
             auth = { ...authSignedIn("user-1"), isLoadingSession: true };
             view.rerender(<StudiesPage api={api} />);
+            const listLocal = vi.spyOn(currentSync, "listLocal");
             auth = AUTH_SIGNED_OUT;
             view.rerender(<StudiesPage api={api} />);
+            await waitFor(() => expect(listLocal).toHaveBeenCalled());
+            await act(async () => {
+                await listLocal.mock.results[0].value;
+            });
             expect(
                 await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
             ).toBeTruthy();
             expect(screen.queryByText(/読み込めませんでした/)).toBeNull();
             // 未ログインでは一覧の API を呼ばないので、取り直しは繰り返さない。
-            await new Promise((resolve) => setTimeout(resolve, 30));
             expect(api.list).toHaveBeenCalledTimes(1);
             expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1);
         });
@@ -238,7 +242,7 @@ describe("StudiesPage", () => {
         const cloud = await screen.findByRole("link", { name: /クラウドのノート/ });
         expect(cloud.getAttribute("href")).toBe(`/studies/${CLOUD_ID}`);
         expect(cloud.textContent).toContain("☗RAMU 対 ☖Panda");
-        expect(cloud.textContent).toContain("観戦・棋譜一覧の棋譜");
+        expect(cloud.textContent).toContain("観戦の棋譜");
         expect(cloud.textContent).toContain("解析済み");
         expect(cloud.textContent).toContain("クラウドに保存済み");
         const local = screen.getByRole("link", { name: /ブラウザのノート/ });
@@ -281,6 +285,33 @@ describe("StudiesPage", () => {
         expect(
             await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
         ).toBeTruthy();
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })),
+        );
+    });
+
+    it("削除を取り消すと元のボタンへ、確定すると残るノートのリンクへ戻る", async () => {
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "消すノート"));
+        await currentSync.createStudy(createTestDoc(CLOUD_ID, "残すノート"));
+        render(<StudiesPage api={createOfflineApi()} />);
+        const opener = await screen.findByRole("button", { name: "「消すノート」を削除" });
+        fireEvent.click(opener);
+        fireEvent.click(
+            within(await screen.findByRole("alertdialog")).getByRole("button", { name: "やめる" }),
+        );
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+        fireEvent.click(opener);
+        fireEvent.click(
+            within(await screen.findByRole("alertdialog")).getByRole("button", {
+                name: "削除する",
+            }),
+        );
+        await waitFor(() =>
+            expect(screen.queryByRole("button", { name: "「消すノート」を削除" })).toBeNull(),
+        );
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("link", { name: /残すノート/ })),
+        );
     });
 
     describe("クラウドにだけあるノートの削除が 404 だったとき", () => {
@@ -378,12 +409,11 @@ describe("StudiesPage", () => {
             // 別のタブで user-2 に切り替わり、この画面のログイン状態も user-2 になった。
             auth = authSignedIn("user-2");
             view.rerender(<StudiesPage api={api} verifySession={verifySession} />);
-            // 確認が残っていたら、そのまま確定する（user-2 のセッションでは 404 が返る）。
             await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
-            const confirm = screen.queryByRole("button", { name: "削除する" });
-            if (confirm) fireEvent.click(confirm);
-            await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await act(async () => {
+                await vi.mocked(api.list).mock.results[1].value;
+            });
+            expect(screen.queryByRole("alertdialog")).toBeNull();
 
             expect(hasDraft()).toBe(true);
             expect(api.delete).not.toHaveBeenCalled();
@@ -452,6 +482,10 @@ describe("StudiesPage", () => {
         const held = new Promise<void>((resolve) => {
             releaseMore = resolve;
         });
+        let releaseList!: () => void;
+        const nextList = new Promise<void>((resolve) => {
+            releaseList = resolve;
+        });
         const page = (title: string, id: string, nextCursor: string | null) => ({
             ok: true as const,
             status: 200,
@@ -479,23 +513,31 @@ describe("StudiesPage", () => {
                     await held;
                     return page("user-1 の続き", LOCAL_ID, null);
                 }
-                return currentSync.getSession()?.userId === "user-1"
-                    ? page("user-1 のノート", CLOUD_ID, "c1")
-                    : { ok: true as const, status: 200, data: { studies: [], nextCursor: null } };
+                if (currentSync.getSession()?.userId === "user-1")
+                    return page("user-1 のノート", CLOUD_ID, "c1");
+                await nextList;
+                return page("user-2 のノート", CLOUD_ID, null);
             }),
         });
         auth = authSignedIn("user-1");
         const view = render(<StudiesPage api={api} />);
         fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
+        expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "c1" }));
+        const more = vi.mocked(api.list).mock.results.at(-1)?.value;
 
         auth = authSignedIn("user-2");
         view.rerender(<StudiesPage api={api} />);
-        await waitFor(() =>
-            expect(screen.queryByRole("link", { name: /user-1 のノート/ })).toBeNull(),
-        );
-        releaseMore();
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
+        await act(async () => {
+            releaseMore();
+            await more;
+        });
 
         expect(screen.queryByRole("link", { name: /user-1 の続き/ })).toBeNull();
+        await act(async () => {
+            releaseList();
+            await vi.mocked(api.list).mock.results[2].value;
+        });
+        expect(await screen.findByRole("link", { name: /user-2 のノート/ })).toBeTruthy();
     });
 });

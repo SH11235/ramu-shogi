@@ -637,7 +637,7 @@ describe("subscribeRshogiLiveGame: Floodgate コメント (eval / PV)", () => {
         vi.useRealTimers();
     });
 
-    const openWithSnapshot = () => {
+    const openWithSnapshot = (lines: string[] = []) => {
         const mocks = makeMocks();
         subscribeRshogiLiveGame(
             "game-1",
@@ -646,7 +646,7 @@ describe("subscribeRshogiLiveGame: Floodgate コメント (eval / PV)", () => {
         );
         const ws = mocks.wsInstances[0];
         ws.fireOpen();
-        ws.fireLines(buildSnapshotLines([]));
+        ws.fireLines(buildSnapshotLines(lines));
         return { ...mocks, ws };
     };
 
@@ -658,7 +658,12 @@ describe("subscribeRshogiLiveGame: Floodgate コメント (eval / PV)", () => {
         expect(events.moveComments).toEqual([
             {
                 ply: 1,
-                comment: { raw: "* 123 +7776FU -3334FU", evalCp: 123, pv: ["+7776FU", "-3334FU"] },
+                comment: {
+                    raw: "* 123 +7776FU -3334FU",
+                    evalCp: 123,
+                    pv: ["+7776FU", "-3334FU"],
+                    usiPv: ["3c3d"],
+                },
             },
         ]);
         // 2 手目 (後手, ply=2) とそのコメント。eval は先手視点固定なので負値も来うる。
@@ -674,6 +679,25 @@ describe("subscribeRshogiLiveGame: Floodgate コメント (eval / PV)", () => {
         ws.fireLines(["+7776FU,T8", "'* 100"]);
         expect(events.moves[0]).toEqual({ csaMove: "7g7f", elapsedSec: 8 });
         expect(events.moveComments[0]).toEqual({ ply: 1, comment: { raw: "* 100", evalCp: 100 } });
+    });
+
+    it("snapshot の最終手より後に届く読み筋も、その局面から USI で再生できる", () => {
+        const { ws, events } = openWithSnapshot(["+7776FU,T8", "'* 30"]);
+        ws.fireLines(["'* 30 +7776FU -3334FU +2726FU"]);
+        expect(events.moveComments[0]).toMatchObject({
+            ply: 1,
+            comment: { evalCp: 30, usiPv: ["3c3d", "2g2f"] },
+        });
+    });
+
+    it("再接続の snapshot で、評価だけの訂正と自由コメントが続いても読み筋を保持する", () => {
+        const { events } = openWithSnapshot(["+7776FU,T8", "'* 30 -3334FU", "'* 40", "'free text"]);
+        expect(events.snapshot[0].moveDetails[0].comment).toEqual({
+            raw: "free text",
+            evalCp: 40,
+            pv: ["-3334FU"],
+            usiPv: ["3c3d"],
+        });
     });
 
     it("live: 解析不能なコメントは raw のみ保持し evalCp/pv は undefined", () => {
@@ -722,12 +746,12 @@ describe("subscribeRshogiLiveGame: Floodgate コメント (eval / PV)", () => {
             {
                 csaMove: "7g7f",
                 elapsedSec: 8,
-                comment: { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"] },
+                comment: { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"], usiPv: ["3c3d"] },
             },
             {
                 csaMove: "3c3d",
                 elapsedSec: 7,
-                comment: { raw: "* -20 +2726FU", evalCp: -20, pv: ["+2726FU"] },
+                comment: { raw: "* -20 +2726FU", evalCp: -20, pv: ["+2726FU"], usiPv: ["2g2f"] },
             },
         ]);
     });
@@ -1129,7 +1153,12 @@ describe("subscribeRshogiLiveGame: モック (apiBaseUrl 未指定 + gameId が 
         expect(snap.moveDetails[0]).toEqual({
             csaMove: "7g7f",
             elapsedSec: 3,
-            comment: { raw: "* 30 -3334FU +2726FU", evalCp: 30, pv: ["-3334FU", "+2726FU"] },
+            comment: {
+                raw: "* 30 -3334FU +2726FU",
+                evalCp: 30,
+                pv: ["-3334FU", "+2726FU"],
+                usiPv: ["3c3d", "2g2f"],
+            },
         });
         // ply6 は後手有利 (先手視点で負値) の連続下げの起点
         expect(snap.moveDetails[5].comment?.evalCp).toBe(-25);

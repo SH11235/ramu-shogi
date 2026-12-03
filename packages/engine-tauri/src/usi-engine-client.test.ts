@@ -26,6 +26,7 @@ describe("createUsiEngineClient", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.clearAllMocks();
     });
 
@@ -46,7 +47,7 @@ describe("createUsiEngineClient", () => {
         await client.init();
 
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_start", {
-            registration_id: "reg-1",
+            registrationId: "reg-1",
         });
         expect(invokeMock).not.toHaveBeenCalledWith("usi_engine_quit", expect.anything());
     });
@@ -55,11 +56,11 @@ describe("createUsiEngineClient", () => {
         const client = createUsiEngineClient({ registrationId: "reg-1" });
         await client.init({ threads: 4 });
         expect(invokeMock).toHaveBeenLastCalledWith("usi_engine_start", {
-            registration_id: "reg-1",
+            registrationId: "reg-1",
         });
         await client.init({ threads: 1, usiThreads: 1 });
         expect(invokeMock).toHaveBeenLastCalledWith("usi_engine_start", {
-            registration_id: "reg-1",
+            registrationId: "reg-1",
             threads: 1,
         });
         expect(invokeMock.mock.calls.some(([command]) => command === "usi_engine_setoption")).toBe(
@@ -74,7 +75,7 @@ describe("createUsiEngineClient", () => {
         await client.init();
 
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_quit", {
-            session_id: "session-1",
+            sessionId: "session-1",
         });
         expect(unlistenMock).toHaveBeenCalledTimes(1);
 
@@ -92,7 +93,7 @@ describe("createUsiEngineClient", () => {
         // 新セッションで動作する
         await client.stop();
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_stop", {
-            session_id: "session-2",
+            sessionId: "session-2",
         });
     });
 
@@ -113,7 +114,7 @@ describe("createUsiEngineClient", () => {
         await client.dispose();
         const quitCalls = invokeMock.mock.calls.filter(([cmd]) => cmd === "usi_engine_quit");
         expect(quitCalls).toHaveLength(2);
-        expect(quitCalls[1]?.[1]).toEqual({ session_id: "session-1" });
+        expect(quitCalls[1]?.[1]).toEqual({ sessionId: "session-1" });
     });
 
     it("並行 init は直列化され、片方のセッションがリークしない", async () => {
@@ -123,7 +124,7 @@ describe("createUsiEngineClient", () => {
         // 2 回 start され、先行分 (session-1) は quit 済み
         expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "usi_engine_start")).toHaveLength(2);
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_quit", {
-            session_id: "session-1",
+            sessionId: "session-1",
         });
 
         // quit は 2 回目の start より先に実行される (直列化の検証)
@@ -137,7 +138,7 @@ describe("createUsiEngineClient", () => {
 
         await client.stop();
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_stop", {
-            session_id: "session-2",
+            sessionId: "session-2",
         });
     });
 
@@ -147,7 +148,7 @@ describe("createUsiEngineClient", () => {
 
         await expect(client.init()).rejects.toThrow("listen failed");
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_quit", {
-            session_id: "session-1",
+            sessionId: "session-1",
         });
     });
 
@@ -167,7 +168,7 @@ describe("createUsiEngineClient", () => {
         invokeMock.mockImplementation(async () => undefined);
         await client.dispose();
         const quitCalls = invokeMock.mock.calls.filter(([cmd]) => cmd === "usi_engine_quit");
-        expect(quitCalls[quitCalls.length - 1]?.[1]).toEqual({ session_id: "session-1" });
+        expect(quitCalls[quitCalls.length - 1]?.[1]).toEqual({ sessionId: "session-1" });
         expect(quitCalls).toHaveLength(2);
     });
 
@@ -177,7 +178,7 @@ describe("createUsiEngineClient", () => {
         await client.dispose();
 
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_quit", {
-            session_id: "session-1",
+            sessionId: "session-1",
         });
         expect(unlistenMock).toHaveBeenCalledTimes(1);
     });
@@ -190,7 +191,7 @@ describe("createUsiEngineClient", () => {
         });
 
         expect(invokeMock).toHaveBeenCalledWith("usi_engine_go", {
-            session_id: "session-1",
+            sessionId: "session-1",
             params: {
                 maxDepth: undefined,
                 nodes: undefined,
@@ -215,13 +216,16 @@ describe("createUsiEngineClient", () => {
         await client.init();
         const handle = await client.search({ limits: { movetimeMs: 86_400_000 } });
         let stopped = false;
+        vi.useFakeTimers();
         const stopping = handle.cancel().then(() => {
             stopped = true;
         });
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(invokeMock).toHaveBeenCalledWith("usi_engine_stop", { session_id: "session-1" });
-        expect(stopped).toBe(false);
-        deliver({ type: "bestmove", move: "7g7f" });
+        setTimeout(() => {
+            expect(invokeMock).toHaveBeenCalledWith("usi_engine_stop", { sessionId: "session-1" });
+            expect(stopped).toBe(false);
+            deliver({ type: "bestmove", move: "7g7f" });
+        }, 1);
+        await vi.advanceTimersByTimeAsync(1);
         await stopping;
         expect(stopped).toBe(true);
     });

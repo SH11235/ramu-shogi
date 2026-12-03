@@ -25,6 +25,7 @@ pub enum CsaError {
     ConfigInvalid(String),
     EngineError(String),
     Session(String),
+    Login(String),
     Io(std::io::Error),
 }
 
@@ -34,6 +35,16 @@ impl std::fmt::Display for CsaError {
             Self::ConfigInvalid(s) => write!(f, "設定不正: {s}"),
             Self::EngineError(s) => write!(f, "エンジンエラー: {s}"),
             Self::Session(s) => write!(f, "セッションエラー: {s}"),
+            Self::Login(s) => {
+                let reason = s.strip_prefix("ログイン失敗: ").unwrap_or(s);
+                if reason == "LOGIN:incorrect" {
+                    f.write_str(
+                        "ログインできませんでした。ユーザーIDとパスワードを確認してください。",
+                    )
+                } else {
+                    write!(f, "ログインできませんでした。{reason}")
+                }
+            }
             Self::Io(e) => write!(f, "I/Oエラー: {e}"),
         }
     }

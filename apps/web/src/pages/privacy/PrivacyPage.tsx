@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { Section } from "../../components/Section";
 
 function PolicySection({
@@ -14,7 +14,7 @@ function PolicySection({
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-foreground">{title}</h2>
+            <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
             <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
         </section>
     );
@@ -127,7 +127,7 @@ export default function PrivacyPage(): ReactElement {
                             をご参照ください。
                         </p>
                         <p className="mt-2">
-                            オンライン対局の部屋を作成するときは、自動化された不正な利用を防ぐためにCloudflare
+                            オンライン対局のルームを作成するときは、自動化された不正な利用を防ぐためにCloudflare
                             Turnstileを利用します。確認のため、ブラウザの情報やIPアドレスがCloudflareに送信されます。
                         </p>
                         <p className="mt-2">

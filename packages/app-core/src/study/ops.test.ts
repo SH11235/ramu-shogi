@@ -6,8 +6,11 @@ import {
     applyStudyOps,
     compareStudyAnalysisPriority,
     isStudyUsiMove,
+    mergeStudyAnalysisResults,
+    normalizeAnalysisResult,
     StudyOpError,
     studyDocumentToOps,
+    toStudyLayerV2,
 } from "./ops";
 import type {
     StudyAnalysisResult,
@@ -526,10 +529,54 @@ describe("再送と再適用", () => {
         const remote = { ...baseDoc(["7g7f", "3c3d"]), id: "other", title: "既存のノート" };
         const merged = applyStudyOps(remote, studyDocumentToOps(local));
         expect(merged.tree).toEqual(local.tree);
-        expect(merged.layers).toEqual(local.layers);
+        expect(merged.layers).toEqual(
+            local.layers.map((layer) => ({ ...toStudyLayerV2(layer), aliases: {} })),
+        );
         expect(merged.id).toBe("other");
         expect(merged.title).toBe("既存のノート");
         // 既に同じ中身なら何も変わらない。
         expect(applyStudyOps(merged, studyDocumentToOps(local))).toBe(merged);
     });
+});
+it("読みの優先順位と独立に解析済みの範囲を合成し、順序と再送で結果が変わらない", () => {
+    const request = {
+        kind: "wasm",
+        build: "a",
+        timeMs: 1000,
+        mode: "full",
+    } as const;
+    const a = normalizeAnalysisResult(
+        result({
+            depth: 20,
+            completion: "aborted",
+            request: { ...request, timeMs: 9000 },
+        }),
+    );
+    const b = normalizeAnalysisResult(
+        result({ request: { ...request, mode: "read", timeMs: null } }),
+    );
+    const c = normalizeAnalysisResult(result({ request: { ...request, timeMs: 0 } }));
+    const merged = mergeStudyAnalysisResults(a, b);
+    expect(merged).toEqual({
+        ...a,
+        completion: "completed",
+        coverage: { fullTimeMs: null, read: true },
+    });
+    expect(mergeStudyAnalysisResults(b, a)).toEqual(merged);
+    expect(mergeStudyAnalysisResults(merged, c)).toEqual(
+        mergeStudyAnalysisResults(a, mergeStudyAnalysisResults(c, b)),
+    );
+    expect(mergeStudyAnalysisResults(merged, c).coverage).toEqual({ fullTimeMs: 0, read: true });
+    expect(mergeStudyAnalysisResults(merged, b)).toBe(merged);
+});
+
+it("同順位では request で決まり、負けた読みも範囲に加わる", () => {
+    const base = { kind: "native", build: "a", timeMs: 0, mode: "full" } as const;
+    const a = normalizeAnalysisResult(result({ request: base }));
+    const b = normalizeAnalysisResult(
+        result({ request: { ...base, build: "b", timeMs: null, mode: "read" } }),
+    );
+    const expected = { ...b, coverage: { read: true, fullTimeMs: 0 } };
+    expect(mergeStudyAnalysisResults(a, b)).toEqual(expected);
+    expect(mergeStudyAnalysisResults(b, a)).toEqual(expected);
 });

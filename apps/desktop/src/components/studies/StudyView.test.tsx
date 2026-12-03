@@ -6,6 +6,7 @@ import {
     type StudySync,
 } from "@shogi/study-client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // 研究ノートの画面そのもの（盤・解析）は ui 側で確かめている。ここでは、Desktop の保存との
@@ -23,6 +24,7 @@ const workspace = vi.hoisted(() => ({
 }));
 vi.mock("@shogi/ui", () => ({
     StudyWorkspace: (props: {
+        navigation?: ReactNode;
         doc: StudyDocument;
         onApplyOps: (ops: StudyOp[]) => unknown;
         notice?: { text: string } | null;
@@ -38,6 +40,7 @@ vi.mock("@shogi/ui", () => ({
         workspace.newNote = props.newNote;
         return (
             <div>
+                {props.navigation}
                 <p data-testid="title">{props.doc.title}</p>
                 <p data-testid="nodes">{Object.keys(props.doc.tree.nodes).length}</p>
                 <p data-testid="engines">{props.engineOptions.map((e) => e.id).join(",")}</p>
@@ -281,7 +284,7 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
                 onPlayFromPosition={vi.fn()}
             />,
         );
-        fireEvent.click(screen.getByRole("button", { name: "← 研究ノートの一覧へ戻る" }));
+        fireEvent.click(screen.getByRole("button", { name: "← ノート一覧へ戻る" }));
         expect(onBackToList).toHaveBeenCalledTimes(1);
     });
 });

@@ -16,6 +16,26 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
+it("delivers the stopped search's final channel events before cancel resolves", async () => {
+    invoke.mockResolvedValue(undefined);
+    const client = createTauriBatchEngineClient();
+    const listener = vi.fn();
+    client.subscribe(listener);
+    const handle = await client.search({ limits: { maxDepth: 2 } });
+    const events = invoke.mock.lastCall?.[1].events;
+    const cancelled = vi.fn();
+    const stopping = handle.cancel().then(cancelled);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(cancelled).not.toHaveBeenCalled();
+    const info = { type: "info", nodes: 6000 };
+    const bestmove = { type: "bestmove", move: "2g2f" };
+    events.onmessage(info);
+    events.onmessage(bestmove);
+    await stopping;
+    events.onmessage(info);
+    expect(listener.mock.calls).toEqual([[info], [bestmove]]);
+});
+
 it("routes each worker and search separately, including a stale cancel", async () => {
     invoke.mockImplementation(async (command) =>
         command === "engine_thread_info"
@@ -77,4 +97,40 @@ it("routes each worker and search separately, including a stale cancel", async (
     await first.dispose();
     expect(invoke.mock.lastCall).toEqual(["engine_batch_dispose", { workerId: firstId }]);
     expect(await getNativeBatchParallelism()).toBe(96);
+});
+
+it("keeps native analysis events and pause handles scoped to each run", async () => {
+    let nextId = 0;
+    invoke.mockImplementation(async (command) => {
+        if (command === "engine_thread_info") return { activeThreads: 1, hardwareConcurrency: 4 };
+        if (command === "engine_batch_analysis_start") return ++nextId;
+    });
+    const worker = createTauriBatchEngineClient();
+    await worker.init();
+    const analysis = worker.analysis;
+    if (!analysis) throw new Error("Missing native analysis");
+    expect(analysis.available()).toBe(true);
+    const info = vi.fn();
+    const first = await analysis.start("root", { type: "time", milliseconds: 25 }, info);
+    const channel = invoke.mock.lastCall?.[1].events;
+    channel.onmessage({ type: "info", value: { type: "info", depth: 4, scoreCp: null } });
+    expect(info).toHaveBeenCalledExactlyOnceWith({ type: "info", depth: 4 });
+    channel.onmessage({
+        type: "finished",
+        value: { sessionId: "root", runId: 1, totalNodes: 256 },
+    });
+    const second = await analysis.resume("root", { type: "nodes", nodes: 512 }, info);
+    expect(second.runId).toBe(2);
+    channel.onmessage({ type: "info", value: { type: "info", depth: 81 } });
+    expect(info).toHaveBeenCalledTimes(1);
+    expect((await first.pause()).totalNodes).toBe(256);
+    expect(invoke.mock.lastCall).toEqual([
+        "engine_batch_analysis_pause",
+        {
+            workerId: expect.any(String),
+            sessionId: "root",
+            runId: 1,
+        },
+    ]);
+    await analysis.release();
 });

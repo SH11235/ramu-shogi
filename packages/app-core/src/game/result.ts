@@ -7,6 +7,8 @@ type GameEndReason =
     | { kind: "time_expired"; loser: Player }
     | { kind: "resignation"; loser: Player }
     | { kind: "checkmate"; loser: Player }
+    | { kind: "repetition" }
+    | { kind: "perpetual_check"; loser: Player }
     | { kind: "win_declaration"; winner: Player };
 
 /**
@@ -14,7 +16,7 @@ type GameEndReason =
  */
 export interface GameResult {
     /** 勝者 */
-    winner: Player;
+    winner: Player | null;
     /** 終了理由 */
     reason: GameEndReason;
     /** 終局時点での手数 */
@@ -36,12 +38,17 @@ export function getReasonText(reason: GameEndReason): string {
             return `${playerLabel(reason.loser)}が詰み`;
         case "win_declaration":
             return `${playerLabel(reason.winner)}が勝利宣言`;
+        case "repetition":
+            return "千日手";
+        case "perpetual_check":
+            return `${playerLabel(reason.loser)}の連続王手の千日手`;
     }
 }
 
 /**
  * 勝者ラベルを取得
  */
-export function getWinnerLabel(winner: Player): string {
+export function getWinnerLabel(winner: Player | null): string {
+    if (winner === null) return "引き分け";
     return winner === "sente" ? "先手の勝ち" : "後手の勝ち";
 }

@@ -10,6 +10,7 @@ import {
 import type {
     AiSupportSettings,
     ErrorCode,
+    GameResult,
     RoomClient,
     Seat,
     SnapshotPayload,
@@ -20,7 +21,7 @@ import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { useShogiSound } from "../hooks/useShogiSound";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import type { NnueAccountStore } from "./nnue-library/types";
-import { exportGameKif } from "./online-game-state";
+import { exportGameKif, isUnlimitedTimeControl, matchingMoveElapsedMs } from "./online-game-state";
 import { AnalysisSummaryBar } from "./online-game-view/AnalysisSummaryBar";
 import { ConnectionNotices } from "./online-game-view/ConnectionNotices";
 import { GameEndDialog } from "./online-game-view/GameEndDialog";
@@ -36,6 +37,7 @@ import { TakebackApprovalDialog, TakebackPendingBanner } from "./online-game-vie
 import { useOnlineAiAnalysis } from "./online-game-view/useOnlineAiAnalysis";
 import { useOnlineClock } from "./online-game-view/useOnlineClock";
 import { useOnlineGameRoom } from "./online-game-view/useOnlineGameRoom";
+import { RamRunningIcon } from "./ram-running-icon";
 import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import {
     KIFU_NAV_STEP_TEN,
@@ -52,6 +54,9 @@ import { normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
 import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { determinePromotion } from "./shogi-match/utils/promotionLogic";
+
+// 横 22 ドットの絵を、まわりの文字 1 字と少しの幅（1.25em）に収める
+const AI_ICON_DOT_SIZE = 1.25 / 22;
 
 const BOARD_DISPLAY_SETTINGS = {
     highlightLastMove: true,
@@ -90,6 +95,9 @@ interface OnlineGameViewProps {
         moves: string[];
         analysisMarkers: Array<{ seat: "b" | "w"; ply: number }>;
         gameRecordId: string | null;
+        moveElapsedMs?: number[];
+        playerNames: { b: string; w: string };
+        result: GameResult;
     }) => void;
     onExit?: () => void;
     /** 参加した席のまま、サーバーが必ず snapshot を返す要求を送る。送る手段が無ければ false */
@@ -110,6 +118,7 @@ export function OnlineGameView({
 }: OnlineGameViewProps): ReactElement {
     // ─── AI サポート設定 ─────────────────────────────────────────────────────
     const aiSupport = snapshot.settings.aiSupport as AiSupportSettings | null;
+    const unlimitedClock = isUnlimitedTimeControl(snapshot.settings.timeControl);
     const myAiSettings = seat !== "s" && aiSupport ? aiSupport[seat === "b" ? "b" : "w"] : null;
 
     // ─── UI インタラクション状態（useReducer） ───────────────────────────────
@@ -351,7 +360,7 @@ export function OnlineGameView({
 
     // ─── 盤面クリック処理 ────────────────────────────────────────────────────
 
-    function handleBoardSelect(squareId: string): void {
+    function handleBoardSelect(squareId: string, shiftKey = false): void {
         if (!canPlay || gameResult || !position) return;
 
         // 持ち駒を選択中の場合 → ドロップ
@@ -396,7 +405,7 @@ export function OnlineGameView({
 
             const promotion = determinePromotion(new Set(legalMoves), from, to);
 
-            if (promotion === "forced") {
+            if (promotion === "forced" || (promotion === "optional" && shiftKey)) {
                 void sendMove(usiPromote, squareId);
             } else if (promotion === "optional") {
                 dispatchUI({
@@ -676,6 +685,7 @@ export function OnlineGameView({
                     seat={flipBoard ? "b" : "w"}
                     isMyTurn={flipBoard ? turn === "b" : turn === "w"}
                     remainMs={flipBoard ? clockDisplay.b : clockDisplay.w}
+                    unlimited={unlimitedClock}
                     isOffline={flipBoard ? offlineSeats.has("b") : offlineSeats.has("w")}
                     passRightsCount={
                         passRights != null ? (flipBoard ? passRights.b : passRights.w) : undefined
@@ -754,6 +764,7 @@ export function OnlineGameView({
                     seat={flipBoard ? "w" : "b"}
                     isMyTurn={flipBoard ? turn === "w" : turn === "b"}
                     remainMs={flipBoard ? clockDisplay.w : clockDisplay.b}
+                    unlimited={unlimitedClock}
                     isOffline={flipBoard ? offlineSeats.has("w") : offlineSeats.has("b")}
                     passRightsCount={
                         passRights != null ? (flipBoard ? passRights.w : passRights.b) : undefined
@@ -865,7 +876,14 @@ export function OnlineGameView({
                             className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
                             aria-label="AI解析"
                         >
-                            🤖 AI解析
+                            {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
+                            <RamRunningIcon
+                                dotSize={AI_ICON_DOT_SIZE}
+                                dotUnit="em"
+                                running={false}
+                                className="mr-1 align-middle"
+                            />
+                            AI解析
                         </button>
                     )}
                 </div>
@@ -932,8 +950,18 @@ export function OnlineGameView({
                                   onStartReview({
                                       sfen: startSfenRef.current,
                                       moves: movesRef.current,
+                                      moveElapsedMs: usiMoveLog.every(
+                                          (entry, i) => entry.usi === movesRef.current[i],
+                                      )
+                                          ? matchingMoveElapsedMs(
+                                                usiMoveLog.map((entry) => entry.elapsedMs),
+                                                movesRef.current,
+                                            )
+                                          : undefined,
                                       analysisMarkers: analysisLog,
                                       gameRecordId: gameRecordIdRef.current,
+                                      playerNames,
+                                      result: gameResult,
                                   })
                             : undefined
                     }

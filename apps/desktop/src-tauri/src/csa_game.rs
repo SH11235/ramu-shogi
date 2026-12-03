@@ -90,6 +90,13 @@ async fn run_csa_session_task(
     drop(lock_guard);
 }
 
+fn builtin_match_evaluator(mut evaluator: crate::Evaluator, nnue_loaded: bool) -> crate::Evaluator {
+    if evaluator.material.is_none() && !nnue_loaded {
+        evaluator.material = Some(rshogi_core::eval::MaterialLevel::Lv9);
+    }
+    evaluator
+}
+
 // ─── Tauri commands ───
 
 #[tauri::command]
@@ -137,7 +144,14 @@ pub async fn csa_start(
     let lock_guard = engine_lock.acquire()?;
     crate::lock_engine(&engine_state.batch)?.require_idle()?;
     if config.engine.engine_type == CsaEngineType::Builtin {
-        crate::stop_active_search(&engine_state)?;
+        let mut inner = crate::lock_engine(&engine_state.inner)?;
+        inner.stop_and_reclaim();
+        let evaluator = builtin_match_evaluator(
+            crate::Evaluator::current(),
+            rshogi_core::nnue::is_nnue_initialized(),
+        );
+        evaluator.apply();
+        inner.prepare_evaluator_cache(evaluator);
     }
 
     // shutdown フラグを reset (前回 run の残留値を消す)
@@ -190,4 +204,33 @@ pub async fn csa_load_config(app: AppHandle) -> Result<Option<serde_json::Value>
         .store("csa-store.json")
         .map_err(|e| format!("ストア初期化エラー: {e}"))?;
     Ok(store.get("csa-config"))
+}
+
+#[cfg(test)]
+mod evaluator_tests {
+    use super::builtin_match_evaluator;
+    use crate::Evaluator;
+    use rshogi_core::eval::MaterialLevel;
+
+    #[test]
+    fn builtin_match_uses_material_only_when_no_evaluator_is_available() {
+        let nnue = Evaluator {
+            material: None,
+            fv_scale: 14,
+        };
+        let material = Evaluator {
+            material: Some(MaterialLevel::Lv3),
+            ..nnue
+        };
+        assert_eq!(
+            builtin_match_evaluator(nnue, false),
+            Evaluator {
+                material: Some(MaterialLevel::Lv9),
+                ..nnue
+            }
+        );
+        assert_eq!(builtin_match_evaluator(nnue, true), nnue);
+        assert_eq!(builtin_match_evaluator(material, false), material);
+        assert_eq!(builtin_match_evaluator(material, true), material);
+    }
 }

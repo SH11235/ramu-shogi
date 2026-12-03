@@ -101,7 +101,7 @@ describe("MobileSettingsSheet", () => {
     it("棋譜ビューアでは、表示の設定だけを残す（解析しないので、解析の設定は出さない）", () => {
         renderSheet({ viewerMode: true });
         expect(screen.queryByText("解析エンジン")).toBeNull();
-        expect(screen.queryByRole("button", { name: "外部エンジンを管理" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "エンジンの管理" })).toBeNull();
         expect(screen.getByText("表示設定")).toBeTruthy();
         expect(screen.getByText("マスの中の座標")).toBeTruthy();
         expect(screen.getByText("盤の外に筋・段を表示")).toBeTruthy();
@@ -137,4 +137,25 @@ describe("MobileSettingsSheet", () => {
         });
         expect(onEngineThreadsChange).toHaveBeenLastCalledWith({ sente: 1, gote: 0 });
     });
+});
+
+it("狭幅で先手と解析に選んだ外部エンジンの設定を別々に開く", () => {
+    const onOpenEngineSettings = vi.fn();
+    renderSheet({
+        sides: { sente: { role: "engine", engineId: "usi" }, gote: { role: "human" } },
+        analysisEngineId: "usi",
+        isMatchRunning: true,
+        settingsLocked: true,
+        onOpenEngineSettings,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "先手 外部エンジン 設定" }));
+    fireEvent.click(screen.getByRole("button", { name: "解析 外部エンジン 設定" }));
+    expect(onOpenEngineSettings.mock.calls).toEqual([["sente"], ["analysis"]]);
+    expect(screen.queryByRole("button", { name: /後手.*設定/ })).toBeNull();
+});
+
+it("起動前のエンジン設定を押すとシート内で案内する", () => {
+    renderSheet({ analysisEngineId: "usi", onOpenEngineSettings: () => false });
+    fireEvent.click(screen.getByRole("button", { name: "解析 外部エンジン 設定" }));
+    expect(screen.getByRole("status").textContent).toContain("エンジン起動後");
 });

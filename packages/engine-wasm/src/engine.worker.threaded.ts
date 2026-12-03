@@ -55,5 +55,5 @@ createEngineWorker({
     setOption,
     stopEngine,
     initThreadPool,
-    defaultWasmModuleUrl: new URL("../pkg-threaded/engine_wasm_bg.wasm", import.meta.url),
+    defaultWasmModule: new URL("../pkg-threaded/engine_wasm_bg.wasm", import.meta.url),
 });

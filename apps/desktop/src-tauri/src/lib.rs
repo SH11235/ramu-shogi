@@ -6,6 +6,7 @@ mod csa_session;
 mod csa_sink;
 mod csa_types;
 mod engine_lock;
+mod native_analysis;
 #[path = "../../../../packages/rust-core/shared/nnue_settings.rs"]
 mod nnue_settings;
 mod usi_engine;
@@ -1063,12 +1064,32 @@ struct ThreadInfoResponse {
 }
 
 #[tauri::command]
+fn engine_record_options(
+    state: State<'_, Arc<EngineState>>,
+    worker_id: Option<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let options = if let Some(id) = worker_id {
+        lock_engine(&state.batch)?.worker_options(&id)?.clone()
+    } else {
+        lock_engine(&state.inner)?.options.clone()
+    };
+    Ok([
+        ("Threads".into(), options.num_threads.to_string()),
+        ("USI_Hash".into(), options.tt_size_mb.to_string()),
+        ("MultiPV".into(), options.multi_pv.to_string()),
+    ]
+    .into())
+}
+
+#[tauri::command]
 fn engine_thread_info(
     state: State<'_, Arc<EngineState>>,
     worker_id: Option<String>,
 ) -> Result<ThreadInfoResponse, String> {
     let active_threads = if let Some(worker_id) = worker_id {
-        lock_engine(&state.batch)?.worker_threads(&worker_id)?
+        lock_engine(&state.batch)?
+            .worker_options(&worker_id)?
+            .num_threads
     } else {
         lock_engine(&state.inner)?.options.num_threads
     };
@@ -1608,9 +1629,13 @@ async fn calculate_nnue_hash(app: AppHandle, id: String) -> Result<String, Strin
         return Err(format!("NNUE not found: {normalized_id}"));
     }
     ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
-    let mut file = tokio::fs::File::open(&path)
+    hash_file(&path).await
+}
+
+async fn hash_file(path: &Path) -> Result<String, String> {
+    let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|e| format!("Failed to open NNUE file: {e}"))?;
+        .map_err(|e| format!("ファイルを開けません: {e}"))?;
 
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024]; // 64KB バッファ
@@ -1619,7 +1644,7 @@ async fn calculate_nnue_hash(app: AppHandle, id: String) -> Result<String, Strin
         let n = file
             .read(&mut buffer)
             .await
-            .map_err(|e| format!("Failed to read NNUE file: {e}"))?;
+            .map_err(|e| format!("ファイルを読めません: {e}"))?;
         if n == 0 {
             break;
         }
@@ -1628,6 +1653,33 @@ async fn calculate_nnue_hash(app: AppHandle, id: String) -> Result<String, Strin
 
     let hash = hasher.finalize();
     Ok(hex::encode(hash))
+}
+
+#[tauri::command]
+async fn calculate_engine_hash() -> Result<String, String> {
+    hash_file(&std::env::current_exe().map_err(|e| e.to_string())?).await
+}
+
+#[tauri::command]
+async fn save_study_file(app: AppHandle, file_name: String, text: String) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let name = Path::new(&file_name)
+        .file_name()
+        .and_then(|part| part.to_str())
+        .ok_or_else(|| "ファイル名を使えません".to_string())?
+        .to_owned();
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_file_name(name).blocking_save_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if let Some(path) = path {
+        tokio::fs::write(path.into_path().map_err(|e| e.to_string())?, text)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 /// NNUE ファイル一覧を取得
@@ -2270,6 +2322,14 @@ async fn usi_engine_delete(app: AppHandle, registration_id: String) -> Result<()
 }
 
 #[tauri::command]
+async fn usi_engine_record_info(
+    session_id: String,
+    manager: State<'_, usi_engine::UsiEngineManager>,
+) -> Result<usi_engine::EngineRecordInfo, String> {
+    manager.record_info(&session_id).await
+}
+
+#[tauri::command]
 async fn usi_engine_list(app: AppHandle) -> Result<Vec<usi_engine::EngineRegistration>, String> {
     let store = app
         .store("store.json")
@@ -2354,8 +2414,12 @@ pub fn run() {
             engine_option,
             engine_legal_moves,
             engine_thread_info,
+            engine_record_options,
             engine_load_nnue,
             batch_engine::engine_batch_init,
+            batch_engine::engine_batch_analysis_start,
+            batch_engine::engine_batch_analysis_pause,
+            batch_engine::engine_batch_analysis_release,
             batch_engine::engine_batch_position,
             batch_engine::engine_batch_option,
             batch_engine::engine_batch_load_nnue,
@@ -2373,6 +2437,8 @@ pub fn run() {
             save_nnue_progress,
             read_nnue_progress,
             calculate_nnue_hash,
+            calculate_engine_hash,
+            save_study_file,
             list_nnue_files,
             save_nnue_chunk,
             finalize_nnue_save,
@@ -2397,6 +2463,7 @@ pub fn run() {
             usi_engine_save,
             usi_engine_delete,
             usi_engine_list,
+            usi_engine_record_info,
             usi_engine_save_options,
             usi_engine_load_options,
             usi_engine_status,

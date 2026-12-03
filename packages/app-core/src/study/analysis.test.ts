@@ -403,9 +403,9 @@ describe("buildStudyLayerDisplay", () => {
             multiPv: 1,
         });
         const display = buildStudyLayerDisplay({ name: "駒得", limits: spec.limits });
-        expect(createStudyLayerRef(spec, display)).toEqual({
-            layerId: studyLayerId(spec),
-            spec,
+        expect(createStudyLayerRef(spec, display, "full")).toMatchObject({
+            spec: { version: 2 },
+            runtime: { multiPv: 1, request: { mode: "full", timeMs: 1000 } },
             display,
         });
     });
@@ -416,6 +416,7 @@ describe("buildStudyLayerRefFromNnue", () => {
 
     it("解決済みの NNUE とメタ情報から、spec・表示名・layerId を作る", () => {
         const layer = buildStudyLayerRefFromNnue({
+            mode: "full",
             engine,
             appVersion: "1.2.3",
             resolved: {
@@ -437,8 +438,8 @@ describe("buildStudyLayerRefFromNnue", () => {
             multiPv: 3,
         });
         expect(layer.spec).toEqual({
-            version: 1,
-            engine,
+            version: 2,
+            engine: { kind: "builtin" },
             evaluation: {
                 nnueSha256: "ab".repeat(32),
                 fvScale: 24,
@@ -446,16 +447,15 @@ describe("buildStudyLayerRefFromNnue", () => {
                 // 係数の本体は入れない（SHA-256 で識別する）。端末ごとの nnueId も入れない。
                 layerStacks: { bucketMode: "progresskpabs", progressBuckets: 8 },
             },
-            limits: { timeMs: 1000, depth: 15, nodes: null },
-            multiPv: 3,
             rules: { variant: "standard" },
         });
-        expect(layer.display).toEqual({ label: "RAMU・1 秒", nnueName: "RAMU", presetKey: "ramu" });
+        expect(layer.display).toEqual({ label: "RAMU", nnueName: "RAMU", presetKey: "ramu" });
         expect(layer.layerId).toBe(studyLayerId(layer.spec));
     });
 
     it("NNUE を使わない場合は評価条件がすべて null になる", () => {
         const layer = buildStudyLayerRefFromNnue({
+            mode: "full",
             engine: { kind: "external", name: "YaneuraOu", version: "YaneuraOu NNUE 9.00" },
             appVersion: "1.2.3",
             resolved: null,
@@ -470,12 +470,13 @@ describe("buildStudyLayerRefFromNnue", () => {
             progressSha256: null,
             layerStacks: null,
         });
-        expect(layer.display.label).toBe("YaneuraOu・1000000 ノード");
+        expect(layer.display.label).toBe("YaneuraOu");
     });
 
     it("NNUE を使うのにメタ情報が無ければ例外にする（別の AI の結果と合流させない）", () => {
         expect(() =>
             buildStudyLayerRefFromNnue({
+                mode: "full",
                 engine,
                 appVersion: "1.2.3",
                 resolved: { nnueId: "local-uuid", fvScale: 24 },

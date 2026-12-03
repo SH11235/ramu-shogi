@@ -21,6 +21,7 @@ import {
     createStudyFromDocument,
     createStudyFromKifuSource,
 } from "@shogi/ui/components/study-workspace/studyEntry";
+import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { desktopSpeedSupport } from "../../platform/engineClient";
@@ -29,6 +30,7 @@ import { getDesktopStudySync } from "../../studies/desktopStudySync";
 
 interface Props {
     studyId: string;
+    viewerNodeId?: string;
     /** 解析に使えるエンジン（内蔵エンジンと、登録済みの外部エンジン）。 */
     engineOptions: EngineOption[];
     onBackToList: () => void;
@@ -90,6 +92,7 @@ export function StudyView(props: Props): ReactElement {
 
 function OpenStudyView({
     studyId,
+    viewerNodeId,
     engineOptions,
     onBackToList,
     onBackToLocal,
@@ -170,7 +173,12 @@ function OpenStudyView({
                 // 開いている画面の更新では、表示の状態は画面が持っているものを使う。
                 if (previous.status === "ready") return { ...previous, doc };
                 if (mode === "refresh") return previous;
-                return { status: "ready", doc, view };
+                const shown = viewerNodeId && doc.tree.nodes[viewerNodeId];
+                return {
+                    status: "ready",
+                    doc,
+                    view: shown ? { currentNodeId: viewerNodeId, rememberOnOpen: true } : view,
+                };
             });
             return true;
         }
@@ -261,16 +269,32 @@ function OpenStudyView({
         );
     };
 
+    const navigation = (
+        <nav aria-label="研究ノートのナビゲーション" className="flex shrink-0 items-center">
+            <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 px-2 text-sm font-medium text-wafuu-sumi pointer-coarse:min-h-11"
+                aria-label="← ローカル対局へ戻る"
+                onClick={onBackToLocal}
+            >
+                ← ローカル対局
+            </Button>
+            <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 px-2 text-sm font-medium text-wafuu-sumi pointer-coarse:min-h-11"
+                aria-label="← ノート一覧へ戻る"
+                onClick={onBackToList}
+            >
+                ← ノート一覧
+            </Button>
+        </nav>
+    );
+
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2 px-3 pt-2 md:px-4">
-                <Button variant="outline" size="sm" onClick={onBackToLocal}>
-                    ← ローカル対局へ戻る
-                </Button>
-                <Button variant="outline" size="sm" onClick={onBackToList}>
-                    ← 研究ノートの一覧へ戻る
-                </Button>
-            </div>
+        <div className="flex flex-col min-[768px]:h-dvh">
+            {state.status !== "ready" && <div className="px-3 py-1">{navigation}</div>}
             {state.status === "loading" && (
                 <p aria-live="polite" className="px-4 text-sm text-muted-foreground">
                     研究ノートを読み込み中...
@@ -292,10 +316,17 @@ function OpenStudyView({
                 </p>
             )}
             {state.status === "ready" && (
-                <div className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
+                        navigation={navigation}
+                        fillDesktopHeight
+                        bookStore={sync.bookStore}
+                        onSaveKifuFile={({ fileName, text }) =>
+                            invoke<boolean>("save_study_file", { fileName, text })
+                        }
                         key={studyId}
                         doc={state.doc}
+                        onConvertLayers={(selectedAi) => sync.convertLayers(studyId, selectedAi)}
                         onApplyOps={applyOps}
                         onFlush={() => void sync.flush(studyId).catch(() => undefined)}
                         saveStatus={saveStatus}

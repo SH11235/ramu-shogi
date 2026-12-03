@@ -1,3 +1,10 @@
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+
+# /assets/* に長いキャッシュを付けない: _headers は欠けたファイルの 404 にも付き、同じハッシュの
+# ファイルが後で戻ってもブラウザが 404 を使い続ける。再検証は静的配信なので Worker の件数に数えない
+
+# stg は本番と同じ内容なので検索に載せない（Worker を通らない JS・画像・音声などにも付ける）
+https://stg.ramu-shogi.sh11235.com/*
+  X-Robots-Tag: noindex, nofollow

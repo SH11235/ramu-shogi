@@ -9,7 +9,14 @@
  * 返す（IndexedDB のトランザクションは、途中で他の非同期処理を待つと閉じてしまうため）。
  */
 
-import type { StudyDocument, StudyMeta, StudyOp, StudyOrigin } from "@shogi/app-core";
+import type {
+    StudyBookReading,
+    StudyBookRecords,
+    StudyDocument,
+    StudyMeta,
+    StudyOp,
+    StudyOrigin,
+} from "@shogi/app-core";
 
 /** 保存層のレコードの形式の版。形を変えたら上げ、読み込み時に移行する。 */
 export const STUDY_RECORD_VERSION = 1;
@@ -60,6 +67,7 @@ export interface StoredStudy {
     /** 最後にサーバーが受理したリビジョン。サーバーにまだ無ければ null。 */
     serverRevision: number | null;
     inflight: StudyInflightBatch | null;
+    createBoundary?: { doc: StudyDocument; lastSeq: number };
     remote: StudyRemoteState;
     /** 同じ元棋譜の既存ノートに統合した場合の統合先。以後このノートは使わない。 */
     mergedInto: string | null;
@@ -200,6 +208,20 @@ export class StudyStorageError extends Error {
 }
 
 export interface StudyStore {
+    readBookSummary?(
+        studyId: string,
+    ): Promise<Omit<StudyBookRecords, "readings"> & { count: number }>;
+    readBookRecords?(
+        studyId: string,
+        includeRunIds?: boolean,
+    ): Promise<StudyBookRecords & { runIds?: (string | undefined)[] }>;
+    appendBookReading?(studyId: string, reading: StudyBookReading, runId?: string): Promise<void>;
+    setBookMark?(
+        studyId: string,
+        node: string,
+        mark: "human_ok" | "tree_requests",
+        enabled: boolean,
+    ): Promise<void>;
     /** ノート 1 件と送信待ちの操作を読む。 */
     read(studyId: string): Promise<StudyStoreSnapshot>;
     /**
@@ -264,6 +286,12 @@ export function createMemoryStudyStore(): StudyStore {
     const studies = new Map<string, StoredStudy>();
     const pending = new Map<string, PendingStudyOp[]>();
     const viewStates = new Map<string, StudyViewState>();
+    type LocalBook = Omit<StudyBookRecords, "readings"> & {
+        readings: Map<string, StudyBookReading>;
+    };
+    const books = new Map<string, LocalBook>();
+    const bookOf = (id: string): LocalBook =>
+        books.get(id) ?? { readings: new Map(), human_ok: [], tree_requests: [] };
     let nextSeq = 1;
 
     const snapshotOf = (studyId: string): StudyStoreSnapshot => ({
@@ -284,6 +312,7 @@ export function createMemoryStudyStore(): StudyStore {
                 studies.delete(studyId);
                 pending.delete(studyId);
                 viewStates.delete(studyId);
+                books.delete(studyId);
                 return { result: write.result, study, pendingCount: 0, changed: true };
             }
             const committedStudy = clone(study ?? studies.get(studyId) ?? null);
@@ -319,6 +348,33 @@ export function createMemoryStudyStore(): StudyStore {
                 .filter((study) => study.originKey === originKey)
                 .sort((a, b) => b.updatedAt - a.updatedAt)
                 .map((study) => study.id);
+        },
+        async readBookSummary(studyId) {
+            const { readings, human_ok, tree_requests } = bookOf(studyId);
+            return clone({ count: readings.size, human_ok, tree_requests });
+        },
+        async readBookRecords(studyId, includeRunIds) {
+            const records = bookOf(studyId);
+            return clone({
+                ...records,
+                readings: [...records.readings.values()],
+                ...(includeRunIds && { runIds: [...records.readings.keys()] }),
+            });
+        },
+        async appendBookReading(studyId, reading, runId) {
+            if (!studies.has(studyId)) throw new Error("研究ノートがありません");
+            const records = bookOf(studyId);
+            records.readings.set(runId ?? crypto.randomUUID(), clone(reading));
+            books.set(studyId, records);
+        },
+        async setBookMark(studyId, node, mark, enabled) {
+            if (!studies.has(studyId)) throw new Error("研究ノートがありません");
+            const records = bookOf(studyId);
+            const ids = new Set(records[mark]);
+            if (enabled) ids.add(node);
+            else ids.delete(node);
+            records[mark] = [...ids];
+            books.set(studyId, records);
         },
         async readViewState(studyId) {
             return clone(viewStates.get(studyId) ?? null);

@@ -1,0 +1,61 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vitest";
+import App from "./App";
+
+vi.mock("@shogi/ui", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@shogi/ui")>()),
+    NnueProvider: ({ children }: { children: ReactNode }) => children,
+    EngineControlPanel: () => null,
+    ShogiMatch: ({
+        onOpenEngineManager,
+    }: {
+        onOpenEngineManager: (openLibrary: () => void) => void;
+    }) => (
+        <button type="button" onClick={() => onOpenEngineManager(vi.fn())}>
+            エンジンの管理
+        </button>
+    ),
+    RshogiCsaViewer: () => null,
+}));
+
+vi.mock("@shogi/engine-tauri", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@shogi/engine-tauri")>()),
+    createEngineRegistryService: () => ({ list: async () => [] }),
+    getNativeBatchParallelism: async () => 1,
+}));
+
+it("棋譜の詳細から一覧へ戻ると適用した検索条件を復元し、クリアで全件に戻る", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "名前" }), {
+        target: { value: "GreatBlue" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "検索" }));
+    const results = await screen.findByRole("group", { name: "検索結果" });
+    fireEvent.click(await within(results).findByRole("button", { name: /GreatBlue/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /一覧へ戻る/ }));
+
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("GreatBlue");
+    const restored = await screen.findByRole("group", { name: "検索結果" });
+    expect(await within(restored).findByRole("button", { name: /GreatBlue/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+    expect(await screen.findByRole("group", { name: "棋譜一覧" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("");
+});
+
+it("外部エンジン管理をダイアログで開き、閉じると設定を開いたボタンに戻る", async () => {
+    render(<App />);
+    const open = screen.getByRole("button", { name: "エンジンの管理" });
+    open.focus();
+    fireEvent.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "エンジンの管理" });
+    expect(within(dialog).getByRole("button", { name: "実行ファイルを登録…" })).toBeTruthy();
+    await waitFor(() =>
+        expect(document.activeElement).toBe(
+            within(dialog).getByRole("heading", { name: "エンジンの管理" }),
+        ),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(document.activeElement).toBe(open));
+});

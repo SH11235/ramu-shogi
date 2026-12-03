@@ -133,12 +133,13 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
     );
 }
 
-function ConfirmButton({
+export function ConfirmButton({
     label,
     title,
     description,
     actionLabel,
     onConfirm,
+    onOpenChange,
     className,
 }: {
     label: string;
@@ -146,10 +147,13 @@ function ConfirmButton({
     description: string;
     actionLabel: string;
     onConfirm: () => void;
+    onOpenChange?: (open: boolean) => void;
     className?: string;
 }): ReactElement {
+    // 開いたまま外されると（幅が変わって並びが入れ替わるなど）閉じた知らせが来ないので、外れるときに知らせる。
+    useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
     return (
-        <AlertDialog>
+        <AlertDialog onOpenChange={onOpenChange}>
             <AlertDialogTrigger asChild>
                 <Button
                     type="button"
@@ -227,9 +231,10 @@ export function PlayMatchActions({
         return (
             <div className={rowClass}>
                 <Button
+                    data-usage-action="play.resume"
                     type="button"
                     className={cn("min-h-10", PLAY_PRIMARY_BUTTON, itemClass)}
-                    onClick={() => play.startMatch()}
+                    onClick={() => void play.startMatch()}
                 >
                     対局を再開
                 </Button>
@@ -239,6 +244,7 @@ export function PlayMatchActions({
                     description="この対局の棋譜は残りません。設定の画面に戻ります。"
                     actionLabel="やめる"
                     onConfirm={play.newGame}
+                    onOpenChange={play.setQuitConfirmOpen}
                     // 止めている間の選択肢はこの 2 つだけなので、離さずに並べる（投了のように右端へ寄せない）。
                     className={itemClass}
                 />
@@ -251,6 +257,7 @@ export function PlayMatchActions({
         <div className={rowClass}>
             {!bothEngines && (
                 <Button
+                    data-usage-action="play.undo"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
@@ -273,6 +280,7 @@ export function PlayMatchActions({
             )}
             {canPause && (
                 <Button
+                    data-usage-action="play.pause"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
@@ -297,7 +305,7 @@ export function PlayMatchActions({
 
 const FLIP_SIZE_CLASS = {
     md: { button: "h-8 w-8", icon: "h-[18px] w-[18px]" },
-    lg: { button: "h-11 w-11", icon: "h-[26px] w-[26px]" },
+    lg: { button: "h-9 w-9", icon: "h-[22px] w-[22px]" },
 } as const;
 
 /**
@@ -316,6 +324,7 @@ export function PlayBoardTools({
     return (
         <div className={cn("flex shrink-0 items-center gap-1", className)}>
             <button
+                data-usage-action="play.flip_board"
                 type="button"
                 onClick={() => onFlipBoardChange(!flipBoard)}
                 aria-pressed={flipBoard}

@@ -203,12 +203,21 @@ const ROOM_INFO = {
 };
 
 const { default: RoomPage } = await import("./RoomPage");
-const { readPlayHandoff } = await import("../../lib/playHandoff");
+const { syncProfileDisplayNameIfNeeded } = await import("../../hooks/useAuthSession");
+vi.mock("../../lib/studyEntry", () => ({
+    openStudyFromGameRecord: vi.fn(),
+    openStudyAtLastMove: vi.fn(),
+}));
+const { openStudyFromGameRecord, openStudyAtLastMove } = await import("../../lib/studyEntry");
 const { AppDialogHost } = await import("../../components/AppDialogs");
 
 describe("RoomPage", () => {
     beforeEach(() => {
         mockNavigate.mockClear();
+        vi.mocked(openStudyFromGameRecord)
+            .mockReset()
+            .mockResolvedValue({ studyId: "note-1", existing: false });
+        vi.mocked(openStudyAtLastMove).mockClear();
         mockClient.disconnect.mockClear();
         mockSubscribe.mockClear();
         vi.unstubAllGlobals();
@@ -222,13 +231,122 @@ describe("RoomPage", () => {
     // ローディング中・エラー表示は TanStack Router の pendingComponent / errorComponent に移動済み
     // → router.tsx レベルでテスト対象
 
-    it("ルーム情報の読み込み後、参加フォームを表示する", async () => {
+    it("招待リンクのコピーボタンは、成功の文言の幅を初めから取る", async () => {
+        render(<RoomPage />);
+        const button = await screen.findByRole("button", { name: "コピー" });
+        expect(button.textContent).toContain("コピー済み");
+    });
+
+    it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
         render(<RoomPage />);
         await waitFor(() => {
             expect(screen.getByRole("heading", { name: "対局ルーム" })).toBeTruthy();
             expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
             expect(screen.getByText("招待リンク")).toBeTruthy();
         });
+    });
+
+    it.each([
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 0 }, "無制限"],
+        [{ type: "fischer", initialMs: 0, fischerIncrementMs: 10_000 }, "無制限"],
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 30_000 }, "0 分 + 秒読み 30 秒"],
+        [
+            { type: "fischer", initialMs: 300_000, fischerIncrementMs: 10_000 },
+            "フィッシャー 5 分 + 10 秒",
+        ],
+    ])("時計 %o は「%s」と出す", async (timeControl, label) => {
+        const previous = ROOM_INFO.settings.timeControl;
+        ROOM_INFO.settings.timeControl = timeControl as typeof previous;
+        try {
+            render(<RoomPage />);
+            expect(await screen.findByText(label)).toBeTruthy();
+        } finally {
+            ROOM_INFO.settings.timeControl = previous;
+        }
+    });
+
+    it("終了した対局の招待URLには終了案内とオンライン対局へのリンクを表示する", () => {
+        const previousStatus = ROOM_INFO.status;
+        ROOM_INFO.status = "finished";
+        try {
+            render(<RoomPage />);
+            expect(screen.getByRole("heading", { name: "この対局は終了しました" })).toBeTruthy();
+            expect(screen.getByRole("link", { name: "オンライン対局へ戻る" })).toBeTruthy();
+            expect(screen.queryByRole("heading", { name: "参加する" })).toBeNull();
+            expect(screen.queryByText("招待リンク")).toBeNull();
+        } finally {
+            ROOM_INFO.status = previousStatus;
+        }
+    });
+
+    it("招待リンクのコピーに失敗したら手動でコピーでき、再試行の成功を表示する", async () => {
+        const writeText = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("denied"))
+            .mockResolvedValue(undefined);
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+        render(<RoomPage />);
+        const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" });
+        const button = screen.getByRole("button", { name: "コピー" });
+        button.focus();
+        fireEvent.click(button);
+        expect((await screen.findByRole("alert")).textContent).toContain("手動でコピー");
+        expect(document.activeElement).toBe(link);
+        expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
+        fireEvent.click(button);
+        await screen.findByRole("button", { name: "コピー済み" });
+        expect(writeText).toHaveBeenLastCalledWith(link.value);
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    function describedTexts(field: HTMLElement): (string | null | undefined)[] {
+        return (field.getAttribute("aria-describedby") ?? "")
+            .split(" ")
+            .map((id) => document.getElementById(id)?.textContent);
+    }
+
+    it("名前を保存できなければ、例外の文ではなく定型の理由を説明と並べて名前欄に結ぶ", async () => {
+        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError: storage full");
+        });
+        try {
+            render(<RoomPage />);
+            fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+            });
+
+            const nameField = screen.getByLabelText(/名前/);
+            expect(nameField.getAttribute("aria-invalid")).toBeNull();
+            expect(describedTexts(nameField)).toEqual([
+                "相手と観戦する人に表示されます",
+                "名前を保存できませんでした。もう一度お試しください",
+            ]);
+            expect(screen.queryByText(/QuotaExceededError/)).toBeNull();
+        } finally {
+            setItem.mockRestore();
+        }
+    });
+
+    it("プロフィールの更新がログイン切れで断られたら、ログインし直すよう案内する", async () => {
+        currentSession = { authenticated: true, user: { displayName: "Alice" } };
+        // ログイン中は解析用の NNUE 一覧も読みに行くので、空の応答を返しておく
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ files: [] })),
+        );
+        vi.mocked(syncProfileDisplayNameIfNeeded).mockRejectedValueOnce(
+            Object.assign(new Error("Unauthorized"), { status: 401 }),
+        );
+        render(<RoomPage />);
+        fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Bob" } });
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+        });
+
+        expect(describedTexts(screen.getByLabelText(/名前/))[1]).toBe(
+            "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください",
+        );
     });
 
     describe("対局画面への復帰", () => {
@@ -264,7 +382,7 @@ describe("RoomPage", () => {
 
         async function clickStartReview(): Promise<void> {
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: "棋譜を検討する" }));
+                fireEvent.click(screen.getByRole("button", { name: "棋譜を開く" }));
             });
         }
 
@@ -312,35 +430,6 @@ describe("RoomPage", () => {
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
         });
 
-        it("snapshot の棋譜 ID だけでも検討画面へ進める", async () => {
-            render(<RoomPage />);
-            await deliverOnOpen("test-room", [
-                {
-                    v: 1,
-                    t: "snapshot",
-                    payload: makeSnapshot({
-                        eventId: 8,
-                        status: "finished",
-                        result: { winner: "b", reason: "resign" },
-                        gameRecordId: "record-1",
-                    }),
-                },
-            ]);
-
-            const fetchMock = stubGameRecordFetch(() => Promise.resolve({ ok: true, status: 200 }));
-            await clickStartReview();
-
-            expect(fetchMock).toHaveBeenCalledWith("/api/games/record-1", {
-                credentials: "same-origin",
-                signal: expect.any(AbortSignal),
-            });
-            expect(mockNavigate).toHaveBeenCalledWith({
-                to: "/games/$gameId",
-                params: { gameId: "record-1" },
-            });
-            expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
-        });
-
         it("棋譜 ID を得られなかった対局は、手元の棋譜を検討画面で開く", async () => {
             const fetchMock = stubGameRecordFetch(() => Promise.resolve({ ok: true, status: 200 }));
             render(<RoomPage />);
@@ -353,8 +442,23 @@ describe("RoomPage", () => {
             await clickStartReview();
 
             expect(fetchMock).not.toHaveBeenCalled();
-            expect(mockNavigate).toHaveBeenCalledWith({ to: "/play" });
-            expect(readPlayHandoff()).toEqual({ sfen: "startpos", moves: MOVES });
+            expect(mockNavigate).toHaveBeenCalledWith({
+                to: "/studies/$studyId",
+                params: { studyId: "note-1" },
+            });
+            expect(openStudyFromGameRecord).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: null,
+                    initialSfen: "startpos",
+                    moves: MOVES,
+                    participants: [
+                        { seat: "b", displayNameSnapshot: "Alice" },
+                        { seat: "w", displayNameSnapshot: "Bob" },
+                    ],
+                }),
+                expect.objectContaining({ shouldCreate: expect.any(Function) }),
+            );
+            expect(openStudyAtLastMove).toHaveBeenCalledWith("note-1");
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
         });
 
@@ -380,11 +484,18 @@ describe("RoomPage", () => {
                 await clickStartReview();
 
                 expect(mockNavigate).toHaveBeenCalledTimes(1);
-                expect(mockNavigate).toHaveBeenCalledWith({ to: "/play" });
-                expect(readPlayHandoff()).toEqual({
-                    sfen: "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-                    moves: MOVES,
+                expect(mockNavigate).toHaveBeenCalledWith({
+                    to: "/studies/$studyId",
+                    params: { studyId: "note-1" },
                 });
+                expect(openStudyFromGameRecord).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        initialSfen:
+                            "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+                        moves: MOVES,
+                    }),
+                    expect.any(Object),
+                );
                 expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
             },
         );
@@ -409,8 +520,23 @@ describe("RoomPage", () => {
             await clickStartReview();
 
             expect(fetchMock).not.toHaveBeenCalled();
-            expect(mockNavigate).toHaveBeenCalledWith({ to: "/play" });
-            expect(readPlayHandoff()).toEqual({ sfen: "startpos", moves: MOVES });
+            expect(mockNavigate).toHaveBeenCalledWith({
+                to: "/studies/$studyId",
+                params: { studyId: "note-1" },
+            });
+            expect(openStudyFromGameRecord).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: null,
+                    initialSfen: "startpos",
+                    moves: MOVES,
+                    participants: [
+                        { seat: "b", displayNameSnapshot: "Alice" },
+                        { seat: "w", displayNameSnapshot: "Bob" },
+                    ],
+                }),
+                expect.objectContaining({ shouldCreate: expect.any(Function) }),
+            );
+            expect(openStudyAtLastMove).toHaveBeenCalledWith("note-1");
         });
 
         it("確かめている間に何度押しても、遷移は 1 回だけ", async () => {
@@ -471,7 +597,7 @@ describe("RoomPage", () => {
                 });
 
                 expect(mockNavigate).not.toHaveBeenCalled();
-                expect(readPlayHandoff()).toBeUndefined();
+                expect(openStudyFromGameRecord).not.toHaveBeenCalled();
                 expect(localStorage.getItem("ramu_resume_token_test-room")).toBe("token-test-room");
             },
         );
@@ -495,7 +621,7 @@ describe("RoomPage", () => {
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
-            expect(readPlayHandoff()).toBeUndefined();
+            expect(openStudyFromGameRecord).not.toHaveBeenCalled();
         });
 
         it("局面を引き継げなかったら、遷移せず席の記憶も残す", async () => {
@@ -508,17 +634,13 @@ describe("RoomPage", () => {
             );
             await deliverOnOpen("test-room", [finishedSnapshot()]);
 
-            const setItem = vi.spyOn(window.sessionStorage, "setItem").mockImplementation(() => {
-                throw new Error("QuotaExceededError");
-            });
-            try {
-                await clickStartReview();
-            } finally {
-                setItem.mockRestore();
-            }
+            vi.mocked(openStudyFromGameRecord).mockRejectedValueOnce(
+                new Error("QuotaExceededError"),
+            );
+            await clickStartReview();
 
             expect(
-                screen.getByRole("alertdialog", { name: "局面を引き継げませんでした" }),
+                await screen.findByRole("alertdialog", { name: "棋譜を開けませんでした" }),
             ).toBeTruthy();
             expect(mockNavigate).not.toHaveBeenCalled();
             expect(localStorage.getItem("ramu_resume_token_test-room")).toBe("token-test-room");
@@ -537,7 +659,7 @@ describe("RoomPage", () => {
 
             expect(screen.getAllByText(/Alice/).length).toBeGreaterThan(0);
             expect(screen.queryByText("Alice の勝ち")).toBeNull();
-            expect(screen.queryByRole("button", { name: "棋譜を検討する" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "棋譜を開く" })).toBeNull();
         });
 
         it("別のルームへ移ると前のルームの結果を持ち越さず、移動先の結果を表示する", async () => {
@@ -605,7 +727,7 @@ describe("RoomPage", () => {
                 await deliverOnOpen("test-room", [
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByRole("button", { name: /^1g / })).toBeTruthy();
+                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -625,7 +747,7 @@ describe("RoomPage", () => {
                     },
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByRole("button", { name: /^1g / })).toBeTruthy();
+                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -683,10 +805,10 @@ describe("RoomPage", () => {
 
             async function tryToMove(): Promise<void> {
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: /^1g / }));
+                    fireEvent.click(screen.getByLabelText(/^1g /, { selector: "button" }));
                 });
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: /^1f / }));
+                    fireEvent.click(screen.getByLabelText(/^1f /, { selector: "button" }));
                 });
             }
 
@@ -1034,35 +1156,6 @@ describe("RoomPage", () => {
                 expect(resignButton().disabled).toBe(true);
             });
 
-            it("指し手の局面を変換している間に局面を変えないイベントが届いても、その指し手を最新のイベント番号で送る", async () => {
-                const socket = await openGame();
-                let finishConverting: () => void = () => {};
-                boardToSfen.mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finishConverting = () => resolve("sfen after move");
-                        }),
-                );
-                await tryToMove();
-
-                await act(async () => {
-                    socket.receive({
-                        v: 1,
-                        t: "event",
-                        payload: { kind: "player_online", eventId: 6, serverTs: 0, seat: "w" },
-                    });
-                });
-                await act(async () => {
-                    finishConverting();
-                });
-
-                expect(sentMoves()).toEqual([
-                    expect.objectContaining({
-                        payload: { eventId: 6, usi: "1g1f", sfen: "sfen after move" },
-                    }),
-                ]);
-            });
-
             it("観戦者は、参加し直した snapshot を解釈できなければ参加し直す", async () => {
                 const socket = await reconnect(await watchGame());
                 const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1100,80 +1193,6 @@ describe("RoomPage", () => {
                 expect(screen.queryByRole("button", { name: "再読み込み" })).toBeNull();
                 fireEvent.click(screen.getByRole("button", { name: "トップへ戻る" }));
                 expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
-            });
-
-            /** 指し手の局面を変換している間に message が届き、変換が終わった後に送られた指し手 */
-            async function movesSentAfter(message: ServerMessage): Promise<unknown[]> {
-                const socket = await openGame();
-                let finishConverting: () => void = () => {};
-                boardToSfen.mockImplementationOnce(
-                    () =>
-                        new Promise((resolve) => {
-                            finishConverting = () => resolve("sfen after move");
-                        }),
-                );
-                await tryToMove();
-                await act(async () => {
-                    socket.receive(message);
-                });
-                await act(async () => {
-                    finishConverting();
-                });
-                return sentMoves();
-            }
-
-            function eventMessage(
-                payload: Extract<ServerMessage, { t: "event" }>["payload"],
-            ): ServerMessage {
-                return { v: 1, t: "event", payload };
-            }
-
-            it.each([
-                [
-                    "待ったの承認",
-                    eventMessage({
-                        kind: "takeback_accepted",
-                        eventId: 6,
-                        serverTs: 0,
-                        sfen: "startpos",
-                        turn: "b",
-                        clock: makeSnapshot().clock,
-                        passRights: null,
-                    }),
-                ],
-                [
-                    "指し手",
-                    eventMessage({
-                        kind: "move",
-                        eventId: 6,
-                        serverTs: 0,
-                        usi: "3c3d",
-                        turn: "b",
-                        clock: makeSnapshot().clock,
-                        passRights: null,
-                    }),
-                ],
-                ["snapshot", snapshotMessage({ eventId: 6 })],
-            ])(
-                "指し手の局面を変換している間に%sが届いたら、その指し手は送らない",
-                async (_, message) => {
-                    expect(await movesSentAfter(message)).toEqual([]);
-                    expect(screen.getByRole("alert").textContent).toBe(
-                        "局面が更新されました。もう一度操作してください。",
-                    );
-                },
-            );
-
-            it("指し手の局面を変換している間に待ったの取り消しが届いても、その指し手は送る", async () => {
-                expect(
-                    await movesSentAfter(
-                        eventMessage({ kind: "takeback_cancelled", eventId: 6, serverTs: 0 }),
-                    ),
-                ).toEqual([
-                    expect.objectContaining({
-                        payload: { eventId: 6, usi: "1g1f", sfen: "sfen after move" },
-                    }),
-                ]);
             });
 
             it("2 回目の切断でも、snapshot の要求を 2 回まで送り直せる", async () => {
@@ -1566,6 +1585,29 @@ describe("RoomPage", () => {
             expect(getLegalMoves).not.toHaveBeenCalled();
         });
 
+        it("無制限の部屋で対局が始まったら、両者の時計の位置に「無制限」と出す", async () => {
+            const socket = await joinAndWait("b");
+            await receive(socket, [
+                eventMessage({
+                    kind: "game_start",
+                    eventId: 1,
+                    serverTs: Date.now(),
+                    settings: {
+                        ...SETTINGS,
+                        timeControl: { type: "byoyomi", initialMs: 0, byoyomiMs: 0 },
+                    },
+                    players: {
+                        b: { name: "Alice", online: true },
+                        w: { name: "Bob", online: true },
+                    },
+                }),
+            ]);
+
+            expect(screen.queryByText("接続しました。対局開始を待っています...")).toBeNull();
+            expect(screen.getAllByText("無制限", { selector: "span" })).toHaveLength(2);
+            expect(screen.queryByText("00:00", { ignore: "[aria-hidden='true']" })).toBeNull();
+        });
+
         it("開始局面を何度変更しても、後手は最後に選ばれた角落ちの局面から初手を指せる", async () => {
             const socket = await joinAndWait("w");
 
@@ -1581,10 +1623,10 @@ describe("RoomPage", () => {
             expect(getLegalMoves).toHaveBeenCalledWith(BISHOP_HANDICAP_SFEN, [], {});
 
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: /^3c / }));
+                fireEvent.click(screen.getByLabelText(/^3c /, { selector: "button" }));
             });
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: /^3d / }));
+                fireEvent.click(screen.getByLabelText(/^3d /, { selector: "button" }));
             });
 
             expect(socket.sent.filter((message) => message.t === "move")).toEqual([
@@ -1784,7 +1826,15 @@ describe("RoomPage", () => {
                     { v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } },
                 ]);
 
-                expect(screen.getByText("この席はすでに埋まっています")).toBeTruthy();
+                expect(
+                    screen.getByText("この席はすでに埋まっています").getAttribute("aria-live"),
+                ).toBe("assertive");
+                const nameField = screen.getByLabelText(/名前/);
+                expect(nameField.getAttribute("aria-invalid")).toBeNull();
+                expect(
+                    document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
+                        ?.textContent,
+                ).toBe("相手と観戦する人に表示されます");
                 expect(screen.queryByText(LOST_TEXT)).toBeNull();
                 expect((screen.getByLabelText(/名前/) as HTMLInputElement).disabled).toBe(false);
                 for (const name of [

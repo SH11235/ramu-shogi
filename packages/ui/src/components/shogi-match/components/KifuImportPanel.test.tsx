@@ -134,13 +134,13 @@ describe("KifuImportPanel", () => {
         renderPanel();
         const encode = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
         let resolveA: (buffer: ArrayBuffer) => void = () => {};
+        const readA = new Promise<ArrayBuffer>((resolve) => {
+            resolveA = resolve;
+        });
         const fileA = {
             name: "a.csa",
             size: 10,
-            arrayBuffer: () =>
-                new Promise<ArrayBuffer>((resolve) => {
-                    resolveA = resolve;
-                }),
+            arrayBuffer: vi.fn(() => readA),
         } as unknown as File;
         const fileB = {
             name: "b.csa",
@@ -149,6 +149,7 @@ describe("KifuImportPanel", () => {
         } as unknown as File;
 
         selectFile(fileA);
+        expect(fileA.arrayBuffer).toHaveBeenCalledTimes(1);
         selectFile(fileB);
         await waitFor(() => expect(onImportSfen).toHaveBeenCalledTimes(1));
         expect(onImportSfen).toHaveBeenLastCalledWith("startpos", ["2g2f"], expect.anything());
@@ -156,9 +157,8 @@ describe("KifuImportPanel", () => {
         // 遅れて読み終わった A は盤面に反映しない。
         await act(async () => {
             resolveA(encode("PI\n+\n+7776FU"));
-            await Promise.resolve();
+            await readA;
         });
-        await new Promise((resolve) => setTimeout(resolve, 20));
         expect(onImportSfen).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/失敗/)).toBeNull();
     });
@@ -180,14 +180,16 @@ describe("KifuImportPanel", () => {
 
         selectFile(new File(["PI\n+\n+7776FU"], "a.csa"));
         await waitFor(() => expect(order).toEqual(["start:7g7f"]));
-        selectFile(new File(["PI\n+\n+2726FU"], "b.csa"));
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        const secondFile = new File(["PI\n+\n+2726FU"], "b.csa");
+        const readSecond = vi.spyOn(secondFile, "arrayBuffer");
+        await act(async () => {
+            selectFile(secondFile);
+            expect(readSecond).toHaveBeenCalledOnce();
+            await readSecond.mock.results[0].value;
+        });
         expect(order).toEqual(["start:7g7f"]);
 
-        await act(async () => {
-            finishFirst();
-            await Promise.resolve();
-        });
+        await act(() => finishFirst());
         await waitFor(() => expect(order).toEqual(["start:7g7f", "end:first", "start:2g2f"]));
     });
 });

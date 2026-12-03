@@ -2,8 +2,14 @@ import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tans
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// lazyRouteComponent が重いページまで先読みすると、エラー画面の検証がタイムアウトする。
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    lazyRouteComponent: () => () => null,
+}));
 vi.mock("./AppProviders", () => ({ AppProviders: () => <Outlet /> }));
 vi.mock("./components/NavDrawer", () => ({ NavDrawer: () => <nav>メニュー</nav> }));
+vi.mock("./components/HeaderNav", () => ({ HeaderNav: () => <nav>ヘッダーのナビ</nav> }));
 
 const { router } = await import("./router");
 
@@ -32,7 +38,7 @@ describe("見つからないページ", () => {
             "noindex",
         );
         for (const [name, href] of [
-            ["対局する", "/play"],
+            ["AI対局", "/play"],
             ["観戦", "/rshogi-viewer"],
             ["トップ", "/"],
         ]) {
@@ -46,11 +52,11 @@ describe("見つからないページ", () => {
         [
             "/games/11111111-2222-4333-8444-555555555555",
             "棋譜が見つかりません",
-            "棋譜一覧",
+            "マイ棋譜",
             "/games",
         ],
         ["/public/games/missing", "棋譜が見つかりません", "公開棋譜一覧", "/public/games"],
-        ["/online/missing", "ルームが見つかりません", "オンライン対局", "/online"],
+        ["/online/missing", "ルームが見つかりません", "ID を入れ直す", "/online"],
     ])("%s の 404 を案内する", async (path, title, label, href) => {
         vi.stubGlobal(
             "fetch",
@@ -63,6 +69,32 @@ describe("見つからないページ", () => {
         expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
             "noindex",
         );
+    });
+
+    it("大文字を含む「Create」は作成画面ではなく部屋のルートで探す", async () => {
+        const fetchMock = vi.fn(async () => new Response(null, { status: 404 }));
+        vi.stubGlobal("fetch", fetchMock);
+        await show("/online/Create");
+        expect(await screen.findByRole("heading", { name: "ルームが見つかりません" })).toBeTruthy();
+        expect(fetchMock).toHaveBeenCalledWith("/api/rooms/Create");
+    });
+
+    it("見つからない部屋では、オンライン対局へのパンくずとヘッダーのナビを出す", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(null, { status: 404 })),
+        );
+        await show("/online/zzzzzz");
+        expect(await screen.findByRole("heading", { name: "ルームが見つかりません" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "オンライン対局" }).getAttribute("href")).toBe(
+            "/online",
+        );
+        expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
+        expect(screen.getByText(/対局が終わってから\s*24 時間たつと消えます/)).toBeTruthy();
+        expect(screen.getByRole("link", { name: "ルームを作る" }).getAttribute("href")).toBe(
+            "/online/create",
+        );
+        expect(screen.getByRole("link", { name: "マイ棋譜" }).getAttribute("href")).toBe("/games");
     });
 
     it("root のエラー画面は provider なしで描画できる", () => {

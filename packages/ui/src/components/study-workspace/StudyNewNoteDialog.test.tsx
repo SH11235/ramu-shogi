@@ -70,7 +70,7 @@ it("前の取り込みが失敗していても、コピー中に開き直すと�
         target: { value: "V2.2\nPI\n+\n+7776FU\n" },
     });
     fireEvent.click(screen.getByRole("button", { name: "ノートを作る" }));
-    await screen.findByRole("alert");
+    await screen.findByText("取り込みに失敗しました");
     fireEvent.click(screen.getByRole("tab", { name: "いまのノートから" }));
     fireEvent.click(screen.getByRole("button", { name: "ノートを作る" }));
     expect(props.onCreateFromNote).toHaveBeenCalledTimes(1);

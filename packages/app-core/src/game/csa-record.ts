@@ -90,7 +90,11 @@ interface CsaGameRecord {
     moves: string[];
     /** `moves` と同じ順・同じ長さ。何も付いていない手は undefined。 */
     annotations: (CsaMoveAnnotation | undefined)[];
+    /** 通常コメントを局面の手数で引く。0 は開始局面。 */
+    positionComments?: Record<number, string>;
     senteName?: string;
+    playedAt?: string;
+    finishedAt?: string;
     goteName?: string;
     /** `'black_rate:` 行のレート。 */
     senteRate?: number;
@@ -129,7 +133,7 @@ const parseRate = (line: string, prefix: string): number | undefined => {
  * 読み筋が指した手そのものから始まっている場合はその 1 手を落とす。
  * 途中で適用できないトークンに当たったら、そこまでを返す。
  */
-const convertPvToUsi = (
+export const convertCsaPvToUsi = (
     tokens: string[],
     playedToken: string,
     afterMove: PositionState,
@@ -170,7 +174,7 @@ const toAnnotation = (pending: PendingMove): CsaMoveAnnotation | undefined => {
         else if (evalCp <= -CSA_MATE_EVAL_THRESHOLD) annotation.mateWinner = "gote";
         else annotation.evalCp = evalCp;
         const pv = pending.comment?.pv
-            ? convertPvToUsi(pending.comment.pv, pending.token, pending.afterMove)
+            ? convertCsaPvToUsi(pending.comment.pv, pending.token, pending.afterMove)
             : undefined;
         if (pv) annotation.pv = pv;
     }
@@ -182,6 +186,22 @@ const isPostGameComment = (statement: string): boolean =>
     statement.startsWith("'summary:") ||
     statement.startsWith("'ILLEGAL_MOVE") ||
     statement.startsWith("'$END_TIME");
+
+function readCsaDate(value: string): string | undefined {
+    if (!/^\d{4}\/\d{2}\/\d{2}(?: \d{2}:\d{2}:\d{2})?$/.test(value)) return undefined;
+    const date = value.slice(0, 10).replaceAll("/", "-");
+    const instant = `${date}T${value.slice(11) || "00:00:00"}.000Z`;
+    const parsed = new Date(instant);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString() === instant
+        ? value
+        : undefined;
+}
+
+const CSA_RESERVED_COMMENT =
+    /^(?:※|\s*\*|summary:|ILLEGAL_MOVE|\$END_TIME|(?:black_rate|white_rate|rating):)/;
+
+export const formatCsaTextComment = (text: string): string =>
+    CSA_RESERVED_COMMENT.test(text) ? `'※${text}` : `'${text}`;
 
 /**
  * CSA 棋譜全文を解析する。
@@ -212,7 +232,11 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
 
     const lines = contents.split(/\r?\n/);
     outer: for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-        const line = lines[lineIndex].trim();
+        const raw = lines[lineIndex].trimStart();
+        const line =
+            raw.startsWith("'") || (/^[+\-T%]/.test(raw) && raw.includes(",'"))
+                ? raw
+                : raw.trimEnd();
         if (line.length === 0) continue;
         const isCommentLine = line.startsWith("'");
         const statements = splitStatements(line);
@@ -224,6 +248,9 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
         for (const statement of statements) {
             if (statement === "/") break outer;
             if (statement.startsWith("'")) {
+                if (statement.startsWith("'$END_TIME:") && !record.finishedAt) {
+                    record.finishedAt = readCsaDate(statement.slice("'$END_TIME:".length));
+                }
                 const senteRate = parseRate(statement, "'black_rate:");
                 if (senteRate !== undefined) record.senteRate = senteRate;
                 const goteRate = parseRate(statement, "'white_rate:");
@@ -234,7 +261,20 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
                 }
                 if (ended) continue;
                 const comment = parseCsaEvalComment(statement);
-                if (comment.evalCp === undefined) continue;
+                if (comment.evalCp === undefined) {
+                    const text = statement.slice(1);
+                    if (/^(?:black_rate|white_rate|rating):/.test(text)) continue;
+                    const value =
+                        text.startsWith("※") && CSA_RESERVED_COMMENT.test(text.slice(1))
+                            ? text.slice(1)
+                            : text;
+                    record.positionComments ??= {};
+                    const comments = record.positionComments;
+                    const ply = pendingMoves.length;
+                    comments[ply] =
+                        comments[ply] === undefined ? value : `${comments[ply]}\n${value}`;
+                    continue;
+                }
                 if (isCommentLine && !statement.startsWith("'**") && !previousLineIsMoveWithTime) {
                     commentForNextMove ??= comment;
                     continue;
@@ -291,6 +331,10 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
                 record.senteName = statement.slice(2);
             } else if (statement.startsWith("N-")) {
                 record.goteName = statement.slice(2);
+            } else if (statement.startsWith("$START_TIME:")) {
+                record.playedAt = readCsaDate(statement.slice("$START_TIME:".length));
+            } else if (statement.startsWith("$END_TIME:")) {
+                record.finishedAt = readCsaDate(statement.slice("$END_TIME:".length));
             } else if (statement.startsWith("P")) {
                 setupLines.push(statement);
             }

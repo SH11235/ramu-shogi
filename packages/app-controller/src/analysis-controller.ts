@@ -38,6 +38,7 @@ interface InteractiveAnalysisOptions {
     createClient: () => EngineClient;
     /** 初回開始時に一度だけ NNUE・Threads・Hash・MultiPV 等を設定する。 */
     prepare: (client: EngineClient) => Promise<void>;
+    onBeforeStart?: (client: EngineClient, target: AnalysisTarget, sessionId: string) => void;
     onState: (state: InteractiveAnalysisState) => void;
     onInfo: (target: AnalysisTarget, sessionId: string, info: EngineInfoEvent) => void;
     onFinished: (target: AnalysisTarget, result: AnalysisFinished) => void;
@@ -135,7 +136,7 @@ export function createAnalysisController(options: InteractiveAnalysisOptions) {
         const result = await current.run.pause();
         finish(current, result);
     };
-    const reconcile = async () => {
+    const reconcile = async (): Promise<void> => {
         if (disposed) {
             await stop();
             await client?.dispose();
@@ -201,11 +202,21 @@ export function createAnalysisController(options: InteractiveAnalysisOptions) {
                 options.onInfo(copyTarget(session.target), session.sessionId, info);
             }
         };
-        const run = await (resume ? analysis.resume : analysis.start)(
-            session.sessionId,
-            budget,
-            onInfo,
-        );
+        options.onBeforeStart?.(client, copyTarget(session.target), session.sessionId);
+        let run: AnalysisRun;
+        try {
+            run = await (resume ? analysis.resume : analysis.start)(
+                session.sessionId,
+                budget,
+                onInfo,
+            );
+        } catch (cause) {
+            if (!resume || !(cause instanceof DOMException) || cause.name !== "InvalidStateError")
+                throw cause;
+            retained = null;
+            await reconcile();
+            return;
+        }
         const current = { run, session, preserveFollowing: false, followRequest };
         active = current;
         phase = "running";

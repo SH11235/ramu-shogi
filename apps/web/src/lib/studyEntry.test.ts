@@ -13,7 +13,10 @@ import {
     type StudyApi,
     type StudySync,
 } from "@shogi/study-client";
-import { StudyCreationCancelledError } from "@shogi/ui/components/study-workspace/studyEntry";
+import {
+    openStudyFromViewerPosition,
+    StudyCreationCancelledError,
+} from "@shogi/ui/components/study-workspace/studyEntry";
 import { parseKifuTextForStudy } from "@shogi/ui/components/study-workspace/studyImport";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -46,11 +49,54 @@ const CSA = ["V2.2", "N+RAMU", "N-Panda", "PI", "+", "+7776FU,T4", "'** 45", "-3
     "\n",
 );
 const GAME = {
-    meta: { gameId: "wdoor-20261009000001", senteName: "RAMU", goteName: "Panda", event: "f300" },
+    meta: {
+        gameId: "wdoor-20261009000001",
+        senteName: "RAMU",
+        goteName: "Panda",
+        event: "f300",
+        source: "wdoor",
+    },
     csa: CSA,
 };
 
 describe("openOrCreateStudy", () => {
+    it.each([
+        [Date.UTC(2026, 10, 14, 19, 13, 34), "2026-11-14T19:13:34.000Z"],
+        [undefined, undefined],
+        [Number.MAX_VALUE, undefined],
+    ] as const)(
+        "観戦棋譜の有効な終了日時だけを研究ノートに保存する (%s)",
+        async (endedAtMs, expected) => {
+            const api = createApi();
+            const sync = createSync(api);
+            const game = {
+                ...GAME,
+                meta: { ...GAME.meta, startedAtMs: Date.UTC(2026, 10, 14, 19, 8, 26), endedAtMs },
+            };
+            const { studyId } = await openStudyFromRshogiGame(game, { sync, api });
+            const stored = await sync.load(studyId);
+            expect(stored?.doc.meta.playedAt).toBe("2026-11-14T19:08:26.000Z");
+            expect(stored?.doc.meta.finishedAt).toBe(expected);
+        },
+    );
+
+    it("観戦から開くときだけ、保存済みの表示位置を変えずに指し手に対応するノードを渡す", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const position = { sfen: "startpos", moves: ["7g7f"] };
+        const first = await openStudyFromViewerPosition(GAME, position, { sync, api });
+        const stored = await sync.load(first.studyId);
+        if (!stored) throw new Error("ノートがありません");
+        const { tree } = stored.doc;
+        expect(first.viewerNodeId).toBe(tree.nodes[tree.rootId].children[0]);
+        await sync.setViewState(first.studyId, { currentNodeId: tree.rootId });
+        const existing = await openStudyFromViewerPosition(GAME, position, { sync, api });
+        expect(existing).toEqual({ ...first, existing: true });
+        expect((await sync.getViewState(first.studyId)).currentNodeId).toBe(tree.rootId);
+        expect(await openStudyFromRshogiGame(GAME, { sync, api })).not.toHaveProperty(
+            "viewerNodeId",
+        );
+    });
     it("同じ元棋譜のノートが無ければ作り、次からはそれを開く", async () => {
         const api = createApi();
         const sync = createSync(api);
@@ -60,7 +106,11 @@ describe("openOrCreateStudy", () => {
         const stored = await sync.load(first.studyId);
         expect(stored?.doc.origin).toEqual({ kind: "rshogi_csa", ref: "wdoor-20261009000001" });
         expect(stored?.doc.title).toBe("RAMU 対 Panda");
-        expect(stored?.doc.meta).toMatchObject({ blackName: "RAMU", whiteName: "Panda" });
+        expect(stored?.doc.meta).toMatchObject({
+            blackName: "RAMU",
+            whiteName: "Panda",
+            venue: "Floodgate",
+        });
         // 対局時の評価値は、解析結果ではなく棋譜の来歴（source）として入る。
         const nodes = Object.values(stored?.doc.tree.nodes ?? {});
         expect(nodes.some((node) => node.source?.score?.kind === "cp")).toBe(true);
@@ -222,6 +272,55 @@ describe("自分の対局からの入口", () => {
         metadata: { roomSettings: { passRights: null } },
     };
 
+    it.each([
+        { saved: [0, 2500], expected: [0, 2500] },
+        { saved: [500], expected: [] },
+        { saved: [1000, -1], expected: [] },
+    ])("手順と一致する消費時間だけをノートに保存する $saved", async ({ saved, expected }) => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, metadata: { moveElapsedMs: saved } },
+            { sync, api },
+        );
+        const note = await sync.load(studyId);
+        expect(
+            Object.values(note?.doc.tree.nodes ?? {}).flatMap((node) =>
+                node.source?.elapsedMs != null ? [node.source.elapsedMs] : [],
+            ),
+        ).toEqual(expected);
+    });
+
+    it("保存棋譜のない千日手を、引き分け・終局理由を含めて取り込む", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, id: null, result: { winner: null, reason: "sennichite" } },
+            { sync, api },
+        );
+        const stored = await sync.load(studyId);
+        expect(stored?.doc.origin).toEqual({ kind: "paste", ref: null });
+        expect(stored?.doc.meta).toMatchObject({
+            result: "引き分け",
+            termination: "千日手",
+            kifEndingText: "   3 千日手\nまで2手で千日手",
+        });
+    });
+
+    it("初手の時間切れを研究ノートの開始局面に結び付ける", async () => {
+        const api = createApi();
+        const sync = createSync(api);
+        const { studyId } = await openStudyFromGameRecord(
+            { ...game, moves: [], result: { winner: "w", reason: "timeout" } },
+            { sync, api },
+        );
+        const note = await sync.load(studyId);
+        expect(note?.doc.meta.kifEndingNodeId).toBe(note?.doc.tree.rootId);
+        expect(note?.doc.meta.kifEndingText).toBe(
+            "   1 切れ負け\nまで0手で時間切れにより後手の勝ち",
+        );
+    });
+
     it("対局の ID を元棋譜として研究ノートを作る", async () => {
         const api = createApi();
         const sync = createSync(api);
@@ -235,6 +334,30 @@ describe("自分の対局からの入口", () => {
     it("パスを含む対局（変則ルールのパス権）も研究ノートにできる。指し手の無い棋譜・読めない手のある棋譜では入口を出さない", () => {
         expect(canOpenGameRecordAsStudy(game)).toBe(true);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "pass"] })).toBe(true);
+        expect(canOpenGameRecordAsStudy({ ...game, status: "finished", moves: [] })).toBe(true);
+        expect(
+            canOpenGameRecordAsStudy({
+                ...game,
+                status: "aborted",
+                moves: [],
+                result: { winner: "w", reason: "disconnect" },
+            }),
+        ).toBe(true);
+        expect(
+            canOpenGameRecordAsStudy({ ...game, status: "aborted", result: null, moves: [] }),
+        ).toBe(false);
+        expect(canOpenGameRecordAsStudy({ ...game, status: "playing", moves: [] })).toBe(false);
+        expect(
+            canOpenGameRecordAsStudy({ ...game, status: "finished", result: null, moves: [] }),
+        ).toBe(false);
+        expect(
+            canOpenGameRecordAsStudy({
+                ...game,
+                status: "finished",
+                initialSfen: "broken",
+                moves: [],
+            }),
+        ).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, moves: [] })).toBe(false);
         expect(canOpenGameRecordAsStudy({ ...game, moves: ["7g7f", "resign"] })).toBe(false);
         // 片方が 15 回パスした対局は、解析できないので入口を出さない（14 回までは出す）。
@@ -312,6 +435,45 @@ describe("貼り付けた棋譜の検証", () => {
             /^取り込んだ棋譜（\d+\/\d+ \d+:\d{2}）$/,
         );
     });
+
+    it.each([false, true])(
+        "KIFの開始局面・各手の注釈と対局者を保存する（変化あり %s）",
+        async (withVariation) => {
+            const api = createApi();
+            const sync = createSync(api);
+            const source = parseKifuTextForStudy(
+                [
+                    "手合割：平手",
+                    "下手：朝",
+                    "上手：夜",
+                    "手数----指手---------消費時間--",
+                    "*開始局面を確認",
+                    "1 ７六歩(77)",
+                    "*角道を開ける",
+                    "*次は飛車先も見る",
+                    "2 ３四歩(33)",
+                    "**評価値=75",
+                    "*本譜の応手",
+                    ...(withVariation ? ["変化：2手", "2 ８四歩(83)", "*別の応手"] : []),
+                ].join("\n"),
+            );
+            const { studyId } = await createStudyFromKifuSource(source, {
+                sync,
+                api,
+                replayMovesStrict: replayStoppingAt("none"),
+            });
+            const doc = (await sync.load(studyId))?.doc;
+            expect(doc?.meta).toEqual({ blackName: "朝", whiteName: "夜" });
+            const nodes = Object.values(doc?.tree.nodes ?? {});
+            expect(nodes.find((node) => node.parentId === null)?.comment).toBe("開始局面を確認");
+            expect(nodes.find((node) => node.usiMove === "7g7f")?.comment).toBe(
+                "角道を開ける\n次は飛車先も見る",
+            );
+            expect(nodes.find((node) => node.usiMove === "3c3d")?.comment).toBe("本譜の応手");
+            if (withVariation)
+                expect(nodes.find((node) => node.usiMove === "8c8d")?.comment).toBe("別の応手");
+        },
+    );
 
     it("指せる手順はそのまま取り込む", async () => {
         const api = createApi();

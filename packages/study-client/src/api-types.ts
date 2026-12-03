@@ -18,6 +18,7 @@ import type {
     StudyVisibility,
 } from "@shogi/api-contract";
 import type {
+    StudyAnalysisRequest,
     StudyAnalysisResult,
     StudyDocument,
     StudyLayerDisplay,
@@ -41,6 +42,7 @@ export interface CreateStudyRequest {
     meta: StudyMeta;
     tree: StudyTree;
     layers?: Array<{
+        aliases?: Record<string, StudyAnalysisRequest>;
         spec: StudyLayerSpec;
         display: StudyLayerDisplay;
         results: Record<string, StudyAnalysisResult>;

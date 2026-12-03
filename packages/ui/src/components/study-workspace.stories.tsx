@@ -421,6 +421,17 @@ export const 読む_記録より浅い読み直し: Story = {
     },
 };
 
+export const 読む_記録を超えて読んでいる: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: analyzed.doc,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[0], { preview: preview(cp(45), 22, ["2g2f", "8c8d"]) }),
+        }),
+    },
+};
+
 export const 読む_読み終えた: Story = {
     beforeEach: withAutoAnalyze(true),
     args: {
@@ -603,9 +614,23 @@ const withVariations = applyStudyOps(analyzed.doc, [
     { type: "addMoves", parentId: analyzedIds[3], moves: ["4c4d"] },
 ]);
 
+export const 棋譜の変化_スマホ: Story = {
+    args: { doc: withVariations, initialPly: 2 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await userEvent.click(canvas.getByRole("tab", { name: "棋譜" }));
+        const panel = within(canvas.getByRole("region", { name: "棋譜と変化" }));
+        const headingTop = panel.getByText("指し手").getBoundingClientRect().top;
+        await userEvent.click(panel.getAllByRole("button", { name: /^変化 .*手$/ })[0]);
+        await expect(panel.getByText("変化を表示中")).toBeVisible();
+        await expect(panel.getByText("指し手").getBoundingClientRect().top).toBe(headingTop);
+    },
+};
+
 // モーダルとメニューは body に描かれるので、中の操作は文書全体から探す。
 const inDialog = () => within(document.body);
-/** PC は表題の行の「新しいノート」、スマートフォンは「メニュー」の中の「新しいノート」から開く。 */
+/** PC は表題の行の「新しいノート」、スマートフォンは「操作」の中の「新しいノート」から開く。 */
 const openNewNote = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const canvas = within(canvasElement);
     const header = canvas.queryByRole("button", { name: "新しいノート" });
@@ -613,7 +638,7 @@ const openNewNote = async ({ canvasElement }: { canvasElement: HTMLElement }) =>
         await userEvent.click(header);
         return;
     }
-    await userEvent.click(canvas.getByRole("button", { name: "メニュー" }));
+    await userEvent.click(canvas.getByRole("button", { name: "研究ノートの操作" }));
     await userEvent.click(await inDialog().findByRole("button", { name: "新しいノート" }));
 };
 
@@ -648,13 +673,13 @@ const openPhoneSheet =
 export const スマートフォンのメニュー: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
     globals: { viewport: { value: "phone", isRotated: false } },
-    play: openPhoneSheet("メニュー"),
+    play: openPhoneSheet("研究ノートの操作"),
 };
 
 export const スマートフォンのコピー保存: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
     globals: { viewport: { value: "phone", isRotated: false } },
-    play: openPhoneSheet("コピー・保存"),
+    play: openPhoneSheet("コピー・保存・対局"),
 };
 
 export const 別のAIに替えた直後: Story = {
@@ -931,24 +956,24 @@ function comparisonStory(width: number): Story {
             const canvas = within(canvasElement);
             const list = canvas.getByRole("region", { name: "棋譜と変化" });
             const checks = within(list).getAllByRole<HTMLInputElement>("checkbox");
-            await expect(checks).toHaveLength(3);
-            await expect(checks.filter((box) => box.checked)).toHaveLength(width === 800 ? 2 : 3);
+            await expect(checks).toHaveLength(2);
+            await expect(checks.filter((box) => box.checked)).toHaveLength(width === 800 ? 1 : 2);
             await expect(within(list).getByText(/角不成\(88\)/)).toBeVisible();
             if (width === 800) {
                 const other = checks.find((box) => !box.checked);
                 if (!other) throw new Error("比較に追加できる AI がありません");
                 await userEvent.click(other);
                 await expect(other).toBeChecked();
-                await expect(checks.filter((box) => box.checked)).toHaveLength(2);
+                await expect(checks.filter((box) => box.checked)).toHaveLength(1);
             }
             if (width === 1024) {
-                await userEvent.click(checks[1]);
-                await userEvent.click(checks[1]);
+                await userEvent.click(checks[0]);
+                await userEvent.click(checks[0]);
                 const originalWidth = list.style.width;
                 try {
                     list.style.width = "24rem";
                     await waitFor(() =>
-                        expect(checks.map((box) => box.checked)).toEqual([true, false, true]),
+                        expect(checks.map((box) => box.checked)).toEqual([false, true]),
                     );
                 } finally {
                     list.style.width = originalWidth;
@@ -956,23 +981,23 @@ function comparisonStory(width: number): Story {
                 await waitFor(() =>
                     expect(list.getBoundingClientRect().width).toBeGreaterThan(384),
                 );
-                await waitFor(() => expect(checks[1]).toBeChecked());
-                await expect(checks.filter((box) => box.checked)).toHaveLength(3);
+                await waitFor(() => expect(checks[0]).toBeChecked());
+                await expect(checks.filter((box) => box.checked)).toHaveLength(2);
                 try {
                     list.style.width = "24rem";
-                    await waitFor(() => expect(checks[1]).not.toBeChecked());
-                    await userEvent.click(checks[2]);
+                    await waitFor(() => expect(checks[0]).not.toBeChecked());
+                    await userEvent.click(checks[1]);
                 } finally {
                     list.style.width = originalWidth;
                 }
                 await waitFor(() =>
-                    expect(checks.map((box) => box.checked)).toEqual([true, true, false]),
+                    expect(checks.map((box) => box.checked)).toEqual([true, false]),
                 );
             }
-            const table = canvas.getByRole("table", { name: /の最善手$/ });
+            await expect(canvas.queryByRole("table", { name: /の最善手$/ })).toBeNull();
             for (const section of [
                 list,
-                table,
+                canvas.getByRole("region", { name: "候補手" }),
                 canvas.getByRole("region", { name: "評価値グラフ" }),
             ]) {
                 await expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth + 1);
@@ -990,3 +1015,35 @@ function comparisonStory(width: number): Story {
 export const AI比較_PC1280 = comparisonStory(1280);
 export const AI比較_PC1024 = comparisonStory(1024);
 export const AI比較_PC800 = comparisonStory(800);
+
+const variationDoc = applyStudyOps(comparisonDoc, [
+    { type: "addMoves", parentId: analyzed.ids[1], moves: ["8c8d", "2g2f", "8d8e"] },
+    { type: "addMoves", parentId: analyzed.ids[2], moves: ["5g5f"] },
+]);
+
+/** 列見出しの右端と、各行の値の右端が同じ位置に並ぶ（スクロールバーや行の枠で列がずれない）。 */
+async function expectAlignedColumns(list: HTMLElement) {
+    const header = list.querySelector<HTMLElement>("[data-move-list-header]");
+    const rows = [...list.querySelectorAll<HTMLElement>("ol > li > button")];
+    if (!header || rows.length === 0) throw new Error("棋譜の見出しか行が見つかりません");
+    const rights = (row: HTMLElement) =>
+        [...row.children].slice(-3).map((cell) => Math.round(cell.getBoundingClientRect().right));
+    for (const row of rows) await expect(rights(row)).toEqual(rights(header));
+}
+
+export const AI比較_変化を表示中: Story = {
+    args: { doc: variationDoc, initialPly: 2 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const list = within(canvasElement).getByRole("region", { name: "棋譜と変化" });
+        await expect(within(list).getByText("本譜を表示中")).toBeVisible();
+        const scroller = () => list.querySelector("ol")?.parentElement?.getBoundingClientRect().top;
+        const before = scroller();
+        await userEvent.click(within(list).getByRole("button", { name: /^変化 .*8四歩.* 手$/ }));
+        await expect(within(list).getByText("変化を表示中")).toBeVisible();
+        await expect(within(list).getByRole("button", { name: "本譜と入れ替える" })).toBeVisible();
+        // 表示中の手順の帯は本譜でも同じ高さで出ているので、変化へ移っても一覧は動かない。
+        await expect(scroller()).toBe(before);
+        await expectAlignedColumns(list);
+    },
+};

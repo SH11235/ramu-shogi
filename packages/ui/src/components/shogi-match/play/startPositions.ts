@@ -4,7 +4,12 @@ import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
  * 選べる開始局面。駒落ちは後手（上手）の駒を落とし、上手から指す
  * （オンライン対局の開始局面と同じ SFEN）。
  */
-export const START_POSITIONS: Array<{ id: string; label: string; sfen: string }> = [
+export const START_POSITIONS: Array<{
+    id: string;
+    label: string;
+    sfen: string;
+    kifAliases?: string[];
+}> = [
     {
         id: "bishop",
         label: "角落ち",
@@ -18,6 +23,7 @@ export const START_POSITIONS: Array<{ id: string; label: string; sfen: string }>
     {
         id: "rook-bishop",
         label: "飛車角落ち（二枚落ち）",
+        kifAliases: ["飛車角落ち", "二枚落ち"],
         sfen: "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
     },
 ];
