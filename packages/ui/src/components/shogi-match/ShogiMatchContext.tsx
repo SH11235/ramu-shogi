@@ -23,8 +23,10 @@ export interface PlayScreenConfig {
     isCustomStart: boolean;
     /** 前の対局を片付けている最中か（その間は、対局を始める操作を受け付けない） */
     busy: boolean;
+    /** busy の理由（対局の準備・盤の並べ直し・局面の読み込み）。開始ボタンに理由を出すのに使う */
+    busyReason: "starting" | "resetting" | "loading" | null;
     /** 対局を始める（設定・編集から）／再開する（一時停止から）。`notice` は始めに 1 度だけ出す知らせ */
-    startMatch: (notice?: string) => void;
+    startMatch: (notice?: string) => Promise<void>;
     /** この対局が何手目の局面から始まったか（平手・編集した局面は 0。引き継いだ棋譜はその手数） */
     startPly: number;
     /** 対局の始めに出す知らせ（振り駒の結果など）。無ければ null */

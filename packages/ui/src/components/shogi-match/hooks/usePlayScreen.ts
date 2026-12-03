@@ -132,6 +132,8 @@ export function usePlayScreen({
     const [pendingRematch, setPendingRematch] = useState(false);
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
     const [isPlayResetting, setIsPlayResetting] = useState(false);
+    // 戻している最中のうち、利用者が開始局面を選び直したもの（開始ボタンに「読み込んでいます」と出す）。
+    const [isPlayLoadingStart, setIsPlayLoadingStart] = useState(false);
     // 対局を始める準備（評価関数の確認・エンジンの初期化）をしている最中か。その間は、設定や開始局面を
     // 変えさせない（準備の途中で局面が変わると、始まった対局の手番と時計が食い違う）。
     const [isPlayStarting, setIsPlayStarting] = useState(false);
@@ -289,9 +291,19 @@ export function usePlayScreen({
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
               busy: !positionReady || isPlayResetting || pendingRematch || isPlayStarting,
+              busyReason: isPlayStarting
+                  ? "starting"
+                  : isPlayLoadingStart
+                    ? "loading"
+                    : isPlayResetting || pendingRematch
+                      ? "resetting"
+                      : !positionReady
+                        ? "loading"
+                        : null,
               startNotice: playPhase === "playing" && moves.length < 2 ? playStartNotice : null,
               startPly: playStartPly,
-              startMatch: (notice?: string) => {
+              // 開始の試みが決着したら（始まった・始められなかった）解決する。
+              startMatch: async (notice?: string) => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
                   setPositionEditOpen(false);
                   if (!isPaused) {
@@ -303,7 +315,7 @@ export function usePlayScreen({
                       setHintCount(0);
                       playHint.reset();
                   }
-                  void startPlayMatch();
+                  await startPlayMatch();
               },
               openPositionEditor: () => {
                   setPositionEditOpen(true);
@@ -314,10 +326,12 @@ export function usePlayScreen({
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
                   void (async () => {
                       setIsPlayResetting(true);
+                      setIsPlayLoadingStart(true);
                       try {
                           await handleResetToStartpos();
                       } finally {
                           setIsPlayResetting(false);
+                          setIsPlayLoadingStart(false);
                       }
                   })();
               },
@@ -328,11 +342,13 @@ export function usePlayScreen({
                       // 読み込みが済むまで、対局を始めさせない（読み込みがあとから完了すると、
                       // 始まった対局の局面を置き換えて止めてしまう）。
                       setIsPlayResetting(true);
+                      setIsPlayLoadingStart(true);
                       try {
                           setPositionEditOpen(false);
                           await importSfen(sfen, []);
                       } finally {
                           setIsPlayResetting(false);
+                          setIsPlayLoadingStart(false);
                       }
                   })();
               },
