@@ -16,7 +16,7 @@ vi.mock("../../hooks/useAuthSession", () => ({
         isLoadingSession: false,
         refreshSession: vi.fn(),
     }),
-    syncProfileDisplayNameIfNeeded: () => Promise.resolve(),
+    syncProfileDisplayNameIfNeeded: vi.fn(() => Promise.resolve()),
 }));
 
 const KINGLESS_SFEN = "9/9/9/9/9/9/9/9/4K4 b G 1";
@@ -56,6 +56,7 @@ vi.mock("@shogi/ui", () => ({
 }));
 
 const { default: CreateRoomPage } = await import("./CreateRoomPage");
+const { syncProfileDisplayNameIfNeeded } = await import("../../hooks/useAuthSession");
 
 // ボタンの上の枠は、高さを取るために出しうる文を見えない形で重ねている
 configure({ defaultIgnore: "script, style, [aria-hidden='true']" });
@@ -68,12 +69,18 @@ function enterName(): void {
 
 const SEARCH_TIME_MESSAGE = "考える時間は 1〜10 秒で入れてください（1.5 秒のような小数も使えます）";
 
-function describedText(name: string): string | undefined {
-    const field = screen.getByRole("spinbutton", { name });
-    return (
-        document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent ??
-        undefined
+function describedIds(name: string): string[] {
+    return (screen.getByRole("spinbutton", { name }).getAttribute("aria-describedby") ?? "").split(
+        " ",
     );
+}
+
+/** 単位は別に確かめるので、単位を除いた説明・理由の文を返す */
+function describedText(name: string): string | undefined {
+    return describedIds(name)
+        .filter((id) => !id.endsWith("-unit"))
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
 }
 
 function submitButton(): HTMLButtonElement {
@@ -502,8 +509,7 @@ describe("CreateRoomPage", () => {
         for (const [name, , message] of fields) {
             const field = screen.getByRole("spinbutton", { name });
             expect(field.getAttribute("aria-invalid")).toBe("true");
-            const described = document.getElementById(field.getAttribute("aria-describedby") ?? "");
-            expect(described?.textContent).toBe(message);
+            expect(describedText(name)).toBe(message);
         }
     });
 
@@ -749,6 +755,48 @@ describe("CreateRoomPage", () => {
 
         expect(describedText(name)).toBe(expected);
         expect(submitButton().disabled).toBe(true);
+    });
+
+    it.each([
+        ["持ち時間", "分"],
+        ["秒読み", "秒"],
+        ["1 回に考える時間", "秒"],
+    ])("%s の欄は、誤りがあっても単位「%s」を説明に結ぶ", (name, unit) => {
+        render(<CreateRoomPage />);
+        enterName();
+        if (name === "1 回に考える時間") {
+            fireEvent.click(
+                screen.getByRole("checkbox", { name: "AI サポートを使えるようにする" }),
+            );
+        }
+        fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "-1" } });
+
+        const texts = describedIds(name).map((id) => document.getElementById(id)?.textContent);
+        expect(texts).toHaveLength(2);
+        expect(texts[0]).toMatch(/0 以上|1〜10 秒/);
+        expect(texts[1]).toBe(unit);
+    });
+
+    it("名前の保存がログイン切れで断られたら、ログインし直すよう案内し、入れた設定は残す", async () => {
+        vi.mocked(syncProfileDisplayNameIfNeeded).mockRejectedValueOnce(
+            Object.assign(new Error("認証が必要です"), { status: 401 }),
+        );
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        const minutes = screen.getByRole("spinbutton", { name: "持ち時間" }) as HTMLInputElement;
+        fireEvent.change(minutes, { target: { value: "15" } });
+        fireEvent.click(submitButton());
+
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください",
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect((screen.getByPlaceholderText("プレイヤー名") as HTMLInputElement).value).toBe(
+            "Alice",
+        );
+        expect(minutes.value).toBe("15");
     });
 
     it("フィッシャーの加算も 0.5 秒のような小数をミリ秒にして送る", async () => {

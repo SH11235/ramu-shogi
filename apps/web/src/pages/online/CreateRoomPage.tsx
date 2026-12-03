@@ -10,6 +10,7 @@ import { PageHeading } from "../../components/PageHeading";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { RATE_LIMITED_MESSAGE } from "../../lib/rateLimitMessage";
+import { isUnauthorizedError, SESSION_EXPIRED_MESSAGE } from "../../lib/sessionExpiredMessage";
 import { loadTurnstile, requestTurnstileToken, turnstileSiteKey } from "../../lib/turnstile";
 import { usageClient } from "../../platform/usage";
 
@@ -273,6 +274,7 @@ const SUBMIT_MESSAGES = [
     PRESET_REJECTED_MESSAGE,
     CUSTOM_SFEN_REJECTED_MESSAGE,
     NAME_SAVE_FAILED_MESSAGE,
+    SESSION_EXPIRED_MESSAGE,
     NETWORK_FAILED_MESSAGE,
     RATE_LIMITED_MESSAGE,
 ];
@@ -424,8 +426,10 @@ export default function CreateRoomPage(): ReactElement {
 
         try {
             await syncProfileDisplayNameIfNeeded(session, trimmedName);
-        } catch {
-            setError(NAME_SAVE_FAILED_MESSAGE);
+        } catch (saveError) {
+            setError(
+                isUnauthorizedError(saveError) ? SESSION_EXPIRED_MESSAGE : NAME_SAVE_FAILED_MESSAGE,
+            );
             setIsCreating(false);
             return;
         }
@@ -569,10 +573,15 @@ export default function CreateRoomPage(): ReactElement {
                                         set("initialMinutes", parseNumberField(e.target.value))
                                     }
                                     aria-invalid={timeFieldInvalid("initialMinutes")}
-                                    aria-describedby={timeFieldDescription("initialMinutes")}
+                                    aria-describedby={`${timeFieldDescription("initialMinutes")} time-initial-unit`}
                                     className={`w-20 ${numberInputClass}`}
                                 />
-                                <span className="text-sm text-muted-foreground">分</span>
+                                <span
+                                    id="time-initial-unit"
+                                    className="text-sm text-muted-foreground"
+                                >
+                                    分
+                                </span>
                                 {settings.timeType === "byoyomi" ? (
                                     <>
                                         <label
@@ -596,10 +605,15 @@ export default function CreateRoomPage(): ReactElement {
                                                 )
                                             }
                                             aria-invalid={timeFieldInvalid("perMove")}
-                                            aria-describedby={timeFieldDescription("perMove")}
+                                            aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
                                             className={`w-20 ${numberInputClass}`}
                                         />
-                                        <span className="text-sm text-muted-foreground">秒</span>
+                                        <span
+                                            id="time-per-move-unit"
+                                            className="text-sm text-muted-foreground"
+                                        >
+                                            秒
+                                        </span>
                                     </>
                                 ) : (
                                     <>
@@ -624,10 +638,15 @@ export default function CreateRoomPage(): ReactElement {
                                                 )
                                             }
                                             aria-invalid={timeFieldInvalid("perMove")}
-                                            aria-describedby={timeFieldDescription("perMove")}
+                                            aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
                                             className={`w-20 ${numberInputClass}`}
                                         />
-                                        <span className="text-sm text-muted-foreground">秒</span>
+                                        <span
+                                            id="time-per-move-unit"
+                                            className="text-sm text-muted-foreground"
+                                        >
+                                            秒
+                                        </span>
                                     </>
                                 )}
                             </div>
@@ -817,14 +836,19 @@ export default function CreateRoomPage(): ReactElement {
                                             set("aiSearchSeconds", parseNumberField(e.target.value))
                                         }
                                         aria-invalid={aiProblems.aiSearchSeconds !== null}
-                                        aria-describedby={
+                                        aria-describedby={`${
                                             aiProblems.aiSearchSeconds
                                                 ? AI_ERROR_IDS.aiSearchSeconds
                                                 : "ai-support-hint"
-                                        }
+                                        } ai-search-time-unit`}
                                         className={`w-16 ${numberInputClass}`}
                                     />
-                                    <span className="text-sm text-muted-foreground">秒</span>
+                                    <span
+                                        id="ai-search-time-unit"
+                                        className="text-sm text-muted-foreground"
+                                    >
+                                        秒
+                                    </span>
                                 </div>
                                 {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す */}
                                 <div aria-live="polite" className="min-h-8 text-xs">
