@@ -9,7 +9,7 @@
  */
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     formatRshogiEventLabel,
@@ -45,6 +45,8 @@ interface RshogiCsaGameListProps {
     hasMore?: boolean;
     /** 一覧が空のときに出すメッセージ (省略時はデフォルト)。 */
     emptyMessage?: string;
+    /** 一覧が空のときにメッセージの下へ出す操作 (条件を外すボタンなど)。 */
+    emptyActions?: ReactNode;
 }
 
 const pad2 = (n: number): string => n.toString().padStart(2, "0");
@@ -156,14 +158,16 @@ export function RshogiCsaGameList({
     isLoading,
     hasMore,
     emptyMessage,
+    emptyActions,
 }: RshogiCsaGameListProps): ReactElement {
     const empty = games.length === 0;
 
     return (
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
-                <div className="rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
-                    {emptyMessage ?? "棋譜がまだありません。"}
+                <div className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-4 text-sm text-muted-foreground">
+                    <p>{emptyMessage ?? "棋譜がまだありません。"}</p>
+                    {emptyActions}
                 </div>
             )}
 

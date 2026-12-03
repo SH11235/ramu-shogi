@@ -2,6 +2,7 @@ import type { RshogiGameListPage } from "@shogi/match-client";
 import {
     normalizeRshogiGameBrowserSearch,
     RshogiCsaGameBrowser,
+    type RshogiGameBrowserChangeOptions,
     type RshogiGameBrowserSearch,
 } from "@shogi/ui/components/rshogi-csa-game-browser";
 import { getRouteApi, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
@@ -63,7 +64,7 @@ export default function RshogiViewerListPage(): ReactElement {
 
     const handleSearchChange = (
         next: RshogiGameBrowserSearch,
-        options?: { replace?: boolean },
+        options?: RshogiGameBrowserChangeOptions,
     ): void => {
         // ルーターの search には未知のキーや不正な値が残り得るので、遷移先と同じ形に揃えてから比べる。
         const { page: _currentPage, ...currentConditions } = normalizeRshogiGameBrowserSearch({
@@ -77,7 +78,10 @@ export default function RshogiViewerListPage(): ReactElement {
             search: next,
             ...(options?.replace ? { replace: true } : {}),
             // ページ送りと自動の補正では、一覧側が表示位置を決める。ルーターに先頭へ戻させない。
-            ...(isPageOnlyChange || options?.replace ? { resetScroll: false } : {}),
+            // 条件を外したときは一覧側が結果欄へフォーカスを移している。
+            ...(isPageOnlyChange || options?.replace || options?.keepScroll
+                ? { resetScroll: false }
+                : {}),
         });
     };
 
