@@ -289,6 +289,13 @@ export function usePlayScreen({
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
               busy: !positionReady || isPlayResetting || pendingRematch || isPlayStarting,
+              busyReason: isPlayStarting
+                  ? "starting"
+                  : isPlayResetting || pendingRematch
+                    ? "resetting"
+                    : !positionReady
+                      ? "loading"
+                      : null,
               startNotice: playPhase === "playing" && moves.length < 2 ? playStartNotice : null,
               startPly: playStartPly,
               startMatch: (notice?: string) => {

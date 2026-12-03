@@ -340,15 +340,37 @@ export function PlaySetupPanel({
             {passRightsSettings.goteInitialCount} 回）
         </p>
     );
+    const busyText =
+        play?.busyReason === "starting"
+            ? setup.kind === "humans"
+                ? "対局を準備しています…"
+                : "AI を準備しています…"
+            : play?.busyReason === "resetting"
+              ? "盤を並べ直しています…"
+              : play?.busyReason === "loading"
+                ? "局面を読み込んでいます…"
+                : null;
     const startButton = (
         <Button
             type="button"
             size="lg"
             onClick={handleStart}
             disabled={play?.busy}
-            className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
+            aria-busy={busyText !== null}
+            className={cn("h-12 w-full gap-2 text-base font-semibold", PLAY_PRIMARY_BUTTON)}
         >
-            対局開始
+            {/* 設定が灰色になっている理由を、ボタンの文言の入れ替えで知らせる（行を足して並びを動かさない）。 */}
+            {busyText === null ? (
+                "対局開始"
+            ) : (
+                <>
+                    <span
+                        aria-hidden
+                        className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-pulse"
+                    />
+                    <span className="truncate">{busyText}</span>
+                </>
+            )}
         </Button>
     );
     const downloadNote =
