@@ -286,7 +286,7 @@ export function PlaySetupPanel({
     };
     // 「ダウンロードせずに簡易AI と指す」で相手が替わると注記が消える。開始の試みが決着するまでその高さを
     // 空けておき、スマホで下端の開始ボタンの位置を動かさない。
-    const [heldNote, setHeldNote] = useState<{ label?: string; mb: number } | null>(null);
+    const [heldNote, setHeldNote] = useState<{ label?: string; size: string } | null>(null);
     const startMatch = useEffectEvent(() => {
         const started = play?.startMatch(pendingNotice) ?? Promise.resolve();
         setPendingNotice(undefined);
@@ -303,7 +303,7 @@ export function PlaySetupPanel({
     // 対局を始める準備の最中・前の対局を片付けている最中は、設定を変えさせない。
     const locked = setup.locked || play?.busy === true;
     const sideChoice: SideChoice = randomSide ? "random" : setup.mySide;
-    const downloadMb = isVsAi ? (setup.opponent?.downloadMb ?? null) : null;
+    const downloadSize = isVsAi ? (setup.opponent?.downloadSize ?? null) : null;
 
     const startSfen = play?.startSfen ?? "startpos";
     const preset = findStartPosition(startSfen);
@@ -321,8 +321,8 @@ export function PlaySetupPanel({
     };
 
     const handleQuickStart = () => {
-        if (downloadMb !== null) {
-            setHeldNote({ label: setup.opponent?.label, mb: downloadMb });
+        if (downloadSize !== null) {
+            setHeldNote({ label: setup.opponent?.label, size: downloadSize });
         }
         if (isVsAi && randomSide) {
             // 先後と相手は 1 回の更新で決める（別々に替えると、あとの更新が相手を元に戻す）。
@@ -415,8 +415,8 @@ export function PlaySetupPanel({
         </>
     );
     const noteSource =
-        downloadMb !== null
-            ? { label: setup.opponent?.label, mb: downloadMb, held: false }
+        downloadSize !== null
+            ? { label: setup.opponent?.label, size: downloadSize, held: false }
             : heldNote && { ...heldNote, held: true };
     const downloadNote =
         noteSource === null ? null : (
@@ -428,7 +428,7 @@ export function PlaySetupPanel({
                 )}
             >
                 <span className="inline-block">
-                    {noteSource.label} は、初回だけ約 {noteSource.mb}MB のダウンロードがあります。
+                    {noteSource.label} は、初回だけ {noteSource.size} のダウンロードがあります。
                 </span>{" "}
                 <button
                     type="button"
@@ -725,8 +725,8 @@ export function PlaySetupPanel({
                                         {setup.opponentOptions.map((option) => (
                                             <option key={option.value} value={option.value}>
                                                 {option.label}
-                                                {option.downloadMb !== null
-                                                    ? `（初回 約${option.downloadMb}MB）`
+                                                {option.downloadSize !== null
+                                                    ? `（初回 ${option.downloadSize}）`
                                                     : ""}
                                             </option>
                                         ))}
@@ -841,8 +841,8 @@ export function PlaySetupPanel({
                                 <option key={option.value} value={option.value}>
                                     {option.label}
                                     {option.description ? ` ・ ${option.description}` : ""}
-                                    {option.downloadMb !== null
-                                        ? `（初回 約${option.downloadMb}MB）`
+                                    {option.downloadSize !== null
+                                        ? `（初回 ${option.downloadSize}）`
                                         : ""}
                                 </option>
                             ))}

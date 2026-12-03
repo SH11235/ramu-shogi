@@ -137,7 +137,7 @@ describe("usePlaySetup（対局画面のかんたん設定）", () => {
         expect(hook.result.current.kind).toBe("vs-ai");
         expect(hook.result.current.mySide).toBe("sente");
         expect(hook.result.current.opponentValue).toBe("preset:ramu");
-        expect(hook.result.current.opponent?.downloadMb).toBe(119);
+        expect(hook.result.current.opponent?.downloadSize).toBe("113 MB");
         expect(hook.result.current.level).toBe(5);
         expect(hook.result.current.aiTimeId).toBe("3");
         expect(hook.result.current.myTimeId).toBe("none");

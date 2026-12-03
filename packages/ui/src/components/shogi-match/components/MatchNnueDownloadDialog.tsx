@@ -1,3 +1,4 @@
+import { formatFileSize } from "@shogi/app-core";
 import { type ReactElement, useState } from "react";
 import { Button } from "../../button";
 import {
@@ -9,9 +10,6 @@ import {
     DialogTitle,
 } from "../../dialog";
 import { presetDownloadSize, type useMatchNnueDownload } from "../hooks/useMatchNnueDownload";
-
-const mb = (bytes: number) =>
-    (bytes / (1024 * 1024)).toLocaleString("ja-JP", { maximumFractionDigits: 1 });
 
 /** ダウンロードの目的ごとの文言。既定は対局の開始。 */
 const PURPOSE_TEXT = {
@@ -96,7 +94,8 @@ export function MatchNnueDownloadDialog({
                                 : `${names}をダウンロードしますか？`}
                         </DialogTitle>
                         <DialogDescription className="pt-2">
-                            {text.description}約 {mb(total)} MB のダウンロードが必要です。
+                            {text.description}
+                            {formatFileSize(total)} のダウンロードが必要です。
                             {text.after}
                         </DialogDescription>
                     </DialogHeader>
@@ -105,7 +104,7 @@ export function MatchNnueDownloadDialog({
                             {presets.map((preset) => (
                                 <li key={preset.presetKey} className="flex justify-between gap-4">
                                     <span>{preset.displayName}</span>
-                                    <span>{mb(presetDownloadSize(preset))} MB</span>
+                                    <span>{formatFileSize(presetDownloadSize(preset))}</span>
                                 </li>
                             ))}
                         </ul>
@@ -119,7 +118,7 @@ export function MatchNnueDownloadDialog({
                                 className="h-2 w-full accent-wafuu-shu"
                             />
                             <p className="text-sm text-muted-foreground">
-                                {percent}% · {mb(loaded)} / {mb(total)} MB
+                                {percent}% · {formatFileSize(loaded)} / {formatFileSize(total)}
                             </p>
                             {progress?.phase === "validating" && (
                                 <p className="text-sm text-muted-foreground">

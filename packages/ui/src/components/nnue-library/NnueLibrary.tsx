@@ -5,6 +5,7 @@ import type {
     PresetConfig,
     PresetWithStatus,
 } from "@shogi/app-core";
+import { formatFileSize } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { DragEvent, ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -74,13 +75,6 @@ const FREE_NNUE_RESOURCES = [
         downloadUrl: "https://github.com/yssaya/AobaNNUE/releases/tag/v1.1",
     },
 ];
-
-function formatSize(bytes: number): string {
-    if (bytes === 0) return "0 B";
-    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-    return `${Math.round(bytes / (1024 * 1024))} MB`;
-}
 
 function needsModelSettings(meta: NnueMeta): boolean {
     return Boolean(meta.format?.architecture.includes("LayerStacks") && !meta.layerStacks);
@@ -458,7 +452,7 @@ export function NnueLibrary({
                                     title={meta.displayName}
                                     details={[
                                         formatLabel(meta.format) ?? "形式を確認できませんでした",
-                                        formatSize(meta.size),
+                                        formatFileSize(meta.size),
                                         meta.fvScale ? `FV_SCALE ${meta.fvScale}` : null,
                                     ]}
                                     places={[deviceLabel, ...(accountFile ? ["アカウント"] : [])]}
@@ -532,7 +526,7 @@ export function NnueLibrary({
                                 <AddedRow
                                     key={file.id}
                                     title={file.originalFilename.replace(/\.(nnue|bin)$/i, "")}
-                                    details={[formatSize(file.sizeBytes)]}
+                                    details={[formatFileSize(file.sizeBytes)]}
                                     places={["アカウント"]}
                                     warning={
                                         file.status === "pending"
@@ -625,9 +619,9 @@ export function NnueLibrary({
             )}
 
             <p className="text-xs text-muted-foreground">
-                {deviceLabel}に保存している AI: {formatSize(totalSize)}
+                {deviceLabel}に保存している AI: {formatFileSize(totalSize)}
                 {storageUsage?.quota
-                    ? `（使える容量の目安 ${formatSize(storageUsage.quota)}）`
+                    ? `（使える容量の目安 ${formatFileSize(storageUsage.quota)}）`
                     : ""}
                 。{account && "ブラウザのサイトデータを消すと、このブラウザの AI も消えます。"}
                 読み込めない形式や不具合は{" "}
@@ -836,7 +830,11 @@ function PresetRow({
                     {/* 名前の横に用途・形式・大きさを並べる。幅が足りなければ折り返す。 */}
                     <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-foreground">
                         {config.displayName}
-                        {[config.usageLabel, formatLabel(config.format), formatSize(downloadSize)]
+                        {[
+                            config.usageLabel,
+                            formatLabel(config.format),
+                            formatFileSize(downloadSize),
+                        ]
                             .filter(Boolean)
                             .map((label) => (
                                 <span
