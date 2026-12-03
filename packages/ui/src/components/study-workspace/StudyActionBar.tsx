@@ -186,6 +186,7 @@ export function StudyActionBar({
                 )}
                 {onBookExport && (
                     <Button
+                        data-usage-action="study.book_export"
                         type="button"
                         variant="outline"
                         className={BUTTON_CLASS}
@@ -197,6 +198,7 @@ export function StudyActionBar({
             </fieldset>
             {onPlayFromPosition && (
                 <Button
+                    data-usage-action="study.play_from_position"
                     ref={playButtonRef}
                     type="button"
                     variant="secondary"

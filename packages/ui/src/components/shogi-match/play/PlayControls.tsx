@@ -227,6 +227,7 @@ export function PlayMatchActions({
         return (
             <div className={rowClass}>
                 <Button
+                    data-usage-action="play.resume"
                     type="button"
                     className={cn("min-h-10", PLAY_PRIMARY_BUTTON, itemClass)}
                     onClick={() => play.startMatch()}
@@ -251,6 +252,7 @@ export function PlayMatchActions({
         <div className={rowClass}>
             {!bothEngines && (
                 <Button
+                    data-usage-action="play.undo"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
@@ -273,6 +275,7 @@ export function PlayMatchActions({
             )}
             {canPause && (
                 <Button
+                    data-usage-action="play.pause"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
@@ -316,6 +319,7 @@ export function PlayBoardTools({
     return (
         <div className={cn("flex shrink-0 items-center gap-1", className)}>
             <button
+                data-usage-action="play.flip_board"
                 type="button"
                 onClick={() => onFlipBoardChange(!flipBoard)}
                 aria-pressed={flipBoard}

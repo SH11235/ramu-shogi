@@ -10,15 +10,36 @@ import type { ReactElement } from "react";
  */
 export type StudyReadMode = "read" | "pass" | "mate" | "stop";
 
-const OPTIONS: readonly { mode: StudyReadMode; label: string; title: string }[] = [
-    { mode: "read", label: "読む", title: "開いている局面を読み続けます" },
+const OPTIONS: readonly {
+    mode: StudyReadMode;
+    label: string;
+    title: string;
+    usageAction: string;
+}[] = [
+    {
+        mode: "read",
+        label: "読む",
+        title: "開いている局面を読み続けます",
+        usageAction: "study.read_mode.read",
+    },
     {
         mode: "pass",
         label: "パス",
         title: "いまの手番を飛ばして、もう一方の側の狙いを読みます（パスは変化として足します）",
+        usageAction: "study.read_mode.pass",
     },
-    { mode: "mate", label: "詰み", title: "開いている局面の詰み・詰めろを探します" },
-    { mode: "stop", label: "停止", title: "読むのを止めます（読んだ分は残ります）" },
+    {
+        mode: "mate",
+        label: "詰み",
+        title: "開いている局面の詰み・詰めろを探します",
+        usageAction: "study.read_mode.mate",
+    },
+    {
+        mode: "stop",
+        label: "停止",
+        title: "読むのを止めます（読んだ分は残ります）",
+        usageAction: "study.read_mode.stop",
+    },
 ];
 
 /** 選んでいる読み方の、グループの下に出す説明。 */
@@ -69,6 +90,7 @@ export function StudyReadModeGroup({
                 return (
                     <button
                         key={option.mode}
+                        data-usage-action={option.usageAction}
                         type="button"
                         aria-pressed={selected}
                         title={option.title}

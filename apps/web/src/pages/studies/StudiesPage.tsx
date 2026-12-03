@@ -146,10 +146,19 @@ function ImportSection({
             <div className="flex flex-col gap-2 border-t border-border pt-3">
                 <p className="text-sm text-muted-foreground">ほかの棋譜から作る</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                    <Link to="/studies/new" className={linkClass}>
+                    <Link
+                        data-usage-action="studies.from_viewer"
+                        to="/studies/new"
+                        className={linkClass}
+                    >
                         観戦の棋譜から選ぶ
                     </Link>
-                    <Link to="/studies/new" search={{ from: "games" }} className={linkClass}>
+                    <Link
+                        data-usage-action="studies.from_my_games"
+                        to="/studies/new"
+                        search={{ from: "games" }}
+                        className={linkClass}
+                    >
                         マイ棋譜から選ぶ
                         {!isAuthenticated && <AuthBadge />}
                     </Link>
@@ -499,6 +508,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     busy={isImporting || isReadingFile}
                                 />
                                 <button
+                                    data-usage-action="studies.import_toggle"
                                     type="button"
                                     aria-expanded={isImportOpen}
                                     onClick={() => setIsImportOpen(!isImportOpen)}

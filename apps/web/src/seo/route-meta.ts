@@ -22,19 +22,45 @@ export interface PublicRouteMeta {
 }
 
 export const HOME_FEATURES = [
-    { path: "/play", label: "AI対局", description: "強さと持ち時間を選んでAIと指す" },
-    { path: "/online", label: "オンライン対局", description: "部屋を作るか、招待を受けて対局する" },
-    { path: "/studies", label: "研究ノート", description: "棋譜を解析し、読み筋や変化を残す" },
+    {
+        path: "/play",
+        label: "AI対局",
+        description: "強さと持ち時間を選んでAIと指す",
+        usageAction: "home.play",
+    },
+    {
+        path: "/online",
+        label: "オンライン対局",
+        description: "部屋を作るか、招待を受けて対局する",
+        usageAction: "home.online",
+    },
+    {
+        path: "/studies",
+        label: "研究ノート",
+        description: "棋譜を解析し、読み筋や変化を残す",
+        usageAction: "home.studies",
+    },
     {
         path: "/nnue",
         label: "AI（評価関数）",
         description: "NNUEファイルを追加して、対局・解析に使う",
+        usageAction: "home.nnue",
     },
 ] as const;
 
 export const HOME_RECORDS = [
-    { path: "/games", label: "マイ棋譜", description: "アカウントに保存した棋譜" },
-    { path: "/rshogi-viewer", label: "観戦", description: "エンジン対局の中継と棋譜" },
+    {
+        path: "/games",
+        label: "マイ棋譜",
+        description: "アカウントに保存した棋譜",
+        usageAction: "home.games",
+    },
+    {
+        path: "/rshogi-viewer",
+        label: "観戦",
+        description: "エンジン対局の中継と棋譜",
+        usageAction: "home.viewer",
+    },
 ] as const;
 
 const MAIN_LINKS: readonly RouteLink[] = [

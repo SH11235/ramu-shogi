@@ -117,4 +117,33 @@ describe("useUsageTracking", () => {
         expect(sent.map((body) => (body.props as { route: string }).route)).toEqual(["/"]);
         expect(sent[0]).not.toHaveProperty("loggedIn");
     });
+
+    it("印の付いた要素の中を押すと、操作を送る。押せない要素と印の無い要素は送らない", async () => {
+        const { router, sent } = setup();
+        await act(async () => {
+            render(<RouterProvider router={router} />);
+            await router.load();
+        });
+        const area = document.createElement("div");
+        area.innerHTML = `
+            <button data-usage-action="play.undo"><span id="inner">待った</span></button>
+            <button data-usage-action="play.pause" disabled>一時停止</button>
+            <button data-usage-action="play.resume" aria-disabled="true">再開</button>
+            <button id="plain">印なし</button>`;
+        // 部品が伝播を止めても数える
+        area.addEventListener("click", (event) => event.stopPropagation());
+        document.body.append(area);
+        for (const selector of [
+            "#inner",
+            "[data-usage-action='play.pause']",
+            "[aria-disabled]",
+            "#plain",
+        ]) {
+            area.querySelector<HTMLElement>(selector)?.click();
+        }
+        area.remove();
+        expect(sent.filter((body) => body.event === "ui_action").map((body) => body.props)).toEqual(
+            [{ route: "/", action: "play.undo" }],
+        );
+    });
 });

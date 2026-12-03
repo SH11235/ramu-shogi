@@ -100,6 +100,7 @@ export function StudyWorkspaceHeader({
                 )}
                 {onOpenNewNote && (
                     <button
+                        data-usage-action="study.new_note"
                         type="button"
                         onClick={onOpenNewNote}
                         aria-haspopup="dialog"
@@ -111,6 +112,7 @@ export function StudyWorkspaceHeader({
                 )}
                 {onOpenShare && (
                     <button
+                        data-usage-action="study.share"
                         type="button"
                         onClick={onOpenShare}
                         aria-haspopup="dialog"
@@ -124,6 +126,7 @@ export function StudyWorkspaceHeader({
                     いまの値を見せ、押せば変えられるようにする。 */}
                 {!readOnly && (
                     <button
+                        data-usage-action="study.analysis_settings"
                         type="button"
                         onClick={onOpenSettings}
                         aria-haspopup="dialog"
