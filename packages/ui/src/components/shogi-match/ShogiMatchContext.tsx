@@ -47,6 +47,9 @@ export interface PlayScreenConfig {
     inCheck: boolean;
     /** 終局後・一時停止から、同じ開始局面で設定に戻る */
     newGame: () => void;
+    /** 「対局をやめる」の確認を開いている間は、評価関数のダウンロードの確認を出さずに待たせる */
+    quitConfirmOpen: boolean;
+    setQuitConfirmOpen: (open: boolean) => void;
     /** 終局後に、同じ設定・同じ開始局面ですぐもう一局始める */
     rematch: () => void;
     /** いまの棋譜（指し手が無ければ局面）を研究ノートにする。できないときは null */

@@ -139,6 +139,7 @@ function ConfirmButton({
     description,
     actionLabel,
     onConfirm,
+    onOpenChange,
     className,
 }: {
     label: string;
@@ -146,10 +147,11 @@ function ConfirmButton({
     description: string;
     actionLabel: string;
     onConfirm: () => void;
+    onOpenChange?: (open: boolean) => void;
     className?: string;
 }): ReactElement {
     return (
-        <AlertDialog>
+        <AlertDialog onOpenChange={onOpenChange}>
             <AlertDialogTrigger asChild>
                 <Button
                     type="button"
@@ -240,6 +242,7 @@ export function PlayMatchActions({
                     description="この対局の棋譜は残りません。設定の画面に戻ります。"
                     actionLabel="やめる"
                     onConfirm={play.newGame}
+                    onOpenChange={play.setQuitConfirmOpen}
                     // 止めている間の選択肢はこの 2 つだけなので、離さずに並べる（投了のように右端へ寄せない）。
                     className={itemClass}
                 />

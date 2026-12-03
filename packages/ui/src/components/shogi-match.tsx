@@ -1527,7 +1527,10 @@ export function ShogiMatch({
             }}
         >
             <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
-                <MatchNnueDownloadDialog state={matchNnueDownload} />
+                <MatchNnueDownloadDialog
+                    state={matchNnueDownload}
+                    hold={playConfig?.quitConfirmOpen}
+                />
                 <ShogiMatchLayout
                     // グループ化されたprops
                     matchSettings={matchSettings}
