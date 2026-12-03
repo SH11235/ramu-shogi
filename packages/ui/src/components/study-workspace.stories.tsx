@@ -1098,7 +1098,11 @@ export const 読む_別のAIの途中の値では印が付かない: Story = {
         analysis: createAnalysis({
             mode: "deep",
             live: live(analyzedIds[3], {
-                layer: createStudyLayerRef(materialRead, { label: "簡易AI（駒得）・30 秒" }),
+                layer: createStudyLayerRef(
+                    materialRead,
+                    { label: "簡易AI（駒得）・30 秒" },
+                    "read",
+                ),
                 preview: preview(cp(-600), 24, ["8c8d", "2f2e", "8d8e"]),
             }),
         }),
