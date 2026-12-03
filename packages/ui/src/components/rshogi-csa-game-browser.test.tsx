@@ -132,9 +132,9 @@ describe("RshogiCsaGameBrowser", () => {
             const select = screen.getByLabelText("対局場所") as HTMLSelectElement;
             expect([...select.options].map((option) => option.textContent)).toEqual([
                 "対局場所: すべて",
-                "rshogi サーバー",
-                "Floodgate",
-                "その他",
+                "対局場所: rshogi サーバー",
+                "対局場所: Floodgate",
+                "対局場所: その他",
             ]);
         });
 
@@ -382,10 +382,10 @@ describe("RshogiCsaGameBrowser", () => {
 
     describe("終了日の範囲が逆のとき", () => {
         const fillReversedRange = () => {
-            fireEvent.change(screen.getByLabelText("終了日（開始）"), {
+            fireEvent.change(screen.getByLabelText("終局した日（この日から）"), {
                 target: { value: "2026-10-05" },
             });
-            fireEvent.change(screen.getByLabelText("終了日（終了）"), {
+            fireEvent.change(screen.getByLabelText("終局した日（この日まで）"), {
                 target: { value: "2026-10-01" },
             });
         };
@@ -400,15 +400,17 @@ describe("RshogiCsaGameBrowser", () => {
             fillReversedRange();
             fireEvent.click(detailToggle());
             expect(detailPanel().hidden).toBe(true);
-            expect(screen.queryByText("終了日の範囲が逆です。")).toBeNull();
+            expect(
+                screen.queryByText("「この日から」が「この日まで」より後になっています。"),
+            ).toBeNull();
 
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
             expect(detailPanel().hidden).toBe(false);
             expect(detailToggle().getAttribute("aria-expanded")).toBe("true");
             const alert = within(detailPanel()).getByRole("alert");
-            expect(alert.textContent).toBe("終了日の範囲が逆です。");
-            const to = screen.getByLabelText("終了日（終了）");
+            expect(alert.textContent).toBe("「この日から」が「この日まで」より後になっています。");
+            const to = screen.getByLabelText("終局した日（この日まで）");
             expect(to.getAttribute("aria-invalid")).toBe("true");
             expect(to.getAttribute("aria-describedby")).toBe(alert.id);
             expect(onSearchChange).not.toHaveBeenCalled();
@@ -430,12 +432,16 @@ describe("RshogiCsaGameBrowser", () => {
             fireEvent.click(detailToggle());
             fillReversedRange();
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
-            expect(screen.getByText("終了日の範囲が逆です。")).toBeTruthy();
+            expect(
+                screen.getByText("「この日から」が「この日まで」より後になっています。"),
+            ).toBeTruthy();
 
-            fireEvent.change(screen.getByLabelText("終了日（終了）"), {
+            fireEvent.change(screen.getByLabelText("終局した日（この日まで）"), {
                 target: { value: "2026-10-06" },
             });
-            expect(screen.queryByText("終了日の範囲が逆です。")).toBeNull();
+            expect(
+                screen.queryByText("「この日から」が「この日まで」より後になっています。"),
+            ).toBeNull();
 
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
             expect(onSearchChange).toHaveBeenCalledWith(
@@ -835,10 +841,82 @@ describe("RshogiCsaGameBrowser", () => {
                 totalCount: 0,
             });
             render(<Harness initial={{ name: "RAMU" }} />);
-            await screen.findByText("検索条件に一致する棋譜はありません。");
+            await screen.findByText("この条件に合う棋譜はありません。");
             expect(
                 screen.queryByRole("navigation", { name: "検索結果のページネーション" }),
             ).toBeNull();
+        });
+
+        it("0 件なら効いている条件を並べ、1 つずつ外せる", async () => {
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [],
+                page: 1,
+                pageSize: 20,
+                totalCount: 0,
+            });
+            render(
+                <Harness
+                    initial={{
+                        venue: "floodgate",
+                        name: "RAMU",
+                        event: "WCSC36",
+                        result: "resignation",
+                        from: "2026-10-01",
+                        to: "2026-10-02",
+                    }}
+                />,
+            );
+            const conditions = await screen.findByRole("list", { name: "効いている条件" });
+            await screen.findByRole("button", { name: "イベント: WCSC36 を外す" });
+            expect(
+                within(conditions)
+                    .getAllByRole("button")
+                    .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+            ).toEqual([
+                "対局場所: Floodgate を外す",
+                "対局者名: RAMU を外す",
+                "イベント: WCSC36 を外す",
+                "終わり方: 投了 を外す",
+                "2026-10-01 から を外す",
+                "2026-10-02 まで を外す",
+                "条件をすべて外す",
+            ]);
+
+            fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
+            expect(onSearchChange).toHaveBeenLastCalledWith({
+                venue: "floodgate",
+                event: "WCSC36",
+                result: "resignation",
+                from: "2026-10-01",
+                to: "2026-10-02",
+            });
+        });
+
+        it("最後の条件を外すと条件の無い一覧に戻り、1 つだけなら「すべて外す」は出さない", async () => {
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [],
+                page: 2,
+                pageSize: 20,
+                totalCount: 0,
+            });
+            render(<Harness initial={{ name: "RAMU", page: 2 }} />);
+
+            fireEvent.click(await screen.findByRole("button", { name: "対局者名: RAMU を外す" }));
+            expect(onSearchChange).toHaveBeenLastCalledWith({});
+            expect(screen.queryByRole("button", { name: "条件をすべて外す" })).toBeNull();
+        });
+
+        it("「条件をすべて外す」で条件の無い一覧に戻る", async () => {
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [],
+                page: 1,
+                pageSize: 20,
+                totalCount: 0,
+            });
+            render(<Harness initial={{ name: "RAMU", venue: "other" }} />);
+
+            fireEvent.click(await screen.findByRole("button", { name: "条件をすべて外す" }));
+            expect(onSearchChange).toHaveBeenLastCalledWith({});
         });
 
         it("動きを減らす設定では即座にスクロールする", async () => {

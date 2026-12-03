@@ -201,6 +201,77 @@ function countDetailConditions(search: RshogiGameBrowserSearch): number {
     ).length;
 }
 
+type ConditionKey = Exclude<keyof RshogiGameBrowserSearch, "page">;
+
+/** 効いている条件を「対局場所: Floodgate」のような言葉にする。 */
+function describeConditions(
+    conditions: RshogiGameBrowserSearch,
+    eventOptions: { event: string; label: string }[],
+): { key: ConditionKey; label: string }[] {
+    const items: { key: ConditionKey; label: string }[] = [];
+    if (conditions.venue) {
+        const venue = RSHOGI_VENUE_FILTERS.find((filter) => filter.kind === conditions.venue);
+        items.push({ key: "venue", label: `対局場所: ${venue?.label ?? conditions.venue}` });
+    }
+    if (conditions.name) items.push({ key: "name", label: `対局者名: ${conditions.name}` });
+    if (conditions.event) {
+        const option = eventOptions.find((entry) => entry.event === conditions.event);
+        // 選択肢の件数は他の条件を含まない数なので、ここでは名前だけを出す。
+        const label = option?.label.replace(/（\d+局）$/, "") ?? conditions.event;
+        items.push({ key: "event", label: `イベント: ${label}` });
+    }
+    if (conditions.result) {
+        const result = RESULT_OPTIONS.find((option) => option.value === conditions.result);
+        items.push({ key: "result", label: `終わり方: ${result?.label ?? conditions.result}` });
+    }
+    if (conditions.from) items.push({ key: "from", label: `${conditions.from} から` });
+    if (conditions.to) items.push({ key: "to", label: `${conditions.to} まで` });
+    return items;
+}
+
+/** 0 件のとき、効いている条件を並べ、1 つずつ外すか全部外せるようにする。 */
+function AppliedConditions({
+    conditions,
+    onRemove,
+    onClear,
+}: {
+    conditions: { key: ConditionKey; label: string }[];
+    onRemove: (key: ConditionKey) => void;
+    onClear: () => void;
+}): ReactElement {
+    return (
+        <div className="flex flex-col gap-2">
+            <p className="text-xs">条件を外すと見つかるかもしれません。</p>
+            <ul aria-label="効いている条件" className="flex flex-wrap items-center gap-2">
+                {conditions.map((condition) => (
+                    <li key={condition.key}>
+                        <button
+                            type="button"
+                            onClick={() => onRemove(condition.key)}
+                            aria-label={`${condition.label} を外す`}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
+                        >
+                            {condition.label}
+                            <span aria-hidden="true">×</span>
+                        </button>
+                    </li>
+                ))}
+                {conditions.length > 1 && (
+                    <li>
+                        <button
+                            type="button"
+                            onClick={onClear}
+                            className="min-h-8 rounded-md px-2 text-xs text-wafuu-sumi underline underline-offset-2"
+                        >
+                            条件をすべて外す
+                        </button>
+                    </li>
+                )}
+            </ul>
+        </div>
+    );
+}
+
 export function RshogiCsaGameBrowser({
     returnFocus,
     apiBaseUrl,
@@ -564,10 +635,11 @@ export function RshogiCsaGameBrowser({
                             }
                             className="h-9 w-auto text-sm"
                         >
+                            {/* 選んだ後も何の欄か分かるよう、どの選択肢にも「対局場所:」を付ける。 */}
                             <option value="">対局場所: すべて</option>
                             {RSHOGI_VENUE_FILTERS.map((filter) => (
                                 <option key={filter.kind} value={filter.kind}>
-                                    {filter.label}
+                                    対局場所: {filter.label}
                                 </option>
                             ))}
                         </NativeSelect>
@@ -645,7 +717,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-result"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            結果
+                            終わり方
                             <NativeSelect
                                 id="rshogi-search-result"
                                 value={searchForm.result}
@@ -669,7 +741,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-from"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            終了日（開始）
+                            終局した日（この日から）
                             <Input
                                 id="rshogi-search-from"
                                 type="date"
@@ -684,7 +756,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-to"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            終了日（終了）
+                            終局した日（この日まで）
                             <Input
                                 id="rshogi-search-to"
                                 type="date"
@@ -706,7 +778,7 @@ export function RshogiCsaGameBrowser({
                                 role="alert"
                                 className="col-span-full text-xs text-destructive"
                             >
-                                終了日の範囲が逆です。
+                                「この日から」が「この日まで」より後になっています。
                             </p>
                         )}
                     </div>
@@ -738,8 +810,18 @@ export function RshogiCsaGameBrowser({
                         onLoadMore={isSearchMode ? undefined : () => void handleLoadMore()}
                         isLoading={isSearchMode ? isSearchLoading : isLoading}
                         hasMore={!isSearchMode && nextCursor !== undefined}
-                        emptyMessage={
-                            isSearchMode ? "検索条件に一致する棋譜はありません。" : undefined
+                        emptyMessage={isSearchMode ? "この条件に合う棋譜はありません。" : undefined}
+                        emptyActions={
+                            isSearchMode ? (
+                                <AppliedConditions
+                                    conditions={describeConditions(appliedConditions, eventOptions)}
+                                    onRemove={(key) => {
+                                        const { [key]: _removed, ...rest } = appliedConditions;
+                                        onSearchChange(rest);
+                                    }}
+                                    onClear={handleClear}
+                                />
+                            ) : undefined
                         }
                     />
                 </fieldset>
