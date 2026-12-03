@@ -134,6 +134,18 @@ describe("PlaySetupPanel の開始ボタン", () => {
         expect(screen.getByRole("status").textContent).toBe(text);
     });
 
+    it("どの待ちの文言も見えないまま升に重ね、押す前から一番高い高さを取っておく", () => {
+        renderPanel(null);
+        const button = screen.getByRole("button", { name: "対局開始" });
+        const hidden = [...button.querySelectorAll(".invisible")].map((node) => node.textContent);
+        expect(hidden).toEqual([
+            "対局を準備しています…",
+            "AI を準備しています…",
+            "盤を並べ直しています…",
+            "局面を読み込んでいます…",
+        ]);
+    });
+
     it("人どうしの対局では AI と書かない", () => {
         renderPanel("starting", { sente: HUMAN, gote: HUMAN });
         expect(screen.getByRole("button", { name: "対局を準備しています…" })).toBeTruthy();
