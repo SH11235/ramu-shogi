@@ -133,7 +133,7 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
     );
 }
 
-function ConfirmButton({
+export function ConfirmButton({
     label,
     title,
     description,
@@ -150,6 +150,8 @@ function ConfirmButton({
     onOpenChange?: (open: boolean) => void;
     className?: string;
 }): ReactElement {
+    // 開いたまま外されると（幅が変わって並びが入れ替わるなど）閉じた知らせが来ないので、外れるときに知らせる。
+    useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
     return (
         <AlertDialog onOpenChange={onOpenChange}>
             <AlertDialogTrigger asChild>
