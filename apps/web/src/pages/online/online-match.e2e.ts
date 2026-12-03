@@ -81,7 +81,7 @@ test.describe("オンライン対局 E2E テスト（wrangler dev が必要）",
         await pageB.reload();
 
         // 再接続後もルームページが表示される（エラーにならない）
-        await expect(pageB.getByRole("heading", { name: "対局の部屋" })).toBeVisible({
+        await expect(pageB.getByRole("heading", { name: "対局ルーム" })).toBeVisible({
             timeout: 10_000,
         });
 

@@ -240,7 +240,7 @@ describe("RoomPage", () => {
     it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
         render(<RoomPage />);
         await waitFor(() => {
-            expect(screen.getByRole("heading", { name: "対局の部屋" })).toBeTruthy();
+            expect(screen.getByRole("heading", { name: "対局ルーム" })).toBeTruthy();
             expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
             expect(screen.getByText("招待リンク")).toBeTruthy();
         });

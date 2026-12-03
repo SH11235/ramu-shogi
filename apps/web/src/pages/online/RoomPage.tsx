@@ -584,12 +584,12 @@ export default function RoomPage(): ReactElement {
                     items={[
                         { label: "ラム将棋", to: "/" },
                         { label: "オンライン対局", to: "/online" },
-                        { label: "対局の部屋" },
+                        { label: "対局ルーム" },
                     ]}
                     right={<HeaderNav />}
                 />
                 <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                    <h1 className={PAGE_TITLE_CLASS}>対局の部屋</h1>
+                    <h1 className={PAGE_TITLE_CLASS}>対局ルーム</h1>
                     <ConnectionLostNotice reason="seat" />
                 </div>
             </>
@@ -631,13 +631,13 @@ export default function RoomPage(): ReactElement {
                 items={[
                     { label: "ラム将棋", to: "/" },
                     { label: "オンライン対局", to: "/online" },
-                    { label: "対局の部屋" },
+                    { label: "対局ルーム" },
                 ]}
                 right={<HeaderNav />}
             />
             <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
                 <h1 className={PAGE_TITLE_CLASS}>
-                    {finished ? "この対局は終了しました" : "対局の部屋"}
+                    {finished ? "この対局は終了しました" : "対局ルーム"}
                 </h1>
 
                 {finished ? (

@@ -252,7 +252,7 @@ test.describe("オンライン対局", () => {
             if (await createButton.isVisible()) {
                 await createButton.click();
             }
-            await expect(b.getByRole("heading", { name: "対局の部屋" })).toBeVisible({
+            await expect(b.getByRole("heading", { name: "対局ルーム" })).toBeVisible({
                 timeout: 5_000,
             });
         }).toPass({
