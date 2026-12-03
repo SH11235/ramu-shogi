@@ -49,7 +49,7 @@ function Harness({ initial = {} }: { initial?: RshogiGameBrowserSearch }): React
 }
 
 const gameIds = (): string[] =>
-    within(screen.getByRole("list", { name: "rshogi 棋譜一覧" }))
+    within(screen.getByRole("list", { name: "棋譜一覧" }))
         .getAllByRole("listitem")
         .map((item) => item.querySelector(".font-mono")?.textContent ?? "");
 
@@ -260,7 +260,7 @@ describe("RshogiCsaGameBrowser", () => {
             expect(kifuSource.getAttribute("href")).toBe(WCSC_META.kifuSourceUrl);
             expect(kifuSource.getAttribute("rel")).toBe("noopener noreferrer");
             // 一覧の上に置く
-            const list = screen.getByRole("list", { name: "rshogi 棋譜一覧" });
+            const list = screen.getByRole("list", { name: "棋譜一覧" });
             expect(
                 line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
             ).toBeTruthy();
@@ -339,7 +339,7 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness initial={{ event: "WCSC36" }} />);
 
             await screen.findByTestId("rshogi-event-meta-line");
-            const list = screen.getByRole("list", { name: "rshogi 棋譜一覧" });
+            const list = screen.getByRole("list", { name: "棋譜一覧" });
             expect(
                 within(list).getByRole("button", { name: "イベント「WCSC36」で絞り込む" })
                     .textContent,

@@ -91,7 +91,7 @@ export function RshogiCsaLiveGameList({
             )}
 
             {!empty && (
-                <ul className="flex flex-col gap-2" aria-label="rshogi 進行中対局一覧">
+                <ul className="flex flex-col gap-2" aria-label="進行中の対局一覧">
                     {games.map((game) => (
                         <li key={game.gameId}>
                             <button

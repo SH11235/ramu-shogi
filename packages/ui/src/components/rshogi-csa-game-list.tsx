@@ -175,7 +175,7 @@ export function RshogiCsaGameList({
             )}
 
             {!empty && (
-                <ul className="flex flex-col gap-2" aria-label="rshogi 棋譜一覧">
+                <ul className="flex flex-col gap-2" aria-label="棋譜一覧">
                     {games.map((game) => (
                         <li
                             key={game.gameId}
