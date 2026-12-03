@@ -418,6 +418,7 @@ export function ShogiMatch({
         isPresetsLoading,
         presetConfigs,
         resolveNnue,
+        waitForNnueSelection,
     } = useNnueManager({
         defaultNnueSelection,
         manifestUrl,
@@ -916,6 +917,7 @@ export function ShogiMatch({
         stopAllEngines,
         prepareEngines,
         ensureMatchNnue: matchNnueDownload.ensureMatchNnue,
+        waitForNnueSelection,
         clearLegalCache,
         refreshStartSfen,
         setIsMatchRunning,

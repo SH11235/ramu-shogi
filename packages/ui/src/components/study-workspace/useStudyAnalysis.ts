@@ -56,6 +56,7 @@ import {
 } from "../shogi-match/types";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import { collectTreeAnalysisJobs } from "../shogi-match/utils/branchTreeUtils";
+import { isSameNnueSelection } from "../shogi-match/utils/nnueSelectionUtils";
 import { resolveStudyThreads, splitStudyBatchThreads } from "../shogi-match/utils/threadOptions";
 import { studyBookRecorder, trackStudyEngine } from "./studyBookRecording";
 import {
@@ -524,6 +525,7 @@ export function useStudyAnalysis({
         isNnueListLoading,
         presetConfigs,
         resolveNnue,
+        waitForNnueSelection,
     } = useNnueManager({
         defaultNnueSelection: createDefaultNnueSelection(
             defaultNnuePresetKey ?? DEFAULT_PRESET_KEY,
@@ -893,6 +895,7 @@ export function useStudyAnalysis({
         limits: { timeMs: number; depth: number },
         multiPv: number,
         mode: "full" | "read",
+        isCurrent: () => boolean,
         option = engineOption,
     ) => {
         let resolved: ResolvedNnue | null = null;
@@ -900,8 +903,16 @@ export function useStudyAnalysis({
         try {
             // 外部エンジンには評価関数を渡さないので、用意もしない。
             if (option?.kind !== "external") {
-                if (!(await download.ensureMatchNnue([selection]))) return null;
-                resolved = await resolveNnue(selection);
+                // 自動の選択が決まる前に始めたときは、決まった解析の AI で確かめて準備する。
+                const analysisAtStart = analysisNnueSelection;
+                const decided = await waitForNnueSelection(["analysis"]);
+                // 待つ間に中止・始め直しがあれば、古い要求ではダウンロードの確認を開かない。
+                if (!isCurrent()) return null;
+                const target = isSameNnueSelection(selection, analysisAtStart)
+                    ? decided.analysis
+                    : selection;
+                if (!(await download.ensureMatchNnue([target]))) return null;
+                resolved = await resolveNnue(target);
                 if (resolved) {
                     meta = (await nnueContext?.storage.getMeta(resolved.nnueId)) ?? null;
                 }
@@ -1066,7 +1077,14 @@ export function useStudyAnalysis({
                     timeMs: batchSettings.batchAnalysisTimeMs,
                     depth: batchSettings.batchAnalysisDepth,
                 };
-                const prepared = await prepareLayer(selection, limits, fullMultiPv, "full", option);
+                const prepared = await prepareLayer(
+                    selection,
+                    limits,
+                    fullMultiPv,
+                    "full",
+                    isCurrent,
+                    option,
+                );
                 if (!isCurrent() || lockedRef.current) return;
                 // 準備（AI の読み込み）を待つ間に、「読む」を入れ直すなどの操作があれば始めない。
                 if (options?.isWanted && !options.isWanted()) return;
@@ -1164,7 +1182,13 @@ export function useStudyAnalysis({
             { kind: "deep", nodeId, selection, multiPv: deepMultiPv, threads: cpuThreads },
             async (isCurrent) => {
                 const limits = { timeMs: STUDY_DEEP_TIME_MS, depth: STUDY_DEEP_DEPTH };
-                const prepared = await prepareLayer(selection, limits, deepMultiPv, "read");
+                const prepared = await prepareLayer(
+                    selection,
+                    limits,
+                    deepMultiPv,
+                    "read",
+                    isCurrent,
+                );
                 if (!isCurrent() || !prepared || lockedRef.current) return;
                 if (!canUseLayer(prepared.layer, prepared.fresh ?? latestRef.current.doc)) return;
                 const current = latestRef.current;

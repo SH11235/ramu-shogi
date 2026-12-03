@@ -26,19 +26,26 @@ const clonePositionState = (pos: PositionState): PositionState => ({
         : undefined,
 });
 
-/** 外部エンジンは内蔵AIの評価関数を使わない。未指定IDは既定エンジンに合わせる。 */
+/** 内蔵AIの評価関数を使う側。外部エンジンは使わない。未指定IDは既定エンジンに合わせる。 */
+export function getBuiltinEngineSides(
+    sides: Record<Player, SideSetting>,
+    engineOptions: Pick<EngineOption, "id" | "kind">[],
+): Player[] {
+    return (["sente", "gote"] as const).filter((side) => {
+        const setting = sides[side];
+        if (setting.role !== "engine") return false;
+        const engine =
+            engineOptions.find((option) => option.id === setting.engineId) ?? engineOptions[0];
+        return engine !== undefined && engine.kind !== "external";
+    });
+}
+
 export function getMatchNnueSelections(
     sides: Record<Player, SideSetting>,
     engineOptions: Pick<EngineOption, "id" | "kind">[],
     selections: Record<Player, NnueSelection>,
 ): NnueSelection[] {
-    return (["sente", "gote"] as const).flatMap((side) => {
-        const setting = sides[side];
-        if (setting.role !== "engine") return [];
-        const engine =
-            engineOptions.find((option) => option.id === setting.engineId) ?? engineOptions[0];
-        return engine && engine.kind !== "external" ? [selections[side]] : [];
-    });
+    return getBuiltinEngineSides(sides, engineOptions).map((side) => selections[side]);
 }
 
 /**
@@ -87,6 +94,10 @@ interface UseGameControlsProps {
     prepareEngines: () => Promise<boolean>;
     /** 必要なAIを確認し、未取得ならダウンロード承認を待つ */
     ensureMatchNnue: (selections: NnueSelection[], signal?: AbortSignal) => Promise<boolean>;
+    /** 自動の AI の選択が決まるのを待つ。省略時はいまの選択を使う */
+    waitForNnueSelection?: (
+        targets: readonly Player[],
+    ) => Promise<{ sente: NnueSelection; gote: NnueSelection }>;
     /** 合法手キャッシュをクリアする */
     clearLegalCache: () => void;
     /** SFENを更新する */
@@ -182,6 +193,7 @@ export function useGameControls({
     stopAllEngines,
     prepareEngines,
     ensureMatchNnue,
+    waitForNnueSelection,
     clearLegalCache,
     refreshStartSfen,
     setIsMatchRunning,
@@ -289,10 +301,24 @@ export function useGameControls({
             if (refuseKingless()) return;
 
             // 承認待ち・ダウンロード中には局面や棋譜、時計を変更しない。
-            const selections = getMatchNnueSelections(sides, engineOptions, {
-                sente: senteNnueSelection,
-                gote: goteNnueSelection,
-            });
+            // 一覧の取得中に押されても、内蔵AIを使う側は自動の選択が決まってから確かめる
+            // （確かめた AI のままエンジンを準備する）。内蔵AIを使わない対局は待たない。
+            // 待つ間に開始をやめたら、選択が決まるのを待たずに終える。
+            const builtinSides = getBuiltinEngineSides(sides, engineOptions);
+            const current = { sente: senteNnueSelection, gote: goteNnueSelection };
+            const decided =
+                builtinSides.length > 0 && waitForNnueSelection
+                    ? await Promise.race([
+                          waitForNnueSelection(builtinSides),
+                          new Promise<null>((resolve) =>
+                              signal.addEventListener("abort", () => resolve(null), {
+                                  once: true,
+                              }),
+                          ),
+                      ])
+                    : current;
+            if (!decided || signal.aborted) return;
+            const selections = getMatchNnueSelections(sides, engineOptions, decided);
             if (!(await ensureMatchNnue(selections, signal)) || signal.aborted) return;
             matchEndedRef.current = false;
 
