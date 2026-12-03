@@ -253,6 +253,7 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
     };
 }
 
+const AI_SUPPORT_HINT = `回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`;
 const CREATE_LABEL = "部屋を作る";
 const CREATING_LABEL = "作成中...";
 const VERIFICATION_NEEDED_LABEL = "下の確認を済ませてください";
@@ -395,6 +396,11 @@ export default function CreateRoomPage(): ReactElement {
         .map((key) => [AI_ERROR_IDS[key], aiProblems[key]] as const)
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const currentAiProblem = aiProblemList.length > 0;
+    // 使わないあいだも、使うときに出る理由の分だけ枠の高さを取っておく
+    const potentialAiProblems = aiSupportProblems({ ...settings, aiSupportEnabled: true });
+    const potentialAiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
+        .map((key) => [AI_ERROR_IDS[key], potentialAiProblems[key]] as const)
+        .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const trimmedName = settings.name.trim();
     // 欄が画面の外にあっても何を直せばよいか分かるよう、押せない理由をボタンの上にも出す。
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
@@ -694,25 +700,30 @@ export default function CreateRoomPage(): ReactElement {
                                 />
                                 <span className="text-sm text-foreground">あり</span>
                             </label>
-                            {settings.passRightsCount !== null && (
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={1}
-                                        max={MAX_PASS_RIGHTS}
-                                        aria-label="パス権の回数"
-                                        value={numberValue(settings.passRightsCount)}
-                                        onChange={(e) =>
-                                            set("passRightsCount", parseNumberField(e.target.value))
-                                        }
-                                        aria-invalid={currentPassRightsProblem !== null}
-                                        aria-describedby="pass-rights-hint"
-                                        className={`w-16 ${numberInputClass}`}
-                                    />
-                                    <span className="text-sm text-muted-foreground">回</span>
-                                </div>
-                            )}
+                            {/* 「なし」でも回数の欄を見えないまま置き、選び直しで下の欄を動かさない */}
+                            <div
+                                aria-hidden={settings.passRightsCount === null || undefined}
+                                className={`flex items-center gap-2 ${
+                                    settings.passRightsCount === null ? "invisible" : ""
+                                }`}
+                            >
+                                <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={1}
+                                    max={MAX_PASS_RIGHTS}
+                                    disabled={settings.passRightsCount === null}
+                                    aria-label="パス権の回数"
+                                    value={numberValue(settings.passRightsCount)}
+                                    onChange={(e) =>
+                                        set("passRightsCount", parseNumberField(e.target.value))
+                                    }
+                                    aria-invalid={currentPassRightsProblem !== null}
+                                    aria-describedby="pass-rights-hint"
+                                    className={`w-16 ${numberInputClass}`}
+                                />
+                                <span className="text-sm text-muted-foreground">回</span>
+                            </div>
                         </div>
                         <p
                             id="pass-rights-hint"
@@ -763,7 +774,7 @@ export default function CreateRoomPage(): ReactElement {
                         <fieldset
                             disabled={!settings.aiSupportEnabled}
                             aria-label="AI サポートの設定"
-                            className="col-span-2 mt-3 ml-1.5 flex flex-col gap-3 border-l-2 border-border pl-4 disabled:opacity-50"
+                            className="group col-span-2 mt-3 ml-1.5 flex flex-col gap-3 border-l-2 border-border pl-4"
                         >
                             {(
                                 [
@@ -771,7 +782,10 @@ export default function CreateRoomPage(): ReactElement {
                                     ["後手（△）", "aiWMode", "aiWLimitCount"],
                                 ] as const
                             ).map(([label, modeKey, countKey]) => (
-                                <fieldset key={modeKey} className="flex flex-col gap-1">
+                                <fieldset
+                                    key={modeKey}
+                                    className="flex flex-col gap-1 group-disabled:opacity-50"
+                                >
                                     <legend className="text-xs font-medium text-muted-foreground">
                                         {label}が AI に聞ける回数
                                     </legend>
@@ -826,7 +840,7 @@ export default function CreateRoomPage(): ReactElement {
                                     </div>
                                 </fieldset>
                             ))}
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 group-disabled:opacity-50">
                                 <label htmlFor="ai-search-time" className="text-sm text-foreground">
                                     1 回に考える時間
                                 </label>
@@ -856,21 +870,35 @@ export default function CreateRoomPage(): ReactElement {
                                     秒
                                 </span>
                             </div>
-                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す */}
-                            <div aria-live="polite" className="min-h-8 text-xs">
-                                <p
-                                    id="ai-support-hint"
-                                    className={
-                                        currentAiProblem ? "sr-only" : "text-muted-foreground"
-                                    }
-                                >
-                                    {`回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`}
-                                </p>
-                                {aiProblemList.map(([id, message]) => (
-                                    <p key={id} id={id} className="text-destructive">
-                                        {message}
+                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
+                                使わないときは理由を出さないが、使うときに出る理由を見えないまま重ねて枠の高さを保ち、
+                                切り替えで下のボタンを動かさない */}
+                            <div className="grid min-h-8 text-xs">
+                                {!settings.aiSupportEnabled && (
+                                    <div
+                                        aria-hidden="true"
+                                        className="invisible col-start-1 row-start-1"
+                                    >
+                                        {potentialAiProblemList.map(([id, message]) => (
+                                            <p key={id}>{message}</p>
+                                        ))}
+                                    </div>
+                                )}
+                                <div aria-live="polite" className="col-start-1 row-start-1">
+                                    <p
+                                        id="ai-support-hint"
+                                        className={
+                                            currentAiProblem ? "sr-only" : "text-muted-foreground"
+                                        }
+                                    >
+                                        {AI_SUPPORT_HINT}
                                     </p>
-                                ))}
+                                    {aiProblemList.map(([id, message]) => (
+                                        <p key={id} id={id} className="text-destructive">
+                                            {message}
+                                        </p>
+                                    ))}
+                                </div>
                             </div>
                         </fieldset>
                     </div>

@@ -949,9 +949,49 @@ describe("CreateRoomPage", () => {
         expect(searchTime.closest("fieldset[disabled]")).toBeNull();
     });
 
-    it("待ったと AI サポートのチェックボックスは機能の名前で区別できる", () => {
+    it("待ったと AI サポートのチェックボックスは、機能の名前と、下の説明を説明として持つ", () => {
         render(<CreateRoomPage />);
-        expect(screen.getByRole("checkbox", { name: "待った" })).toBeTruthy();
-        expect(screen.getByRole("checkbox", { name: "AI サポート" })).toBeTruthy();
+        expect(
+            screen.getByRole("checkbox", {
+                name: "待った",
+                description: "相手が認めると、直前の手を取り消せます",
+            }),
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("checkbox", {
+                name: "AI サポート",
+                description: /^対局中に、AI ?へ候補手と評価値を聞けます。/,
+            }),
+        ).toBeTruthy();
+    });
+
+    it("パス権を「なし」にしても回数の欄は場所を取ったまま、隠して無効にする", () => {
+        render(<CreateRoomPage />);
+        const count = screen.getByRole("spinbutton", { name: "パス権の回数", hidden: true });
+        expect((count as HTMLInputElement).disabled).toBe(true);
+        expect(count.closest("[aria-hidden='true']")).not.toBeNull();
+
+        fireEvent.click(screen.getByRole("radio", { name: "あり" }));
+
+        expect((count as HTMLInputElement).disabled).toBe(false);
+        expect(screen.getByRole("spinbutton", { name: "パス権の回数" })).toBe(count);
+    });
+
+    it("AI サポートを外すと理由は出さないが、使うときに出る理由で枠の高さを取っておく", () => {
+        const { container } = render(<CreateRoomPage />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "1 回に考える時間" }), {
+            target: { value: "0" },
+        });
+        const message = /考える時間は 1〜/;
+        expect(screen.getByText(message, { selector: "p.text-destructive" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
+
+        expect(screen.queryByText(message, { selector: "p.text-destructive" })).toBeNull();
+        const sizer = [...container.querySelectorAll("[aria-hidden='true'].invisible")].find((el) =>
+            message.test(el.textContent ?? ""),
+        );
+        expect(sizer).toBeTruthy();
     });
 });
