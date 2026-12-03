@@ -38,6 +38,7 @@ import {
     type ImportSfenHandler,
     KIFU_FILE_ACCEPT,
 } from "../utils/kifuImport";
+import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { SkillLevelSelector } from "./SkillLevelSelector";
@@ -412,24 +413,13 @@ export function MobileSettingsSheet({
     // カスタム NNUE（プリセット以外）のフィルタリング
     const customNnueList = nnueList.filter((n) => n.source !== "preset");
 
-    // 選んでいる AI が一覧に無い（配布一覧を取得できなかった・まだ・消した）ときも、その選択を選択肢に
-    // 残す。残さないと選択欄が先頭の「人間」を表示し、実際の設定（AI が指す）と食い違う。
     const missingOptionFor = (selection: NnueSelection): ReactNode => {
-        if (selection.presetKey) {
-            const key = selection.presetKey;
-            if (presets.some((preset) => preset.config.presetKey === key)) return null;
-            const saved = nnueList.find(
-                (nnue) => nnue.source === "preset" && nnue.presetKey === key,
-            );
-            const label =
-                saved?.displayName ??
-                (isPresetsLoading ? "読み込み中…" : "配布一覧を取得できませんでした");
-            return <option value={`preset:${key}`}>{label}</option>;
-        }
-        if (selection.nnueId && !customNnueList.some((nnue) => nnue.id === selection.nnueId)) {
-            return <option value={`nnue:${selection.nnueId}`}>読み込み中…</option>;
-        }
-        return null;
+        const missing = missingNnueSelectionOption(selection, {
+            presetKeys: presets.map((preset) => preset.config.presetKey),
+            nnueList,
+            isPresetsLoading,
+        });
+        return missing && <option value={missing.value}>{missing.label}</option>;
     };
     const playerOptionsFor = (side: SideKey) => (
         <>

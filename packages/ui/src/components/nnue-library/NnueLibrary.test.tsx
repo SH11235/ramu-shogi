@@ -156,6 +156,20 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(presetState.download).toHaveBeenCalledWith("coco");
         expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
+    it("通信が切れて失敗しても、上ではなくその行で知らせて再試行を出す", async () => {
+        const { NnueError } = await import("@shogi/app-core");
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        presetState.error = new NnueError("NNUE_DOWNLOAD_FAILED", "ダウンロードに失敗しました");
+        presetState.failedKey = "coco";
+        render(<NnueLibrary />);
+        const status = screen.getByTestId("preset-row-status");
+        expect(status.textContent).toContain("失敗しました");
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
+        expect(status.querySelector("[role=alert]")?.textContent).toContain(
+            "ダウンロードに失敗しました",
+        );
+        expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
+    });
 });
 
 describe("NnueLibrary", () => {

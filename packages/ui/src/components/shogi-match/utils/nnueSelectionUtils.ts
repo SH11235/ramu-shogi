@@ -115,3 +115,36 @@ export function parseNnueSelectionValue(value: string): NnueSelection {
 export function toOptionValue(option: NnueOption): string {
     return `${option.type}:${option.key}`;
 }
+
+/**
+ * 選んでいる AI が選択肢に無い（配布一覧を取得できなかった・まだ・消した）ときに、選択欄へ残す項目。
+ * 残さないと選択欄が別の項目（先頭の「人間」や空欄）を表示し、実際の設定（AI が指す）と食い違う。
+ * 値は対局設定の選択欄の形式（`preset:{key}` / `nnue:{id}`）。一覧にあるときは null。
+ */
+export function missingNnueSelectionOption(
+    selection: NnueSelection,
+    {
+        presetKeys,
+        nnueList,
+        isPresetsLoading,
+    }: { presetKeys: readonly string[]; nnueList: readonly NnueMeta[]; isPresetsLoading: boolean },
+): { value: string; label: string } | null {
+    if (selection.presetKey) {
+        const key = selection.presetKey;
+        if (presetKeys.includes(key)) return null;
+        const saved = nnueList.find((nnue) => nnue.source === "preset" && nnue.presetKey === key);
+        return {
+            value: `preset:${key}`,
+            label:
+                saved?.displayName ??
+                (isPresetsLoading ? "読み込み中…" : "配布一覧を取得できませんでした"),
+        };
+    }
+    if (
+        selection.nnueId &&
+        !nnueList.some((nnue) => nnue.source !== "preset" && nnue.id === selection.nnueId)
+    ) {
+        return { value: `nnue:${selection.nnueId}`, label: "読み込み中…" };
+    }
+    return null;
+}

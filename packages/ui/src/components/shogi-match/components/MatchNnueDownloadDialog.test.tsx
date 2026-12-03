@@ -113,6 +113,17 @@ describe("MatchNnueDownloadDialog", () => {
         expect(screen.getByRole("button", { name: "対局開始" })).toBeTruthy();
     });
 
+    it("準備完了のあとに失敗したら、見出しも失敗と同じ段階（ダウンロードの確認）から出す", () => {
+        render(
+            <MatchNnueDownloadDialog
+                state={state({ ready: true, error: "読み取りに失敗しました" })}
+            />,
+        );
+        expect(screen.getByRole("heading", { name: "RAMUをダウンロードしますか？" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
+        expect(screen.getByRole("alert").textContent).toBe("読み取りに失敗しました");
+    });
+
     it("失敗の知らせは高さを決めた本文の中に出し、ボタンは本文の外に置く（文が折り返してもボタンが動かない）", () => {
         render(
             <MatchNnueDownloadDialog

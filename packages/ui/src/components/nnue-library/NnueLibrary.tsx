@@ -1,6 +1,7 @@
 import type {
     LayerStacksConfig,
     NnueDownloadProgress,
+    NnueError,
     NnueMeta,
     PresetConfig,
     PresetWithStatus,
@@ -371,9 +372,15 @@ export function NnueLibrary({
         account?.clearError();
     };
 
-    // 通信が止まった失敗は、その AI の行の中で知らせる（上に差し込むと一覧が下へずれる）。
-    const stalledPresetKey = presetError?.code === "NNUE_DOWNLOAD_STALLED" ? failedPresetKey : null;
-    const error = storageError ?? (stalledPresetKey ? null : presetError);
+    // どの AI か分かるダウンロードの失敗は、その AI の行の中で知らせる（上に差し込むと一覧とボタンが
+    // 下へずれ、押し直して消えると上へ戻る）。
+    const failedRowKey =
+        presetError &&
+        failedPresetKey &&
+        presets.some((preset) => preset.config.presetKey === failedPresetKey)
+            ? failedPresetKey
+            : null;
+    const error = storageError ?? (failedRowKey ? null : presetError);
     const showPresets = isPresetConfigured && (presets.length > 0 || isPresetsLoading);
 
     return (
@@ -616,7 +623,11 @@ export function NnueLibrary({
                                     lockedReason={lockedReason}
                                     speedLine={presetSpeedTable(preset)}
                                     isDeleting={busyId === preset.config.presetKey}
-                                    stalled={stalledPresetKey === preset.config.presetKey}
+                                    failure={
+                                        failedRowKey === preset.config.presetKey
+                                            ? presetError
+                                            : null
+                                    }
                                     onDownload={() => {
                                         setNotice(null);
                                         void downloadPreset(preset.config.presetKey);
@@ -803,7 +814,7 @@ function PresetRow({
     lockedReason,
     speedLine,
     isDeleting,
-    stalled,
+    failure,
     onDownload,
     onStop,
     onDelete,
@@ -816,8 +827,8 @@ function PresetRow({
     lockedReason?: string;
     speedLine: ReactNode;
     isDeleting: boolean;
-    /** 通信が止まってダウンロードを打ち切った */
-    stalled: boolean;
+    /** この AI のダウンロードの失敗（通信が止まった・切れた・確かめられなかった） */
+    failure: NnueError | null;
     onDownload: () => void;
     onStop: () => void;
     onDelete: () => void;
@@ -907,9 +918,17 @@ function PresetRow({
                     </>
                 ) : (
                     <>
-                        {stalled && (
-                            <span role="alert" className="text-xs text-destructive">
-                                通信が止まりました
+                        {/* 行の高さに収まる短い言葉で出し、詳しい理由は読み上げとツールチップで伝える。 */}
+                        {failure && (
+                            <span
+                                role="alert"
+                                title={failure.message}
+                                className="text-xs text-destructive"
+                            >
+                                {failure.code === "NNUE_DOWNLOAD_STALLED"
+                                    ? "通信が止まりました"
+                                    : "失敗しました"}
+                                <span className="sr-only">（{failure.message}）</span>
                             </span>
                         )}
                         {status === "latest" ? (
@@ -924,7 +943,7 @@ function PresetRow({
                                 disabled={disabled}
                                 onClick={onDownload}
                             >
-                                {stalled
+                                {failure
                                     ? "再試行"
                                     : status === "update-available"
                                       ? "更新"

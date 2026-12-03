@@ -1,0 +1,56 @@
+import type { NnueMeta, NnueSelection } from "@shogi/app-core";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LeftSidebar } from "./LeftSidebar";
+
+const settings = vi.hoisted(() => ({
+    nnueList: [] as NnueMeta[],
+    isPresetsLoading: false,
+    sente: { presetKey: "ramu", nnueId: null } as NnueSelection,
+}));
+vi.mock("../contexts/MatchSettingsContext", () => ({
+    useMatchSettings: () => {
+        const time = { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: true };
+        return {
+            sides: { sente: { role: "engine", engineId: "internal" }, gote: { role: "human" } },
+            onSidesChange: vi.fn(),
+            timeSettings: { sente: time, gote: time },
+            onTimeSettingsChange: vi.fn(),
+            passRightsSettings: { enabled: false, senteInitial: 0, goteInitial: 0 },
+            settingsLocked: false,
+            engineThreads: { sente: 0, gote: 0 },
+            onEngineThreadsChange: vi.fn(),
+            internalEngineId: "internal",
+            nnueList: settings.nnueList,
+            presets: [],
+            isPresetsLoading: settings.isPresetsLoading,
+            senteNnueSelection: settings.sente,
+            onSenteNnueSelectionChange: vi.fn(),
+            goteNnueSelection: { presetKey: null, nnueId: null },
+            onGoteNnueSelectionChange: vi.fn(),
+            engineOptions: [],
+        };
+    },
+}));
+
+afterEach(cleanup);
+
+const savedRamu = {
+    id: "ramu-1",
+    displayName: "RAMU・棋力重視",
+    source: "preset",
+    presetKey: "ramu",
+} as NnueMeta;
+
+describe("LeftSidebar の AI の選択欄", () => {
+    it.each([
+        { nnueList: [savedRamu], loading: false, label: "RAMU・棋力重視" },
+        { nnueList: [], loading: false, label: "配布一覧を取得できませんでした" },
+        { nnueList: [], loading: true, label: "読み込み中…" },
+    ])("配布一覧に無い選択中の AI も空欄にせず「$label」と出す", ({ nnueList, loading, label }) => {
+        settings.nnueList = nnueList;
+        settings.isPresetsLoading = loading;
+        render(<LeftSidebar />);
+        expect(screen.getAllByRole("combobox")[0]?.textContent).toContain(label);
+    });
+});

@@ -436,8 +436,9 @@ describe("ダウンロードの取り消しと通信の停止", () => {
         );
         const { hook } = await setup();
         let finished: Promise<void> = Promise.resolve();
-        act(() => {
+        await act(async () => {
             finished = hook.result.current.download();
+            await vi.waitFor(() => expect(mocks.download).toHaveBeenCalled());
         });
         expect(hook.result.current.busy).toBe(true);
         await act(async () => {
@@ -553,6 +554,107 @@ describe("止めたときに、保存できた AI を残す", () => {
         });
         expect(mocks.download).toHaveBeenCalledOnce();
         expect(hook.result.current.ready).toBe(false);
+    });
+
+    it("保存したあとの読み取りが返らなくても、止めればすぐ確認へ戻り、遅れて返った結果では始めない", async () => {
+        let available = false;
+        let releaseCheck: () => void = () => {};
+        const resolveNnue = vi.fn(async () => {
+            if (!available) throw missing();
+            await new Promise<void>((resolve) => {
+                releaseCheck = resolve;
+            });
+            return null;
+        });
+        mocks.download.mockImplementationOnce(async () => {
+            available = true;
+        });
+        const hook = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+            }),
+        );
+        let approved: Promise<boolean> = Promise.resolve(true);
+        await act(async () => {
+            approved = hook.result.current.ensureMatchNnue([selection("COCO")]);
+        });
+        let finished: Promise<void> = Promise.resolve();
+        await act(async () => {
+            finished = hook.result.current.download();
+            await vi.waitFor(() => expect(resolveNnue).toHaveBeenCalledTimes(2));
+        });
+        await act(async () => {
+            hook.result.current.stop();
+            await finished;
+        });
+        expect(hook.result.current.busy).toBe(false);
+        expect(hook.result.current.error).toBeNull();
+        expect(hook.result.current.ready).toBe(false);
+
+        let settled = false;
+        void approved.then(() => {
+            settled = true;
+        });
+        await act(async () => {
+            releaseCheck();
+        });
+        expect(settled).toBe(false);
+        expect(hook.result.current.ready).toBe(true);
+    });
+
+    it("準備完了の確認から始め直して読み取りに失敗したら、準備完了を取り消して失敗を出す", async () => {
+        let available = false;
+        let failRead = false;
+        let releaseCheck: () => void = () => {};
+        const resolveNnue = vi.fn(async () => {
+            if (!available) throw missing();
+            if (failRead) throw new NnueError("NNUE_STORAGE_FAILED", "読み取りに失敗しました");
+            await new Promise<void>((resolve) => {
+                releaseCheck = resolve;
+            });
+            return null;
+        });
+        mocks.download.mockImplementationOnce(async () => {
+            available = true;
+        });
+        const hook = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+            }),
+        );
+        let approved: Promise<boolean> = Promise.resolve(true);
+        await act(async () => {
+            approved = hook.result.current.ensureMatchNnue([selection("COCO")]);
+        });
+        let finished: Promise<void> = Promise.resolve();
+        await act(async () => {
+            finished = hook.result.current.download();
+            await vi.waitFor(() => expect(resolveNnue).toHaveBeenCalledTimes(2));
+        });
+        await act(async () => {
+            hook.result.current.stop();
+            await finished;
+            releaseCheck();
+        });
+        expect(hook.result.current.ready).toBe(true);
+
+        failRead = true;
+        await act(async () => {
+            await hook.result.current.download();
+        });
+        expect(hook.result.current.ready).toBe(false);
+        expect(hook.result.current.error).toBe("読み取りに失敗しました");
+        expect(mocks.download).toHaveBeenCalledOnce();
+        let settled = false;
+        void approved.then(() => {
+            settled = true;
+        });
+        await act(async () => {});
+        expect(settled).toBe(false);
     });
 
     it("先手用を保存した後に後手用を止めると、一覧を更新し、確認には残りだけを出す", async () => {

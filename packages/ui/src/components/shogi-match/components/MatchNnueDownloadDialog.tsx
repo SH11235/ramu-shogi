@@ -124,6 +124,7 @@ export function MatchNnueDownloadDialog({
     const requestedNames = requested.map((preset) => preset.displayName).join("・");
     const requestedTotal = requested.reduce((sum, preset) => sum + presetDownloadSize(preset), 0);
     const remainingKeys = new Set(presets.map((preset) => preset.presetKey));
+    // 見出し・説明・明細・ボタンは、すべてこの段階から決める（失敗の知らせと準備完了の見出しが並ばない）。
     const stage = busy ? "busy" : error ? "error" : ready ? "ready" : "confirm";
     const description = (bytes: number) =>
         `${text.description}約 ${mb(bytes)} MB のダウンロードが必要です。${text.after}`;
@@ -177,7 +178,7 @@ export function MatchNnueDownloadDialog({
                             （一部を保存して残りが減っても、ボタンが動かない）。 */}
                             <DialogTitle>
                                 <StableText
-                                    shown={ready && !busy ? "ready" : busy ? "busy" : "confirm"}
+                                    shown={stage === "error" ? "confirm" : stage}
                                     options={{
                                         confirm: `${names}をダウンロードしますか？`,
                                         requested: `${requestedNames}をダウンロードしますか？`,
@@ -188,7 +189,7 @@ export function MatchNnueDownloadDialog({
                             </DialogTitle>
                             <DialogDescription className="pt-2">
                                 <StableText
-                                    shown={ready && !busy ? "ready" : "confirm"}
+                                    shown={stage === "ready" ? "ready" : "confirm"}
                                     options={{
                                         confirm: description(total),
                                         requested: description(requestedTotal),
@@ -207,7 +208,8 @@ export function MatchNnueDownloadDialog({
                                     >
                                         <span>{preset.displayName}</span>
                                         <span>
-                                            {ready || !remainingKeys.has(preset.presetKey)
+                                            {stage === "ready" ||
+                                            !remainingKeys.has(preset.presetKey)
                                                 ? "保存済み"
                                                 : `${mb(presetDownloadSize(preset))} MB`}
                                         </span>

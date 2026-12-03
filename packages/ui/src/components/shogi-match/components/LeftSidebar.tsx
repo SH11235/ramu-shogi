@@ -8,6 +8,7 @@ import { NativeSelect } from "../../native-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../select";
 import { Switch } from "../../switch";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
+import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { PlayerIcon } from "./PlayerIcon";
@@ -52,6 +53,7 @@ export function LeftSidebar({
         internalEngineId,
         nnueList,
         presets,
+        isPresetsLoading = false,
         senteNnueSelection,
         onSenteNnueSelectionChange,
         goteNnueSelection,
@@ -198,6 +200,14 @@ export function LeftSidebar({
     const sideColumn = (side: SideKey, hasBorder: boolean) => {
         const setting = sides[side];
         const selectorValue = getSelectorValue(side, setting);
+        const nnueSelection = side === "sente" ? senteNnueSelection : goteNnueSelection;
+        const missing = /^(preset|nnue):/.test(selectorValue)
+            ? missingNnueSelectionOption(nnueSelection, {
+                  presetKeys: presets.map((preset) => preset.config.presetKey),
+                  nnueList,
+                  isPresetsLoading,
+              })
+            : null;
 
         return (
             <div
@@ -214,6 +224,20 @@ export function LeftSidebar({
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                            {missing && (
+                                <SelectItem value={missing.value}>
+                                    <span className="flex items-center gap-1.5">
+                                        <PlayerIcon
+                                            side="sente"
+                                            isAI
+                                            presetKey={nnueSelection.presetKey}
+                                            showBorder={false}
+                                            size="xs"
+                                        />
+                                        {missing.label}
+                                    </span>
+                                </SelectItem>
+                            )}
                             <SelectItem value="human">人間</SelectItem>
                             {/* プリセット NNUE（未ダウンロードでも選択可能） */}
                             {presets.map((preset) => (
