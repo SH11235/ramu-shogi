@@ -908,7 +908,8 @@ describe("RshogiCsaGameBrowser", () => {
                 const detailToggle = screen.getByRole("button", { name: /詳細条件/ });
                 const status = screen.getByRole("status");
                 await screen.findByRole("list", { name: "効いている条件" });
-                expect(status.textContent).toBe("検索結果は 0 件です。");
+                // URL から開いたときの検索は利用者の操作ではないので読み上げない。
+                expect(status.textContent).toBe("");
                 // 条件から開いた詳細条件を、利用者が閉じる。
                 expect(detailToggle.getAttribute("aria-expanded")).toBe("true");
                 fireEvent.click(detailToggle);
@@ -977,6 +978,85 @@ describe("RshogiCsaGameBrowser", () => {
                 expect(status.textContent).toBe("");
             },
         );
+
+        it("新着一覧の取得に失敗した後に最後の条件を外すと、再取得が成功してから件数を読み上げる", async () => {
+            let finishRecent: ((page: unknown) => void) | undefined;
+            fetchRshogiGameList
+                .mockRejectedValueOnce(new Error("list API down"))
+                .mockImplementationOnce(
+                    () =>
+                        new Promise((resolve) => {
+                            finishRecent = resolve;
+                        }),
+                );
+            fetchRshogiGameSearch.mockResolvedValue({
+                games: [],
+                page: 1,
+                pageSize: 20,
+                totalCount: 0,
+            });
+            render(<Harness />);
+            const status = screen.getByRole("status");
+            expect((await screen.findByRole("alert")).textContent).toContain("list API down");
+
+            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            await waitFor(() => expect(status.textContent).toBe("検索結果は 0 件です。"));
+
+            // 途中で一瞬だけ入った文も読み上げられるので、変化をすべて記録する。
+            const announced: string[] = [];
+            const observer = new MutationObserver((records) => {
+                for (const record of records) {
+                    if (record.type === "characterData") announced.push(record.oldValue ?? "");
+                    for (const node of record.removedNodes) announced.push(node.textContent ?? "");
+                }
+            });
+            observer.observe(status, {
+                childList: true,
+                characterData: true,
+                characterDataOldValue: true,
+                subtree: true,
+            });
+            fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
+            await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(2));
+            expect(status.textContent).toBe("新着の棋譜を読み込んでいます。");
+            finishRecent?.({ games: [game("recent-1")], nextCursor: undefined });
+            await waitFor(() => expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。"));
+            observer.disconnect();
+            // 記録は書き換わる前の文なので、最初の検索結果の文から始まる。
+            expect([...announced, status.textContent].filter((text) => text !== "")).toEqual([
+                "検索結果は 0 件です。",
+                "新着の棋譜を読み込んでいます。",
+                "新着の棋譜を 1 件表示しました。",
+            ]);
+        });
+
+        it("再検索に失敗した後にもう一度検索すると、読み込み中を経て今回の件数を読み上げる", async () => {
+            let finishSearch: ((page: unknown) => void) | undefined;
+            fetchRshogiGameSearch
+                .mockResolvedValueOnce({ games: [], page: 1, pageSize: 20, totalCount: 0 })
+                .mockRejectedValueOnce(new Error("search API down"))
+                .mockImplementationOnce(
+                    () =>
+                        new Promise((resolve) => {
+                            finishSearch = resolve;
+                        }),
+                );
+            render(<Harness initial={{ name: "RAMU" }} />);
+            const status = screen.getByRole("status");
+            await screen.findByRole("list", { name: "効いている条件" });
+
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            expect(status.textContent).toBe("検索しています。");
+            expect((await screen.findByRole("alert")).textContent).toContain("search API down");
+            expect(status.textContent).toBe("");
+
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3));
+            expect(status.textContent).toBe("検索しています。");
+            finishSearch?.({ games: [], page: 1, pageSize: 20, totalCount: 0 });
+            await waitFor(() => expect(status.textContent).toBe("検索結果は 0 件です。"));
+        });
 
         it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({

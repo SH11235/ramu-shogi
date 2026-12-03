@@ -126,6 +126,26 @@ const toFormValues = (search: RshogiGameBrowserSearch): SearchFormValues => ({
     event: search.event ?? "",
 });
 
+type StatusOperation = { id: number; kind: "search" | "recent" };
+
+/** 取得を始める時点で、どの操作に対する取得かを控える。 */
+const statusOperationFor = (
+    ref: { current: StatusOperation | null },
+    kind: StatusOperation["kind"],
+): number | null => (ref.current?.kind === kind ? ref.current.id : null);
+
+/** 控えた操作がまだ最新なら、その結果を読み上げる文にする。 */
+const settleStatusOperation = (
+    ref: { current: StatusOperation | null },
+    id: number | null,
+    text: string,
+    setStatus: (text: string) => void,
+): void => {
+    if (id === null || ref.current?.id !== id) return;
+    ref.current = null;
+    setStatus(text);
+};
+
 const hasSearchCondition = (search: RshogiGameBrowserSearch): boolean =>
     Object.keys(search).some((key) => key !== "page");
 
@@ -308,8 +328,11 @@ export function RshogiCsaGameBrowser({
     const resultsRef = useRef<HTMLFieldSetElement>(null);
     /** チップで外した条件。外した欄だけを空にし、他の欄の未送信の入力と詳細条件の開閉は残す。 */
     const removedConditionRef = useRef<keyof SearchFormValues | null>(null);
-    /** 利用者が条件を外して新着一覧へ戻ったか。そのときだけ新着一覧の読み込みを読み上げる。 */
-    const [announceRecent, setAnnounceRecent] = useState(false);
+    // 読み上げは利用者が条件を変えた操作 (チップ・クリア・検索) だけ。操作ごとに番号を振り、
+    // その操作に対する取得が成功したときだけ件数を出し、失敗したら空にする。ページ送りは読み上げない。
+    const [status, setStatus] = useState("");
+    const statusOperationRef = useRef<StatusOperation | null>(null);
+    const statusOperationCountRef = useRef(0);
     const [lastSearchFailed, setLastSearchFailed] = useState(false);
     // ボタン操作に対応する取得結果だけでフォーカスする。
     const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
@@ -324,9 +347,10 @@ export function RshogiCsaGameBrowser({
     const searchControllerRef = useRef<AbortController | null>(null);
     const loadMoreControllerRef = useRef<AbortController | null>(null);
     /** 新着順の一覧をどの接続先について取得済みか。 */
-    const recentListRef = useRef<{ baseUrl: string | undefined; done: boolean }>({
+    const recentListRef = useRef<{ baseUrl: string | undefined; done: boolean; count: number }>({
         baseUrl: apiBaseUrl,
         done: !!initialRecentGames,
+        count: initialRecentGames?.games.length ?? 0,
     });
 
     // 条件の中身が同じなら、呼び出し側がオブジェクトを作り直しても検索し直さない。
@@ -335,6 +359,12 @@ export function RshogiCsaGameBrowser({
     const { page: _page, ...appliedConditions } = appliedSearch;
     const conditionsKey = JSON.stringify(appliedConditions);
     const isSearchMode = hasSearchCondition(appliedSearch);
+
+    const startStatusOperation = (kind: "search" | "recent"): void => {
+        statusOperationCountRef.current += 1;
+        statusOperationRef.current = { id: statusOperationCountRef.current, kind };
+        setStatus(kind === "search" ? "検索しています。" : "新着の棋譜を読み込んでいます。");
+    };
 
     // 要求した行き先の取得結果かどうかは参照の一致で見る。runSearch は setSearchPage に渡す値と
     // 同じオブジェクトを pendingPageFocusRef に入れる。
@@ -365,8 +395,15 @@ export function RshogiCsaGameBrowser({
             loadMoreControllerRef.current = null;
         };
         const loaded = recentListRef.current;
+        const operation = statusOperationFor(statusOperationRef, "recent");
         if (loaded.done && loaded.baseUrl === apiBaseUrl) {
             setIsLoading(false);
+            settleStatusOperation(
+                statusOperationRef,
+                operation,
+                `新着の棋譜を ${loaded.count} 件表示しました。`,
+                setStatus,
+            );
             return abortLoadMore;
         }
         const controller = new AbortController();
@@ -379,11 +416,22 @@ export function RshogiCsaGameBrowser({
                     signal: controller.signal,
                 });
                 if (controller.signal.aborted) return;
-                recentListRef.current = { baseUrl: apiBaseUrl, done: true };
+                recentListRef.current = {
+                    baseUrl: apiBaseUrl,
+                    done: true,
+                    count: page.games.length,
+                };
                 setGames(page.games);
                 setNextCursor(page.nextCursor);
+                settleStatusOperation(
+                    statusOperationRef,
+                    operation,
+                    `新着の棋譜を ${page.games.length} 件表示しました。`,
+                    setStatus,
+                );
             } catch (error) {
                 if (controller.signal.aborted) return;
+                settleStatusOperation(statusOperationRef, operation, "", setStatus);
                 setErrorMessage(describeError(error, "棋譜一覧の取得に失敗しました"));
             } finally {
                 if (!controller.signal.aborted) setIsLoading(false);
@@ -420,6 +468,7 @@ export function RshogiCsaGameBrowser({
         searchControllerRef.current?.abort();
         const controller = new AbortController();
         searchControllerRef.current = controller;
+        const operation = statusOperationFor(statusOperationRef, "search");
         setIsSearchLoading(true);
         setErrorMessage(null);
         setLastSearchFailed(false);
@@ -453,6 +502,12 @@ export function RshogiCsaGameBrowser({
                 pendingPageFocusRef.current = { key: destinationKey, result };
             }
             setSearchPage(result);
+            settleStatusOperation(
+                statusOperationRef,
+                operation,
+                `検索結果は ${result.totalCount} 件です。`,
+                setStatus,
+            );
             if (result.page !== page) {
                 skipSearchKeyRef.current = destinationKey;
                 onSearchChange(destination, { replace: true });
@@ -460,6 +515,7 @@ export function RshogiCsaGameBrowser({
         } catch (error) {
             if (controller.signal.aborted) return;
             pendingPageFocusRef.current = null;
+            settleStatusOperation(statusOperationRef, operation, "", setStatus);
             setErrorMessage(describeError(error, "棋譜検索に失敗しました"));
             setLastSearchFailed(true);
             if (
@@ -483,7 +539,6 @@ export function RshogiCsaGameBrowser({
         const conditions = JSON.parse(conditionsKey) as RshogiGameBrowserSearch;
         displayedConditionsRef.current = null;
         setSearchPage(null);
-        if (hasSearchCondition(conditions)) setAnnounceRecent(false);
         const removed = removedConditionRef.current;
         removedConditionRef.current = null;
         if (removed) {
@@ -528,7 +583,8 @@ export function RshogiCsaGameBrowser({
 
     const handleLoadMore = async (): Promise<void> => {
         if (!nextCursor || isLoading || isSearchMode) return;
-        setAnnounceRecent(false);
+        // 追加読み込みは読み上げない。前の件数の文は古くなるので消しておく (空にしても読み上げられない)。
+        if (!statusOperationRef.current) setStatus("");
         const controller = new AbortController();
         loadMoreControllerRef.current = controller;
         setIsLoading(true);
@@ -542,6 +598,7 @@ export function RshogiCsaGameBrowser({
             });
             if (controller.signal.aborted) return;
             const expanded = [...games, ...page.games];
+            recentListRef.current = { ...recentListRef.current, count: expanded.length };
             setGames(expanded);
             setNextCursor(page.nextCursor);
             onExpandRecentGames?.({ games: expanded, nextCursor: page.nextCursor });
@@ -570,6 +627,7 @@ export function RshogiCsaGameBrowser({
             return;
         }
         if (!formHasCondition) return;
+        startStatusOperation("search");
         if (JSON.stringify(formSearch) === searchKey) {
             // 条件が同じままの再検索 (エラー後のやり直しなど)。
             void runSearch(formSearch, 1);
@@ -586,7 +644,7 @@ export function RshogiCsaGameBrowser({
         setShowDateRangeError(false);
         setErrorMessage(null);
         if (isSearchMode) {
-            setAnnounceRecent(true);
+            startStatusOperation("recent");
             onSearchChange({}, options);
         }
     };
@@ -595,6 +653,7 @@ export function RshogiCsaGameBrowser({
         // タグは「そのイベントの一覧へ飛ぶ」操作。入力中・適用中の他の条件 (対局場所・名前・
         // 結果・日付) は引き継がず、イベントだけの絞り込みにする。条件を重ねたいときは
         // フォームでイベントを選んで検索する。
+        startStatusOperation("search");
         onSearchChange({ event });
     };
 
@@ -608,20 +667,6 @@ export function RshogiCsaGameBrowser({
     // ページ送りの失敗では前のページを残す。0 件の表示は、今の条件の直近の検索が成功したときだけ。
     const showSearchResult =
         searchPage !== null && !(lastSearchFailed && searchPage.totalCount === 0);
-    // ページ送りでは前のページを残すので、件数が変わらない限り読み上げない。
-    const searchStatus = !isSearchMode
-        ? !announceRecent || errorMessage
-            ? ""
-            : isLoading
-              ? "新着の棋譜を読み込んでいます。"
-              : `新着の棋譜を ${games.length} 件表示しました。`
-        : searchPage === null
-          ? isSearchLoading
-              ? "検索しています。"
-              : ""
-          : !showSearchResult
-            ? ""
-            : `検索結果は ${searchPage.totalCount} 件です。`;
     const displayedGames = isSearchMode ? (searchPage?.games ?? []) : games;
     const rangeStart =
         searchPage && searchPage.totalCount > 0
@@ -848,7 +893,7 @@ export function RshogiCsaGameBrowser({
                 >
                     {/* 条件を外したあとの再検索の結果も伝わるよう、常に置いておく。 */}
                     <p role="status" className="sr-only">
-                        {searchStatus}
+                        {status}
                     </p>
                     {/* 検索に失敗したときは上のエラーだけを出し、0 件と取り違える表示をしない。 */}
                     {!(isSearchMode && !isSearchLoading && !showSearchResult) && (
@@ -873,7 +918,9 @@ export function RshogiCsaGameBrowser({
                                             resultsRef.current?.focus({ preventScroll: true });
                                             removedConditionRef.current = key;
                                             const { [key]: _removed, ...rest } = appliedConditions;
-                                            if (!hasSearchCondition(rest)) setAnnounceRecent(true);
+                                            startStatusOperation(
+                                                hasSearchCondition(rest) ? "search" : "recent",
+                                            );
                                             onSearchChange(rest, { keepScroll: true });
                                         }}
                                         onClear={() => {
