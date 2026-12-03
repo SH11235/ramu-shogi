@@ -12,7 +12,7 @@ import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { BottomSheet } from "../components/BottomSheet";
 import { MobileKifuBar } from "../components/MobileKifuBar";
@@ -58,8 +58,8 @@ function recordedReadingOf(move: KifMove, positionAfter: PositionState | undefin
     return { ...search, side: mover, pv, pvStart: positionAfter };
 }
 
-/** 「深さ 18（最大 26）・52万局面・66万局面/秒」。 */
-function statsText(reading: EngineSearchSummary): string {
+/** 「深さ 18（最大 26）」「52万局面」「66万局面/秒」。 */
+function statsParts(reading: EngineSearchSummary): string[] {
     const parts: string[] = [];
     if (reading.depth !== undefined) {
         parts.push(
@@ -72,7 +72,27 @@ function statsText(reading: EngineSearchSummary): string {
     if (reading.nps !== undefined && reading.nps > 0) {
         parts.push(`${formatNodeCount(reading.nps)}局面/秒`);
     }
-    return parts.join("・");
+    return parts;
+}
+
+/** 読みの数字。折り返すのは「・」の後だけにして、数と単位（「202万局面/秒」）を離さない。 */
+function StatsText({ reading }: { reading: EngineSearchSummary }): ReactElement {
+    const parts = statsParts(reading);
+    if (parts.length === 0) return <>—</>;
+    return (
+        <>
+            {parts.map((part, index) => (
+                <Fragment key={part}>
+                    {index > 0 && (
+                        <>
+                            ・<wbr />
+                        </>
+                    )}
+                    <span className="whitespace-nowrap">{part}</span>
+                </Fragment>
+            ))}
+        </>
+    );
 }
 
 /**
@@ -92,7 +112,7 @@ function pvText(reading: Reading): string {
 
 /** 「11手目 ☗2三歩成 の読み」（移動元の「(24)」は省く）。 */
 const readingTitle = (move: KifMove): string =>
-    `${move.ply}手目 ${move.displayText.replace(/\(\d+\)$/, "")} の読み`;
+    `${move.ply}手目 ${pvMoveText(move.displayText)} の読み`;
 
 const evalColor = (side: Player) => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
 
@@ -163,7 +183,9 @@ function ReadingDetail({
             )}
             <div className="flex items-baseline gap-3">
                 <span className={label}>読み</span>
-                <span className="tabular-nums">{statsText(reading) || "—"}</span>
+                <span className="tabular-nums">
+                    <StatsText reading={reading} />
+                </span>
             </div>
             {!reveal && (
                 <p className="text-xs text-wafuu-sumi-light">
@@ -361,7 +383,9 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
     const heading = move ? readingTitle(move) : "AI の読み";
     const hasEval = reading && (reading.scoreCp !== undefined || reading.scoreMate !== undefined);
     const body = reading ? (
-        <p className="text-xs tabular-nums text-wafuu-sumi-light">{statsText(reading) || "—"}</p>
+        <p className="text-xs tabular-nums text-wafuu-sumi-light">
+            <StatsText reading={reading} />
+        </p>
     ) : (
         <p className="text-xs text-wafuu-sumi-light">AI が指すと、その手の読みをここに出します。</p>
     );

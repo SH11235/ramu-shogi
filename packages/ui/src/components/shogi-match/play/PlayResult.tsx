@@ -221,10 +221,14 @@ function ResultHeadlineLine({
             >
                 {headline.text}
             </h1>
-            {/* 長い理由（千日手・反則）でも「…手まで」まで読めるよう、小さめの字で 2 行まで折り返す（高さは変えない）。 */}
-            <p className="line-clamp-2 min-w-0 text-xs font-medium leading-4 text-wafuu-sumi">
-                {reasonText} ・ {result.totalMoves}手まで
-                {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
+            {/* 長い理由（連続王手の千日手など）は小さめの字で 2 行まで折り返し、それでも収まらなければ理由だけを
+                省く。手数は折り返さない別の要素にして、狭い幅でも必ず読めるようにする（帯の高さは変えない）。 */}
+            <p className="flex min-w-0 items-center gap-1 text-xs font-medium leading-4 text-wafuu-sumi">
+                <span className="line-clamp-2 min-w-0">
+                    {reasonText}
+                    {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
+                </span>
+                <span className="shrink-0 whitespace-nowrap">・ {result.totalMoves}手まで</span>
             </p>
         </section>
     );
