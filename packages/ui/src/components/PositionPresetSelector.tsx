@@ -34,7 +34,12 @@ export const POSITION_PRESETS: PositionPreset[] = [
         label: "飛車角落ち",
         description: "後手（上手）が飛車と角行を落とし、最初に指します。",
     },
-    { value: "custom", label: "SFEN 直接入力" },
+    {
+        value: "custom",
+        label: "SFEN 直接入力",
+        description:
+            "局面を SFEN（盤面・手番・持ち駒・手数を 1 行で書いたもの）で貼り付けます。将棋ソフトの「局面のコピー」などで得られます。",
+    },
 ];
 
 const CUSTOM_VALUE = "custom";
@@ -121,6 +126,9 @@ function validateCustomSfen(sfen: string): string | null {
 
     // SFEN形式: 「盤面 手番 持駒 手数」をスペース区切りで
     const parts = sfen.trim().split(/\s+/);
+    // USI の position コマンドや棋譜ソフトの出力をそのまま貼ると、先頭の sfen や後ろの moves が付く
+    if (parts[0] === "position" || parts[0] === "sfen" || parts.includes("moves"))
+        return ONLINE_FIELD_COUNT_MESSAGE;
     if (parts.length < 3)
         return "有効な局面ではありません（例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1）";
 
@@ -149,6 +157,8 @@ interface PositionPresetSelectorProps {
     value: string;
     /** 変更時コールバック（startSfen 文字列を渡す） */
     onChange: (sfen: string) => void;
+    /** 書式は読めるが、この画面では使えない局面のわけ。入力の誤りより後ろに置く */
+    problem?: string | null;
 }
 
 /**
@@ -159,6 +169,7 @@ interface PositionPresetSelectorProps {
 export function PositionPresetSelector({
     value,
     onChange,
+    problem = null,
 }: PositionPresetSelectorProps): ReactElement {
     // プリセットの中に一致するものがあるかチェック
     const isPreset = POSITION_PRESETS.some((p) => p.value !== CUSTOM_VALUE && p.value === value);
@@ -193,6 +204,7 @@ export function PositionPresetSelector({
         else if (!editing) syncCustomSfen(value);
     }
     const selectedPreset = POSITION_PRESETS.find((p) => p.value === selectValue);
+    const shownError = selectValue === CUSTOM_VALUE ? (sfenError ?? problem) : null;
 
     function handleSelectChange(selected: string): void {
         // 戻ったときに入力欄に残っている不正な文字列は通知しないので、その理由を出し直す
@@ -225,31 +237,38 @@ export function PositionPresetSelector({
                 </SelectTrigger>
                 <SelectContent>
                     {POSITION_PRESETS.map((preset) => (
-                        <SelectItem key={preset.value} value={preset.value}>
+                        <SelectItem
+                            key={preset.value}
+                            value={preset.value}
+                            className="min-h-10 text-sm"
+                        >
                             {preset.label}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
-            {selectedPreset?.description && (
-                <p className="text-xs text-muted-foreground">{selectedPreset.description}</p>
-            )}
             {selectValue === CUSTOM_VALUE && (
-                <>
-                    <Input
-                        placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
-                        value={customSfen}
-                        onChange={(e) => handleCustomInput(e.target.value)}
-                        onFocus={() => setEditing(true)}
-                        onBlur={() => {
-                            setEditing(false);
-                            if (value !== syncedValue) syncCustomSfen(value);
-                        }}
-                        className={`font-mono text-xs ${sfenError ? "border-destructive focus-visible:ring-destructive" : ""}`}
-                        aria-invalid={sfenError !== null}
-                    />
-                    {sfenError && <p className="text-xs text-destructive">{sfenError}</p>}
-                </>
+                <Input
+                    placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
+                    value={customSfen}
+                    onChange={(e) => handleCustomInput(e.target.value)}
+                    onFocus={() => setEditing(true)}
+                    onBlur={() => {
+                        setEditing(false);
+                        if (value !== syncedValue) syncCustomSfen(value);
+                    }}
+                    className={`font-mono text-xs ${shownError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                    aria-invalid={shownError !== null}
+                />
+            )}
+            {/* 説明と誤りを同じ枠で入れ替え、打っている間に下の欄を動かさない */}
+            {(shownError || selectedPreset?.description) && (
+                <p
+                    aria-live="polite"
+                    className={`text-xs ${shownError ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                    {shownError ?? selectedPreset?.description}
+                </p>
             )}
         </div>
     );

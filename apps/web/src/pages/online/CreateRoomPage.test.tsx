@@ -20,6 +20,7 @@ vi.mock("../../hooks/useAuthSession", () => ({
 }));
 
 const KINGLESS_SFEN = "9/9/9/9/9/9/9/9/4K4 b G 1";
+const CUSTOM_SFEN = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
 
 // 本物の選択欄が SFEN 直接入力へ切り替えて入力欄が空のときに通知する "" を、選択肢として出す
 vi.mock("@shogi/ui", () => ({
@@ -28,19 +29,25 @@ vi.mock("@shogi/ui", () => ({
     PositionPresetSelector: ({
         value,
         onChange,
+        problem,
     }: {
         value: string;
         onChange: (v: string) => void;
+        problem?: string | null;
     }) => (
-        <select
-            data-testid="position-preset"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-        >
-            <option value="startpos">平手</option>
-            <option value="">SFEN 直接入力</option>
-            <option value={KINGLESS_SFEN}>玉の無い局面</option>
-        </select>
+        <>
+            <select
+                data-testid="position-preset"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+            >
+                <option value="startpos">平手</option>
+                <option value="">SFEN 直接入力</option>
+                <option value={KINGLESS_SFEN}>玉の無い局面</option>
+                <option value={CUSTOM_SFEN}>玉だけの局面</option>
+            </select>
+            {problem && <p>{problem}</p>}
+        </>
     ),
     Sheet: ({ children }: { children: ReactNode }) => <>{children}</>,
     SheetTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -50,6 +57,16 @@ vi.mock("@shogi/ui", () => ({
 
 const { default: CreateRoomPage } = await import("./CreateRoomPage");
 
+function enterName(): void {
+    fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
+        target: { value: "Alice" },
+    });
+}
+
+function submitButton(): HTMLButtonElement {
+    return screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
+}
+
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -57,25 +74,25 @@ afterEach(() => {
 });
 
 describe("CreateRoomPage", () => {
-    it("SFEN 直接入力が空のあいだは部屋を作成せず、平手として送らない", () => {
+    it("SFEN 直接入力が空のあいだは部屋を作らず、平手として送らない", () => {
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        const submit = screen.getByRole("button", { name: "部屋を作成する" }) as HTMLButtonElement;
+        const submit = screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
         expect(submit.disabled).toBe(false);
 
         fireEvent.change(screen.getByTestId("position-preset"), { target: { value: "" } });
 
         expect(submit.disabled).toBe(true);
-        expect(screen.getByText("局面（SFEN）を入力すると部屋を作成できます")).toBeTruthy();
+        expect(screen.getByText("開始局面の SFEN を入れると部屋を作れます")).toBeTruthy();
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("オンライン対局で使えない局面では部屋を作成せず、そのわけを出す", () => {
+    it("オンライン対局で使えない局面では部屋を作らず、そのわけを出す", () => {
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
@@ -87,7 +104,7 @@ describe("CreateRoomPage", () => {
             target: { value: KINGLESS_SFEN },
         });
 
-        const submit = screen.getByRole("button", { name: "部屋を作成する" }) as HTMLButtonElement;
+        const submit = screen.getByRole("button", { name: "部屋を作る" }) as HTMLButtonElement;
         expect(submit.disabled).toBe(true);
         expect(screen.getByText("使えない局面のわけ")).toBeTruthy();
         fireEvent.click(submit);
@@ -109,7 +126,7 @@ describe("CreateRoomPage", () => {
         expect(count.value).toBe("1");
     });
 
-    it("ルーム作成がレート制限で拒まれたら、本文の英語ではなく日本語の文言を出す", async () => {
+    it("部屋の作成がレート制限で拒まれたら、本文の英語ではなく日本語の文言を出す", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(async () =>
@@ -126,7 +143,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
     });
@@ -146,7 +163,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
     });
@@ -160,9 +177,11 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(await screen.findByText("ルームの作成に失敗しました")).toBeTruthy();
+        expect(
+            await screen.findByText("部屋を作れませんでした。時間をおいてもう一度お試しください"),
+        ).toBeTruthy();
     });
 
     it("設定を拒まれた 400 は、本文の英語ではなく設定の見直しを促す", async () => {
@@ -179,16 +198,16 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         expect(
             await screen.findByText(
-                "この設定では部屋を作れません。開始局面の駒の数や手数を確認してください。",
+                "この設定では部屋を作れません。設定を見直してもう一度お試しください",
             ),
         ).toBeTruthy();
     });
 
-    it("429 以外で本文に message が無い失敗は、エラーコードではなくルーム作成の失敗と伝える", async () => {
+    it("429 以外で本文に message が無い失敗は、エラーコードではなく部屋を作れなかったと伝える", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(async () => Response.json({ error: "CREATE_FAILED" }, { status: 500 })),
@@ -197,9 +216,11 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
-        expect(await screen.findByText("ルームの作成に失敗しました")).toBeTruthy();
+        expect(
+            await screen.findByText("部屋を作れませんでした。時間をおいてもう一度お試しください"),
+        ).toBeTruthy();
     });
 
     it("sitekey があれば Turnstile のトークンを付けて送る", async () => {
@@ -219,7 +240,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
@@ -235,7 +256,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
@@ -256,14 +277,18 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         expect(await screen.findByText(/アクセスの確認に失敗しました/)).toBeTruthy();
     });
 
     it.each([
         ["TURNSTILE_REQUIRED", 403, /アクセスの確認に失敗しました/],
-        ["TURNSTILE_NOT_CONFIGURED", 500, /^ルームの作成に失敗しました$/],
+        [
+            "TURNSTILE_NOT_CONFIGURED",
+            500,
+            /^部屋を作れませんでした。時間をおいてもう一度お試しください$/,
+        ],
     ] as const)("%s は本文の英語ではなく日本語で伝える", async (error, status, expected) => {
         vi.stubGlobal(
             "fetch",
@@ -273,12 +298,12 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
 
         expect(await screen.findByText(expected)).toBeTruthy();
     });
 
-    it("確認を待つあいだに画面を離れたら、ルームを作らない", async () => {
+    it("確認を待つあいだに画面を離れたら、部屋を作らない", async () => {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         let rendered = false;
         let widgetRemoved!: (id: string) => void;
@@ -299,7 +324,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
             target: { value: "Alice" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "部屋を作成する" }));
+        fireEvent.click(screen.getByRole("button", { name: "部屋を作る" }));
         await waitFor(() => expect(rendered).toBe(true));
 
         await act(async () => {
@@ -310,5 +335,100 @@ describe("CreateRoomPage", () => {
         expect(remove).toHaveBeenCalledWith("widget-1");
         expect(remove).toHaveBeenCalledTimes(1);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("SFEN 直接入力の局面を 400 で断られたら、開始局面を確かめるよう伝える", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "INVALID_REQUEST" }, { status: 400 })),
+        );
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.change(screen.getByTestId("position-preset"), {
+            target: { value: CUSTOM_SFEN },
+        });
+        fireEvent.click(submitButton());
+
+        expect(await screen.findByText(/この開始局面では部屋を作れません/)).toBeTruthy();
+    });
+
+    it("断られたあとで設定を変えたら、前の理由を消す", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "RATE_LIMITED" }, { status: 429 })),
+        );
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+        expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("radio", { name: "フィッシャー" }));
+
+        expect(screen.queryByText(RATE_LIMITED_MESSAGE)).toBeNull();
+    });
+
+    it("「無制限」は持ち時間と秒読みを 0 にした秒読みとして送る", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(screen.getByRole("radio", { name: "無制限" }));
+        expect(screen.queryByRole("spinbutton", { name: "持ち時間" })).toBeNull();
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(body.settings.timeControl).toEqual({ type: "byoyomi", initialMs: 0, byoyomiMs: 0 });
+    });
+
+    it.each([
+        ["持ち時間が空", "byoyomi", "持ち時間", "", /持ち時間は 0〜180 分の整数で入れてください/],
+        ["持ち時間が範囲外", "byoyomi", "持ち時間", "181", /持ち時間は 0〜180 分/],
+        ["秒読みが範囲外", "byoyomi", "秒読み", "301", /秒読みは 0〜300 秒/],
+        ["秒読みで両方 0", "byoyomi", "秒読み", "0", null],
+        ["フィッシャーで持ち時間 0", "fischer", "持ち時間", "0", /「無制限」を選んでください/],
+        ["加算が空", "fischer", "1 手ごとに加算", "", /加算は 0〜300 秒/],
+    ] as const)("%s のときは部屋を作らず、理由を出す", (_case, type, field, value, expected) => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(
+            screen.getByRole("radio", { name: type === "fischer" ? "フィッシャー" : "秒読み" }),
+        );
+        if (expected === null) {
+            fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
+                target: { value: "0" },
+            });
+        }
+        fireEvent.change(screen.getByRole("spinbutton", { name: field }), { target: { value } });
+
+        expect(
+            screen.getByText(expected ?? /持ち時間と秒読みを両方 0 にはできません/),
+        ).toBeTruthy();
+        expect(screen.getByText("持ち時間の設定を直すと部屋を作れます")).toBeTruthy();
+        const submit = submitButton();
+        expect(submit.disabled).toBe(true);
+        fireEvent.click(submit);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("AI に聞ける回数が 0 のときは部屋を作らず、理由を出す", () => {
+        render(<CreateRoomPage />);
+        enterName();
+        const aiSupport = screen.getAllByRole("checkbox", { name: "使えるようにする" })[1];
+        if (!aiSupport) throw new Error("AI サポートの欄が無い");
+        fireEvent.click(aiSupport);
+        const [limitedB] = screen.getAllByRole("radio", { name: "回数を決める" });
+        if (!limitedB) throw new Error("回数を決める選択肢が無い");
+        fireEvent.click(limitedB);
+        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
+            target: { value: "0" },
+        });
+
+        expect(screen.getByText("回数は 1〜20 回の整数で入れてください")).toBeTruthy();
+        expect(submitButton().disabled).toBe(true);
     });
 });
