@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -36,7 +37,7 @@ function AuthenticatedProfileSection({
         <Section>
             <div className="flex items-center justify-between gap-3">
                 <div>
-                    <h2 className={SECTION_TITLE_CLASS}>ユーザー名設定</h2>
+                    <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>ユーザー名設定</h2>
                     <p className="text-sm text-wafuu-sumi-light">
                         ログイン後のオンライン対局で自動入力される名前です。
                     </p>
@@ -239,7 +240,7 @@ export default function AuthPage(): ReactElement {
                 {!session?.authenticated && (
                     <Section className="gap-4">
                         <div className="space-y-1">
-                            <h2 className={SECTION_TITLE_CLASS}>Google でログイン</h2>
+                            <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>Google でログイン</h2>
                             <p className="text-sm text-wafuu-sumi-light">
                                 {returnPath === null
                                     ? "Google アカウントでログインすると、トップページに移動します。"

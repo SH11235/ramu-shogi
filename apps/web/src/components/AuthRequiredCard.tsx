@@ -24,7 +24,7 @@ export function AuthRequiredCard({
     return (
         <section className={cn(cardVariants({ elevation: "raised" }), "flex flex-col gap-4 p-5")}>
             <div>
-                <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
+                <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{title}</h2>
                 <p className="text-sm text-wafuu-sumi-light">{detail}</p>
             </div>
 

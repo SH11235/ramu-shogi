@@ -11,7 +11,6 @@ import type {
     PositionState,
     PresetConfig,
 } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
@@ -283,7 +282,7 @@ export function KifuPanel({
             <Card elevation="raised" className="w-[var(--panel-width)] p-3">
                 <div className="mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-baseline gap-2">
-                        <span className={cn(SECTION_TITLE_CLASS, "mb-0")}>棋譜</span>
+                        <span className={SECTION_TITLE_CLASS}>棋譜</span>
                         <span className="text-sm text-wafuu-sumi-light">
                             {kifMoves.length === 0 ? "開始局面" : `${kifMoves.length}手`}
                         </span>

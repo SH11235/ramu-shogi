@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import type { ReactElement } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
@@ -13,7 +14,7 @@ function PolicySection({
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <h2 className={SECTION_TITLE_CLASS}>{title}</h2>
+            <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{title}</h2>
             <div className="text-sm leading-relaxed text-wafuu-sumi">{children}</div>
         </section>
     );

@@ -71,7 +71,7 @@ export function EvalPanel({
                     aria-expanded={isOpen}
                 >
                     <div className="flex items-center gap-2">
-                        <span className={cn(SECTION_TITLE_CLASS, "mb-0")}>評価値グラフ</span>
+                        <span className={SECTION_TITLE_CLASS}>評価値グラフ</span>
                         {!isOpen && (
                             <span className="text-xs text-wafuu-sumi-light font-normal">
                                 （クリックで展開）
@@ -81,7 +81,7 @@ export function EvalPanel({
                     <ChevronIcon expanded={isOpen} />
                 </button>
             ) : (
-                <div className={cn(SECTION_TITLE_CLASS, "mb-0 border-b border-border px-3 py-2.5")}>
+                <div className={cn(SECTION_TITLE_CLASS, "border-b border-border px-3 py-2.5")}>
                     評価値グラフ
                 </div>
             )}

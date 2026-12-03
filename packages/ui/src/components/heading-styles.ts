@@ -8,7 +8,8 @@ export const PAGE_TITLE_CLASS = "font-display text-2xl font-semibold text-wafuu-
 
 /**
  * 欄の見出し (h2) の文字の型。ページ見出しと同じ明朝で一段小さくし、ゴシックの太字が h1 より強く見えないようにする。
- * 明朝は線が細く太さをこれ以上上げられないので、大きさと下の余白で、説明文やボタンより先に目に入るようにする。
+ * 明朝は線が細く太さをこれ以上上げられないので、大きさで、説明文やボタンより先に目に入るようにする。
+ * 文字の型だけを持ち、見出しの下の余白は置き場所の側で付ける。
  */
 export const SECTION_TITLE_CLASS =
-    "mb-1 font-display text-xl font-semibold leading-snug text-wafuu-sumi";
+    "font-display text-xl font-semibold leading-snug text-wafuu-sumi";
