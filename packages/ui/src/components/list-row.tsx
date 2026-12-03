@@ -59,7 +59,8 @@ export function ListRowText({
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-base font-medium text-wafuu-sumi">{title}</span>
                 {(meta || aside) && (
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-wafuu-sumi-light">
+                    // 折り返さず 1 行で切る。項目は行内に並べ、末尾を省略記号で切れるようにする。
+                    <span className="truncate text-xs text-wafuu-sumi-light *:mr-3 *:last:mr-0">
                         {/* 狭い幅では主題の幅を空けるため、右端の値を meta の先頭に移す。 */}
                         {aside && <span className="tabular-nums sm:hidden">{aside}</span>}
                         {meta}

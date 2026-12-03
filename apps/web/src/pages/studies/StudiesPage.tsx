@@ -552,11 +552,13 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                 title={item.title}
                                                 meta={
                                                     <>
-                                                        {players && (
-                                                            <span className="min-w-0 truncate">
-                                                                {players}
+                                                        {/* 行の末尾は狭い幅で切れるので、保存できていない知らせは先頭に出す。 */}
+                                                        {save.attention && (
+                                                            <span className="text-destructive">
+                                                                {save.text}
                                                             </span>
                                                         )}
+                                                        {players && <span>{players}</span>}
                                                         <span>{studyOriginLabel(item.origin)}</span>
                                                         <span>{progressLabel(item)}</span>
                                                         <span>
@@ -565,15 +567,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 item.updatedAt,
                                                             ).toLocaleString("ja-JP")}
                                                         </span>
-                                                        <span
-                                                            className={
-                                                                save.attention
-                                                                    ? "text-destructive"
-                                                                    : undefined
-                                                            }
-                                                        >
-                                                            {save.text}
-                                                        </span>
+                                                        {!save.attention && (
+                                                            <span>{save.text}</span>
+                                                        )}
                                                     </>
                                                 }
                                             />

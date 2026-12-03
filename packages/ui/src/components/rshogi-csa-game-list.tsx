@@ -298,8 +298,8 @@ export function RshogiCsaGameList({
                                     <RshogiGameRowTitle game={game} />
                                 </button>
                             )}
-                            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-wafuu-sumi-light">
-                                {/* 狭い幅では主題の幅を空けるため、日時を meta の先頭に移す。 */}
+                            {/* meta は折り返さず 1 行で切る。狭い幅では主題の幅を空けるため、日時を meta の先頭に移す。 */}
+                            <span className="truncate text-xs text-wafuu-sumi-light *:mr-3 *:last:mr-0">
                                 <span className="tabular-nums sm:hidden">
                                     {formatStartedAt(game.startedAtMs)}
                                 </span>
