@@ -401,7 +401,7 @@ export function PlaySetupPanel({
                         >
                             <span
                                 aria-hidden
-                                className="size-5 shrink-0 animate-spin rounded-full border-[3px] border-wafuu-shu border-r-transparent motion-reduce:animate-pulse"
+                                className="size-5 shrink-0 rounded-full border-[3px] border-wafuu-shu border-r-transparent motion-safe:animate-spin"
                             />
                             <span>{text}</span>
                         </span>

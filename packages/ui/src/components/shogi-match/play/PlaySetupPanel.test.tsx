@@ -146,6 +146,18 @@ describe("PlaySetupPanel の開始ボタン", () => {
         ]);
     });
 
+    it("待ちのアイコンは、動きを減らす設定では回さず明滅もさせない", () => {
+        renderPanel("starting");
+        const button = screen.getByRole("button", { name: "AI を準備しています…" });
+        const icons = [...button.querySelectorAll(".rounded-full")];
+        expect(icons.length).toBeGreaterThan(0);
+        for (const icon of icons) {
+            expect(icon.classList.contains("motion-safe:animate-spin")).toBe(true);
+            expect(icon.classList.contains("animate-spin")).toBe(false);
+            expect(icon.className).not.toMatch(/animate-pulse/);
+        }
+    });
+
     it("人どうしの対局では AI と書かない", () => {
         renderPanel("starting", { sente: HUMAN, gote: HUMAN });
         expect(screen.getByRole("button", { name: "対局を準備しています…" })).toBeTruthy();
