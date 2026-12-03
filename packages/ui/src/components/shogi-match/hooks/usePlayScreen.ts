@@ -10,6 +10,7 @@ import type { EngineOption, SideSetting } from "../types";
 import { matchStartEvent } from "../usageEvents";
 import type { useBoardState } from "./useBoardState";
 import type { ClockSettings } from "./useClockManager";
+import type { useGameControls } from "./useGameControls";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import { ILLEGAL_MOVE_MESSAGE } from "./useMoveExecution";
 import type { useNnueManager } from "./useNnueManager";
@@ -61,7 +62,7 @@ interface UsePlayScreenOptions
     hintMultiPv: number;
     setHintMultiPv: (multiPv: number) => void;
     stopAllEngines: () => Promise<void>;
-    resumeAutoPlay: () => Promise<void>;
+    resumeAutoPlay: ReturnType<typeof useGameControls>["resumeAutoPlay"];
     cancelPendingStart: () => Promise<void>;
     handleResetToStartpos: () => Promise<void>;
     handleEnterEditMode: () => Promise<void>;
@@ -125,9 +126,31 @@ export function usePlayScreen({
     onOpenAsStudy,
 }: UsePlayScreenOptions): PlayScreenConfig | null {
     const [hintCount, setHintCount] = useState(0);
-    const [quitConfirmOpen, setQuitConfirmOpen] = useState(false);
-    // 確認を開いたまま一時停止を抜けると（再開が先に済むなど）閉じた知らせが来ないので、ここで下ろす。
-    if (quitConfirmOpen && playPhase !== "paused") setQuitConfirmOpen(false);
+    const [quitConfirmOpen, setQuitConfirmState] = useState(false);
+    const quitConfirmationRef = useRef<AbortController | null>(null);
+    const setQuitConfirmOpen = (open: boolean) => {
+        if (open) {
+            quitConfirmationRef.current ??= new AbortController();
+        } else {
+            quitConfirmationRef.current?.abort();
+            quitConfirmationRef.current = null;
+        }
+        setQuitConfirmState(open);
+    };
+    const waitForQuitConfirmation = (signal: AbortSignal) => {
+        const closed = quitConfirmationRef.current?.signal;
+        if (!closed || signal.aborted) return;
+
+        return new Promise<void>((resolve) => {
+            const finish = () => {
+                closed.removeEventListener("abort", finish);
+                signal.removeEventListener("abort", finish);
+                resolve();
+            };
+            closed.addEventListener("abort", finish, { once: true });
+            signal.addEventListener("abort", finish, { once: true });
+        });
+    };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
     const [pendingRematch, setPendingRematch] = useState(false);
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
@@ -227,6 +250,7 @@ export function usePlayScreen({
         setPlayStartNotice(null);
         // 一時停止から再開しかけていたら、その再開に戻した盤を元の棋譜で動かされないよう、先に止め切る。
         const cancelled = cancelPendingStart();
+        setQuitConfirmOpen(false);
         await stopAllEngines();
         await cancelled;
         const start = playStartRef.current ?? { sfen: startSfen, moves: [] };
@@ -244,7 +268,7 @@ export function usePlayScreen({
         // 前に出ていた知らせ（前回の開始の失敗など）を、始め直すときに持ち越さない。
         setMessage(null);
         try {
-            await resumeAutoPlay();
+            await resumeAutoPlay(waitForQuitConfirmation);
         } finally {
             setIsPlayStarting(false);
         }
@@ -362,7 +386,7 @@ export function usePlayScreen({
               newGame: () => {
                   void resetForNewGame();
               },
-              quitConfirmOpen,
+              quitConfirmOpen: playPhase === "paused" && quitConfirmOpen,
               setQuitConfirmOpen,
               rematch: () => {
                   void resetForNewGame().then(() => setPendingRematch(true));

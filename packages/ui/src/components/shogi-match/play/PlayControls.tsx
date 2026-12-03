@@ -5,7 +5,7 @@
 
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -151,7 +151,8 @@ export function ConfirmButton({
     className?: string;
 }): ReactElement {
     // 開いたまま外されると（幅が変わって並びが入れ替わるなど）閉じた知らせが来ないので、外れるときに知らせる。
-    useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
+    const notifyClosed = useEffectEvent(() => onOpenChange?.(false));
+    useEffect(() => () => notifyClosed(), []);
     return (
         <AlertDialog onOpenChange={onOpenChange}>
             <AlertDialogTrigger asChild>

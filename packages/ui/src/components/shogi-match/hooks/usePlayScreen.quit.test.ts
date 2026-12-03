@@ -137,6 +137,43 @@ function renderPausedMatch() {
 }
 
 describe("一時停止からの再開中に対局をやめる", () => {
+    it.each([false, true])(
+        "やめる確認をキャンセルした後だけ再開する（キャンセルが初期化より先: %s）",
+        async (cancelFirst) => {
+            const c = renderPausedMatch();
+            await act(async () => {
+                c.hook.result.current.play?.startMatch();
+                c.hook.result.current.play?.setQuitConfirmOpen(true);
+            });
+
+            if (cancelFirst) act(() => c.hook.result.current.play?.setQuitConfirmOpen(false));
+            expect(c.startTicking).not.toHaveBeenCalled();
+            await act(async () => c.engines.resolve(true));
+            if (!cancelFirst) {
+                expect(c.hook.result.current.playPhase).toBe("paused");
+                expect(c.hook.result.current.play?.quitConfirmOpen).toBe(true);
+                expect(c.startTicking).not.toHaveBeenCalled();
+                await act(async () => c.hook.result.current.play?.setQuitConfirmOpen(false));
+            }
+            expect(c.hook.result.current.playPhase).toBe("playing");
+            expect(c.startTicking).toHaveBeenCalledExactlyOnceWith("sente");
+        },
+    );
+
+    it("初期化が済んでから確認のやめるを押しても再開しない", async () => {
+        const c = renderPausedMatch();
+        await act(async () => {
+            c.hook.result.current.play?.startMatch();
+            c.hook.result.current.play?.setQuitConfirmOpen(true);
+        });
+        await act(async () => c.engines.resolve(true));
+        expect(c.hook.result.current.playPhase).toBe("paused");
+        await act(async () => c.hook.result.current.play?.newGame());
+        expect(c.startTicking).not.toHaveBeenCalled();
+        expect(c.hook.result.current.playPhase).toBe("setup");
+        expect(c.hook.result.current.play?.busy).toBe(false);
+    });
+
     it("エンジンの初期化を待たずに設定の画面へ切り替え、盤を戻すまで開始を押せない", async () => {
         const c = renderPausedMatch();
         await act(async () => {

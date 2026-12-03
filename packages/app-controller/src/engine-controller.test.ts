@@ -482,6 +482,40 @@ describe("createEngineController", () => {
             expect(createClient).not.toHaveBeenCalled();
         });
 
+        it("応答のない初期化を中断して、別クライアントをすぐ初期化できる", async () => {
+            const { controller, createClient, mock } = createGameLifecycleFixture(side);
+            const entered = deferred();
+            let rejectInit = (_reason: Error) => {};
+            const init = new Promise<void>((_resolve, reject) => {
+                rejectInit = reject;
+            });
+            mock.init.mockImplementationOnce(() => {
+                entered.resolve();
+                return init;
+            });
+            const cancelInitialization = vi.fn(() => rejectInit(new Error("Init cancelled")));
+            createClient.mockReturnValueOnce({ ...mock.client, cancelInitialization });
+            const preparing = controller.command.prepare(side);
+            await entered.promise;
+            const next = createMockEngineClient();
+            createClient.mockReturnValue(next.client);
+
+            const disposing = controller.command.dispose(side);
+            const alsoDisposing = controller.command.dispose(side);
+            const restarting = controller.command.prepare(side);
+            await expect(preparing).resolves.toBe(false);
+            await Promise.all([disposing, alsoDisposing]);
+            await expect(restarting).resolves.toBe(true);
+            expect(cancelInitialization).toHaveBeenCalledTimes(1);
+            expect(mock.reset).not.toHaveBeenCalled();
+            expect(mock.dispose).toHaveBeenCalledTimes(1);
+            expect(mock.loadPosition).not.toHaveBeenCalled();
+            expect(next.init).toHaveBeenCalledTimes(1);
+            expect(controller.getState().errorLogs).toEqual([]);
+            expect(controller.getClientForSide(side)).toBe(next.client);
+            await controller.command.disposeAll();
+        });
+
         it("dispose直後のprepareは新しいclientで初期化を共有する", async () => {
             const fixture = createGameLifecycleFixture(side);
             const { controller, mock, createClient, callbacks } = fixture;
