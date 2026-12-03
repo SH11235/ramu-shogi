@@ -233,7 +233,7 @@ describe("RoomPage", () => {
     it("招待リンクのコピーボタンは、成功の文言の幅を初めから取る", async () => {
         render(<RoomPage />);
         const button = await screen.findByRole("button", { name: "コピー" });
-        expect(button.textContent).toContain("コピーしました！");
+        expect(button.textContent).toContain("コピー済み");
     });
 
     it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
@@ -293,7 +293,7 @@ describe("RoomPage", () => {
         expect(document.activeElement).toBe(link);
         expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
         fireEvent.click(button);
-        await screen.findByRole("button", { name: "コピーしました！" });
+        await screen.findByRole("button", { name: "コピー済み" });
         expect(writeText).toHaveBeenLastCalledWith(link.value);
         expect(screen.queryByRole("alert")).toBeNull();
     });
@@ -1778,6 +1778,11 @@ describe("RoomPage", () => {
                 expect(
                     screen.getByText("この席はすでに埋まっています").getAttribute("aria-live"),
                 ).toBe("assertive");
+                const nameField = screen.getByLabelText(/名前/);
+                expect(
+                    document.getElementById(nameField.getAttribute("aria-describedby") ?? "")
+                        ?.textContent,
+                ).toBe("この席はすでに埋まっています");
                 expect(screen.queryByText(LOST_TEXT)).toBeNull();
                 expect((screen.getByLabelText(/名前/) as HTMLInputElement).disabled).toBe(false);
                 for (const name of [

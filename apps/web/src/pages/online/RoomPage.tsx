@@ -78,10 +78,10 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                     {/* 成功の文言の幅を初めから取り、押しても URL の欄を縮めない */}
                     <span className="grid text-center">
                         <span aria-hidden="true" className="invisible col-start-1 row-start-1">
-                            コピーしました！
+                            コピー済み
                         </span>
                         <span className="col-start-1 row-start-1">
-                            {result === "copied" ? "コピーしました！" : "コピー"}
+                            {result === "copied" ? "コピー済み" : "コピー"}
                         </span>
                     </span>
                 </button>
@@ -166,6 +166,12 @@ function PlayersStatusSection({
     );
 }
 
+// 参加の失敗で出る文のうち長いもの。これが収まる高さを枠に取る
+const JOIN_MESSAGE_SIZERS = [
+    "同期エラーが発生しました。ページを再読み込みしてください",
+    "接続タイムアウト。再度お試しください。",
+];
+
 function JoinFormSection({
     joinName,
     onJoinNameChange,
@@ -198,17 +204,34 @@ function JoinFormSection({
                     placeholder="プレイヤー名を入力してください"
                     maxLength={20}
                     disabled={isJoining}
+                    aria-describedby="join-name-message"
+                    aria-invalid={error !== null}
                     className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
+                {/* 名前の説明と参加に失敗した理由を同じ枠で入れ替える。長い理由を見えない形で重ねて高さにし、
+                    理由が出てもボタンを動かさない */}
+                <div className="grid text-xs">
+                    {JOIN_MESSAGE_SIZERS.map((message) => (
+                        <p
+                            key={message}
+                            aria-hidden="true"
+                            className="invisible col-start-1 row-start-1"
+                        >
+                            {message}
+                        </p>
+                    ))}
+                    <p
+                        id="join-name-message"
+                        aria-live="assertive"
+                        aria-atomic="true"
+                        className={`col-start-1 row-start-1 ${
+                            error ? "text-destructive" : "text-muted-foreground"
+                        }`}
+                    >
+                        {error ?? "相手と観戦する人に表示されます"}
+                    </p>
+                </div>
             </div>
-            {/* 席の取り合いなどの失敗を読み上げで知らせる。枠を先に取り、出ても並びを動かさない */}
-            <p
-                aria-live="assertive"
-                aria-atomic="true"
-                className="min-h-5 text-sm text-destructive"
-            >
-                {error}
-            </p>
             <div className="flex flex-col gap-2">
                 <button
                     type="button"
