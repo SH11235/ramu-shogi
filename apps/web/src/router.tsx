@@ -386,7 +386,7 @@ const roomRoute = createRoute({
     loader: async ({ params: { roomId } }) => {
         const res = await fetch(`/api/rooms/${roomId}`);
         handleLoaderResponse(res, {
-            errorMessage: "ルーム情報の取得に失敗しました",
+            errorMessage: "部屋の情報を読み込めませんでした",
             notFound: true,
         });
         return res.json() as Promise<RoomInfo>;

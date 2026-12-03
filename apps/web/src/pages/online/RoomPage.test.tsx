@@ -230,10 +230,10 @@ describe("RoomPage", () => {
     // ローディング中・エラー表示は TanStack Router の pendingComponent / errorComponent に移動済み
     // → router.tsx レベルでテスト対象
 
-    it("ルーム情報の読み込み後、参加フォームを表示する", async () => {
+    it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
         render(<RoomPage />);
         await waitFor(() => {
-            expect(screen.getByRole("heading", { name: "対局ルーム" })).toBeTruthy();
+            expect(screen.getByRole("heading", { name: "対局の部屋" })).toBeTruthy();
             expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
             expect(screen.getByText("招待リンク")).toBeTruthy();
         });

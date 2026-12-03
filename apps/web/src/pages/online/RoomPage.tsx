@@ -1,4 +1,4 @@
-// 待機画面・対局ルームページ（/online/:roomId）
+// 待機画面・対局の部屋のページ（/online/:roomId）
 
 import type { RoomInfo } from "@shogi/api-contract";
 import {
@@ -528,12 +528,12 @@ export default function RoomPage(): ReactElement {
                     items={[
                         { label: "ラム将棋", to: "/" },
                         { label: "オンライン対局", to: "/online" },
-                        { label: "対局ルーム" },
+                        { label: "対局の部屋" },
                     ]}
                     right={<HeaderNav />}
                 />
                 <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                    <h1 className="text-xl font-bold text-foreground">対局ルーム</h1>
+                    <h1 className="text-xl font-bold text-foreground">対局の部屋</h1>
                     <ConnectionLostNotice reason="seat" />
                 </div>
             </>
@@ -575,13 +575,13 @@ export default function RoomPage(): ReactElement {
                 items={[
                     { label: "ラム将棋", to: "/" },
                     { label: "オンライン対局", to: "/online" },
-                    { label: "対局ルーム" },
+                    { label: "対局の部屋" },
                 ]}
                 right={<HeaderNav />}
             />
             <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
                 <h1 className="text-xl font-bold text-foreground">
-                    {finished ? "この対局は終了しました" : "対局ルーム"}
+                    {finished ? "この対局は終了しました" : "対局の部屋"}
                 </h1>
 
                 {finished ? (
