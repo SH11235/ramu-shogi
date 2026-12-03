@@ -37,6 +37,7 @@ import { TakebackApprovalDialog, TakebackPendingBanner } from "./online-game-vie
 import { useOnlineAiAnalysis } from "./online-game-view/useOnlineAiAnalysis";
 import { useOnlineClock } from "./online-game-view/useOnlineClock";
 import { useOnlineGameRoom } from "./online-game-view/useOnlineGameRoom";
+import { RamRunningIcon } from "./ram-running-icon";
 import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import {
     KIFU_NAV_STEP_TEN,
@@ -53,6 +54,9 @@ import { normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
 import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { determinePromotion } from "./shogi-match/utils/promotionLogic";
+
+// 横 22 ドットの絵を、まわりの文字 1 字と少しの幅（1.25em）に収める
+const AI_ICON_DOT_SIZE = 1.25 / 22;
 
 const BOARD_DISPLAY_SETTINGS = {
     highlightLastMove: true,
@@ -869,7 +873,14 @@ export function OnlineGameView({
                             className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
                             aria-label="AI解析"
                         >
-                            🤖 AI解析
+                            {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
+                            <RamRunningIcon
+                                dotSize={AI_ICON_DOT_SIZE}
+                                dotUnit="em"
+                                running={false}
+                                className="mr-1 align-middle"
+                            />
+                            AI解析
                         </button>
                     )}
                 </div>

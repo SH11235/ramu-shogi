@@ -141,17 +141,20 @@ const SHEET_RECTS = FRAMES.flatMap((frame, index) =>
 
 export function RamRunningIcon({
     dotSize = 2,
+    dotUnit = "px",
     running = true,
     className,
 }: {
-    /** 1 ドットの大きさ（px）。 */
+    /** 1 ドットの大きさ。単位は dotUnit。 */
     dotSize?: number;
+    /** em にすると、周りの文字の大きさに合わせて絵も伸び縮みする。 */
+    dotUnit?: "px" | "em";
     /** false なら止まった絵（最初のコマ）にする。 */
     running?: boolean;
     className?: string;
 }): ReactElement {
-    const width = DOT_WIDTH * dotSize;
-    const height = DOT_HEIGHT * dotSize;
+    const width = `${DOT_WIDTH * dotSize}${dotUnit}`;
+    const height = `${DOT_HEIGHT * dotSize}${dotUnit}`;
     return (
         <span
             aria-hidden="true"
@@ -161,7 +164,7 @@ export function RamRunningIcon({
             <svg
                 aria-hidden="true"
                 viewBox={`0 0 ${DOT_WIDTH * FRAMES.length} ${DOT_HEIGHT}`}
-                width={width * FRAMES.length}
+                width={`${DOT_WIDTH * dotSize * FRAMES.length}${dotUnit}`}
                 height={height}
                 shapeRendering="crispEdges"
                 className={cn("block", running && "animate-ram-run motion-reduce:animate-none")}
