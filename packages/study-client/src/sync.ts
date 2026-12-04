@@ -49,6 +49,7 @@ import {
     STUDY_RECORD_VERSION,
     type StoredStudy,
     type StoredStudySummary,
+    type StudyImportKey,
     type StudyPendingOpInput,
     type StudyRemoteState,
     StudyStorageError,
@@ -223,6 +224,12 @@ export interface StudySync {
         doc: StudyDocument,
         options?: { requiredOwner?: string; shouldCreate?: () => boolean },
     ): Promise<StoredStudy>;
+    findSavedImport(key: StudyImportKey): Promise<StoredStudy | null>;
+    createOrOpenImport(
+        doc: StudyDocument,
+        key: StudyImportKey,
+        shouldCreate: () => boolean,
+    ): Promise<{ study: StoredStudy; existing: boolean }>;
     /**
      * ノートを開く。ローカルにあればそれを返し、裏でサーバーの変更を取り込む。
      * ローカルに無ければ（ログイン中なら）サーバーから取得して保存する。
@@ -895,9 +902,17 @@ export function createStudySync(options: StudySyncOptions): StudySync {
     /** 保存層に書き、書いたあとの状態を写しに反映し、他のタブへ知らせる。 */
     const mutate = async <T>(
         studyId: string,
-        fn: (snapshot: StudyStoreSnapshot) => StudyStoreWrite<T>,
+        fn: (
+            snapshot: StudyStoreSnapshot,
+            existingImport: StoredStudy | null,
+        ) => StudyStoreWrite<T>,
+        importKey?: StudyImportKey,
     ): Promise<T> => {
-        const { result, study, pendingCount, changed } = await store.transact(studyId, fn);
+        const { result, study, pendingCount, changed } = await store.transact(
+            studyId,
+            fn,
+            importKey,
+        );
         observe(studyId, study, pendingCount);
         if (changed) channel?.post({ type: "changed", studyId });
         return result;
@@ -2192,6 +2207,75 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             return outcome.doc;
         });
 
+    const createStudy = (
+        doc: StudyDocument,
+        {
+            requiredOwner,
+            shouldCreate,
+            importKey,
+        }: {
+            requiredOwner?: string | null;
+            shouldCreate?: () => boolean;
+            importKey?: StudyImportKey;
+        },
+    ) => {
+        // 持ち主を確かめる間も、同じノートへの後続の書き込みや flush を先に進めない。
+        const created = enqueueWrite(doc.id, async () => {
+            const { owner, basis } = await decideCreatedOwner();
+            const result = await mutate(
+                doc.id,
+                (snapshot, existingImport) => {
+                    if (shouldCreate && !shouldCreate()) {
+                        throw new StudySyncError("cancelled", "ノートを作るのをやめました");
+                    }
+                    if (snapshot.study) {
+                        throw new StudySyncError(
+                            "already_exists",
+                            `研究ノートは既にあります: ${doc.id}`,
+                        );
+                    }
+                    // 持ち主を決めたあとでセッションが変わった通常作成は、匿名で引き継ぎを待つ。
+                    const claimed = session?.userId ?? null;
+                    const settled = claimed === basis ? owner : null;
+                    if (requiredOwner !== undefined) {
+                        const unverifiedButClaimed =
+                            owner === null && basis === requiredOwner && claimed === requiredOwner;
+                        if (
+                            (importKey && claimed !== requiredOwner) ||
+                            (settled !== requiredOwner && !unverifiedButClaimed)
+                        ) {
+                            throw new StudySyncError(
+                                "owner_mismatch",
+                                "ログインしているアカウントが、元のノートの持ち主と違います",
+                            );
+                        }
+                    }
+                    if (existingImport)
+                        return { result: { study: existingImport, existing: true } };
+                    const study = newStoredStudy(
+                        doc,
+                        requiredOwner === undefined ? settled : requiredOwner,
+                        null,
+                    );
+                    if (importKey) study.importDigest = importKey.digest;
+                    return { study, result: { study, existing: false } };
+                },
+                importKey,
+            );
+            if (!result.existing) {
+                emit({ type: "document", studyId: doc.id, origin: "local" });
+                schedule(doc.id, 0);
+            }
+            return result;
+        });
+        pendingCreates.add(created);
+        const forget = (): void => {
+            pendingCreates.delete(created);
+        };
+        created.then(forget, forget);
+        return created;
+    };
+
     return {
         setSession(next) {
             const previousUserId = session?.userId ?? null;
@@ -2243,52 +2327,18 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             return unauthorized;
         },
 
-        createStudy(doc, createOptions) {
-            const requiredOwner = createOptions?.requiredOwner;
-            // 持ち主を確かめる間も、同じノートへの後続の書き込みや `flush` を先に進めない
-            // （呼んだ順に適用するため）。
-            const created = enqueueWrite(doc.id, async () => {
-                const { owner, basis } = await decideCreatedOwner();
-                const study = await mutate(doc.id, (snapshot) => {
-                    // 書き込みの直前（既存のデータを読んだあと）に確かめる。
-                    if (createOptions?.shouldCreate && !createOptions.shouldCreate()) {
-                        throw new StudySyncError("cancelled", "ノートを作るのをやめました");
-                    }
-                    if (snapshot.study) {
-                        throw new StudySyncError(
-                            "already_exists",
-                            `研究ノートは既にあります: ${doc.id}`,
-                        );
-                    }
-                    // 持ち主を決めてから書くまでの間にログイン状態が変わっていたら、匿名にして
-                    // 引き継ぎに任せる（変わったあとのアカウントから見えなくしないため）。
-                    const claimed = session?.userId ?? null;
-                    const settled = claimed === basis ? owner : null;
-                    if (requiredOwner !== undefined) {
-                        const unverifiedButClaimed =
-                            owner === null && basis === requiredOwner && claimed === requiredOwner;
-                        if (settled !== requiredOwner && !unverifiedButClaimed) {
-                            throw new StudySyncError(
-                                "owner_mismatch",
-                                "ログインしているアカウントが、元のノートの持ち主と違います",
-                            );
-                        }
-                        const fresh = newStoredStudy(doc, requiredOwner, null);
-                        return { study: fresh, result: fresh };
-                    }
-                    const fresh = newStoredStudy(doc, settled, null);
-                    return { study: fresh, result: fresh };
-                });
-                emit({ type: "document", studyId: doc.id, origin: "local" });
-                schedule(doc.id, 0);
-                return study;
-            });
-            pendingCreates.add(created);
-            const forget = (): void => {
-                pendingCreates.delete(created);
-            };
-            created.then(forget, forget);
-            return created;
+        async createStudy(doc, createOptions = {}) {
+            return (await createStudy(doc, createOptions)).study;
+        },
+
+        async findSavedImport(key) {
+            if ((session?.userId ?? null) !== key.owner) return null;
+            const saved = await store.findImport(key);
+            return (session?.userId ?? null) === key.owner ? saved : null;
+        },
+
+        createOrOpenImport(doc, key, shouldCreate) {
+            return createStudy(doc, { requiredOwner: key.owner, shouldCreate, importKey: key });
         },
 
         async open(studyId) {

@@ -683,7 +683,8 @@ export function trackSyncStore(inner: StudyStore, api: StudyApi) {
         writeViewState: writeViewState && ((id, state) => track(writeViewState(id, state))),
         read: (id) => track(inner.read(id)),
         list: () => track(inner.list()),
-        transact: (id, mutate) => track(inner.transact(id, mutate)),
+        transact: (id, mutate, importKey) => track(inner.transact(id, mutate, importKey)),
+        findImport: (key) => track(inner.findImport(key)),
         findByOriginKey: (key) => track(inner.findByOriginKey(key)),
     };
     const trackedApi: StudyApi = {

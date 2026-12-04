@@ -31,7 +31,7 @@ import {
     openStudyFromRshogiGame,
     saveHashImport,
 } from "./studyEntry";
-import { studyHashImportKey } from "./studyHashImportSession";
+import { studyHashImportDigest } from "./studyHashImport";
 import * as studySync from "./studySync";
 
 const offline = async () => ({ ok: false as const, status: 0, error: {} });
@@ -57,7 +57,7 @@ describe("ハッシュからの研究ノート保存", () => {
         const reopenedSync = createStudySync({ store, api });
         const getSync = vi.spyOn(studySync, "getStudySync").mockReturnValue(sync);
         try {
-            const key = await studyHashImportKey("#取り込みリンク");
+            const digest = await studyHashImportDigest("#取り込みリンク");
             const doc = createStudyDocumentFromMoves({
                 id: "prepared",
                 title: "最初に保存した名前",
@@ -65,17 +65,17 @@ describe("ハッシュからの研究ノート保存", () => {
                 startSfen: "startpos",
                 moves: ["7g7f"],
             });
-            await expect(saveHashImport(key, doc, () => false)).rejects.toMatchObject({
+            await expect(saveHashImport(digest, null, doc, () => false)).rejects.toMatchObject({
                 code: "cancelled",
             });
             getSync.mockReturnValue(reopenedSync);
-            expect(await findSavedHashImport(key)).toBeNull();
-            const saved = await saveHashImport(key, doc, () => true);
+            expect(await findSavedHashImport(digest, null)).toBeNull();
+            const saved = await saveHashImport(digest, null, doc, () => true);
             getSync.mockReturnValue(sync);
-            expect(await findSavedHashImport(key)).toEqual(saved);
-            expect(await saveHashImport(key, { ...doc, title: "別の名前" }, () => true)).toEqual(
-                saved,
-            );
+            expect(await findSavedHashImport(digest, null)).toEqual(saved);
+            expect(
+                await saveHashImport(digest, null, { ...doc, title: "別の名前" }, () => true),
+            ).toEqual(saved);
             expect(saved.title).toBe(doc.title);
             expect(await store.list()).toHaveLength(1);
         } finally {

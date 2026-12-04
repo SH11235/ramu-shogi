@@ -2,7 +2,7 @@
 /// <reference types="node" />
 
 import { deflateRawSync } from "node:zlib";
-import { STUDY_LIMITS } from "@shogi/app-core";
+import { STUDY_HIRATE_SFEN, STUDY_LIMITS } from "@shogi/app-core";
 import { describe, expect, it, vi } from "vitest";
 import { prepareStudyHashImport, summarizeStudyHashImport } from "./studyHashImport";
 
@@ -94,6 +94,16 @@ describe("prepareStudyHashImport", () => {
         ["変化の見出しと最初の手", KIF.replace("42 ４二玉(51)", "43 ４二玉(51)")],
         ["変化の欠番", `${KIF}\n44 ７六歩(77)`],
     ])("%s の手番号が矛盾する KIF を再生前に拒む", async (_case, text) => {
+        const replayMovesStrict = replay();
+        await expect(prepareStudyHashImport(hashFor(text), { replayMovesStrict })).rejects.toThrow(
+            "KIF を読み取れませんでした",
+        );
+        expect(replayMovesStrict).not.toHaveBeenCalled();
+    });
+
+    it("最初の指し手より後に開始局面がある KIF を再生前に拒む", async () => {
+        const startSfen = STUDY_HIRATE_SFEN.replace(/1$/, "23");
+        const text = `1 ７六歩(77)\n開始局面：sfen ${startSfen}\n2 ３四歩(33)`;
         const replayMovesStrict = replay();
         await expect(prepareStudyHashImport(hashFor(text), { replayMovesStrict })).rejects.toThrow(
             "KIF を読み取れませんでした",

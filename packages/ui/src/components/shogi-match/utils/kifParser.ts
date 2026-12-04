@@ -729,12 +729,21 @@ export function parseKif(
     let unreadableMove: string | undefined;
     for (const line of lines) {
         const trimmed = line.trim();
-        const startSfenFromLine = parseStartSfenLine(trimmed);
-        const useExplicitStart =
+        const isStartSfenHeader = KIF_START_SFEN_HEADER.test(trimmed);
+        if (
             strictMoveNumbers &&
-            bod === null &&
-            parsedMoves.length === 0 &&
-            KIF_START_SFEN_HEADER.test(trimmed);
+            parsedMoves.length > 0 &&
+            (isStartSfenHeader || KIF_HANDICAP_HEADER.test(trimmed))
+        ) {
+            return {
+                success: false,
+                moves: [],
+                moveData: [],
+                error: `指し手の後に開始局面の指定があります: ${trimmed}`,
+            };
+        }
+        const startSfenFromLine = parseStartSfenLine(trimmed);
+        const useExplicitStart = strictMoveNumbers && bod === null && isStartSfenHeader;
         if (startSfenFromLine && (!startSfen || useExplicitStart)) {
             startSfen = startSfenFromLine;
             if (useExplicitStart) {

@@ -137,6 +137,18 @@ describe("parseKif", () => {
         expect(parseKif(kif)).toMatchObject({ success: true, moves: ["7g7f"] });
     });
 
+    it.each([`開始局面：sfen ${HIRATE_SFEN.replace(/1$/, "23")}`, "手合割：平手"])(
+        "指し手の後の開始局面指定を厳格モードでだけ拒む (%s)",
+        (header) => {
+            const kif = `1 ７六歩(77)\n${header}\n2 ３四歩(33)`;
+            expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({
+                success: false,
+                error: expect.stringContaining("指し手の後に開始局面の指定があります"),
+            });
+            expect(parseKif(kif)).toMatchObject({ success: true, moves: ["7g7f", "3c3d"] });
+        },
+    );
+
     it("厳格モードでは開始局面のSFENの手数から本譜を数える", () => {
         const startSfen = HIRATE_SFEN.replace(/1$/, "23");
         const header = `手合割：平手\n開始局面：sfen ${startSfen}\n`;

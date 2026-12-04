@@ -18,6 +18,13 @@ import { decodeStudyHash } from "./studyHash";
 
 const KIF_READ_ERROR = "KIF を読み取れませんでした。";
 
+export async function studyHashImportDigest(hash: string): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(hash));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+        "",
+    );
+}
+
 export async function prepareStudyHashImport(
     hash: string,
     {
