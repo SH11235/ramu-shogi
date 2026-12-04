@@ -128,6 +128,31 @@ describe("parseKif", () => {
         expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({ success: false });
     });
 
+    it("開始局面の指定がない本譜は厳格モードで1手目を要求する", () => {
+        const kif = "2 ７六歩(77)";
+        expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({
+            success: false,
+            error: "指し手の手数が連続していません: 2 ７六歩(77)",
+        });
+        expect(parseKif(kif)).toMatchObject({ success: true, moves: ["7g7f"] });
+    });
+
+    it("厳格モードでは開始局面のSFENの手数から本譜を数える", () => {
+        const startSfen = HIRATE_SFEN.replace(/1$/, "23");
+        const header = `手合割：平手\n開始局面：sfen ${startSfen}\n`;
+        expect(parseKif(`${header}23 ７六歩(77)`, { strictMoveNumbers: true })).toMatchObject({
+            success: true,
+            startSfen,
+            moves: ["7g7f"],
+        });
+        const mismatch = `${header}1 ７六歩(77)`;
+        expect(parseKif(mismatch, { strictMoveNumbers: true })).toMatchObject({
+            success: false,
+            error: "指し手の手数が連続していません: 1 ７六歩(77)",
+        });
+        expect(parseKif(mismatch)).toMatchObject({ success: true, startSfen: "startpos" });
+    });
+
     describe("成り判定", () => {
         it("成りの指し手に + を付ける", () => {
             const result = parseKif("1 ２二角成(88)");
@@ -247,6 +272,19 @@ describe("parseKif の局面図（BOD）", () => {
             success: true,
             moves: ["6i7h"],
         });
+    });
+
+    it("手数を省いたBODでは開始局面ヘッダーがあっても1手目を要求する", () => {
+        const header = [...BOD, `開始局面：${HIRATE_SFEN.replace(/1$/, "23")}`].join("\n");
+        expect(parseKif(`${header}\n1 ７八金(69)`, { strictMoveNumbers: true })).toMatchObject({
+            success: true,
+        });
+        const mismatch = `${header}\n23 ７八金(69)`;
+        expect(parseKif(mismatch, { strictMoveNumbers: true })).toMatchObject({
+            success: false,
+            error: "指し手の手数が連続していません: 23 ７八金(69)",
+        });
+        expect(parseKif(mismatch)).toMatchObject({ success: true });
     });
 
     it("読めない指し手があれば局面図だけとして取り込まない", () => {

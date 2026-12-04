@@ -722,7 +722,7 @@ export function parseKif(
             error: `KIF の局面図を読めません: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
-    let nextMoveNumber = strictMoveNumbers ? bod?.nextPly : undefined;
+    let nextMoveNumber = strictMoveNumbers && bod ? (bod.nextPly ?? 1) : undefined;
     let startSfen = bod?.sfen;
     let handicapSfen: string | undefined;
 
@@ -730,8 +730,16 @@ export function parseKif(
     for (const line of lines) {
         const trimmed = line.trim();
         const startSfenFromLine = parseStartSfenLine(trimmed);
-        if (startSfenFromLine && !startSfen) {
+        const useExplicitStart =
+            strictMoveNumbers &&
+            bod === null &&
+            parsedMoves.length === 0 &&
+            KIF_START_SFEN_HEADER.test(trimmed);
+        if (startSfenFromLine && (!startSfen || useExplicitStart)) {
             startSfen = startSfenFromLine;
+            if (useExplicitStart) {
+                nextMoveNumber = Number(startSfen.split(/\s+/)[3] ?? 1);
+            }
             continue;
         }
         if (!startSfen && !handicapSfen && moveData.length === 0) {
@@ -798,6 +806,7 @@ export function parseKif(
         const looksLikeMove = !result && KIF_MOVE_LINE.test(trimmed);
         const isEnding = looksLikeMove && KIF_END_NOTATION.test(stripKifMoveDecoration(trimmed));
         if (result || (strictMoveNumbers && isEnding)) {
+            if (strictMoveNumbers) nextMoveNumber ??= 1;
             const explicitNumber = trimmed.match(/^(\d+)\s+/);
             const moveNumber = explicitNumber ? Number(explicitNumber[1]) : (nextMoveNumber ?? 1);
             if (

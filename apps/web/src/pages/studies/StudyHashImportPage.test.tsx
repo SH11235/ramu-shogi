@@ -8,14 +8,18 @@ import {
 } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStudyFromDocument } from "../../lib/studyEntry";
+import { findSavedHashImport, saveHashImport } from "../../lib/studyEntry";
 import { prepareStudyHashImport } from "../../lib/studyHashImport";
+import { studyHashImportKey } from "../../lib/studyHashImportSession";
 import StudyHashImportPage from "./StudyHashImportPage";
 
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/NavDrawer", () => ({ NavDrawer: () => null }));
+vi.mock("../../hooks/useAuthSession", () => ({
+    useAuthSession: () => ({ session: null, isLoadingSession: false, sessionError: null }),
+}));
 vi.mock("@shogi/ui/components/static-board-view", () => ({ StaticBoardView: () => null }));
-vi.mock("../../lib/studyEntry", () => ({ createStudyFromDocument: vi.fn() }));
+vi.mock("../../lib/studyEntry", () => ({ findSavedHashImport: vi.fn(), saveHashImport: vi.fn() }));
 vi.mock("../../lib/studyHashImport", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/studyHashImport")>()),
     prepareStudyHashImport: vi.fn(),
@@ -30,9 +34,10 @@ const doc = createStudyDocumentFromMoves({
     startSfen: "startpos",
     moves: ["7g7f"],
 });
-const saved = { studyId: "saved-study", existing: false };
+const saved = { studyId: "saved-study", title: "研究&変化" };
 const prepare = vi.mocked(prepareStudyHashImport);
-const create = vi.mocked(createStudyFromDocument);
+const create = vi.mocked(saveHashImport);
+const recover = vi.mocked(findSavedHashImport);
 const ready = () => screen.findByRole("button", { name: "研究ノートとして保存" });
 const reopen = () => screen.findByRole("button", { name: "保存したノートを開く" });
 
@@ -84,7 +89,8 @@ describe("StudyHashImportPage", () => {
             if (value !== hash) throw new Error("この取り込みリンクの形式に対応していません。");
             return doc;
         });
-        create.mockResolvedValue(saved);
+        recover.mockResolvedValue(null);
+        create.mockImplementation(async (_key, note) => ({ ...saved, title: note.title }));
     });
 
     afterEach(() => {
@@ -116,6 +122,7 @@ describe("StudyHashImportPage", () => {
         });
         expect(create).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("button", { name: "保存中…" })).toHaveProperty("disabled", true);
+        expect(sessionStorage.length).toBe(0);
         await act(async () => saving.resolve(saved));
 
         await screen.findByRole("heading", { name: "保存した研究ノート" });
@@ -131,9 +138,9 @@ describe("StudyHashImportPage", () => {
     it("保存の書き込み前に離れると、元の保存を中止する", async () => {
         const waitForOwner = deferred<void>();
         const write = vi.fn(() => saved);
-        create.mockImplementation(async (_doc, options) => {
+        create.mockImplementation(async (_key, _doc, shouldCreate) => {
             await waitForOwner.promise;
-            if (!options?.shouldCreate?.()) throw new Error("保存中止");
+            if (!shouldCreate()) throw new Error("保存中止");
             return write();
         });
         const { router, history } = await show();
@@ -162,11 +169,34 @@ describe("StudyHashImportPage", () => {
         expect((await screen.findByRole("alert")).textContent).toBe(
             "保存した研究ノートを開けませんでした。",
         );
-        expect(screen.getByLabelText("ノートの名前")).toHaveProperty("value", "変更した名前");
+        expect(screen.getByText("変更した名前").tagName).toBe("DD");
+        expect(screen.queryByRole("textbox", { name: "ノートの名前" })).toBeNull();
+        expect(screen.queryByText("保存を押すまでノートは作られません。")).toBeNull();
         fireEvent.click(await reopen());
         await screen.findByRole("heading", { name: "保存した研究ノート" });
         expect(create).toHaveBeenCalledTimes(1);
         expect(navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([false, true])("保存中の再読み込みから復帰する（書き込み済み=%s）", async (written) => {
+        const key = await studyHashImportKey(hash);
+        sessionStorage.setItem(key, "saving");
+        if (written) recover.mockResolvedValue({ ...saved, title: "書き込み済みの名前" });
+
+        await show();
+        if (written) {
+            await reopen();
+            expect(screen.getByText("書き込み済みの名前")).toBeTruthy();
+            expect(create).not.toHaveBeenCalled();
+            expect(JSON.parse(sessionStorage.getItem(key) ?? "")).toEqual({
+                ...saved,
+                title: "書き込み済みの名前",
+            });
+        } else {
+            fireEvent.click(await ready());
+            await screen.findByRole("heading", { name: "保存した研究ノート" });
+            expect(create).toHaveBeenCalledTimes(1);
+        }
     });
 
     it("履歴内の同じ取り込みリンクに戻る・進むで再訪しても二重に作らない", async () => {
@@ -189,11 +219,14 @@ describe("StudyHashImportPage", () => {
     it("遷移先の解決を待っている間も、取り込みリンクのエラーを出さない", async () => {
         const destination = deferred<void>();
         const loadNote = vi.fn(() => destination.promise);
-        const { router } = await show({ loadNote });
+        const { router } = await show({
+            entries: ["/studies", `/Studies/IMPORT${hash}`],
+            loadNote,
+        });
         fireEvent.click(await ready());
         await waitFor(() => expect(loadNote).toHaveBeenCalled());
         expect(router.state.location.pathname).toBe(`/studies/${saved.studyId}`);
-        expect(screen.getByLabelText("ノートの名前")).toBeTruthy();
+        expect(await reopen()).toBeTruthy();
         expect(screen.queryByRole("alert")).toBeNull();
         expect(prepare.mock.calls.map(([value]) => value)).toEqual([hash]);
         await act(async () => destination.resolve());

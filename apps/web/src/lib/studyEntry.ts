@@ -7,7 +7,7 @@
 
 import type { KifuTree, StudyDocument } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
-import { createStudyApiClient, type StudySync } from "@shogi/study-client";
+import { createStudyApiClient, type StudySync, StudySyncError } from "@shogi/study-client";
 import {
     canOpenGameRecordAsStudy,
     createStudyFromDocument as createFromDocument,
@@ -25,6 +25,11 @@ import {
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
 import { usageClient } from "../platform/usage";
+import {
+    getHashImportBrowserId,
+    readHashImportBrowserId,
+    studyHashImportKey,
+} from "./studyHashImportSession";
 import { getStudySync } from "./studySync";
 
 export { canOpenGameRecordAsStudy };
@@ -82,17 +87,68 @@ export function createStudyFromKifuTree(
 
 export function createStudyFromDocument(
     doc: StudyDocument,
-    {
-        importSource,
-        ...deps
-    }: Partial<StudyEntryDeps> & {
+    deps: Partial<StudyEntryDeps> & {
         requiredOwner?: string;
-        importSource?: "hash";
     } = {},
 ): Promise<OpenOrCreateStudyResult> {
-    return createFromDocument(doc, withDefaults(deps)).then((result) =>
-        reportStudyCreated(result, importSource),
-    );
+    return createFromDocument(doc, withDefaults(deps)).then(reportStudyCreated);
+}
+
+async function hashImportStudyId(
+    key: string,
+    browserId: string,
+    owner: string | null,
+): Promise<string> {
+    // 書き込みと保存済み表示の間でページが閉じても、同じノートを探せるようにする。
+    const hash = (await studyHashImportKey(JSON.stringify([key, browserId, owner]))).slice(-64);
+    return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
+export async function findSavedHashImport(
+    key: string,
+): Promise<{ studyId: string; title: string } | null> {
+    const browserId = readHashImportBrowserId();
+    if (browserId === null) return null;
+
+    const sync = getStudySync();
+    const owner = sync.getSession()?.userId ?? null;
+    const id = await hashImportStudyId(key, browserId, owner);
+    const stored =
+        (await sync.load(id)) ??
+        // ログイン後に引き継いだノートも、匿名で保存したときの ID を保つ。
+        (owner === null ? null : await sync.load(await hashImportStudyId(key, browserId, null)));
+    return stored && !stored.deleting ? { studyId: stored.doc.id, title: stored.doc.title } : null;
+}
+
+export async function saveHashImport(
+    key: string,
+    doc: StudyDocument,
+    shouldCreate: () => boolean,
+): Promise<{ studyId: string; title: string }> {
+    const browserId = await getHashImportBrowserId();
+    const existing = await findSavedHashImport(key);
+    if (existing) return existing;
+
+    const sync = getStudySync();
+    const owner = sync.getSession()?.userId ?? null;
+    const studyId = await hashImportStudyId(key, browserId, owner);
+    try {
+        await sync.createStudy(
+            { ...doc, id: studyId },
+            {
+                ...(owner === null ? {} : { requiredOwner: owner }),
+                shouldCreate: () => shouldCreate() && (sync.getSession()?.userId ?? null) === owner,
+            },
+        );
+    } catch (error) {
+        if (error instanceof StudySyncError && error.code === "already_exists") {
+            const saved = await findSavedHashImport(key);
+            if (saved) return saved;
+        }
+        throw error;
+    }
+    reportStudyCreated({ studyId, existing: false }, "hash");
+    return { studyId, title: doc.title };
 }
 
 // ログイン中に作ったノートはサーバーへ同期される。ログインしていなければ端末内だけ

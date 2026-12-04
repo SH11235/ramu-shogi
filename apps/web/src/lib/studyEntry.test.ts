@@ -24,11 +24,15 @@ import {
     createStudyFromDocument,
     createStudyFromKifuSource,
     createStudyFromKifuTree,
+    findSavedHashImport,
     openOrCreateStudy,
     openStudyAtLastMove,
     openStudyFromGameRecord,
     openStudyFromRshogiGame,
+    saveHashImport,
 } from "./studyEntry";
+import { studyHashImportKey } from "./studyHashImportSession";
+import * as studySync from "./studySync";
 
 const offline = async () => ({ ok: false as const, status: 0, error: {} });
 
@@ -44,6 +48,43 @@ const createApi = (list: StudyApi["list"] = offline): StudyApi => ({
 
 const createSync = (api: StudyApi): StudySync =>
     createStudySync({ store: createMemoryStudyStore(), api });
+
+describe("ハッシュからの研究ノート保存", () => {
+    it("書き込み前なら再試行でき、書き込み後なら元のIDと名前を返す", async () => {
+        const api = createApi();
+        const store = createMemoryStudyStore();
+        const sync = createStudySync({ store, api });
+        const reopenedSync = createStudySync({ store, api });
+        const getSync = vi.spyOn(studySync, "getStudySync").mockReturnValue(sync);
+        try {
+            const key = await studyHashImportKey("#取り込みリンク");
+            const doc = createStudyDocumentFromMoves({
+                id: "prepared",
+                title: "最初に保存した名前",
+                origin: { kind: "paste", ref: null },
+                startSfen: "startpos",
+                moves: ["7g7f"],
+            });
+            await expect(saveHashImport(key, doc, () => false)).rejects.toMatchObject({
+                code: "cancelled",
+            });
+            getSync.mockReturnValue(reopenedSync);
+            expect(await findSavedHashImport(key)).toBeNull();
+            const saved = await saveHashImport(key, doc, () => true);
+            getSync.mockReturnValue(sync);
+            expect(await findSavedHashImport(key)).toEqual(saved);
+            expect(await saveHashImport(key, { ...doc, title: "別の名前" }, () => true)).toEqual(
+                saved,
+            );
+            expect(saved.title).toBe(doc.title);
+            expect(await store.list()).toHaveLength(1);
+        } finally {
+            getSync.mockRestore();
+            sync.dispose();
+            reopenedSync.dispose();
+        }
+    });
+});
 
 const CSA = ["V2.2", "N+RAMU", "N-Panda", "PI", "+", "+7776FU,T4", "'** 45", "-3334FU,T7"].join(
     "\n",
