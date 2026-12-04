@@ -100,6 +100,71 @@ describe("parseKif", () => {
         expect(result).toMatchObject({ success: true, moves: ["2d3c+", "4c3c"] });
     });
 
+    it("行区切りが混ざった長いヘッダーを短時間で読み飛ばす", () => {
+        const spaces = " ".repeat(16_000);
+        const kif = `手合割：${spaces}平手\u2028末尾\n開始局面：${spaces}${HIRATE_SFEN}\u2029末尾\n1 ７六歩(77)`;
+        const start = performance.now();
+        const result = parseKif(kif, { strictMoves: true });
+        const elapsed = performance.now() - start;
+        expect(result).toMatchObject({ success: true, startSfen: undefined, moves: ["7g7f"] });
+        expect(elapsed).toBeLessThan(10);
+    });
+
+    it("手数・手番・消費時間・末尾の印を除き、全角空白が2個の同を読む", () => {
+        const kif = [
+            "1 ▲３四歩(35)+\t( 0:05/00:00:05)",
+            "2 △同　　歩(33) ( 1:02/00:01:02)+",
+            "3 ▲２六歩(27)　（ 0:03 / 00:00:08 ）",
+        ].join("\n");
+        expect(parseKif(kif, { strictMoves: true }).moveData).toEqual([
+            { usiMove: "3e3d", elapsedMs: 5_000 },
+            { usiMove: "3c3d", elapsedMs: 62_000 },
+            { usiMove: "2g2f", elapsedMs: undefined },
+        ]);
+    });
+
+    it("本譜の欠番は厳格な取り込みでだけ断る", () => {
+        const kif = "1 ７六歩(77)\n3 ３四歩(33)";
+        expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({ success: false });
+    });
+
+    it("開始局面の指定がない本譜は厳格モードで1手目を要求する", () => {
+        const kif = "2 ７六歩(77)";
+        expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({
+            success: false,
+            error: "指し手の手数が連続していません: 2 ７六歩(77)",
+        });
+        expect(parseKif(kif)).toMatchObject({ success: true, moves: ["7g7f"] });
+    });
+
+    it.each([`開始局面：sfen ${HIRATE_SFEN.replace(/1$/, "23")}`, "手合割：平手"])(
+        "指し手の後の開始局面指定を厳格モードでだけ拒む (%s)",
+        (header) => {
+            const kif = `1 ７六歩(77)\n${header}\n2 ３四歩(33)`;
+            expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({
+                success: false,
+                error: expect.stringContaining("指し手の後に開始局面の指定があります"),
+            });
+            expect(parseKif(kif)).toMatchObject({ success: true, moves: ["7g7f", "3c3d"] });
+        },
+    );
+
+    it("厳格モードでは開始局面のSFENの手数から本譜を数える", () => {
+        const startSfen = HIRATE_SFEN.replace(/1$/, "23");
+        const header = `手合割：平手\n開始局面：sfen ${startSfen}\n`;
+        expect(parseKif(`${header}23 ７六歩(77)`, { strictMoveNumbers: true })).toMatchObject({
+            success: true,
+            startSfen,
+            moves: ["7g7f"],
+        });
+        const mismatch = `${header}1 ７六歩(77)`;
+        expect(parseKif(mismatch, { strictMoveNumbers: true })).toMatchObject({
+            success: false,
+            error: "指し手の手数が連続していません: 1 ７六歩(77)",
+        });
+        expect(parseKif(mismatch)).toMatchObject({ success: true, startSfen: "startpos" });
+    });
+
     describe("成り判定", () => {
         it("成りの指し手に + を付ける", () => {
             const result = parseKif("1 ２二角成(88)");
@@ -210,6 +275,28 @@ describe("parseKif の局面図（BOD）", () => {
             startSfen:
                 "l1sg3nl/1r3kg2/p1npppsp1/2p3p1p/1p5P1/2P2PP1P/PPSPP1N2/5S1R1/LN1GKG2L b Bb 1",
         });
+    });
+
+    it("BOD の手数と本譜の最初の手の矛盾は手番号を厳格に読むときだけ断る", () => {
+        const kif = [...BOD, "手数＝22", "1 ７八金(69)"].join("\n");
+        expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({ success: false });
+        expect(parseKif(kif, { strictMoves: true })).toMatchObject({
+            success: true,
+            moves: ["6i7h"],
+        });
+    });
+
+    it("手数を省いたBODでは開始局面ヘッダーがあっても1手目を要求する", () => {
+        const header = [...BOD, `開始局面：${HIRATE_SFEN.replace(/1$/, "23")}`].join("\n");
+        expect(parseKif(`${header}\n1 ７八金(69)`, { strictMoveNumbers: true })).toMatchObject({
+            success: true,
+        });
+        const mismatch = `${header}\n23 ７八金(69)`;
+        expect(parseKif(mismatch, { strictMoveNumbers: true })).toMatchObject({
+            success: false,
+            error: "指し手の手数が連続していません: 23 ７八金(69)",
+        });
+        expect(parseKif(mismatch)).toMatchObject({ success: true });
     });
 
     it("読めない指し手があれば局面図だけとして取り込まない", () => {

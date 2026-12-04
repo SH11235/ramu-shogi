@@ -23,6 +23,7 @@ import {
     STUDY_LIMITS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
+    StudyLimitError,
     type StudyMeta,
     type StudyOrigin,
     studyChildNodeId,
@@ -38,12 +39,7 @@ import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { formatKifEnding } from "../shogi-match/utils/kifEnding";
 import { formatKifEndingLines } from "../shogi-match/utils/kifFormat";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
-import {
-    explainImportError,
-    IMPORT_LIMIT_MESSAGE,
-    type StudyKifuSource,
-    studyStartPositionError,
-} from "./studyImport";
+import { explainImportError, type StudyKifuSource, studyStartPositionError } from "./studyImport";
 
 /** 入口が使う、同期エンジンの口（`@shogi/study-client` の `StudySync` が満たす）。 */
 interface StudyEntrySync {
@@ -137,6 +133,7 @@ interface OpenOrCreateStudyOptions extends StudyEntryDeps {
 }
 
 let pendingImportNotice: { studyId: string; text: string } | null = null;
+const IMPORT_ORIGIN: StudyOrigin = { kind: "paste", ref: null };
 
 export function takeStudyImportNotice(studyId: string): string | null {
     if (pendingImportNotice?.studyId !== studyId) return null;
@@ -184,8 +181,15 @@ export async function openOrCreateStudy({
     }
     const doc = build(generateStudyId());
     explainLimits(doc);
-    assertShouldCreate({ shouldCreate });
-    await createGated(sync, doc, { requiredOwner, shouldCreate });
+    return saveNewStudy(doc, { sync, requiredOwner, shouldCreate });
+}
+
+async function saveNewStudy(
+    doc: StudyDocument,
+    deps: Pick<StudyEntryDeps, "sync" | "shouldCreate"> & { requiredOwner?: string },
+): Promise<OpenOrCreateStudyResult> {
+    assertShouldCreate(deps);
+    await createGated(deps.sync, doc, deps);
     return { studyId: doc.id, existing: false };
 }
 
@@ -427,7 +431,7 @@ export async function createStudyFromKifuSource(
     source: StudyKifuSource,
     deps: StudyImportDeps,
 ): Promise<OpenOrCreateStudyResult> {
-    const origin: StudyOrigin = { kind: "paste", ref: null };
+    const origin = IMPORT_ORIGIN;
     if (source.kind === "selfplay_jsonl") {
         return createStudiesFromSelfplayLog(source, deps);
     }
@@ -457,6 +461,27 @@ export async function createStudyFromKifuSource(
             };
         return result;
     }
+    if (source.kind !== "csa") {
+        return savePreparedKifuStudy(prepareStudyFromKifuSource(source, deps), deps);
+    }
+    return openOrCreateStudy({
+        ...deps,
+        origin,
+        build: (id) =>
+            createStudyDocumentFromCsa({
+                id,
+                csa: source.csa,
+                origin,
+                title: source.title ?? importedTitle(true),
+                meta: source.meta,
+            }),
+    });
+}
+
+export async function prepareStudyFromKifuSource(
+    source: Extract<StudyKifuSource, { kind: "kif" | "moves" }>,
+    { replayMovesStrict }: Pick<StudyImportDeps, "replayMovesStrict"> = {},
+): Promise<StudyDocument> {
     if (source.kind === "kif") {
         const reason = studyStartPositionError(source.startSfen);
         if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
@@ -468,43 +493,24 @@ export async function createStudyFromKifuSource(
             source.variations,
             source.rootComment,
         );
-        return createStudyFromImportedTree(
+        return prepareImportedTree(
             tree,
             { title: source.title ?? importedTitle(true), sourceKind: "kif", meta: source.meta },
-            deps,
+            replayMovesStrict,
         );
     }
-    if (source.kind === "moves") {
-        await assertLegalLine(source.startSfen, source.moves, deps.replayMovesStrict);
+    if (source.moves.length > STUDY_LIMITS.lineLength) {
+        throw new StudyLimitError("lineLength");
     }
-    return openOrCreateStudy({
-        sync: deps.sync,
-        api: deps.api,
-        onUnauthorized: deps.onUnauthorized,
-        shouldCreate: deps.shouldCreate,
-        origin,
-        build: (id) =>
-            source.kind === "csa"
-                ? createStudyDocumentFromCsa({
-                      id,
-                      csa: source.csa,
-                      origin,
-                      title: source.title ?? importedTitle(true),
-                      meta: source.meta,
-                  })
-                : createStudyDocumentFromMoves({
-                      id,
-                      title: source.title ?? importedTitle(source.moves.length > 0),
-                      origin,
-                      startSfen: source.startSfen,
-                      moves: source.moves,
-                      annotations: source.annotations,
-                      comments: source.comments,
-                      rootComment: source.rootComment,
-                      meta: source.meta,
-                      sourceKind: source.sourceKind,
-                  }),
+    await assertLegalLine(source.startSfen, source.moves, replayMovesStrict);
+    const doc = createStudyDocumentFromMoves({
+        ...source,
+        id: generateStudyId(),
+        title: source.title ?? importedTitle(source.moves.length > 0),
+        origin: IMPORT_ORIGIN,
     });
+    validateStudyDocument(doc);
+    return doc;
 }
 
 /**
@@ -566,58 +572,64 @@ async function createStudiesFromSelfplayLog(
  * 対局時の評価値として取り込む。
  * 棋譜に対局者名が書かれていれば（CSA）、直接貼ったときと同じ表題・対局者名にする。
  */
-export async function createStudyFromKifuTree(
+export function createStudyFromKifuTree(
     tree: KifuTree,
     info: { players?: { sente?: string; gote?: string } },
     deps: StudyImportDeps,
 ): Promise<OpenOrCreateStudyResult> {
     const sente = info.players?.sente?.trim() || undefined;
     const gote = info.players?.gote?.trim() || undefined;
-    return createStudyFromImportedTree(
-        tree,
-        {
-            title: sente && gote ? `${sente} 対 ${gote}` : importedTitle(tree.nodes.size > 1),
-            sourceKind: "kifu",
-            meta: {
-                ...(sente ? { blackName: sente } : {}),
-                ...(gote ? { whiteName: gote } : {}),
+    return savePreparedKifuStudy(
+        prepareImportedTree(
+            tree,
+            {
+                title: sente && gote ? `${sente} 対 ${gote}` : importedTitle(tree.nodes.size > 1),
+                sourceKind: "kifu",
+                meta: {
+                    ...(sente ? { blackName: sente } : {}),
+                    ...(gote ? { whiteName: gote } : {}),
+                },
             },
-        },
+            deps.replayMovesStrict,
+        ),
         deps,
     );
 }
 
-async function createStudyFromImportedTree(
+async function savePreparedKifuStudy(
+    preparing: Promise<StudyDocument>,
+    deps: StudyEntryDeps,
+): Promise<OpenOrCreateStudyResult> {
+    const doc = await preparing.catch((error: unknown) => {
+        throw explainImportError(error);
+    });
+    return saveNewStudy(doc, deps);
+}
+
+async function prepareImportedTree(
     tree: KifuTree,
     options: { title: string; sourceKind: string; meta?: StudyMeta },
-    deps: StudyImportDeps,
-): Promise<OpenOrCreateStudyResult> {
-    const origin: StudyOrigin = { kind: "paste", ref: null };
+    replayMovesStrict: ReplayMovesStrict | undefined,
+): Promise<StudyDocument> {
     if (tree.nodes.size > STUDY_LIMITS.nodesPerStudy) {
-        throw new Error(IMPORT_LIMIT_MESSAGE.nodesPerStudy);
+        throw new StudyLimitError("nodesPerStudy");
     }
     for (const node of tree.nodes.values()) {
         if (node.ply > STUDY_LIMITS.lineLength) {
-            throw new Error(IMPORT_LIMIT_MESSAGE.lineLength);
+            throw new StudyLimitError("lineLength");
         }
     }
-    for (const line of getKifuLeafLines(tree)) {
-        await assertLegalLine(tree.startSfen, line, deps.replayMovesStrict);
-    }
-    return openOrCreateStudy({
-        sync: deps.sync,
-        api: deps.api,
-        onUnauthorized: deps.onUnauthorized,
-        shouldCreate: deps.shouldCreate,
-        origin,
-        build: (id) =>
-            createStudyDocumentFromKifuTree({
-                id,
-                origin,
-                tree,
-                ...options,
-            }).doc,
+    const { doc } = createStudyDocumentFromKifuTree({
+        id: generateStudyId(),
+        origin: IMPORT_ORIGIN,
+        tree,
+        ...options,
     });
+    validateStudyDocument(doc);
+    for (const line of getKifuLeafLines(tree)) {
+        await assertLegalLine(tree.startSfen, line, replayMovesStrict);
+    }
+    return doc;
 }
 
 /**

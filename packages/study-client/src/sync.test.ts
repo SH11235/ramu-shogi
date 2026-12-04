@@ -121,6 +121,102 @@ const createHarness = (
     };
 };
 
+describe("取り込みリンクの保存", () => {
+    const digest = "a".repeat(64);
+    const anonymous = { digest, owner: null };
+    const accountA = { digest, owner: USER_A };
+    const accountB = { digest, owner: USER_B };
+    const importDoc = (title = "取り込んだノート") =>
+        createTestDocument({ id: crypto.randomUUID(), title });
+    const create = (harness: Harness, key: { digest: string; owner: string | null }) =>
+        harness.sync.createOrOpenImport(importDoc(), key, () => true);
+    const indexedDbHarness = (indexedDB = new IDBFactory()) =>
+        createHarness({ store: createIndexedDbStudyStore({ indexedDB }) });
+
+    it.each(["local", "remote"])("削除後に別の ID で保存できる (%s)", async (deletion) => {
+        const harness = indexedDbHarness();
+        try {
+            harness.login(USER_A);
+            const { study: first } = await create(harness, accountA);
+            await harness.sync.flush(first.id);
+            if (deletion === "remote") {
+                await harness.server.apiFor(() => USER_A).delete(first.id);
+                await harness.sync.pull(first.id);
+                expect((await harness.store.read(first.id)).study?.remote.state).toBe("deleted");
+            } else {
+                await harness.sync.deleteStudy(first.id);
+            }
+            expect(await harness.sync.findSavedImport(accountA)).toBeNull();
+            const { study: second, existing } = await create(harness, accountA);
+            expect(existing).toBe(false);
+            expect(second.id).not.toBe(first.id);
+            await harness.sync.flush(second.id);
+            expect(harness.server.study(second.id)?.id).toBe(second.id);
+        } finally {
+            harness.sync.dispose();
+        }
+    });
+
+    it("現在の所有者の保存だけを開ける", async () => {
+        const harness = indexedDbHarness();
+        try {
+            harness.login(USER_A);
+            const { study: first } = await create(harness, accountA);
+            harness.login(USER_B);
+            expect(await harness.sync.findSavedImport(accountA)).toBeNull();
+            expect(await harness.sync.findSavedImport(accountB)).toBeNull();
+            const { study: second, existing } = await create(harness, accountB);
+            expect(existing).toBe(false);
+            expect(second.id).not.toBe(first.id);
+            harness.login(USER_A);
+            expect((await harness.sync.findSavedImport(accountA))?.id).toBe(first.id);
+        } finally {
+            harness.sync.dispose();
+        }
+    });
+
+    it("引き継いだノートはログイン中に見つかり、ログアウト後は別の ID で保存できる", async () => {
+        const harness = indexedDbHarness();
+        try {
+            const { study: first } = await create(harness, anonymous);
+            harness.login(USER_A);
+            expect(await harness.sync.adoptAnonymousStudies()).toEqual([first.id]);
+            expect((await harness.sync.findSavedImport(accountA))?.id).toBe(first.id);
+            harness.login(null);
+            expect(await harness.sync.findSavedImport(anonymous)).toBeNull();
+            const { study: second, existing } = await create(harness, anonymous);
+            expect(existing).toBe(false);
+            expect(second.id).not.toBe(first.id);
+        } finally {
+            harness.sync.dispose();
+        }
+    });
+
+    it("別々の IndexedDB 接続から同時に保存しても 1 件で、開き直した直後にも見つかる", async () => {
+        const indexedDB = new IDBFactory();
+        const first = indexedDbHarness(indexedDB);
+        const second = indexedDbHarness(indexedDB);
+        const reopened = indexedDbHarness(indexedDB);
+        try {
+            const results = await Promise.all([
+                create(first, anonymous),
+                create(second, anonymous),
+            ]);
+            expect(results.map(({ existing }) => existing)).toContain(false);
+            expect(results.map(({ existing }) => existing)).toContain(true);
+            expect(results[1].study.id).toBe(results[0].study.id);
+            first.sync.dispose();
+            second.sync.dispose();
+            expect((await reopened.sync.findSavedImport(anonymous))?.id).toBe(results[0].study.id);
+            expect(await reopened.store.list()).toHaveLength(1);
+        } finally {
+            first.sync.dispose();
+            second.sync.dispose();
+            reopened.sync.dispose();
+        }
+    });
+});
+
 const doc = createTestDocument();
 const rootId = doc.tree.rootId;
 const firstId = studyChildNodeId(rootId, "7g7f");

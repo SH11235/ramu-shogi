@@ -38,11 +38,12 @@ const ENCODED_SEPARATOR = /%2f|%5c/i;
  *
  * - `auth`: ログインの画面（`/auth`、`/auth/...`）
  * - `api`: API（`/api`、`/api/...`）
+ * - `studyImport`: 研究ノートの取り込み
  * - `invalid`: 解けないエンコード、エンコードした区切り文字（解く層によって別のパスになる）、
  *   解くと制御文字になるもの
  * - `page`: それ以外
  */
-const classifyPath = (pathname: string): "auth" | "api" | "invalid" | "page" => {
+const classifyPath = (pathname: string): "auth" | "api" | "studyImport" | "invalid" | "page" => {
     if (ENCODED_SEPARATOR.test(pathname)) return "invalid";
     let decoded: string;
     try {
@@ -53,6 +54,7 @@ const classifyPath = (pathname: string): "auth" | "api" | "invalid" | "page" => 
     if (hasControlCharacter(decoded)) return "invalid";
     if (decoded === AUTH_PATH || decoded.startsWith(`${AUTH_PATH}/`)) return "auth";
     if (decoded === "/api" || decoded.startsWith("/api/")) return "api";
+    if (/^\/studies\/import\/*$/.test(decoded)) return "studyImport";
     return "page";
 };
 
@@ -86,7 +88,9 @@ export function sanitizeReturnPath(raw: unknown): string | null {
 
     const { pathname } = url;
     if (pathname.startsWith("//")) return null;
-    if (classifyPath(pathname) !== "page") return null;
+    const kind = classifyPath(pathname);
+    if (kind === "studyImport") return "/studies";
+    if (kind !== "page") return null;
 
     const normalized = `${pathname}${url.search}${url.hash}`;
     // トップは既定の戻り先なので、覚えておく必要がない。
@@ -115,8 +119,11 @@ export function currentReturnPath(
         : window.location,
 ): string | null {
     if (!location) return null;
+    const kind = classifyPath(location.pathname);
+    // 棋譜を含むハッシュが、ログインのクエリとしてサーバーに送られるのを防ぐ。
+    if (kind === "studyImport") return "/studies";
     // ログインの画面かどうかは、戻り先の検証と同じ規則で見る（`/AUTH` や `/auth/` も同じ画面）。
-    if (classifyPath(location.pathname) === "auth") {
+    if (kind === "auth") {
         return readReturnPathFromSearch(location.search);
     }
     return sanitizeReturnPath(`${location.pathname}${location.search}${location.hash}`);

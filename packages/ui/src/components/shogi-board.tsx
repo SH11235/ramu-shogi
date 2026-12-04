@@ -71,6 +71,7 @@ interface ShogiBoardProps {
     squareNotation?: SquareNotation;
     /** 盤外ラベル（筋・段）を表示するか */
     showBoardLabels?: boolean;
+    reserveBoardLabelSpace?: boolean;
     /**
      * 選んでいる駒の影。行き先のマスにマウスを乗せたときだけ、CSS の `:hover` で出す
      * （マウスの動きを JavaScript で追わないので、動かしても再描画は起きない）。
@@ -105,6 +106,7 @@ export function ShogiBoard({
     isDraggable = false,
     squareNotation = "none",
     showBoardLabels = false,
+    reserveBoardLabelSpace = true,
     moveShadow = null,
     hintMove = null,
     arrows,
@@ -115,6 +117,7 @@ export function ShogiBoard({
     const boardPattern = pattern ?? contextPattern;
     const lastPointerTypeRef = useRef<"mouse" | "touch" | "pen" | null>(null);
     const { files, ranks } = getBoardLabels(flipBoard);
+    const hasLabelSpace = reserveBoardLabelSpace || showBoardLabels;
 
     // 成り選択が出ている間は、次に押すのは成・不成なので影は出さない
     const shadow = moveShadow && !promotionSquare ? moveShadow : null;
@@ -197,15 +200,22 @@ export function ShogiBoard({
                 className={cn(
                     "grid grid-cols-9 py-0.5 text-center text-[11px] font-semibold text-muted-foreground ml-[1.25em] mr-[1.25em]",
                     showBoardLabels ? "visible" : "invisible",
+                    !hasLabelSpace && "hidden",
                 )}
             >
                 {files.map((label) => (
                     <span key={label}>{label}</span>
                 ))}
             </div>
-            <div className="flex">
+            <div className={cn("flex", !hasLabelSpace && "justify-center")}>
                 {/* 左パディング - 右ラベルと対称のスペース確保 */}
-                <div className="px-0.5 flex flex-col justify-around text-[11px]" aria-hidden="true">
+                <div
+                    className={cn(
+                        "px-0.5 flex flex-col justify-around text-[11px]",
+                        !hasLabelSpace && "hidden",
+                    )}
+                    aria-hidden="true"
+                >
                     {ranks.map((label) => (
                         <span key={`left-${label}`} className="invisible">
                             {label}
@@ -442,6 +452,7 @@ export function ShogiBoard({
                     className={cn(
                         "flex flex-col justify-around px-0.5 text-[11px] font-semibold text-muted-foreground",
                         showBoardLabels ? "visible" : "invisible",
+                        !hasLabelSpace && "hidden",
                     )}
                 >
                     {ranks.map((label) => (
@@ -451,7 +462,10 @@ export function ShogiBoard({
             </div>
             {/* 下パディング - 上ラベルと対称のスペース確保 */}
             <div
-                className="grid grid-cols-9 py-0.5 text-center text-[11px] ml-[1.25em] mr-[1.25em]"
+                className={cn(
+                    "grid grid-cols-9 py-0.5 text-center text-[11px] ml-[1.25em] mr-[1.25em]",
+                    !hasLabelSpace && "hidden",
+                )}
                 aria-hidden="true"
             >
                 {files.map((label) => (

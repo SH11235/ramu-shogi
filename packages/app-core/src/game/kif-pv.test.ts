@@ -42,4 +42,11 @@ describe("parseKifPv", () => {
         const capture = parseStudySfen("4k4/9/9/9/4p4/9/9/4R4/4K4 b - 1");
         expect(parseKifPv(capture, "▲同　飛", "5e")).toEqual(["5h5e"]);
     });
+
+    it("maxMoves で読み筋の手数を制限する", () => {
+        const pv = "▲５七銀(48)△５二玉(51)▲４六銀(57)";
+        expect(parseKifPv(state, pv, null)).toEqual(["4h5g", "5a5b", "5g4f"]);
+        expect(parseKifPv(state, pv, null, 2)).toEqual(["4h5g", "5a5b"]);
+        expect(parseKifPv(state, pv, null, 0)).toEqual([]);
+    });
 });

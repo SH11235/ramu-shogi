@@ -12,9 +12,11 @@
 
 import type { StudyBookReading, StudyOp } from "@shogi/app-core";
 import {
+    matchesStudyImport,
     type PendingStudyOp,
     type StoredStudy,
     type StoredStudySummary,
+    type StudyImportKey,
     StudyStorageError,
     type StudyStore,
     type StudyStoreSnapshot,
@@ -260,6 +262,20 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
         return { study: row && doc ? fromRow(row, doc) : null, pending };
     };
 
+    const findImport = async (
+        transaction: IDBTransaction,
+        key: StudyImportKey,
+    ): Promise<StoredStudy | null> => {
+        const rows = await requestToPromise<StudyRow[]>(transaction.objectStore(STUDIES).getAll());
+        const docs = transaction.objectStore(DOCS);
+        for (const row of rows) {
+            if (!matchesStudyImport(row, key)) continue;
+            const doc = await requestToPromise<DocRow | undefined>(docs.get(row.id));
+            if (doc) return fromRow(row, doc);
+        }
+        return null;
+    };
+
     return {
         async read(studyId) {
             try {
@@ -274,7 +290,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             }
         },
 
-        async transact(studyId, mutate) {
+        async transact(studyId, mutate, importKey) {
             let db: IDBDatabase;
             try {
                 db = await open();
@@ -295,10 +311,13 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             done.catch(() => undefined);
             let mutateFailure: { error: unknown } | null = null;
             try {
-                const snapshot = await readSnapshot(transaction, studyId);
+                const [snapshot, existingImport] = await Promise.all([
+                    readSnapshot(transaction, studyId),
+                    importKey ? findImport(transaction, importKey) : null,
+                ]);
                 let write: ReturnType<typeof mutate>;
                 try {
-                    write = mutate(snapshot);
+                    write = mutate(snapshot, existingImport);
                 } catch (error) {
                     // 呼び出し側の判断（対象が無い、上限超過など）による中止。保存層の失敗ではない。
                     mutateFailure = { error };
@@ -387,6 +406,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                             summary,
                             recordVersion: _version,
                             inflight: _inflight,
+                            importDigest: _importDigest,
                             mergePending,
                             ...rest
                         } = row;
@@ -416,6 +436,20 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 );
                 await done;
                 return rows.sort((a, b) => b.updatedAt - a.updatedAt).map((row) => row.id);
+            } catch (error) {
+                throw toStorageError(error, "読み込みに失敗しました");
+            }
+        },
+
+        async findImport(key) {
+            try {
+                const db = await open();
+                const transaction = db.transaction([STUDIES, DOCS], "readonly");
+                const [saved] = await Promise.all([
+                    findImport(transaction, key),
+                    transactionDone(transaction),
+                ]);
+                return saved;
             } catch (error) {
                 throw toStorageError(error, "読み込みに失敗しました");
             }

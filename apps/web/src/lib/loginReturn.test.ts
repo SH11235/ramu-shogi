@@ -148,6 +148,13 @@ describe("readReturnPathFromSearch", () => {
 });
 
 describe("currentReturnPath", () => {
+    it("棋譜取り込みのハッシュをログインの戻り先に含めない", () => {
+        const pathname = "/studies/%69mport//";
+        const hash = "#v=1&name=Private&kif=secret";
+        expect(currentReturnPath({ pathname, search: "", hash })).toBe("/studies");
+        expect(buildLoginHref(`${pathname}${hash}`)).toBe("/auth?next=%2Fstudies");
+    });
+
     it("いま開いている画面のパス + クエリ + ハッシュを戻り先にする", () => {
         expect(
             currentReturnPath({

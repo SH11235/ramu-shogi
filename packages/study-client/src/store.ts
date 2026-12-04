@@ -80,6 +80,7 @@ export interface StoredStudy {
     deleting: boolean;
     /** 元棋譜のキー（`originKey`）。同じ棋譜のノートを探すのに使う。`paste` は null。 */
     originKey: string | null;
+    importDigest?: string;
     /** ローカルで作った時刻（Unix ミリ秒）。 */
     createdAt: number;
     /** ローカルで最後に書いた時刻（Unix ミリ秒）。 */
@@ -161,6 +162,24 @@ export interface StudyStoreSnapshot {
     pending: PendingStudyOp[];
 }
 
+export interface StudyImportKey {
+    digest: string;
+    owner: string | null;
+}
+
+export function matchesStudyImport(
+    study: Pick<StoredStudy, "importDigest" | "owner" | "deleting" | "mergedInto" | "remote">,
+    key: StudyImportKey,
+): boolean {
+    return (
+        study.importDigest === key.digest &&
+        study.owner === key.owner &&
+        !study.deleting &&
+        study.mergedInto === null &&
+        study.remote.state !== "deleted"
+    );
+}
+
 /** トランザクションで行う書き込み。指定しなかった項目は変えない。 */
 export interface StudyStoreWrite<T> {
     /** レコードを置き換える。null なら削除する（送信待ちの操作も消える）。 */
@@ -232,8 +251,13 @@ export interface StudyStore {
      */
     transact<T>(
         studyId: string,
-        mutate: (snapshot: StudyStoreSnapshot) => StudyStoreWrite<T>,
+        mutate: (
+            snapshot: StudyStoreSnapshot,
+            existingImport: StoredStudy | null,
+        ) => StudyStoreWrite<T>,
+        importKey?: StudyImportKey,
     ): Promise<StudyStoreCommit<T>>;
+    findImport(key: StudyImportKey): Promise<StoredStudy | null>;
     /** 一覧（更新が新しい順）。 */
     list(): Promise<StoredStudySummary[]>;
     /** 元棋譜のキーが一致するノートの ID（更新が新しい順）。 */
@@ -299,12 +323,19 @@ export function createMemoryStudyStore(): StudyStore {
         pending: clone(pending.get(studyId) ?? []),
     });
 
+    const findImport = (key: StudyImportKey): StoredStudy | null => {
+        for (const study of studies.values()) {
+            if (matchesStudyImport(study, key)) return clone(study);
+        }
+        return null;
+    };
+
     return {
         async read(studyId) {
             return snapshotOf(studyId);
         },
-        async transact(studyId, mutate) {
-            const write = mutate(snapshotOf(studyId));
+        async transact(studyId, mutate, importKey) {
+            const write = mutate(snapshotOf(studyId), importKey ? findImport(importKey) : null);
             // 書き込む値を先に複製する（複製できない値なら、何も書かずに失敗させる）。
             const study = write.study === undefined ? undefined : clone(write.study);
             const appended = clone(write.appendOps ?? []);
@@ -348,6 +379,9 @@ export function createMemoryStudyStore(): StudyStore {
                 .filter((study) => study.originKey === originKey)
                 .sort((a, b) => b.updatedAt - a.updatedAt)
                 .map((study) => study.id);
+        },
+        async findImport(key) {
+            return findImport(key);
         },
         async readBookSummary(studyId) {
             const { readings, human_ok, tree_requests } = bookOf(studyId);

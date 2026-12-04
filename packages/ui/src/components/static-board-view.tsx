@@ -24,6 +24,7 @@ interface StaticBoardViewProps {
     lastMove?: { from?: string | null; to?: string | null };
     squareNotation?: SquareNotation;
     showBoardLabels?: boolean;
+    reserveBoardLabelSpace?: boolean;
     /**
      * 持ち駒の大きさ。"auto" は置き場所の幅で選ぶ（7 種類を 1 行に並べられる大きさにする）。
      */
@@ -31,7 +32,7 @@ interface StaticBoardViewProps {
     /** 持っていない駒を出さない（全部無ければ段ごと出さない） */
     hideEmptyHandPieces?: boolean;
     /** 持ち駒が無い段も 1 段分の高さを取る（手を送るたびに盤が上下に動かないように） */
-    reserveHandHeight?: boolean;
+    reserveHandHeight?: boolean | "compact";
     /** 置き場所の幅に合わせる。省くとマスは既定の大きさ */
     fit?: BoardFit;
     /** マスの大きさを呼び出し側で決める（画面の高さに合わせるときなど）。`fit` より優先する */
@@ -68,6 +69,7 @@ export function StaticBoardView({
     lastMove,
     squareNotation,
     showBoardLabels,
+    reserveBoardLabelSpace = true,
     handSize = "medium",
     hideEmptyHandPieces = false,
     reserveHandHeight = false,
@@ -85,12 +87,16 @@ export function StaticBoardView({
         (typeof document === "undefined"
             ? FALLBACK_WIDTH
             : document.documentElement.clientWidth - (fit?.viewportInset ?? 0));
+    const hasLabelSpace = reserveBoardLabelSpace || showBoardLabels === true;
     const cellSize =
         fixedCellSize ??
         (fit
             ? Math.max(
                   fit.minCellSize,
-                  Math.min(cellSizeForWidth(width, fit.minCellSize), fit.maxCellSize),
+                  Math.min(
+                      cellSizeForWidth(width, fit.minCellSize, hasLabelSpace),
+                      fit.maxCellSize,
+                  ),
               )
             : DEFAULT_SHOGI_CELL_SIZE);
     const resolvedHandSize = handSize === "auto" ? handSizeForWidth(width) : handSize;
@@ -120,6 +126,7 @@ export function StaticBoardView({
             lastMove={lastMove}
             squareNotation={squareNotation}
             showBoardLabels={showBoardLabels}
+            reserveBoardLabelSpace={reserveBoardLabelSpace}
         />
     );
     const style = { "--shogi-cell-size": `${cellSize}px` } as CSSProperties;
@@ -136,11 +143,22 @@ export function StaticBoardView({
         );
     }
 
-    return (
-        <div ref={setRoot} className={cn("flex flex-col", className)} style={style}>
+    const rows = (
+        <>
             {hand(flipBoard ? "sente" : "gote", "start")}
             {board}
             {hand(flipBoard ? "gote" : "sente", "end")}
+        </>
+    );
+    return (
+        <div ref={setRoot} className={cn("flex flex-col", className)} style={style}>
+            {hasLabelSpace ? (
+                rows
+            ) : (
+                <div className="mx-auto flex w-[calc(var(--shogi-cell-size)*9+3px)] max-w-full flex-col gap-1">
+                    {rows}
+                </div>
+            )}
         </div>
     );
 }

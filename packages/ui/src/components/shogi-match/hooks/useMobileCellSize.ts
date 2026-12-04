@@ -2,16 +2,22 @@ import type { RefObject } from "react";
 import { useEffect, useState } from "react";
 
 const BOARD_CELLS = 9;
+const BOARD_BORDER_WIDTH = 3;
 // 左右の段ラベル (15px × 2)、外枠 (2px)、盤の左罫線 (1px)。
-const BOARD_DECORATION_WIDTH = 33;
+const BOARD_DECORATION_WIDTH = 30 + BOARD_BORDER_WIDTH;
 const MIN_CELL_SIZE = 28;
 const MAX_CELL_SIZE = 52;
 
 /** 盤を置く幅（px）に収まるマスの大きさ。`minCellSize` より小さくはしない（幅が足りなければはみ出す）。 */
-export function cellSizeForWidth(width: number, minCellSize = MIN_CELL_SIZE): number {
+export function cellSizeForWidth(
+    width: number,
+    minCellSize = MIN_CELL_SIZE,
+    reserveLabelSpace = true,
+): number {
+    const decorationWidth = reserveLabelSpace ? BOARD_DECORATION_WIDTH : BOARD_BORDER_WIDTH;
     return Math.max(
         minCellSize,
-        Math.min(MAX_CELL_SIZE, Math.floor((width - BOARD_DECORATION_WIDTH) / BOARD_CELLS)),
+        Math.min(MAX_CELL_SIZE, Math.floor((width - decorationWidth) / BOARD_CELLS)),
     );
 }
 

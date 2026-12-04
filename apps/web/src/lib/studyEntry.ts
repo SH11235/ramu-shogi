@@ -5,7 +5,7 @@
  * （ブラウザ内の保存 + クラウド）と API、セッション切れの通知を既定として渡す。
  */
 
-import type { KifuTree, StudyDocument } from "@shogi/app-core";
+import { generateStudyId, type KifuTree, type StudyDocument } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
 import { createStudyApiClient, type StudySync } from "@shogi/study-client";
 import {
@@ -80,18 +80,53 @@ export function createStudyFromKifuTree(
     return createFromKifuTree(tree, info, withDefaults(deps)).then(reportStudyCreated);
 }
 
-/** 研究ノートから写した文書を、新しいノートとして保存する。 */
 export function createStudyFromDocument(
     doc: StudyDocument,
-    deps: Partial<StudyEntryDeps> & { requiredOwner?: string } = {},
+    deps: Partial<StudyEntryDeps> & {
+        requiredOwner?: string;
+    } = {},
 ): Promise<OpenOrCreateStudyResult> {
     return createFromDocument(doc, withDefaults(deps)).then(reportStudyCreated);
 }
 
+export interface SavedHashImport {
+    studyId: string;
+    title: string;
+}
+
+export async function findSavedHashImport(
+    digest: string,
+    owner: string | null,
+): Promise<SavedHashImport | null> {
+    const stored = await getStudySync().findSavedImport({ digest, owner });
+    return stored ? { studyId: stored.id, title: stored.doc.title } : null;
+}
+
+export async function saveHashImport(
+    digest: string,
+    owner: string | null,
+    doc: StudyDocument,
+    shouldCreate: () => boolean,
+): Promise<SavedHashImport> {
+    const { study, existing } = await getStudySync().createOrOpenImport(
+        { ...doc, id: generateStudyId() },
+        { digest, owner },
+        shouldCreate,
+    );
+    reportStudyCreated({ studyId: study.id, existing }, "hash");
+    return { studyId: study.id, title: study.doc.title };
+}
+
 // ログイン中に作ったノートはサーバーへ同期される。ログインしていなければ端末内だけ
-function reportStudyCreated<T extends OpenOrCreateStudyResult>(result: T): T {
+function reportStudyCreated<T extends OpenOrCreateStudyResult>(
+    result: T,
+    importSource?: "hash",
+): T {
     if (result.existing) return result;
-    usageClient.track("study_create", { where: usageClient.isLoggedIn() ? "server" : "local" });
+    usageClient.track("study_create", {
+        where: usageClient.isLoggedIn() ? "server" : "local",
+        ...(importSource ? { import_source: importSource } : {}),
+    });
     return result;
 }
 

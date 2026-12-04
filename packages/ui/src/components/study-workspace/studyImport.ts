@@ -69,6 +69,9 @@ export type StudyKifuSource =
     /** 連続対局の JSONL（1 局ずつ研究ノートにする）。 */
     | { kind: "selfplay_jsonl"; log: SelfplayJsonlLog; sourceName?: string };
 
+type MoveStudySource = Extract<StudyKifuSource, { kind: "moves" }>;
+type KifStudySource = Extract<StudyKifuSource, { kind: "kif" | "moves" }>;
+
 /**
  * 連続対局の JSONL から一度に作るノートの数の上限。局を選ぶ手段が無く全局をノートにするので、
  * ノートの数の上限（`STUDY_LIMITS.studiesPerUser`）より十分小さくしておく。
@@ -116,7 +119,7 @@ export function studyStartPositionError(startSfen: string): string | null {
 }
 
 /** 局面だけの入力を、研究ノートの材料にする。局面として成り立たなければ断る。 */
-const positionOnlySource = (startSfen: string): StudyKifuSource => {
+const positionOnlySource = (startSfen: string): MoveStudySource => {
     const reason = studyStartPositionError(startSfen);
     if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
     const normalized = normalizeStudyStartSfen(startSfen);
@@ -196,7 +199,7 @@ const isKifNonMoveLine = (line: string): boolean => {
  * 局面図があれば開始局面が明示されている（KIF の解析は手合割より局面図を優先する）。
  */
 const KIF_BOD_LINE =
-    /^(?:(?:先手|後手|下手|上手)の持駒[：:].*|[１２３４５６７８９1-9 ]+|\+-+\+|\|.*\|.*|(?:先手|後手|下手|上手)番|手数[＝=]\d+.*)$/;
+    /^(?:(?:先手|後手|下手|上手)の持駒[：:].*|[１２３４５６７８９1-9 ]+|\+-+\+|\|[^|\r\n\u2028\u2029]*\|.*|(?:先手|後手|下手|上手)番|手数[＝=]\d.*)$/;
 const KIF_BOD_ROW = /^\|.*\|/;
 const KIF_HANDICAP_LINE = /^手合割[：:]/;
 
@@ -243,7 +246,8 @@ const KIF_HEADER = /^(表題|棋戦|先手|後手|下手|上手|開始日時|終
 /** KIF の見出しから表題を決める。「表題」、対局者（「先手 対 後手」）、「棋戦」の順に使う。 */
 function kifHeaders(
     text: string,
-    source: Extract<StudyKifuSource, { kind: "moves" | "kif" }>,
+    source: KifStudySource,
+    { inferTitle = true }: { inferTitle?: boolean } = {},
 ): { title?: string; meta?: StudyMeta } {
     const headers = new Map<string, string>();
     const meta: StudyMeta = {};
@@ -278,10 +282,8 @@ function kifHeaders(
     // 駒落ちの棋譜は、先手・後手の代わりに下手・上手と書く（下手が先手の側）。
     const sente = headers.get("先手") ?? headers.get("下手");
     const gote = headers.get("後手") ?? headers.get("上手");
-    const title =
-        headers.get("表題") ??
-        (sente && gote ? `${sente} 対 ${gote}` : undefined) ??
-        headers.get("棋戦");
+    const inferredTitle = sente && gote ? `${sente} 対 ${gote}` : headers.get("棋戦");
+    const title = headers.get("表題") ?? (inferTitle ? inferredTitle : undefined);
     if (sente) meta.blackName = sente;
     if (gote) meta.whiteName = gote;
     const playedAt = headers.get("開始日時");
@@ -357,7 +359,7 @@ export function parseKifuTextForStudy(
 }
 
 /** 上限を超えた棋譜を取り込もうとしたときの説明。 */
-export const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
+const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
     lineLength: "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
     nodesPerStudy: "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
     treeBytes: "この棋譜は大きすぎます（変化やコメントが多すぎます）。",
@@ -370,6 +372,65 @@ export function explainImportError(error: unknown) {
               IMPORT_LIMIT_MESSAGE[error.limit] ?? "この棋譜は研究ノートの上限を超えています。",
           )
         : error;
+}
+
+export function parseStudyKifText(text: string): KifStudySource {
+    const source = parseKifSource(text, {
+        strictMoves: true,
+        strictMoveNumbers: true,
+        enforceStudyLimits: true,
+    });
+    return { ...source, ...kifHeaders(text, source, { inferTitle: false }) };
+}
+
+function parseKifSource(text: string, options?: Parameters<typeof parseKif>[1]): KifStudySource {
+    const result = parseKif(text, options);
+    const root = result.rootComment ? { rootComment: result.rootComment } : {};
+    if (result.moves.length === 0 && result.startSfen && isKifPositionOnly(text)) {
+        return { ...positionOnlySource(result.startSfen), ...root };
+    }
+    if (!result.success) {
+        throw new Error(result.error ?? "KIF の解析に失敗しました");
+    }
+    assertStandardMoves(result.moves);
+    const startSfen = result.startSfen ?? "startpos";
+    if (result.variations) {
+        for (const { moveData } of result.variations) {
+            assertStandardMoves(moveData.map((data) => data.usiMove));
+        }
+        return {
+            kind: "kif",
+            startSfen,
+            moveData: result.moveData,
+            variations: result.variations,
+            ...root,
+        };
+    }
+    const annotations = result.moveData.map((data): StudyImportAnnotation | null => {
+        const score = kifuEvalToStudyScore(
+            { scoreCp: data.evalCp, scoreMate: data.evalMate, normalized: true },
+            "sente",
+        );
+        const pv = data.pv;
+        if (score === null && data.elapsedMs === undefined && !pv?.length) return null;
+        return {
+            score,
+            elapsedMs: data.elapsedMs ?? null,
+            ...(pv?.length ? { pv } : {}),
+        };
+    });
+    return {
+        kind: "moves",
+        startSfen,
+        moves: result.moves,
+        ...root,
+        ...(result.moveData.some((move) => move.comment !== undefined)
+            ? { comments: result.moveData.map((move) => move.comment) }
+            : {}),
+        ...(annotations.some((annotation) => annotation !== null)
+            ? { annotations, sourceKind: "kif" }
+            : {}),
+    };
 }
 
 function parseKifuSource(text: string, sourceName: string | undefined): StudyKifuSource {
@@ -408,57 +469,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
         }
         return { kind: "csa", csa: text };
     }
-    if (format === "kif") {
-        const result = parseKif(text);
-        const root = result.rootComment ? { rootComment: result.rootComment } : {};
-        // 開始局面だけが書かれていれば、その局面から始めるノートにする。
-        if (result.moves.length === 0 && result.startSfen && isKifPositionOnly(text)) {
-            return { ...positionOnlySource(result.startSfen), ...root };
-        }
-        if (!result.success) {
-            throw new Error(result.error ?? "KIF の解析に失敗しました");
-        }
-        assertStandardMoves(result.moves);
-        const startSfen = result.startSfen ?? "startpos";
-        if (result.variations) {
-            for (const { moveData } of result.variations) {
-                assertStandardMoves(moveData.map((data) => data.usiMove));
-            }
-            return {
-                kind: "kif",
-                startSfen,
-                moveData: result.moveData,
-                variations: result.variations,
-                ...root,
-            };
-        }
-        const annotations = result.moveData.map((data): StudyImportAnnotation | null => {
-            // KIF の評価値コメントは先手視点。
-            const score = kifuEvalToStudyScore(
-                { scoreCp: data.evalCp, scoreMate: data.evalMate, normalized: true },
-                "sente",
-            );
-            const pv = data.pv;
-            if (score === null && data.elapsedMs === undefined && !pv?.length) return null;
-            return {
-                score,
-                elapsedMs: data.elapsedMs ?? null,
-                ...(pv?.length ? { pv } : {}),
-            };
-        });
-        return {
-            kind: "moves",
-            startSfen,
-            moves: result.moves,
-            ...root,
-            ...(result.moveData.some((move) => move.comment !== undefined)
-                ? { comments: result.moveData.map((move) => move.comment) }
-                : {}),
-            ...(annotations.some((annotation) => annotation !== null)
-                ? { annotations, sourceKind: "kif" }
-                : {}),
-        };
-    }
+    if (format === "kif") return parseKifSource(text);
     const parsed = parseSfen(text);
     const sfen = parsed.sfen;
     // パスは、大文字で書かれていても小文字にそろえる（保存できるのは小文字の `pass` だけ）。
