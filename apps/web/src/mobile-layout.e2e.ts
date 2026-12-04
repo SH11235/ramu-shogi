@@ -215,56 +215,60 @@ test("小画面の対局中、操作が画面の中に留まり、AI の読み�
 
 // ブラウザのバー込みで高さ 553px の端末（iPhone SE）でも、対局中も終局後もページを縦に動かさず、
 // 終局で盤の大きさ・位置を変えない。
-test("375x553 で対局から終局まで、縦にはみ出さず盤が動かない", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 553 });
-    await page.goto("/play");
-    await page.getByRole("button", { name: /対局開始$/ }).waitFor();
-    await page.getByLabel("相手", { exact: true }).selectOption("material");
-    await page.getByLabel("AI の考慮時間", { exact: true }).selectOption("1");
-    await page.getByRole("button", { name: "対局開始", exact: true }).click();
-    const scrollHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
-    const square = page.locator('[data-square="5e"]');
+for (const width of [375, 320]) {
+    test(`${width}x553 で対局から終局まで、縦にはみ出さず盤が動かない`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 553 });
+        await page.goto("/play");
+        await page.getByRole("button", { name: /対局開始$/ }).waitFor();
+        await page.getByLabel("相手", { exact: true }).selectOption("material");
+        await page.getByLabel("AI の考慮時間", { exact: true }).selectOption("1");
+        await page.getByRole("button", { name: "対局開始", exact: true }).click();
+        const scrollHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+        const square = page.locator('[data-square="5e"]');
 
-    await page.locator('[data-square="7g"]').click();
-    await page.locator('[data-square="7f"]').click();
-    await expect(page.getByText("あなたの番です")).toBeVisible();
-    await expect.poll(scrollHeight).toBeLessThanOrEqual(553);
-    const board = await square.boundingBox();
+        await page.locator('[data-square="7g"]').click();
+        await page.locator('[data-square="7f"]').click();
+        await expect(page.getByText("あなたの番です")).toBeVisible();
+        await expect.poll(scrollHeight).toBeLessThanOrEqual(553);
+        const board = await square.boundingBox();
 
-    await page.getByRole("button", { name: "投了", exact: true }).click();
-    await page.getByRole("button", { name: "投了する", exact: true }).click();
-    const result = page.getByRole("dialog", { name: "あなたの負け" });
-    await expect(result).toBeVisible();
-    await result.getByRole("button", { name: "盤を見る" }).click();
-    await expect(result).toBeHidden();
-    await expect.poll(scrollHeight).toBeLessThanOrEqual(553);
-    expect(await square.boundingBox()).toEqual(board);
+        await page.getByRole("button", { name: "投了", exact: true }).click();
+        await page.getByRole("button", { name: "投了する", exact: true }).click();
+        const result = page.getByRole("dialog", { name: "あなたの負け" });
+        await expect(result).toBeVisible();
+        await result.getByRole("button", { name: "盤を見る" }).click();
+        await expect(result).toBeHidden();
+        await expect.poll(scrollHeight).toBeLessThanOrEqual(553);
+        expect(await square.boundingBox()).toEqual(board);
 
-    const kifuButton = page.getByRole("button", { name: "棋譜を表示（2/2）" });
-    await expect(kifuButton).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole("button", { name: "もう一局", exact: true })).toBeInViewport({
-        ratio: 1,
+        const kifuButton = page.getByRole("button", { name: "棋譜を表示（2/2）" });
+        await expect(kifuButton).toBeInViewport({ ratio: 1 });
+        for (const name of ["次の対局", "研究ノートで開く"]) {
+            await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({
+                ratio: 1,
+            });
+        }
+        await kifuButton.press("Enter");
+        const kifu = page.getByRole("dialog", { name: "棋譜", exact: true });
+        const aiMove = kifu.getByRole("button", { name: /^2\D/ });
+        await expect(aiMove).toBeFocused();
+        await page.keyboard.press("Enter");
+        const reading = page.getByRole("dialog", { name: /の読み$/ });
+        await expect(reading.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(reading.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(reading).toBeHidden();
+        await expect(aiMove).toBeFocused();
+
+        await kifu.getByRole("button", { name: /^1.*7六歩/ }).click();
+        await kifu.getByRole("button", { name: "閉じる", exact: true }).click();
+        await expect(kifu).toBeHidden();
+        await expect(page.getByRole("button", { name: "棋譜を表示（1/2）" })).toBeFocused();
     });
-    await kifuButton.click();
-    const kifu = page.getByRole("dialog", { name: "棋譜", exact: true });
-    const aiMove = kifu.getByRole("button", { name: /^2\D/ });
-    await aiMove.focus();
-    await page.keyboard.press("Enter");
-    const reading = page.getByRole("dialog", { name: /の読み$/ });
-    await expect(reading.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(reading.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(reading).toBeHidden();
-    await expect(aiMove).toBeFocused();
+}
 
-    await kifu.getByRole("button", { name: /^1.*7六歩/ }).click();
-    await kifu.getByRole("button", { name: "閉じる", exact: true }).click();
-    await expect(kifu).toBeHidden();
-    await expect(page.getByRole("button", { name: "棋譜を表示（1/2）" })).toBeFocused();
-});
-
-test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操作に届く", async ({ page }) => {
+test("終局後に棋譜を確認し、次の対局の設定と同じ設定での再戦に進める", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/play");
     await page.getByRole("button", { name: /対局開始$/ }).waitFor();
@@ -311,12 +315,92 @@ test("対局 → 投了 → 結果 → もう一局まで、盤が動かず操�
     if (!hand || !move) throw new Error("持ち駒または棋譜が画面にありません");
     expect(hand.y + hand.height).toBeLessThanOrEqual(move.y);
     await firstMove.tap();
-    await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+    const kifuButton = page.getByRole("button", { name: "棋譜を表示（1/2）", exact: true });
+    await expect(kifuButton).toBeVisible();
+    await kifuButton.click();
+    const kifu = page.getByRole("dialog", { name: "棋譜", exact: true });
+    for (const format of ["KIF", "CSA", "USI"]) {
+        const copy = kifu.getByRole("button", { name: `${format} 形式でコピー` });
+        await expect(copy).toBeVisible();
+        await expect
+            .poll(async () => (await copy.boundingBox())?.height)
+            .toBeGreaterThanOrEqual(40);
+    }
+    await kifu.getByRole("button", { name: "閉じる", exact: true }).click();
+    await expect(kifu).toBeHidden();
 
-    // もう一局は、同じ設定ですぐ始まる。
-    await page.getByRole("button", { name: "もう一局", exact: true }).click();
+    await page.getByRole("button", { name: "次の対局", exact: true }).click();
+    await expect(page.getByRole("button", { name: "対局開始", exact: true })).toBeInViewport({
+        ratio: 1,
+    });
+    await expect(page.getByLabel("相手", { exact: true })).toHaveValue("material");
+    await expect(page.getByLabel("AI の考慮時間", { exact: true })).toHaveValue("1");
+
+    await page.getByRole("button", { name: "対局開始", exact: true }).click();
     await expect(page.getByText("あなたの番です")).toBeVisible();
-    expect((await square.boundingBox())?.y).toBe(boardTop);
+    const board = await square.boundingBox();
+    await resign.click();
+    await page.getByRole("button", { name: "投了する", exact: true }).click();
+    await result.getByRole("button", { name: "もう一局", exact: true }).click();
+    await expect(result).toBeHidden();
+    await expect(page.getByText("あなたの番です")).toBeVisible();
+    await expect(page.getByText("簡易AI", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("1手1秒", { exact: true })).toBeVisible();
+    expect(await square.boundingBox()).toEqual(board);
+});
+
+test.describe("PC の対局設定", () => {
+    test.use({ isMobile: false, hasTouch: false });
+
+    for (const width of [1024, 980]) {
+        test(`${width}x600 で対局開始とフォーカス中の開始局面が見える`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 600 });
+            await page.goto("/play");
+            const start = page.getByRole("button", { name: "対局開始", exact: true });
+            await expect(start).toBeInViewport({ ratio: 1 });
+            await start.click({ trial: true });
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+            const opponent = page.getByLabel("相手", { exact: true });
+            await opponent.selectOption("material");
+            await opponent.focus();
+            const startPosition = page.getByLabel("開始局面", { exact: true });
+            for (let tab = 0; tab < 30; tab++) {
+                await page.keyboard.press("Tab");
+                if (await startPosition.evaluate((element) => element === document.activeElement)) {
+                    break;
+                }
+            }
+            await expect(startPosition).toBeFocused();
+            await expect(startPosition).toBeInViewport({ ratio: 1 });
+            await expect(start).toBeInViewport({ ratio: 1 });
+            await expect
+                .poll(async () => {
+                    const position = await startPosition.boundingBox();
+                    const button = await start.boundingBox();
+                    if (!position || !button) throw new Error("開始局面または対局開始がありません");
+                    return position.y + position.height - button.y;
+                })
+                .toBeLessThanOrEqual(0);
+            await start.click();
+            await expect(page.getByRole("heading", { name: "対局中" })).toBeAttached();
+        });
+    }
+
+    for (const height of [720, 800]) {
+        test(`1280x${height} で対局開始が通常の位置にある`, async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height });
+            await page.goto("/play");
+            const start = page.getByRole("button", { name: "対局開始", exact: true });
+            await expect(start).toBeInViewport({ ratio: 1 });
+            const stickyBox = await start.boundingBox();
+            const wrapper = start.locator("..");
+            await wrapper.evaluate((element) => {
+                element.style.position = "static";
+            });
+            expect(await start.boundingBox()).toEqual(stickyBox);
+        });
+    }
 });
 
 // 入力欄とボタンを横に並べた行・盤・パンくずが、いちばん狭い幅でも横にはみ出さないこと。

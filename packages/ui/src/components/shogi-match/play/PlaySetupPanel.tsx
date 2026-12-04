@@ -622,9 +622,10 @@ export function PlaySetupPanel({
             className={cn(
                 // 設定はこの画面の主役なので、背景付きの欄にしない（見出しと項目を、地の上に並べる）。
                 // 高さの低い画面（1280x720 など）では、行の間を詰めて 1 画面に収める。
+                // 設定に Tab で移ったとき、下端に留めた開始ボタンの手前までスクロールする。
                 rows
                     ? "flex flex-col"
-                    : "flex flex-col gap-4 [@media(max-height:760px)]:md:gap-2.5",
+                    : "flex flex-col gap-4 [@media(max-height:760px)]:md:gap-2.5 [&_:focus]:scroll-mb-14",
                 className,
             )}
         >
@@ -1020,8 +1021,7 @@ export function PlaySetupPanel({
                 </div>
             ) : (
                 <>
-                    {/* 盤の横に並べる形（PC）。md より狭い幅では、開始ボタンだけを画面の下端に留める。 */}
-                    <div className="sticky bottom-0 z-10 bg-background pb-2 pt-1 md:static md:bg-transparent md:p-0">
+                    <div className="sticky bottom-0 z-10 bg-background pb-2 pt-1 md:p-0">
                         {passRightsNotice}
                         {startButton}
                     </div>

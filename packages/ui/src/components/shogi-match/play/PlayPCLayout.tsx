@@ -282,7 +282,8 @@ export function PlayPCLayout({
             // 幅 1000px 未満では欄を横に置けないので、盤の下に回す。
             className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/9)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-710px)/9)),72px)]`}
         >
-            <div className="w-full overflow-x-auto">
+            {/* overflow を付けると、設定の開始ボタンを画面の下端に留める sticky が効かなくなる。 */}
+            <div className={cn("w-full", phase !== "setup" && "overflow-x-auto")}>
                 <div className="mx-auto flex w-full flex-col items-center gap-6 px-4 py-2 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14">
                     {stacked && phase === "setup"
                         ? [panelColumn, boardColumn]

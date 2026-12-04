@@ -175,7 +175,7 @@ function ResultDialogBody({
                     もう一局
                 </Button>
             </div>
-            {/* 並び・言葉は、閉じたあとの欄（PC の右の欄・スマホの下の行）と揃える。 */}
+            {/* PC の右欄と操作の並び・名前を揃える。スマホの下の行は「次の対局」で設定に戻る。 */}
             <div className={cn("grid gap-2", openStudy ? "grid-cols-2" : "grid-cols-1")}>
                 {openStudy && (
                     <Button
