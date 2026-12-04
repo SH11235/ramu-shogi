@@ -295,6 +295,12 @@ const newStudyRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/studies/NewStudyFromGamePage")),
 });
 
+const importStudyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/studies/import",
+    component: lazyRouteComponent(() => import("./pages/studies/StudyHashImportPage")),
+});
+
 const studyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies/$studyId",
@@ -443,6 +449,7 @@ const routeTree = rootRoute.addChildren([
     nnueFilesRoute,
     studiesRoute,
     newStudyRoute,
+    importStudyRoute,
     studyRoute,
     createRoomRoute,
     roomRoute,

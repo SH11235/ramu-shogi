@@ -35,6 +35,7 @@ export const USAGE_ROUTES: readonly string[] = [
     "/rshogi-viewer/players/$playerId",
     "/studies",
     "/studies/$studyId",
+    "/studies/import",
     "/studies/new",
 ];
 
@@ -168,7 +169,10 @@ const EVENT_SPECS = {
         numbers: [],
     },
     study_create: {
-        text: [{ key: "where", valid: oneOf("local", "server"), required: true }],
+        text: [
+            { key: "where", valid: oneOf("local", "server"), required: true },
+            { key: "import_source", valid: oneOf("hash") },
+        ],
         numbers: [],
     },
     kifu_import: { text: [{ key: "format", valid: KIFU_FORMATS, required: true }], numbers: [] },

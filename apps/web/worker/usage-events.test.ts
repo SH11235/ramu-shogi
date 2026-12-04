@@ -25,6 +25,14 @@ describe("parseUsageEvent", () => {
         expect(parse({ ...base, event: "hint_request", internal: true })?.internal).toBe(true);
     });
 
+    it("ハッシュからの研究ノート作成を既存の作成イベントで区別する", () => {
+        const event = { ...base, event: "study_create" };
+        expect(
+            parse({ ...event, props: { where: "local", import_source: "hash" } })?.texts,
+        ).toEqual(["local", "hash"]);
+        expect(parse({ ...event, props: { where: "server" } })?.texts).toEqual(["server", ""]);
+    });
+
     it("終局の項目を順に並べる", () => {
         const parsed = parse({
             ...base,

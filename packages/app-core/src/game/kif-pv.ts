@@ -109,7 +109,12 @@ const tryMove = (
  * 移動元を 1 つに決められない手の手前で打ち切る。
  * @param lastTo 読み筋の 1 手目が「同」のときの移動先（直前に指された手の移動先）
  */
-export function parseKifPv(state: PositionState, text: string, lastTo: Square | null): string[] {
+export function parseKifPv(
+    state: PositionState,
+    text: string,
+    lastTo: Square | null,
+    maxMoves = Infinity,
+): string[] {
     const pv: string[] = [];
     let current = state;
     let previousTo = lastTo;
@@ -118,6 +123,7 @@ export function parseKifPv(state: PositionState, text: string, lastTo: Square | 
         .split(/[▲△☗☖▼▽]/)
         .filter((section) => section !== "");
     for (const section of sections) {
+        if (pv.length >= maxMoves) break;
         const match = MOVE_PATTERN.exec(section);
         if (!match) break;
         const [, fileText, rankText, name, horizontal, vertical, suffix, fromFile, fromRank] =

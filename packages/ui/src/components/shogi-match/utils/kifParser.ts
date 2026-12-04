@@ -11,6 +11,8 @@ import {
     parseKifPv,
     parseStudySfen,
     type Square,
+    STUDY_LIMITS,
+    StudyLimitError,
 } from "@shogi/app-core";
 import { START_POSITIONS } from "../play/startPositions";
 
@@ -274,8 +276,35 @@ function parseSearchComment(line: string): SearchComment | null {
     return null;
 }
 
+// 変化で同じ手順が再掲されたときは、同じ局面として数え、読み筋の解析にも同じ盤面を使う。
+function indexStudyKifMoves(moves: readonly ParsedKifMove[]): number[] {
+    const root = { index: -1, depth: 0 };
+    const paths = new Map<string, typeof root>();
+    const indexed: (typeof root)[] = [];
+    for (const [index, move] of moves.entries()) {
+        const parent = move.parentMoveIndex === -1 ? root : indexed[move.parentMoveIndex];
+        const depth = parent.depth + 1;
+        if (depth > STUDY_LIMITS.lineLength) throw new StudyLimitError("lineLength");
+        const key = `${parent.index}:${move.data.usiMove}`;
+        let path = paths.get(key);
+        if (!path) {
+            if (paths.size + 1 >= STUDY_LIMITS.nodesPerStudy) {
+                throw new StudyLimitError("nodesPerStudy");
+            }
+            path = { index, depth };
+            paths.set(key, path);
+        }
+        indexed.push(path);
+    }
+    return indexed.map((path) => path.index);
+}
+
 /** 移動元のない読み筋は、その手を指した局面がないと USI に変換できない。 */
-function resolvePvTexts(startSfen: string | undefined, moves: ParsedKifMove[]): void {
+function resolvePvTexts(
+    startSfen: string | undefined,
+    moves: ParsedKifMove[],
+    studyIndexes?: number[],
+): void {
     if (!moves.some((move) => move.pvText !== undefined)) return;
     let start: PositionState;
     try {
@@ -284,17 +313,28 @@ function resolvePvTexts(startSfen: string | undefined, moves: ParsedKifMove[]): 
         return;
     }
 
-    const positions: (PositionState | undefined)[] = [];
+    const positions = new Map<number, PositionState>();
     for (const [index, move] of moves.entries()) {
-        const parent = move.parentMoveIndex === -1 ? start : positions[move.parentMoveIndex];
-        if (!parent) continue;
-        const applied = applyMoveAllowingStudyPass(parent, move.data.usiMove, {
-            validateTurn: false,
-        });
-        if (!applied.ok) continue;
-        positions[index] = applied.next;
+        const positionIndex = studyIndexes?.[index] ?? index;
+        let position = positions.get(positionIndex);
+        if (!position) {
+            const parentIndex = studyIndexes?.[move.parentMoveIndex] ?? move.parentMoveIndex;
+            const parent = parentIndex === -1 ? start : positions.get(parentIndex);
+            if (!parent) continue;
+            const applied = applyMoveAllowingStudyPass(parent, move.data.usiMove, {
+                validateTurn: false,
+            });
+            if (!applied.ok) continue;
+            position = applied.next;
+            positions.set(positionIndex, position);
+        }
         if (move.pvText === undefined) continue;
-        const pv = parseKifPv(applied.next, move.pvText, move.toSquare);
+        const pv = parseKifPv(
+            position,
+            move.pvText,
+            move.toSquare,
+            studyIndexes ? STUDY_LIMITS.pvLength : undefined,
+        );
         if (pv.length > 0) move.data.pv = pv;
     }
 }
@@ -494,7 +534,7 @@ const KIF_MOVE_LINE =
 const KIF_VARIATION_PREFIX = /^変化[:：]/;
 const KIF_VARIATION_HEADER = /^変化[:：]\s*(\d+)\s*手$/;
 const KIF_MOVE_PREFIX = /^(?:\d+\s+)?(?:[▲△☗☖]\s*)?/;
-const KIF_MOVE_TIME = /\s*[(（]\s*\d+:\d+\s*\/\s*[\d:]+\s*[)）]$/;
+const KIF_MOVE_TIME = /[(（]\s*\d+:\d+\s*\/\s*[\d:]+\s*[)）]$/;
 const KIF_END_NOTATION =
     /^(?:投了|中断|千日手|持将棋|反則(?:勝ち|負け)?|切れ負け|時間切れ(?:負け)?|入玉(?:宣言)?(?:勝ち)?|不戦[勝敗]|詰み|不詰)$/;
 const KIF_PIECE_AND_DIRECTION =
@@ -503,9 +543,11 @@ const KIF_PIECE_AND_DIRECTION =
 function stripKifMoveDecoration(line: string): string {
     return line
         .replace(KIF_MOVE_PREFIX, "")
-        .replace(/\s*\+$/, "")
+        .replace(/\+$/, "")
+        .trimEnd()
         .replace(KIF_MOVE_TIME, "")
-        .replace(/\s*\+$/, "")
+        .trimEnd()
+        .replace(/\+$/, "")
         .trimEnd();
 }
 
@@ -566,7 +608,7 @@ function parseKifLine(
         return null;
     }
 
-    const moveStr = stripKifMoveDecoration(trimmed);
+    const moveStr = stripKifMoveDecoration(trimmed).replace(/\s{2,}/g, " ");
     if (!moveStr || KIF_END_NOTATION.test(moveStr)) return null;
 
     const elapsedMs = parseTimeNotation(trimmed);
@@ -648,7 +690,13 @@ function parseKifLine(
  */
 export function parseKif(
     kifText: string,
-    { strictMoves = false }: { strictMoves?: boolean } = {},
+    {
+        strictMoves = false,
+        enforceStudyLimits = false,
+    }: {
+        strictMoves?: boolean;
+        enforceStudyLimits?: boolean;
+    } = {},
 ): KifParseResult {
     if (!kifText?.trim()) {
         return {
@@ -798,7 +846,8 @@ export function parseKif(
     }
 
     startSfen ??= handicapSfen;
-    resolvePvTexts(startSfen, parsedMoves);
+    const studyIndexes = enforceStudyLimits ? indexStudyKifMoves(parsedMoves) : undefined;
+    resolvePvTexts(startSfen, parsedMoves, studyIndexes);
     const moves = moveData.map((data) => data.usiMove);
 
     if (moves.length === 0 && bodSfen === null) {

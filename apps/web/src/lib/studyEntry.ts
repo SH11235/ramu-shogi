@@ -80,18 +80,31 @@ export function createStudyFromKifuTree(
     return createFromKifuTree(tree, info, withDefaults(deps)).then(reportStudyCreated);
 }
 
-/** 研究ノートから写した文書を、新しいノートとして保存する。 */
 export function createStudyFromDocument(
     doc: StudyDocument,
-    deps: Partial<StudyEntryDeps> & { requiredOwner?: string } = {},
+    {
+        importSource,
+        ...deps
+    }: Partial<StudyEntryDeps> & {
+        requiredOwner?: string;
+        importSource?: "hash";
+    } = {},
 ): Promise<OpenOrCreateStudyResult> {
-    return createFromDocument(doc, withDefaults(deps)).then(reportStudyCreated);
+    return createFromDocument(doc, withDefaults(deps)).then((result) =>
+        reportStudyCreated(result, importSource),
+    );
 }
 
 // ログイン中に作ったノートはサーバーへ同期される。ログインしていなければ端末内だけ
-function reportStudyCreated<T extends OpenOrCreateStudyResult>(result: T): T {
+function reportStudyCreated<T extends OpenOrCreateStudyResult>(
+    result: T,
+    importSource?: "hash",
+): T {
     if (result.existing) return result;
-    usageClient.track("study_create", { where: usageClient.isLoggedIn() ? "server" : "local" });
+    usageClient.track("study_create", {
+        where: usageClient.isLoggedIn() ? "server" : "local",
+        ...(importSource ? { import_source: importSource } : {}),
+    });
     return result;
 }
 
