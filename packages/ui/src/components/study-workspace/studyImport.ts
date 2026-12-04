@@ -359,7 +359,7 @@ export function parseKifuTextForStudy(
 }
 
 /** 上限を超えた棋譜を取り込もうとしたときの説明。 */
-export const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
+const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
     lineLength: "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
     nodesPerStudy: "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
     treeBytes: "この棋譜は大きすぎます（変化やコメントが多すぎます）。",
