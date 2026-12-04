@@ -256,8 +256,8 @@ function kifHeaders(
     const moves =
         source.kind === "moves" ? source.moves : source.moveData.map((move) => move.usiMove);
     // 途中局面からの KIF は、開始局面からの絶対手数で書くものと、1 手目から数え直すもの
-    // （対局画面の KIF コピーなど）がある。どちらの手数でも終局行と結果行を読む。
-    const lastPlies = [kifStartPly(source.startSfen) + moves.length, moves.length];
+    // （対局画面の KIF コピーなど）がある。最初に合った数え方だけで終局行と結果行を読む。
+    let lastPlies = [kifStartPly(source.startSfen) + moves.length, moves.length];
     let endingMove: string | undefined;
     let summaryLine: string | undefined;
     for (const line of text.split(/\r?\n/)) {
@@ -271,10 +271,12 @@ function kifHeaders(
             if (!ending) continue;
             meta.termination = ending;
             endingMove = `${lastPly + 1} ${ending}`;
+            lastPlies = [lastPly];
             break;
         }
         const summary = KIF_SUMMARY.exec(trimmed);
         if (!summary || !lastPlies.includes(Number(summary[1]))) continue;
+        lastPlies = [Number(summary[1])];
         summaryLine = trimmed;
         const [, , reason, side, outcome, draw] = summary;
         if (side) {

@@ -461,6 +461,22 @@ describe("parseKifuTextForStudy の開始局面付き KIF", () => {
         });
     });
 
+    it("絶対手数の終局のあとに、数え直した手数の結果行があっても勝敗を上書きしない", () => {
+        const source = parseKifuTextForStudy(
+            [
+                `開始局面：sfen ${startSfen}`,
+                "42 ４一玉(51)",
+                "43 ６九玉(59)",
+                "44 ３一玉(41)",
+                "45 ７九玉(69)",
+                "46 投了",
+                "まで45手で先手の勝ち",
+                "まで4手で後手の勝ち",
+            ].join("\n"),
+        );
+        expect(source).toMatchObject({ meta: { result: "WIN_BLACK", termination: "投了" } });
+    });
+
     it("1 手目から数え直した途中局面の KIF でも、本譜の終局を取り込む", () => {
         const ending = ["5 投了", "まで4手で先手の勝ち"];
         const source = parseKifuTextForStudy(
