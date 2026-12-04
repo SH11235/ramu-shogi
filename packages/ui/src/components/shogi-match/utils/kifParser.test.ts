@@ -100,6 +100,34 @@ describe("parseKif", () => {
         expect(result).toMatchObject({ success: true, moves: ["2d3c+", "4c3c"] });
     });
 
+    it("行区切りが混ざった長いヘッダーを短時間で読み飛ばす", () => {
+        const spaces = " ".repeat(16_000);
+        const kif = `手合割：${spaces}平手\u2028末尾\n開始局面：${spaces}${HIRATE_SFEN}\u2029末尾\n1 ７六歩(77)`;
+        const start = performance.now();
+        const result = parseKif(kif, { strictMoves: true });
+        const elapsed = performance.now() - start;
+        expect(result).toMatchObject({ success: true, startSfen: undefined, moves: ["7g7f"] });
+        expect(elapsed).toBeLessThan(10);
+    });
+
+    it("手数・手番・消費時間・末尾の印を除き、全角空白が2個の同を読む", () => {
+        const kif = [
+            "1 ▲３四歩(35)+\t( 0:05/00:00:05)",
+            "2 △同　　歩(33) ( 1:02/00:01:02)+",
+            "3 ▲２六歩(27)　（ 0:03 / 00:00:08 ）",
+        ].join("\n");
+        expect(parseKif(kif, { strictMoves: true }).moveData).toEqual([
+            { usiMove: "3e3d", elapsedMs: 5_000 },
+            { usiMove: "3c3d", elapsedMs: 62_000 },
+            { usiMove: "2g2f", elapsedMs: undefined },
+        ]);
+    });
+
+    it("本譜の欠番は厳格な取り込みでだけ断る", () => {
+        const kif = "1 ７六歩(77)\n3 ３四歩(33)";
+        expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({ success: false });
+    });
+
     describe("成り判定", () => {
         it("成りの指し手に + を付ける", () => {
             const result = parseKif("1 ２二角成(88)");
@@ -209,6 +237,15 @@ describe("parseKif の局面図（BOD）", () => {
             moveData: [],
             startSfen:
                 "l1sg3nl/1r3kg2/p1npppsp1/2p3p1p/1p5P1/2P2PP1P/PPSPP1N2/5S1R1/LN1GKG2L b Bb 1",
+        });
+    });
+
+    it("BOD の手数と本譜の最初の手の矛盾は手番号を厳格に読むときだけ断る", () => {
+        const kif = [...BOD, "手数＝22", "1 ７八金(69)"].join("\n");
+        expect(parseKif(kif, { strictMoveNumbers: true })).toMatchObject({ success: false });
+        expect(parseKif(kif, { strictMoves: true })).toMatchObject({
+            success: true,
+            moves: ["6i7h"],
         });
     });
 

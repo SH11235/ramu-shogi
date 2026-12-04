@@ -227,7 +227,7 @@ interface HandPiecesDisplayProps {
      * 横長の段で、持ち駒が無くても 1 段分の高さを取る（駒を取った・打ったときに盤が上下に動かないように）。
      * 縦の駒台は盤の高さに合わせるので効かない。
      */
-    reserveHeight?: boolean;
+    reserveHeight?: boolean | "compact";
 }
 
 export function HandPiecesDisplay({
@@ -276,6 +276,8 @@ export function HandPiecesDisplay({
     // 縦の駒台は枠を固定で見せるので、空でも外さない。
     const isRowHidden = shouldHideEmptyPieces && allPiecesEmpty && isCompactLayout && !vertical;
     const reservesHeight = reserveHeight && !vertical;
+    const reservedRowHeight =
+        reserveHeight === "compact" ? "min-h-[34px]" : RESERVED_ROW_HEIGHT[frame];
     if (isRowHidden && !reservesHeight) {
         return null;
     }
@@ -284,7 +286,7 @@ export function HandPiecesDisplay({
             <div
                 className={cn(
                     "w-full",
-                    RESERVED_ROW_HEIGHT[frame],
+                    reservedRowHeight,
                     // 持ち駒が無くても、持っているときと同じ枠のまま中を空にする。
                     frame === "outline" && "rounded-md border border-border",
                 )}
@@ -518,7 +520,7 @@ export function HandPiecesDisplay({
         </div>
     );
     return reservesHeight ? (
-        <div className={cn("w-full", RESERVED_ROW_HEIGHT[frame])}>{content}</div>
+        <div className={cn("w-full", reservedRowHeight)}>{content}</div>
     ) : (
         content
     );

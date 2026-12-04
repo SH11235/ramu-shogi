@@ -339,29 +339,19 @@ function resolvePvTexts(
     }
 }
 
-/**
- * 開始局面行をパースしてSFENを取得
- * @param line KIFヘッダー行
- * @returns SFEN文字列またはnull
- */
+const KIF_HANDICAP_HEADER = /^手合割[:：]/;
+const KIF_START_SFEN_HEADER = /^開始局面[:：]/;
+
+function kifHeaderValue(line: string, prefix: RegExp): string | undefined {
+    const match = prefix.exec(line);
+    if (!match) return undefined;
+    const value = line.slice(match[0].length).trim();
+    return /[\r\n\u2028\u2029]/.test(value) ? undefined : value;
+}
+
 function parseStartSfenLine(line: string): string | null {
-    const trimmed = line.trim();
-
-    // 「手合割：平手」を処理
-    const handicapMatch = trimmed.match(/^手合割[:：]\s*(.+)$/);
-    if (handicapMatch) {
-        const handicap = handicapMatch[1].trim();
-        if (handicap.startsWith("平手")) {
-            return "startpos";
-        }
-        return null;
-    }
-
-    // 「開始局面：」を処理
-    const sfenMatch = trimmed.match(/^開始局面[:：]\s*(.+)$/);
-    if (!sfenMatch) return null;
-
-    const raw = sfenMatch[1].trim();
+    if (kifHeaderValue(line, KIF_HANDICAP_HEADER)?.startsWith("平手")) return "startpos";
+    const raw = kifHeaderValue(line, KIF_START_SFEN_HEADER);
     if (!raw) return null;
     if (raw.startsWith("平手")) {
         const parsed = parseSfen("startpos");
@@ -374,9 +364,8 @@ function parseStartSfenLine(line: string): string | null {
 
 /** 明示の開始局面がないときに使う、駒落ちの手合割。 */
 export function namedKifHandicapSfen(line: string): string | undefined {
-    const match = /^手合割[:：]\s*(.+)$/.exec(line.trim());
-    if (!match) return undefined;
-    const name = match[1].trim();
+    const name = kifHeaderValue(line.trim(), KIF_HANDICAP_HEADER);
+    if (!name) return undefined;
     return START_POSITIONS.find(
         (position) => position.label === name || position.kifAliases?.includes(name),
     )?.sfen;
@@ -475,11 +464,11 @@ function parseBodRow(line: string): string | null {
  * 書式: `後手の持駒：〜`、9 段の `|…|一`〜`|…|九`、`先手の持駒：〜`、後手から指すなら `後手番`。
  * 駒落ちの `上手`（後手）・`下手`（先手）の書き方も読む。`手数＝N` があれば次の手を N+1 手目とする。
  */
-function parseBodPosition(lines: readonly string[]): string | null {
+function parseBodPosition(lines: readonly string[]): { sfen: string; nextPly?: number } | null {
     const rows: string[] = [];
     const hands: Array<{ side: string; text: string; line: string }> = [];
     let turn: "b" | "w" = "b";
-    let moveNumber = 1;
+    let nextPly: number | undefined;
     for (const raw of lines) {
         const line = raw.trim();
         // 指し手の区切り行か、指し手として読める最初の行で止める（指し手のあとに書かれた局面図を
@@ -500,7 +489,7 @@ function parseBodPosition(lines: readonly string[]): string | null {
         }
         if (/^(後手番|上手番)$/.test(line)) turn = "w";
         const plyMatch = line.match(/^手数[＝=](\d+)/);
-        if (plyMatch) moveNumber = Number.parseInt(plyMatch[1], 10) + 1;
+        if (plyMatch) nextPly = Number.parseInt(plyMatch[1], 10) + 1;
     }
     // 盤が無ければ局面図ではない（見出しに持ち駒の行だけがある KIF などは、ここでは読まない）。
     if (rows.length === 0) return null;
@@ -514,7 +503,7 @@ function parseBodPosition(lines: readonly string[]): string | null {
         else goteHand = parsed.toLowerCase();
     }
     const handsSfen = senteHand + goteHand;
-    return `${rows.join("/")} ${turn} ${handsSfen === "" ? "-" : handsSfen} ${moveNumber}`;
+    return { sfen: `${rows.join("/")} ${turn} ${handsSfen || "-"} ${nextPly ?? 1}`, nextPly };
 }
 
 /**
@@ -692,9 +681,11 @@ export function parseKif(
     kifText: string,
     {
         strictMoves = false,
+        strictMoveNumbers = false,
         enforceStudyLimits = false,
     }: {
         strictMoves?: boolean;
+        strictMoveNumbers?: boolean;
         enforceStudyLimits?: boolean;
     } = {},
 ): KifParseResult {
@@ -718,12 +709,11 @@ export function parseKif(
     const strict = strictMoves || hasVariations;
     let section = moveData;
     let parentMoveIndex = -1;
-    let nextMoveNumber: number | undefined;
     let lastInSection: ParsedKifMove | undefined;
     // 局面図があれば、それが開始局面（「手合割」より優先する。局面図のある KIF の手合割は飾り）。
-    let bodSfen: string | null;
+    let bod: ReturnType<typeof parseBodPosition>;
     try {
-        bodSfen = parseBodPosition(lines);
+        bod = parseBodPosition(lines);
     } catch (error) {
         return {
             success: false,
@@ -732,21 +722,22 @@ export function parseKif(
             error: `KIF の局面図を読めません: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
-    let startSfen: string | undefined = bodSfen ?? undefined;
+    let nextMoveNumber = strictMoveNumbers ? bod?.nextPly : undefined;
+    let startSfen = bod?.sfen;
     let handicapSfen: string | undefined;
 
     let unreadableMove: string | undefined;
     for (const line of lines) {
-        const startSfenFromLine = parseStartSfenLine(line);
+        const trimmed = line.trim();
+        const startSfenFromLine = parseStartSfenLine(trimmed);
         if (startSfenFromLine && !startSfen) {
             startSfen = startSfenFromLine;
             continue;
         }
         if (!startSfen && !handicapSfen && moveData.length === 0) {
-            handicapSfen = namedKifHandicapSfen(line);
+            handicapSfen = namedKifHandicapSfen(trimmed);
         }
 
-        const trimmed = line.trim();
         if (KIF_VARIATION_PREFIX.test(trimmed)) {
             const variation = trimmed.match(KIF_VARIATION_HEADER);
             const variationNumber = Number(variation?.[1]);
@@ -804,11 +795,13 @@ export function parseKif(
 
         const prevTo = parsedMoves[parentMoveIndex]?.toSquare ?? null;
         const result = parseKifLine(line, prevTo, strict);
-        if (result) {
+        const looksLikeMove = !result && KIF_MOVE_LINE.test(trimmed);
+        const isEnding = looksLikeMove && KIF_END_NOTATION.test(stripKifMoveDecoration(trimmed));
+        if (result || (strictMoveNumbers && isEnding)) {
             const explicitNumber = trimmed.match(/^(\d+)\s+/);
             const moveNumber = explicitNumber ? Number(explicitNumber[1]) : (nextMoveNumber ?? 1);
             if (
-                hasVariations &&
+                (strictMoveNumbers || hasVariations) &&
                 (!Number.isSafeInteger(moveNumber) ||
                     moveNumber < 1 ||
                     (nextMoveNumber !== undefined && moveNumber !== nextMoveNumber))
@@ -817,8 +810,15 @@ export function parseKif(
                     success: false,
                     moves: [],
                     moveData: [],
-                    error: `指し手の手数が連続していません: ${trimmed}`,
+                    error:
+                        unreadableMove && strictMoveNumbers
+                            ? `指し手を読み取れませんでした: ${unreadableMove}`
+                            : `指し手の手数が連続していません: ${trimmed}`,
                 };
+            }
+            if (!result) {
+                if (hasVariations) lastInSection = undefined;
+                continue;
             }
             const data = { usiMove: result.usiMove, elapsedMs: result.elapsedMs };
             lastInSection = { data, parentMoveIndex, toSquare: result.toSquare };
@@ -827,8 +827,8 @@ export function parseKif(
             latestMoveByNumber.set(moveNumber, lastInSection);
             section.push(data);
             nextMoveNumber = moveNumber + 1;
-        } else if (KIF_MOVE_LINE.test(trimmed)) {
-            if (KIF_END_NOTATION.test(stripKifMoveDecoration(trimmed))) {
+        } else if (looksLikeMove) {
+            if (isEnding) {
                 if (hasVariations) lastInSection = undefined;
             } else {
                 unreadableMove ??= trimmed;
@@ -836,7 +836,7 @@ export function parseKif(
         }
     }
 
-    if (unreadableMove && (strict || (bodSfen !== null && moveData.length === 0))) {
+    if (unreadableMove && (strict || (bod !== null && moveData.length === 0))) {
         return {
             success: false,
             moves: [],
@@ -850,7 +850,7 @@ export function parseKif(
     resolvePvTexts(startSfen, parsedMoves, studyIndexes);
     const moves = moveData.map((data) => data.usiMove);
 
-    if (moves.length === 0 && bodSfen === null) {
+    if (moves.length === 0 && bod === null) {
         return {
             success: false,
             moves: [],

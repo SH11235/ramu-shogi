@@ -199,7 +199,7 @@ const isKifNonMoveLine = (line: string): boolean => {
  * 局面図があれば開始局面が明示されている（KIF の解析は手合割より局面図を優先する）。
  */
 const KIF_BOD_LINE =
-    /^(?:(?:先手|後手|下手|上手)の持駒[：:].*|[１２３４５６７８９1-9 ]+|\+-+\+|\|.*\|.*|(?:先手|後手|下手|上手)番|手数[＝=]\d+.*)$/;
+    /^(?:(?:先手|後手|下手|上手)の持駒[：:].*|[１２３４５６７８９1-9 ]+|\+-+\+|\|[^|\r\n\u2028\u2029]*\|.*|(?:先手|後手|下手|上手)番|手数[＝=]\d.*)$/;
 const KIF_BOD_ROW = /^\|.*\|/;
 const KIF_HANDICAP_LINE = /^手合割[：:]/;
 
@@ -375,7 +375,11 @@ export function explainImportError(error: unknown) {
 }
 
 export function parseStudyKifText(text: string): KifStudySource {
-    const source = parseKifSource(text, { strictMoves: true, enforceStudyLimits: true });
+    const source = parseKifSource(text, {
+        strictMoves: true,
+        strictMoveNumbers: true,
+        enforceStudyLimits: true,
+    });
     return { ...source, ...kifHeaders(text, source, { inferTitle: false }) };
 }
 

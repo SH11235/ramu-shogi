@@ -81,6 +81,26 @@ describe("prepareStudyHashImport", () => {
         ).resolves.toMatchObject({ title: expect.stringMatching(/^取り込んだ棋譜（/) });
     });
 
+    it("長い名前は文字の途中で切らず、上限までを初期値にする", async () => {
+        const name = "🐩".repeat(STUDY_LIMITS.titleLength);
+        await expect(
+            prepareStudyHashImport(hashFor(KIF, `${name} A`), { replayMovesStrict: replay() }),
+        ).resolves.toMatchObject({ title: name });
+    });
+
+    it.each([
+        ["BOD と最初の手", KIF.replace("手数＝41", "手数＝40")],
+        ["本譜の欠番", KIF.replace("43 ７六歩(77)", "44 ７六歩(77)")],
+        ["変化の見出しと最初の手", KIF.replace("42 ４二玉(51)", "43 ４二玉(51)")],
+        ["変化の欠番", `${KIF}\n44 ７六歩(77)`],
+    ])("%s の手番号が矛盾する KIF を再生前に拒む", async (_case, text) => {
+        const replayMovesStrict = replay();
+        await expect(prepareStudyHashImport(hashFor(text), { replayMovesStrict })).rejects.toThrow(
+            "KIF を読み取れませんでした",
+        );
+        expect(replayMovesStrict).not.toHaveBeenCalled();
+    });
+
     it("読めない着手を含む KIF を拒む", async () => {
         await expect(
             prepareStudyHashImport(hashFor("1 ７六歩(77)\n2 ３四歩"), {
@@ -107,6 +127,29 @@ describe("prepareStudyHashImport", () => {
         await expect(prepareStudyHashImport(hashFor(text), { replayMovesStrict })).rejects.toThrow(
             "1,024 手まで",
         );
+        expect(replayMovesStrict).not.toHaveBeenCalled();
+    });
+
+    it("根を含む 2,000 局面は受理し、変化で再掲された手順は二重に数えない", async () => {
+        const line = (length: number, cycle: string[]) =>
+            Array.from({ length }, (_, index) => `${index + 1} ${cycle[index % cycle.length]}`);
+        const main = line(1_024, ["７八金(69)", "３二金(41)", "６九金(78)", "４一金(32)"]);
+        const variation = line(976, ["３八金(49)", "３二金(41)", "４九金(38)", "４一金(32)"]);
+        const prefix = [...main, "変化：1手", ...main, "変化：1手"];
+        const replayMovesStrict = replay();
+        const doc = await prepareStudyHashImport(
+            hashFor([...prefix, ...variation.slice(0, -1)].join("\n")),
+            { replayMovesStrict },
+        );
+        expect(Object.keys(doc.tree.nodes)).toHaveLength(2_000);
+        expect(replayMovesStrict).toHaveBeenCalledTimes(2);
+
+        replayMovesStrict.mockClear();
+        await expect(
+            prepareStudyHashImport(hashFor([...prefix, ...variation].join("\n")), {
+                replayMovesStrict,
+            }),
+        ).rejects.toThrow("2,000 局面まで");
         expect(replayMovesStrict).not.toHaveBeenCalled();
     });
 });

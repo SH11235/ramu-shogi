@@ -2,7 +2,6 @@ import {
     applyStudyMoveWithState,
     parseStudySfen,
     type Square,
-    STUDY_LIMITS,
     type StudyDocument,
     StudyLimitError,
 } from "@shogi/app-core";
@@ -17,7 +16,6 @@ import {
 } from "@shogi/ui/components/study-workspace/studyImport";
 import { decodeStudyHash } from "./studyHash";
 
-const TITLE_TOO_LONG = `ノートの名前は ${STUDY_LIMITS.titleLength} 文字までです。`;
 const KIF_READ_ERROR = "KIF を読み取れませんでした。";
 
 export async function prepareStudyHashImport(
@@ -39,9 +37,6 @@ export async function prepareStudyHashImport(
         throw new Error(KIF_READ_ERROR);
     }
     const title = name?.trim() || source.title;
-    if (title && Array.from(title).length > STUDY_LIMITS.titleLength) {
-        throw new Error(TITLE_TOO_LONG);
-    }
     try {
         return await prepareStudyFromKifuSource({ ...source, title }, { replayMovesStrict });
     } catch (error) {
