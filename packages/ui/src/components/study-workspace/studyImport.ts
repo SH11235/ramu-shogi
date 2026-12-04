@@ -188,7 +188,8 @@ const isKifNonMoveLine = (line: string, startPly: number): boolean => {
         trimmed.startsWith("*") ||
         /^手数-+指手-+(?:消費時間-+)?$/.test(trimmed) ||
         numberedKifEnding(trimmed, startPly + 1) !== undefined ||
-        Number(KIF_SUMMARY.exec(trimmed)?.[1]) === startPly ||
+        numberedKifEnding(trimmed, 1) !== undefined ||
+        [startPly, 0].includes(Number(KIF_SUMMARY.exec(trimmed)?.[1])) ||
         KIF_HEADER_LINE.test(trimmed) ||
         KIF_START_POSITION_LINE.test(trimmed) ||
         KIF_BOD_LINE.test(trimmed)
@@ -254,7 +255,9 @@ function kifHeaders(
     const meta: StudyMeta = {};
     const moves =
         source.kind === "moves" ? source.moves : source.moveData.map((move) => move.usiMove);
-    const lastPly = kifStartPly(source.startSfen) + moves.length;
+    // 途中局面からの KIF は、開始局面からの絶対手数で書くものと、1 手目から数え直すもの
+    // （対局画面の KIF コピーなど）がある。どちらの手数でも終局行と結果行を読む。
+    const lastPlies = [kifStartPly(source.startSfen) + moves.length, moves.length];
     let endingMove: string | undefined;
     let summaryLine: string | undefined;
     for (const line of text.split(/\r?\n/)) {
@@ -263,13 +266,15 @@ function kifHeaders(
         const match = KIF_HEADER.exec(trimmed);
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
-        const ending = numberedKifEnding(trimmed, lastPly + 1);
-        if (ending) {
+        for (const lastPly of lastPlies) {
+            const ending = numberedKifEnding(trimmed, lastPly + 1);
+            if (!ending) continue;
             meta.termination = ending;
             endingMove = `${lastPly + 1} ${ending}`;
+            break;
         }
         const summary = KIF_SUMMARY.exec(trimmed);
-        if (!summary || Number(summary[1]) !== lastPly) continue;
+        if (!summary || !lastPlies.includes(Number(summary[1]))) continue;
         summaryLine = trimmed;
         const [, , reason, side, outcome, draw] = summary;
         if (side) {

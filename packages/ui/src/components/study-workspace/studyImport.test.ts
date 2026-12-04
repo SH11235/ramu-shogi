@@ -452,6 +452,34 @@ describe("parseKifuTextForStudy の開始局面付き KIF", () => {
         });
     });
 
+    it("1 手目から数え直した KIF でも、開始局面の直後の終局を記録する", () => {
+        const ending = "1 投了\nまで0手で先手の勝ち";
+        expect(parseKifuTextForStudy(`開始局面：${startSfen}\n${ending}`)).toMatchObject({
+            kind: "moves",
+            moves: [],
+            meta: { result: "WIN_BLACK", termination: "投了", kifEndingText: ending },
+        });
+    });
+
+    it("1 手目から数え直した途中局面の KIF でも、本譜の終局を取り込む", () => {
+        const ending = ["5 投了", "まで4手で先手の勝ち"];
+        const source = parseKifuTextForStudy(
+            [
+                `開始局面：sfen ${startSfen}`,
+                "1 ４一玉(51)",
+                "2 ６九玉(59)",
+                "3 ３一玉(41)",
+                "4 ７九玉(69)",
+                ...ending,
+            ].join("\n"),
+        );
+        expect(source).toMatchObject({
+            kind: "moves",
+            moves: ["5a4a", "5i6i", "4a3a", "6i7i"],
+            meta: { result: "WIN_BLACK", termination: "投了", kifEndingText: ending.join("\n") },
+        });
+    });
+
     it.each([
         ["手数付きの局面図", [...BOD, "後手番", "手数＝41"].join("\n")],
         ["手数付きの SFEN", `開始局面：sfen ${startSfen}`],
