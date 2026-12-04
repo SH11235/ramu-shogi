@@ -1,3 +1,4 @@
+import { STANDARD_STUDY_RULES, studyChildNodeId, studyRootNodeId } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { parseKifuTextForStudy } from "./studyImport";
 
@@ -420,7 +421,7 @@ describe("parseKifuTextForStudy の連続対局の JSONL", () => {
     });
 });
 
-describe("parseKifuTextForStudy の局面図（BOD）だけの KIF", () => {
+describe("parseKifuTextForStudy の開始局面付き KIF", () => {
     const BOD = [
         "後手の持駒：なし",
         "  ９ ８ ７ ６ ５ ４ ３ ２ １",
@@ -433,6 +434,53 @@ describe("parseKifuTextForStudy の局面図（BOD）だけの KIF", () => {
         "+---------------------------+",
         "先手の持駒：金　",
     ];
+
+    const startSfen = "4k4/9/9/9/9/9/9/9/4K4 w G 42";
+
+    it("開始局面の直後に終局した場合も、その局面に終局を記録する", () => {
+        const ending = "42 投了\nまで41手で先手の勝ち";
+        expect(parseKifuTextForStudy(`開始局面：${startSfen}\n${ending}`)).toMatchObject({
+            kind: "moves",
+            startSfen,
+            moves: [],
+            meta: {
+                result: "WIN_BLACK",
+                termination: "投了",
+                kifEndingNodeId: studyRootNodeId(startSfen, STANDARD_STUDY_RULES),
+                kifEndingText: ending,
+            },
+        });
+    });
+
+    it.each([
+        ["手数付きの局面図", [...BOD, "後手番", "手数＝41"].join("\n")],
+        ["手数付きの SFEN", `開始局面：sfen ${startSfen}`],
+    ])("%s から始まる本譜の終局を取り込む", (_, start) => {
+        const ending = ["46 投了", "まで45手で先手の勝ち"];
+        const source = parseKifuTextForStudy(
+            [
+                start,
+                "42 ４一玉(51)",
+                "43 ６九玉(59)",
+                "44 ３一玉(41)",
+                "45 ７九玉(69)",
+                ...ending,
+            ].join("\n"),
+        );
+        const moves = ["5a4a", "5i6i", "4a3a", "6i7i"];
+        const root = studyRootNodeId(startSfen, STANDARD_STUDY_RULES);
+        expect(source).toMatchObject({
+            kind: "moves",
+            startSfen,
+            moves,
+            meta: {
+                result: "WIN_BLACK",
+                termination: "投了",
+                kifEndingNodeId: moves.reduce(studyChildNodeId, root),
+                kifEndingText: ending.join("\n"),
+            },
+        });
+    });
 
     it("見出しの無い局面図だけでも、その局面のノートにする", () => {
         expect(parseKifuTextForStudy(BOD.join("\n"))).toEqual({

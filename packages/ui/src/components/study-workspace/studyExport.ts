@@ -30,21 +30,26 @@ import {
     mateScoreSide,
     type NodeData,
 } from "../shogi-match/utils/kifFormat";
-import { KIF_SUMMARY, numberedKifEnding } from "../shogi-match/utils/kifParser";
+import { KIF_SUMMARY, kifStartPly, numberedKifEnding } from "../shogi-match/utils/kifParser";
 
 function importedKifEnding(
     doc: StudyDocument,
     lastNodeId: string | undefined,
-    ply: number,
+    moveCount: number,
+    startPly: number,
 ): KifEnding | undefined {
     if (!lastNodeId || doc.meta.kifEndingNodeId !== lastNodeId || !doc.meta.kifEndingText) return;
     const ending: KifEnding = {};
     const comments: string[] = [];
+    const lastPly = startPly + moveCount;
     for (const line of doc.meta.kifEndingText.split("\n")) {
-        const move = numberedKifEnding(line.trimStart(), ply + 1);
+        const trimmed = line.trimStart();
+        // 保存済みのノートには開始局面からの相対手数で終局を記録したものもある。
+        const move =
+            numberedKifEnding(trimmed, lastPly + 1) ?? numberedKifEnding(trimmed, moveCount + 1);
         if (move) ending.specialMove = move;
         const summary = KIF_SUMMARY.exec(line);
-        if (summary && Number(summary[1]) === ply)
+        if (summary && (Number(summary[1]) === lastPly || Number(summary[1]) === moveCount))
             ending.summary = summary[0].slice(`まで${summary[1]}手で`.length);
         if (line.startsWith("*")) comments.push(line.slice(1));
     }
@@ -95,6 +100,7 @@ export function exportStudyLineToKif(
         }
     }
     const startTurn = root?.positionAfter.turn ?? "sente";
+    const startPly = kifStartPly(tree.startSfen);
     return exportToKifString(convertMovesToKif(moves, boards, nodeData, startTurn), boards, {
         startTime: doc.meta.playedAt,
         endTime: doc.meta.finishedAt,
@@ -102,8 +108,9 @@ export function exportStudyLineToKif(
         goteName: doc.meta.whiteName?.trim() || undefined,
         includeEval: true,
         startSfen: tree.startSfen,
+        moveNumberOffset: startPly,
         comments,
-        ending: importedKifEnding(doc, line[moves.length], moves.length),
+        ending: importedKifEnding(doc, line[moves.length], moves.length, startPly),
     });
 }
 

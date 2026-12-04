@@ -155,9 +155,9 @@ interface UseGameControlsReturn {
     /** 進行中の開始を打ち切り、それが局面や時計を書き換えなくなるまで待つ */
     cancelPendingStart: () => Promise<void>;
     /** 検討モードを開始する */
-    handleStartReview: () => Promise<void>;
+    handleStartReview: () => Promise<boolean>;
     /** 編集済み局面を確定する */
-    finalizeEditedPosition: () => Promise<void>;
+    finalizeEditedPosition: () => Promise<boolean>;
     /** 検討モードから編集モードに移行する */
     handleEnterEditMode: () => Promise<void>;
     /** 平手初期局面にリセットする */
@@ -229,7 +229,7 @@ export function useGameControls({
      * 編集済み局面を確定する
      */
     const finalizeEditedPosition = async () => {
-        if (isMatchRunning) return;
+        if (isMatchRunning) return false;
         const current = positionRef.current;
         setBasePosition(clonePositionState(current));
         setInitialBoard(cloneBoard(current.board));
@@ -239,8 +239,10 @@ export function useGameControls({
             navigation.reset(current, newSfen);
             clearLegalCache();
             setIsEditMode(false);
+            return true;
         } catch {
             setMessage({ text: "局面の確定に失敗しました。", type: "error" });
+            return false;
         }
     };
 
@@ -407,12 +409,8 @@ export function useGameControls({
      * 検討モードを開始する
      */
     const handleStartReview = async () => {
-        if (!positionReady) return;
-        if (isEditMode) {
-            await finalizeEditedPosition();
-            setIsEditMode(false);
-        }
-        // isMatchRunningはfalseのままでisReviewModeになる
+        if (!positionReady) return false;
+        return !isEditMode || (await finalizeEditedPosition());
     };
 
     /**

@@ -106,7 +106,7 @@ export interface MatchStateContextValue {
     handleResetToStartpos: () => void;
     pauseAutoPlay: () => void;
     resumeAutoPlay: () => void;
-    handleStartReview: () => void;
+    handleStartReview: () => Promise<boolean>;
     handleEnterEditMode: () => void;
     enterEditModeFromPaused: () => void;
     handleResign: () => void;

@@ -37,15 +37,15 @@ describe("exportStudyLineToKif", () => {
         expect(exportStudyLineToKif(doc, tree, line)).toMatch(/\s3 投了\nまで2手で後手の勝ち/);
     });
 
-    it("後手番開始の投了と勝敗を元の手順だけに書き、同手数の変化に本譜を入れ替えても混ぜない", () => {
+    it.each([1, 42])("後手番開始（%i手目）の投了と勝敗は元の手順だけに書く", (firstPly) => {
+        const ending = `${firstPly + 2} 投了\nまで${firstPly + 1}手で先手の勝ち`;
         const source = parseKifuTextForStudy(
             [
                 "手合割：その他",
-                "開始局面：lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-                "1 ３四歩(33)",
-                "2 ７六歩(77)",
-                "3 投了",
-                "まで2手で先手の勝ち",
+                `開始局面：lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - ${firstPly}`,
+                `${firstPly} ３四歩(33)`,
+                `${firstPly + 1} ７六歩(77)`,
+                ending,
             ].join("\n"),
         );
         if (source.kind !== "moves") throw new Error("KIFを読み込めません");
@@ -65,11 +65,20 @@ describe("exportStudyLineToKif", () => {
         ]);
         const { tree } = buildStudyViewTree(edited, null);
         const original = exportStudyLineToKif(edited, tree, resolveStudyLine(tree, terminal));
-        expect(original).toMatch(/3 投了\nまで2手で先手の勝ち/);
-        expect(exportStudyLineToKif(edited, tree, resolveStudyLine(tree, root))).not.toMatch(
-            /投了|まで2手/,
+        expect(original).toContain(ending);
+        expect(original).toContain(`${firstPly} ３四歩(33)`);
+        expect(parseKifuTextForStudy(original)).toMatchObject({ meta: source.meta });
+        const legacy = {
+            ...edited,
+            meta: { ...edited.meta, kifEndingText: "3 投了\nまで2手で先手の勝ち" },
+        };
+        expect(exportStudyLineToKif(legacy, tree, resolveStudyLine(tree, terminal))).toContain(
+            ending,
         );
-        expect(exportStudyLineToKif(edited, tree, [root, first])).not.toMatch(/投了|まで1手/);
+        expect(exportStudyLineToKif(edited, tree, resolveStudyLine(tree, root))).not.toMatch(
+            /投了|まで\d+手/,
+        );
+        expect(exportStudyLineToKif(edited, tree, [root, first])).not.toMatch(/投了|まで\d+手/);
         expect(
             exportStudyLineToKif(
                 { ...edited, meta: { result: "WIN_BLACK", termination: "投了" } },

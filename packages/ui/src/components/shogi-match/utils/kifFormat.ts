@@ -702,6 +702,7 @@ interface KifExportOptions {
     includeEval?: boolean;
     /** 開始局面（SFEN形式） */
     startSfen?: string;
+    moveNumberOffset?: number;
     /**
      * 手ごとのコメント（手数 → コメント。0 は開始局面）。`*` で始まるコメント行として出す。
      * 空のコメントは出さない。
@@ -892,6 +893,7 @@ export function exportToKifString(
     if (endTime) lines.push(`終了日時：${endTime}`);
 
     const normalizedStartSfen = normalizeStartSfen(options.startSfen);
+    const moveNumberOffset = options.moveNumberOffset ?? 0;
     const startsFromHirate = !normalizedStartSfen || normalizedStartSfen === HIRATE_SFEN;
 
     // 手合割。「平手」と書くと読み込み側は開始局面行より手合割を優先して平手から始める
@@ -944,7 +946,7 @@ export function exportToKifString(
         const cumulativeMs = isOddPly ? oddPlyCumulativeMs : evenPlyCumulativeMs;
 
         const moveLine = formatMoveForKifFile(
-            ply,
+            ply + moveNumberOffset,
             move.usiMove,
             board,
             prevTo,
@@ -966,7 +968,7 @@ export function exportToKifString(
     }
 
     if (options.ending) {
-        const lastPly = kifMoves.at(-1)?.ply ?? 0;
+        const lastPly = (kifMoves.at(-1)?.ply ?? 0) + moveNumberOffset;
         lines.push(...formatKifEndingLines(options.ending, lastPly));
     }
 
