@@ -66,7 +66,7 @@ interface UsePlayScreenOptions
     cancelPendingStart: () => Promise<void>;
     handleResetToStartpos: () => Promise<void>;
     handleEnterEditMode: () => Promise<void>;
-    handleStartReview: () => Promise<void>;
+    handleStartReview: ReturnType<typeof useGameControls>["handleStartReview"];
     applyEditedPosition: (next: PositionState) => void;
     importSfen: (sfen: string, moves: string[]) => Promise<void>;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
@@ -209,7 +209,7 @@ export function usePlayScreen({
         const custom = nnueList.find((nnue) => nnue.id === selection.nnueId);
         return custom?.displayName ?? "簡易AI";
     };
-    const openStudyNow = useEffectEvent(() => {
+    const openStudyNow = () => {
         // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
         onOpenAsStudy?.(
             navigation.tree,
@@ -217,12 +217,13 @@ export function usePlayScreen({
                 ? { players: { sente: playerNameFor("sente"), gote: playerNameFor("gote") } }
                 : {},
         );
-    });
+    };
+    const openStudyAfterEdit = useEffectEvent(openStudyNow);
     // 局面の編集中は、棋譜のツリーが編集前の局面のまま。確定（編集モードを抜ける）を待ってから開く。
     useEffect(() => {
         if (!pendingOpenStudy || isEditMode) return;
         setPendingOpenStudy(false);
-        openStudyNow();
+        openStudyAfterEdit();
     }, [pendingOpenStudy, isEditMode]);
     const treeFitsStudy = [...navigation.tree.nodes.values()].every(
         (node) => node.usiMove === null || isStudyUsiMove(node.usiMove),
@@ -398,8 +399,9 @@ export function usePlayScreen({
                             if (isEditMode) {
                                 // 局面の準備が済んでいなければ、確定できない（待ちだけが残るのを避ける）。
                                 if (!positionReady) return;
-                                setPendingOpenStudy(true);
-                                void handleStartReview();
+                                void handleStartReview().then((finalized) => {
+                                    if (finalized) setPendingOpenStudy(true);
+                                });
                             } else {
                                 openStudyNow();
                             }

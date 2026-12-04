@@ -73,7 +73,7 @@ function deferred<T>() {
     return { promise, resolve };
 }
 
-function renderControls({ isPaused = false }: { isPaused?: boolean } = {}) {
+function renderControls({ isPaused = false, isEditMode = false } = {}) {
     const position: PositionState = {
         board: createInitialBoard(),
         hands: createEmptyHands(),
@@ -94,7 +94,7 @@ function renderControls({ isPaused = false }: { isPaused?: boolean } = {}) {
         } as unknown as UseKifuNavigationResult,
         isMatchRunning: false,
         isPaused,
-        isEditMode: false,
+        isEditMode,
         positionReady: true,
         startSfen: "startpos",
         passRightsSettings: { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
@@ -161,6 +161,24 @@ function renderControls({ isPaused = false }: { isPaused?: boolean } = {}) {
         props,
     };
 }
+
+describe("starting a review", () => {
+    it("keeps editing when SFEN conversion fails", async () => {
+        const { hook, props } = renderControls({ isEditMode: true });
+        vi.mocked(props.refreshStartSfen).mockRejectedValueOnce(new Error("Invalid position"));
+
+        await act(async () => {
+            expect(await hook.result.current.handleStartReview()).toBe(false);
+        });
+
+        expect(props.setIsEditMode).not.toHaveBeenCalled();
+        expect(props.navigation.reset).not.toHaveBeenCalled();
+        expect(props.setMessage).toHaveBeenCalledWith({
+            text: "局面の確定に失敗しました。",
+            type: "error",
+        });
+    });
+});
 
 describe("starting a match", () => {
     afterEach(() => setVisibility("visible"));

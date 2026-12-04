@@ -127,7 +127,7 @@ function renderPausedMatch() {
             cancelPendingStart: controls.cancelPendingStart,
             handleResetToStartpos,
             handleEnterEditMode: vi.fn(async () => {}),
-            handleStartReview: vi.fn(async () => {}),
+            handleStartReview: controls.handleStartReview,
             applyEditedPosition: vi.fn(),
             importSfen: vi.fn(async () => {}),
         } as unknown as Parameters<typeof usePlayScreen>[0]);

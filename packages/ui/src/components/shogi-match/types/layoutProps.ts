@@ -12,7 +12,7 @@ import type {
 } from "@shogi/app-core";
 import type { NnueAccountStore } from "../../nnue-library/types";
 import type { ShogiBoardCell, ShogiBoardMoveShadow } from "../../shogi-board";
-import type { SelectionState } from "../contexts/MatchStateContext.types";
+import type { MatchStateContextValue, SelectionState } from "../contexts/MatchStateContext.types";
 import type { HintSearchOptions } from "../hooks/useBatchAnalysis";
 import type { ClockSettings, TickState } from "../hooks/useClockManager";
 import type {
@@ -245,7 +245,7 @@ export interface BoardHandlersProps {
     handleResetToStartpos: () => void;
     pauseAutoPlay: () => void;
     resumeAutoPlay: () => void;
-    handleStartReview: () => void;
+    handleStartReview: MatchStateContextValue["handleStartReview"];
     handleEnterEditMode: () => void;
     enterEditModeFromPaused: () => void;
     handleResign: () => void;

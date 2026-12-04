@@ -1,4 +1,9 @@
-import { createEmptyHands, createInitialBoard, type PositionState } from "@shogi/app-core";
+import {
+    createEmptyHands,
+    createInitialBoard,
+    createKifuTree,
+    type PositionState,
+} from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
@@ -12,7 +17,9 @@ function deferred() {
     return { promise, resolve };
 }
 
-function renderPlayScreen() {
+type PlayScreenOptions = Parameters<typeof usePlayScreen>[0];
+
+function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}) {
     const position: PositionState = {
         board: createInitialBoard(),
         hands: createEmptyHands(),
@@ -34,7 +41,7 @@ function renderPlayScreen() {
         positionReady: true,
         startSfen: "startpos",
         moves: [],
-        navigation: { tree: { nodes: new Map() } } as unknown as UseKifuNavigationResult,
+        navigation: { tree: createKifuTree(position, "startpos") } as UseKifuNavigationResult,
         isMatchRunning: false,
         isPaused: false,
         setIsPaused: vi.fn(),
@@ -63,13 +70,59 @@ function renderPlayScreen() {
         cancelPendingStart: vi.fn(async () => {}),
         handleResetToStartpos: vi.fn(() => reset.promise),
         handleEnterEditMode: vi.fn(async () => {}),
-        handleStartReview: vi.fn(async () => {}),
+        handleStartReview: vi.fn(async () => true),
         applyEditedPosition: vi.fn(),
         importSfen: vi.fn(() => imported.promise),
-    } as unknown as Parameters<typeof usePlayScreen>[0];
-    const hook = renderHook(() => usePlayScreen(options));
-    return { hook, imported, reset };
+        ...overrides,
+    } as unknown as PlayScreenOptions;
+    const hook = renderHook(usePlayScreen, { initialProps: options });
+    return { hook, imported, reset, options };
 }
+
+describe("usePlayScreen の研究ノートで開く", () => {
+    it("局面の確定に失敗したら、後で編集を抜けても研究ノートを開かない", async () => {
+        const onOpenAsStudy = vi.fn();
+        const handleStartReview = vi.fn(async () => false);
+        const { hook, options } = renderPlayScreen({
+            isEditMode: true,
+            handleStartReview,
+            onOpenAsStudy,
+        });
+
+        await act(async () => hook.result.current?.openStudy?.());
+        expect(handleStartReview).toHaveBeenCalledOnce();
+        expect(onOpenAsStudy).not.toHaveBeenCalled();
+
+        hook.rerender({ ...options, isEditMode: false });
+        expect(onOpenAsStudy).not.toHaveBeenCalled();
+    });
+
+    it("編集を抜けた後に、確定した局面のツリーで研究ノートを開く", async () => {
+        const onOpenAsStudy = vi.fn();
+        const { hook, options } = renderPlayScreen({ isEditMode: true, onOpenAsStudy });
+        const tree = createKifuTree(options.position, "sfen 4k4/9/9/9/9/9/9/9/4K4 b - 1");
+
+        await act(async () => hook.result.current?.openStudy?.());
+        expect(onOpenAsStudy).not.toHaveBeenCalled();
+
+        hook.rerender({
+            ...options,
+            isEditMode: false,
+            navigation: { ...options.navigation, tree },
+        });
+        expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(tree, {});
+    });
+
+    it("編集中でなければクリックで研究ノートを開く", () => {
+        const onOpenAsStudy = vi.fn();
+        const { hook, options } = renderPlayScreen({ onOpenAsStudy });
+
+        act(() => hook.result.current?.openStudy?.());
+
+        expect(options.handleStartReview).not.toHaveBeenCalled();
+        expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(options.navigation.tree, {});
+    });
+});
 
 describe("usePlayScreen の開始ボタンの待ちの理由", () => {
     it("駒落ちなどの開始局面を選ぶと、読み込みが済むまで「読み込み中」で押せない", async () => {

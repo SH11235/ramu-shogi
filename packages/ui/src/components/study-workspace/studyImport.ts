@@ -31,6 +31,7 @@ import {
     KIF_SUMMARY,
     type KifMoveData,
     type KifVariation,
+    kifStartPly,
     namedKifHandicapSfen,
     numberedKifEnding,
     parseKif,
@@ -179,15 +180,16 @@ const KIF_HEADER_LINE =
     /^(?:手合割[：:]\s*その他\s*$|(?:先手|後手|下手|上手|開始日時|終了日時|棋戦|場所|持ち時間|加算時間|消費時間|戦型|表題)[：:])/;
 
 /** KIF の、指し手ではない行（空行・コメント・決まった見出し・手数の区切り）か。 */
-const isKifNonMoveLine = (line: string): boolean => {
+const isKifNonMoveLine = (line: string, startPly: number): boolean => {
     const trimmed = line.trim();
     return (
         trimmed === "" ||
         trimmed.startsWith("#") ||
         trimmed.startsWith("*") ||
         /^手数-+指手-+(?:消費時間-+)?$/.test(trimmed) ||
+        numberedKifEnding(trimmed, startPly + 1) !== undefined ||
         numberedKifEnding(trimmed, 1) !== undefined ||
-        KIF_SUMMARY.exec(trimmed)?.[1] === "0" ||
+        [startPly, 0].includes(Number(KIF_SUMMARY.exec(trimmed)?.[1])) ||
         KIF_HEADER_LINE.test(trimmed) ||
         KIF_START_POSITION_LINE.test(trimmed) ||
         KIF_BOD_LINE.test(trimmed)
@@ -212,7 +214,7 @@ const KIF_HIRATE_LINE = /^手合割[：:][\s　]*平手[\s　]*$/;
  * 指し手ではない行しか無いとき。それ以外の行がある（指し手らしい行があるのに 1 つも読めなかった）棋譜は、
  * 局面だけの入力としては扱わない（指し手を黙って捨てない）。
  */
-const isKifPositionOnly = (text: string): boolean => {
+const isKifPositionOnly = (text: string, startPly: number): boolean => {
     const lines = text.split(/\r?\n/);
     const hasBod = lines.some((line) => KIF_BOD_ROW.test(line.trim()));
     const hasStartPosition =
@@ -223,7 +225,7 @@ const isKifPositionOnly = (text: string): boolean => {
         (hasStartPosition || hasHandicap) !== hasHirate &&
         lines.every(
             (line) =>
-                isKifNonMoveLine(line) ||
+                isKifNonMoveLine(line, startPly) ||
                 KIF_HIRATE_LINE.test(line.trim()) ||
                 namedKifHandicapSfen(line) !== undefined ||
                 // 局面図のある KIF の手合割（駒落ちも）は飾りなので、どれでもよい。
@@ -253,7 +255,9 @@ function kifHeaders(
     const meta: StudyMeta = {};
     const moves =
         source.kind === "moves" ? source.moves : source.moveData.map((move) => move.usiMove);
-    const moveCount = moves.length;
+    // 途中局面からの KIF は、開始局面からの絶対手数で書くものと、1 手目から数え直すもの
+    // （対局画面の KIF コピーなど）がある。最初に合った数え方だけで終局行と結果行を読む。
+    let lastPlies = [kifStartPly(source.startSfen) + moves.length, moves.length];
     let endingMove: string | undefined;
     let summaryLine: string | undefined;
     for (const line of text.split(/\r?\n/)) {
@@ -262,13 +266,17 @@ function kifHeaders(
         const match = KIF_HEADER.exec(trimmed);
         const value = match?.[2].trim();
         if (match && value && !headers.has(match[1])) headers.set(match[1], value);
-        const ending = numberedKifEnding(trimmed, moveCount + 1);
-        if (ending) {
+        for (const lastPly of lastPlies) {
+            const ending = numberedKifEnding(trimmed, lastPly + 1);
+            if (!ending) continue;
             meta.termination = ending;
-            endingMove = `${moveCount + 1} ${ending}`;
+            endingMove = `${lastPly + 1} ${ending}`;
+            lastPlies = [lastPly];
+            break;
         }
         const summary = KIF_SUMMARY.exec(trimmed);
-        if (!summary || Number(summary[1]) !== moveCount) continue;
+        if (!summary || !lastPlies.includes(Number(summary[1]))) continue;
+        lastPlies = [Number(summary[1])];
         summaryLine = trimmed;
         const [, , reason, side, outcome, draw] = summary;
         if (side) {
@@ -386,7 +394,11 @@ export function parseStudyKifText(text: string): KifStudySource {
 function parseKifSource(text: string, options?: Parameters<typeof parseKif>[1]): KifStudySource {
     const result = parseKif(text, options);
     const root = result.rootComment ? { rootComment: result.rootComment } : {};
-    if (result.moves.length === 0 && result.startSfen && isKifPositionOnly(text)) {
+    if (
+        result.moves.length === 0 &&
+        result.startSfen &&
+        isKifPositionOnly(text, kifStartPly(result.startSfen))
+    ) {
         return { ...positionOnlySource(result.startSfen), ...root };
     }
     if (!result.success) {

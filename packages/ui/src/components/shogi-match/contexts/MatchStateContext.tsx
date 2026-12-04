@@ -87,7 +87,7 @@ interface MatchStateProviderProps {
     handleResetToStartpos: () => void;
     pauseAutoPlay: () => void;
     resumeAutoPlay: () => void;
-    handleStartReview: () => void;
+    handleStartReview: MatchStateContextValue["handleStartReview"];
     handleEnterEditMode: () => void;
     enterEditModeFromPaused: () => void;
     handleResign: () => void;
