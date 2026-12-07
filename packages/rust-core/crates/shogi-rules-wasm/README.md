@@ -5,11 +5,13 @@
 
 ## API (wasm-bindgen, `--target web`)
 
-- `judgeGame({ startSfen, passRights, moves })` → `{ ok, illegalIndex?, reason?, finalSfen, inCheck, checkmate, noLegalMoves, repetition }`
+- `judgeGame({ startSfen, passRights, moves })` → `RulesJudgement`
   - `startSfen`: プリセットを展開済みの SFEN (`startpos` も可)。`passRights`: `{ b, w }` の初期値か `null`。`moves`: USI (`pass` を含む)
-  - 反則手があれば `ok: false` とその添字・理由を返し、最終局面はその直前の局面になる
+  - `ok: true` と `ok: false` の両方で `finalSfen`、`inCheck`、`checkmate`、`noLegalMoves`、`repetition` を返す
+  - 反則手があれば `ok: false`、0 始まりの添字 `illegalIndex`、理由 `reason` を返し、最終局面はその直前の局面になる
   - `repetition`: `none` / `sennichite` / `oute_sennichite_lose_b` / `oute_sennichite_lose_w` (連続王手を掛け続けた側の負け)。最終局面だけを判定する
-  - 開始局面が読めない・玉が各 1 枚でない・パス権が 15 を超える・開始手数が 1 未満か手数を足すと i32 を超えるときは例外を投げる
+  - 開始局面が読めない、玉が各 1 枚でない、パス権が 15 を超える、または着手が 2,000 手を超えるときは例外を投げる
+  - 開始手数は 1 以上、rshogi-core の SFEN 読み込み上限の 1,073,741,823 以下。範囲外は例外を投げる
   - パスは `pass` だけを受け付け、rshogi-core が互換で読む `0000` / `none` は `invalid_usi` にする
 - `canonicalSfen(sfen)` → rshogi の表記に揃えた SFEN
 

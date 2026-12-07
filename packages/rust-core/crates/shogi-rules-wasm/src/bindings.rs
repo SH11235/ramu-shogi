@@ -10,27 +10,17 @@ export type RulesInput = {
     passRights: { b: number; w: number } | null;
     moves: string[];
 };
-export type IllegalReason =
-    | "invalid_usi"
-    | "no_pass_rights"
-    | "pass_in_check"
-    | "no_piece_in_hand"
-    | "nifu"
-    | "dead_piece"
-    | "uchifuzume"
-    | "king_in_check"
-    | "illegal";
 export type Repetition = "none" | "sennichite" | "oute_sennichite_lose_b" | "oute_sennichite_lose_w";
 export type RulesJudgement = {
-    ok: boolean;
-    illegalIndex?: number;
-    reason?: IllegalReason;
     finalSfen: string;
     inCheck: boolean;
     checkmate: boolean;
     noLegalMoves: boolean;
     repetition: Repetition;
-};
+} & (
+    | { ok: true; illegalIndex?: never; reason?: never }
+    | { ok: false; illegalIndex: number; reason: IllegalReason }
+);
 "#;
 
 /// 開始局面から棋譜を再生して判定する。入力の形が不正なとき (SFEN・パス権・玉の数) は例外を投げる。

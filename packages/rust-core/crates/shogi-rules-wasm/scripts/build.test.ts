@@ -59,7 +59,12 @@ test("the optimized rules WASM matches every shared fixture", async () => {
             assert.deepEqual(actual[key], value, `${fixture.name}: ${key}`);
         }
         if (fixture.expected.ok) {
-            assert.equal(actual.illegalIndex, undefined, fixture.name);
+            assert.equal(
+                Object.hasOwn(actual, "illegalIndex"),
+                false,
+                `${fixture.name}: illegalIndex`,
+            );
+            assert.equal(Object.hasOwn(actual, "reason"), false, `${fixture.name}: reason`);
         }
     }
 });

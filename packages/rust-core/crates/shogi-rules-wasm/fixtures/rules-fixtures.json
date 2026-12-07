@@ -626,7 +626,7 @@
       "expectedError": true
     },
     {
-      "name": "開始手数に手数を足すと i32 を超える",
+      "name": "着手があっても SFEN の開始手数が読み込み上限を超えると例外",
       "startSfen": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 2147483647",
       "passRights": null,
       "moves": [
