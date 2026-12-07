@@ -14,34 +14,41 @@ use rshogi_core::types::{Color, Hand, Move, Piece, PieceType, Square};
 /// rshogi-core はパス権を 1 手番あたり 4 bit で持つため、これを超える初期値は表せない。
 pub const MAX_PASS_RIGHTS: u32 = 15;
 
-/// 反則の種類。ログで原因を見分けるためのもので、勝敗の裁定には使わない。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IllegalReason {
-    InvalidUsi,
-    NoPassRights,
-    PassInCheck,
-    NoPieceInHand,
-    Nifu,
-    DeadPiece,
-    Uchifuzume,
-    KingInCheck,
-    Illegal,
+macro_rules! illegal_reasons {
+    ($($variant:ident => $reason:literal),+ $(,)?) => {
+        /// 反則の種類。ログで原因を見分けるためのもので、勝敗の裁定には使わない。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum IllegalReason {
+            $($variant),+
+        }
+
+        impl IllegalReason {
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $reason),+
+                }
+            }
+        }
+
+        #[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
+        const TS_ILLEGAL_REASON: &str = concat!(
+            "export type IllegalReason =",
+            $("\n    | \"", $reason, "\""),+,
+            ";\n",
+        );
+    };
 }
 
-impl IllegalReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InvalidUsi => "invalid_usi",
-            Self::NoPassRights => "no_pass_rights",
-            Self::PassInCheck => "pass_in_check",
-            Self::NoPieceInHand => "no_piece_in_hand",
-            Self::Nifu => "nifu",
-            Self::DeadPiece => "dead_piece",
-            Self::Uchifuzume => "uchifuzume",
-            Self::KingInCheck => "king_in_check",
-            Self::Illegal => "illegal",
-        }
-    }
+illegal_reasons! {
+    InvalidUsi => "invalid_usi",
+    NoPassRights => "no_pass_rights",
+    PassInCheck => "pass_in_check",
+    NoPieceInHand => "no_piece_in_hand",
+    Nifu => "nifu",
+    DeadPiece => "dead_piece",
+    Uchifuzume => "uchifuzume",
+    KingInCheck => "king_in_check",
+    Illegal => "illegal",
 }
 
 /// 最終局面の千日手判定。連続王手の千日手は王手を掛け続けた側の負け。
