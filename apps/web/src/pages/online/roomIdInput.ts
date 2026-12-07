@@ -9,9 +9,8 @@ export type RoomIdInputResult =
     | { kind: "ok"; roomId: string }
     | { kind: "invalid"; message: string };
 
-const INVALID_ID_MESSAGE = "招待リンクか、英数字 6 文字の ID を入れてください";
-const INVALID_LINK_MESSAGE =
-    "招待リンクの形ではありません。届いたリンクをそのまま貼り付けてください";
+const INVALID_ID_MESSAGE = "英数字 6 文字を入れると参加できます";
+const INVALID_LINK_MESSAGE = "届いた招待リンクを貼ると参加できます";
 
 function roomIdFromLink(text: string): string | null {
     // スキームを省いたリンク（example.com/online/…）も、ホストから始まるものとして読む

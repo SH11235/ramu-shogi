@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseRoomIdInput } from "./roomIdInput";
 
-const LINK_MESSAGE = "招待リンクの形ではありません。届いたリンクをそのまま貼り付けてください";
-const ID_MESSAGE = "招待リンクか、英数字 6 文字の ID を入れてください";
+const LINK_MESSAGE = "届いた招待リンクを貼ると参加できます";
+const ID_MESSAGE = "英数字 6 文字を入れると参加できます";
 
 describe("parseRoomIdInput", () => {
     it("空白だけなら空として扱う", () => {

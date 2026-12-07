@@ -69,7 +69,7 @@ describe("StudiesPage", () => {
         render(<StudiesPage api={createOfflineApi()} />);
 
         expect(
-            await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
+            await screen.findByRole("heading", { name: "棋譜から研究ノートを作る" }),
         ).toBeTruthy();
         expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
@@ -182,7 +182,7 @@ describe("StudiesPage", () => {
                 await listLocal.mock.results[0].value;
             });
             expect(
-                await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
+                await screen.findByRole("heading", { name: "棋譜から研究ノートを作る" }),
             ).toBeTruthy();
             expect(screen.queryByText(/読み込めませんでした/)).toBeNull();
             // 未ログインでは一覧の API を呼ばないので、取り直しは繰り返さない。
@@ -283,7 +283,7 @@ describe("StudiesPage", () => {
         await waitFor(async () => expect(await currentSync.listLocal()).toHaveLength(0));
         // 0 件になったら、取り込みの導線に戻る。
         expect(
-            await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
+            await screen.findByRole("heading", { name: "棋譜から研究ノートを作る" }),
         ).toBeTruthy();
         await waitFor(() =>
             expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })),
@@ -473,7 +473,7 @@ describe("StudiesPage", () => {
         );
         expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
         expect(
-            await screen.findByRole("heading", { name: "棋譜を取り込んで、研究ノートを作る" }),
+            await screen.findByRole("heading", { name: "棋譜から研究ノートを作る" }),
         ).toBeTruthy();
     });
 

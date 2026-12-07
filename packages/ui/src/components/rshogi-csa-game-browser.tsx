@@ -20,7 +20,7 @@ import {
     fetchRshogiGameList,
     fetchRshogiGameSearch,
 } from "@shogi/match-client";
-import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { SECTION_TITLE_CLASS } from "./heading-styles";
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
@@ -679,6 +679,8 @@ export function RshogiCsaGameBrowser({
 
     const formSearch = normalizeRshogiGameBrowserSearch({ ...searchForm });
     const formHasCondition = hasSearchCondition(formSearch);
+    const searchHintId = useId();
+    const needsSearchCondition = !formHasCondition && !isSearchLoading;
 
     // 終了日の範囲が逆（開始 > 終了）。日付は YYYY-MM-DD なので文字列のまま比べられる。
     const isDateRangeReversed =
@@ -805,7 +807,7 @@ export function RshogiCsaGameBrowser({
                                 setSearchForm({ ...searchForm, name: event.target.value })
                             }
                             placeholder="対局者名"
-                            className="h-9 min-w-32 flex-1 text-sm sm:max-w-64"
+                            className="h-9 basis-full text-sm sm:min-w-32 sm:flex-1 sm:max-w-64"
                         />
                         <button
                             data-usage-action="viewer.search_detail"
@@ -823,6 +825,7 @@ export function RshogiCsaGameBrowser({
                             data-usage-action="viewer.search"
                             type="submit"
                             disabled={!formHasCondition || isSearchLoading}
+                            aria-describedby={needsSearchCondition ? searchHintId : undefined}
                             className={SEARCH_BUTTON_CLASS}
                         >
                             {isSearchLoading ? "検索中..." : "検索"}
@@ -836,6 +839,12 @@ export function RshogiCsaGameBrowser({
                                 クリア
                             </button>
                         )}
+                        <p
+                            id={searchHintId}
+                            className={`basis-full text-xs text-wafuu-sumi-light ${needsSearchCondition ? "" : "invisible"}`}
+                        >
+                            条件を 1 つ入れると検索できます
+                        </p>
                     </div>
                     <div
                         id="rshogi-search-detail"

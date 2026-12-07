@@ -115,7 +115,9 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByTestId("position-preset"), { target: { value: "" } });
 
         expect(submit.disabled).toBe(true);
-        expect(screen.getByText("開始局面の SFEN を正しく入れるとルームを作れます")).toBeTruthy();
+        expect(screen.getByRole("button", { description: "正しい SFEN を入れると作れます" })).toBe(
+            submit,
+        );
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -441,7 +443,7 @@ describe("CreateRoomPage", () => {
         expect(
             screen.getByText(expected ?? /持ち時間と秒読みを両方 0 にはできません/),
         ).toBeTruthy();
-        expect(screen.getByText("持ち時間の設定を直すとルームを作れます")).toBeTruthy();
+        expect(screen.getByText("持ち時間を直すと作れます")).toBeTruthy();
         const submit = submitButton();
         expect(submit.disabled).toBe(true);
         fireEvent.click(submit);
@@ -492,7 +494,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByRole("spinbutton", { name: field }), { target: { value } });
 
         expect(screen.getByText(message)).toBeTruthy();
-        expect(screen.getByText("AI サポートの設定を直すとルームを作れます")).toBeTruthy();
+        expect(screen.getByText("AI サポートの設定を直すと作れます")).toBeTruthy();
         expect(submitButton().disabled).toBe(true);
     });
 

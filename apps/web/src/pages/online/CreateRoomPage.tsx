@@ -1,8 +1,9 @@
 import type { CreateRoomRequest, CreateRoomResponse } from "@shogi/api-contract";
 import { onlineStartSfenProblem, PositionPresetSelector } from "@shogi/ui";
+import { ChoiceInput } from "@shogi/ui/components/choice-group";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -283,18 +284,6 @@ const CUSTOM_SFEN_REJECTED_MESSAGE =
     "この開始局面ではルームを作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
 const NAME_SAVE_FAILED_MESSAGE = "名前を保存できませんでした。名前を見直してもう一度お試しください";
 const NETWORK_FAILED_MESSAGE = "ルームを作れませんでした。通信を確かめてもう一度お試しください";
-// ボタンの上の枠の高さは、出しうる文のうち最も長いものに合わせる
-const SUBMIT_MESSAGES = [
-    RETRY_LATER_MESSAGE,
-    ACCESS_CHECK_FAILED_MESSAGE,
-    PRESET_REJECTED_MESSAGE,
-    CUSTOM_SFEN_REJECTED_MESSAGE,
-    NAME_SAVE_FAILED_MESSAGE,
-    SESSION_EXPIRED_MESSAGE,
-    NETWORK_FAILED_MESSAGE,
-    RATE_LIMITED_MESSAGE,
-];
-
 // サーバーの理由は英語で、利用者が直す手がかりにならないので、状態コードごとに日本語の文にする。
 // 400 は理由が返らないが、画面で止めきれない誤りは開始局面か、組み合わせの設定に残る
 function describeCreateRoomError(res: Response, settings: RoomFormState): string {
@@ -327,6 +316,7 @@ function scrollIntoViewOnceSized(element: HTMLElement): () => void {
 
 export default function CreateRoomPage(): ReactElement {
     const navigate = useNavigate();
+    const blockingReasonId = useId();
     const { session } = useAuthSession();
     const [settings, setSettings] = useState<RoomFormState>(DEFAULT_SETTINGS);
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
@@ -422,20 +412,19 @@ export default function CreateRoomPage(): ReactElement {
         .map((key) => [AI_ERROR_IDS[key], potentialAiProblems[key]] as const)
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const trimmedName = settings.name.trim();
-    // 欄が画面の外にあっても何を直せばよいか分かるよう、押せない理由をボタンの上にも出す。
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
     const blockingReason = !trimmedName
-        ? "名前を入れるとルームを作れます"
+        ? "名前を入れると作れます"
         : startSfenMissing || sfenInputError
-          ? "開始局面の SFEN を正しく入れるとルームを作れます"
+          ? "正しい SFEN を入れると作れます"
           : startSfenProblem
-            ? "開始局面を直すとルームを作れます"
+            ? "開始局面を直すと作れます"
             : currentTimeProblem
-              ? "持ち時間の設定を直すとルームを作れます"
+              ? "持ち時間を直すと作れます"
               : currentPassRightsProblem
-                ? "パス権の回数を直すとルームを作れます"
+                ? "パス権の回数を直すと作れます"
                 : currentAiProblem
-                  ? "AI サポートの設定を直すとルームを作れます"
+                  ? "AI サポートの設定を直すと作れます"
                   : null;
 
     // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
@@ -497,9 +486,8 @@ export default function CreateRoomPage(): ReactElement {
     }
 
     const labelClass = "text-sm font-medium text-wafuu-sumi";
+    const toggleLabelClass = `${labelClass} flex min-h-8 cursor-pointer items-center gap-1.5`;
     const hintClass = "text-xs text-wafuu-sumi-light";
-    const radioLabelClass = "flex min-h-9 cursor-pointer items-center gap-2";
-    const toggleLabelClass = `${labelClass} flex min-h-9 cursor-pointer items-center`;
     const fieldLabelClass = "min-w-0 text-sm text-wafuu-sumi";
     const inputClass =
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
@@ -570,19 +558,18 @@ export default function CreateRoomPage(): ReactElement {
 
                     <div className="flex flex-col gap-2">
                         <span className={labelClass}>持ち時間（先手・後手で同じ）</span>
-                        <div className="flex flex-wrap gap-x-5">
+                        <div className="flex flex-wrap gap-1.5">
                             {TIME_TYPE_OPTIONS.map((option) => (
-                                <label key={option.value} className={radioLabelClass}>
-                                    <input
-                                        type="radio"
-                                        name="time-type"
-                                        value={option.value}
-                                        checked={settings.timeType === option.value}
-                                        onChange={() => set("timeType", option.value)}
-                                        className="accent-primary"
-                                    />
-                                    <span className="text-sm text-wafuu-sumi">{option.label}</span>
-                                </label>
+                                <ChoiceInput
+                                    key={option.value}
+                                    type="radio"
+                                    name="time-type"
+                                    value={option.value}
+                                    checked={settings.timeType === option.value}
+                                    onChange={() => set("timeType", option.value)}
+                                >
+                                    {option.label}
+                                </ChoiceInput>
                             ))}
                         </div>
                         {settings.timeType !== "unlimited" && (
@@ -703,27 +690,23 @@ export default function CreateRoomPage(): ReactElement {
 
                     <div className="flex flex-col gap-2">
                         <span className={labelClass}>パス権</span>
-                        <div className="flex flex-wrap items-center gap-x-5">
-                            <label className={radioLabelClass}>
-                                <input
-                                    type="radio"
-                                    name="pass-rights"
-                                    checked={settings.passRightsCount === null}
-                                    onChange={() => set("passRightsCount", null)}
-                                    className="accent-primary"
-                                />
-                                <span className="text-sm text-wafuu-sumi">なし</span>
-                            </label>
-                            <label className={radioLabelClass}>
-                                <input
-                                    type="radio"
-                                    name="pass-rights"
-                                    checked={settings.passRightsCount !== null}
-                                    onChange={() => set("passRightsCount", 1)}
-                                    className="accent-primary"
-                                />
-                                <span className="text-sm text-wafuu-sumi">あり</span>
-                            </label>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <ChoiceInput
+                                type="radio"
+                                name="pass-rights"
+                                checked={settings.passRightsCount === null}
+                                onChange={() => set("passRightsCount", null)}
+                            >
+                                なし
+                            </ChoiceInput>
+                            <ChoiceInput
+                                type="radio"
+                                name="pass-rights"
+                                checked={settings.passRightsCount !== null}
+                                onChange={() => set("passRightsCount", 1)}
+                            >
+                                あり
+                            </ChoiceInput>
                             {/* 「なし」でも回数の欄を見えないまま置き、選び直しで下の欄を動かさない */}
                             <div
                                 aria-hidden={settings.passRightsCount === null || undefined}
@@ -764,37 +747,36 @@ export default function CreateRoomPage(): ReactElement {
                         </p>
                     </div>
 
-                    {/* 見出しをそのままチェックボックスの名前にし、説明は名前の列にそろえて下に置く */}
-                    <div className="grid grid-cols-[auto_1fr] items-center gap-x-2">
-                        <input
-                            id="takeback"
-                            type="checkbox"
-                            checked={settings.takeback}
-                            onChange={(e) => set("takeback", e.target.checked)}
-                            aria-describedby="takeback-hint"
-                            className="accent-primary"
-                        />
-                        <label htmlFor="takeback" className={toggleLabelClass}>
+                    <div className="flex flex-col gap-2">
+                        <label className={toggleLabelClass}>
+                            <input
+                                id="takeback"
+                                type="checkbox"
+                                checked={settings.takeback}
+                                onChange={(e) => set("takeback", e.target.checked)}
+                                aria-describedby="takeback-hint"
+                                className="h-4 w-4 accent-wafuu-shu"
+                            />
                             待った
                         </label>
-                        <p id="takeback-hint" className={`col-start-2 ${hintClass}`}>
+                        <p id="takeback-hint" className={hintClass}>
                             相手が認めると、直前の手を取り消せます
                         </p>
                     </div>
 
-                    <div className="grid grid-cols-[auto_1fr] items-center gap-x-2">
-                        <input
-                            id="ai-support"
-                            type="checkbox"
-                            checked={settings.aiSupportEnabled}
-                            onChange={(e) => set("aiSupportEnabled", e.target.checked)}
-                            aria-describedby="ai-support-description"
-                            className="accent-primary"
-                        />
-                        <label htmlFor="ai-support" className={toggleLabelClass}>
+                    <div className="flex flex-col gap-2">
+                        <label className={toggleLabelClass}>
+                            <input
+                                id="ai-support"
+                                type="checkbox"
+                                checked={settings.aiSupportEnabled}
+                                onChange={(e) => set("aiSupportEnabled", e.target.checked)}
+                                aria-describedby="ai-support-description"
+                                className="h-4 w-4 accent-wafuu-shu"
+                            />
                             AI サポート
                         </label>
-                        <p id="ai-support-description" className={`col-start-2 ${hintClass}`}>
+                        <p id="ai-support-description" className={hintClass}>
                             対局中に、AI
                             へ候補手と評価値を聞けます。聞ける回数は先手・後手で別に決められます
                         </p>
@@ -803,7 +785,7 @@ export default function CreateRoomPage(): ReactElement {
                         <fieldset
                             disabled={!settings.aiSupportEnabled}
                             aria-label="AI サポートの設定"
-                            className="group col-span-2 mt-3 ml-1.5 flex flex-col gap-3 border-l-2 border-border pl-4"
+                            className="group ml-1.5 flex flex-col gap-3 border-l-2 border-border pl-4"
                         >
                             {(
                                 [
@@ -811,36 +793,28 @@ export default function CreateRoomPage(): ReactElement {
                                     ["後手（△）", "aiWMode", "aiWLimitCount"],
                                 ] as const
                             ).map(([label, modeKey, countKey]) => (
-                                <fieldset
-                                    key={modeKey}
-                                    className="flex flex-col gap-1 group-disabled:opacity-50"
-                                >
-                                    <legend className="text-xs font-medium text-wafuu-sumi-light">
+                                <fieldset key={modeKey} className="flex flex-col gap-1">
+                                    <legend className="text-xs font-medium text-wafuu-sumi-light group-disabled:opacity-50">
                                         {label}が AI に聞ける回数
                                     </legend>
-                                    <div className="flex flex-wrap items-center gap-x-4">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         {(["unlimited", "limited"] as const).map((mode) => (
-                                            <label key={mode} className={radioLabelClass}>
-                                                <input
-                                                    type="radio"
-                                                    name={modeKey}
-                                                    checked={settings[modeKey] === mode}
-                                                    onChange={() => set(modeKey, mode)}
-                                                    className="accent-primary"
-                                                />
-                                                <span className="text-sm text-wafuu-sumi">
-                                                    {mode === "unlimited"
-                                                        ? "何回でも"
-                                                        : "回数を決める"}
-                                                </span>
-                                            </label>
+                                            <ChoiceInput
+                                                key={mode}
+                                                type="radio"
+                                                name={modeKey}
+                                                checked={settings[modeKey] === mode}
+                                                onChange={() => set(modeKey, mode)}
+                                            >
+                                                {mode === "unlimited" ? "何回でも" : "回数を決める"}
+                                            </ChoiceInput>
                                         ))}
                                         {/* 「何回でも」でも回数の欄を見えないまま置き、選び直しで行の高さを変えない */}
                                         <div
                                             aria-hidden={
                                                 settings[modeKey] !== "limited" || undefined
                                             }
-                                            className={`flex items-center gap-2 ${
+                                            className={`flex items-center gap-2 group-disabled:opacity-50 ${
                                                 settings[modeKey] === "limited" ? "" : "invisible"
                                             }`}
                                         >
@@ -939,55 +913,44 @@ export default function CreateRoomPage(): ReactElement {
                     </div>
                 </fieldset>
 
-                {/* 断られた理由と押せない理由を同じ枠で入れ替える。出しうる文を見えない形で重ねて枠の高さにし、
-                    どの文に替わってもボタンを動かさない */}
                 <div className="flex flex-col gap-2">
-                    <div className="grid text-sm">
-                        {SUBMIT_MESSAGES.map((message) => (
-                            <p
-                                key={message}
-                                aria-hidden="true"
-                                className="invisible col-start-1 row-start-1"
-                            >
-                                {message}
-                            </p>
-                        ))}
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                        <button
+                            type="button"
+                            onClick={() => void handleSubmit()}
+                            disabled={isCreating || blockingReason !== null}
+                            aria-describedby={blockingReason ? blockingReasonId : undefined}
+                            className="shrink-0 rounded-md bg-primary px-3 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        >
+                            {/* どの文言に替わってもボタンの高さを変えないよう、全部を見えない形で重ねて高さを取る */}
+                            <span className="grid">
+                                {SUBMIT_BUTTON_LABELS.map((label) => (
+                                    <span
+                                        key={label}
+                                        aria-hidden="true"
+                                        className="invisible col-start-1 row-start-1"
+                                    >
+                                        {label}
+                                    </span>
+                                ))}
+                                <span className="col-start-1 row-start-1">
+                                    {verificationNeeded
+                                        ? VERIFICATION_NEEDED_LABEL
+                                        : isCreating
+                                          ? CREATING_LABEL
+                                          : CREATE_LABEL}
+                                </span>
+                            </span>
+                        </button>
                         <p
+                            id={blockingReasonId}
                             role={shownError ? "alert" : undefined}
-                            aria-live="polite"
-                            className={`col-start-1 row-start-1 self-end ${
-                                shownError ? "text-destructive" : "text-wafuu-sumi-light"
-                            }`}
+                            aria-live={shownError ? undefined : "polite"}
+                            className={`min-h-4 ${shownError ? "text-sm text-destructive" : hintClass} ${shownError || blockingReason ? "" : "invisible"}`}
                         >
                             {shownError ?? blockingReason}
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => void handleSubmit()}
-                        disabled={isCreating || blockingReason !== null}
-                        className="w-full rounded-lg bg-primary py-3 text-base font-semibold text-primary-foreground shadow hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    >
-                        {/* どの文言に替わってもボタンの高さを変えないよう、全部を見えない形で重ねて高さを取る */}
-                        <span className="grid">
-                            {SUBMIT_BUTTON_LABELS.map((label) => (
-                                <span
-                                    key={label}
-                                    aria-hidden="true"
-                                    className="invisible col-start-1 row-start-1"
-                                >
-                                    {label}
-                                </span>
-                            ))}
-                            <span className="col-start-1 row-start-1">
-                                {verificationNeeded
-                                    ? VERIFICATION_NEEDED_LABEL
-                                    : isCreating
-                                      ? CREATING_LABEL
-                                      : CREATE_LABEL}
-                            </span>
-                        </span>
-                    </button>
                     {/* 確認が必要と判定されたときだけ Turnstile がチェックボックスを出す。ボタンの後ろに置いてボタンを動かさない */}
                     <div ref={turnstileContainerRef} />
                     <p role="status" className="sr-only">

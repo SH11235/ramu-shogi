@@ -61,8 +61,12 @@ describe("OnlinePage", () => {
         const input = screen.getByRole("textbox", { name: "招待リンクまたはルーム ID で参加" });
         const joinButton = screen.getByRole("button", { name: "参加する" }) as HTMLButtonElement;
         expect(joinButton.disabled).toBe(true);
+        expect(
+            screen.getByRole("button", { description: /英数字 6 文字の ID（例: Ab12Cd）/ }),
+        ).toBe(joinButton);
         fireEvent.change(input, { target: { value: "abc123" } });
         expect(joinButton.disabled).toBe(false);
+        expect(joinButton.hasAttribute("aria-describedby")).toBe(false);
     });
 
     it("招待リンクを貼ると、そこからルーム ID を取り出して遷移する", async () => {
@@ -90,7 +94,7 @@ describe("OnlinePage", () => {
         fireEvent.change(input, { target: { value: "room-enter" } });
         fireEvent.keyDown(input, { key: "Enter" });
 
-        expect(screen.getByText("招待リンクか、英数字 6 文字の ID を入れてください")).toBeTruthy();
+        expect(screen.getByText("英数字 6 文字を入れると参加できます")).toBeTruthy();
         expect(input.getAttribute("aria-invalid")).toBe("true");
         expect(mockNavigate).not.toHaveBeenCalled();
     });

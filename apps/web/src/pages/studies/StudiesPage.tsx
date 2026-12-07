@@ -135,7 +135,7 @@ function ImportSection({
     const linkClass =
         "inline-flex h-10 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
     return (
-        <Section title="棋譜を取り込んで、研究ノートを作る">
+        <Section title="棋譜から研究ノートを作る">
             <StudyImportForm
                 onImport={onImport}
                 busy={busy}
