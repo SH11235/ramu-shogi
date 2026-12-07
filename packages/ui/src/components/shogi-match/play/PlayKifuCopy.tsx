@@ -79,8 +79,7 @@ function useKifuCopy(): {
     };
 }
 
-const COPY_FAILED =
-    "棋譜をコピーできませんでした。ブラウザーのクリップボード設定を確認して、もう一度お試しください。";
+const COPY_FAILED = "コピーできませんでした (クリップボードの許可を確認)";
 
 const labelOf = (format: KifuFormat): string =>
     FORMATS.find((candidate) => candidate.id === format)?.label ?? format;
@@ -88,50 +87,53 @@ const labelOf = (format: KifuFormat): string =>
 export function KifuCopyButtons({
     className,
     variant = "compact",
+    centered = false,
 }: {
     className?: string;
     variant?: "compact" | "sheet";
+    centered?: boolean;
 }): ReactElement {
     const { copiedFormat, copyFailed, csaAvailable, copy } = useKifuCopy();
     const inSheet = variant === "sheet";
     return (
-        <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", className)}>
-            <span className="text-sm text-wafuu-sumi-light">棋譜をコピー</span>
-            {FORMATS.map((format) => {
-                const disabled = format.id === "csa" && !csaAvailable;
-                return (
-                    <Button
-                        key={format.id}
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={disabled}
-                        title={disabled ? CSA_UNAVAILABLE : format.description}
-                        aria-label={`${format.label} 形式でコピー`}
-                        className={cn(
-                            PLAY_OUTLINE_BUTTON,
-                            inSheet
-                                ? "h-10 min-w-12 px-2 text-sm font-semibold"
-                                : "h-8 min-w-12 px-2 text-xs font-semibold",
-                        )}
-                        onClick={() => copy(format.id)}
-                    >
-                        {format.label}
-                    </Button>
-                );
-            })}
+        <div className={cn("flex flex-col gap-1", centered && "text-center", className)}>
+            <div
+                className={cn(
+                    "flex flex-wrap items-center gap-x-2 gap-y-1",
+                    centered && "justify-center",
+                )}
+            >
+                <span className="text-sm text-wafuu-sumi-light">棋譜をコピー</span>
+                {FORMATS.map((format) => {
+                    const disabled = format.id === "csa" && !csaAvailable;
+                    return (
+                        <Button
+                            key={format.id}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={disabled}
+                            title={disabled ? CSA_UNAVAILABLE : format.description}
+                            aria-label={`${format.label} 形式でコピー`}
+                            className={cn(
+                                PLAY_OUTLINE_BUTTON,
+                                inSheet
+                                    ? "h-10 min-w-12 px-2 text-sm font-semibold"
+                                    : "h-8 min-w-12 px-2 text-xs font-semibold",
+                            )}
+                            onClick={() => copy(format.id)}
+                        >
+                            {format.label}
+                        </Button>
+                    );
+                })}
+            </div>
             {inSheet && !csaAvailable && (
-                <span className="basis-full text-xs tracking-tight text-wafuu-sumi-light">
+                <span className="text-xs tracking-tight text-wafuu-sumi-light">
                     {CSA_UNAVAILABLE}
                 </span>
             )}
-            <span
-                aria-live="polite"
-                className={cn(
-                    "text-xs text-wafuu-sumi-light",
-                    inSheet && "basis-full empty:absolute",
-                )}
-            >
+            <span aria-live="polite" className="min-h-4 text-xs leading-4 text-wafuu-sumi-light">
                 {copyFailed && COPY_FAILED}
                 {copiedFormat && `${labelOf(copiedFormat)} をコピーしました`}
             </span>

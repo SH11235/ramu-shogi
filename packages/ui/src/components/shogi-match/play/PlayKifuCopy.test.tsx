@@ -70,10 +70,10 @@ describe("KifuCopyButtons", () => {
         const usi = screen.getByRole("button", { name: "USI 形式でコピー" });
         writeText.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
         fireEvent.click(usi);
-        expect(await screen.findByText(/棋譜をコピーできませんでした/)).toBeTruthy();
+        expect(await screen.findByText(/コピーできませんでした/)).toBeTruthy();
         fireEvent.click(usi);
         expect(await screen.findByText("USI をコピーしました")).toBeTruthy();
-        expect(screen.queryByText(/棋譜をコピーできませんでした/)).toBeNull();
+        expect(screen.queryByText(/コピーできませんでした/)).toBeNull();
     });
 
     it("writes the start position for USI and disables CSA when the game did not start from 平手", () => {
@@ -111,7 +111,7 @@ describe("PlayKifuSheetButton", () => {
         const usi = sheet.getByRole("button", { name: "USI 形式でコピー" });
         writeText.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
         fireEvent.click(usi);
-        expect(await sheet.findByText(/棋譜をコピーできませんでした/)).toBeTruthy();
+        expect(await sheet.findByText(/コピーできませんでした/)).toBeTruthy();
         fireEvent.click(usi);
         expect(await sheet.findByText("USI をコピーしました")).toBeTruthy();
     });

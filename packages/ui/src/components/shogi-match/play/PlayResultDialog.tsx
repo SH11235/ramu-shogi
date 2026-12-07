@@ -201,7 +201,7 @@ function ResultDialogBody({
                     設定を変える
                 </Button>
             </div>
-            <KifuCopyButtons className="justify-center" />
+            <KifuCopyButtons centered />
         </div>
     );
 }
