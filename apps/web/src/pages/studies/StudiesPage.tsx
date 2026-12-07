@@ -17,6 +17,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
+import { Button } from "@shogi/ui/components/button";
 import {
     ListRow,
     ListRows,
@@ -490,9 +491,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
 
                 {!isLoading && items.length > 0 && (
                     <>
-                        <div className="flex items-center justify-between gap-3">
-                            <p className="text-xs text-wafuu-sumi-light">{items.length} 件</p>
-                            <div className="flex flex-wrap items-start justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                            <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
+                                {items.length} 件
+                            </p>
+                            <div className="flex flex-wrap items-start gap-2">
                                 <StudyStartFromHirateButton
                                     onImport={startFromHirate}
                                     busy={isImporting || isReadingFile}
@@ -527,8 +530,10 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     <ListRow
                                         key={item.id}
                                         trailing={
-                                            <button
+                                            <Button
                                                 type="button"
+                                                variant="outline"
+                                                size="sm"
                                                 onClick={(event) => {
                                                     deleteReturnFocus.current = event.currentTarget;
                                                     setDeleteTarget({
@@ -537,10 +542,10 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                     });
                                                 }}
                                                 aria-label={`「${item.title}」を削除`}
-                                                className="min-h-10 rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive"
                                             >
                                                 削除
-                                            </button>
+                                            </Button>
                                         }
                                     >
                                         <Link
@@ -549,7 +554,16 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                             className={listRowTargetClassName}
                                         >
                                             <ListRowText
-                                                title={item.title}
+                                                title={
+                                                    <span className="flex items-center gap-2">
+                                                        <span className="truncate">
+                                                            {item.title}
+                                                        </span>
+                                                        <span className="shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 text-xs font-medium text-wafuu-sumi-light">
+                                                            {progressLabel(item)}
+                                                        </span>
+                                                    </span>
+                                                }
                                                 meta={
                                                     <>
                                                         {/* 行の末尾は狭い幅で切れるので、保存できていない知らせは先頭に出す。 */}
@@ -560,7 +574,6 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         )}
                                                         {players && <span>{players}</span>}
                                                         <span>{studyOriginLabel(item.origin)}</span>
-                                                        <span>{progressLabel(item)}</span>
                                                         <span>
                                                             更新{" "}
                                                             {new Date(
