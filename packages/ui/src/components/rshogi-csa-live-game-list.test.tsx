@@ -34,8 +34,8 @@ const SAMPLE_LIVE_GAMES: RshogiLiveGameSummary[] = [
 describe("RshogiCsaLiveGameList", () => {
     it("renders one row per live game with sente/gote names, clock and source", () => {
         render(<RshogiCsaLiveGameList games={SAMPLE_LIVE_GAMES} onSelectGame={vi.fn()} />);
-        expect(screen.getByText("☗ alice vs ☖ bob")).toBeDefined();
-        expect(screen.getByText("☗ carol vs ☖ dave")).toBeDefined();
+        expect(screen.getByRole("button", { name: /☗ alice vs ☖ bob/ })).toBeDefined();
+        expect(screen.getByRole("button", { name: /☗ carol vs ☖ dave/ })).toBeDefined();
         // 進行中バッジは 1 行につき 1 つ。
         expect(screen.getAllByText("対局中")).toHaveLength(2);
         // 対局場所は内部値 (source) ではなく画面上の呼び名で出す。
@@ -44,12 +44,25 @@ describe("RshogiCsaLiveGameList", () => {
         expect(screen.queryByText(/source:/)).toBeNull();
     });
 
+    it("長い対局者名を先手と後手の個別の要素に出す", () => {
+        const senteName = "ライブ観戦用将棋エンジン先手";
+        const goteName = "将棋エンジン後手長時間対局版";
+        render(
+            <RshogiCsaLiveGameList
+                games={[{ ...SAMPLE_LIVE_GAMES[0], senteName, goteName }]}
+                onSelectGame={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByText(senteName)).toBeDefined();
+        expect(screen.getByText(goteName)).toBeDefined();
+    });
+
     it("invokes onSelectGame with the gameId when a row is clicked", () => {
         const onSelectGame = vi.fn();
         render(<RshogiCsaLiveGameList games={SAMPLE_LIVE_GAMES} onSelectGame={onSelectGame} />);
-        const button = screen.getByText("☗ alice vs ☖ bob").closest("button");
-        expect(button).toBeDefined();
-        if (button) fireEvent.click(button);
+        const button = screen.getByRole("button", { name: /☗ alice vs ☖ bob/ });
+        fireEvent.click(button);
         expect(onSelectGame).toHaveBeenCalledWith("live-room-1-1234");
     });
 

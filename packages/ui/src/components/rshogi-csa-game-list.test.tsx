@@ -97,7 +97,7 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         expect(onSelect).not.toHaveBeenCalled();
 
         // カード本体は従来どおり単局ページへ進む。
-        const row = screen.getByText("☗ A vs ☖ B").closest("button");
+        const row = screen.getByRole("button", { name: /A vs.*B/ });
         if (row) fireEvent.click(row);
         expect(onSelect).toHaveBeenCalledWith("upload-00112233445566aa", row);
     });
@@ -219,21 +219,23 @@ describe("RshogiCsaGameList", () => {
         ["SampleEngine1234", "☖SampleEngine1234の勝ち (投了)"],
         // 結合濁点 (か + U+3099) が切れ目に来ても、前の文字と一緒に残す。
         ["Engine123456が調整版", "☖Engine123456が…の勝ち (投了)"],
-    ])("長い勝者名は結果の行で縮め、見出しには全文を出す (%s)", (name, expected) => {
-        const { container } = render(
+    ])("大会タグ付きの行でも勝者名を縮めて終局理由を出す (%s)", (name, expected) => {
+        render(
             <RshogiCsaGameList
                 games={[
                     {
                         ...SAMPLE_GAMES[0],
                         goteName: name,
+                        event: "大会決勝",
                         result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
                     },
                 ]}
                 onSelect={vi.fn()}
             />,
         );
-        expect(container.textContent).toContain(expected);
-        expect(screen.getByText(`☗ alice vs ☖ ${name}`)).toBeDefined();
+        expect(screen.getByText(expected)).toBeDefined();
+        expect(screen.getByText("大会決勝")).toBeDefined();
+        expect(screen.getByRole("button", { name: /alice vs/ }).textContent).toContain(name);
     });
 
     it.each(["", "  "])("勝者名が空なら手番の印で勝ちを示し、終局理由は残す (%j)", (name) => {
@@ -260,7 +262,7 @@ describe("RshogiCsaGameList", () => {
                 onSelect={vi.fn()}
             />,
         );
-        const heading = screen.getByText("☗ Suisho_DL_Engine vs ☖ bob");
+        const heading = screen.getByText("Suisho_DL_Engine");
         expect(heading.querySelectorAll("wbr")).toHaveLength(2);
         expect(heading.innerHTML).toContain("Suisho_<wbr>DL_<wbr>Engine");
         expect(container.querySelectorAll("wbr")).toHaveLength(2);
@@ -295,8 +297,8 @@ describe("RshogiCsaGameList", () => {
 
     it("renders one row per game with sente/gote names and result label", () => {
         render(<RshogiCsaGameList games={SAMPLE_GAMES} onSelect={vi.fn()} />);
-        expect(screen.getByText("☗ alice vs ☖ bob")).toBeDefined();
-        expect(screen.getByText("☗ carol vs ☖ dave")).toBeDefined();
+        expect(screen.getByRole("button", { name: /alice vs.*bob/ })).toBeDefined();
+        expect(screen.getByRole("button", { name: /carol vs.*dave/ })).toBeDefined();
         expect(screen.getByText("☗aliceの勝ち (投了)")).toBeDefined();
         expect(screen.getByText(/引分/)).toBeDefined();
     });
@@ -338,7 +340,7 @@ describe("RshogiCsaGameList", () => {
     it("invokes onSelect with the gameId when a row is clicked", () => {
         const onSelect = vi.fn();
         render(<RshogiCsaGameList games={SAMPLE_GAMES} onSelect={onSelect} />);
-        const button = screen.getByText("☗ alice vs ☖ bob").closest("button");
+        const button = screen.getByRole("button", { name: /alice vs.*bob/ });
         expect(button).toBeDefined();
         if (button) fireEvent.click(button);
         expect(onSelect).toHaveBeenCalledWith("room-1-1234", expect.any(HTMLButtonElement));

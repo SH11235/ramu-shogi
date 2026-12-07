@@ -13,6 +13,7 @@ import type { RshogiLiveGameSummary, RshogiTimeControl } from "@shogi/match-clie
 import type { ReactElement } from "react";
 import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-row";
 import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
+import { RshogiMatchup } from "./rshogi-csa-matchup";
 import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 
@@ -80,11 +81,16 @@ export function RshogiCsaLiveGameList({
                                 className={listRowTargetClassName}
                             >
                                 <ListRowText
-                                    title={`☗ ${game.senteName} vs ☖ ${game.goteName}`}
+                                    title={
+                                        <RshogiMatchup
+                                            senteName={game.senteName}
+                                            goteName={game.goteName}
+                                        />
+                                    }
                                     aside={formatStartedAt(game.startedAtMs)}
                                     meta={
                                         <>
-                                            <span className="font-medium text-wafuu-shu">
+                                            <span className="inline-flex items-center rounded-md bg-wafuu-washi-warm px-1.5 font-medium text-wafuu-shu">
                                                 対局中
                                             </span>
                                             <RshogiVenueBadge source={game.source} />
