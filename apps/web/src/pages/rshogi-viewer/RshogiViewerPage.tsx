@@ -66,7 +66,7 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                 )}
                 // いま表示している局面を `/play` へ引き継ぐ（対局は始めず、設定を選べる状態で開く）。
                 onPlayFromPosition={playFromPosition}
-                notFoundAction={
+                unavailableAction={
                     <Link
                         to="/rshogi-viewer"
                         className="inline-flex min-h-9 items-center rounded-md border border-current px-3 font-medium"
