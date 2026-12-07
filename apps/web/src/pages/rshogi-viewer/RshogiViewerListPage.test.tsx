@@ -85,8 +85,8 @@ describe("RshogiViewerListPage", () => {
             expect.objectContaining({ baseUrl: "https://example.test/rshogi" }),
         );
 
-        const liveRow = screen.getByText("☗ live-1-sente vs ☖ live-1-gote").closest("button");
-        if (liveRow) fireEvent.click(liveRow);
+        const liveRow = screen.getByRole("button", { name: /☗ live-1-sente vs ☖ live-1-gote/ });
+        fireEvent.click(liveRow);
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer/live/$gameId",
             params: { gameId: "live-1" },
@@ -170,7 +170,7 @@ describe("RshogiViewerListPage", () => {
 
     it("進行中一覧ページへのリンクは無く、一覧の上に説明文やレーティングへのリンクを置かない", async () => {
         render(<RshogiViewerListPage />);
-        await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote");
+        await screen.findByRole("link", { name: /recent-1-sente vs.*recent-1-gote/ });
 
         // 見出しは読み上げ用にだけ残す。レーティングへはメニューから行く。
         expect(screen.getByRole("heading", { level: 1 }).className).toContain("sr-only");
@@ -184,7 +184,7 @@ describe("RshogiViewerListPage", () => {
 
     it("検索条件を URL のクエリへ反映する", async () => {
         render(<RshogiViewerListPage />);
-        await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote");
+        await screen.findByRole("link", { name: /recent-1-sente vs.*recent-1-gote/ });
 
         fireEvent.change(screen.getByLabelText("対局場所"), { target: { value: "floodgate" } });
         fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -274,7 +274,9 @@ describe("RshogiViewerListPage", () => {
         expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
             expect.objectContaining({ event: "WCSC36", source: ["upload"], page: 1 }),
         );
-        expect(await screen.findByText("☗ search-1-sente vs ☖ search-1-gote")).toBeTruthy();
+        expect(
+            await screen.findByRole("link", { name: /search-1-sente vs.*search-1-gote/ }),
+        ).toBeTruthy();
         expect((screen.getByLabelText("対局場所") as HTMLSelectElement).value).toBe("other");
         await waitFor(() =>
             expect((screen.getByLabelText("イベント") as HTMLSelectElement).value).toBe("WCSC36"),
@@ -303,7 +305,7 @@ describe("RshogiViewerListPage", () => {
     it("クリアでクエリを空にする", async () => {
         currentSearch = { event: "WCSC36" };
         render(<RshogiViewerListPage />);
-        await screen.findByText("☗ search-1-sente vs ☖ search-1-gote");
+        await screen.findByRole("link", { name: /search-1-sente vs.*search-1-gote/ });
 
         fireEvent.click(screen.getByRole("button", { name: "クリア" }));
 

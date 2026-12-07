@@ -31,8 +31,7 @@ describe("RshogiCsaLiveGamesSection", () => {
 
         expect(await screen.findByRole("heading", { name: "進行中の対局" })).toBeTruthy();
         expect(screen.getByText("rshogi サーバー")).toBeTruthy();
-        const row = screen.getByText("☗ alice vs ☖ bob").closest("button");
-        if (row) fireEvent.click(row);
+        fireEvent.click(screen.getByRole("button", { name: /☗ alice vs ☖ bob/ }));
         expect(onSelectGame).toHaveBeenCalledWith("live-1");
         expect(fetchRshogiLiveGameList).toHaveBeenCalledWith(
             expect.objectContaining({ baseUrl: "https://x.test" }),

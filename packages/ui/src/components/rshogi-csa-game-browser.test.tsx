@@ -92,14 +92,14 @@ describe("RshogiCsaGameBrowser", () => {
                     Node.DOCUMENT_POSITION_FOLLOWING,
             ).toBeTruthy();
 
-            const liveRow = screen.getByText("☗ live-1-sente vs ☖ live-1-gote").closest("button");
-            if (liveRow) fireEvent.click(liveRow);
+            const liveRow = screen.getByRole("button", { name: /☗ live-1-sente vs ☖ live-1-gote/ });
+            fireEvent.click(liveRow);
             expect(onSelectLiveGame).toHaveBeenCalledWith("live-1");
             expect(onSelectGame).not.toHaveBeenCalled();
 
-            const row = (await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote")).closest(
-                "button",
-            );
+            const row = await screen.findByRole("button", {
+                name: /recent-1-sente vs.*recent-1-gote/,
+            });
             if (row) fireEvent.click(row);
             expect(onSelectGame).toHaveBeenCalledWith("recent-1");
         });
@@ -107,7 +107,7 @@ describe("RshogiCsaGameBrowser", () => {
         it("進行中の対局が 0 件ならセクションを出さず、終局済み一覧はそのまま出す", async () => {
             render(<Harness />);
 
-            await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote");
+            await screen.findByRole("button", { name: /recent-1-sente vs.*recent-1-gote/ });
             expect(screen.queryByRole("heading", { name: "進行中の対局" })).toBeNull();
             expect(screen.getByRole("heading", { name: "終局済みの棋譜" })).toBeTruthy();
         });
@@ -117,7 +117,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             render(<Harness />);
 
-            await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote");
+            await screen.findByRole("button", { name: /recent-1-sente vs.*recent-1-gote/ });
             expect(screen.queryByRole("heading", { name: "進行中の対局" })).toBeNull();
             expect(screen.queryByText("live API down")).toBeNull();
             expect(screen.queryByRole("alert")).toBeNull();
@@ -233,6 +233,49 @@ describe("RshogiCsaGameBrowser", () => {
             expect(onSearchChange).toHaveBeenCalledWith({ event: "WCSC36" });
         });
 
+        it.each([true, false])(
+            "API にない大会を表示中の棋譜から補い、詳細条件で検索できる（API 失敗: %s）",
+            async (apiFails) => {
+                if (apiFails) {
+                    fetchRshogiGameEvents.mockRejectedValue(new Error("events API down"));
+                } else {
+                    fetchRshogiGameEvents.mockResolvedValue([
+                        { event: "DR10", source: "upload", games: 12 },
+                    ]);
+                }
+                fetchRshogiGameList.mockResolvedValue({
+                    games: [
+                        game("tagged-1", { event: "DR10" }),
+                        game("tagged-2", { event: "DR2" }),
+                        game("tagged-3", { event: "DR2" }),
+                        game("untagged"),
+                    ],
+                });
+
+                render(<Harness />);
+                fireEvent.click(screen.getByRole("button", { name: /詳細条件/ }));
+                const select = screen.getByRole<HTMLSelectElement>("combobox", {
+                    name: "イベント",
+                });
+                await waitFor(() =>
+                    expect([...select.options].map((option) => option.textContent)).toEqual([
+                        "すべて",
+                        "DR2",
+                        apiFails ? "DR10" : "DR10（12局）",
+                    ]),
+                );
+
+                fireEvent.change(select, { target: { value: "DR2" } });
+                fireEvent.click(screen.getByRole("button", { name: "検索" }));
+
+                await waitFor(() =>
+                    expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
+                        expect.objectContaining({ event: "DR2" }),
+                    ),
+                );
+            },
+        );
+
         it("カードのタグを押すとそのイベントで絞り込み、単局ページへは進まない", async () => {
             fetchRshogiGameList.mockResolvedValue({
                 games: [game("tagged-1", { source: "upload", event: "WCSC36" })],
@@ -329,7 +372,7 @@ describe("RshogiCsaGameBrowser", () => {
             fetchRshogiGameEvents.mockResolvedValue(eventsWithMeta);
 
             const first = render(<Harness />);
-            await screen.findByText("☗ recent-1-sente vs ☖ recent-1-gote");
+            await screen.findByRole("button", { name: /recent-1-sente vs.*recent-1-gote/ });
             await waitFor(() => expect(fetchRshogiGameEvents).toHaveBeenCalled());
             expect(metaLine()).toBeNull();
             first.unmount();

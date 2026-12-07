@@ -9,8 +9,9 @@
  */
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ListRow, ListRows } from "./list-row";
+import { RshogiMatchup } from "./rshogi-csa-matchup";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
     formatRshogiEventLabel,
@@ -136,29 +137,8 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
     );
 }
 
-/** 「_」の直後を折り返し位置にして、長いエンジン名を区切りで折る。 */
-function BreakableName({ name }: { name: string }): ReactElement {
-    const parts = name.split("_");
-    const offsets = parts.map((_, index) =>
-        parts.slice(0, index).reduce((sum, part) => sum + part.length + 1, 0),
-    );
-    return (
-        <>
-            {parts.map((part, index) => (
-                <Fragment key={offsets[index]}>
-                    {index > 0 && (
-                        <>
-                            _<wbr />
-                        </>
-                    )}
-                    {part}
-                </Fragment>
-            ))}
-        </>
-    );
-}
-
-const EVENT_TAG_CLASS = "inline-flex min-w-0 max-w-full items-center text-xs text-wafuu-sumi";
+const EVENT_TAG_CLASS =
+    "hidden min-w-0 items-center rounded-md bg-wafuu-washi-warm px-1.5 text-xs text-wafuu-sumi sm:inline-flex";
 
 /** イベントタグ。`onSelect` があれば押して絞り込めるボタンにする。 */
 function RshogiEventTag({
@@ -179,7 +159,7 @@ function RshogiEventTag({
                 type="button"
                 onClick={() => onSelect(event)}
                 aria-label={`${text}（${formatRshogiEventLabel(event)}）`}
-                className="relative z-10 rounded-sm text-xs text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="relative z-10 min-w-0 truncate max-sm:hidden rounded-md text-xs text-wafuu-ai sm:shrink-0 underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
                 {text}
             </button>
@@ -198,7 +178,7 @@ function RshogiEventTag({
             type="button"
             onClick={() => onSelect(event)}
             aria-label={`イベント「${formatRshogiEventLabel(event)}」で絞り込む`}
-            className={`${EVENT_TAG_CLASS} relative z-10 rounded-sm text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+            className={`${EVENT_TAG_CLASS} relative z-10 text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
             <span className="truncate">{formatRshogiEventLabel(event)}</span>
         </button>
@@ -213,11 +193,8 @@ const ROW_TARGET_CLASS =
 function RshogiGameRowTitle({ game }: { game: RshogiGameSummary }): ReactElement {
     return (
         <>
-            {/* 空白の無い長いエンジン名も途中で折り返す。手番の印だけが行に残らないよう、名前とは改行しない空白でつなぐ。 */}
-            <span className="min-w-0 flex-1 text-base font-medium text-wafuu-sumi [overflow-wrap:anywhere]">
-                ☗{"\u00a0"}
-                <BreakableName name={game.senteName} /> vs ☖{"\u00a0"}
-                <BreakableName name={game.goteName} />
+            <span className="min-w-0 flex-1 text-base font-medium text-wafuu-sumi">
+                <RshogiMatchup senteName={game.senteName} goteName={game.goteName} />
             </span>
             <span className="hidden shrink-0 text-xs text-wafuu-sumi-light tabular-nums sm:inline">
                 {formatStartedAt(game.startedAtMs)}
@@ -298,15 +275,22 @@ export function RshogiCsaGameList({
                                     <RshogiGameRowTitle game={game} />
                                 </button>
                             )}
-                            {/* meta は折り返さず 1 行で切る。狭い幅では主題の幅を空けるため、日時を meta の先頭に移す。 */}
-                            <span className="truncate text-xs text-wafuu-sumi-light *:mr-3 *:last:mr-0">
-                                <span className="tabular-nums sm:hidden">
-                                    {formatStartedAt(game.startedAtMs)}
+                            <span className="flex min-w-0 items-baseline gap-2 overflow-hidden text-xs text-wafuu-sumi-light sm:gap-3">
+                                <span className="flex max-w-full shrink-0 items-baseline gap-2">
+                                    <span className="min-w-0 truncate tabular-nums sm:hidden">
+                                        {formatStartedAt(game.startedAtMs)}
+                                    </span>
+                                    <span className="shrink-0 whitespace-nowrap">
+                                        <RshogiResultSummary game={game} />
+                                    </span>
                                 </span>
-                                <RshogiResultSummary game={game} />
-                                <RshogiVenueBadge source={game.source} />
-                                <span>{formatClockSummary(game.timeControl)}</span>
-                                {game.movesCount !== undefined && <span>{game.movesCount}手</span>}
+                                <span className="min-w-0 truncate *:mr-3 *:last:mr-0">
+                                    <RshogiVenueBadge source={game.source} />
+                                    <span>{formatClockSummary(game.timeControl)}</span>
+                                    {game.movesCount !== undefined && (
+                                        <span>{game.movesCount}手</span>
+                                    )}
+                                </span>
                                 {game.event &&
                                     (onSelectEvent ||
                                         !rshogiEventRepeatsVenueAndClock(

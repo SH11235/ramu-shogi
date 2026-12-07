@@ -186,11 +186,15 @@ const toSearchOptions = (search: RshogiGameBrowserSearch): FetchRshogiGameSearch
  */
 const toEventOptions = (
     events: RshogiGameEventSummary[],
+    displayedGames: RshogiGameSummary[],
     selected: string,
 ): { event: string; label: string }[] => {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, number | undefined>();
     for (const entry of events) {
         counts.set(entry.event, (counts.get(entry.event) ?? 0) + entry.games);
+    }
+    for (const { event } of displayedGames) {
+        if (event && !counts.has(event)) counts.set(event, undefined);
     }
     const named = [...counts.entries()].map(([event, games]) => ({
         event,
@@ -206,7 +210,7 @@ const toEventOptions = (
     );
     const options = named.map(({ event, games, name }) => ({
         event,
-        label: `${name}（${games}局）`,
+        label: games === undefined ? name : `${name}（${games}局）`,
     }));
     // イベント一覧に無い値 (一覧の取得失敗時や、リンクで直接指定された場合) も選択肢に出す。
     if (selected && !counts.has(selected))
@@ -738,7 +742,7 @@ export function RshogiCsaGameBrowser({
     const rangeEnd = searchPage
         ? Math.min(searchPage.page * searchPage.pageSize, searchPage.totalCount)
         : 0;
-    const eventOptions = toEventOptions(events, searchForm.event);
+    const eventOptions = toEventOptions(events, displayedGames, searchForm.event);
     const detailCount = countDetailConditions(formSearch);
     // イベントで絞り込んでいるときに一覧の上へ出す、そのイベントの正式名称とリンク。
     const appliedEventMeta = findRshogiEventMeta(events, appliedSearch.event);
