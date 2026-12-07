@@ -4,11 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 let gameId = "game-1";
 let onGameLoaded: ((game: { meta: { senteName: string; goteName: string } }) => void) | undefined;
-let notFoundAction: ReactNode;
+let unavailableAction: ReactNode;
 vi.mock("@shogi/ui", () => ({
-    RshogiCsaViewer: (props: { onGameLoaded: typeof onGameLoaded; notFoundAction: ReactNode }) => {
+    RshogiCsaViewer: (props: {
+        onGameLoaded: typeof onGameLoaded;
+        unavailableAction: ReactNode;
+    }) => {
         onGameLoaded = props.onGameLoaded;
-        notFoundAction = props.notFoundAction;
+        unavailableAction = props.unavailableAction;
         return null;
     },
 }));
@@ -52,10 +55,10 @@ describe("棋譜の title", () => {
     });
 });
 
-describe("棋譜が見つからないとき", () => {
+describe("棋譜を開けないとき", () => {
     it("観戦の一覧へのリンクを渡す", () => {
         render(<RshogiViewerPage />);
-        render(<div>{notFoundAction}</div>);
+        render(<div>{unavailableAction}</div>);
         expect(screen.getByRole("link", { name: "観戦の一覧へ" }).getAttribute("href")).toBe(
             "/rshogi-viewer",
         );

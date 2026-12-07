@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { PAGE_TITLE_CLASS } from "./heading-styles";
 
-export function RshogiNotFound({
+export function RshogiGameUnavailable({
     title,
     description,
     action,

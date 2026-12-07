@@ -26,7 +26,6 @@ import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useState 
 import { Button } from "./button";
 import { MobileGameInfo } from "./mobile-game-info";
 import { findRshogiEventMeta, RshogiEventMetaDetail } from "./rshogi-csa-event-meta";
-import { RshogiNotFound } from "./rshogi-csa-not-found";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
@@ -34,6 +33,7 @@ import {
     formatRshogiTimeControl,
     rshogiEventRepeatsVenueAndClock,
 } from "./rshogi-csa-time-control";
+import { RshogiGameUnavailable } from "./rshogi-csa-unavailable";
 import { RshogiVenueBadge } from "./rshogi-csa-venue";
 import {
     type PlayFromPosition,
@@ -77,8 +77,7 @@ interface RshogiCsaViewerProps {
      * 指定したときだけボタンを出す（`renderGameAction` の操作のすぐ下）。
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
-    /** 棋譜が見つからないときに出す、次の行き先 (観戦の一覧へのリンクなど)。 */
-    notFoundAction?: ReactNode;
+    unavailableAction?: ReactNode;
 }
 
 interface LoadState {
@@ -319,7 +318,7 @@ export function RshogiCsaViewer({
     renderGameAction,
     onGameLoaded,
     onPlayFromPosition,
-    notFoundAction,
+    unavailableAction,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [request, setRequest] = useState({ gameId });
@@ -370,13 +369,7 @@ export function RshogiCsaViewer({
                     setState({ status: "not-found" });
                     return;
                 }
-                setState({
-                    status: "error",
-                    errorMessage:
-                        error instanceof Error
-                            ? error.message
-                            : `読み込みに失敗しました: ${String(error)}`,
-                });
+                setState({ status: "error" });
             }
         })();
         return () => {
@@ -416,36 +409,47 @@ export function RshogiCsaViewer({
         );
     }
 
-    if (state.status === "not-found") {
+    if (state.status === "not-found" || state.status === "error") {
+        const notFound = state.status === "not-found";
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                <RshogiNotFound
-                    title="この棋譜は見つかりません"
-                    description={`対局 ID「${gameId}」の棋譜が見つかりませんでした。URL が正しいか確かめてください。`}
-                    action={notFoundAction}
+                <RshogiGameUnavailable
+                    title={notFound ? "この棋譜は見つかりません" : "棋譜を読み込めません"}
+                    description={
+                        notFound
+                            ? `対局 ID「${gameId}」の棋譜が見つかりませんでした。URL が正しいか確かめてください。`
+                            : "時間をおいて、もう一度お試しください。"
+                    }
+                    action={
+                        notFound ? (
+                            unavailableAction
+                        ) : (
+                            <div className="flex flex-wrap gap-2">
+                                <Button
+                                    className="border-current bg-transparent"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setRequest({ gameId })}
+                                >
+                                    再試行
+                                </Button>
+                                {unavailableAction}
+                            </div>
+                        )
+                    }
                 />
             </div>
         );
     }
 
-    if (state.status === "error" || state.status === "parse-error") {
+    if (state.status === "parse-error") {
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
-                {state.status === "error" && <p>棋譜を読み込めませんでした。</p>}
                 <p role="alert" className="text-destructive">
                     {state.errorMessage}
                 </p>
-                {state.status === "error" && (
-                    <Button
-                        className="self-start"
-                        variant="outline"
-                        onClick={() => setRequest({ gameId })}
-                    >
-                        再試行
-                    </Button>
-                )}
             </div>
         );
     }
