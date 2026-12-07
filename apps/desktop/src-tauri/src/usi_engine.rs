@@ -72,6 +72,10 @@ pub enum UsiEngineEvent {
         multipv: Option<usize>,
         pv: Option<Vec<String>>,
         hashfull: Option<u32>,
+        #[serde(rename = "currMove", skip_serializing_if = "Option::is_none")]
+        curr_move: Option<String>,
+        #[serde(rename = "currMoveNumber", skip_serializing_if = "Option::is_none")]
+        curr_move_number: Option<usize>,
     },
     #[serde(rename = "bestmove")]
     BestMove {
@@ -172,6 +176,8 @@ pub fn parse_info(line: &str) -> Option<UsiEngineEvent> {
     let mut multipv = None;
     let mut pv = None;
     let mut hashfull = None;
+    let mut curr_move = None;
+    let mut curr_move_number = None;
 
     let mut i = 0;
     while i < tokens.len() {
@@ -203,6 +209,14 @@ pub fn parse_info(line: &str) -> Option<UsiEngineEvent> {
             "multipv" => {
                 i += 1;
                 multipv = tokens.get(i).and_then(|v| v.parse().ok());
+            }
+            "currmove" => {
+                i += 1;
+                curr_move = tokens.get(i).map(|v| (*v).to_string());
+            }
+            "currmovenumber" => {
+                i += 1;
+                curr_move_number = tokens.get(i).and_then(|v| v.parse().ok());
             }
             "score" => {
                 i += 1;
@@ -245,6 +259,8 @@ pub fn parse_info(line: &str) -> Option<UsiEngineEvent> {
         multipv,
         pv,
         hashfull,
+        curr_move,
+        curr_move_number,
     })
 }
 
@@ -1299,7 +1315,7 @@ mod tests {
     #[test]
     fn test_parse_info_full() {
         let event = parse_info(
-            "info depth 20 seldepth 30 score cp 123 nodes 1000000 nps 500000 time 2000 multipv 1 hashfull 500 pv 7g7f 3c3d 2g2f",
+            "info depth 20 seldepth 30 score cp 123 nodes 1000000 nps 500000 time 2000 multipv 1 currmove 7g7f currmovenumber 3 hashfull 500 pv 7g7f 3c3d 2g2f",
         )
         .unwrap();
         assert_eq!(
@@ -1319,6 +1335,8 @@ mod tests {
                     "2g2f".to_string()
                 ]),
                 hashfull: Some(500),
+                curr_move: Some("7g7f".to_string()),
+                curr_move_number: Some(3),
             }
         );
     }
@@ -1339,6 +1357,8 @@ mod tests {
                 multipv: None,
                 pv: Some(vec!["7g7f".to_string()]),
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1359,14 +1379,15 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
 
     #[test]
     fn test_parse_info_string() {
-        // "info string ..." should return Info with all None
-        let event = parse_info("info string evaluating...").unwrap();
+        let event = parse_info("info string evaluating... currmove 7g7f currmovenumber 3").unwrap();
         assert_eq!(
             event,
             UsiEngineEvent::Info {
@@ -1380,6 +1401,8 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1400,6 +1423,8 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1407,6 +1432,28 @@ mod tests {
     #[test]
     fn test_parse_info_not_info() {
         assert!(parse_info("bestmove 7g7f").is_none());
+    }
+
+    #[test]
+    fn test_parse_info_currmove_json() {
+        let event = parse_engine_line("info currmove 7g7f currmovenumber 3").unwrap();
+        let json = serde_json::to_value(event).unwrap();
+        assert_eq!(json["type"], "info");
+        assert_eq!(json["currMove"], "7g7f");
+        assert_eq!(json["currMoveNumber"], 3);
+    }
+
+    #[test]
+    fn test_parse_info_currmove_fields_are_optional() {
+        let event = parse_info("info currmove 7g7f").unwrap();
+        let json = serde_json::to_value(event).unwrap();
+        assert_eq!(json["currMove"], "7g7f");
+        assert!(json.get("currMoveNumber").is_none());
+
+        let event = parse_info("info currmovenumber 3").unwrap();
+        let json = serde_json::to_value(event).unwrap();
+        assert_eq!(json["currMoveNumber"], 3);
+        assert!(json.get("currMove").is_none());
     }
 
     // ── bestmove parsing ───────────────────────────────────────────
@@ -1498,6 +1545,8 @@ mod tests {
             multipv: None,
             pv: Some(vec!["7g7f".to_string()]),
             hashfull: None,
+            curr_move: None,
+            curr_move_number: None,
         };
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["type"], "info");
@@ -1641,6 +1690,8 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1661,6 +1712,8 @@ mod tests {
                 multipv: Some(2),
                 pv: Some(vec!["3c3d".to_string(), "7g7f".to_string()]),
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1681,6 +1734,8 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: Some(999),
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1701,6 +1756,8 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1722,6 +1779,8 @@ mod tests {
                 multipv: None,
                 pv: None,
                 hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
             }
         );
     }
@@ -1784,6 +1843,8 @@ mod tests {
             multipv: None,
             pv: None,
             hashfull: None,
+            curr_move: None,
+            curr_move_number: None,
         };
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["type"], "info");

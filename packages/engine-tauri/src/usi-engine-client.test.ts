@@ -52,6 +52,25 @@ describe("createUsiEngineClient", () => {
         expect(invokeMock).not.toHaveBeenCalledWith("usi_engine_quit", expect.anything());
     });
 
+    it("外部 USI の探索中の指し手と通し番号を購読者へ渡す", async () => {
+        const client = createUsiEngineClient({ registrationId: "reg-1" });
+        await client.init();
+        await client.search({});
+        const listener = vi.fn();
+        client.subscribe(listener);
+
+        expect(listenMock).toHaveBeenCalledWith("engine://usi/session-1", expect.any(Function));
+        const receive = listenMock.mock.calls[0]?.[1];
+        receive({ payload: { type: "info", depth: null, currMove: "7g7f", currMoveNumber: 3 } });
+
+        expect(listener).toHaveBeenCalledExactlyOnceWith({
+            type: "info",
+            currMove: "7g7f",
+            currMoveNumber: 3,
+        });
+        await client.dispose();
+    });
+
     it("通常の自動スレッド値は保存設定を上書きせず、一括解析の指定だけ起動時に渡す", async () => {
         const client = createUsiEngineClient({ registrationId: "reg-1" });
         await client.init({ threads: 4 });
