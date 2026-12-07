@@ -7,8 +7,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { parseRoomIdInput } from "./roomIdInput";
 
-const JOIN_HELP =
-    "届いた招待リンクをそのまま貼り付けるか、リンクの最後にある英数字 6 文字（例: Ab12Cd）を入れます。";
+const JOIN_HELP = "招待リンクか英数字 6 文字の ID（例: Ab12Cd）";
 
 export default function OnlinePage(): ReactElement {
     const navigate = useNavigate();
@@ -55,51 +54,52 @@ export default function OnlinePage(): ReactElement {
                     <label htmlFor="join-room-id" className="text-sm font-medium text-wafuu-sumi">
                         招待リンクまたはルーム ID で参加
                     </label>
-                    <div className="flex gap-2">
-                        <input
-                            id="join-room-id"
-                            type="text"
-                            value={joinInput}
-                            onChange={(e) => setJoinInput(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter") handleJoin();
-                            }}
-                            placeholder="招待リンクを貼り付け"
-                            aria-invalid={parsed.kind === "invalid"}
-                            aria-describedby="join-room-id-hint"
-                            className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                        />
+                    <input
+                        id="join-room-id"
+                        type="text"
+                        value={joinInput}
+                        onChange={(e) => setJoinInput(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter") handleJoin();
+                        }}
+                        placeholder="招待リンクを貼り付け"
+                        aria-invalid={parsed.kind === "invalid"}
+                        aria-describedby="join-room-id-hint"
+                        className="flex h-10 min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 w-full"
+                    />
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
                         <button
                             data-usage-action="online.join_by_id"
                             type="button"
                             onClick={handleJoin}
                             disabled={parsed.kind !== "ok"}
-                            className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 disabled:pointer-events-none disabled:opacity-50"
+                            aria-describedby={
+                                parsed.kind !== "ok" ? "join-room-id-hint" : undefined
+                            }
+                            className="shrink-0 self-start whitespace-nowrap rounded-md bg-secondary sm:self-auto px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 disabled:pointer-events-none disabled:opacity-50"
                         >
                             参加する
                         </button>
-                    </div>
-                    {/* 説明・確認・理由を同じ枠で入れ替える。いちばん長い説明を見えない形で重ねて
-                        枠の高さにし、文字を大きくしても入れ替えで下の案内を動かさない */}
-                    <div className="grid min-h-8 text-xs">
-                        <p aria-hidden="true" className="invisible col-start-1 row-start-1">
-                            {JOIN_HELP}
-                        </p>
-                        <p
+                        <div
                             id="join-room-id-hint"
                             aria-live="polite"
-                            className={`col-start-1 row-start-1 ${
-                                parsed.kind === "invalid"
-                                    ? "text-destructive"
-                                    : "text-wafuu-sumi-light"
-                            }`}
+                            className="grid min-h-8 items-center text-xs"
                         >
-                            {parsed.kind === "invalid"
-                                ? parsed.message
-                                : parsed.kind === "ok"
-                                  ? `ルーム ${parsed.roomId} に参加します`
-                                  : JOIN_HELP}
-                        </p>
+                            <p
+                                className={`col-start-1 row-start-1 ${
+                                    parsed.kind === "invalid"
+                                        ? "text-destructive"
+                                        : "text-wafuu-sumi-light"
+                                } ${parsed.kind === "ok" ? "invisible" : ""}`}
+                            >
+                                {parsed.kind === "invalid" ? parsed.message : JOIN_HELP}
+                            </p>
+                            {parsed.kind === "ok" && (
+                                <p className="col-start-1 row-start-1 text-wafuu-sumi-light">
+                                    ルーム {parsed.roomId} に参加します
+                                </p>
+                            )}
+                        </div>
                     </div>
                 </div>
             </PageContainer>

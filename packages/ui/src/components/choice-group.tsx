@@ -5,7 +5,7 @@
 
 import { cn } from "@shogi/design-system";
 import { cva } from "class-variance-authority";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 export const choiceButtonVariants = cva(
     "rounded-md border text-wafuu-sumi transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
@@ -26,6 +26,34 @@ export const choiceButtonVariants = cva(
         },
     },
 );
+
+interface ChoiceInputProps
+    extends Omit<ComponentProps<"input">, "type" | "children" | "className"> {
+    type: "radio" | "checkbox";
+    children: ReactNode;
+    checked: boolean;
+}
+
+export function ChoiceInput({ children, checked, ...props }: ChoiceInputProps): ReactElement {
+    return (
+        <label className="relative inline-flex self-start">
+            <input
+                {...props}
+                checked={checked}
+                className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+            />
+            <span
+                className={cn(
+                    choiceButtonVariants({ selected: checked, size: "md" }),
+                    "inline-flex items-center whitespace-nowrap peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50",
+                    !checked && "peer-enabled:peer-hover:bg-wafuu-washi-warm",
+                )}
+            >
+                {children}
+            </span>
+        </label>
+    );
+}
 
 const layoutClasses = {
     wrap: "flex flex-wrap gap-1.5",

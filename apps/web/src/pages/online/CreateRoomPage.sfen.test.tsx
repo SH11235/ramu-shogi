@@ -54,7 +54,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
         expect(submit.disabled).toBe(true);
-        expect(screen.getByText("開始局面の SFEN を正しく入れるとルームを作れます")).toBeTruthy();
+        expect(screen.getByText("正しい SFEN を入れると作れます")).toBeTruthy();
         fireEvent.click(submit);
         expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -77,7 +77,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByText("開始局面の SFEN を正しく入れるとルームを作れます")).toBeTruthy();
+        expect(screen.getByText("正しい SFEN を入れると作れます")).toBeTruthy();
     });
 
     it("SFEN の欄は説明と誤りの枠に結ばれている", () => {

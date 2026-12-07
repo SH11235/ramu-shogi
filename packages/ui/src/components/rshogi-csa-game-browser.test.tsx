@@ -125,6 +125,24 @@ describe("RshogiCsaGameBrowser", () => {
     });
 
     describe("対局場所フィルタ", () => {
+        it("検索条件が空の間だけ検索ボタンに条件の入れ方を結び付ける", async () => {
+            render(<Harness />);
+            await screen.findByText("もっと読み込む");
+
+            const description = "条件を 1 つ入れると検索できます";
+            const search = screen.getByRole<HTMLButtonElement>("button", {
+                name: "検索",
+                description,
+            });
+            expect(search.disabled).toBe(true);
+            fireEvent.change(screen.getByRole("textbox", { name: "名前" }), {
+                target: { value: "先手" },
+            });
+            expect(search.disabled).toBe(false);
+            expect(search.hasAttribute("aria-describedby")).toBe(false);
+            expect(screen.getByText(description).classList.contains("invisible")).toBe(true);
+        });
+
         it("選択肢は「すべて / rshogi サーバー / Floodgate / その他」", async () => {
             render(<Harness />);
             await screen.findByText("もっと読み込む");
