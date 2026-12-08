@@ -128,7 +128,7 @@ const applyHandicapLine = (board: BoardState, line: string): void => {
             current.type !== expected.type ||
             (current.promoted === true) !== expected.promoted
         ) {
-            fail(line, `平手の配置に無い駒です: ${item}`);
+            fail(line, `平手の配置にない駒です: ${item}`);
             return;
         }
         board[square] = null;

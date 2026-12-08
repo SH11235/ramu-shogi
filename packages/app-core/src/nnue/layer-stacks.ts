@@ -10,7 +10,7 @@ export function encodeProgressCoefficients(
         throw new Error(
             "進行度係数ファイルは " +
                 PROGRESS_COEFFICIENTS_SIZE +
-                " バイトの f64 LE 形式が必要です",
+                " バイトの f64 LE 形式である必要があります",
         );
     }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

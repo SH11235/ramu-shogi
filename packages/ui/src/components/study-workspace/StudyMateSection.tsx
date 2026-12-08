@@ -468,9 +468,7 @@ function StudyShortestMate({
                             {state.message}
                         </span>
                     ) : state?.status === "done" && !finished ? (
-                        <span className="text-xs text-wafuu-sumi-light">
-                            求め終わりませんでした
-                        </span>
+                        <span className="text-xs text-wafuu-sumi-light">求め切れませんでした</span>
                     ) : state?.status === "error" ? (
                         <span role="alert" className="text-xs text-destructive">
                             {state.message}

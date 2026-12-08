@@ -133,7 +133,7 @@ function WaitingView({
     return (
         <div className="space-y-4 py-6">
             <div className="flex flex-col items-center gap-3">
-                <Spinner size="md" label={state.resumeState ? "再開中" : "対局待ち中"} />
+                <Spinner size="md" label={state.resumeState ? "再開中" : "対局待機中"} />
             </div>
             {state.gameId && (
                 <div className="bg-muted/30 rounded-lg p-4 text-xs space-y-1">
@@ -167,10 +167,10 @@ function ResumeInfo({ resume }: { resume: CsaResumeState }): ReactElement {
                 value={resume.sideToMove === "black" ? "先手番" : "後手番"}
             />
             {resume.remainingTimeSelf !== null && (
-                <InfoRow label="残時間（自分）" value={`${resume.remainingTimeSelf} 秒`} />
+                <InfoRow label="残り時間（自分）" value={`${resume.remainingTimeSelf} 秒`} />
             )}
             {resume.remainingTimeOpp !== null && (
-                <InfoRow label="残時間（相手）" value={`${resume.remainingTimeOpp} 秒`} />
+                <InfoRow label="残り時間（相手）" value={`${resume.remainingTimeOpp} 秒`} />
             )}
             <InfoRow label="再開時 SFEN" value={resume.lastSfen} />
         </>

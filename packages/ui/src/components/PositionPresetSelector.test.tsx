@@ -242,7 +242,7 @@ describe("onlineStartSfenProblem", () => {
     const KINGS = "オンライン対局では、先手と後手の玉が 1 枚ずつある局面だけ使えます";
     const PIECES =
         "駒が多すぎます。盤と持ち駒を合わせて、歩は 18 枚、香・桂・銀・金は 4 枚、角・飛は 2 枚までです";
-    const PLY = "SFEN の最後の数字 (手数) は 1 から 1,000,000 までにしてください";
+    const PLY = "SFEN の最後の数字（手数）は 1 から 1,000,000 までにしてください";
     const FIELDS =
         "SFEN は「盤面 手番 持ち駒 手数」の 4 つだけにしてください。先頭の sfen や後ろの moves は外してください";
 

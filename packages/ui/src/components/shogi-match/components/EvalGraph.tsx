@@ -585,7 +585,7 @@ export function EvalGraph({
                         {...scrubHandlers}
                         aria-label={
                             scrubbable
-                                ? "グラフを押す・なぞって手数を選択"
+                                ? "グラフを押すか、なぞって手数を選択"
                                 : "グラフをクリックして手数を選択"
                         }
                     >

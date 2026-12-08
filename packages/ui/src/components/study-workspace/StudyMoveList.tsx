@@ -424,7 +424,7 @@ export function StudyMoveList({
                                                 role="img"
                                                 aria-label={
                                                     unsavedComments.get(nodeId) === "conflict"
-                                                        ? "コメントの書きかけがあります（保存されていません）"
+                                                        ? "書きかけのコメントがあります（保存されていません）"
                                                         : "コメントが長すぎて保存されていません"
                                                 }
                                                 className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-xs font-semibold leading-4 text-status-warning"

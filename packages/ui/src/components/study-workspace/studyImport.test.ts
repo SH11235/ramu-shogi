@@ -200,7 +200,7 @@ describe("parseKifuTextForStudy", () => {
     it("指し手の行があるのに読めなかった棋譜・見出しだけの棋譜は、局面だけの材料にしない", () => {
         // KIF: 指し手の行が 1 つも読めない（移動元が無い）。
         expect(() => parseKifuTextForStudy("開始局面：startpos\n1 ７六歩\n2 ３四歩")).toThrow(
-            "パースできる指し手が見つかりませんでした",
+            "読み取れる指し手が見つかりませんでした",
         );
         // KIF: 全角の手数、「1.」の形、手数の無い行も、指し手の行として扱う。
         for (const body of [
@@ -209,23 +209,23 @@ describe("parseKifuTextForStudy", () => {
             "７六歩\n３四歩",
         ]) {
             expect(() => parseKifuTextForStudy(`開始局面：startpos\n${body}`)).toThrow(
-                "パースできる指し手が見つかりませんでした",
+                "読み取れる指し手が見つかりませんでした",
             );
         }
         // KIF: 見出しだけ（開始局面も手合割も無い）。
         expect(() => parseKifuTextForStudy("先手：a\n後手：b")).toThrow();
         // KIF: 「手合割：平手」のあとに、読めない指し手の行がある。
         expect(() => parseKifuTextForStudy("手合割：平手\n1 ７六歩\n2 ３四歩")).toThrow(
-            "パースできる指し手が見つかりませんでした",
+            "読み取れる指し手が見つかりませんでした",
         );
         // KIF: 消費時間つきの指し手の行（コロンを含む）、開始局面の行に続けて書いた手順。
         for (const body of ["同歩(77)(0:05/00:00:05)", "▽３四歩(33)(0:01/00:00:01)"]) {
             expect(() => parseKifuTextForStudy(`開始局面：startpos\n${body}`)).toThrow(
-                "パースできる指し手が見つかりませんでした",
+                "読み取れる指し手が見つかりませんでした",
             );
         }
         expect(() => parseKifuTextForStudy("開始局面：startpos moves 7g7f 3c3d")).toThrow(
-            "パースできる指し手が見つかりませんでした",
+            "読み取れる指し手が見つかりませんでした",
         );
         // KIF: 開始局面の行や、見出しの形をした行に書かれた指し手。
         for (const kif of [

@@ -4421,7 +4421,7 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
         const queryPrompt = () => screen.queryByRole("group", { name: "書きかけの扱い" });
         const unsavedMark = () =>
             within(moveList()).queryByRole("img", {
-                name: "コメントの書きかけがあります（保存されていません）",
+                name: "書きかけのコメントがあります（保存されていません）",
             });
 
         it("書き始めたあとにコメントが変わっていた書きかけは、自動では保存せず、利用者に選ばせる", async () => {

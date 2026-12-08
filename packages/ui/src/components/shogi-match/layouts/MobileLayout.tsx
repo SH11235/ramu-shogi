@@ -480,7 +480,7 @@ export function MobileLayout({
                             <div className="text-sm">盤面をタップ / 長押し・ドラッグで編集</div>
                             <div className="text-xs opacity-80">
                                 ダブルタップ: 成切替 / 盤外へ: 削除 /
-                                手駒を長押し・ドラッグで盤に追加
+                                持ち駒を長押し・ドラッグで盤に追加
                             </div>
                         </div>
                         <div className="flex items-center justify-center gap-2 py-2">

@@ -169,7 +169,7 @@ export function PassRightsSettingsDialog({
                             className={`flex flex-col gap-2 ${!passRightsSettings.enabled ? "opacity-50" : ""}`}
                         >
                             <label htmlFor="pass-rights-confirm-threshold" className="text-sm">
-                                パス確認ダイアログしきい値（ms）
+                                パス確認ダイアログのしきい値（ms）
                             </label>
                             <div className="flex items-center gap-2">
                                 <input

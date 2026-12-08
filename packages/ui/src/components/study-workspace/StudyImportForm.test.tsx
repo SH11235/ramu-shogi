@@ -135,7 +135,9 @@ describe("StudyImportForm", () => {
             new File(["V2.2"], "b.csa", { type: "text/plain" }),
         ];
         fireEvent.drop(zone, { dataTransfer: { files, types: ["Files"] } });
-        expect(screen.getByRole("alert").textContent).toBe("ファイルは 1 つずつ落としてください。");
+        expect(screen.getByRole("alert").textContent).toBe(
+            "ファイルは 1 つずつドロップしてください。",
+        );
         expect(onImport).not.toHaveBeenCalled();
     });
 

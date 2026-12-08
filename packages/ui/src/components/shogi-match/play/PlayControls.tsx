@@ -242,7 +242,7 @@ export function PlayMatchActions({
                 <ConfirmButton
                     label="対局をやめる"
                     title="対局をやめますか？"
-                    description="この対局の棋譜は残りません。設定の画面に戻ります。"
+                    description="この対局の棋譜は残りません。設定画面に戻ります。"
                     actionLabel="やめる"
                     onConfirm={play.newGame}
                     onOpenChange={play.setQuitConfirmOpen}

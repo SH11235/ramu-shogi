@@ -108,7 +108,7 @@ function PlayTimeForm({
     const isIncrement = mode === "increment";
     const error =
         minutes === null || seconds === null
-            ? "0 以上の整数で入れてください"
+            ? "0 以上の整数を入力してください"
             : isIncrement && minutes === 0
               ? "加算では、持ち時間を 1 分以上にしてください"
               : isIncrement && seconds === 0

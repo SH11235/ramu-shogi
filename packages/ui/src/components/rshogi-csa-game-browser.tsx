@@ -292,7 +292,7 @@ function AppliedConditions({
     return (
         <div className="flex flex-col gap-2">
             <p className="text-xs">条件を外すと見つかるかもしれません。</p>
-            <ul aria-label="効いている条件" className="flex flex-wrap items-center gap-2">
+            <ul aria-label="適用中の条件" className="flex flex-wrap items-center gap-2">
                 {conditions.map((condition) => (
                     <li key={condition.key} className="min-w-0 max-w-full">
                         <button

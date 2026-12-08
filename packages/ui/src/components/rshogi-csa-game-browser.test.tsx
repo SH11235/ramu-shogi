@@ -950,7 +950,7 @@ describe("RshogiCsaGameBrowser", () => {
             ).toBeNull();
         });
 
-        it("0 件なら効いている条件を並べ、1 つずつ外せる", async () => {
+        it("0 件なら適用中の条件を並べ、1 つずつ外せる", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],
                 page: 1,
@@ -969,7 +969,7 @@ describe("RshogiCsaGameBrowser", () => {
                     }}
                 />,
             );
-            const conditions = await screen.findByRole("list", { name: "効いている条件" });
+            const conditions = await screen.findByRole("list", { name: "適用中の条件" });
             await screen.findByRole("button", { name: "イベント: WCSC36 を外す" });
             expect(
                 within(conditions)
@@ -1016,7 +1016,7 @@ describe("RshogiCsaGameBrowser", () => {
                 render(<Harness initial={{ name: "RAMU", result: "resignation" }} />);
                 const detailToggle = screen.getByRole("button", { name: /詳細条件/ });
                 const status = screen.getByRole("status");
-                await screen.findByRole("list", { name: "効いている条件" });
+                await screen.findByRole("list", { name: "適用中の条件" });
                 // URL から開いたときの検索は利用者の操作ではないので読み上げない。
                 expect(status.textContent).toBe("");
                 // 条件から開いた詳細条件を、利用者が閉じる。
@@ -1062,7 +1062,7 @@ describe("RshogiCsaGameBrowser", () => {
                 );
                 render(<Harness initial={initial} />);
                 const status = screen.getByRole("status");
-                const conditions = await screen.findByRole("list", { name: "効いている条件" });
+                const conditions = await screen.findByRole("list", { name: "適用中の条件" });
 
                 fireEvent.click(within(conditions).getByRole("button", { name: buttonName }));
 
@@ -1153,7 +1153,7 @@ describe("RshogiCsaGameBrowser", () => {
                 );
             render(<Harness initial={{ name: "RAMU" }} />);
             const status = screen.getByRole("status");
-            await screen.findByRole("list", { name: "効いている条件" });
+            await screen.findByRole("list", { name: "適用中の条件" });
 
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
             expect(status.textContent).toBe("検索しています。");
@@ -1227,7 +1227,7 @@ describe("RshogiCsaGameBrowser", () => {
                     resolve({ games: [], page: 1, pageSize: 20, totalCount: 0 });
                 }
             });
-            await screen.findByRole("list", { name: "効いている条件" });
+            await screen.findByRole("list", { name: "適用中の条件" });
             expect(status.textContent).toBe("");
         });
 
@@ -1273,7 +1273,7 @@ describe("RshogiCsaGameBrowser", () => {
                 );
                 render(<Harness initial={{ name: "RAMU", venue: "other" }} />);
                 const results = screen.getByRole("group", { name: "検索結果" });
-                const conditions = await screen.findByRole("list", { name: "効いている条件" });
+                const conditions = await screen.findByRole("list", { name: "適用中の条件" });
                 expect(results.style.minHeight).toBe("");
                 vi.spyOn(results, "getBoundingClientRect").mockReturnValue({
                     height: 240,
@@ -1304,7 +1304,7 @@ describe("RshogiCsaGameBrowser", () => {
                 totalCount: 0,
             });
             render(<Harness initial={{ name: "RAMU", venue: "floodgate" }} />);
-            await screen.findByRole("list", { name: "効いている条件" });
+            await screen.findByRole("list", { name: "適用中の条件" });
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "OTHER" } });
 
             fireEvent.click(screen.getByRole("button", { name: "対局場所: Floodgate を外す" }));
@@ -1327,7 +1327,7 @@ describe("RshogiCsaGameBrowser", () => {
             });
             render(<Harness initial={{ name: "RAMU", page: 2 }} />);
 
-            const conditions = await screen.findByRole("list", { name: "効いている条件" });
+            const conditions = await screen.findByRole("list", { name: "適用中の条件" });
             await within(conditions).findByRole("button", { name: "対局者名: RAMU を外す" });
             expect(within(conditions).queryByRole("button", { name: "クリア" })).toBeNull();
             fireEvent.click(
@@ -1345,7 +1345,7 @@ describe("RshogiCsaGameBrowser", () => {
             });
             render(<Harness initial={{ name: "RAMU", venue: "other" }} />);
 
-            const conditions = await screen.findByRole("list", { name: "効いている条件" });
+            const conditions = await screen.findByRole("list", { name: "適用中の条件" });
             fireEvent.click(within(conditions).getByRole("button", { name: "クリア" }));
             expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
         });
@@ -1380,7 +1380,7 @@ describe("RshogiCsaGameBrowser", () => {
             expect((await screen.findByRole("alert")).textContent).toContain("search API down");
             expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
             expect(screen.queryByText("棋譜がまだありません。")).toBeNull();
-            expect(screen.queryByRole("list", { name: "効いている条件" })).toBeNull();
+            expect(screen.queryByRole("list", { name: "適用中の条件" })).toBeNull();
         });
 
         it("0 件の後に同じ条件の再検索が失敗したら、前の 0 件の文とチップを戻さない", async () => {
@@ -1388,14 +1388,14 @@ describe("RshogiCsaGameBrowser", () => {
                 .mockResolvedValueOnce({ games: [], page: 1, pageSize: 20, totalCount: 0 })
                 .mockRejectedValueOnce(new Error("search API down"));
             render(<Harness initial={{ name: "RAMU" }} />);
-            await screen.findByRole("list", { name: "効いている条件" });
+            await screen.findByRole("list", { name: "適用中の条件" });
 
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
             expect((await screen.findByRole("alert")).textContent).toContain("search API down");
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
             expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
-            expect(screen.queryByRole("list", { name: "効いている条件" })).toBeNull();
+            expect(screen.queryByRole("list", { name: "適用中の条件" })).toBeNull();
         });
 
         it("動きを減らす設定では即座にスクロールする", async () => {

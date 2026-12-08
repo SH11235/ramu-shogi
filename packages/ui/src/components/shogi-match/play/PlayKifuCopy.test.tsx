@@ -107,7 +107,9 @@ describe("PlayKifuSheetButton", () => {
         expect(
             (sheet.getByRole("button", { name: "CSA 形式でコピー" }) as HTMLButtonElement).disabled,
         ).toBe(true);
-        expect(sheet.getByText("CSA は、平手から指したパスの無い棋譜だけ写せます")).toBeTruthy();
+        expect(
+            sheet.getByText("CSA は、平手から指したパスのない棋譜だけコピーできます"),
+        ).toBeTruthy();
         const usi = sheet.getByRole("button", { name: "USI 形式でコピー" });
         writeText.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
         fireEvent.click(usi);

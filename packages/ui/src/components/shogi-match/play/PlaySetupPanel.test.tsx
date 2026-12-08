@@ -163,7 +163,7 @@ describe("PlaySetupPanel の開始ボタン", () => {
         expect(screen.getByRole("button", { name: "対局を準備しています…" })).toBeTruthy();
     });
 
-    describe("「ダウンロードせずに簡易AI と指す」の注記", () => {
+    describe("「ダウンロードせずに簡易 AI と指す」の注記", () => {
         const RAMU: NnueSelection = { presetKey: "ramu", nnueId: null };
 
         it("始めるのを待つ間は、消えずに高さを空けたままにする", async () => {
@@ -177,7 +177,7 @@ describe("PlaySetupPanel の開始ボタン", () => {
             renderPanel(null, undefined, { startMatch, gote: RAMU });
             expect(downloadNote()?.getAttribute("aria-hidden")).toBeNull();
             fireEvent.click(
-                screen.getByRole("button", { name: "ダウンロードせずに簡易AI と指す" }),
+                screen.getByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
             );
             await act(async () => {});
             expect(startMatch).toHaveBeenCalledOnce();
@@ -192,7 +192,7 @@ describe("PlaySetupPanel の開始ボタン", () => {
             const startMatch = vi.fn(async () => {});
             renderPanel(null, undefined, { startMatch, gote: RAMU });
             fireEvent.click(
-                screen.getByRole("button", { name: "ダウンロードせずに簡易AI と指す" }),
+                screen.getByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
             );
             await act(async () => {});
             expect(startMatch).toHaveBeenCalledOnce();

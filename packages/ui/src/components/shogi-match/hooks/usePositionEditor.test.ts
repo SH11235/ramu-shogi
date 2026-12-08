@@ -63,7 +63,7 @@ describe("usePositionEditor", () => {
             expect(mockProps.onPositionChange).toHaveBeenCalled();
         });
 
-        it("駒のあるマスに駒を配置すると、既存駒が手駒に回収される", () => {
+        it("駒のあるマスに駒を配置すると、既存駒が持ち駒に回収される", () => {
             // 5eに先手の歩を配置
             const boardWithPiece = cloneBoard(initialBoard);
             boardWithPiece["5e"] = { owner: "sente", type: "P" };
@@ -111,7 +111,7 @@ describe("usePositionEditor", () => {
             const calledPosition = (mockProps.onPositionChange as Mock).mock
                 .calls[0][0] as PositionState;
             expect(calledPosition.board["5e"]).toBeNull();
-            expect(calledPosition.hands.sente.P).toBe(1); // 手駒に回収される
+            expect(calledPosition.hands.sente.P).toBe(1); // 持ち駒に回収される
         });
 
         it("fromSquare を指定すると駒を移動できる", () => {
@@ -171,7 +171,7 @@ describe("usePositionEditor", () => {
         it("歩は18枚まで配置可能", () => {
             const { result } = renderHook(() => usePositionEditor(mockProps));
 
-            // 17枚配置（1枚は手駒）
+            // 17枚配置（1枚は持ち駒）
             const boardWith17Pawns = cloneBoard(initialBoard);
             for (let i = 1; i <= 9; i++) {
                 boardWith17Pawns[`${i}a` as Square] = { owner: "sente", type: "P" };
@@ -219,7 +219,7 @@ describe("usePositionEditor", () => {
             });
 
             expect(mockProps.onMessageChange).toHaveBeenCalledWith(
-                expect.stringContaining("最大18枚"),
+                expect.stringContaining("18枚までです"),
             );
         });
 
@@ -268,7 +268,7 @@ describe("usePositionEditor", () => {
             });
 
             expect(mockProps.onMessageChange).toHaveBeenCalledWith(
-                expect.stringContaining("最大4枚"),
+                expect.stringContaining("4枚までです"),
             );
         });
 

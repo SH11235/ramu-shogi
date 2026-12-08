@@ -179,7 +179,7 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
             nextBoard[options.fromSquare] = null;
         }
 
-        // 配置先に既に駒がある場合は、その駒を手駒に回収
+        // 配置先に既に駒がある場合は、その駒を持ち駒に回収
         const existing = nextBoard[square];
         if (existing) {
             const base = existing.type;
@@ -221,7 +221,7 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
         if (nextCount > PIECE_CAP[baseType]) {
             const ownerLabel = piece.owner === "sente" ? "先手" : "後手";
             props.onMessageChange(
-                `${ownerLabel}の${PIECE_LABELS[baseType]}は最大${PIECE_CAP[baseType]}枚までです`,
+                `${ownerLabel}の${PIECE_LABELS[baseType]}は${PIECE_CAP[baseType]}枚までです`,
             );
             return false;
         }

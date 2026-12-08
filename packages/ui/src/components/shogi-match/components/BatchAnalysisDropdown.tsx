@@ -116,7 +116,7 @@ export function BatchAnalysisDropdown({
                     </div>
                     {showNnueSelector && (
                         <div className="space-y-1.5">
-                            <div className="text-xs font-medium text-wafuu-sumi">分析NNUE</div>
+                            <div className="text-xs font-medium text-wafuu-sumi">解析用NNUE</div>
                             <NativeSelect
                                 value={selectedValue}
                                 onChange={(e) =>
