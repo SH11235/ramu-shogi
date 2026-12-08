@@ -53,7 +53,7 @@ const ONLINE_KING_COUNT_MESSAGE =
 const ONLINE_PIECE_COUNT_MESSAGE =
     "駒が多すぎます。盤と持ち駒を合わせて、歩は 18 枚、香・桂・銀・金は 4 枚、角・飛は 2 枚までです";
 const ONLINE_MAX_START_PLY = 1_000_000;
-const ONLINE_PLY_MESSAGE = `SFEN の最後の数字 (手数) は 1 から ${ONLINE_MAX_START_PLY.toLocaleString("ja-JP")} までにしてください`;
+const ONLINE_PLY_MESSAGE = `SFEN の最後の数字（手数）は 1 から ${ONLINE_MAX_START_PLY.toLocaleString("ja-JP")} までにしてください`;
 const ONLINE_MAX_SFEN_LENGTH = 512;
 
 // 盤上と両者の持ち駒を合わせた枚数の上限。サーバーの合法手判定はこれを超える局面を読めない

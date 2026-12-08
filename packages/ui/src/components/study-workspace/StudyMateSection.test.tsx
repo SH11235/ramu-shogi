@@ -405,13 +405,13 @@ describe("最短手順", () => {
     it("求め終わらなかったら、分かったところまでの手順を残して、そう伝える", () => {
         renderShortest({ status: "done", line: { stage: "bounded", pv: PV }, elapsedMs: 120_000 });
         screen.getByText("3 手以内に詰むことを証明");
-        screen.getByText("求め終わりませんでした");
+        screen.getByText("求め切れませんでした");
         screen.getByRole("button", { name: "最短手順を求める" });
     });
 
     it("手順が分からないまま終わったら、時間切れと決めつけずに伝える", () => {
         const { container } = renderShortest({ status: "done", line: null, elapsedMs: 120_000 });
-        screen.getByText("求め終わりませんでした");
+        screen.getByText("求め切れませんでした");
         // 手順は無いが、求めていた間の欄の高さは空けたままにする
         expect(container.querySelector('[aria-hidden="true"].invisible')).not.toBeNull();
     });

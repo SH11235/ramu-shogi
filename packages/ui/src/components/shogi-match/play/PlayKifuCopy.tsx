@@ -18,7 +18,7 @@ const FORMATS: ReadonlyArray<{ id: KifuFormat; label: string; description: strin
 ];
 
 /** CSA にできない棋譜（平手でない開始局面・パスを含む）のときの説明。 */
-const CSA_UNAVAILABLE = "CSA は、平手から指したパスの無い棋譜だけ写せます";
+const CSA_UNAVAILABLE = "CSA は、平手から指したパスのない棋譜だけコピーできます";
 
 /** 形式ごとの棋譜の文字列を作り、クリップボードに写す。 */
 function useKifuCopy(): {
@@ -79,7 +79,7 @@ function useKifuCopy(): {
     };
 }
 
-const COPY_FAILED = "コピーできませんでした (クリップボードの許可を確認)";
+const COPY_FAILED = "コピーできませんでした（クリップボードの許可を確認）";
 
 const labelOf = (format: KifuFormat): string =>
     FORMATS.find((candidate) => candidate.id === format)?.label ?? format;

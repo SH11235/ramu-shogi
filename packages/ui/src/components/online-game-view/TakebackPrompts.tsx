@@ -50,7 +50,7 @@ export function TakebackApprovalDialog({
                 <AlertDialogHeader>
                     <AlertDialogTitle>待ったの申請</AlertDialogTitle>
                     <AlertDialogDescription>
-                        相手が直前の手を取り消したいと申請しています
+                        相手が直前の手の取り消しを申請しています
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

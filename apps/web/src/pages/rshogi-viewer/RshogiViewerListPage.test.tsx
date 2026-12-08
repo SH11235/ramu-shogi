@@ -321,7 +321,7 @@ describe("RshogiViewerListPage", () => {
             totalCount: 0,
         });
         render(<RshogiViewerListPage />);
-        const conditions = await screen.findByRole("list", { name: "効いている条件" });
+        const conditions = await screen.findByRole("list", { name: "適用中の条件" });
 
         fireEvent.click(within(conditions).getByRole("button", { name: "対局者名: RAMU を外す" }));
         expect(navigate).toHaveBeenLastCalledWith({

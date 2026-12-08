@@ -881,7 +881,7 @@ export function parseKif(
             moveData: [],
             startSfen,
             ...(rootComments.length > 0 ? { rootComment: rootComments.join("\n") } : {}),
-            error: "パースできる指し手が見つかりませんでした",
+            error: "読み取れる指し手が見つかりませんでした",
         };
     }
 

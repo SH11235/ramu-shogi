@@ -40,7 +40,7 @@ export default function GamesPage(): ReactElement {
                         title="ログインすると棋譜を保存して確認できます"
                         detail="オンライン対局の棋譜が並び、別の端末からも見られます。"
                         nextPath="/games"
-                        loginLabel="Googleでログインして棋譜を見る"
+                        loginLabel="Google でログインして棋譜を見る"
                     />
                 )}
 

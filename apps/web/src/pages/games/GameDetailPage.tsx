@@ -125,7 +125,7 @@ export default function GameDetailPage(): ReactElement {
             setStatus("公開設定を更新しました。");
         } catch {
             setError(
-                "公開設定の変更を確認できませんでした。通信を確認して、もう一度お試しください。",
+                "公開設定の変更を確認できませんでした。通信状況を確認して、もう一度お試しください。",
             );
         } finally {
             setIsUpdatingVisibility(false);

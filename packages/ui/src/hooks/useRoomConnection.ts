@@ -35,7 +35,7 @@ function errorCodeToMessage(code: ErrorCode): string {
         case "SPECTATOR_FORBIDDEN":
             return "観戦者はこの操作を行えません";
         case "ANALYSIS_LIMIT_EXCEEDED":
-            return "AI解析の使用回数が上限に達しました";
+            return "AI 解析の使用回数が上限に達しました";
         case "AI_SUPPORT_DISABLED":
             return "このルームでは AI サポートを使えません";
         default:
@@ -458,7 +458,7 @@ export function useRoomConnection({
         const trimmedName = joinForm.name.trim();
 
         connectClient({
-            timeoutMessage: "接続タイムアウト。再度お試しください。",
+            timeoutMessage: "接続がタイムアウトしました。再度お試しください。",
             onOpen: (client) => {
                 client.join({ seat: seatToJoin, name: trimmedName });
             },
@@ -506,7 +506,7 @@ export function useRoomConnection({
         dispatchJoin({ type: "start_join", seat });
 
         connectClientEvent({
-            timeoutMessage: "接続タイムアウト。再度参加してください。",
+            timeoutMessage: "接続がタイムアウトしました。再度参加してください。",
             onOpen: (client) => {
                 client.resume({ resumeToken: token, lastEventId: 0 });
             },

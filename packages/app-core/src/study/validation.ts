@@ -326,7 +326,7 @@ export function validateStudyDocument(doc: StudyDocument): void {
         assertStudySource(node.source);
         const seen = new Set<string>();
         for (const childId of node.children) {
-            if (seen.has(childId)) invalid("ツリーに同じ子が 2 回あります");
+            if (seen.has(childId)) invalid("ツリーに同じ子が重複しています");
             seen.add(childId);
             if (!Object.hasOwn(nodes, childId) || nodes[childId].parentId !== id) {
                 invalid("ツリーの親子の対応が正しくありません");
@@ -375,7 +375,7 @@ export function validateStudyDocument(doc: StudyDocument): void {
         assertStudyLayerSpec(layer.spec);
         assertStudyLayerDisplay(layer.display);
         for (const [nodeId, result] of Object.entries(layer.results)) {
-            if (!Object.hasOwn(nodes, nodeId)) invalid("ツリーに無いノードの解析結果があります");
+            if (!Object.hasOwn(nodes, nodeId)) invalid("ツリーにないノードの解析結果があります");
             assertStudyAnalysisResult(result);
             assertResultVersion(result, layer.spec);
         }

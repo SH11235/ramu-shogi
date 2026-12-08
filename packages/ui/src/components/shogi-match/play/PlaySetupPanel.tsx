@@ -284,7 +284,7 @@ export function PlaySetupPanel({
         setLimitDialogTarget({ target, kind });
         setLimitDialogOpen(true);
     };
-    // 「ダウンロードせずに簡易AI と指す」で相手が替わると注記が消える。開始の試みが決着するまでその高さを
+    // 「ダウンロードせずに簡易 AI と指す」で相手が替わると注記が消える。開始の試みが決着するまでその高さを
     // 空けておき、スマホで下端の開始ボタンの位置を動かさない。
     const [heldNote, setHeldNote] = useState<{ label?: string; size: string } | null>(null);
     const startMatch = useEffectEvent(() => {
@@ -440,7 +440,7 @@ export function PlaySetupPanel({
                         rows && "min-h-8",
                     )}
                 >
-                    ダウンロードせずに簡易AI と指す
+                    ダウンロードせずに簡易 AI と指す
                 </button>
             </p>
         );

@@ -221,7 +221,7 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
         if (nextCount > PIECE_CAP[baseType]) {
             const ownerLabel = piece.owner === "sente" ? "先手" : "後手";
             props.onMessageChange(
-                `${ownerLabel}の${PIECE_LABELS[baseType]}は最大${PIECE_CAP[baseType]}枚までです`,
+                `${ownerLabel}の${PIECE_LABELS[baseType]}は${PIECE_CAP[baseType]}枚までです`,
             );
             return false;
         }

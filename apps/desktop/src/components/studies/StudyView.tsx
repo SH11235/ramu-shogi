@@ -73,7 +73,7 @@ const LIMIT_MESSAGE: Record<string, string> = {
     titleLength: "表題が長すぎます。",
     treeBytes: "棋譜と変化が大きすぎます。これ以上、手やコメントを足せません。",
     layerResultsBytes:
-        "この設定の解析結果が保存できる上限に達しました。解析を止めました（ここまでの結果は残っています）。",
+        "この設定の解析結果を保存できる上限に達しました。解析を止めました（ここまでの結果は残っています）。",
 };
 
 function describeOpError(error: unknown): string {

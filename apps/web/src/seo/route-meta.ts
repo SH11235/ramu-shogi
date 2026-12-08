@@ -93,7 +93,7 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
         label: "AI対局",
         heading: "AI対局",
         description:
-            "ブラウザ内で動く NNUE エンジンと将棋を指す。強さと持ち時間を選べ、ログインは不要です。",
+            "ブラウザ内で動く NNUE エンジンと将棋を指せます。強さと持ち時間を選べ、ログインは不要です。",
         paragraphs: [
             "内蔵の NNUE エンジンと指します。強さと持ち時間を選べます。ログインは不要です。",
             "思考はサーバーではなく、お使いの端末のブラウザ内で行います。",
@@ -105,9 +105,9 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
         label: "観戦",
         heading: "観戦",
         description:
-            "rshogi の CSA サーバーで指されているエンジン対局を、リアルタイムで観戦し、終局した棋譜を再生する。",
+            "rshogi の CSA サーバーで行われているエンジン対局を、リアルタイムで観戦し、終局した対局の棋譜を再生する。",
         paragraphs: [
-            "進行中のエンジン対局をリアルタイムで見られます。終局した棋譜も再生できます。",
+            "進行中のエンジン対局をリアルタイムで見られます。終局した対局の棋譜も再生できます。",
         ],
         links: [
             ...linksExcept("/rshogi-viewer"),
@@ -119,7 +119,9 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
         label: "レーティング",
         heading: "rshogi のレーティング",
         description: "rshogi の CSA サーバーで対局したエンジンの順位・勝敗・勝率。",
-        paragraphs: ["rshogi の CSA サーバーで対局したエンジンの順位・勝敗・勝率を一覧します。"],
+        paragraphs: [
+            "rshogi の CSA サーバーで対局したエンジンの順位・勝敗・勝率を一覧表示します。",
+        ],
         links: [{ path: "/rshogi-viewer", label: "観戦" }, ...linksExcept("/rshogi-viewer")],
     },
     {

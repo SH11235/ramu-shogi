@@ -265,7 +265,7 @@ export function getEngineErrorInfo(code: EngineErrorCode | undefined): EngineErr
             };
         case "WASM_THREADS_INIT_FAILED":
             return {
-                userMessage: "マルチスレッド初期化に失敗しました",
+                userMessage: "マルチスレッドの初期化に失敗しました",
                 possibleCauses: ["メモリ不足", "ブラウザの制限"],
                 solutions: ["シングルスレッドモードで再試行します"],
                 canRetry: false,

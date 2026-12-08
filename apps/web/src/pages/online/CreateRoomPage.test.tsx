@@ -482,8 +482,8 @@ describe("CreateRoomPage", () => {
     });
 
     it.each([
-        ["先手（▲）が AI に聞ける回数", "-1", "先手の回数は 0 以上の整数で入れてください"],
-        ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0 以上の整数で入れてください"],
+        ["先手（▲）が AI に聞ける回数", "-1", "先手の回数は 0 以上の整数を入力してください"],
+        ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0 以上の整数を入力してください"],
         ["1 回に考える時間", "11", SEARCH_TIME_MESSAGE],
     ])("%s に %s は部屋を作らず、理由を出す", (field, value, message) => {
         render(<CreateRoomPage />);
@@ -507,8 +507,8 @@ describe("CreateRoomPage", () => {
             fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
         }
         const fields = [
-            ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0 以上の整数で入れてください"],
-            ["後手（△）が AI に聞ける回数", "-1", "後手の回数は 0 以上の整数で入れてください"],
+            ["先手（▲）が AI に聞ける回数", "2.5", "先手の回数は 0 以上の整数を入力してください"],
+            ["後手（△）が AI に聞ける回数", "-1", "後手の回数は 0 以上の整数を入力してください"],
             ["1 回に考える時間", "0", SEARCH_TIME_MESSAGE],
         ] as const;
         for (const [name, value] of fields) {
@@ -597,7 +597,7 @@ describe("CreateRoomPage", () => {
         });
 
         expect(describedText("先手（▲）が AI に聞ける回数")).toBe(
-            "先手の回数は 0 以上の整数で入れてください",
+            "先手の回数は 0 以上の整数を入力してください",
         );
         const searchTime = screen.getByRole("spinbutton", { name: "1 回に考える時間" });
         expect(searchTime.getAttribute("aria-invalid")).toBe("false");
@@ -1039,7 +1039,7 @@ describe("CreateRoomPage", () => {
         fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
             target: { value: "-1" },
         });
-        const message = "先手の回数は 0 以上の整数で入れてください";
+        const message = "先手の回数は 0 以上の整数を入力してください";
         expect(screen.getByText(message, { selector: "p.text-destructive" })).toBeTruthy();
 
         const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });

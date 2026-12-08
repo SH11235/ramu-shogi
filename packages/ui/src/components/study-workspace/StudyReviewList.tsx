@@ -99,7 +99,7 @@ export function StudyReviewList({
                     {!hasResults
                         ? "全体を解析すると、悪手・疑問手がここに並びます。"
                         : unanalyzedCount !== null && unanalyzedCount > 0
-                          ? `解析した手には、悪手・疑問手・コメントのある手はありません（まだ解析していない局面が ${unanalyzedCount} あります）。`
+                          ? `解析した手には、悪手・疑問手・コメントのある手はありません（まだ解析していない局面が ${unanalyzedCount} 件あります）。`
                           : "悪手・疑問手・コメントのある手はありません。"}
                 </p>
             ) : (

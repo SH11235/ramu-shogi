@@ -171,7 +171,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     )}
                     {!isLoading && players.length === 0 && !errorMessage && (
                         <div className="px-5 py-12 text-center text-sm text-wafuu-sumi-light">
-                            集計できる終局済対局がまだありません。
+                            集計できる終局済みの対局がまだありません。
                         </div>
                     )}
                     {!isLoading && players.length > 0 && (

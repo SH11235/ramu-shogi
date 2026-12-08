@@ -125,7 +125,7 @@ export async function importKifuText(
     if (format === "kif") {
         const result = parseKif(text, { strictMoves: true });
         if (!result.success) {
-            throw new Error(result.error ?? "KIFのパースに失敗しました");
+            throw new Error(result.error ?? "KIFの読み込みに失敗しました");
         }
         await handlers.onImportKif(
             result.moves,

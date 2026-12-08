@@ -176,7 +176,7 @@ const NAME_SAVE_FAILED = "名前を保存できませんでした。もう一度
 // 枠に出る文のうち長いもの。これが収まる高さを枠に取る
 const JOIN_MESSAGE_SIZERS = [
     "同期エラーが発生しました。ページを再読み込みしてください",
-    "接続タイムアウト。再度お試しください。",
+    "接続がタイムアウトしました。再度お試しください。",
     NAME_SAVE_FAILED,
     SESSION_EXPIRED_MESSAGE,
 ];

@@ -90,7 +90,7 @@ const USI_OPTIONS: UsiOptionDefinition[] = [
         defaultValue: 1,
         min: 1,
         max: 4,
-        note: "並列探索スレッド数 (次回init時に適用)",
+        note: "並列探索スレッド数 (次回 init 時に適用)",
     },
     { name: "USI_Hash", type: "spin", defaultValue: 256, min: 1, max: 4096 },
     { name: "USI_Ponder", type: "check", defaultValue: false },
@@ -570,7 +570,7 @@ export function EngineControlPanel({
 
                             <section className={cn(surfaceClassName, "p-3")}>
                                 <div className="mb-2 flex items-center justify-between gap-3">
-                                    <div className="font-semibold">NPS計測（局面・スレッド）</div>
+                                    <div className="font-semibold">NPS 計測（局面・スレッド）</div>
                                     <Button
                                         type="button"
                                         onClick={updateThreadInfo}

@@ -124,7 +124,7 @@ export function StudyImportForm({
         event.preventDefault();
         setIsDragOver(false);
         if (event.dataTransfer.files.length > 1) {
-            setError("ファイルは 1 つずつ落としてください。");
+            setError("ファイルは 1 つずつドロップしてください。");
             return;
         }
         const file = event.dataTransfer.files[0];
@@ -172,7 +172,7 @@ export function StudyImportForm({
                     }}
                     rows={5}
                     placeholder={
-                        "棋譜を貼り付けるか、ファイルを落としてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
+                        "棋譜を貼り付けるか、ファイルをドロップしてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
                     }
                     className={cn(
                         "w-full resize-y rounded-md border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 transition-colors focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",

@@ -487,7 +487,7 @@ describe("useRoomConnection", () => {
             expect(result.current).toMatchObject({
                 joined: false,
                 connectionLost: false,
-                joinError: "接続タイムアウト。再度お試しください。",
+                joinError: "接続がタイムアウトしました。再度お試しください。",
             });
         });
 
@@ -1019,7 +1019,9 @@ describe("useRoomConnection", () => {
                 vi.advanceTimersByTime(5_000);
             });
 
-            expect(result.current.joinError).toBe("接続タイムアウト。再度参加してください。");
+            expect(result.current.joinError).toBe(
+                "接続がタイムアウトしました。再度参加してください。",
+            );
             expect(mockRemoveStoredResumeToken).not.toHaveBeenCalled();
             expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
         });

@@ -26,7 +26,7 @@ const TIME_TYPE_OPTIONS: { value: TimeType; label: string }[] = [
 const TIME_TYPE_HINTS: Record<TimeType, string> = {
     byoyomi: "持ち時間を使い切ったあとは、1 手ごとに秒読みの時間内で指します",
     fischer: "1 手指すごとに、決めた秒数だけ持ち時間が増えます",
-    unlimited: "時間切れの無い対局です",
+    unlimited: "時間切れのない対局です",
 };
 
 // 入力欄の矢印で動かせる範囲。送る値の上限ではないので、検査には使わない
@@ -247,7 +247,7 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
         mode !== "limited"
             ? null
             : !(Number.isInteger(count) && count >= 0)
-              ? `${side}の回数は 0 以上の整数で入れてください`
+              ? `${side}の回数は 0 以上の整数を入力してください`
               : !Number.isSafeInteger(count)
                 ? `${side}の回数が大きすぎます。もっと小さい数で入れてください`
                 : null;
@@ -283,7 +283,7 @@ const PRESET_REJECTED_MESSAGE =
 const CUSTOM_SFEN_REJECTED_MESSAGE =
     "この開始局面ではルームを作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
 const NAME_SAVE_FAILED_MESSAGE = "名前を保存できませんでした。名前を見直してもう一度お試しください";
-const NETWORK_FAILED_MESSAGE = "ルームを作れませんでした。通信を確かめてもう一度お試しください";
+const NETWORK_FAILED_MESSAGE = "ルームを作れませんでした。通信状況を確認してもう一度お試しください";
 // サーバーの理由は英語で、利用者が直す手がかりにならないので、状態コードごとに日本語の文にする。
 // 400 は理由が返らないが、画面で止めきれない誤りは開始局面か、組み合わせの設定に残る
 function describeCreateRoomError(res: Response, settings: RoomFormState): string {
@@ -955,7 +955,7 @@ export default function CreateRoomPage(): ReactElement {
                     <div ref={turnstileContainerRef} />
                     <p role="status" className="sr-only">
                         {verificationNeeded
-                            ? "ルームを作る前に確認が必要です。ボタンの下のチェックボックスを押してください"
+                            ? "ルームを作る前に確認が必要です。ボタンの下のチェックボックスにチェックを入れてください"
                             : ""}
                     </p>
                 </div>
