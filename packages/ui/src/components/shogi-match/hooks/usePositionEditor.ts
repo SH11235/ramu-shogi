@@ -179,7 +179,7 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
             nextBoard[options.fromSquare] = null;
         }
 
-        // 配置先に既に駒がある場合は、その駒を手駒に回収
+        // 配置先に既に駒がある場合は、その駒を持ち駒に回収
         const existing = nextBoard[square];
         if (existing) {
             const base = existing.type;

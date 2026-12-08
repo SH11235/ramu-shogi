@@ -6,9 +6,15 @@ export const SITE_ORIGIN = "https://ramu-shogi.sh11235.com";
 const HOME_TITLE = "ラム将棋 - ブラウザで AI と指せる無料の将棋アプリ";
 
 interface RouteLink {
+    /** サイト内のパス、または外部の URL */
     path: string;
     label: string;
 }
+
+const RSHOGI_CSA_CLIENT_DOC = {
+    path: "https://github.com/SH11235/rshogi/blob/main/docs/csa-client.md",
+    label: "rshogi の CSA クライアント",
+};
 
 export interface PublicRouteMeta {
     /** 正規のパス。`/` 以外は末尾スラッシュなし、小文字 */
@@ -112,6 +118,7 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
         links: [
             ...linksExcept("/rshogi-viewer"),
             { path: "/rshogi-viewer/players", label: "レーティング" },
+            RSHOGI_CSA_CLIENT_DOC,
         ],
     },
     {
@@ -122,7 +129,11 @@ export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
         paragraphs: [
             "rshogi の CSA サーバーで対局したエンジンの順位・勝敗・勝率を一覧表示します。",
         ],
-        links: [{ path: "/rshogi-viewer", label: "観戦" }, ...linksExcept("/rshogi-viewer")],
+        links: [
+            { path: "/rshogi-viewer", label: "観戦" },
+            ...linksExcept("/rshogi-viewer"),
+            RSHOGI_CSA_CLIENT_DOC,
+        ],
     },
     {
         path: "/public/games",
