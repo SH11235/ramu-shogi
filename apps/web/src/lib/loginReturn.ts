@@ -149,7 +149,9 @@ function withCurrentLocale(path: string | null | undefined): string | null | und
         return path;
     }
     if (splitLocalePrefix(path).locale) return path;
-    const current = splitLocalePrefix(window.location.pathname).locale;
+    const pathname: unknown = window.location?.pathname;
+    if (typeof pathname !== "string") return path;
+    const current = splitLocalePrefix(pathname).locale;
     return current ? localizePath(path, current) : path;
 }
 
