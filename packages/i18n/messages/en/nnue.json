@@ -65,7 +65,7 @@
     "speed.estimatedNpsLabel": "~{nps}",
     "speed.observedNpsLabel": "~{nps} · {count, plural, one {# time} other {# times}}",
     "library.deviceLabel": "this device",
-    "library.browserLabel": "This browser",
+    "library.browserLabel": "this browser",
     "library.busyMessage": "Another task running",
     "library.addedMessage": "Added \"{name}\".",
     "library.readError": "Could not read \"{name}\".",

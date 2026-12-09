@@ -16,6 +16,7 @@ export {
     formatDateTime,
     formatNumber,
     getLocale,
+    sentenceSeparator,
     setActiveTranslator,
     t,
     tRich,

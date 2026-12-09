@@ -4,7 +4,7 @@
  * 検討モードと共通（研究ノートだけで使う項目もある）。
  */
 
-import { t } from "@shogi/i18n";
+import { sentenceSeparator, t } from "@shogi/i18n";
 import { type ReactElement, useId, useState } from "react";
 import {
     AlertDialog,
@@ -289,6 +289,7 @@ function SettingsBody({
                         </label>
                         <p id={descriptionId} className="text-xs text-wafuu-sumi-light">
                             {t("study.analysisSettings.usePassDescription")}
+                            {passSetting.hiddenCount > 0 && sentenceSeparator()}
                             {passSetting.hiddenCount > 0 &&
                                 t("study.analysisSettings.hiddenPassNotice", {
                                     count: passSetting.hiddenCount,

@@ -87,7 +87,7 @@
     "clockRule.byoyomi": "{minutes, plural, =0 {{rest, plural, =0 {} one {#s} other {#s}}} one {#m{rest, plural, =0 {} one { #s} other { #s}}} other {#m{rest, plural, =0 {} one { #s} other { #s}}}}{hasMain, select, yes {, } other {}}{byoyomi, plural, one {#s} other {#s}} byoyomi",
     "clockRule.increment": "{minutes, plural, =0 {{rest, plural, =0 {} one {#s} other {#s}}} one {#m{rest, plural, =0 {} one { #s} other { #s}}} other {#m{rest, plural, =0 {} one { #s} other { #s}}}}{hasMain, select, yes { } other {}}+{increment, plural, one {#s} other {#s}}",
     "clockRule.incrementAndByoyomi": "{minutes, plural, =0 {{rest, plural, =0 {} one {#s} other {#s}}} one {#m{rest, plural, =0 {} one { #s} other { #s}}} other {#m{rest, plural, =0 {} one { #s} other { #s}}}}{hasMain, select, yes { } other {}}+{increment, plural, one {#s} other {#s}}, {byoyomi, plural, one {#s} other {#s}} byoyomi",
-    "clockRule.perMove": "{byoyomi, plural, one {#s per move} other {#s per move}}",
+    "clockRule.perMove": "{byoyomi, plural, other {#s/move}}",
     "clockRule.suddenDeath": "{minutes, plural, =0 {{rest, plural, =0 {} one {#s} other {#s}}} one {#m{rest, plural, =0 {} one { #s} other { #s}}} other {#m{rest, plural, =0 {} one { #s} other { #s}}}} sudden death",
     "displaySettings.boardPatternLabel": "Board style",
     "displaySettings.candidateArrowCountHelp": "Shows arrows for top candidate moves in study.",

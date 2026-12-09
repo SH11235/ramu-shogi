@@ -5,7 +5,7 @@
  * 読んだ内容は端末内で盤面へ反映するだけで、サーバーには送らない。
  */
 
-import { t, tRich } from "@shogi/i18n";
+import { sentenceSeparator, t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Card } from "../../card";
 import { useKifuTextImport } from "../hooks/useKifuTextImport";
@@ -70,6 +70,7 @@ export function KifuImportPanel({
                             </code>
                         ),
                     })}
+                    {sentenceSeparator()}
                     {t("match.kifuImport.csaCapabilities")}
                 </div>
 

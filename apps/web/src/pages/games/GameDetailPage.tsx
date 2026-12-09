@@ -4,7 +4,7 @@ import type {
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
-import { type SimpleMessageId, t } from "@shogi/i18n";
+import { type SimpleMessageId, sentenceSeparator, t } from "@shogi/i18n";
 import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -205,6 +205,7 @@ export default function GameDetailPage(): ReactElement {
                         </div>
                         <p className="text-xs text-wafuu-sumi-light">
                             {visibilityDescription && t(visibilityDescription)}
+                            {visibilityDescription && sentenceSeparator()}
                             {t("games.detail.sharingRequiresVerifiedEmail")}
                         </p>
                     </fieldset>

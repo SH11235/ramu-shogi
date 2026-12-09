@@ -53,3 +53,11 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
 export function formatDateTime(value: Date | number, options?: Intl.DateTimeFormatOptions): string {
     return current().dateTime(value, options);
 }
+
+/**
+ * 訳した文を 2 つ並べるときの区切り。英語は空白、日本語・中国語は区切らない
+ * (文の終わりの句点が区切りになる)
+ */
+export function sentenceSeparator(): string {
+    return current().locale === "en" ? " " : "";
+}

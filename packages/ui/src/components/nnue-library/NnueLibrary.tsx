@@ -8,7 +8,7 @@ import {
     type PresetWithStatus,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
+import { type SimpleMessageId, sentenceSeparator, t, tRich } from "@shogi/i18n";
 import type { DragEvent, ReactElement, ReactNode } from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNnueStorage } from "../../hooks/useNnueStorage";
@@ -678,7 +678,9 @@ export function NnueLibrary({
                           deviceLabel,
                           size: formatFileSize(totalSize),
                       })}
+                {sentenceSeparator()}
                 {account && t("nnue.library.browserDataWarning")}
+                {account && sentenceSeparator()}
                 {tRich("nnue.library.supportMessage", {
                     issues: (chunks) => (
                         <a

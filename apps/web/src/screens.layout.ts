@@ -19,6 +19,8 @@ interface Screen {
     act?: (page: Page) => Promise<void>;
 }
 
+const mainReady = (page: Page) => page.locator("main").first().waitFor();
+
 const SCREENS: readonly Screen[] = [
     {
         name: "home",
@@ -36,6 +38,13 @@ const SCREENS: readonly Screen[] = [
             await page.getByRole("dialog").waitFor();
         },
     },
+    // 公開ページも言語の接頭辞つきの URL で開く (本文が訳し終わっていなくても画面は使える)
+    { name: "play", path: "/play", public: true, ready: mainReady },
+    { name: "nnue", path: "/nnue", public: true, ready: mainReady },
+    { name: "privacy", path: "/privacy", public: true, ready: mainReady },
+    { name: "studies", path: "/studies", public: false, ready: mainReady },
+    { name: "online", path: "/online", public: false, ready: mainReady },
+    { name: "auth", path: "/auth", public: false, ready: mainReady },
 ];
 
 interface Problem {
@@ -57,6 +66,26 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
                 text: "",
                 overflow: root.scrollWidth - root.clientWidth,
             });
+        }
+        // 選択欄 (select) は選んだ項目の文字を中で描くので、文字の幅を測って欄の内側と比べる
+        const canvas = document.createElement("canvas").getContext("2d");
+        for (const select of Array.from(document.querySelectorAll("select"))) {
+            if (!canvas || select.getClientRects().length === 0) continue;
+            const text = select.selectedOptions[0]?.textContent?.trim() ?? "";
+            if (!text) continue;
+            const style = getComputedStyle(select);
+            canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const available =
+                select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const overflow = canvas.measureText(text).width - available;
+            if (overflow > 1) {
+                problems.push({
+                    kind: "clipped",
+                    element: `select#${select.id || select.name || ""}`,
+                    text: text.slice(0, 60),
+                    overflow: Math.round(overflow),
+                });
+            }
         }
         const hides = (value: string) => value === "hidden" || value === "clip";
         for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
