@@ -1,4 +1,5 @@
 import type { StudyVisibility } from "@shogi/api-contract";
+import { t } from "@shogi/i18n";
 import type { StudyApiClient } from "@shogi/study-client";
 import { Button } from "@shogi/ui/components/button";
 import {
@@ -14,8 +15,8 @@ import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 
 const visibilityOptions = [
-    { value: "private", label: "非公開" },
-    { value: "unlisted", label: "リンクを知っている人が閲覧可" },
+    { value: "private", label: "common.privateVisibilityLabel" },
+    { value: "unlisted", label: "studiesPage.share.linkAccessLabel" },
 ] as const;
 
 export function StudyShareDialog({
@@ -63,7 +64,7 @@ export function StudyShareDialog({
                         setError(confirmation.error);
                     } else {
                         setError(null);
-                        if (confirmation) setStatus("公開設定を保存しました。");
+                        if (confirmation) setStatus(t("studiesPage.share.savedMessage"));
                     }
                     return;
                 }
@@ -71,8 +72,8 @@ export function StudyShareDialog({
                     setVisibility(null);
                     setNotSharable(
                         result.status === 410
-                            ? "このノートはクラウドから削除されています。"
-                            : "クラウドに保存すると共有できます。",
+                            ? t("studiesPage.share.deletedMessage")
+                            : t("studiesPage.detail.saveToShareHint"),
                     );
                     setError(null);
                     return;
@@ -85,7 +86,7 @@ export function StudyShareDialog({
             setVisibility(null);
             setNotSharable(null);
             setStatus(null);
-            setError("公開設定を読み込めませんでした。");
+            setError(t("studiesPage.share.loadError"));
         };
         const onFocus = (): void => {
             setStatus(null);
@@ -121,13 +122,13 @@ export function StudyShareDialog({
         setIsSaving(false);
         if (result.ok) {
             setVisibility(next);
-            setStatus("公開設定を保存しました。");
+            setStatus(t("studiesPage.share.savedMessage"));
         } else {
             // PUT を待っていた GET と、結果を確かめる GET が重ならないようにする。
             readVersion.current += 1;
             confirmingSave.current = {
                 visibility: next,
-                error: result.error.message || "公開設定を保存できませんでした。",
+                error: result.error.message || t("studiesPage.share.saveError"),
             };
             setVisibility(null);
             setReloadCount((count) => count + 1);
@@ -142,9 +143,9 @@ export function StudyShareDialog({
         setStatus(null);
         try {
             await navigator.clipboard.writeText(shareUrl);
-            setStatus("共有リンクをコピーしました。");
+            setStatus(t("common.shareLinkCopied"));
         } catch {
-            setError("共有リンクのコピーに失敗しました。");
+            setError(t("common.shareLinkCopyError"));
         }
     };
 
@@ -157,15 +158,15 @@ export function StudyShareDialog({
         >
             <DialogContent className="flex w-[min(440px,calc(100%-24px))] flex-col" hasDescription>
                 <DialogHeader>
-                    <DialogTitle>公開設定</DialogTitle>
+                    <DialogTitle>{t("studiesPage.share.heading")}</DialogTitle>
                     <DialogDescription>
-                        {disabledReason ?? "研究ノートを閲覧できる人を設定します。"}
+                        {disabledReason ?? t("studiesPage.share.description")}
                     </DialogDescription>
                 </DialogHeader>
                 {disabledReason === null && (
                     <>
                         {visibility === null && !error && (
-                            <p role="status">公開設定を読み込み中…</p>
+                            <p role="status">{t("studiesPage.share.loadingMessage")}</p>
                         )}
                         {visibility === null && error && (
                             <Button
@@ -173,7 +174,7 @@ export function StudyShareDialog({
                                 variant="outline"
                                 onClick={() => setReloadCount((count) => count + 1)}
                             >
-                                もう一度読み込む
+                                {t("common.reloadAgainButton")}
                             </Button>
                         )}
                         {visibility !== null && (
@@ -187,7 +188,7 @@ export function StudyShareDialog({
                                         disabled={isSaving}
                                         onClick={() => void changeVisibility(value)}
                                     >
-                                        {label}
+                                        {t(label)}
                                     </Button>
                                 ))}
                             </div>
@@ -195,14 +196,16 @@ export function StudyShareDialog({
                         {visibility === "unlisted" && (
                             <div className="grid gap-2">
                                 <div>
-                                    <h3 className="font-semibold text-wafuu-sumi">共有リンク</h3>
+                                    <h3 className="font-semibold text-wafuu-sumi">
+                                        {t("studiesPage.share.linkHeading")}
+                                    </h3>
                                     <p className="text-sm text-wafuu-sumi-light">
-                                        このリンクを知っている人は研究ノートを閲覧できます。
+                                        {t("studiesPage.share.linkDescription")}
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <input
-                                        aria-label="共有リンク"
+                                        aria-label={t("studiesPage.share.linkLabel")}
                                         className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
                                         value={shareUrl}
                                         readOnly
@@ -214,7 +217,7 @@ export function StudyShareDialog({
                                         disabled={isSaving}
                                         onClick={() => void copyShareUrl()}
                                     >
-                                        コピー
+                                        {t("common.copyButton")}
                                     </Button>
                                 </div>
                             </div>
@@ -234,7 +237,7 @@ export function StudyShareDialog({
                 <DialogFooter>
                     <DialogClose asChild>
                         <Button type="button" variant="outline" disabled={isSaving}>
-                            閉じる
+                            {t("common.closeButton")}
                         </Button>
                     </DialogClose>
                 </DialogFooter>

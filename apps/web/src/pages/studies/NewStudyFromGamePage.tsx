@@ -1,5 +1,6 @@
 import type { GameRecordSummary, GetGameResponse, ListGamesResponse } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import { fetchRshogiGame } from "@shogi/match-client";
 import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/components/list-row";
 import {
@@ -27,9 +28,9 @@ const routeApi = getRouteApi("/studies/new");
 /** どこの棋譜から選ぶか。`rshogi` は観戦の棋譜、`games` はマイ棋譜。 */
 export type NewStudySource = "rshogi" | "games";
 
-const SOURCES: { id: NewStudySource; label: string }[] = [
-    { id: "rshogi", label: "観戦の棋譜" },
-    { id: "games", label: "マイ棋譜" },
+const SOURCES: { id: NewStudySource; label: SimpleMessageId }[] = [
+    { id: "rshogi", label: "studiesPage.fromGame.viewerTab" },
+    { id: "games", label: "studiesPage.fromGame.savedGamesTab" },
 ];
 
 const resolveRshogiApiBaseUrl = (): string | undefined => {
@@ -61,12 +62,12 @@ export default function NewStudyFromGamePage(): ReactElement {
                 credentials: "same-origin",
             });
             if (response.status === 401) {
-                throw new Error("ログインが切れました。ログインし直してください");
+                throw new Error(t("studiesPage.fromGame.sessionExpiredError"));
             }
-            if (!response.ok) throw new Error("棋譜を読み込めませんでした");
+            if (!response.ok) throw new Error(t("studiesPage.fromGame.loadRecordError"));
             const { game } = (await response.json()) as GetGameResponse;
             if (!canOpenGameRecordAsStudy(game)) {
-                throw new Error("この棋譜には研究ノートに取り込める手順や終局局面がありません。");
+                throw new Error(t("studiesPage.fromGame.emptyRecordError"));
             }
             return openStudyFromGameRecord(game);
         });
@@ -101,21 +102,21 @@ export default function NewStudyFromGamePage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "研究ノート", to: "/studies" },
-                    { label: "棋譜を選ぶ" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.studies.label"), to: "/studies" },
+                    { label: t("studiesPage.fromGame.breadcrumbLabel") },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 <PageHeading
-                    title="研究ノートで開く棋譜を選ぶ"
-                    description="この棋譜の研究ノートがすでにある場合は、そのノートを開きます。"
+                    title={t("studiesPage.fromGame.heading")}
+                    description={t("studiesPage.fromGame.description")}
                 />
 
                 <div
                     role="tablist"
-                    aria-label="棋譜の種類"
+                    aria-label={t("studiesPage.fromGame.tabsLabel")}
                     className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 sm:max-w-md"
                 >
                     {SOURCES.map((item) => (
@@ -136,7 +137,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
                             )}
                         >
-                            {item.label}
+                            {t(item.label)}
                         </button>
                     ))}
                 </div>
@@ -149,7 +150,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                                 aria-live="polite"
                                 className="rounded-lg border border-border bg-card px-4 py-2 text-sm text-wafuu-sumi shadow-panel"
                             >
-                                研究ノートを用意しています…
+                                {t("studiesPage.fromGame.preparingMessage")}
                             </output>
                         ) : (
                             <p
@@ -195,7 +196,7 @@ const fetchOwnGames = async (cursor: string | null, signal?: AbortSignal) => {
     const query = cursor ? `?${new URLSearchParams({ cursor }).toString()}` : "";
     const response = await fetch(`/api/games${query}`, { credentials: "same-origin", signal });
     if (response.status === 401) return "needsAuth" as const;
-    if (!response.ok) throw new Error("棋譜一覧の取得に失敗しました");
+    if (!response.ok) throw new Error(t("studiesPage.fromGame.loadListError"));
     return (await response.json()) as ListGamesResponse;
 };
 
@@ -257,27 +258,33 @@ function OwnGamesPicker({
     };
 
     if (state.status === "loading") {
-        return <p className="text-sm text-wafuu-sumi-light">読み込み中…</p>;
+        return (
+            <p className="text-sm text-wafuu-sumi-light">{t("common.loadingEllipsisMessage")}</p>
+        );
     }
     if (state.status === "needsAuth") {
         return (
             <AuthRequiredCard
-                title="ログインすると、マイ棋譜から研究ノートを作れます"
-                detail="保存済みのオンライン対局を選んで、そのまま研究ノートで振り返れます。"
+                title={t("studiesPage.fromGame.loginHeading")}
+                detail={t("studiesPage.fromGame.loginDescription")}
                 nextPath="/studies/new?from=games"
-                loginLabel="Googleでログインして対局を選ぶ"
+                loginLabel={t("studiesPage.fromGame.loginButton")}
             />
         );
     }
     if (state.status === "error") {
         return (
             <p role="alert" className="text-sm text-destructive">
-                棋譜一覧を読み込めませんでした。時間をおいて再度お試しください。
+                {t("studiesPage.fromGame.retryLoadListMessage")}
             </p>
         );
     }
     if (state.games.length === 0) {
-        return <p className="text-sm text-wafuu-sumi-light">まだ保存済みの対局はありません。</p>;
+        return (
+            <p className="text-sm text-wafuu-sumi-light">
+                {t("studiesPage.fromGame.emptyMessage")}
+            </p>
+        );
     }
     return (
         <div className="flex flex-col gap-4">
@@ -287,9 +294,11 @@ function OwnGamesPicker({
                         <button
                             type="button"
                             onClick={() => onSelectGame(game.id)}
-                            aria-label={`${game.participants
-                                .map((participant) => participant.displayNameSnapshot)
-                                .join(" 対 ")}を研究ノートで開く`}
+                            aria-label={t("studiesPage.fromGame.openRecordButton", {
+                                players: game.participants
+                                    .map((participant) => participant.displayNameSnapshot)
+                                    .join(t("studiesPage.fromGame.versusSeparator")),
+                            })}
                             className={listRowTargetClassName}
                         >
                             <GameRecordSummaryContent game={game} />
@@ -301,7 +310,7 @@ function OwnGamesPicker({
                 <div className="flex flex-col items-center gap-2">
                     {loadMoreFailed && (
                         <p role="alert" className="text-sm text-destructive">
-                            続きを読み込めませんでした。もう一度お試しください。
+                            {t("studiesPage.fromGame.loadMoreError")}
                         </p>
                     )}
                     <button
@@ -310,7 +319,9 @@ function OwnGamesPicker({
                         disabled={isLoadingMore}
                         className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                     >
-                        {isLoadingMore ? "読み込み中…" : "もっと見る"}
+                        {isLoadingMore
+                            ? t("common.loadingEllipsisMessage")
+                            : t("common.loadMoreButton")}
                     </button>
                 </div>
             )}

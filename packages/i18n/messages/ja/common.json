@@ -1,0 +1,20 @@
+{
+    "internalEngineLabel": "内蔵エンジン",
+    "retryButton": "再試行",
+    "reloadButton": "再読み込み",
+    "loadingMessage": "読み込み中...",
+    "copyButton": "コピー",
+    "loadMoreButton": "もっと見る",
+    "senteLabel": "先手",
+    "goteLabel": "後手",
+    "loadingEllipsisMessage": "読み込み中…",
+    "deleteButton": "削除",
+    "reloadAgainButton": "もう一度読み込む",
+    "closeButton": "閉じる",
+    "rateLimitedError": "操作が多すぎます。しばらく待ってからお試しください",
+    "sessionExpiredError": "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください",
+    "cancelButton": "やめる",
+    "privateVisibilityLabel": "非公開",
+    "shareLinkCopied": "共有リンクをコピーしました。",
+    "shareLinkCopyError": "共有リンクのコピーに失敗しました。"
+}

@@ -6,6 +6,7 @@ import {
     type StudyMeta,
     type StudyOp,
 } from "@shogi/app-core";
+import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
 import {
     createStudyApiClient,
     isStudyAnalysisOp,
@@ -48,17 +49,19 @@ import {
 } from "../../platform/wasm-engine-client";
 import { StudyShareDialog } from "./StudyShareDialog";
 
-const engineOptions: EngineOption[] = [
-    {
-        id: "wasm",
-        label: "内蔵エンジン",
-        createClient: createWebWasmEngineClient,
-        kind: "internal",
-        supportsMate: true,
-        maxThreads: getWebWasmMaxThreads(),
-        deepReadHashMb: getWebStudyReadingHashMb(),
-    },
-];
+function createEngineOptions(): EngineOption[] {
+    return [
+        {
+            id: "wasm",
+            label: t("common.internalEngineLabel"),
+            createClient: createWebWasmEngineClient,
+            kind: "internal",
+            supportsMate: true,
+            maxThreads: getWebWasmMaxThreads(),
+            deepReadHashMb: getWebStudyReadingHashMb(),
+        },
+    ];
+}
 
 const builtinEngine = resolveBuiltinEngineIdentity();
 
@@ -100,16 +103,15 @@ type LoadState =
 type SessionState = "loading" | "error" | "known";
 
 /** 上限の名前（保存層・サーバーが返す `limit`）ごとの、その場で分かる文言。 */
-const LIMIT_MESSAGE: Record<string, string> = {
-    commentBytes: "コメントが長すぎます。短くしてください。",
-    nodesPerStudy: "このノートの局面の数が上限に達しました。",
-    lineLength: "このノートの手数が上限に達しました。",
-    layersPerStudy: "解析の設定が多すぎます（1 つのノートに 8 種類まで）。",
-    titleLength: "表題が長すぎます。",
-    treeBytes: "棋譜と変化が大きすぎます。これ以上、手やコメントを足せません。",
-    aliasesPerLayer: "この AI にまとめられる解析設定の数を超えています。",
-    layerResultsBytes:
-        "この設定の解析結果を保存できる上限に達しました。解析を止めました（ここまでの結果は残っています）。",
+const LIMIT_MESSAGE: Record<string, SimpleMessageId> = {
+    commentBytes: "studiesPage.detail.commentTooLongError",
+    nodesPerStudy: "studiesPage.detail.nodeLimitError",
+    lineLength: "studiesPage.detail.moveLimitError",
+    layersPerStudy: "studiesPage.detail.analysisSettingsLimitError",
+    titleLength: "studiesPage.detail.titleLimitError",
+    treeBytes: "studiesPage.detail.recordTooLargeError",
+    aliasesPerLayer: "studiesPage.detail.modelSettingsLimitError",
+    layerResultsBytes: "studiesPage.detail.analysisResultsLimitError",
 };
 
 /** 変更を保存できなかった理由を、利用者向けの文言にする。 */
@@ -117,13 +119,13 @@ function describeOpError(error: unknown): string {
     const fields = error !== null && typeof error === "object" ? error : {};
     const limit = "limit" in fields ? fields.limit : undefined;
     if (typeof limit === "string" && Object.hasOwn(LIMIT_MESSAGE, limit)) {
-        return LIMIT_MESSAGE[limit];
+        return t(LIMIT_MESSAGE[limit]);
     }
     if ("code" in fields && fields.code === "not_found") {
-        return "このノートに変更を保存できませんでした（ログアウトしたか、削除された可能性があります）。";
+        return t("studiesPage.detail.savePermissionError");
     }
     const detail = error instanceof Error ? error.message : String(error);
-    return `変更を保存できませんでした: ${detail}`;
+    return t("studiesPage.detail.saveError", { detail });
 }
 
 /** コメントとして保存できる長さか（長すぎる下書きは、短くするまで保存されない）。 */
@@ -141,14 +143,14 @@ function renderOriginLink(origin: StudyDocument["origin"]): ReactNode {
     if (origin.kind === "rshogi_csa") {
         return (
             <Link to="/rshogi-viewer/$gameId" params={{ gameId: origin.ref }} className={className}>
-                元の棋譜を開く
+                {t("studiesPage.detail.originalRecordLink")}
             </Link>
         );
     }
     if (origin.kind === "game_record") {
         return (
             <Link to="/games/$gameId" params={{ gameId: origin.ref }} className={className}>
-                元の対局を開く
+                {t("studiesPage.detail.originalGameLink")}
             </Link>
         );
     }
@@ -164,7 +166,7 @@ function StudyStateCard({ title, children }: { title: string; children: ReactNod
                     to="/studies"
                     className="self-start text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                 >
-                    研究ノートの一覧へ
+                    {t("studiesPage.detail.listLink")}
                 </Link>
             </Section>
         </PageContainer>
@@ -210,9 +212,7 @@ export default function StudyPage(): ReactElement {
                 }));
             } catch (error) {
                 if (error instanceof StudySyncError && error.code === "owner_mismatch") {
-                    throw new Error(
-                        "ログインしているアカウントが、このノートの持ち主と違います。ログインし直してからお試しください。",
-                    );
+                    throw new Error(t("studiesPage.detail.wrongOwnerError"));
                 }
                 throw error;
             }
@@ -240,6 +240,7 @@ export default function StudyPage(): ReactElement {
           : "known";
     const userId = session?.authenticated ? session.user.id : null;
     const sync = getStudySync();
+    const [engineOptions] = useState(createEngineOptions);
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [reloadCount, setReloadCount] = useState(0);
     const [shareStudyId, setShareStudyId] = useState<string | null>(null);
@@ -505,7 +506,7 @@ export default function StudyPage(): ReactElement {
                 if (!cancelled) {
                     setState({
                         status: "unavailable",
-                        message: "共有された研究ノートを取得できませんでした。",
+                        message: t("studiesPage.detail.sharedNoteError"),
                     });
                 }
             }
@@ -526,7 +527,7 @@ export default function StudyPage(): ReactElement {
                         ? previous
                         : {
                               status: "unavailable",
-                              message: "ログイン状態を確認できませんでした。",
+                              message: t("studiesPage.detail.sessionError"),
                           },
                 );
             } else if (message !== undefined) {
@@ -596,7 +597,7 @@ export default function StudyPage(): ReactElement {
             if (result.status === "ok") {
                 openedLocal = true;
                 if (await presentFromStore(studyId, "open", isCancelled)) return;
-                await presentOpenFailure("保存された研究ノートを取得できませんでした。");
+                await presentOpenFailure(t("studiesPage.detail.loadError"));
                 return;
             }
             await presentOpenFailure(result.status === "unavailable" ? result.message : undefined);
@@ -765,26 +766,29 @@ export default function StudyPage(): ReactElement {
         state.studyId === studyId &&
         state.doc.title !== "研究ノート"
             ? state.doc.title
-            : "ノート";
+            : t("studiesPage.detail.fallbackTitle");
     const shareUnavailable =
         userId === null || (state.status === "ready" && (state.locked || !sessionConfirmed))
-            ? "ログインしてクラウドに保存すると共有できます。"
+            ? t("studiesPage.detail.signInToShareHint")
             : (state.status === "ready" && state.ownerId !== userId) ||
                 saveStatus.reason === "deleted_remotely"
-              ? "クラウドに保存すると共有できます。"
+              ? t("studiesPage.detail.saveToShareHint")
               : null;
 
     return (
         <div className="flex flex-col min-[1024px]:h-dvh [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "研究ノート", to: "/studies" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.studies.label"), to: "/studies" },
                     {
                         label: title,
                         action:
                             state.status === "ready" && state.studyId === studyId && !state.locked
-                                ? { onClick: () => setIsTitleDialogOpen(true), hint: "表題を変更" }
+                                ? {
+                                      onClick: () => setIsTitleDialogOpen(true),
+                                      hint: t("studiesPage.detail.renameButton"),
+                                  }
                                 : undefined,
                     },
                 ]}
@@ -794,33 +798,36 @@ export default function StudyPage(): ReactElement {
             {state.status === "loading" && (
                 <PageContainer width="narrow">
                     <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
-                        研究ノートを読み込み中...
+                        {t("studiesPage.detail.loadingMessage")}
                     </p>
                 </PageContainer>
             )}
             {state.status === "not_found" && (
-                <StudyStateCard title="研究ノートが見つかりません">
+                <StudyStateCard title={t("studiesPage.detail.missingHeading")}>
                     <p className="text-sm text-wafuu-sumi-light">
-                        このブラウザにも、アカウントにも、この研究ノートはありません。削除されたか、別のアカウントのノートの可能性があります。
+                        {t("studiesPage.detail.missingDescription")}
                     </p>
                     {userId === null && (
                         <p className="text-sm text-wafuu-sumi-light">
-                            アカウントに保存したノートは、
-                            <a
-                                href={loginHref(studyId)}
-                                className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
-                            >
-                                ログイン
-                            </a>
-                            すると開けます。
+                            {tRich("studiesPage.detail.openAccountNote", {
+                                loginLink: (chunks) => (
+                                    <a
+                                        key="loginLink"
+                                        href={loginHref(studyId)}
+                                        className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                                    >
+                                        {chunks}
+                                    </a>
+                                ),
+                            })}
                         </p>
                     )}
                 </StudyStateCard>
             )}
             {state.status === "unavailable" && (
-                <StudyStateCard title="研究ノートを読み込めませんでした">
+                <StudyStateCard title={t("studiesPage.detail.loadErrorHeading")}>
                     <p className="text-sm text-wafuu-sumi-light">
-                        通信できなかった可能性があります。接続を確かめて、もう一度お試しください。
+                        {t("studiesPage.detail.loadErrorDescription")}
                     </p>
                     <p className="text-xs text-wafuu-sumi-light">{state.message}</p>
                     <button
@@ -828,14 +835,14 @@ export default function StudyPage(): ReactElement {
                         onClick={handleReload}
                         className="self-start rounded-md border border-input px-4 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                     >
-                        もう一度読み込む
+                        {t("common.reloadAgainButton")}
                     </button>
                 </StudyStateCard>
             )}
             {state.status === "removed" && (
-                <StudyStateCard title="この研究ノートは削除されました">
+                <StudyStateCard title={t("studiesPage.detail.deletedHeading")}>
                     <p className="text-sm text-wafuu-sumi-light">
-                        このノートは、このブラウザから削除されました。
+                        {t("studiesPage.detail.deletedDescription")}
                     </p>
                 </StudyStateCard>
             )}

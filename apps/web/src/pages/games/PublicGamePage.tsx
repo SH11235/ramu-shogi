@@ -7,6 +7,7 @@ import {
     studyChildNodeId,
     studyRootNodeId,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
@@ -36,14 +37,16 @@ import {
     publicGameKifEnding,
 } from "./gameResultUtils";
 
-const engineOptions: EngineOption[] = [
-    {
-        id: "wasm",
-        label: "内蔵エンジン",
-        createClient: createWebWasmEngineClient,
-        kind: "internal",
-    },
-];
+function createEngineOptions(): EngineOption[] {
+    return [
+        {
+            id: "wasm",
+            label: t("common.internalEngineLabel"),
+            createClient: createWebWasmEngineClient,
+            kind: "internal",
+        },
+    ];
+}
 
 const routeApi = getRouteApi("/public/games/$publicId");
 
@@ -81,8 +84,10 @@ function GameInfoPanel({
             <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
             <div className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
-                <span>開始: {formatGameDate(game.startedAt)}</span>
-                <span>終了: {formatGameDate(game.finishedAt)}</span>
+                <span>{t("games.detail.startedAt", { date: formatGameDate(game.startedAt) })}</span>
+                <span>
+                    {t("games.detail.finishedAt", { date: formatGameDate(game.finishedAt) })}
+                </span>
             </div>
             {children}
         </div>
@@ -161,6 +166,7 @@ function PublicGameReview({
     game: GameRecordDetail;
     storageKey: string;
 }): ReactElement {
+    const [engineOptions] = useState(createEngineOptions);
     const [openAt] = useState(() => {
         try {
             const saved = window.sessionStorage.getItem(storageKey);
@@ -190,7 +196,10 @@ function PublicGameReview({
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "公開棋譜" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.publicGames.label") },
+                ]}
                 right={<HeaderNav />}
             />
             <div>

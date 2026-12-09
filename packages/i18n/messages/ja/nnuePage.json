@@ -1,0 +1,6 @@
+{
+    "account.loadError": "アカウントの AI を読み込めませんでした",
+    "account.saveError": "アカウントに保存できませんでした",
+    "account.importError": "アカウントから取り込めませんでした",
+    "account.removeError": "アカウントから削除できませんでした"
+}

@@ -1,4 +1,5 @@
 import type { StudyMeta, StudyOrigin } from "@shogi/app-core";
+import { formatDateTime, t } from "@shogi/i18n";
 import {
     createSessionVerifier,
     createStudyApiClient,
@@ -91,28 +92,34 @@ function mergeStudyLists(
 }
 
 function saveLabel(status: StudySaveStatus | null): { text: string; attention: boolean } {
-    if (status === null) return { text: "クラウドに保存済み", attention: false };
+    if (status === null) return { text: t("studiesPage.list.cloudSavedStatus"), attention: false };
     switch (status.state) {
         case "synced":
-            return { text: "クラウドに保存済み", attention: false };
+            return { text: t("studiesPage.list.cloudSavedStatus"), attention: false };
         case "pending":
-            return { text: "クラウドへ保存中", attention: false };
+            return { text: t("studiesPage.list.cloudSavingStatus"), attention: false };
         case "limit_exceeded":
-            return { text: "クラウドの上限超過", attention: true };
+            return { text: t("studiesPage.list.cloudLimitStatus"), attention: true };
         case "error":
             return {
-                text: status.reason === "deleted_remotely" ? "他の端末で削除済み" : "保存に失敗",
+                text:
+                    status.reason === "deleted_remotely"
+                        ? t("studiesPage.list.remoteDeletedStatus")
+                        : t("studiesPage.list.saveFailedStatus"),
                 attention: true,
             };
         default:
-            return { text: "このブラウザに保存", attention: false };
+            return { text: t("studiesPage.list.localSavedStatus"), attention: false };
     }
 }
 
 function progressLabel(item: StudyListItem): string {
-    if (item.resultCount <= 0) return "未解析";
-    if (item.resultCount >= item.nodeCount) return "解析済み";
-    return `解析 ${item.resultCount} / ${item.nodeCount} 局面`;
+    if (item.resultCount <= 0) return t("studiesPage.list.notAnalyzedStatus");
+    if (item.resultCount >= item.nodeCount) return t("studiesPage.list.analyzedStatus");
+    return t("studiesPage.list.analysisCount", {
+        analyzed: item.resultCount,
+        total: item.nodeCount,
+    });
 }
 
 function ImportSection({
@@ -135,7 +142,7 @@ function ImportSection({
     const linkClass =
         "inline-flex h-10 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
     return (
-        <Section title="棋譜から研究ノートを作る">
+        <Section title={t("studiesPage.list.createFromGameButton")}>
             <StudyImportForm
                 onImport={onImport}
                 busy={busy}
@@ -145,14 +152,16 @@ function ImportSection({
                 onErrorChange={onErrorChange}
             />
             <div className="flex flex-col gap-2 border-t border-border pt-3">
-                <p className="text-sm text-wafuu-sumi-light">ほかの棋譜から作る</p>
+                <p className="text-sm text-wafuu-sumi-light">
+                    {t("studiesPage.list.otherRecordButton")}
+                </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                     <Link
                         data-usage-action="studies.from_viewer"
                         to="/studies/new"
                         className={linkClass}
                     >
-                        観戦の棋譜から選ぶ
+                        {t("studiesPage.list.viewerRecordsLink")}
                     </Link>
                     <Link
                         data-usage-action="studies.from_my_games"
@@ -160,7 +169,7 @@ function ImportSection({
                         search={{ from: "games" }}
                         className={linkClass}
                     >
-                        マイ棋譜から選ぶ
+                        {t("studiesPage.list.savedGamesLink")}
                         {!isAuthenticated && <AuthBadge />}
                     </Link>
                 </div>
@@ -247,9 +256,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 if (cancelled) return;
                 setLocal([]);
                 setError(
-                    `このブラウザに保存した研究ノートを読み込めませんでした: ${
-                        failure instanceof Error ? failure.message : String(failure)
-                    }`,
+                    t("studiesPage.list.loadLocalError", {
+                        detail: failure instanceof Error ? failure.message : String(failure),
+                    }),
                 );
             }
         };
@@ -286,9 +295,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 listUnauthorizedForRef.current = userId;
                 dispatchAuthSessionSyncEvent();
             } else {
-                setRemoteError(
-                    "クラウドに保存した研究ノートを読み込めませんでした。このブラウザにあるノートだけを表示しています。",
-                );
+                setRemoteError(t("studiesPage.list.loadCloudError"));
             }
         })();
 
@@ -321,7 +328,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         } else {
             // セッション切れなら、ログイン状態を取り直す（利用者の操作 1 回につき 1 回）。
             if (listed.status === 401) dispatchAuthSessionSyncEvent();
-            setRemoteError("研究ノートの続きを読み込めませんでした。時間をおいてお試しください。");
+            setRemoteError(t("studiesPage.list.loadMoreError"));
         }
         setIsLoadingMore(false);
     };
@@ -358,9 +365,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     // ファイルを読んでいる間に「平手から研究ノートを作る」を押すと、読み終えた棋譜の取り込みが黙って捨てられる。
     const startFromHirate = (source: StudyKifuSource): Promise<void> =>
         readingFileRef.current
-            ? Promise.reject(
-                  new Error("棋譜のファイルを読んでいます。読み終えてからお試しください。"),
-              )
+            ? Promise.reject(new Error(t("studiesPage.list.importInProgressError")))
             : handleImport(source);
     const handleImport = async (source: StudyKifuSource): Promise<void> => {
         if (importingRef.current) return;
@@ -396,7 +401,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     // セッション切れなら、ログイン状態を取り直す（削除できなかったことは下で伝える）。
                     if (deleted.status === 401) dispatchAuthSessionSyncEvent();
                     throw new Error(
-                        deleted.error.message ?? `削除に失敗しました (${deleted.status})`,
+                        deleted.error.message ??
+                            t("studiesPage.list.deleteStatusError", { status: deleted.status }),
                     );
                 }
                 if (!deleted.ok && deleted.status === 404) {
@@ -408,15 +414,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     try {
                         verified = await verify();
                     } catch {
-                        throw new Error(
-                            "ログイン状態を確認できませんでした。時間をおいてお試しください。",
-                        );
+                        throw new Error(t("studiesPage.list.checkSessionError"));
                     }
                     if (listOwnerId === null || verified?.userId !== listOwnerId) {
                         dispatchAuthSessionSyncEvent();
-                        throw new Error(
-                            "ログイン状態が変わっています。ログインし直してからお試しください。",
-                        );
+                        throw new Error(t("studiesPage.list.changedSessionError"));
                     }
                 }
                 setRemote((items) => items.filter((item) => item.id !== target.id));
@@ -429,9 +431,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             }
         } catch (failure) {
             setError(
-                `研究ノートを削除できませんでした: ${
-                    failure instanceof Error ? failure.message : String(failure)
-                }`,
+                t("studiesPage.list.deleteError", {
+                    detail: failure instanceof Error ? failure.message : String(failure),
+                }),
             );
         }
     };
@@ -443,19 +445,22 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "研究ノート" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.studies.label") },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer>
-                <PageHeading headingRef={headingRef} title="研究ノート">
+                <PageHeading headingRef={headingRef} title={t("seo.feature.studies.label")}>
                     {!isLoading && !isAuthenticated && items.length > 0 && (
                         <p className="text-xs text-wafuu-sumi-light">
-                            いまはこのブラウザの中にだけ保存されています。
+                            {t("studiesPage.list.localOnlyMessage")}
                             <a
                                 href={buildLoginHref("/studies")}
                                 className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                             >
-                                ログインするとクラウドにも保存できます
+                                {t("studiesPage.list.signInToSaveLink")}
                             </a>
                         </p>
                     )}
@@ -466,7 +471,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
 
                 {isLoading && (
                     <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
-                        読み込み中...
+                        {t("common.loadingMessage")}
                     </p>
                 )}
 
@@ -493,7 +498,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     <>
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                             <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-                                {items.length} 件
+                                {t("studiesPage.list.noteCount", { count: items.length })}
                             </p>
                             <div className="flex flex-wrap items-start gap-2">
                                 <StudyStartFromHirateButton
@@ -507,7 +512,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     onClick={() => setIsImportOpen(!isImportOpen)}
                                     className="inline-flex h-10 items-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                 >
-                                    棋譜を取り込む
+                                    {t("studiesPage.list.importButton")}
                                 </button>
                             </div>
                         </div>
@@ -541,10 +546,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         listOwnerId: remoteOwnerIdRef.current,
                                                     });
                                                 }}
-                                                aria-label={`「${item.title}」を削除`}
+                                                aria-label={t("studiesPage.list.deleteNoteButton", {
+                                                    title: item.title,
+                                                })}
                                                 className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive"
                                             >
-                                                削除
+                                                {t("common.deleteButton")}
                                             </Button>
                                         }
                                     >
@@ -575,10 +582,19 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         {players && <span>{players}</span>}
                                                         <span>{studyOriginLabel(item.origin)}</span>
                                                         <span>
-                                                            更新{" "}
-                                                            {new Date(
-                                                                item.updatedAt,
-                                                            ).toLocaleString("ja-JP")}
+                                                            {t("studiesPage.list.updatedAt", {
+                                                                date: formatDateTime(
+                                                                    new Date(item.updatedAt),
+                                                                    {
+                                                                        year: "numeric",
+                                                                        month: "numeric",
+                                                                        day: "numeric",
+                                                                        hour: "numeric",
+                                                                        minute: "numeric",
+                                                                        second: "numeric",
+                                                                    },
+                                                                ),
+                                                            })}
                                                         </span>
                                                         {!save.attention && (
                                                             <span>{save.text}</span>
@@ -599,7 +615,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     disabled={isLoadingMore}
                                     className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                                 >
-                                    {isLoadingMore ? "読み込み中..." : "もっと見る"}
+                                    {isLoadingMore
+                                        ? t("common.loadingMessage")
+                                        : t("common.loadMoreButton")}
                                 </button>
                             </div>
                         )}
@@ -621,16 +639,17 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     }}
                 >
                     <AlertDialogHeader>
-                        <AlertDialogTitle>研究ノートを削除しますか？</AlertDialogTitle>
+                        <AlertDialogTitle>{t("studiesPage.list.deleteTitle")}</AlertDialogTitle>
                         <AlertDialogDescription>
-                            「{deleteTarget?.item.title}
-                            」の解析結果・変化・コメントをすべて削除します。元に戻せません。
+                            {t("studiesPage.list.deleteDescription", {
+                                title: deleteTarget?.item.title ?? "",
+                            })}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>やめる</AlertDialogCancel>
+                        <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
                         <AlertDialogAction onClick={() => void handleDelete()}>
-                            削除する
+                            {t("studiesPage.list.confirmDeleteButton")}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

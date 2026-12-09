@@ -7,6 +7,7 @@ import type {
     ListPublicGamesResponse,
     RoomInfo,
 } from "@shogi/api-contract";
+import { t, tRich } from "@shogi/i18n";
 import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/components/rshogi-csa-game-browser";
 import {
     createRootRoute,
@@ -76,7 +77,7 @@ async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
 
     if (
         handleLoaderResponse(response, {
-            errorMessage: "マイ棋譜の取得に失敗しました",
+            errorMessage: t("app.router.loadMyGamesError"),
             onUnauthorized: "return_needs_auth",
         }) === "needs_auth"
     ) {
@@ -114,8 +115,8 @@ const gameDetailRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/games/GameDetailPage")),
     notFoundComponent: () => (
         <NotFoundPage
-            title="棋譜が見つかりません"
-            destination={{ to: "/games", label: "マイ棋譜" }}
+            title={t("app.router.gameNotFoundHeading")}
+            destination={{ to: "/games", label: t("seo.record.games.label") }}
         />
     ),
     loader: async ({ params: { gameId }, location }) => {
@@ -130,7 +131,7 @@ const gameDetailRoute = createRoute({
         });
 
         handleLoaderResponse(response, {
-            errorMessage: "棋譜の取得に失敗しました",
+            errorMessage: t("app.router.loadGameError"),
             notFound: true,
             onUnauthorized: "redirect_to_auth",
             // 表示言語の接頭辞 (`/en/...`) を残した URL を戻り先にする
@@ -159,7 +160,7 @@ const publicGamesRoute = createRoute({
         const response = await fetch("/api/public/games");
 
         handleLoaderResponse(response, {
-            errorMessage: "公開棋譜の取得に失敗しました",
+            errorMessage: t("app.router.loadPublicGamesError"),
         });
 
         const payload = (await response.json()) as ListPublicGamesResponse;
@@ -176,8 +177,8 @@ const publicGameRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/games/PublicGamePage")),
     notFoundComponent: () => (
         <NotFoundPage
-            title="棋譜が見つかりません"
-            destination={{ to: "/public/games", label: "公開棋譜一覧" }}
+            title={t("app.router.gameNotFoundHeading")}
+            destination={{ to: "/public/games", label: t("app.router.publicGamesListLink") }}
         />
     ),
     loader: async ({ params: { publicId } }) => {
@@ -186,7 +187,7 @@ const publicGameRoute = createRoute({
         });
 
         handleLoaderResponse(response, {
-            errorMessage: "棋譜の取得に失敗しました",
+            errorMessage: t("app.router.loadGameError"),
             notFound: true,
         });
 
@@ -320,7 +321,7 @@ const createRoomRoute = createRoute({
 function DefaultPendingComponent() {
     return (
         <div aria-live="polite" className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 py-10">
-            <p className="text-wafuu-sumi-light">読み込み中...</p>
+            <p className="text-wafuu-sumi-light">{t("common.loadingMessage")}</p>
         </div>
     );
 }
@@ -338,23 +339,21 @@ function ErrorContent({
     const message = error instanceof Error ? error.message : String(error);
     return (
         <>
-            <p className="text-destructive">
-                ページの読み込みに失敗しました。ネットワークを確認して再読み込みしてください。
-            </p>
+            <p className="text-destructive">{t("app.router.routeLoadError")}</p>
             <p className="text-xs text-wafuu-sumi-light">{message}</p>
             <button
                 type="button"
                 onClick={() => window.location.reload()}
                 className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
             >
-                再読み込み
+                {t("common.reloadButton")}
             </button>
             {showOnlineLink && (
                 <Link
                     to="/online"
                     className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
                 >
-                    オンライン対局
+                    {t("seo.feature.online.label")}
                 </Link>
             )}
         </>
@@ -379,7 +378,12 @@ function DefaultErrorComponent({
 }) {
     return (
         <>
-            <PageHeader items={[{ label: "ラム将棋", to: "/" }, { label: "読み込みエラー" }]} />
+            <PageHeader
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("app.router.errorBreadcrumbLabel") },
+                ]}
+            />
             <PageContainer width="form">
                 <ErrorContent error={error} showOnlineLink={showOnlineLink} />
             </PageContainer>
@@ -394,7 +398,7 @@ const roomRoute = createRoute({
     loader: async ({ params: { roomId } }) => {
         const res = await fetch(`/api/rooms/${roomId}`);
         handleLoaderResponse(res, {
-            errorMessage: "ルームの情報を読み込めませんでした",
+            errorMessage: t("app.router.loadRoomError"),
             notFound: true,
         });
         return res.json() as Promise<RoomInfo>;
@@ -403,29 +407,26 @@ const roomRoute = createRoute({
     errorComponent: ({ error }) => <DefaultErrorComponent error={error} showOnlineLink />,
     notFoundComponent: () => (
         <NotFoundPage
-            title="ルームが見つかりません"
-            parent={{ to: "/online", label: "オンライン対局" }}
-            description={
-                <p>
-                    招待リンクや ID
-                    が正しいか確かめてください。ルームは、対局が始まらないまま、または対局が終わってから
-                    24 時間たつと消えます。
-                </p>
-            }
+            title={t("app.router.roomNotFoundHeading")}
+            parent={{ to: "/online", label: t("seo.feature.online.label") }}
+            description={<p>{t("app.router.roomNotFoundDescription")}</p>}
             note={
                 <p className="text-sm text-wafuu-sumi-light">
-                    ログインして参加した対局は、
-                    <Link
-                        to="/games"
-                        className="font-medium text-wafuu-ai underline underline-offset-2"
-                    >
-                        マイ棋譜
-                    </Link>
-                    で見返せます。
+                    {tRich("app.router.savedGameNote", {
+                        gamesLink: (chunks) => (
+                            <Link
+                                key="gamesLink"
+                                to="/games"
+                                className="font-medium text-wafuu-ai underline underline-offset-2"
+                            >
+                                {chunks}
+                            </Link>
+                        ),
+                    })}
                 </p>
             }
-            destination={{ to: "/online", label: "ID を入れ直す" }}
-            secondaryDestination={{ to: "/online/create", label: "ルームを作る" }}
+            destination={{ to: "/online", label: t("app.router.reenterRoomIdButton") }}
+            secondaryDestination={{ to: "/online/create", label: t("app.router.createRoomButton") }}
             headerRight={<HeaderNav />}
         />
     ),

@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import { splitLocalePrefix } from "@shogi/i18n";
+import { splitLocalePrefix, t, tRich } from "@shogi/i18n";
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -38,9 +38,11 @@ function AuthenticatedProfileSection({
         <Section>
             <div className="flex items-center justify-between gap-3">
                 <div>
-                    <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>ユーザー名設定</h2>
+                    <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>
+                        {t("auth.page.displayNameHeading")}
+                    </h2>
                     <p className="text-sm text-wafuu-sumi-light">
-                        ログイン後のオンライン対局で自動入力される名前です。
+                        {t("auth.page.displayNameDescription")}
                     </p>
                 </div>
                 <button
@@ -49,7 +51,7 @@ function AuthenticatedProfileSection({
                     disabled={isLoadingSession || isSubmitting}
                     className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                 >
-                    再読み込み
+                    {t("common.reloadButton")}
                 </button>
             </div>
 
@@ -61,7 +63,9 @@ function AuthenticatedProfileSection({
                 className="flex flex-col gap-3"
             >
                 <label className="flex flex-col gap-1 text-sm">
-                    <span className="font-medium text-wafuu-sumi">ユーザー名</span>
+                    <span className="font-medium text-wafuu-sumi">
+                        {t("auth.page.displayNameLabel")}
+                    </span>
                     <input
                         type="text"
                         value={profileDisplayName}
@@ -78,7 +82,7 @@ function AuthenticatedProfileSection({
                         disabled={isSubmitting || !profileDisplayName.trim()}
                         className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
                     >
-                        ユーザー名を保存
+                        {t("auth.page.saveDisplayNameButton")}
                     </button>
                     <button
                         type="button"
@@ -86,7 +90,7 @@ function AuthenticatedProfileSection({
                         disabled={isSubmitting}
                         className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground shadow-sm transition-colors hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
                     >
-                        ログアウト
+                        {t("auth.page.logoutButton")}
                     </button>
                 </div>
             </form>
@@ -101,9 +105,9 @@ function AuthenticatedProfileSection({
 function loginErrorMessage(loginError: string | null): string | null {
     switch (loginError) {
         case "cancelled":
-            return "Google でのログインを中止しました。";
+            return t("auth.page.canceledError");
         case "failed":
-            return "ログインを完了できませんでした。時間が経ったか、ログインを始めたのとは別のタブやブラウザで開いた可能性があります。もう一度お試しください。";
+            return t("auth.page.callbackError");
         default:
             return null;
     }
@@ -145,10 +149,10 @@ export default function AuthPage(): ReactElement {
             dispatchAuthSessionSyncEvent();
             await refreshSession();
             await router.invalidate();
-            setStatus("ログアウトしました。");
+            setStatus(t("auth.page.logoutSuccess"));
             setIsSubmitting(false);
         } catch (nextError) {
-            setError(nextError instanceof Error ? nextError.message : "ログアウトに失敗しました");
+            setError(nextError instanceof Error ? nextError.message : t("auth.page.logoutError"));
             setIsSubmitting(false);
         }
     }
@@ -200,14 +204,14 @@ export default function AuthPage(): ReactElement {
                     return;
                 }
 
-                setStatus("ユーザー名を更新しました。");
+                setStatus(t("auth.page.displayNameSuccess"));
                 setIsSubmitting(false);
             })
             .catch((nextError: unknown) => {
                 setError(
                     nextError instanceof Error
                         ? nextError.message
-                        : "ユーザー名の更新に失敗しました",
+                        : t("auth.page.displayNameError"),
                 );
                 setIsSubmitting(false);
             });
@@ -225,7 +229,10 @@ export default function AuthPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "認証" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("auth.page.breadcrumbLabel") },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer>
@@ -233,16 +240,16 @@ export default function AuthPage(): ReactElement {
                     title={
                         session?.authenticated
                             ? requiresUsernameSetup && !session.user.displayName.trim()
-                                ? "ユーザー名設定"
-                                : "アカウント設定"
-                            : "ログイン"
+                                ? t("auth.page.displayNameHeading")
+                                : t("auth.page.accountHeading")
+                            : t("auth.page.loginHeading")
                     }
                     description={
                         session?.authenticated
                             ? requiresUsernameSetup && !session.user.displayName.trim()
-                                ? "オンライン対局で使うユーザー名を設定してください。"
-                                : "オンライン対局で使うユーザー名を設定できます。"
-                            : "Google アカウントで認証できます。"
+                                ? t("auth.page.setupDescription")
+                                : t("auth.page.settingsDescription")
+                            : t("auth.page.loginDescription")
                     }
                 />
 
@@ -252,11 +259,13 @@ export default function AuthPage(): ReactElement {
                 {!session?.authenticated && (
                     <Section className="gap-4">
                         <div className="space-y-1">
-                            <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>Google でログイン</h2>
+                            <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>
+                                {t("auth.page.googleLoginHeading")}
+                            </h2>
                             <p className="text-sm text-wafuu-sumi-light">
                                 {returnPath === null
-                                    ? "Google アカウントでログインすると、トップページに移動します。"
-                                    : "Google アカウントでログインすると、元のページに戻ります。"}
+                                    ? t("auth.page.loginHomeDescription")
+                                    : t("auth.page.loginReturnDescription")}
                             </p>
                         </div>
                         {loginError && <StatusBanner variant="error">{loginError}</StatusBanner>}
@@ -266,25 +275,30 @@ export default function AuthPage(): ReactElement {
                             className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                         >
                             {loginError
-                                ? "もう一度 Google でログイン"
-                                : "Google アカウントでログイン"}
+                                ? t("auth.page.retryGoogleLoginButton")
+                                : t("auth.page.googleLoginButton")}
                         </button>
                         <p className="text-xs text-wafuu-sumi-light">
-                            ログインすることで{" "}
-                            <Link
-                                to="/privacy"
-                                className="relative underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:text-wafuu-sumi"
-                            >
-                                プライバシーポリシー
-                            </Link>
-                            に同意したものとみなします。
+                            {tRich("auth.page.privacyConsent", {
+                                privacyLink: (chunks) => (
+                                    <Link
+                                        key="privacyLink"
+                                        to="/privacy"
+                                        className="relative underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:text-wafuu-sumi"
+                                    >
+                                        {chunks}
+                                    </Link>
+                                ),
+                            })}
                         </p>
                     </Section>
                 )}
 
                 {isLoadingSession ? (
                     <Section>
-                        <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>
+                        <p className="text-sm text-wafuu-sumi-light">
+                            {t("common.loadingMessage")}
+                        </p>
                     </Section>
                 ) : session?.authenticated ? (
                     <AuthenticatedProfileSection
@@ -298,7 +312,9 @@ export default function AuthPage(): ReactElement {
                     />
                 ) : (
                     <Section>
-                        <p className="text-sm text-wafuu-sumi-light">未ログインです。</p>
+                        <p className="text-sm text-wafuu-sumi-light">
+                            {t("auth.page.signedOutMessage")}
+                        </p>
                     </Section>
                 )}
             </PageContainer>

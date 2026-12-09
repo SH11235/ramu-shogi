@@ -1,20 +1,23 @@
+import { t } from "@shogi/i18n";
 import type { EngineOption } from "@shogi/ui";
 import { RshogiCsaLiveViewer } from "@shogi/ui";
 import { getRouteApi } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
 
-const engineOptions: EngineOption[] = [
-    {
-        id: "wasm",
-        label: "内蔵エンジン",
-        createClient: createWebWasmEngineClient,
-        kind: "internal",
-    },
-];
+function createEngineOptions(): EngineOption[] {
+    return [
+        {
+            id: "wasm",
+            label: t("common.internalEngineLabel"),
+            createClient: createWebWasmEngineClient,
+            kind: "internal",
+        },
+    ];
+}
 
 const routeApi = getRouteApi("/rshogi-viewer/live/$gameId");
 
@@ -26,6 +29,7 @@ const routeApi = getRouteApi("/rshogi-viewer/live/$gameId");
  * し、snapshot replay → broadcast move を逐次表示する。
  */
 export default function RshogiViewerLivePage(): ReactElement {
+    const [engineOptions] = useState(createEngineOptions);
     const { gameId } = routeApi.useParams();
     const playFromPosition = usePlayFromPosition();
     const apiBaseUrl =
@@ -35,9 +39,9 @@ export default function RshogiViewerLivePage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "観戦", to: "/rshogi-viewer" },
-                    { label: `観戦: ${gameId}` },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.record.viewer.label"), to: "/rshogi-viewer" },
+                    { label: t("viewerPage.live.breadcrumb", { gameId }) },
                 ]}
                 right={<HeaderNav />}
             />

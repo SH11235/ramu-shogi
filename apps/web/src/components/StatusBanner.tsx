@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 
 type StatusBannerVariant = "error" | "success";
@@ -40,7 +41,7 @@ export function StatusBanner({
                         className="min-h-9 rounded-md border border-current px-3 font-medium"
                         onClick={onRetry}
                     >
-                        再試行
+                        {t("common.retryButton")}
                     </button>
                 </>
             ) : (

@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { useOpenStudy } from "../hooks/useOpenStudy";
@@ -25,7 +26,7 @@ const COMPACT_ERROR_MS = 6000;
  */
 export function OpenStudyButton({
     open,
-    label = "研究ノートで開く",
+    label = t("app.openStudy.openButton"),
     variant = "primary",
     size = "default",
     className,
@@ -72,11 +73,11 @@ export function OpenStudyButton({
                             className={cn("col-start-1 row-start-1", !isBusy && "invisible")}
                             aria-hidden={!isBusy}
                         >
-                            準備中…
+                            {t("app.openStudy.preparingMessage")}
                         </span>
                     </span>
                 ) : isBusy ? (
-                    "準備中…"
+                    t("app.openStudy.preparingMessage")
                 ) : (
                     label
                 )}

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { EngineOption } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -9,14 +10,16 @@ import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { openStudyFromViewerPosition } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
 
-const engineOptions: EngineOption[] = [
-    {
-        id: "wasm",
-        label: "内蔵エンジン",
-        createClient: createWebWasmEngineClient,
-        kind: "internal",
-    },
-];
+function createEngineOptions(): EngineOption[] {
+    return [
+        {
+            id: "wasm",
+            label: t("common.internalEngineLabel"),
+            createClient: createWebWasmEngineClient,
+            kind: "internal",
+        },
+    ];
+}
 
 const routeApi = getRouteApi("/rshogi-viewer/$gameId");
 
@@ -26,8 +29,9 @@ export default function RshogiViewerPage(): ReactElement {
 }
 
 function GamePage({ gameId }: { gameId: string }): ReactElement {
+    const [engineOptions] = useState(createEngineOptions);
     const playFromPosition = usePlayFromPosition();
-    const [title, setTitle] = useState("棋譜");
+    const [title, setTitle] = useState(t("viewerPage.record.recordTitle"));
     const apiBaseUrl =
         (import.meta.env.VITE_RSHOGI_API_BASE as string | undefined)?.trim() || undefined;
 
@@ -35,8 +39,8 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "観戦", to: "/rshogi-viewer" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.record.viewer.label"), to: "/rshogi-viewer" },
                     { label: title },
                 ]}
                 right={<HeaderNav />}
@@ -47,8 +51,8 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                     const { senteName, goteName } = game.meta;
                     setTitle(
                         senteName.trim() && goteName.trim()
-                            ? `${senteName} 対 ${goteName}`
-                            : "棋譜",
+                            ? t("viewerPage.record.matchTitle", { senteName, goteName })
+                            : t("viewerPage.record.recordTitle"),
                     );
                 }}
                 engineOptions={engineOptions}
@@ -60,7 +64,7 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                     <OpenStudyButton
                         open={() => openStudyFromViewerPosition(game, getPosition())}
                         // スマホの盤の下の 1 行に収めるため、短い名前にする。
-                        label={compact ? "研究ノート" : undefined}
+                        label={compact ? t("seo.feature.studies.label") : undefined}
                         size={compact ? "compact" : "default"}
                     />
                 )}
@@ -71,7 +75,7 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                         to="/rshogi-viewer"
                         className="inline-flex min-h-9 items-center rounded-md border border-current px-3 font-medium"
                     >
-                        観戦の一覧へ
+                        {t("viewerPage.record.viewerListLink")}
                     </Link>
                 }
             />

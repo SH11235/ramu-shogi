@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -6,8 +7,6 @@ import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { parseRoomIdInput } from "./roomIdInput";
-
-const JOIN_HELP = "招待リンクか英数字 6 文字の ID（例: Ab12Cd）";
 
 export default function OnlinePage(): ReactElement {
     const navigate = useNavigate();
@@ -26,13 +25,16 @@ export default function OnlinePage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "オンライン対局" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.online.label") },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="form">
                 <PageHeading
-                    title="オンライン対局"
-                    description="ルームを作ると招待リンクができます。リンクを相手に送ると、同じルームで対局できます。"
+                    title={t("seo.feature.online.label")}
+                    description={t("online.lobby.description")}
                 />
 
                 <button
@@ -41,18 +43,20 @@ export default function OnlinePage(): ReactElement {
                     onClick={() => void navigate({ to: "/online/create" })}
                     className="w-full rounded-md bg-primary py-3 text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
-                    ルームを作る
+                    {t("online.lobby.createRoomLink")}
                 </button>
 
                 <div className="flex items-center gap-3">
                     <div className="h-px flex-1 bg-border" />
-                    <span className="text-sm text-wafuu-sumi-light">または</span>
+                    <span className="text-sm text-wafuu-sumi-light">
+                        {t("online.lobby.orSeparator")}
+                    </span>
                     <div className="h-px flex-1 bg-border" />
                 </div>
 
                 <div className="flex flex-col gap-2">
                     <label htmlFor="join-room-id" className="text-sm font-medium text-wafuu-sumi">
-                        招待リンクまたはルーム ID で参加
+                        {t("online.lobby.inviteLabel")}
                     </label>
                     <input
                         id="join-room-id"
@@ -62,7 +66,7 @@ export default function OnlinePage(): ReactElement {
                         onKeyDown={(e) => {
                             if (e.key === "Enter") handleJoin();
                         }}
-                        placeholder="招待リンクを貼り付け"
+                        placeholder={t("online.lobby.invitePlaceholder")}
                         aria-invalid={parsed.kind === "invalid"}
                         aria-describedby="join-room-id-hint"
                         className="flex h-10 min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 w-full"
@@ -78,7 +82,7 @@ export default function OnlinePage(): ReactElement {
                             }
                             className="shrink-0 self-start whitespace-nowrap rounded-md bg-secondary sm:self-auto px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 disabled:pointer-events-none disabled:opacity-50"
                         >
-                            参加する
+                            {t("online.lobby.joinButton")}
                         </button>
                         <div
                             id="join-room-id-hint"
@@ -92,11 +96,13 @@ export default function OnlinePage(): ReactElement {
                                         : "text-wafuu-sumi-light"
                                 } ${parsed.kind === "ok" ? "invisible" : ""}`}
                             >
-                                {parsed.kind === "invalid" ? parsed.message : JOIN_HELP}
+                                {parsed.kind === "invalid"
+                                    ? parsed.message
+                                    : t("online.lobby.roomIdHelp")}
                             </p>
                             {parsed.kind === "ok" && (
                                 <p className="col-start-1 row-start-1 text-wafuu-sumi-light">
-                                    ルーム {parsed.roomId} に参加します
+                                    {t("online.lobby.joinConfirmation", { roomId: parsed.roomId })}
                                 </p>
                             )}
                         </div>

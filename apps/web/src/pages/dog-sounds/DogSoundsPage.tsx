@@ -1,3 +1,4 @@
+import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 /**
  * 犬の鳴き声の素材の一覧（導線は置かない。URL を知っている人だけが開く）。
  * 音声は ▶ を押した声だけを読み込む。採用中の声は、アプリの割り当て（dogClipUsages）から色で示す。
@@ -20,20 +21,20 @@ interface DogSound {
     startSec: number;
     durationMs: number;
     /** 聞こえ方（聴いて付けたラベル） */
-    voice: string;
-    note?: string;
+    voiceId: SimpleMessageId;
+    noteId?: SimpleMessageId;
 }
 
-const SOUNDS: DogSound[] = catalog;
+const SOUNDS = catalog as DogSound[];
 const BASE_URL = `${import.meta.env.BASE_URL}sounds/dog/catalog/`;
 
-const USAGE_LABEL: Record<DogClipUsage, string> = {
-    move: "通常の手",
-    capture: "駒取り",
-    check: "王手",
-    promote: "成り",
-    losing: "CPU 劣勢",
-    end: "終局",
+const USAGE_LABEL: Record<DogClipUsage, SimpleMessageId> = {
+    move: "dogSounds.page.normalMoveLabel",
+    capture: "dogSounds.page.captureLabel",
+    check: "dogSounds.page.checkLabel",
+    promote: "dogSounds.page.promotionLabel",
+    losing: "dogSounds.page.losingLabel",
+    end: "dogSounds.page.gameOverLabel",
 };
 // 枠線とバッジの色。行の線は最初の使い道の色にする
 const USAGE_COLOR: Record<DogClipUsage, { border: string; chip: string }> = {
@@ -53,6 +54,20 @@ function canPlayOpus(): boolean {
     );
 }
 
+function formatClipDetails(sound: DogSound): string {
+    const details = {
+        soundId: sound.id,
+        start: formatNumber(sound.startSec, {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+        }),
+        duration: sound.durationMs,
+    };
+    return sound.noteId
+        ? t("dogSounds.page.clipDetailsWithNote", { ...details, note: t(sound.noteId) })
+        : t("dogSounds.page.clipDetails", details);
+}
+
 function UsageChip({ usage }: { usage: DogClipUsage }): ReactElement {
     return (
         <span
@@ -61,7 +76,7 @@ function UsageChip({ usage }: { usage: DogClipUsage }): ReactElement {
                 USAGE_COLOR[usage].chip,
             )}
         >
-            {USAGE_LABEL[usage]}
+            {t(USAGE_LABEL[usage])}
         </span>
     );
 }
@@ -114,15 +129,18 @@ export default function DogSoundsPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "犬の鳴き声" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("dogSounds.page.heading") },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="narrow">
                 <PageHeading
-                    title="犬の鳴き声"
-                    description={`対局の着手音に使う犬の声の素材です（${SOUNDS.length} 声）。色の付いた声は、いまアプリで鳴っている声です。`}
+                    title={t("dogSounds.page.heading")}
+                    description={t("dogSounds.page.description", { count: SOUNDS.length })}
                 />
-                <ul aria-label="色の意味" className="flex flex-wrap gap-2">
+                <ul aria-label={t("dogSounds.page.legendLabel")} className="flex flex-wrap gap-2">
                     {USAGE_ORDER.map((usage) => (
                         <li key={usage}>
                             <UsageChip usage={usage} />
@@ -131,7 +149,9 @@ export default function DogSoundsPage(): ReactElement {
                 </ul>
                 {recordings.map((recording) => (
                     <section key={recording} className="flex flex-col gap-2">
-                        <h2 className={SECTION_TITLE_CLASS}>録音 {recording}</h2>
+                        <h2 className={SECTION_TITLE_CLASS}>
+                            {t("dogSounds.page.recordingHeading", { recording })}
+                        </h2>
                         <ul className="flex flex-col divide-y divide-border border-y border-border">
                             {SOUNDS.filter((sound) => sound.recording === recording).map(
                                 (sound) => {
@@ -151,7 +171,9 @@ export default function DogSoundsPage(): ReactElement {
                                             <button
                                                 type="button"
                                                 onClick={() => play(sound.id)}
-                                                aria-label={`${sound.id} を再生`}
+                                                aria-label={t("dogSounds.page.playButton", {
+                                                    soundId: sound.id,
+                                                })}
                                                 aria-describedby={
                                                     failedSound === sound.id
                                                         ? "dog-sound-error"
@@ -168,7 +190,7 @@ export default function DogSoundsPage(): ReactElement {
                                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                                     <span className="font-medium text-wafuu-sumi">
-                                                        {sound.voice}
+                                                        {t(sound.voiceId)}
                                                     </span>
                                                     {used.map((usage) => (
                                                         <UsageChip key={usage} usage={usage} />
@@ -180,13 +202,11 @@ export default function DogSoundsPage(): ReactElement {
                                                         role="status"
                                                         className="text-xs text-destructive"
                                                     >
-                                                        再生できませんでした。再試行できます。
+                                                        {t("dogSounds.page.playbackError")}
                                                     </span>
                                                 ) : (
                                                     <span className="text-xs text-wafuu-sumi-light tabular-nums">
-                                                        {sound.id} ・ {sound.startSec.toFixed(1)}{" "}
-                                                        秒から ・ {sound.durationMs} ms
-                                                        {sound.note ? ` ・ ${sound.note}` : ""}
+                                                        {formatClipDetails(sound)}
                                                     </span>
                                                 )}
                                             </div>

@@ -1,7 +1,8 @@
+import { t } from "@shogi/i18n";
 import { notFound, redirect } from "@tanstack/react-router";
 import { dispatchAuthSessionSyncEvent } from "./hooks/useAuthSession";
 import { sanitizeReturnPath } from "./lib/loginReturn";
-import { RATE_LIMITED_MESSAGE } from "./lib/rateLimitMessage";
+import { rateLimitedMessage } from "./lib/rateLimitMessage";
 
 type LoaderResponseStatus = "ok" | "needs_auth";
 
@@ -34,11 +35,11 @@ export function handleLoaderResponse(
                 search: { next: sanitizeReturnPath(options.returnTo) ?? undefined },
             });
         }
-        throw new Error(options.unauthorizedMessage ?? "ログインが必要です");
+        throw new Error(options.unauthorizedMessage ?? t("app.router.loginRequiredError"));
     }
 
     if (response.status === 429) {
-        throw new Error(RATE_LIMITED_MESSAGE);
+        throw new Error(rateLimitedMessage());
     }
 
     if (response.status === 404 && options.notFound) {

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -150,7 +151,7 @@ export function AppDialogHost(): ReactElement {
                             ref={cancelRef}
                             onClick={() => request && dialogQueue.answer(request, false)}
                         >
-                            {options?.cancelLabel ?? "やめる"}
+                            {options?.cancelLabel ?? t("common.cancelButton")}
                         </AlertDialogCancel>
                     )}
                     <AlertDialogAction

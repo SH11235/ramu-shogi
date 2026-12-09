@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ensureStudySession } from "../lib/studySync";
@@ -50,9 +51,9 @@ export function useOpenStudy(): UseOpenStudyResult {
             });
         } catch (failure) {
             setError(
-                `研究ノートを開けませんでした: ${
-                    failure instanceof Error ? failure.message : String(failure)
-                }`,
+                t("app.openStudy.openError", {
+                    detail: failure instanceof Error ? failure.message : String(failure),
+                }),
             );
         } finally {
             setIsBusy(false);

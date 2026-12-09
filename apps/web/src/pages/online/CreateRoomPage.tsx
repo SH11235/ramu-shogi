@@ -1,4 +1,5 @@
 import type { CreateRoomRequest, CreateRoomResponse } from "@shogi/api-contract";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import { onlineStartSfenProblem, PositionPresetSelector } from "@shogi/ui";
 import { ChoiceInput } from "@shogi/ui/components/choice-group";
 import { useNavigate } from "@tanstack/react-router";
@@ -10,23 +11,23 @@ import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
-import { RATE_LIMITED_MESSAGE } from "../../lib/rateLimitMessage";
-import { isUnauthorizedError, SESSION_EXPIRED_MESSAGE } from "../../lib/sessionExpiredMessage";
+import { rateLimitedMessage } from "../../lib/rateLimitMessage";
+import { isUnauthorizedError } from "../../lib/sessionExpiredMessage";
 import { loadTurnstile, requestTurnstileToken, turnstileSiteKey } from "../../lib/turnstile";
 import { usageClient } from "../../platform/usage";
 
 type TimeType = "byoyomi" | "fischer" | "unlimited";
 
-const TIME_TYPE_OPTIONS: { value: TimeType; label: string }[] = [
-    { value: "byoyomi", label: "秒読み" },
-    { value: "fischer", label: "フィッシャー" },
-    { value: "unlimited", label: "無制限" },
+const TIME_TYPE_OPTIONS: { value: TimeType; label: SimpleMessageId }[] = [
+    { value: "byoyomi", label: "online.create.byoyomiClockLabel" },
+    { value: "fischer", label: "online.create.fischerClockLabel" },
+    { value: "unlimited", label: "online.create.unlimitedClockLabel" },
 ];
 
-const TIME_TYPE_HINTS: Record<TimeType, string> = {
-    byoyomi: "持ち時間を使い切ったあとは、1 手ごとに秒読みの時間内で指します",
-    fischer: "1 手指すごとに、決めた秒数だけ持ち時間が増えます",
-    unlimited: "時間切れのない対局です",
+const TIME_TYPE_HINTS: Record<TimeType, SimpleMessageId> = {
+    byoyomi: "online.create.byoyomiClockHint",
+    fischer: "online.create.fischerClockHint",
+    unlimited: "online.create.unlimitedClockHint",
 };
 
 // 入力欄の矢印で動かせる範囲。送る値の上限ではないので、検査には使わない
@@ -163,16 +164,16 @@ function sendMs(value: number, unitMs: number): number {
     return msOf(readMs(value, unitMs)) ?? 0;
 }
 
-function msProblem(reading: MsReading, label: string, unit: "分" | "秒"): string | null {
+function msProblem(reading: MsReading, label: string, unit: string): string | null {
     switch (reading.kind) {
         case "ok":
             return null;
         case "invalid":
-            return `${label}は 0 以上の数で入れてください（0.5 ${unit}のような小数も使えます）`;
+            return t("online.create.invalidDuration", { field: label, unit });
         case "too-large":
-            return `${label}が大きすぎます。もっと小さい数で入れてください`;
+            return t("online.create.durationTooLarge", { field: label });
         case "too-precise":
-            return `${label}の小数は 0.001 ${unit}単位までにしてください`;
+            return t("online.create.durationPrecision", { field: label, unit });
     }
 }
 
@@ -204,18 +205,24 @@ function timeProblems(settings: RoomFormState): TimeProblems {
     // 0 かどうかは送る値（ミリ秒）で決める。持ち時間 0 のフィッシャーや、持ち時間・秒読みとも 0 の
     // 秒読みは、サーバーが時間切れの無い対局として扱ってしまう
     const initialMinutes =
-        msProblem(initialReading, "持ち時間", "分") ??
+        msProblem(
+            initialReading,
+            t("online.create.mainTimeLabel"),
+            t("online.create.minuteUnit"),
+        ) ??
         (settings.timeType === "fischer" && initialMs === 0
-            ? "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
+            ? t("online.create.zeroFischerError")
             : null);
     const perMove = msProblem(
         perMoveReading,
-        settings.timeType === "byoyomi" ? "秒読み" : "1 手ごとの加算",
-        "秒",
+        settings.timeType === "byoyomi"
+            ? t("online.create.byoyomiInputLabel")
+            : t("online.create.incrementInputLabel"),
+        t("online.create.secondUnit"),
     );
     const combination =
         settings.timeType === "byoyomi" && initialMs === 0 && perMoveMs === 0
-            ? "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください"
+            ? t("online.create.zeroByoyomiError")
             : null;
     return { initialMinutes, perMove, combination };
 }
@@ -224,7 +231,7 @@ function passRightsProblem(settings: RoomFormState): string | null {
     if (settings.passRightsCount === null) return null;
     return isIntegerIn(settings.passRightsCount, 1, MAX_PASS_RIGHTS)
         ? null
-        : `パス権の回数は 1〜${MAX_PASS_RIGHTS} 回の整数で入れてください`;
+        : t("online.create.passRightsError", { maximum: MAX_PASS_RIGHTS });
 }
 
 interface AiSupportProblems {
@@ -247,54 +254,56 @@ function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
         mode !== "limited"
             ? null
             : !(Number.isInteger(count) && count >= 0)
-              ? `${side}の回数は 0 以上の整数を入力してください`
+              ? t("online.create.invalidSupportCount", { side })
               : !Number.isSafeInteger(count)
-                ? `${side}の回数が大きすぎます。もっと小さい数で入れてください`
+                ? t("online.create.supportCountTooLarge", { side })
                 : null;
     const searchTimeReading = readMs(settings.aiSearchSeconds, 1000);
     const searchTimeMs = msOf(searchTimeReading);
     return {
-        aiBLimitCount: countProblem("先手", settings.aiBMode, settings.aiBLimitCount),
-        aiWLimitCount: countProblem("後手", settings.aiWMode, settings.aiWLimitCount),
+        aiBLimitCount: countProblem(
+            t("common.senteLabel"),
+            settings.aiBMode,
+            settings.aiBLimitCount,
+        ),
+        aiWLimitCount: countProblem(
+            t("common.goteLabel"),
+            settings.aiWMode,
+            settings.aiWLimitCount,
+        ),
         aiSearchSeconds:
             searchTimeReading.kind === "too-precise"
-                ? "考える時間の小数は 0.001 秒単位までにしてください"
+                ? t("online.create.supportTimePrecisionError")
                 : searchTimeMs !== null &&
                     searchTimeMs >= 1000 &&
                     searchTimeMs <= MAX_AI_SEARCH_SECONDS * 1000
                   ? null
-                  : `考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒で入れてください（1.5 秒のような小数も使えます）`,
+                  : t("online.create.supportTimeRangeError", { maximum: MAX_AI_SEARCH_SECONDS }),
     };
 }
 
-const NAME_HINT = "相手と観戦する人に表示されます";
-const NAME_REQUIRED_HINT = `必ず入れてください。${NAME_HINT}`;
-const AI_SUPPORT_HINT = `回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜${MAX_AI_SEARCH_SECONDS} 秒`;
-const CREATE_LABEL = "ルームを作る";
-const CREATING_LABEL = "作成中...";
-const VERIFICATION_NEEDED_LABEL = "下の確認を済ませてください";
-const SUBMIT_BUTTON_LABELS = [CREATE_LABEL, CREATING_LABEL, VERIFICATION_NEEDED_LABEL];
+const NAME_HINT = "online.join.nameHint";
+const NAME_REQUIRED_HINT = "online.create.nameRequiredDescription";
+const CREATE_LABEL = "online.create.createButton";
+const CREATING_LABEL = "online.create.creatingMessage";
+const VERIFICATION_NEEDED_LABEL = "online.create.confirmationHint";
+const SUBMIT_BUTTON_LABELS = [
+    CREATE_LABEL,
+    CREATING_LABEL,
+    VERIFICATION_NEEDED_LABEL,
+] satisfies SimpleMessageId[];
 
-const RETRY_LATER_MESSAGE = "ルームを作れませんでした。時間をおいてもう一度お試しください";
-const ACCESS_CHECK_FAILED_MESSAGE =
-    "アクセスの確認に失敗しました。ページを再読み込みしてからもう一度お試しください";
-const PRESET_REJECTED_MESSAGE =
-    "この設定ではルームを作れません。持ち時間・パス権・AI サポートの設定を見直してください";
-const CUSTOM_SFEN_REJECTED_MESSAGE =
-    "この開始局面ではルームを作れません。SFEN の駒の配置・手番・持ち駒・手数を確認してください";
-const NAME_SAVE_FAILED_MESSAGE = "名前を保存できませんでした。名前を見直してもう一度お試しください";
-const NETWORK_FAILED_MESSAGE = "ルームを作れませんでした。通信状況を確認してもう一度お試しください";
 // サーバーの理由は英語で、利用者が直す手がかりにならないので、状態コードごとに日本語の文にする。
 // 400 は理由が返らないが、画面で止めきれない誤りは開始局面か、組み合わせの設定に残る
 function describeCreateRoomError(res: Response, settings: RoomFormState): string {
-    if (res.status === 429) return RATE_LIMITED_MESSAGE;
-    if (res.status === 403) return ACCESS_CHECK_FAILED_MESSAGE;
+    if (res.status === 429) return rateLimitedMessage();
+    if (res.status === 403) return t("online.create.accessCheckError");
     if (res.status === 400) {
         const preset =
             settings.startSfen === "startpos" || settings.startSfen.startsWith("handicap:");
-        return preset ? PRESET_REJECTED_MESSAGE : CUSTOM_SFEN_REJECTED_MESSAGE;
+        return preset ? t("online.create.settingsError") : t("online.create.startPositionError");
     }
-    return RETRY_LATER_MESSAGE;
+    return t("online.create.createError");
 }
 
 // 確認欄はボタンの後ろに出て、チェックボックスが描かれるまで高さが 0 のまま。
@@ -315,6 +324,7 @@ function scrollIntoViewOnceSized(element: HTMLElement): () => void {
 }
 
 export default function CreateRoomPage(): ReactElement {
+    const aiSupportHint = t("online.create.supportHint", { maximum: MAX_AI_SEARCH_SECONDS });
     const navigate = useNavigate();
     const blockingReasonId = useId();
     const { session } = useAuthSession();
@@ -414,17 +424,17 @@ export default function CreateRoomPage(): ReactElement {
     const trimmedName = settings.name.trim();
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
     const blockingReason = !trimmedName
-        ? "名前を入れると作れます"
+        ? t("online.create.nameRequiredHint")
         : startSfenMissing || sfenInputError
-          ? "正しい SFEN を入れると作れます"
+          ? t("online.create.sfenRequiredHint")
           : startSfenProblem
-            ? "開始局面を直すと作れます"
+            ? t("online.create.startPositionRequiredHint")
             : currentTimeProblem
-              ? "持ち時間を直すと作れます"
+              ? t("online.create.clockRequiredHint")
               : currentPassRightsProblem
-                ? "パス権の回数を直すと作れます"
+                ? t("online.create.passRightsRequiredHint")
                 : currentAiProblem
-                  ? "AI サポートの設定を直すと作れます"
+                  ? t("online.create.supportRequiredHint")
                   : null;
 
     // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
@@ -443,7 +453,9 @@ export default function CreateRoomPage(): ReactElement {
             await syncProfileDisplayNameIfNeeded(session, trimmedName);
         } catch (saveError) {
             setError(
-                isUnauthorizedError(saveError) ? SESSION_EXPIRED_MESSAGE : NAME_SAVE_FAILED_MESSAGE,
+                isUnauthorizedError(saveError)
+                    ? t("common.sessionExpiredError")
+                    : t("online.create.saveNameError"),
             );
             setIsCreating(false);
             return;
@@ -480,7 +492,7 @@ export default function CreateRoomPage(): ReactElement {
                 });
             })
             .catch(() => {
-                setError(NETWORK_FAILED_MESSAGE);
+                setError(t("online.create.networkError"));
                 setIsCreating(false);
             });
     }
@@ -501,16 +513,16 @@ export default function CreateRoomPage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "オンライン対局", to: "/online" },
-                    { label: "ルームを作る" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.online.label"), to: "/online" },
+                    { label: t("online.create.heading") },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="form">
                 <PageHeading
-                    title="ルームを作る"
-                    description="作ると招待リンクができます。リンクを相手に送ると、同じルームで対局できます。"
+                    title={t("online.create.heading")}
+                    description={t("online.create.description")}
                 />
 
                 {/* 確認や応答を待つ間に変えた設定は送られないので、送り終えるまで設定を触れなくする。
@@ -518,14 +530,15 @@ export default function CreateRoomPage(): ReactElement {
                 <fieldset disabled={isCreating} className="contents">
                     <div className="flex flex-col gap-2">
                         <label htmlFor="player-name" className={labelClass}>
-                            あなたの名前 <span className="text-destructive">*</span>
+                            {t("online.create.nameLabel")}
+                            <span className="text-destructive">*</span>
                         </label>
                         <input
                             id="player-name"
                             type="text"
                             value={settings.name}
                             onChange={(e) => set("name", e.target.value)}
-                            placeholder="プレイヤー名"
+                            placeholder={t("online.create.playerNameLabel")}
                             maxLength={20}
                             required
                             aria-describedby="player-name-hint"
@@ -534,16 +547,16 @@ export default function CreateRoomPage(): ReactElement {
                         {/* 長いほうの文を見えないまま重ねて枠の高さにし、名前を入れて文が短くなっても下の欄を動かさない */}
                         <div className={`grid ${hintClass}`}>
                             <p aria-hidden="true" className="invisible col-start-1 row-start-1">
-                                {NAME_REQUIRED_HINT}
+                                {t(NAME_REQUIRED_HINT)}
                             </p>
                             <p id="player-name-hint" className="col-start-1 row-start-1">
-                                {trimmedName ? NAME_HINT : NAME_REQUIRED_HINT}
+                                {t(trimmedName ? NAME_HINT : NAME_REQUIRED_HINT)}
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <span className={labelClass}>開始局面</span>
+                        <span className={labelClass}>{t("online.create.startPositionLabel")}</span>
                         <PositionPresetSelector
                             value={settings.startSfen}
                             disabled={isCreating}
@@ -557,7 +570,7 @@ export default function CreateRoomPage(): ReactElement {
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <span className={labelClass}>持ち時間（先手・後手で同じ）</span>
+                        <span className={labelClass}>{t("online.create.clockLabel")}</span>
                         <div className="flex flex-wrap gap-1.5">
                             {TIME_TYPE_OPTIONS.map((option) => (
                                 <ChoiceInput
@@ -568,7 +581,7 @@ export default function CreateRoomPage(): ReactElement {
                                     checked={settings.timeType === option.value}
                                     onChange={() => set("timeType", option.value)}
                                 >
-                                    {option.label}
+                                    {t(option.label)}
                                 </ChoiceInput>
                             ))}
                         </div>
@@ -577,7 +590,7 @@ export default function CreateRoomPage(): ReactElement {
                             // ラベル列だけが縮んで折り返し、入力欄と単位は同じ行に残る
                             <div className="grid w-fit max-w-full grid-cols-[minmax(0,max-content)_auto_auto] items-center gap-x-2 gap-y-2">
                                 <label htmlFor="initial-minutes" className={fieldLabelClass}>
-                                    持ち時間
+                                    {t("online.create.mainTimeLabel")}
                                 </label>
                                 <input
                                     id="initial-minutes"
@@ -598,7 +611,7 @@ export default function CreateRoomPage(): ReactElement {
                                     id="time-initial-unit"
                                     className="text-sm text-wafuu-sumi-light"
                                 >
-                                    分
+                                    {t("online.create.minuteUnit")}
                                 </span>
                                 {settings.timeType === "byoyomi" ? (
                                     <>
@@ -606,12 +619,12 @@ export default function CreateRoomPage(): ReactElement {
                                             htmlFor="byoyomi-seconds"
                                             className={fieldLabelClass}
                                         >
-                                            秒読み
+                                            {t("online.create.byoyomiInputLabel")}
                                         </label>
                                         <input
                                             id="byoyomi-seconds"
                                             // 方式のラジオ「秒読み」と名前が重ならないよう、欄の名前だけ「秒読みの秒数」にする
-                                            aria-label="秒読みの秒数"
+                                            aria-label={t("online.create.byoyomiSecondsLabel")}
                                             type="number"
                                             inputMode="decimal"
                                             min={0}
@@ -632,7 +645,7 @@ export default function CreateRoomPage(): ReactElement {
                                             id="time-per-move-unit"
                                             className="text-sm text-wafuu-sumi-light"
                                         >
-                                            秒
+                                            {t("online.create.secondUnit")}
                                         </span>
                                     </>
                                 ) : (
@@ -641,7 +654,7 @@ export default function CreateRoomPage(): ReactElement {
                                             htmlFor="fischer-increment"
                                             className={fieldLabelClass}
                                         >
-                                            1 手ごとに加算
+                                            {t("online.create.incrementLabel")}
                                         </label>
                                         <input
                                             id="fischer-increment"
@@ -665,7 +678,7 @@ export default function CreateRoomPage(): ReactElement {
                                             id="time-per-move-unit"
                                             className="text-sm text-wafuu-sumi-light"
                                         >
-                                            秒
+                                            {t("online.create.secondUnit")}
                                         </span>
                                     </>
                                 )}
@@ -678,7 +691,7 @@ export default function CreateRoomPage(): ReactElement {
                                 id="time-hint"
                                 className={currentTimeProblem ? "sr-only" : "text-wafuu-sumi-light"}
                             >
-                                {TIME_TYPE_HINTS[settings.timeType]}
+                                {t(TIME_TYPE_HINTS[settings.timeType])}
                             </p>
                             {timeProblemList.map(([id, message]) => (
                                 <p key={id} id={id} className="text-destructive">
@@ -689,7 +702,7 @@ export default function CreateRoomPage(): ReactElement {
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <span className={labelClass}>パス権</span>
+                        <span className={labelClass}>{t("online.create.passRightsLabel")}</span>
                         <div className="flex flex-wrap items-center gap-1.5">
                             <ChoiceInput
                                 type="radio"
@@ -697,7 +710,7 @@ export default function CreateRoomPage(): ReactElement {
                                 checked={settings.passRightsCount === null}
                                 onChange={() => set("passRightsCount", null)}
                             >
-                                なし
+                                {t("online.create.noPassRightsLabel")}
                             </ChoiceInput>
                             <ChoiceInput
                                 type="radio"
@@ -705,7 +718,7 @@ export default function CreateRoomPage(): ReactElement {
                                 checked={settings.passRightsCount !== null}
                                 onChange={() => set("passRightsCount", 1)}
                             >
-                                あり
+                                {t("online.create.allowPassRightsLabel")}
                             </ChoiceInput>
                             {/* 「なし」でも回数の欄を見えないまま置き、選び直しで下の欄を動かさない */}
                             <div
@@ -721,7 +734,7 @@ export default function CreateRoomPage(): ReactElement {
                                     max={MAX_PASS_RIGHTS}
                                     id="pass-rights-count"
                                     disabled={settings.passRightsCount === null}
-                                    aria-label="パス権の回数"
+                                    aria-label={t("online.create.passRightsCountLabel")}
                                     value={
                                         settings.passRightsCount === null
                                             ? ""
@@ -734,7 +747,9 @@ export default function CreateRoomPage(): ReactElement {
                                     aria-describedby="pass-rights-hint"
                                     className={`w-16 ${numberInputClass}`}
                                 />
-                                <span className="text-sm text-wafuu-sumi-light">回</span>
+                                <span className="text-sm text-wafuu-sumi-light">
+                                    {t("online.create.countUnit")}
+                                </span>
                             </div>
                         </div>
                         <p
@@ -743,7 +758,7 @@ export default function CreateRoomPage(): ReactElement {
                             className={`min-h-8 ${problemClass(currentPassRightsProblem)}`}
                         >
                             {currentPassRightsProblem ??
-                                `自分の手番で指さずに、相手へ手番を渡せる回数です（1〜${MAX_PASS_RIGHTS} 回）`}
+                                t("online.create.passRightsHint", { maximum: MAX_PASS_RIGHTS })}
                         </p>
                     </div>
 
@@ -757,10 +772,10 @@ export default function CreateRoomPage(): ReactElement {
                                 aria-describedby="takeback-hint"
                                 className="h-4 w-4 accent-wafuu-shu"
                             />
-                            待った
+                            {t("online.create.takebackLabel")}
                         </label>
                         <p id="takeback-hint" className={hintClass}>
-                            相手が認めると、直前の手を取り消せます
+                            {t("online.create.takebackHint")}
                         </p>
                     </div>
 
@@ -774,28 +789,35 @@ export default function CreateRoomPage(): ReactElement {
                                 aria-describedby="ai-support-description"
                                 className="h-4 w-4 accent-wafuu-shu"
                             />
-                            AI サポート
+                            {t("online.create.supportLabel")}
                         </label>
                         <p id="ai-support-description" className={hintClass}>
-                            対局中に、AI
-                            へ候補手と評価値を聞けます。聞ける回数は先手・後手で別に決められます
+                            {t("online.create.supportDescription")}
                         </p>
                         {/* 子の設定は使わないときも出したまま無効にし、切り替えで下の欄を動かさない。
                             枠では囲まず、左の線と字下げでチェックボックスの下に入っていることを示す */}
                         <fieldset
                             disabled={!settings.aiSupportEnabled}
-                            aria-label="AI サポートの設定"
+                            aria-label={t("online.create.supportSettingsLabel")}
                             className="group ml-1.5 flex flex-col gap-3 border-l-2 border-border pl-4"
                         >
                             {(
                                 [
-                                    ["先手（▲）", "aiBMode", "aiBLimitCount"],
-                                    ["後手（△）", "aiWMode", "aiWLimitCount"],
+                                    [
+                                        t("online.create.senteSupportLabel"),
+                                        "aiBMode",
+                                        "aiBLimitCount",
+                                    ],
+                                    [
+                                        t("online.create.goteSupportLabel"),
+                                        "aiWMode",
+                                        "aiWLimitCount",
+                                    ],
                                 ] as const
                             ).map(([label, modeKey, countKey]) => (
                                 <fieldset key={modeKey} className="flex flex-col gap-1">
                                     <legend className="text-xs font-medium text-wafuu-sumi-light group-disabled:opacity-50">
-                                        {label}が AI に聞ける回数
+                                        {t("online.create.supportCountLabel", { side: label })}
                                     </legend>
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         {(["unlimited", "limited"] as const).map((mode) => (
@@ -806,7 +828,9 @@ export default function CreateRoomPage(): ReactElement {
                                                 checked={settings[modeKey] === mode}
                                                 onChange={() => set(modeKey, mode)}
                                             >
-                                                {mode === "unlimited" ? "何回でも" : "回数を決める"}
+                                                {mode === "unlimited"
+                                                    ? t("online.create.unlimitedSupportLabel")
+                                                    : t("online.create.limitedSupportLabel")}
                                             </ChoiceInput>
                                         ))}
                                         {/* 「何回でも」でも回数の欄を見えないまま置き、選び直しで行の高さを変えない */}
@@ -823,7 +847,9 @@ export default function CreateRoomPage(): ReactElement {
                                                 inputMode="numeric"
                                                 min={0}
                                                 max={SPINNER_MAX_AI_LIMIT_COUNT}
-                                                aria-label={`${label}が AI に聞ける回数`}
+                                                aria-label={t("online.create.supportCountLabel", {
+                                                    side: label,
+                                                })}
                                                 value={numberValue(settings[countKey])}
                                                 onChange={(e) =>
                                                     set(countKey, parseNumberField(e.target.value))
@@ -837,7 +863,7 @@ export default function CreateRoomPage(): ReactElement {
                                                 className={`w-16 ${numberInputClass}`}
                                             />
                                             <span className="text-sm text-wafuu-sumi-light">
-                                                回
+                                                {t("online.create.countUnit")}
                                             </span>
                                         </div>
                                     </div>
@@ -845,7 +871,7 @@ export default function CreateRoomPage(): ReactElement {
                             ))}
                             <div className="flex items-center gap-2 group-disabled:opacity-50">
                                 <label htmlFor="ai-search-time" className="text-sm text-wafuu-sumi">
-                                    1 回に考える時間
+                                    {t("online.create.supportTimeLabel")}
                                 </label>
                                 <input
                                     id="ai-search-time"
@@ -870,7 +896,7 @@ export default function CreateRoomPage(): ReactElement {
                                     id="ai-search-time-unit"
                                     className="text-sm text-wafuu-sumi-light"
                                 >
-                                    秒
+                                    {t("online.create.secondUnit")}
                                 </span>
                             </div>
                             {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
@@ -879,7 +905,7 @@ export default function CreateRoomPage(): ReactElement {
                                 重ねる理由は疑似要素の文字にし、本文の理由と同じ文が二重に読み取られないようにする */}
                             <div className="grid min-h-8 text-xs">
                                 <p aria-hidden="true" className="invisible col-start-1 row-start-1">
-                                    {AI_SUPPORT_HINT}
+                                    {aiSupportHint}
                                 </p>
                                 <div
                                     aria-hidden="true"
@@ -900,7 +926,7 @@ export default function CreateRoomPage(): ReactElement {
                                             currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"
                                         }
                                     >
-                                        {AI_SUPPORT_HINT}
+                                        {aiSupportHint}
                                     </p>
                                     {aiProblemList.map(([id, message]) => (
                                         <p key={id} id={id} className="text-destructive">
@@ -930,15 +956,15 @@ export default function CreateRoomPage(): ReactElement {
                                         aria-hidden="true"
                                         className="invisible col-start-1 row-start-1"
                                     >
-                                        {label}
+                                        {t(label)}
                                     </span>
                                 ))}
                                 <span className="col-start-1 row-start-1">
                                     {verificationNeeded
-                                        ? VERIFICATION_NEEDED_LABEL
+                                        ? t(VERIFICATION_NEEDED_LABEL)
                                         : isCreating
-                                          ? CREATING_LABEL
-                                          : CREATE_LABEL}
+                                          ? t(CREATING_LABEL)
+                                          : t(CREATE_LABEL)}
                                 </span>
                             </span>
                         </button>
@@ -954,9 +980,7 @@ export default function CreateRoomPage(): ReactElement {
                     {/* 確認が必要と判定されたときだけ Turnstile がチェックボックスを出す。ボタンの後ろに置いてボタンを動かさない */}
                     <div ref={turnstileContainerRef} />
                     <p role="status" className="sr-only">
-                        {verificationNeeded
-                            ? "ルームを作る前に確認が必要です。ボタンの下のチェックボックスにチェックを入れてください"
-                            : ""}
+                        {verificationNeeded ? t("online.create.confirmationError") : ""}
                     </p>
                 </div>
             </PageContainer>

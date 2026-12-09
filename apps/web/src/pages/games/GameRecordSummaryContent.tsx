@@ -1,4 +1,5 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
+import { t } from "@shogi/i18n";
 import { ListRowText } from "@shogi/ui/components/list-row";
 import type { ReactElement } from "react";
 import {
@@ -27,13 +28,13 @@ export function GameRecordSummaryContent({
             aside={
                 game.finishedAt
                     ? formatGameDateShort(game.finishedAt)
-                    : `作成 ${formatGameDateShort(game.createdAt)}`
+                    : t("games.summary.createdAt", { date: formatGameDateShort(game.createdAt) })
             }
             meta={
                 <>
                     <span>{formatGameResult(game)}</span>
-                    {showOwnership && <span>{VISIBILITY_LABELS[game.visibility]}</span>}
-                    {showOwnership && <span>{SOURCE_LABELS[game.source]}</span>}
+                    {showOwnership && <span>{t(VISIBILITY_LABELS[game.visibility])}</span>}
+                    {showOwnership && <span>{t(SOURCE_LABELS[game.source])}</span>}
                 </>
             }
         />
