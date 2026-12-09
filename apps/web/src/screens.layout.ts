@@ -45,6 +45,11 @@ const SCREENS: readonly Screen[] = [
     { name: "studies", path: "/studies", public: false, ready: mainReady },
     { name: "online", path: "/online", public: false, ready: mainReady },
     { name: "auth", path: "/auth", public: false, ready: mainReady },
+    { name: "viewer", path: "/rshogi-viewer", public: true, ready: mainReady },
+    { name: "publicGames", path: "/public/games", public: true, ready: mainReady },
+    { name: "games", path: "/games", public: false, ready: mainReady },
+    { name: "newStudy", path: "/studies/new", public: false, ready: mainReady },
+    { name: "createRoom", path: "/online/create", public: false, ready: mainReady },
 ];
 
 interface Problem {
@@ -111,6 +116,15 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             let clippedText = "";
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.textContent?.trim()) continue;
+                // 省略記号 (…) で切る作りの文字は、デザインの意図として数えない
+                let ellipsis = false;
+                for (let at = node.parentElement; at && el.contains(at); at = at.parentElement) {
+                    if (getComputedStyle(at).textOverflow === "ellipsis") {
+                        ellipsis = true;
+                        break;
+                    }
+                }
+                if (ellipsis) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
                 for (const rect of Array.from(range.getClientRects())) {
@@ -158,12 +172,16 @@ for (const screen of SCREENS) {
     for (const locale of LOCALES) {
         for (const size of WIDTHS) {
             test(`${screen.name} ${locale} ${size.name}`, async ({ page, baseURL }) => {
+                // 画面で起きた例外 (辞書を読む前の t() など) も失敗にする
+                const pageErrors: string[] = [];
+                page.on("pageerror", (error) => pageErrors.push(error.message));
                 await page.setViewportSize({ width: size.width, height: size.height });
                 await openScreen(page, screen, locale, baseURL ?? "");
                 await page.screenshot({
                     path: `layout-shots/${screen.name}-${locale}-${size.name}.png`,
                     fullPage: true,
                 });
+                expect(pageErrors).toEqual([]);
                 expect(await findLayoutProblems(page)).toEqual([]);
             });
         }

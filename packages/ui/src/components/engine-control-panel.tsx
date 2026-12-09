@@ -110,7 +110,6 @@ const USI_OPTIONS: UsiOptionDefinition[] = [
 const OPTION_DEFAULTS: Record<string, string> = Object.fromEntries(
     USI_OPTIONS.map((opt) => [opt.name, String(opt.defaultValue)]),
 );
-const THREAD_OPTIONS = buildThreadOptions();
 
 const surfaceClassName = cn(cardVariants({ elevation: "floating" }), "p-4 text-wafuu-sumi");
 const gridClassName = "grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))]";
@@ -614,7 +613,7 @@ export function EngineControlPanel({
                                             }
                                             className="text-sm"
                                         >
-                                            {THREAD_OPTIONS.map((opt) => (
+                                            {buildThreadOptions().map((opt) => (
                                                 <option key={opt.value} value={opt.value}>
                                                     {opt.label}
                                                 </option>

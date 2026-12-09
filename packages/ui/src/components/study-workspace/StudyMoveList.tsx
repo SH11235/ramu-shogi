@@ -75,14 +75,16 @@ const actionClass =
     "inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2 text-xs font-medium text-wafuu-sumi hover:bg-muted md:h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const chipClass =
     "inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-full border px-2 text-xs";
-const missingScore = (
-    <>
-        <span aria-hidden="true" className="text-wafuu-sumi-light/60">
-            —
-        </span>
-        <span className="sr-only">{t("study.moveList.noValueLabel")}</span>
-    </>
-);
+function MissingScore(): ReactElement {
+    return (
+        <>
+            <span aria-hidden="true" className="text-wafuu-sumi-light/60">
+                —
+            </span>
+            <span className="sr-only">{t("study.moveList.noValueLabel")}</span>
+        </>
+    );
+}
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
@@ -482,7 +484,9 @@ export function StudyMoveList({
                                                             name: ai.name,
                                                         })}
                                                     </span>
-                                                    {formatStudyScore(scores[i]) || missingScore}
+                                                    {formatStudyScore(scores[i]) || (
+                                                        <MissingScore />
+                                                    )}
                                                 </span>
                                             );
                                         })
@@ -496,7 +500,7 @@ export function StudyMoveList({
                                             <span className="sr-only">
                                                 {t("study.moveList.evaluationLabel")}{" "}
                                             </span>
-                                            {analysisText || missingScore}
+                                            {analysisText || <MissingScore />}
                                         </span>
                                     )}
                                     {hasSource && (
@@ -509,7 +513,7 @@ export function StudyMoveList({
                                             <span className="sr-only">
                                                 {t("study.moveList.importedEvaluationLabel")}{" "}
                                             </span>
-                                            {formatStudyScore(sourceScore) || missingScore}
+                                            {formatStudyScore(sourceScore) || <MissingScore />}
                                         </span>
                                     )}
                                 </button>
