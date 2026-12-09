@@ -13,9 +13,12 @@ export {
 } from "./locales";
 export {
     activeTranslator,
+    formatDateTime,
+    formatNumber,
     getLocale,
     setActiveTranslator,
     t,
+    tRich,
 } from "./runtime";
 export type { StartupLocale } from "./startup";
 export { resolveStartupLocale } from "./startup";

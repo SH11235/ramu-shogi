@@ -41,6 +41,7 @@
         "@shogi/app-core": "workspace:*",
         "@shogi/design-system": "workspace:*",
         "@shogi/engine-client": "workspace:*",
+        "@shogi/i18n": "workspace:*",
         "@shogi/match-client": "workspace:*",
         "class-variance-authority": "catalog:"
     },

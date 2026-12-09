@@ -27,11 +27,10 @@ export type ArgsOf<K extends MessageId> = [MessageArgs[K]] extends [undefined]
       ? [never]
       : [values: MessageArgs[K]];
 
-type RichValues<K extends RichMessageId, R> = (MessageArgs[K] extends undefined
-    ? unknown
-    : MessageArgs[K]) & {
-    [Tag in MessageTags[K]]: (chunks: Array<string | R>) => R;
-};
+export type RichValuesOf<K extends RichMessageId, R> = (true extends IsUnion<K> ? never : unknown) &
+    (MessageArgs[K] extends undefined ? unknown : MessageArgs[K]) & {
+        [Tag in MessageTags[K]]: (chunks: Array<string | R>) => R;
+    };
 
 /** 言語ごとの辞書。キーは `<名前空間>.<キー>` */
 export type Catalog = Readonly<Record<string, string>>;
@@ -39,10 +38,7 @@ export type Catalog = Readonly<Record<string, string>>;
 export interface Translator {
     readonly locale: Locale;
     t<K extends PlainMessageId>(id: K, ...args: ArgsOf<K>): string;
-    rich<K extends RichMessageId, R>(
-        id: K,
-        values: RichValues<K, R> & (true extends IsUnion<K> ? never : unknown),
-    ): Array<string | R>;
+    rich<K extends RichMessageId, R>(id: K, values: RichValuesOf<K, R>): Array<string | R>;
     number(value: number, options?: Intl.NumberFormatOptions): string;
     dateTime(value: Date | number, options?: Intl.DateTimeFormatOptions): string;
 }
