@@ -1,3 +1,4 @@
+import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
 /**
  * rshogi 進行中対局 (live spectate) viewer。
  *
@@ -462,15 +463,14 @@ export function applyMoveToClocks(
     };
 }
 
-const CONNECTION_LABEL: Record<RshogiLiveConnectionState, string> = {
-    connecting: "接続中...",
-    connected: "観戦中",
-    reconnecting: "再接続中...",
-    closed: "切断済み",
+const CONNECTION_LABEL: Record<RshogiLiveConnectionState, SimpleMessageId> = {
+    connecting: "viewer.live.connectingLabel",
+    connected: "viewer.live.watchingLabel",
+    reconnecting: "viewer.live.reconnectingLabel",
+    closed: "viewer.live.disconnectedLabel",
 };
 
 /** 対局がまだ始まっていない部屋を見ているときの状態の表示。 */
-const WAITING_LABEL = "開始待ち";
 
 const CONNECTION_BADGE_CLASS: Record<RshogiLiveConnectionState, string> = {
     connecting: "bg-wafuu-kincha/30 text-wafuu-sumi",
@@ -482,13 +482,17 @@ const CONNECTION_BADGE_CLASS: Record<RshogiLiveConnectionState, string> = {
 const formatResultText = (meta: RshogiGameMeta | undefined, result: RshogiGameResult): string => {
     const winnerLabel =
         result.winner === "sente"
-            ? `先手${meta?.senteName ? ` (${meta.senteName})` : ""} 勝ち`
+            ? meta?.senteName
+                ? t("viewer.record.senteWinnerLabel", { name: meta.senteName })
+                : t("viewer.live.senteWinnerLabel")
             : result.winner === "gote"
-              ? `後手${meta?.goteName ? ` (${meta.goteName})` : ""} 勝ち`
+              ? meta?.goteName
+                  ? t("viewer.record.goteWinnerLabel", { name: meta.goteName })
+                  : t("viewer.live.goteWinnerLabel")
               : isRshogiDraw(result)
-                ? "引き分け"
-                : "終局";
-    return `${winnerLabel} (${rshogiResultReason(result)})`;
+                ? t("viewer.live.drawLabel")
+                : t("viewer.result.finishedLabel");
+    return t("viewer.live.resultLabel", { winnerLabel, reason: rshogiResultReason(result) });
 };
 
 const formatTerminalSnapshotNotFoundText = (
@@ -497,10 +501,12 @@ const formatTerminalSnapshotNotFoundText = (
     result: RshogiGameResult | undefined,
 ): string => {
     if (reason !== "terminal-snapshot" || !snapshot || snapshot.moves.length > 0) {
-        return "終局済み棋譜がまだ見つかりませんでした。少し時間をおいて再読み込みしてください。";
+        return t("viewer.live.finishedRecordMissingMessage");
     }
-    const resultText = result ? formatResultText(snapshot.meta, result) : "終局";
-    return `この対局は${resultText}として終了済みです。この対局の棋譜データは保存されていません。`;
+    const resultText = result
+        ? formatResultText(snapshot.meta, result)
+        : t("viewer.result.finishedLabel");
+    return t("viewer.live.unsavedRecordMessage", { resultText });
 };
 
 /** スコアボード片側分の表示用残時間 (本体 or 秒読み)。 */
@@ -607,14 +613,14 @@ function ScoreboardSide({
             </span>
             <div className="min-w-0">
                 <div className="text-xs uppercase tracking-widest text-wafuu-sumi-light">
-                    {isSente ? "先手" : "後手"}
+                    {isSente ? t("common.senteLabel") : t("common.goteLabel")}
                 </div>
                 <div className="truncate text-base font-bold text-wafuu-sumi">
-                    {name || (isSente ? "先手" : "後手")}
+                    {name || (isSente ? t("common.senteLabel") : t("common.goteLabel"))}
                 </div>
                 {ownEvalCp !== undefined && (
                     <div className="text-xs font-semibold tabular-nums text-wafuu-sumi-light">
-                        評価値 {formatOwnEval(ownEvalCp)}
+                        {t("viewer.live.evaluationLabel", { score: formatOwnEval(ownEvalCp) })}
                     </div>
                 )}
             </div>
@@ -636,7 +642,9 @@ function ScoreboardSide({
                 )}
                 {showByoyomi ? (
                     <>
-                        <span className="text-xs font-semibold">秒読み</span>
+                        <span className="text-xs font-semibold">
+                            {t("viewer.live.byoyomiLabel")}
+                        </span>
                         <span>{formatByoyomiClock(remaining.byoyomiMs ?? 0)}</span>
                     </>
                 ) : (
@@ -685,15 +693,15 @@ export function RshogiLiveScoreboard({
     const remaining = computeRemaining(clocks, elapsedSinceAnchor, meta.timeControl);
     const isConnected = connectionState === "connected" && !waiting;
     const turnLabel = result
-        ? "終局"
+        ? t("viewer.result.finishedLabel")
         : clocks?.sideToMove === "sente"
-          ? "☗ 先手番"
+          ? t("viewer.live.senteTurnLabel")
           : clocks?.sideToMove === "gote"
-            ? "☖ 後手番"
+            ? t("viewer.live.goteTurnLabel")
             : "";
     return (
         <section
-            aria-label="対局スコアボード"
+            aria-label={t("viewer.live.scoreboardLabel")}
             className={cn(
                 cardVariants({ variant: "washi", elevation: "raised" }),
                 "grid grid-cols-1 overflow-hidden sm:grid-cols-[1fr_auto_1fr]",
@@ -709,8 +717,17 @@ export function RshogiLiveScoreboard({
             />
             <div className="flex flex-row items-center justify-between gap-3 border-y border-border bg-wafuu-washi px-4 py-2 sm:min-w-[7.5rem] sm:flex-col sm:justify-center sm:gap-1 sm:border-x sm:border-y-0">
                 <span className="text-xl font-bold tabular-nums leading-none text-wafuu-sumi">
-                    {moveCount}
-                    <span className="ml-0.5 text-xs font-semibold text-wafuu-sumi-light">手</span>
+                    {tRich("viewer.live.moveCountLabel", {
+                        count: moveCount,
+                        unit: (chunks) => (
+                            <span
+                                key="unit"
+                                className="ml-0.5 text-xs font-semibold text-wafuu-sumi-light"
+                            >
+                                {chunks}
+                            </span>
+                        ),
+                    })}
                 </span>
                 {isConnected && !result ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-wafuu-shu/10 px-2.5 py-0.5 text-xs font-bold tracking-wider text-wafuu-shu">
@@ -723,10 +740,10 @@ export function RshogiLiveScoreboard({
                 ) : (
                     <span className="rounded-full bg-wafuu-sumi/5 px-2.5 py-0.5 text-xs font-semibold text-wafuu-sumi-light">
                         {result
-                            ? "対局終了"
+                            ? t("viewer.live.gameOverLabel")
                             : waiting
-                              ? WAITING_LABEL
-                              : CONNECTION_LABEL[connectionState]}
+                              ? t("viewer.live.waitingToStartLabel")
+                              : t(CONNECTION_LABEL[connectionState])}
                     </span>
                 )}
                 <span className="text-xs text-wafuu-sumi-light">{turnLabel}</span>
@@ -737,7 +754,7 @@ export function RshogiLiveScoreboard({
                 )}
                 {lastMoveElapsedSec !== undefined && (
                     <span className="text-xs tabular-nums text-wafuu-sumi-light">
-                        直前手 {lastMoveElapsedSec}秒
+                        {t("viewer.live.lastMoveTimeLabel", { seconds: lastMoveElapsedSec })}
                     </span>
                 )}
             </div>
@@ -780,10 +797,10 @@ export function RshogiLiveMobileHeader({
     const status = isLive
         ? null
         : result
-          ? "対局終了"
+          ? t("viewer.live.gameOverLabel")
           : waiting
-            ? WAITING_LABEL
-            : CONNECTION_LABEL[connectionState];
+            ? t("viewer.live.waitingToStartLabel")
+            : t(CONNECTION_LABEL[connectionState]);
     const renderSide = (side: "sente" | "gote") => {
         const isSente = side === "sente";
         const own = remaining[side];
@@ -797,13 +814,16 @@ export function RshogiLiveMobileHeader({
                 >
                     {isSente ? "☗" : "☖"}
                 </span>
-                <span className="sr-only">{isSente ? "先手" : "後手"}</span>
+                <span className="sr-only">
+                    {isSente ? t("common.senteLabel") : t("common.goteLabel")}
+                </span>
                 <span className="min-w-0 truncate font-semibold">
-                    {(isSente ? meta.senteName : meta.goteName) || (isSente ? "先手" : "後手")}
+                    {(isSente ? meta.senteName : meta.goteName) ||
+                        (isSente ? t("common.senteLabel") : t("common.goteLabel"))}
                 </span>
                 {result?.winner === side && (
                     <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-xs font-bold leading-4">
-                        勝
+                        {t("viewer.live.winnerBadgeLabel")}
                     </span>
                 )}
                 {isSente && status && (
@@ -819,9 +839,13 @@ export function RshogiLiveMobileHeader({
                             active ? "font-bold text-wafuu-shu" : "text-wafuu-sumi-light",
                         )}
                     >
-                        {active && <span className="sr-only">手番 </span>}
+                        {active && (
+                            <span className="sr-only">{t("viewer.live.activeTurnLabel")}</span>
+                        )}
                         {showByoyomi
-                            ? `秒読み ${formatByoyomiClock(own.byoyomiMs ?? 0)}`
+                            ? t("viewer.live.byoyomiClockLabel", {
+                                  time: formatByoyomiClock(own.byoyomiMs ?? 0),
+                              })
                             : formatMs(own.mainMs)}
                     </span>
                 )}
@@ -830,7 +854,7 @@ export function RshogiLiveMobileHeader({
     };
     return (
         <section
-            aria-label="対局者と残り時間"
+            aria-label={t("viewer.live.playerClocksLabel")}
             className="flex min-w-0 flex-col text-xs leading-5 text-wafuu-sumi"
         >
             {renderSide("sente")}
@@ -862,19 +886,19 @@ export function RshogiLiveMetaPanel({
             : undefined;
     return (
         <section
-            aria-label="観戦情報"
+            aria-label={t("viewer.live.infoLabel")}
             className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-sm text-wafuu-sumi"
         >
             <div className="flex flex-col gap-1">
                 <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
-                    対局 ID
+                    {t("viewer.live.gameIdLabel")}
                 </span>
                 <span className="break-all font-mono text-xs text-wafuu-sumi">{meta.gameId}</span>
             </div>
             {pvText && (
                 <div className="flex flex-col gap-1">
                     <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
-                        読み筋
+                        {t("viewer.live.principalVariationLabel")}
                     </span>
                     <span
                         className="truncate font-mono text-xs text-wafuu-sumi-light"
@@ -986,7 +1010,9 @@ function LiveViewerSession({
                             : {
                                   status: "error",
                                   reason,
-                                  errorMessage: `終局済み棋譜の解析に失敗しました: ${String(parseError)}`,
+                                  errorMessage: t("viewer.live.recordParseError", {
+                                      detail: String(parseError),
+                                  }),
                               },
                 }));
                 return;
@@ -1052,7 +1078,9 @@ function LiveViewerSession({
                                       errorMessage:
                                           error instanceof Error
                                               ? error.message
-                                              : `終局済み棋譜の読み込みに失敗しました: ${String(error)}`,
+                                              : t("viewer.live.recordLoadError", {
+                                                    detail: String(error),
+                                                }),
                                   },
                     }));
                 }
@@ -1185,7 +1213,7 @@ function LiveViewerSession({
                               lastError:
                                   err instanceof RshogiLiveRoomFullError
                                       ? err.message
-                                      : `ライブ観戦エラー: ${err.message}`,
+                                      : t("viewer.live.streamError", { detail: err.message }),
                           }),
                 }));
             },
@@ -1277,8 +1305,8 @@ function LiveViewerSession({
                 {header}
                 <div className="px-4 pt-2 text-xs text-wafuu-sumi-light">
                     {state.staticFallback.reason === "not-started"
-                        ? "この対局は中継していないため、保存済み棋譜を表示しています。"
-                        : "ライブ接続は終了済みのため、保存済み棋譜を表示しています。"}
+                        ? t("viewer.live.noStreamFallbackMessage")
+                        : t("viewer.live.endedStreamFallbackMessage")}
                 </div>
                 <ShogiMatch
                     key={`static-${game.meta.gameId}`}
@@ -1344,21 +1372,27 @@ function LiveViewerSession({
                     <span
                         className={`rounded px-2 py-0.5 text-xs ${CONNECTION_BADGE_CLASS[state.connectionState]}`}
                     >
-                        {CONNECTION_LABEL[state.connectionState]}
+                        {t(CONNECTION_LABEL[state.connectionState])}
                     </span>
-                    <span>対局 ID: {gameId}</span>
+                    <span>{t("viewer.live.gameIdValueLabel", { gameId })}</span>
                 </div>
                 {state.connectionState !== "closed" && !state.staticFallback && (
-                    <p>対局の局面を待っています…</p>
+                    <p>{t("viewer.live.waitingForPositionMessage")}</p>
                 )}
-                {state.staticFallback?.status === "loading" && <p>終局済み棋譜を読み込み中...</p>}
+                {state.staticFallback?.status === "loading" && (
+                    <p>{t("viewer.live.loadingRecordMessage")}</p>
+                )}
                 {staticFallbackNotFoundText !== undefined && (
                     <p className="text-destructive">{staticFallbackNotFoundText}</p>
                 )}
                 {state.staticFallback?.status === "error" && (
                     <p className="text-destructive">{state.staticFallback.errorMessage}</p>
                 )}
-                {state.lastError && <p className="text-destructive">エラー: {state.lastError}</p>}
+                {state.lastError && (
+                    <p className="text-destructive">
+                        {t("viewer.live.errorLabel", { detail: state.lastError })}
+                    </p>
+                )}
                 {apiBaseUrl &&
                     state.connectionState === "closed" &&
                     state.lastError &&
@@ -1369,7 +1403,7 @@ function LiveViewerSession({
                             size="sm"
                             onClick={onRetry}
                         >
-                            再接続
+                            {t("viewer.live.reconnectButton")}
                         </Button>
                     )}
             </div>
@@ -1393,7 +1427,7 @@ function LiveViewerSession({
             )}
             {state.staticFallback?.status === "loading" && (
                 <div className="px-4 pt-2 text-xs text-wafuu-sumi-light">
-                    終局済み棋譜を読み込み中...
+                    {t("viewer.live.loadingRecordMessage")}
                 </div>
             )}
             {staticFallbackNotFoundText !== undefined && (

@@ -1,3 +1,4 @@
+import { formatDateTime, t, tRich } from "@shogi/i18n";
 /**
  * rshogi CSA 棋譜一覧コンポーネント。
  *
@@ -51,18 +52,21 @@ interface RshogiCsaGameListProps {
     emptyActions?: ReactNode;
 }
 
-const pad2 = (n: number): string => n.toString().padStart(2, "0");
-
-/** 既存 ramu-shogi の慣習に揃えた `YYYY-MM-DD HH:mm` (ローカル時刻) フォーマット。 */
 const formatStartedAt = (epochMs: number | undefined): string => {
-    if (epochMs === undefined) return "不明";
+    if (epochMs === undefined) return t("viewer.metadata.unknownLabel");
     const d = new Date(epochMs);
-    if (Number.isNaN(d.getTime())) return "不明";
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (Number.isNaN(d.getTime())) return t("viewer.metadata.unknownLabel");
+    return formatDateTime(d, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
 };
 
 const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
-    clock ? formatRshogiTimeControl(clock) : "持ち時間: 不明";
+    clock ? formatRshogiTimeControl(clock) : t("viewer.metadata.unknownTimeControlLabel");
 
 // 全角は半角 2 つ分の幅として数える。
 const isWideChar = (char: string): boolean =>
@@ -103,8 +107,8 @@ const WINNER_NAME_BUDGET = 16;
 
 function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElement {
     const result = game.result;
-    if (!result) return <span>結果: 未確定</span>;
-    const reason = ` (${rshogiResultReason(result)})`;
+    if (!result) return <span>{t("viewer.recordList.pendingResultLabel")}</span>;
+    const reason = rshogiResultReason(result);
     const winnerName =
         result.winner === "sente"
             ? game.senteName
@@ -114,8 +118,12 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
     if (winnerName === undefined) {
         return (
             <span className="font-medium text-wafuu-sumi">
-                {isRshogiDraw(result) ? "引分" : "勝敗なし"}
-                {reason}
+                {t("viewer.recordList.resultLabel", {
+                    result: isRshogiDraw(result)
+                        ? t("viewer.recordList.drawLabel")
+                        : t("viewer.recordList.noWinnerLabel"),
+                    reason,
+                })}
             </span>
         );
     }
@@ -124,15 +132,18 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
     if (winnerName.trim() === "") {
         return (
             <span className="font-medium text-wafuu-sumi">
-                {mark}勝{reason}
+                {t("viewer.recordList.anonymousWinnerLabel", { mark, reason })}
             </span>
         );
     }
     // CSS の省略だと切れ目と「の勝ち」の間に隙間が残るので、文字数で縮める。
     return (
         <span className="font-medium text-wafuu-sumi">
-            {mark}
-            {shortenName(winnerName, WINNER_NAME_BUDGET)}の勝ち{reason}
+            {t("viewer.recordList.namedWinnerLabel", {
+                mark,
+                name: shortenName(winnerName, WINNER_NAME_BUDGET),
+                reason,
+            })}
         </span>
     );
 }
@@ -153,12 +164,14 @@ function RshogiEventTag({
     // 絞り込みだけを、名札のタグと見分けが付くよう文字のリンクの形で出す。
     if (rshogiEventRepeatsVenueAndClock(event, game.source, game.timeControl)) {
         if (!onSelect) return null;
-        const text = "このイベントで絞り込む";
+        const text = t("viewer.recordList.filterEventHint");
         return (
             <button
                 type="button"
                 onClick={() => onSelect(event)}
-                aria-label={`${text}（${formatRshogiEventLabel(event)}）`}
+                aria-label={t("viewer.recordList.filterEventHintLabel", {
+                    event: formatRshogiEventLabel(event),
+                })}
                 className="relative z-10 min-w-0 truncate max-sm:hidden rounded-md text-xs text-wafuu-ai sm:shrink-0 underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
                 {text}
@@ -168,8 +181,19 @@ function RshogiEventTag({
     if (!onSelect) {
         return (
             <span className={EVENT_TAG_CLASS}>
-                <span className="sr-only">イベント: </span>
-                <span className="truncate">{formatRshogiEventLabel(event)}</span>
+                {tRich("viewer.recordList.eventTagLabel", {
+                    event: formatRshogiEventLabel(event),
+                    prefix: (chunks) => (
+                        <span key="prefix" className="sr-only">
+                            {chunks}
+                        </span>
+                    ),
+                    name: (chunks) => (
+                        <span key="name" className="truncate">
+                            {chunks}
+                        </span>
+                    ),
+                })}
             </span>
         );
     }
@@ -177,7 +201,9 @@ function RshogiEventTag({
         <button
             type="button"
             onClick={() => onSelect(event)}
-            aria-label={`イベント「${formatRshogiEventLabel(event)}」で絞り込む`}
+            aria-label={t("viewer.recordList.filterEventButton", {
+                event: formatRshogiEventLabel(event),
+            })}
             className={`${EVENT_TAG_CLASS} relative z-10 text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
             <span className="truncate">{formatRshogiEventLabel(event)}</span>
@@ -221,15 +247,17 @@ export function RshogiCsaGameList({
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
                 <div className="flex flex-col gap-3 text-sm text-wafuu-sumi-light">
-                    <p>{emptyMessage ?? "棋譜がまだありません。"}</p>
+                    <p>{emptyMessage ?? t("viewer.recordList.emptyMessage")}</p>
                     {emptyActions}
                 </div>
             )}
 
-            {empty && isLoading && <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>}
+            {empty && isLoading && (
+                <p className="text-sm text-wafuu-sumi-light">{t("common.loadingMessage")}</p>
+            )}
 
             {!empty && (
-                <ListRows aria-label="棋譜一覧">
+                <ListRows aria-label={t("viewer.search.recordsLabel")}>
                     {games.map((game) => (
                         <ListRow
                             key={game.gameId}
@@ -288,7 +316,11 @@ export function RshogiCsaGameList({
                                     <RshogiVenueBadge source={game.source} />
                                     <span>{formatClockSummary(game.timeControl)}</span>
                                     {game.movesCount !== undefined && (
-                                        <span>{game.movesCount}手</span>
+                                        <span>
+                                            {t("viewer.recordList.moveCountLabel", {
+                                                count: game.movesCount,
+                                            })}
+                                        </span>
                                     )}
                                 </span>
                                 {game.event &&
@@ -318,7 +350,9 @@ export function RshogiCsaGameList({
                         disabled={isLoading}
                         className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        {isLoading ? "読み込み中..." : "もっと読み込む"}
+                        {isLoading
+                            ? t("common.loadingMessage")
+                            : t("viewer.navigation.loadMoreButton")}
                     </button>
                 </div>
             )}

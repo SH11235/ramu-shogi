@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { GameResult } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import { useId, useRef } from "react";
@@ -78,15 +79,25 @@ function GameEndDialogBody({
             {/* 解析ログ開示 */}
             {analysisLog.length > 0 && (
                 <div className="mb-4 rounded-md border border-border bg-muted/30 p-3">
-                    <p className="mb-2 text-xs font-semibold text-wafuu-sumi">AI 解析使用回数</p>
+                    <p className="mb-2 text-xs font-semibold text-wafuu-sumi">
+                        {t("onlineGame.gameEnd.analysisUsageTitle")}
+                    </p>
                     <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                         <div className="flex justify-between">
                             <span className="text-wafuu-shu">▲ {playerNames.b}</span>
-                            <span>{bAnalysisCount} 回</span>
+                            <span>
+                                {t("onlineGame.gameEnd.analysisUsesLabel", {
+                                    count: bAnalysisCount,
+                                })}
+                            </span>
                         </div>
                         <div className="flex justify-between">
                             <span className="text-wafuu-ai">△ {playerNames.w}</span>
-                            <span>{wAnalysisCount} 回</span>
+                            <span>
+                                {t("onlineGame.gameEnd.analysisUsesLabel", {
+                                    count: wAnalysisCount,
+                                })}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -101,10 +112,10 @@ function GameEndDialogBody({
                             aria-describedby={reviewDescriptionId}
                             className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
                         >
-                            棋譜を開く
+                            {t("onlineGame.gameEnd.openKifuButton")}
                         </button>
                         <p id={reviewDescriptionId} className="text-xs text-wafuu-sumi-light">
-                            保存済みの棋譜を開けない場合は、この対局の研究ノートを作成します。
+                            {t("onlineGame.gameEnd.openKifuHint")}
                         </p>
                     </>
                 )}
@@ -115,21 +126,23 @@ function GameEndDialogBody({
                             onClick={() => void copy(kifu)}
                             className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
                         >
-                            {copyResult === "copied" ? "コピーしました！" : "棋譜をコピー"}
+                            {copyResult === "copied"
+                                ? t("onlineGame.gameEnd.copiedMessage")
+                                : t("onlineGame.gameEnd.copyKifuButton")}
                         </button>
                         <button
                             type="button"
                             onClick={onDownloadKifu}
                             className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
                         >
-                            棋譜をダウンロード
+                            {t("onlineGame.gameEnd.downloadKifuButton")}
                         </button>
                         <p
                             role={copyResult === "failed" ? "alert" : undefined}
                             aria-hidden={copyResult !== "failed"}
                             className={`text-xs text-destructive ${copyResult === "failed" ? "" : "invisible"}`}
                         >
-                            コピーできませんでした。棋譜をダウンロードしてください。
+                            {t("onlineGame.gameEnd.copyKifuError")}
                         </p>
                     </>
                 )}
@@ -139,7 +152,7 @@ function GameEndDialogBody({
                         onClick={onExit}
                         className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
                     >
-                        トップへ戻る
+                        {t("onlineGame.navigation.homeButton")}
                     </button>
                 )}
                 <button
@@ -147,7 +160,7 @@ function GameEndDialogBody({
                     onClick={onDismiss}
                     className="w-full rounded-lg border border-border bg-card py-2 text-sm font-semibold text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                    盤面を見る
+                    {t("onlineGame.gameEnd.viewBoardButton")}
                 </button>
             </div>
         </>

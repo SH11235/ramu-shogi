@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import {
     AlertDialog,
@@ -20,14 +21,14 @@ export function TakebackPendingBanner({
 }): ReactElement {
     return (
         <div className="flex items-center justify-between rounded-lg border border-wafuu-kincha/40 bg-wafuu-kincha/10 px-3 py-2 text-sm">
-            <span className="text-wafuu-kincha">待った申請中... 相手の応答を待っています</span>
+            <span className="text-wafuu-kincha">{t("onlineGame.takeback.pendingMessage")}</span>
             <button
                 type="button"
                 onClick={onCancel}
                 disabled={!canCancel}
                 className="ml-3 text-xs text-wafuu-sumi-light underline hover:text-wafuu-sumi disabled:opacity-50 disabled:cursor-not-allowed"
             >
-                取り消す
+                {t("onlineGame.takeback.withdrawButton")}
             </button>
         </div>
     );
@@ -48,14 +49,18 @@ export function TakebackApprovalDialog({
                 onEscapeKeyDown={(event) => event.preventDefault()}
             >
                 <AlertDialogHeader>
-                    <AlertDialogTitle>待ったの申請</AlertDialogTitle>
+                    <AlertDialogTitle>{t("onlineGame.takeback.dialogTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
-                        相手が直前の手の取り消しを申請しています
+                        {t("onlineGame.takeback.dialogMessage")}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => onRespond(false)}>拒否する</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => onRespond(true)}>承認する</AlertDialogAction>
+                    <AlertDialogCancel onClick={() => onRespond(false)}>
+                        {t("onlineGame.takeback.rejectButton")}
+                    </AlertDialogCancel>
+                    <AlertDialogAction onClick={() => onRespond(true)}>
+                        {t("onlineGame.takeback.acceptButton")}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

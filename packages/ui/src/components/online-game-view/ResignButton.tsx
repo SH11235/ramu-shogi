@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import {
@@ -39,23 +40,23 @@ export function ResignButton({
                     disabled={disabled}
                     className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                    投了
+                    {t("onlineGame.resign.triggerButton")}
                 </button>
             </AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>投了しますか？</AlertDialogTitle>
+                    <AlertDialogTitle>{t("onlineGame.resign.dialogTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
                         {/* 切れている間（自分の手番でも押せない）は、上の接続の案内に任せる。 */}
                         {isMyTurn
-                            ? "対局を終了します。取り消せません。"
-                            : "相手の手番の間は投了できません。自分の手番になってから投了してください。"}
+                            ? t("onlineGame.resign.confirmMessage")
+                            : t("onlineGame.resign.wrongTurnMessage")}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>キャンセル</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     <AlertDialogAction onClick={onResign} disabled={!canResign}>
-                        投了する
+                        {t("onlineGame.resign.confirmButton")}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

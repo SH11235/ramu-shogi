@@ -1,4 +1,5 @@
 import type { PositionState } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { formatMoveSimple } from "../shogi-match/utils/kifFormat";
 
@@ -24,7 +25,7 @@ export function OnlineKifuList({
         <div className="flex flex-col gap-1 overflow-y-auto max-h-[50dvh] md:max-h-[calc(100dvh-160px)]">
             {usiMoveLog.length === 0 ? (
                 <p className="text-sm text-wafuu-sumi-light text-center py-4">
-                    まだ指し手がありません
+                    {t("onlineGame.kifu.emptyMessage")}
                 </p>
             ) : (
                 usiMoveLog.map((entry, i) => {

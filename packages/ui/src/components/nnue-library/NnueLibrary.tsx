@@ -9,8 +9,9 @@ import {
     type PresetWithStatus,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
 import type { DragEvent, ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useNnueStorage } from "../../hooks/useNnueStorage";
 import { usePresetManager } from "../../hooks/usePresetManager";
 import {
@@ -149,7 +150,9 @@ export function NnueLibrary({
     const [localError, setLocalError] = useState<string | null>(null);
 
     // Desktop はファイルとして端末に置き、Web はブラウザの中（IndexedDB）に置く。
-    const deviceLabel = capabilities?.supportsPathImport ? "この端末" : "このブラウザ";
+    const deviceLabel = capabilities?.supportsPathImport
+        ? t("nnue.library.deviceLabel")
+        : t("nnue.library.browserLabel");
     const canPickPath = Boolean(capabilities?.supportsPathImport && onRequestFilePath);
     const canPickFile = Boolean(capabilities?.supportsFileImport);
     const canAdd = canPickPath || canPickFile;
@@ -188,7 +191,9 @@ export function NnueLibrary({
                 prepare={prepare}
                 support={speed}
                 benchmark={speedBenchmark}
-                disabledReason={lockedReason ?? (isBusy ? "ほかの処理の途中です" : undefined)}
+                disabledReason={
+                    lockedReason ?? (isBusy ? t("nnue.library.busyMessage") : undefined)
+                }
             />
         ) : null;
     // 端末に無い配布 AI は、測るときにダウンロードする（測りたい人にダウンロードを促す）。
@@ -304,7 +309,7 @@ export function NnueLibrary({
                 if (meta && layerStacks) await updateLayerStacks(meta.id, layerStacks);
             }
             if (meta) {
-                setNotice(`「${meta.displayName}」を追加しました。`);
+                setNotice(t("nnue.library.addedMessage", { name: meta.displayName }));
             }
         } catch {
             // 失敗の内容は useNnueStorage / account の error に出る
@@ -324,12 +329,12 @@ export function NnueLibrary({
             try {
                 blob = await loadBlob(meta.id);
             } catch {
-                setLocalError(`「${meta.displayName}」を読み出せませんでした。`);
+                setLocalError(t("nnue.library.readError", { name: meta.displayName }));
                 return;
             }
             const file = new File([blob], meta.originalFileName);
             await account.upload(file, meta.id, meta.contentHashSha256);
-            setNotice(`「${meta.displayName}」をアカウントに保存しました。`);
+            setNotice(t("nnue.library.savedToAccountMessage", { name: meta.displayName }));
         } catch {
             // 失敗の内容は account.error に出る
         } finally {
@@ -387,7 +392,7 @@ export function NnueLibrary({
 
     return (
         <section
-            aria-label="AI の一覧"
+            aria-label={t("nnue.library.sectionLabel")}
             className="relative flex flex-col gap-10"
             onDragOver={handleDragOver}
             onDragLeave={(event) => {
@@ -409,20 +414,22 @@ export function NnueLibrary({
             )}
 
             <LibrarySection
-                title="追加した AI"
+                title={t("nnue.library.importedHeading")}
                 note={
                     account &&
-                    !account.isAuthenticated && (
-                        <>
-                            いまは{deviceLabel}の中にだけ保存されます。
+                    !account.isAuthenticated &&
+                    tRich("nnue.library.localOnlyMessage", {
+                        deviceLabel,
+                        login: (chunks) => (
                             <a
+                                key="login"
                                 href={account.loginHref}
                                 className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                             >
-                                ログインするとアカウントにも保存できます
+                                {chunks}
                             </a>
-                        </>
-                    )
+                        ),
+                    })
                 }
                 action={
                     canAdd &&
@@ -433,7 +440,7 @@ export function NnueLibrary({
                             onClick={() => void startAdd()}
                             disabled={controlsDisabled}
                         >
-                            ファイルから追加
+                            {t("nnue.library.addFromFileButton")}
                         </Button>
                     )
                 }
@@ -464,11 +471,15 @@ export function NnueLibrary({
                                     key={meta.id}
                                     title={meta.displayName}
                                     details={[
-                                        formatLabel(meta.format) ?? "形式を確認できませんでした",
+                                        formatLabel(meta.format) ??
+                                            t("nnue.library.unknownFormatLabel"),
                                         formatFileSize(meta.size),
                                         meta.fvScale ? `FV_SCALE ${meta.fvScale}` : null,
                                     ]}
-                                    places={[deviceLabel, ...(accountFile ? ["アカウント"] : [])]}
+                                    place={deviceLabel}
+                                    additionalPlace={
+                                        accountFile ? t("nnue.library.accountLabel") : undefined
+                                    }
                                     speedLine={
                                         needsModelSettings(meta)
                                             ? null
@@ -480,17 +491,19 @@ export function NnueLibrary({
                                     }
                                     warning={
                                         needsModelSettings(meta)
-                                            ? "使う前にモデル設定（振り分け方式）が必要です"
+                                            ? t("nnue.library.setupRequiredMessage")
                                             : meta.format
                                               ? null
-                                              : "読み込めるか確認できていません"
+                                              : t("nnue.library.compatibilityUnknownMessage")
                                     }
                                     busyLabel={
                                         account?.busyKey === meta.id ||
                                         busyId === `upload:${meta.id}`
-                                            ? `アカウントに保存中... ${account?.uploadProgress ?? 0}%`
+                                            ? t("nnue.library.accountUploadProgressMessage", {
+                                                  percent: account?.uploadProgress ?? 0,
+                                              })
                                             : busyId === meta.id
-                                              ? "削除中..."
+                                              ? t("nnue.library.deletingMessage")
                                               : null
                                     }
                                 >
@@ -509,7 +522,7 @@ export function NnueLibrary({
                                                 disabled={controlsDisabled}
                                                 onClick={() => void uploadToAccount(meta)}
                                             >
-                                                アカウントに保存
+                                                {t("nnue.library.saveToAccountButton")}
                                             </Button>
                                         )}
                                     <Button
@@ -517,22 +530,26 @@ export function NnueLibrary({
                                         variant={needsModelSettings(meta) ? "default" : "outline"}
                                         disabled={controlsDisabled || Boolean(lockedReason)}
                                         title={lockedReason}
-                                        aria-label={`「${meta.displayName}」の設定`}
+                                        aria-label={t("nnue.library.modelSettingsButtonLabel", {
+                                            name: meta.displayName,
+                                        })}
                                         onClick={() => setEditingMeta(meta)}
                                     >
-                                        設定
+                                        {t("nnue.library.modelSettingsButton")}
                                     </Button>
                                     <Button
                                         size="sm"
                                         variant="ghost"
                                         disabled={controlsDisabled || Boolean(lockedReason)}
                                         title={lockedReason}
-                                        aria-label={`「${meta.displayName}」を削除`}
+                                        aria-label={t("nnue.library.deleteModelButtonLabel", {
+                                            name: meta.displayName,
+                                        })}
                                         onClick={() =>
                                             setPendingDelete({ kind: "device", meta, accountFile })
                                         }
                                     >
-                                        削除
+                                        {t("common.deleteButton")}
                                     </Button>
                                 </AddedRow>
                             );
@@ -544,18 +561,24 @@ export function NnueLibrary({
                                     key={file.id}
                                     title={file.originalFilename.replace(/\.(nnue|bin)$/i, "")}
                                     details={[formatFileSize(file.sizeBytes)]}
-                                    places={["アカウント"]}
+                                    place={t("nnue.library.accountLabel")}
                                     warning={
                                         file.status === "pending"
-                                            ? "アップロードの途中です。終わらなかったものは、しばらくすると片付きます"
+                                            ? t("nnue.library.pendingUploadMessage")
                                             : file.status === "failed"
-                                              ? "アップロードが途中で止まりました。削除するか、もう一度保存してください"
+                                              ? t("nnue.library.interruptedUploadMessage")
                                               : samePreset
-                                                ? `配布 AI「${samePreset?.displayName}」と同じファイルです`
+                                                ? t("nnue.library.duplicatePresetMessage", {
+                                                      name: samePreset.displayName,
+                                                  })
                                                 : null
                                     }
                                     muted
-                                    busyLabel={account?.busyKey === file.id ? "処理中..." : null}
+                                    busyLabel={
+                                        account?.busyKey === file.id
+                                            ? t("nnue.library.accountBusyMessage")
+                                            : null
+                                    }
                                 >
                                     {file.status === "completed" && !samePreset && (
                                         <Button
@@ -564,7 +587,7 @@ export function NnueLibrary({
                                             disabled={controlsDisabled}
                                             onClick={() => setPendingAdd({ kind: "account", file })}
                                         >
-                                            {deviceLabel}で使う
+                                            {t("nnue.library.useOnDeviceButton", { deviceLabel })}
                                         </Button>
                                     )}
                                     {file.status !== "pending" && (
@@ -572,12 +595,15 @@ export function NnueLibrary({
                                             size="sm"
                                             variant="ghost"
                                             disabled={controlsDisabled}
-                                            aria-label={`「${file.originalFilename}」をアカウントから削除`}
+                                            aria-label={t(
+                                                "nnue.library.deleteAccountFileButtonLabel",
+                                                { name: file.originalFilename },
+                                            )}
                                             onClick={() =>
                                                 setPendingDelete({ kind: "account", file })
                                             }
                                         >
-                                            削除
+                                            {t("common.deleteButton")}
                                         </Button>
                                     )}
                                 </AddedRow>
@@ -586,17 +612,21 @@ export function NnueLibrary({
                     </ul>
                 )}
                 {account?.isAuthenticated && account.isLoading && (
-                    <p className="text-xs text-wafuu-sumi-light">アカウントの AI を読み込み中...</p>
+                    <p className="text-xs text-wafuu-sumi-light">
+                        {t("nnue.library.accountLoadingMessage")}
+                    </p>
                 )}
             </LibrarySection>
 
             {showPresets && (
                 <LibrarySection
-                    title="配布 AI"
-                    description={`はじめて使うときに、${deviceLabel}へダウンロードします。`}
+                    title={t("nnue.library.presetsHeading")}
+                    description={t("nnue.library.presetDownloadHint", { deviceLabel })}
                 >
                     {presets.length === 0 ? (
-                        <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>
+                        <p className="text-sm text-wafuu-sumi-light">
+                            {t("common.loadingMessage")}
+                        </p>
                     ) : (
                         // 列の幅を中身の最小幅まで広げない（狭い幅や大きな文字で、行が画面からはみ出さない）
                         <ul className="grid grid-cols-1 border-t border-border">
@@ -638,35 +668,46 @@ export function NnueLibrary({
             )}
 
             <p className="text-xs text-wafuu-sumi-light">
-                {deviceLabel}に保存している AI: {formatFileSize(totalSize)}
                 {storageUsage?.quota
-                    ? `（使える容量の目安 ${formatFileSize(storageUsage.quota)}）`
-                    : ""}
-                。{account && "ブラウザのサイトデータを消すと、このブラウザの AI も消えます。"}
-                読み込めない形式や不具合は{" "}
-                <a
-                    href={SUPPORT_ISSUES_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-wafuu-sumi"
-                >
-                    GitHub Issues
-                </a>
-                か X の{" "}
-                <a
-                    href={SUPPORT_X_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-wafuu-sumi"
-                >
-                    @ramu_shogi
-                </a>{" "}
-                へお知らせください。
+                    ? t("nnue.library.storageWithQuotaLabel", {
+                          deviceLabel,
+                          size: formatFileSize(totalSize),
+                          quota: formatFileSize(storageUsage.quota),
+                      })
+                    : t("nnue.library.storageLabel", {
+                          deviceLabel,
+                          size: formatFileSize(totalSize),
+                      })}
+                {account && t("nnue.library.browserDataWarning")}
+                {tRich("nnue.library.supportMessage", {
+                    issues: (chunks) => (
+                        <a
+                            key="issues"
+                            href={SUPPORT_ISSUES_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2 hover:text-wafuu-sumi"
+                        >
+                            {chunks}
+                        </a>
+                    ),
+                    social: (chunks) => (
+                        <a
+                            key="social"
+                            href={SUPPORT_X_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2 hover:text-wafuu-sumi"
+                        >
+                            {chunks}
+                        </a>
+                    ),
+                })}
             </p>
 
             {isDragOver && canAdd && (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-background/85 text-sm font-medium text-wafuu-sumi ring-2 ring-wafuu-kin">
-                    ここにドロップして追加
+                    {t("nnue.library.dropMessage")}
                 </div>
             )}
 
@@ -704,8 +745,8 @@ export function NnueLibrary({
                         setEditingMeta(null);
                         setNotice(
                             capabilities?.supportsPathImport
-                                ? "設定を保存しました。次にこの AI で対局・解析を始めると、新しい設定が反映されます。"
-                                : "設定を保存しました。対局・解析中のページは、再読み込みすると新しい設定で動きます。",
+                                ? t("nnue.library.settingsSavedNextSessionMessage")
+                                : t("nnue.library.settingsSavedReloadMessage"),
                         );
                     }}
                 />
@@ -714,21 +755,24 @@ export function NnueLibrary({
                 <AlertDialog open onOpenChange={(open) => !open && setPendingUnknownFile(null)}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
-                            <AlertDialogTitle>このファイルを追加しますか？</AlertDialogTitle>
+                            <AlertDialogTitle>
+                                {t("nnue.library.confirmUnknownFileTitle")}
+                            </AlertDialogTitle>
                             <AlertDialogDescription>
-                                「{pendingUnknownFile.name}」は評価関数でよく使う拡張子（.nnue /
-                                .bin）ではありません。
+                                {t("nnue.library.confirmUnknownFileMessage", {
+                                    name: pendingUnknownFile.name,
+                                })}
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel>やめる</AlertDialogCancel>
+                            <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
                             <AlertDialogAction
                                 onClick={() => {
                                     setPendingAdd({ kind: "file", file: pendingUnknownFile });
                                     setPendingUnknownFile(null);
                                 }}
                             >
-                                追加する
+                                {t("nnue.library.confirmAddButton")}
                             </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
@@ -799,30 +843,39 @@ function LibrarySection({
 }
 
 const FAILURE_NOTICES = {
-    stalled: { label: "通信が止まりました", guide: "ネットワークを確認して、再試行してください" },
+    stalled: { label: "nnue.library.stalledLabel", guide: "nnue.library.retryNetworkHint" },
     storageFull: {
-        label: "容量が足りません",
-        guide: "使っていない AI を削除して、空きを作ってください",
+        label: "nnue.library.quotaExceededLabel",
+        guide: "nnue.library.freeSpaceHint",
     },
     storageFailed: {
-        label: "保存できませんでした",
-        guide: "使っていない AI を削除して、空きを作ってください",
+        label: "nnue.library.storageFailureLabel",
+        guide: "nnue.library.freeSpaceHint",
     },
     unverified: {
-        label: "ファイルを確かめられませんでした",
-        guide: "時間をおいて再試行してください",
+        label: "nnue.library.verificationFailureLabel",
+        guide: "nnue.library.retryLaterHint",
     },
-    other: { label: "失敗しました", guide: "ネットワークを確認して、再試行してください" },
+    other: { label: "nnue.library.downloadFailureLabel", guide: "nnue.library.retryNetworkHint" },
 } as const;
 
 const FAILURE_NOTICES_LIST = Object.values(FAILURE_NOTICES);
 
 /** 操作のボタンと進み具合に出しうる文。見えないまま重ねて、いちばん大きいものの高さを取る。 */
-const PRIMARY_LABELS = ["ダウンロード", "更新", "やめる", "再試行", "保存済み", "削除中..."];
-const PROGRESS_LABELS = ["ダウンロード中... 100%", "確認して保存中..."];
+const PRIMARY_LABELS: readonly SimpleMessageId[] = [
+    "nnue.library.downloadButton",
+    "nnue.library.refreshButton",
+    "common.cancelButton",
+    "common.retryButton",
+    "nnue.library.savedLabel",
+    "nnue.library.deletingMessage",
+];
 
 /** 行に出すダウンロードの失敗。対処の違う失敗を短い言葉で分け、対処を案内する。 */
-function downloadFailureNotice(failure: NnueError): { label: string; guide: string } {
+function downloadFailureNotice(failure: NnueError): {
+    label: SimpleMessageId;
+    guide: SimpleMessageId;
+} {
     switch (failure.code) {
         case "NNUE_DOWNLOAD_STALLED":
             return FAILURE_NOTICES.stalled;
@@ -872,6 +925,10 @@ function PresetRow({
     const downloading = progress !== null;
     const saving = progress?.phase === "saving";
     const notice = failure ? downloadFailureNotice(failure) : null;
+    const progressLabels = [
+        t("nnue.library.downloadProgressMessage", { percent: 100 }),
+        t("nnue.library.verifyingMessage"),
+    ];
     const removable = preset.localMetas.length > 0 && !downloading;
     const done = !downloading && status === "latest";
     // この行で始めた取得が終わったときだけ、保存できたことを読み上げる（開いた時点で保存済みの行では読まない）。
@@ -949,7 +1006,9 @@ function PresetRow({
                         tabIndex={done ? -1 : undefined}
                         aria-label={
                             downloading
-                                ? `「${config.displayName}」のダウンロードをやめる`
+                                ? t("nnue.library.cancelDownloadButtonLabel", {
+                                      name: config.displayName,
+                                  })
                                 : undefined
                         }
                         onClick={() => {
@@ -965,21 +1024,21 @@ function PresetRow({
                                     aria-hidden
                                     className="invisible col-start-1 row-start-1"
                                 >
-                                    {label}
+                                    {t(label)}
                                 </span>
                             ))}
                             <span className="col-start-1 row-start-1">
                                 {done
                                     ? isDeleting
-                                        ? "削除中..."
-                                        : "保存済み"
+                                        ? t("nnue.library.deletingMessage")
+                                        : t("nnue.library.savedLabel")
                                     : downloading
-                                      ? "やめる"
+                                      ? t("common.cancelButton")
                                       : notice
-                                        ? "再試行"
+                                        ? t("common.retryButton")
                                         : status === "update-available"
-                                          ? "更新"
-                                          : "ダウンロード"}
+                                          ? t("nnue.library.refreshButton")
+                                          : t("nnue.library.downloadButton")}
                             </span>
                         </span>
                     </Button>
@@ -995,10 +1054,12 @@ function PresetRow({
                         aria-hidden={!removable || undefined}
                         tabIndex={removable ? undefined : -1}
                         title={lockedReason}
-                        aria-label={`「${config.displayName}」を削除`}
+                        aria-label={t("nnue.library.deleteModelButtonLabel", {
+                            name: config.displayName,
+                        })}
                         onClick={onDelete}
                     >
-                        削除
+                        {t("common.deleteButton")}
                     </Button>
                 </div>
                 <div className="grid text-xs leading-4 sm:text-right">
@@ -1008,11 +1069,11 @@ function PresetRow({
                             aria-hidden
                             className="invisible col-start-1 row-start-1 flex flex-col"
                         >
-                            <span className="font-semibold">{variant.label}</span>
-                            <span>{variant.guide}</span>
+                            <span className="font-semibold">{t(variant.label)}</span>
+                            <span>{t(variant.guide)}</span>
                         </p>
                     ))}
-                    {PROGRESS_LABELS.map((label) => (
+                    {progressLabels.map((label) => (
                         <p
                             key={label}
                             aria-hidden
@@ -1033,14 +1094,16 @@ function PresetRow({
                                 />
                                 <span>
                                     {progress.phase === "downloading"
-                                        ? `ダウンロード中... ${percent}%`
-                                        : "確認して保存中..."}
+                                        ? t("nnue.library.downloadProgressMessage", { percent })
+                                        : t("nnue.library.verifyingMessage")}
                                 </span>
                             </>
                         )}
                         {/* 取得が終わったことは、フォーカスがどこにあってもここで読み上げる。 */}
                         {announceSaved && (
-                            <span className="sr-only">{`${config.displayName}を保存しました`}</span>
+                            <span className="sr-only">
+                                {t("nnue.library.presetSavedMessage", { name: config.displayName })}
+                            </span>
                         )}
                     </div>
                     <p
@@ -1050,8 +1113,8 @@ function PresetRow({
                     >
                         {notice && (
                             <>
-                                <span className="font-semibold">{notice.label}</span>
-                                <span>{notice.guide}</span>
+                                <span className="font-semibold">{t(notice.label)}</span>
+                                <span>{t(notice.guide)}</span>
                             </>
                         )}
                     </p>
@@ -1064,7 +1127,8 @@ function PresetRow({
 function AddedRow({
     title,
     details,
-    places,
+    place,
+    additionalPlace,
     warning,
     busyLabel,
     speedLine,
@@ -1073,7 +1137,8 @@ function AddedRow({
 }: {
     title: string;
     details: Array<string | null>;
-    places: string[];
+    place: string;
+    additionalPlace?: string;
     speedLine?: ReactNode;
     warning: string | null;
     busyLabel: string | null;
@@ -1099,7 +1164,11 @@ function AddedRow({
                     {details.filter(Boolean).map((detail) => (
                         <span key={detail}>{detail}</span>
                     ))}
-                    <span>保存先: {places.join("・")}</span>
+                    <span>
+                        {additionalPlace
+                            ? t("nnue.library.storagePlacesLabel", { place, additionalPlace })
+                            : t("nnue.library.storagePlaceLabel", { place })}
+                    </span>
                 </p>
                 {speedLine}
                 {warning && <p className="text-xs text-wafuu-shu">{warning}</p>}
@@ -1136,14 +1205,14 @@ function DropZone({
                     onClick={onPick}
                     disabled={disabled}
                 >
-                    ファイルを選ぶ
+                    {t("nnue.library.chooseFileButton")}
                 </Button>
                 <p className="text-xs text-wafuu-sumi-light" aria-live="polite">
                     {isAdding
-                        ? "追加しています..."
+                        ? t("nnue.library.importingMessage")
                         : canDrop
-                          ? "評価関数のファイル（.nnue / .bin）は、この画面にドロップしても追加できます"
-                          : "評価関数のファイル（.nnue / .bin）"}
+                          ? t("nnue.library.dropHint")
+                          : t("nnue.library.fileTypesHint")}
                 </p>
             </div>
             {hint}
@@ -1154,21 +1223,32 @@ function DropZone({
 function FreeResources(): ReactElement {
     return (
         <p className="text-xs text-wafuu-sumi-light">
-            公開されている評価関数の例:{" "}
-            {FREE_NNUE_RESOURCES.map((resource, index) => (
-                <span key={resource.name}>
-                    {index > 0 && "、"}
-                    <a
-                        href={resource.downloadUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline underline-offset-2 hover:text-wafuu-sumi"
-                    >
-                        {resource.name}
-                    </a>
-                    （FV_SCALE {resource.fvScale}）
-                </span>
-            ))}
+            {tRich("nnue.library.freeResourcesLabel", {
+                resources: () => (
+                    <Fragment key="resources">
+                        {FREE_NNUE_RESOURCES.map((resource, index) => (
+                            <Fragment key={resource.name}>
+                                {index > 0 && t("nnue.library.resourceSeparator")}
+                                {tRich("nnue.library.freeResourceLink", {
+                                    name: resource.name,
+                                    fvScale: resource.fvScale,
+                                    link: (chunks) => (
+                                        <a
+                                            key="link"
+                                            href={resource.downloadUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="underline underline-offset-2 hover:text-wafuu-sumi"
+                                        >
+                                            {chunks}
+                                        </a>
+                                    ),
+                                })}
+                            </Fragment>
+                        ))}
+                    </Fragment>
+                ),
+            })}
         </p>
     );
 }
@@ -1192,36 +1272,38 @@ function DeleteDialog({
               : target.meta.displayName;
     const description =
         target.kind === "account"
-            ? "アカウントから削除します。ほかの端末に取り込んだものは残ります。"
+            ? t("nnue.library.deleteAccountFileMessage")
             : target.kind === "preset"
-              ? `${deviceLabel}から削除します。使うときにまたダウンロードできます。`
+              ? t("nnue.library.deletePresetMessage", { deviceLabel })
               : target.accountFile
-                ? `${deviceLabel}とアカウントから削除します。アカウントに残すなら「${deviceLabel}から外す」を選んでください。`
-                : `${deviceLabel}から削除します。元に戻すには、ファイルをもう一度追加してください。`;
+                ? t("nnue.library.deleteBothMessage", { deviceLabel })
+                : t("nnue.library.deleteLocalFileMessage", { deviceLabel });
     const hasAccountCopy = target.kind === "device" && target.accountFile !== null;
     return (
         <AlertDialog open onOpenChange={(open) => !open && onCancel()}>
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>「{name}」を削除しますか？</AlertDialogTitle>
+                    <AlertDialogTitle>
+                        {t("nnue.library.deleteModelTitle", { name })}
+                    </AlertDialogTitle>
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>やめる</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
                     {hasAccountCopy && (
                         // 「削除」と書くとアカウントそのものを消すと読まれるので、この端末から「外す」と言う。
                         <AlertDialogAction
                             className="border border-input bg-background text-wafuu-sumi shadow-none hover:bg-muted/50"
                             onClick={() => onConfirm("device")}
                         >
-                            {deviceLabel}から外す
+                            {t("nnue.library.removeFromDeviceButton", { deviceLabel })}
                         </AlertDialogAction>
                     )}
                     <AlertDialogAction
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         onClick={() => onConfirm("both")}
                     >
-                        削除
+                        {t("common.deleteButton")}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 
@@ -29,7 +30,7 @@ export function GameResultStrip({
                 onClick={onReopen}
                 className="shrink-0 rounded-md bg-secondary px-3 py-1.5 text-xs font-semibold text-secondary-foreground hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-                結果を表示
+                {t("onlineGame.result.showResultButton")}
             </button>
         </div>
     );

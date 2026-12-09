@@ -1,4 +1,5 @@
 import { type LayerStacksConfig, validateLayerStacks } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import {
@@ -71,18 +72,18 @@ export function NnueFvScaleInputDialog({
         // 表示名のバリデーション
         const trimmedName = displayName.trim();
         if (trimmedName === "") {
-            setError("表示名を入力してください");
+            setError(t("nnue.modelSettings.displayNameRequiredError"));
             return;
         }
 
         // FV_SCALE のバリデーション
         const num = Number(value);
         if (value === "" || Number.isNaN(num)) {
-            setError("FV_SCALE を入力してください");
+            setError(t("nnue.modelSettings.fvScaleRequiredError"));
             return;
         }
         if (!Number.isInteger(num) || num < 1 || num > 100) {
-            setError("FV_SCALE は 1〜100 の整数を入力してください");
+            setError(t("nnue.modelSettings.fvScaleRangeError"));
             return;
         }
 
@@ -132,9 +133,13 @@ export function NnueFvScaleInputDialog({
                 onEscapeKeyDown={onCancel}
             >
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{editing ? "AI の設定" : "AI を追加"}</AlertDialogTitle>
+                    <AlertDialogTitle>
+                        {editing
+                            ? t("nnue.modelSettings.editTitle")
+                            : t("nnue.modelSettings.createTitle")}
+                    </AlertDialogTitle>
                     <AlertDialogDescription>
-                        「{fileName}」の表示名と FV_SCALE、LayerStacks の方式を設定してください。
+                        {t("nnue.modelSettings.description", { fileName })}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <div className="flex flex-col gap-4 py-2">
@@ -144,7 +149,7 @@ export function NnueFvScaleInputDialog({
                             htmlFor="display-name-input"
                             className="mb-1 block text-sm font-medium"
                         >
-                            表示名
+                            {t("nnue.modelSettings.displayNameLabel")}
                         </label>
                         <Input
                             id="display-name-input"
@@ -154,7 +159,7 @@ export function NnueFvScaleInputDialog({
                                 setDisplayName(e.target.value);
                                 setError(null);
                             }}
-                            placeholder="例: 水匠5"
+                            placeholder={t("nnue.modelSettings.displayNamePlaceholder")}
                         />
                     </div>
 
@@ -172,10 +177,10 @@ export function NnueFvScaleInputDialog({
                             value={value}
                             onChange={handleValueChange}
                             onKeyDown={handleKeyDown}
-                            placeholder="例: 16, 24"
+                            placeholder={t("nnue.modelSettings.fvScalePlaceholder")}
                         />
                         <p className="mt-1 text-xs text-wafuu-sumi-light">
-                            FV_SCALE は NNUE ファイルの開発者が公開している値を入力してください
+                            {t("nnue.modelSettings.fvScaleHint")}
                         </p>
                     </div>
 
@@ -187,7 +192,9 @@ export function NnueFvScaleInputDialog({
                     {error && <p className="text-xs text-destructive">{error}</p>}
                 </div>
                 <AlertDialogFooter>
-                    <AlertDialogCancel onClick={onCancel}>キャンセル</AlertDialogCancel>
+                    <AlertDialogCancel onClick={onCancel}>
+                        {t("common.dismissButton")}
+                    </AlertDialogCancel>
                     <AlertDialogAction
                         onClick={(event) => {
                             event.preventDefault();
@@ -195,7 +202,9 @@ export function NnueFvScaleInputDialog({
                         }}
                         disabled={!canConfirm}
                     >
-                        {editing ? "保存" : "追加"}
+                        {editing
+                            ? t("nnue.modelSettings.saveButton")
+                            : t("nnue.modelSettings.addButton")}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

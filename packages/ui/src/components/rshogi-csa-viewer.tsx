@@ -1,3 +1,4 @@
+import { formatDateTime, formatNumber, t } from "@shogi/i18n";
 /**
  * rshogi CSA viewer 共通コンポーネント。
  *
@@ -103,25 +104,32 @@ interface PlayerRates {
 const ORIGIN_URL_PREFIX = "https://wdoor.c.u-tokyo.ac.jp/";
 
 const formatTimestampMs = (value: number | undefined): string => {
-    if (value === undefined) return "不明";
+    if (value === undefined) return t("viewer.metadata.unknownLabel");
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "不明";
-    return date.toLocaleString("ja-JP");
+    if (Number.isNaN(date.getTime())) return t("viewer.metadata.unknownLabel");
+    return formatDateTime(date, {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+    });
 };
 
 const formatResult = (meta: RshogiGame["meta"]): string => {
     const result = meta.result;
-    if (!result) return "結果: 不明";
+    if (!result) return t("viewer.record.unknownResultLabel");
     // winner なし = 引き分けとは限らない (中断・異常終了も winner なし)
     const winnerLabel =
         result.winner === "sente"
-            ? `先手 (${meta.senteName}) 勝ち`
+            ? t("viewer.record.senteWinnerLabel", { name: meta.senteName })
             : result.winner === "gote"
-              ? `後手 (${meta.goteName}) 勝ち`
+              ? t("viewer.record.goteWinnerLabel", { name: meta.goteName })
               : isRshogiDraw(result)
-                ? "引き分け"
-                : "勝敗なし";
-    return `結果: ${winnerLabel} (${rshogiResultReason(result)})`;
+                ? t("viewer.record.drawLabel")
+                : t("viewer.record.noWinnerLabel");
+    return t("viewer.record.resultLabel", { winnerLabel, reason: rshogiResultReason(result) });
 };
 
 /**
@@ -154,7 +162,9 @@ function RshogiPlayersBar({
                         : "items-end border-r-4 border-wafuu-ai text-right",
                 )}
             >
-                <span className="text-xs text-wafuu-sumi-light">{isSente ? "先手" : "後手"}</span>
+                <span className="text-xs text-wafuu-sumi-light">
+                    {isSente ? t("common.senteLabel") : t("common.goteLabel")}
+                </span>
                 <div
                     className={cn(
                         // 収まらないときは、後ろの要素（勝ちの印・レート）から次の行へ送り、名前に幅を譲る。
@@ -176,12 +186,14 @@ function RshogiPlayersBar({
                     </span>
                     {rate !== undefined && (
                         <span className="flex-none text-xs tabular-nums text-wafuu-sumi-light">
-                            レート {Math.round(rate)}
+                            {t("viewer.record.ratingLabel", {
+                                rate: formatNumber(Math.round(rate), { useGrouping: false }),
+                            })}
                         </span>
                     )}
                     {winner === side && (
                         <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1.5 text-xs font-bold leading-4 text-wafuu-sumi">
-                            勝ち
+                            {t("viewer.record.winnerLabel")}
                         </span>
                     )}
                 </div>
@@ -189,7 +201,10 @@ function RshogiPlayersBar({
         );
     };
     return (
-        <section aria-label="対局者" className="grid grid-cols-2 gap-2 text-wafuu-sumi">
+        <section
+            aria-label={t("viewer.record.playersLabel")}
+            className="grid grid-cols-2 gap-2 text-wafuu-sumi"
+        >
             {renderSide("sente")}
             {renderSide("gote")}
         </section>
@@ -212,13 +227,15 @@ function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactEleme
                 >
                     {isSente ? "☗" : "☖"}
                 </span>
-                <span className="sr-only">{isSente ? "先手" : "後手"}</span>
+                <span className="sr-only">
+                    {isSente ? t("common.senteLabel") : t("common.goteLabel")}
+                </span>
                 <span className="truncate font-semibold">
                     {isSente ? meta.senteName : meta.goteName}
                 </span>
                 {winner === side && (
                     <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-xs font-bold leading-4">
-                        勝
+                        {t("viewer.record.compactWinnerLabel")}
                     </span>
                 )}
             </span>
@@ -226,7 +243,7 @@ function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactEleme
     };
     return (
         <section
-            aria-label="対局者"
+            aria-label={t("viewer.record.playersLabel")}
             className="flex min-w-0 items-center gap-2 text-xs text-wafuu-sumi"
         >
             {renderSide("sente")}
@@ -249,13 +266,15 @@ function RshogiGameMetaPanel({
     const originUrl = meta.originUrl?.startsWith(ORIGIN_URL_PREFIX) ? meta.originUrl : undefined;
     return (
         <section
-            aria-label="対局情報"
+            aria-label={t("viewer.record.metadataLabel")}
             className="flex flex-col gap-2 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-sm text-wafuu-sumi"
         >
             {/* 対局 ID はページ上部のパンくずに出ているので、ここには出さない。 */}
             {meta.source && (
                 <div className="flex flex-col gap-1">
-                    <span className="text-xs text-wafuu-sumi-light">対局場所</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("viewer.record.venueLabel")}
+                    </span>
                     <span className="text-sm">
                         <RshogiVenueBadge source={meta.source} withLabelPrefix={false} />
                     </span>
@@ -269,7 +288,9 @@ function RshogiGameMetaPanel({
                         meta.timeControl,
                     )) && (
                     <div className="flex flex-col gap-1">
-                        <span className="text-xs text-wafuu-sumi-light">イベント</span>
+                        <span className="text-xs text-wafuu-sumi-light">
+                            {t("viewer.record.eventLabel")}
+                        </span>
                         {eventMeta ? (
                             <RshogiEventMetaDetail meta={eventMeta} />
                         ) : (
@@ -284,15 +305,25 @@ function RshogiGameMetaPanel({
                     rel="noopener noreferrer"
                     className="relative w-fit text-xs text-wafuu-ai underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:text-wafuu-ai-light"
                 >
-                    元の棋譜を開く（Floodgate）
+                    {t("viewer.record.originalFloodgateRecordLink")}
                 </a>
             )}
             <div className="flex flex-col gap-0.5 text-xs text-wafuu-sumi-light">
-                <span>開始: {formatTimestampMs(meta.startedAtMs)}</span>
-                <span>終了: {formatTimestampMs(meta.endedAtMs)}</span>
+                <span>
+                    {t("viewer.record.startedAtLabel", {
+                        date: formatTimestampMs(meta.startedAtMs),
+                    })}
+                </span>
+                <span>
+                    {t("viewer.record.endedAtLabel", { date: formatTimestampMs(meta.endedAtMs) })}
+                </span>
             </div>
             <div className="text-xs text-wafuu-sumi-light">
-                {`持ち時間: ${meta.timeControl ? formatRshogiTimeControl(meta.timeControl) : "不明"}`}
+                {t("viewer.record.timeControlLabel", {
+                    control: meta.timeControl
+                        ? formatRshogiTimeControl(meta.timeControl)
+                        : t("viewer.metadata.unknownLabel"),
+                })}
             </div>
             <div className="text-sm">
                 {formatResult({
@@ -347,9 +378,12 @@ export function RshogiCsaViewer({
                 } catch (parseError) {
                     setState({
                         status: "parse-error",
-                        errorMessage: `CSA の解析に失敗しました: ${
-                            parseError instanceof Error ? parseError.message : String(parseError)
-                        }`,
+                        errorMessage: t("viewer.record.parseError", {
+                            detail:
+                                parseError instanceof Error
+                                    ? parseError.message
+                                    : String(parseError),
+                        }),
                     });
                     return;
                 }
@@ -404,7 +438,7 @@ export function RshogiCsaViewer({
         return (
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-wafuu-sumi-light">
                 {header}
-                <p>棋譜を読み込み中...</p>
+                <p>{t("viewer.record.loadingMessage")}</p>
             </div>
         );
     }
@@ -415,11 +449,15 @@ export function RshogiCsaViewer({
             <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm">
                 {header}
                 <RshogiGameUnavailable
-                    title={notFound ? "この棋譜は見つかりません" : "棋譜を読み込めません"}
+                    title={
+                        notFound
+                            ? t("viewer.record.missingTitle")
+                            : t("viewer.record.loadErrorTitle")
+                    }
                     description={
                         notFound
-                            ? `対局 ID「${gameId}」の棋譜が見つかりませんでした。URL が正しいか確かめてください。`
-                            : "時間をおいて、もう一度お試しください。"
+                            ? t("viewer.record.missingMessage", { gameId })
+                            : t("viewer.record.retryHint")
                     }
                     action={
                         notFound ? (
@@ -432,7 +470,7 @@ export function RshogiCsaViewer({
                                     variant="outline"
                                     onClick={() => setRequest({ gameId })}
                                 >
-                                    再試行
+                                    {t("common.retryButton")}
                                 </Button>
                                 {unavailableAction}
                             </div>
@@ -502,7 +540,7 @@ export function RshogiCsaViewer({
                 size="sm"
                 onClick={handleDownloadCsa}
             >
-                棋譜をダウンロード（CSA 形式）
+                {t("viewer.record.downloadCsaButton")}
             </Button>
         </div>
     );

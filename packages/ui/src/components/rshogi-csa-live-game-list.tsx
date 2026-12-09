@@ -1,3 +1,4 @@
+import { formatDateTime, t } from "@shogi/i18n";
 /**
  * rshogi CSA 進行中対局一覧コンポーネント。
  *
@@ -32,18 +33,21 @@ interface RshogiCsaLiveGameListProps {
     emptyMessage?: string;
 }
 
-const pad2 = (n: number): string => n.toString().padStart(2, "0");
-
-/** 既存 ramu-shogi の慣習に揃えた `YYYY-MM-DD HH:mm` (ローカル時刻) フォーマット。 */
 const formatStartedAt = (epochMs: number | undefined): string => {
-    if (epochMs === undefined) return "不明";
+    if (epochMs === undefined) return t("viewer.metadata.unknownLabel");
     const d = new Date(epochMs);
-    if (Number.isNaN(d.getTime())) return "不明";
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (Number.isNaN(d.getTime())) return t("viewer.metadata.unknownLabel");
+    return formatDateTime(d, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
 };
 
 const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
-    clock ? formatRshogiTimeControl(clock) : "持ち時間: 不明";
+    clock ? formatRshogiTimeControl(clock) : t("viewer.metadata.unknownTimeControlLabel");
 
 export function RshogiCsaLiveGameList({
     returnFocus,
@@ -60,14 +64,16 @@ export function RshogiCsaLiveGameList({
         <div className="flex flex-col gap-3">
             {empty && !isLoading && (
                 <p className="text-sm text-wafuu-sumi-light">
-                    {emptyMessage ?? "進行中の対局はありません。"}
+                    {emptyMessage ?? t("viewer.liveList.emptyMessage")}
                 </p>
             )}
 
-            {empty && isLoading && <p className="text-sm text-wafuu-sumi-light">読み込み中...</p>}
+            {empty && isLoading && (
+                <p className="text-sm text-wafuu-sumi-light">{t("common.loadingMessage")}</p>
+            )}
 
             {!empty && (
-                <ListRows aria-label="進行中の対局一覧">
+                <ListRows aria-label={t("viewer.liveList.listLabel")}>
                     {games.map((game) => (
                         <ListRow key={game.gameId}>
                             <button
@@ -91,7 +97,7 @@ export function RshogiCsaLiveGameList({
                                     meta={
                                         <>
                                             <span className="inline-flex items-center rounded-md bg-wafuu-washi-warm px-1.5 font-medium text-wafuu-shu">
-                                                対局中
+                                                {t("viewer.liveList.playingLabel")}
                                             </span>
                                             <RshogiVenueBadge source={game.source} />
                                             <span>{formatClockSummary(game.timeControl)}</span>
@@ -112,7 +118,9 @@ export function RshogiCsaLiveGameList({
                         disabled={isLoading}
                         className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        {isLoading ? "読み込み中..." : "もっと読み込む"}
+                        {isLoading
+                            ? t("common.loadingMessage")
+                            : t("viewer.navigation.loadMoreButton")}
                     </button>
                 </div>
             )}

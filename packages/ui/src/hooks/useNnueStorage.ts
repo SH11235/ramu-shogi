@@ -6,6 +6,7 @@ import {
     type NnueMeta,
     type NnueStorageCapabilities,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useState } from "react";
 import { useNnueContextOptional } from "../providers/NnueContext";
 
@@ -105,7 +106,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
         layerStacks?: LayerStacksConfig,
     ): Promise<NnueMeta> => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         let format: NnueMeta["format"] | undefined;
         if (validateNnueHeader) {
@@ -115,7 +120,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
                 if (!result.isCompatible) {
                     throw new NnueError(
                         "NNUE_INCOMPATIBLE",
-                        "このエンジンは指定された NNUE 形式に対応していません",
+                        t("nnue.storage.unsupportedFormatError"),
                     );
                 }
                 format = result.format;
@@ -125,7 +130,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
                         ? e
                         : new NnueError(
                               "NNUE_INVALID_FORMAT",
-                              "このファイルは NNUE 形式ではありません",
+                              t("nnue.storage.invalidFormatError"),
                               e,
                           );
                 throw err;
@@ -195,12 +200,16 @@ export function useNnueStorage(): UseNnueStorageReturn {
         layerStacks?: LayerStacksConfig,
     ): Promise<NnueMeta> => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         if (!storage.capabilities.supportsFileImport) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
-                "このプラットフォームでは File からのインポートがサポートされていません",
+                t("nnue.storage.fileImportUnsupportedError"),
                 null,
             );
         }
@@ -219,7 +228,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", "NNUE のインポートに失敗しました", e);
+                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
             setLocalError(err);
             throw err;
         } finally {
@@ -235,7 +244,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
         layerStacks?: LayerStacksConfig,
     ): Promise<NnueMeta> => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         setIsOperating(true);
         setLocalError(null);
@@ -252,7 +265,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", "NNUE のインポートに失敗しました", e);
+                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
             setLocalError(err);
             throw err;
         } finally {
@@ -267,12 +280,16 @@ export function useNnueStorage(): UseNnueStorageReturn {
         layerStacks?: LayerStacksConfig,
     ): Promise<NnueMeta> => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         if (!storage.capabilities.supportsPathImport || !storage.importFromPath) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
-                "このプラットフォームではパスからのインポートがサポートされていません",
+                t("nnue.storage.pathImportUnsupportedError"),
                 null,
             );
         }
@@ -288,7 +305,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", "NNUE のインポートに失敗しました", e);
+                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
             setLocalError(err);
             throw err;
         } finally {
@@ -298,7 +315,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
 
     const deleteNnue = async (id: string) => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         setIsOperating(true);
         setLocalError(null);
@@ -309,7 +330,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_DELETE_FAILED", "NNUE の削除に失敗しました", e);
+                    : new NnueError("NNUE_DELETE_FAILED", t("nnue.storage.deleteError"), e);
             setLocalError(err);
             throw err;
         } finally {
@@ -319,7 +340,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
 
     const updateDisplayName = async (id: string, displayName: string) => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         setLocalError(null);
         try {
@@ -329,7 +354,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", "表示名の更新に失敗しました", e);
+                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.renameError"), e);
             setLocalError(err);
             throw err;
         }
@@ -337,7 +362,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
 
     const updateFvScale = async (id: string, fvScale: number | undefined) => {
         if (!storage) {
-            throw new NnueError("NNUE_STORAGE_FAILED", "NnueProvider が設定されていません", null);
+            throw new NnueError(
+                "NNUE_STORAGE_FAILED",
+                t("nnue.storage.providerMissingError"),
+                null,
+            );
         }
         setLocalError(null);
         try {
@@ -347,7 +376,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", "FV_SCALE の更新に失敗しました", e);
+                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.fvScaleError"), e);
             setLocalError(err);
             throw err;
         }
@@ -355,7 +384,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
 
     const updateLayerStacks = async (id: string, layerStacks: LayerStacksConfig | undefined) => {
         if (!storage)
-            throw new NnueError("NNUE_STORAGE_FAILED", "評価関数ストレージが利用できません");
+            throw new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.storageUnavailableError"));
         setLocalError(null);
         try {
             await storage.updateMeta(id, { layerStacks });
@@ -363,7 +392,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         } catch (error) {
             const err = new NnueError(
                 "NNUE_STORAGE_FAILED",
-                "LayerStacks 設定の保存に失敗しました",
+                t("nnue.storage.layerStacksSaveError"),
                 error,
             );
             setLocalError(err);

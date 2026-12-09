@@ -5,6 +5,7 @@ import {
     type NnueMeta,
     type PresetWithStatus,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPresetManager, type PresetManager } from "../adapters/preset-manager";
 import { useNnueContextOptional } from "../providers/NnueContext";
@@ -116,11 +117,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError(
-                          "NNUE_DOWNLOAD_FAILED",
-                          "プリセット一覧の取得に失敗しました",
-                          e,
-                      );
+                    : new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.manager.listError"), e);
             setError(err);
         } finally {
             setIsLoading(false);
@@ -166,18 +163,18 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
     // プリセットをダウンロード
     const download = async (presetKey: string): Promise<NnueMeta | undefined> => {
         if (!manager) {
-            setError(
-                new NnueError(
-                    "NNUE_STORAGE_FAILED",
-                    "プリセットマネージャーが初期化されていません",
-                ),
-            );
+            setError(new NnueError("NNUE_STORAGE_FAILED", t("preset.manager.notInitializedError")));
             return undefined;
         }
 
         // 既にダウンロード中の場合は無視
         if (downloadingKey) {
-            setError(new NnueError("NNUE_DOWNLOAD_IN_PROGRESS", "別のダウンロードが進行中です"));
+            setError(
+                new NnueError(
+                    "NNUE_DOWNLOAD_IN_PROGRESS",
+                    t("preset.manager.downloadInProgressError"),
+                ),
+            );
             return undefined;
         }
 
@@ -242,7 +239,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_DOWNLOAD_FAILED", "ダウンロードに失敗しました", e);
+                    : new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.manager.downloadError"), e);
             setError(err);
             setFailedKey(presetKey);
             return undefined;

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 /**
  * イベント (大会など) のメタデータの表示。
  *
@@ -42,10 +43,18 @@ interface RshogiEventLinkItem {
 const eventLinkItems = (meta: RshogiGameEventMeta): RshogiEventLinkItem[] => {
     const items: RshogiEventLinkItem[] = [];
     if (meta.officialUrl) {
-        items.push({ key: "official", href: meta.officialUrl, label: "大会の公式ページ" });
+        items.push({
+            key: "official",
+            href: meta.officialUrl,
+            label: t("viewer.event.officialPageLink"),
+        });
     }
     if (meta.kifuSourceUrl) {
-        items.push({ key: "kifu-source", href: meta.kifuSourceUrl, label: "棋譜の出典" });
+        items.push({
+            key: "kifu-source",
+            href: meta.kifuSourceUrl,
+            label: t("viewer.event.recordSourceLink"),
+        });
     }
     return items;
 };
@@ -56,7 +65,7 @@ function RshogiEventLink({ item }: { item: RshogiEventLinkItem }): ReactElement 
             {item.label}
             {/* 外部サイトを新しいタブで開くことを、見た目（矢印）と読み上げ（文）の両方で伝える */}
             <span aria-hidden="true"> ↗</span>
-            <span className="sr-only">（新しいタブで開く）</span>
+            <span className="sr-only">{t("viewer.event.newTabLabel")}</span>
         </a>
     );
 }
@@ -71,7 +80,9 @@ export function RshogiEventMetaDetail({ meta }: { meta: RshogiGameEventMeta }): 
         <>
             <span>{meta.title}</span>
             {meta.organizer && (
-                <span className="text-xs text-wafuu-sumi-light">主催: {meta.organizer}</span>
+                <span className="text-xs text-wafuu-sumi-light">
+                    {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
+                </span>
             )}
             {links.length > 0 && (
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">

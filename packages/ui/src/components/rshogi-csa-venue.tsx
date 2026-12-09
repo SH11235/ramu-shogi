@@ -1,7 +1,8 @@
+import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
 /**
  * rshogi viewer の「対局場所」。
  *
- * API の `source` (内部値) と画面上の呼び名の対応をここ 1 か所に置く。
+ * API の `source` (内部値) を対局場所の種類に対応づける。
  * 一覧カード・検索フィルタ・単局ページはすべてここを通す。
  */
 
@@ -18,11 +19,22 @@ interface RshogiVenue {
     label: string;
 }
 
-const VENUE_LABEL: Record<RshogiVenueFilterKind, string> = {
+// 研究ノートのメタに保存する対局場所は表示言語によらず統一する。
+const VENUE_RECORD_LABEL: Record<RshogiVenueFilterKind, string> = {
     rshogi: "rshogi サーバー",
     floodgate: "Floodgate",
     other: "その他",
 };
+
+const VENUE_LABEL_IDS: Record<RshogiVenueFilterKind, SimpleMessageId> = {
+    rshogi: "viewer.venue.rshogiLabel",
+    floodgate: "viewer.venue.floodgateLabel",
+    other: "viewer.venue.otherLabel",
+};
+
+export function rshogiVenueLabel(kind: RshogiVenueFilterKind): string {
+    return t(VENUE_LABEL_IDS[kind]);
+}
 
 /**
  * `source` から対局場所を決める。
@@ -38,11 +50,11 @@ export function resolveRshogiVenue(source: string | undefined): RshogiVenue | un
     switch (source) {
         case "kifu":
         case "floodgate":
-            return { kind: "rshogi", label: VENUE_LABEL.rshogi };
+            return { kind: "rshogi", label: VENUE_RECORD_LABEL.rshogi };
         case "wdoor":
-            return { kind: "floodgate", label: VENUE_LABEL.floodgate };
+            return { kind: "floodgate", label: VENUE_RECORD_LABEL.floodgate };
         case "upload":
-            return { kind: "other", label: VENUE_LABEL.other };
+            return { kind: "other", label: VENUE_RECORD_LABEL.other };
         default:
             return { kind: "unknown", label: source };
     }
@@ -54,9 +66,9 @@ export const RSHOGI_VENUE_FILTERS: readonly {
     label: string;
     sources: readonly string[];
 }[] = [
-    { kind: "rshogi", label: VENUE_LABEL.rshogi, sources: ["kifu", "floodgate"] },
-    { kind: "floodgate", label: VENUE_LABEL.floodgate, sources: ["wdoor"] },
-    { kind: "other", label: VENUE_LABEL.other, sources: ["upload"] },
+    { kind: "rshogi", label: VENUE_RECORD_LABEL.rshogi, sources: ["kifu", "floodgate"] },
+    { kind: "floodgate", label: VENUE_RECORD_LABEL.floodgate, sources: ["wdoor"] },
+    { kind: "other", label: VENUE_RECORD_LABEL.other, sources: ["upload"] },
 ];
 
 // 色だけに頼らないよう、種類ごとにアイコンの形も変え、ラベルを必ず併記する。
@@ -82,6 +94,7 @@ export function RshogiVenueBadge({
 }): ReactElement | null {
     const venue = resolveRshogiVenue(source);
     if (!venue) return null;
+    const label = venue.kind === "unknown" ? venue.label : rshogiVenueLabel(venue.kind);
     return (
         <span
             data-venue={venue.kind}
@@ -92,8 +105,16 @@ export function RshogiVenueBadge({
                 className={`inline-block h-2 w-2 ${VENUE_ICON_CLASS[venue.kind]}`}
             />
             <span>
-                {withLabelPrefix && <span className="sr-only">対局場所: </span>}
-                {venue.label}
+                {withLabelPrefix
+                    ? tRich("viewer.venue.badgeLabel", {
+                          venue: label,
+                          prefix: (chunks) => (
+                              <span key="prefix" className="sr-only">
+                                  {chunks}
+                              </span>
+                          ),
+                      })
+                    : label}
             </span>
         </span>
     );

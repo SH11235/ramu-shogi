@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Spinner } from "../spinner";
 
@@ -17,9 +18,13 @@ export function EngineRestartingOverlay({
     return (
         <div className="fixed inset-0 z-blocking flex flex-col items-center justify-center gap-4 bg-overlay">
             <div className="flex flex-col items-center gap-4 rounded-lg bg-card px-12 py-8 shadow-panel">
-                <Spinner size="xl" label="エンジン再起動中" />
-                <div className="text-base font-medium text-wafuu-sumi">エンジン再起動中...</div>
-                <div className="text-sm text-wafuu-sumi-light">しばらくお待ちください</div>
+                <Spinner size="xl" label={t("engine.restart.spinnerLabel")} />
+                <div className="text-base font-medium text-wafuu-sumi">
+                    {t("engine.restart.progressMessage")}
+                </div>
+                <div className="text-sm text-wafuu-sumi-light">
+                    {t("engine.restart.waitMessage")}
+                </div>
             </div>
         </div>
     );

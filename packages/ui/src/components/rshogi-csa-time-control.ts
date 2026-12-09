@@ -1,3 +1,4 @@
+import { formatNumber, t } from "@shogi/i18n";
 /**
  * 観戦の持ち時間とイベント名の書き方。
  *
@@ -8,14 +9,14 @@ import type { RshogiTimeControl } from "@shogi/match-client";
 import { resolveRshogiVenue } from "./rshogi-csa-venue";
 
 const formatSeconds = (seconds: number): string =>
-    Number.isInteger(seconds) ? String(seconds) : String(Number.parseFloat(seconds.toFixed(3)));
+    formatNumber(seconds, { maximumFractionDigits: 3, useGrouping: false });
 
 const formatMainTime = (seconds: number): string => {
     const minutes = Math.floor(seconds / 60);
     const rest = seconds % 60;
-    if (minutes === 0) return `${formatSeconds(rest)}秒`;
-    if (rest === 0) return `${minutes}分`;
-    return `${minutes}分${formatSeconds(rest)}秒`;
+    if (minutes === 0) return t("viewer.clock.secondsLabel", { seconds: formatSeconds(rest) });
+    if (rest === 0) return t("viewer.clock.minutesLabel", { minutes });
+    return t("viewer.clock.minutesSecondsLabel", { minutes, seconds: formatSeconds(rest) });
 };
 
 /** `byoyomiSeconds` は ms からの丸め値なので、秒未満の秒読みを出すため ms があればそちらを使う。 */
@@ -31,21 +32,38 @@ const byoyomiSecondsOf = (timeControl: RshogiTimeControl): number =>
  */
 export function formatRshogiTimeControl(timeControl: RshogiTimeControl): string {
     const text = formatClockAmounts(timeControl);
-    return timeControl.kind === "stopwatch" ? `${text}（ストップウォッチ）` : text;
+    return timeControl.kind === "stopwatch"
+        ? t("viewer.clock.stopwatchLabel", { time: text })
+        : text;
+}
+
+function clockExtra(timeControl: RshogiTimeControl) {
+    const increment = timeControl.incrementSeconds ?? 0;
+    const byoyomi = byoyomiSecondsOf(timeControl);
+    if (timeControl.kind === "fischer" || (increment > 0 && byoyomi <= 0)) {
+        return { mode: "fischer", extraSeconds: increment } as const;
+    }
+    if (byoyomi > 0) return { mode: "byoyomi", extraSeconds: byoyomi } as const;
+    return { mode: "suddenDeath", extraSeconds: 0 } as const;
 }
 
 function formatClockAmounts(timeControl: RshogiTimeControl): string {
-    const increment = timeControl.incrementSeconds ?? 0;
-    const byoyomi = byoyomiSecondsOf(timeControl);
-    const isFischer = timeControl.kind === "fischer" || (increment > 0 && byoyomi <= 0);
+    const { mode, extraSeconds } = clockExtra(timeControl);
     if (timeControl.mainSeconds <= 0) {
-        if (isFischer) return `1手${formatSeconds(increment)}秒加算`;
-        if (byoyomi > 0) return `1手${formatSeconds(byoyomi)}秒`;
+        if (mode === "fischer")
+            return t("viewer.clock.incrementLabel", { increment: formatSeconds(extraSeconds) });
+        if (mode === "byoyomi")
+            return t("viewer.clock.byoyomiLabel", { byoyomi: formatSeconds(extraSeconds) });
     }
     const main = formatMainTime(timeControl.mainSeconds);
-    if (isFischer) return `${main} + 1手${formatSeconds(increment)}秒加算`;
-    if (byoyomi > 0) return `${main} + 秒読み${formatSeconds(byoyomi)}秒`;
-    return `${main} (切れ負け)`;
+    if (mode === "fischer")
+        return t("viewer.clock.mainIncrementLabel", {
+            main,
+            increment: formatSeconds(extraSeconds),
+        });
+    if (mode === "byoyomi")
+        return t("viewer.clock.mainByoyomiLabel", { main, byoyomi: formatSeconds(extraSeconds) });
+    return t("viewer.clock.suddenDeathLabel", { main });
 }
 
 /** Floodgate のイベント名。`floodgate-300-10F` は持ち時間 300 秒・1 手 10 秒加算、末尾に F が無ければ秒読み。 */
@@ -60,9 +78,17 @@ export function rshogiEventRepeatsVenueAndClock(
     source: string | undefined,
     timeControl: RshogiTimeControl | undefined,
 ): boolean {
-    if (!timeControl || resolveRshogiVenue(source)?.kind !== "floodgate") return false;
-    const label = formatRshogiEventLabel(event);
-    return label !== event && label === `Floodgate ${formatRshogiTimeControl(timeControl)}`;
+    if (
+        !timeControl ||
+        timeControl.kind === "stopwatch" ||
+        resolveRshogiVenue(source)?.kind !== "floodgate"
+    )
+        return false;
+    const eventClock = floodgateEventClock(event);
+    if (!eventClock || eventClock.mainSeconds !== timeControl.mainSeconds) return false;
+    const expected = clockExtra(eventClock);
+    const actual = clockExtra(timeControl);
+    return expected.mode === actual.mode && expected.extraSeconds === actual.extraSeconds;
 }
 
 /**
@@ -70,15 +96,21 @@ export function rshogiEventRepeatsVenueAndClock(
  * それ以外 (大会名など) はそのまま返す。イベントのメタデータで正式名称が引けるときはそちらを優先すること。
  */
 export function formatRshogiEventLabel(event: string): string {
+    const clock = floodgateEventClock(event);
+    return clock
+        ? t("viewer.event.floodgateLabel", { time: formatRshogiTimeControl(clock) })
+        : event;
+}
+
+function floodgateEventClock(event: string): RshogiTimeControl | undefined {
     const match = FLOODGATE_EVENT.exec(event);
-    if (!match) return event;
-    const mainSeconds = Number(match[1]);
+    if (!match) return undefined;
     const extra = Number(match[2]);
     const fischer = match[3] === "F";
-    return `Floodgate ${formatRshogiTimeControl({
+    return {
         kind: fischer ? "fischer" : "countdown",
-        mainSeconds,
+        mainSeconds: Number(match[1]),
         byoyomiSeconds: fischer ? 0 : extra,
         incrementSeconds: fischer ? extra : 0,
-    })}`;
+    };
 }

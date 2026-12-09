@@ -1,4 +1,5 @@
 import type { BoardState, NnueSelection } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { AiSupportSettings, Seat } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import {
@@ -75,8 +76,14 @@ export function OnlineAiPanel({
 
     return (
         <AiHintPanel
-            title="AI 解析"
-            remainingLabel={isLimited ? `残り ${myAnalysisRemaining ?? 0} 回` : null}
+            title={t("onlineGame.analysis.panelTitle")}
+            remainingLabel={
+                isLimited
+                    ? t("onlineGame.analysis.remainingUsesLabel", {
+                          count: myAnalysisRemaining ?? 0,
+                      })
+                    : null
+            }
             isAnalyzing={isAnalyzing}
             moves={moves}
             canAnalyze={canClickAnalyze}

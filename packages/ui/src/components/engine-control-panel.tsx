@@ -7,6 +7,7 @@ import type {
     SearchLimits,
     ThreadInfo,
 } from "@shogi/engine-client";
+import { formatDateTime, formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Button } from "./button";
@@ -49,7 +50,7 @@ type UsiOptionDefinition = {
     defaultValue: number | boolean;
     min?: number;
     max?: number;
-    note?: string;
+    note?: SimpleMessageId;
 };
 
 type EnginePosition = {
@@ -65,7 +66,6 @@ interface EngineControlPanelProps {
     maxLogs?: number;
 }
 
-const DEFAULT_POSITION: EnginePosition = { label: "開始局面 (startpos)", sfen: "startpos" };
 const DEFAULT_LIMITS: LimitsFormState = {
     depth: "",
     nodes: "",
@@ -90,7 +90,7 @@ const USI_OPTIONS: UsiOptionDefinition[] = [
         defaultValue: 1,
         min: 1,
         max: 4,
-        note: "並列探索スレッド数 (次回 init 時に適用)",
+        note: "engine.controls.threadsOptionHint",
     },
     { name: "USI_Hash", type: "spin", defaultValue: 256, min: 1, max: 4096 },
     { name: "USI_Ponder", type: "check", defaultValue: false },
@@ -292,8 +292,8 @@ function normalizeOptionId(name: string): string {
 
 export function EngineControlPanel({
     engine,
-    position = DEFAULT_POSITION,
-    triggerLabel = "エンジン操作パネル",
+    position = { label: t("engine.controls.defaultPositionLabel"), sfen: "startpos" },
+    triggerLabel = t("engine.controls.triggerButton"),
     maxLogs = DEFAULT_MAX_LOGS,
 }: EngineControlPanelProps): ReactElement {
     const [open, setOpen] = useState(false);
@@ -394,7 +394,9 @@ export function EngineControlPanel({
             }
             const numValue = parseNumber(raw);
             if (numValue === undefined) {
-                pushUiError(`${opt.name} に数値を入力してください`);
+                pushUiError(
+                    t("engine.controls.invalidOptionNumberError", { optionName: opt.name }),
+                );
                 hadError = true;
                 continue;
             }
@@ -496,24 +498,29 @@ export function EngineControlPanel({
 
     const statusLabel =
         status === "idle"
-            ? "待機中"
+            ? t("engine.controls.idleLabel")
             : status === "init"
-              ? "初期化中..."
+              ? t("engine.controls.initializingLabel")
               : status === "ready"
-                ? "準備完了"
+                ? t("engine.controls.readyLabel")
                 : status === "searching"
-                  ? "探索中..."
+                  ? t("engine.controls.searchingLabel")
                   : status === "stopping"
-                    ? "停止処理中..."
-                    : "エラー";
+                    ? t("engine.controls.stoppingLabel")
+                    : t("engine.controls.errorLabel");
 
     return (
         <div className="flex flex-col gap-2">
             <div className={cn(surfaceClassName, "flex items-center justify-between gap-3")}>
                 <div>
-                    <div className="mb-1 font-semibold">エンジン操作</div>
+                    <div className="mb-1 font-semibold">{t("engine.controls.summaryTitle")}</div>
                     <div className="text-sm text-wafuu-sumi-light">
-                        状態: {statusLabel} {bestmove ? `| 最終 bestmove: ${bestmove}` : ""}
+                        {bestmove
+                            ? t("engine.controls.statusWithBestMoveLabel", {
+                                  status: statusLabel,
+                                  bestmove,
+                              })
+                            : t("engine.controls.statusLabel", { status: statusLabel })}
                     </div>
                 </div>
                 <Dialog open={open} onOpenChange={setOpen}>
@@ -527,10 +534,9 @@ export function EngineControlPanel({
                     </DialogTrigger>
                     <DialogContent className="w-[min(1040px,calc(100%-24px))]">
                         <DialogHeader>
-                            <DialogTitle>エンジン操作パネル</DialogTitle>
+                            <DialogTitle>{t("engine.controls.dialogTitle")}</DialogTitle>
                             <DialogDescription>
-                                Web / Desktop 共通の操作モーダル。USI オプションは engine-usi
-                                の定義に合わせています。
+                                {t("engine.controls.dialogDescription")}
                             </DialogDescription>
                         </DialogHeader>
 
@@ -538,12 +544,18 @@ export function EngineControlPanel({
                             <section className={cn(surfaceClassName, "p-3")}>
                                 <div className="flex justify-between gap-3">
                                     <div>
-                                        <div className="font-semibold">接続・初期化</div>
+                                        <div className="font-semibold">
+                                            {t("engine.controls.setupHeading")}
+                                        </div>
                                         <div className="text-sm text-wafuu-sumi-light">
-                                            状態: {statusLabel}
+                                            {t("engine.controls.statusLabel", {
+                                                status: statusLabel,
+                                            })}
                                         </div>
                                         <div className="text-xs text-wafuu-sumi-light">
-                                            局面: {position.label ?? position.sfen}
+                                            {t("engine.controls.positionLabel", {
+                                                position: position.label ?? position.sfen,
+                                            })}
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -562,7 +574,7 @@ export function EngineControlPanel({
                                             variant="secondary"
                                             className="px-3"
                                         >
-                                            ログクリア
+                                            {t("engine.controls.clearLogButton")}
                                         </Button>
                                     </div>
                                 </div>
@@ -570,14 +582,16 @@ export function EngineControlPanel({
 
                             <section className={cn(surfaceClassName, "p-3")}>
                                 <div className="mb-2 flex items-center justify-between gap-3">
-                                    <div className="font-semibold">NPS 計測（局面・スレッド）</div>
+                                    <div className="font-semibold">
+                                        {t("engine.controls.benchmarkHeading")}
+                                    </div>
                                     <Button
                                         type="button"
                                         onClick={updateThreadInfo}
                                         variant="secondary"
                                         className="px-3"
                                     >
-                                        スレッド情報更新
+                                        {t("engine.controls.refreshThreadsButton")}
                                     </Button>
                                 </div>
                                 <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
@@ -585,7 +599,9 @@ export function EngineControlPanel({
                                         htmlFor="engine-panel-threads"
                                         className="flex flex-col gap-1"
                                     >
-                                        <span className={labelClassName}>スレッド数</span>
+                                        <span className={labelClassName}>
+                                            {t("engine.controls.threadCountLabel")}
+                                        </span>
                                         <NativeSelect
                                             id="engine-panel-threads"
                                             value={String(threadSetting)}
@@ -626,7 +642,9 @@ export function EngineControlPanel({
                                         htmlFor="engine-panel-moves"
                                         className="flex flex-col gap-1"
                                     >
-                                        <span className={labelClassName}>moves（空白区切り）</span>
+                                        <span className={labelClassName}>
+                                            {t("engine.controls.movesInputLabel")}
+                                        </span>
                                         <Input
                                             id="engine-panel-moves"
                                             value={positionMoves}
@@ -648,24 +666,34 @@ export function EngineControlPanel({
                                         variant="secondary"
                                         className="px-3"
                                     >
-                                        現在局面をセット
+                                        {t("engine.controls.setCurrentPositionButton")}
                                     </Button>
                                     <span className="text-xs text-wafuu-sumi-light">
-                                        スレッド変更は init
-                                        で反映されます（探索開始時に差分があれば自動で init します）
+                                        {t("engine.controls.threadsInitHint")}
                                     </span>
                                 </div>
                                 <div className="mt-2 text-xs text-wafuu-sumi-light">
-                                    選択中: {threadSetting > 0 ? threadSetting : "自動"} / 適用中:{" "}
-                                    {threadInfo?.activeThreads ?? "-"}
+                                    {t("engine.controls.threadSettingsLabel", {
+                                        selected:
+                                            threadSetting > 0
+                                                ? formatNumber(threadSetting)
+                                                : t("engine.controls.automaticThreadsLabel"),
+                                        active: threadInfo
+                                            ? formatNumber(threadInfo.activeThreads)
+                                            : "-",
+                                    })}
                                 </div>
                             </section>
 
                             <section className={cn(surfaceClassName, "p-3 bg-muted")}>
-                                <div className="mb-2 font-semibold">デバッグ情報 (開発者向け)</div>
+                                <div className="mb-2 font-semibold">
+                                    {t("engine.controls.debugHeading")}
+                                </div>
                                 <div className="grid gap-2 text-xs [grid-template-columns:repeat(auto-fit,minmax(140px,1fr))]">
                                     <Card variant="inset" className="p-2">
-                                        <div className={labelClassName}>アクティブスレッド</div>
+                                        <div className={labelClassName}>
+                                            {t("engine.controls.activeThreadsLabel")}
+                                        </div>
                                         <div
                                             className={cn(
                                                 "text-base font-semibold",
@@ -678,19 +706,25 @@ export function EngineControlPanel({
                                         </div>
                                     </Card>
                                     <Card variant="inset" className="p-2">
-                                        <div className={labelClassName}>最大スレッド</div>
+                                        <div className={labelClassName}>
+                                            {t("engine.controls.maxThreadsLabel")}
+                                        </div>
                                         <div className="text-base font-semibold">
                                             {threadInfo?.maxThreads ?? "-"}
                                         </div>
                                     </Card>
                                     <Card variant="inset" className="p-2">
-                                        <div className={labelClassName}>ハードウェア並列数</div>
+                                        <div className={labelClassName}>
+                                            {t("engine.controls.hardwareConcurrencyLabel")}
+                                        </div>
                                         <div className="text-base font-semibold">
                                             {threadInfo?.hardwareConcurrency ?? "-"}
                                         </div>
                                     </Card>
                                     <Card variant="inset" className="p-2">
-                                        <div className={labelClassName}>スレッド利用可能</div>
+                                        <div className={labelClassName}>
+                                            {t("engine.controls.threadSupportLabel")}
+                                        </div>
                                         <div
                                             className={cn(
                                                 "text-sm font-semibold",
@@ -703,9 +737,11 @@ export function EngineControlPanel({
                                         </div>
                                     </Card>
                                     <Card variant="inset" className="p-2">
-                                        <div className={labelClassName}>最新 NPS</div>
+                                        <div className={labelClassName}>
+                                            {t("engine.controls.latestNpsLabel")}
+                                        </div>
                                         <div className="text-base font-semibold">
-                                            {latestNps !== null ? latestNps.toLocaleString() : "-"}
+                                            {latestNps !== null ? formatNumber(latestNps) : "-"}
                                         </div>
                                     </Card>
                                     <Card variant="inset" className="p-2">
@@ -728,13 +764,14 @@ export function EngineControlPanel({
                                     </Card>
                                 </div>
                                 <div className="mt-2 text-xs text-wafuu-sumi-light">
-                                    スレッド利用には crossOriginIsolated=true と SharedArrayBuffer
-                                    が必要です
+                                    {t("engine.controls.threadSupportHint")}
                                 </div>
                             </section>
 
                             <section className={surfaceClassName}>
-                                <div className="mb-2 font-semibold">探索パラメータ</div>
+                                <div className="mb-2 font-semibold">
+                                    {t("engine.controls.searchParamsHeading")}
+                                </div>
                                 <div className={gridClassName}>
                                     <label
                                         htmlFor={LIMIT_INPUT_IDS.depth}
@@ -752,7 +789,7 @@ export function EngineControlPanel({
                                                     limits: { ...limits, depth: e.target.value },
                                                 })
                                             }
-                                            placeholder="例: 12"
+                                            placeholder={t("engine.controls.depthPlaceholder")}
                                             className={inputClassName}
                                         />
                                     </label>
@@ -772,7 +809,7 @@ export function EngineControlPanel({
                                                     limits: { ...limits, byoyomi: e.target.value },
                                                 })
                                             }
-                                            placeholder="例: 5000"
+                                            placeholder={t("engine.controls.moveTimePlaceholder")}
                                             className={inputClassName}
                                         />
                                     </label>
@@ -792,7 +829,7 @@ export function EngineControlPanel({
                                                     limits: { ...limits, nodes: e.target.value },
                                                 })
                                             }
-                                            placeholder="例: 100000"
+                                            placeholder={t("engine.controls.nodesPlaceholder")}
                                             className={inputClassName}
                                         />
                                     </label>
@@ -815,7 +852,7 @@ export function EngineControlPanel({
                                                     },
                                                 })
                                             }
-                                            placeholder="例: 1000"
+                                            placeholder={t("engine.controls.multiPvPlaceholder")}
                                             className={inputClassName}
                                         />
                                     </label>
@@ -835,12 +872,16 @@ export function EngineControlPanel({
                                             })
                                         }
                                     />
-                                    <span className="text-sm">ponder を有効化</span>
+                                    <span className="text-sm">
+                                        {t("engine.controls.enablePonderLabel")}
+                                    </span>
                                 </label>
                             </section>
 
                             <section className={surfaceClassName}>
-                                <div className="mb-2 font-semibold">USI オプション</div>
+                                <div className="mb-2 font-semibold">
+                                    {t("engine.controls.optionsHeading")}
+                                </div>
                                 <div className={gridClassName}>
                                     {USI_OPTIONS.map((opt) => (
                                         <div key={opt.name} className="flex flex-col gap-1">
@@ -889,12 +930,16 @@ export function EngineControlPanel({
                                                 />
                                             )}
                                             {opt.note ? (
-                                                <span className={labelClassName}>{opt.note}</span>
+                                                <span className={labelClassName}>
+                                                    {t(opt.note)}
+                                                </span>
                                             ) : null}
                                         </div>
                                     ))}
                                 </div>
-                                <div className="mt-3 font-semibold">カスタム setoption</div>
+                                <div className="mt-3 font-semibold">
+                                    {t("engine.controls.customOptionHeading")}
+                                </div>
                                 <div className="mt-1.5 grid gap-2 [grid-template-columns:1.2fr_1fr]">
                                     <Input
                                         placeholder="name"
@@ -920,7 +965,7 @@ export function EngineControlPanel({
                                     />
                                 </div>
                                 <div className="mt-1 text-xs text-wafuu-sumi-light">
-                                    追加の USI オプションを送る場合に使用します（型は自動推定）。
+                                    {t("engine.controls.customOptionHint")}
                                 </div>
                             </section>
 
@@ -931,7 +976,9 @@ export function EngineControlPanel({
                                     disabled={status === "searching" || busy}
                                     className="min-w-[140px] px-3.5"
                                 >
-                                    {status === "searching" ? "探索中…" : "search / start"}
+                                    {status === "searching"
+                                        ? t("engine.controls.searchProgressMessage")
+                                        : "search / start"}
                                 </Button>
                                 <Button
                                     type="button"
@@ -948,9 +995,11 @@ export function EngineControlPanel({
                                 className={cn(surfaceClassName, "max-h-[280px] overflow-auto")}
                             >
                                 <div className="flex items-center justify-between">
-                                    <div className="font-semibold">ログ (最新が上)</div>
+                                    <div className="font-semibold">
+                                        {t("engine.controls.logHeading")}
+                                    </div>
                                     <span className="text-xs text-wafuu-sumi-light">
-                                        最大 {maxLogs} 件を保持
+                                        {t("engine.controls.logCapacityLabel", { count: maxLogs })}
                                     </span>
                                 </div>
                                 <ul className="mt-2.5 flex flex-col gap-1.5">
@@ -960,7 +1009,11 @@ export function EngineControlPanel({
                                             className="rounded-md border border-border bg-muted px-2.5 py-2"
                                         >
                                             <div className="mb-0.5 text-xs text-wafuu-sumi-light">
-                                                {log.timestamp.toLocaleTimeString()}
+                                                {formatDateTime(log.timestamp, {
+                                                    hour: "numeric",
+                                                    minute: "numeric",
+                                                    second: "numeric",
+                                                })}
                                             </div>
                                             <div className="font-mono text-sm">{log.text}</div>
                                         </li>

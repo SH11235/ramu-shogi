@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
 /** 閉じるの「×」の印。文字の「✕」はフォントで太さと位置が変わるので、閉じる操作にはこれを使う。 */
@@ -32,7 +33,7 @@ const SIZE_CLASS = {
 export function CloseIconButton({
     size = "md",
     className,
-    "aria-label": ariaLabel = "閉じる",
+    "aria-label": ariaLabel = t("common.closeButton"),
     ...props
 }: ComponentPropsWithRef<"button"> & { size?: keyof typeof SIZE_CLASS }): ReactElement {
     return (

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 /**
  * 棋譜ビューア・観戦の「この局面から対局」。
  *
@@ -55,9 +56,9 @@ export function PlayFromPositionButton({ onClick }: { onClick: () => void }): Re
             type="button"
             variant="outline"
             onClick={onClick}
-            title="いま表示している局面を対局ページで開きます（先後・相手・持ち時間は対局ページで選べます）"
+            title={t("viewer.playFromPosition.playHint")}
         >
-            この局面から対局
+            {t("viewer.playFromPosition.playButton")}
         </Button>
     );
 }

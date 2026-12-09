@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 
 function formatMs(ms: number): string {
@@ -39,12 +40,16 @@ export function PlayerHeader({
                 >
                     {seat === "b" ? "▲" : "△"} {name}
                 </span>
-                {isOffline && <span className="text-xs text-destructive">● 切断中</span>}
+                {isOffline && (
+                    <span className="text-xs text-destructive">
+                        {t("onlineGame.playerHeader.disconnectedLabel")}
+                    </span>
+                )}
                 {passRightsCount !== undefined && (
                     <span
                         className={`text-xs ${passRightsCount > 0 ? "text-wafuu-sumi-light" : "text-wafuu-sumi-light/50"}`}
                     >
-                        パス権: {passRightsCount}
+                        {t("onlineGame.playerHeader.passRightsLabel", { count: passRightsCount })}
                     </span>
                 )}
             </div>
@@ -58,7 +63,7 @@ export function PlayerHeader({
                             {formatMs(0)}
                         </span>
                         <span className="col-start-1 row-start-1 self-center justify-self-end font-sans text-xs">
-                            無制限
+                            {t("onlineGame.playerHeader.unlimitedTimeLabel")}
                         </span>
                     </>
                 ) : (

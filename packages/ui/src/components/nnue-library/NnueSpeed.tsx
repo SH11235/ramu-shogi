@@ -7,6 +7,7 @@ import {
 } from "@shogi/app-controller";
 import type { NnueMeta, NnueSpeedRow } from "@shogi/app-core";
 import { detectParallelism, formatNodesPerSecond, nnueSpeedRows } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../button";
@@ -124,7 +125,7 @@ export function useNnueSpeedBenchmark(support: NnueSpeedSupport | undefined) {
         // 裏に回ったブラウザは探索を遅らせるので、測った値が低く出る。止めて捨てる。
         const onVisibilityChange = () => {
             if (document.visibilityState === "hidden") {
-                abort("画面を離れたので、測るのをやめました。");
+                abort(t("nnue.speed.navigationAbortMessage"));
             }
         };
         document.addEventListener("visibilitychange", onVisibilityChange);
@@ -142,7 +143,7 @@ export function useNnueSpeedBenchmark(support: NnueSpeedSupport | undefined) {
             unsubscribeActivity = engineActivity.subscribe(() => {
                 const { live, searching } = engineActivity.getSnapshot();
                 if (live > liveBefore + 1 || searching > 1) {
-                    abort("対局・解析が始まったので、測るのをやめました。");
+                    abort(t("nnue.speed.engineBusyAbortMessage"));
                 }
             });
             // エンジンの起動・NNUE の読み込みの間は「準備中」のままにし、最初の局面を読み始めて
@@ -172,10 +173,10 @@ export function useNnueSpeedBenchmark(support: NnueSpeedSupport | undefined) {
                 phase: "done",
                 contentHash,
                 message: controller.signal.aborted
-                    ? { label: "中断しました", detail: abortReasonRef.current }
+                    ? { label: t("nnue.speed.abortedLabel"), detail: abortReasonRef.current }
                     : {
-                          label: "測れませんでした",
-                          detail: "測れませんでした。もう一度お試しください。",
+                          label: t("nnue.speed.failureLabel"),
+                          detail: t("nnue.speed.failureMessage"),
                       },
             });
         } finally {
@@ -267,9 +268,9 @@ export function NnueSpeedTable({
     const blockedReason =
         disabledReason ??
         (benchmark.isRunning
-            ? "ほかの計測が終わってから測れます"
+            ? t("nnue.speed.benchmarkBusyHint")
             : benchmark.isEngineBusy
-              ? "対局・解析中は測れません"
+              ? t("nnue.speed.engineBusyHint")
               : undefined);
     // 局面ごとに決まった時間だけ読むので、残りの局面の数と、いまの局面を読み始めてからの時間で
     // 残り時間が分かる。局面が替わるのを待たず 1 秒ごとに数え直す（止まって見えないように）。
@@ -289,8 +290,10 @@ export function NnueSpeedTable({
     const progressLabel = !running
         ? null
         : runningIndex === null
-          ? "準備中"
-          : `あと約 ${benchmarkRemainingSeconds(runningIndex, clock.now - clock.indexStartedAt)} 秒`;
+          ? t("nnue.speed.preparingLabel")
+          : t("nnue.speed.remainingTimeLabel", {
+                seconds: benchmarkRemainingSeconds(runningIndex, clock.now - clock.indexStartedAt),
+            });
 
     const canMeasure = support.createBenchmarkClient !== undefined;
     if (!canMeasure && rows.length === 0) return null;
@@ -301,7 +304,7 @@ export function NnueSpeedTable({
                 <div className="flex w-full min-w-0 items-center gap-2">
                     <NativeSelect
                         wrapperClassName="shrink-0"
-                        aria-label="測るスレッド数"
+                        aria-label={t("nnue.speed.threadSelectLabel")}
                         value={selectedThreads}
                         onChange={(event) => setSelectedThreads(Number(event.target.value))}
                         disabled={running !== null}
@@ -313,7 +316,7 @@ export function NnueSpeedTable({
                             (_, index) => index + 1,
                         ).map((threads) => (
                             <option key={threads} value={threads}>
-                                {threads} スレッド
+                                {t("nnue.speed.threadOptionLabel", { count: threads })}
                             </option>
                         ))}
                     </NativeSelect>
@@ -322,7 +325,9 @@ export function NnueSpeedTable({
                         variant="outline"
                         className="h-8 shrink-0 px-3 text-xs [@media(pointer:coarse)]:text-base"
                         disabled={running !== null || blockedReason !== undefined}
-                        title={blockedReason ?? `約 ${totalSeconds} 秒読んで測ります`}
+                        title={
+                            blockedReason ?? t("nnue.speed.startHint", { seconds: totalSeconds })
+                        }
                         onClick={() => {
                             // 押したときに注記が出ていれば、測り終えるまで出したままにする
                             setNoteDuringRun(Boolean(downloadNote));
@@ -333,7 +338,7 @@ export function NnueSpeedTable({
                             });
                         }}
                     >
-                        {progressLabel ?? "測る"}
+                        {progressLabel ?? t("nnue.speed.startButton")}
                     </Button>
                     {/* 出たり消えたりしてもカードの高さが変わらないよう、操作の行に一言だけ置く */}
                     {message && (
@@ -352,15 +357,19 @@ export function NnueSpeedTable({
             <section
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
                 tabIndex={0}
-                aria-label={`${name} の速さの表`}
+                aria-label={t("nnue.speed.tableLabel", { name })}
                 className="max-w-full overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
                     <thead>
                         <tr className="border-b border-border">
-                            <th className="py-1 pr-4 font-normal">スレッド数</th>
+                            <th className="py-1 pr-4 font-normal">
+                                {t("nnue.speed.threadCountHeading")}
+                            </th>
                             <th className="py-1 pr-4 font-normal">NPS</th>
-                            <th className="py-1 font-normal">対局での実測</th>
+                            <th className="py-1 font-normal">
+                                {t("nnue.speed.observedSpeedHeading")}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -369,15 +378,20 @@ export function NnueSpeedTable({
                                 <td className="py-1 pr-4">{row.threads}</td>
                                 <td className="py-1 pr-4">
                                     {running?.threads === row.threads
-                                        ? "測定中"
+                                        ? t("nnue.speed.measuringLabel")
                                         : row.benchmarkNps === null
                                           ? "—"
-                                          : `約 ${formatNodesPerSecond(row.benchmarkNps)}`}
+                                          : t("nnue.speed.estimatedNpsLabel", {
+                                                nps: formatNodesPerSecond(row.benchmarkNps),
+                                            })}
                                 </td>
                                 <td className="py-1">
                                     {row.observedNps === null
                                         ? "—"
-                                        : `約 ${formatNodesPerSecond(row.observedNps)}・${row.observedCount} 回`}
+                                        : t("nnue.speed.observedNpsLabel", {
+                                              nps: formatNodesPerSecond(row.observedNps),
+                                              count: row.observedCount,
+                                          })}
                                 </td>
                             </tr>
                         ))}

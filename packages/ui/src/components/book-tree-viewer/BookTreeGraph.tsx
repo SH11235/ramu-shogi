@@ -1,5 +1,6 @@
 import { type BookTree, type BookTreeNode, deriveLastMove } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import {
     type ReactElement,
     type ReactNode,
@@ -318,20 +319,31 @@ function GraphNodes({
                 const branch =
                     node.children.length > 1 || (node.children.length > 0 && !isOpen(node));
                 const open = isOpen(node);
-                const notes = value?.live ? ["読み中"] : [];
+                const nodeLabel =
+                    value === undefined
+                        ? label
+                        : value.live
+                          ? t("book.graph.readingNodeLabel", {
+                                move: label,
+                                evaluation: value.text,
+                            })
+                          : t("book.graph.evaluatedNodeLabel", {
+                                move: label,
+                                evaluation: value.text,
+                            });
                 return (
                     <div key={nodeIds?.[id] ?? id}>
                         <button
                             type="button"
                             data-node={id}
-                            aria-label={[
-                                label,
-                                value === undefined ? "" : `評価値 ${value.text}`,
-                                ...notes,
-                            ]
-                                .filter(Boolean)
-                                .join("、")}
-                            title={onHover ? undefined : [label, ...notes].join("\n")}
+                            aria-label={nodeLabel}
+                            title={
+                                onHover
+                                    ? undefined
+                                    : value?.live
+                                      ? t("book.graph.readingNodeHint", { move: label })
+                                      : label
+                            }
                             onClick={() => onSelect(id)}
                             onPointerMove={
                                 onHover &&
@@ -388,9 +400,16 @@ function GraphNodes({
                         {branch && !compact && (
                             <button
                                 type="button"
-                                aria-label={`${label} の先を${open ? "たたむ" : `開く（${counts[id].toLocaleString("ja-JP")} 手）`}`}
+                                aria-label={
+                                    open
+                                        ? t("book.graph.collapseBranchButton", { move: label })
+                                        : t("book.graph.expandBranchButton", {
+                                              move: label,
+                                              count: counts[id],
+                                          })
+                                }
                                 aria-expanded={open}
-                                title="Shift を押しながらで、先の枝もまとめて開く・たたむ"
+                                title={t("book.graph.toggleBranchesHint")}
                                 onClick={(event) => onToggle(id, !open, event.shiftKey)}
                                 className="absolute flex items-center justify-center rounded-full border border-wafuu-kincha bg-background text-xs leading-none text-wafuu-sumi-light hover:border-wafuu-sumi hover:text-wafuu-sumi"
                                 style={{
@@ -401,7 +420,9 @@ function GraphNodes({
                                     paddingInline: open ? 0 : 3,
                                 }}
                             >
-                                {open ? "−" : `${counts[id].toLocaleString("ja-JP")}手`}
+                                {open
+                                    ? "−"
+                                    : t("book.graph.branchMoveCountLabel", { count: counts[id] })}
                             </button>
                         )}
                     </div>
@@ -435,12 +456,15 @@ function SummaryLine({
         <div className="flex items-baseline gap-2 text-xs text-wafuu-sumi">
             <span className="font-medium">
                 {node.parent === null
-                    ? "開始局面"
-                    : `${(node.position.ply ?? 1) - 1}手目 ${moveLabel(tree, node)}`}
+                    ? t("book.position.startLabel")
+                    : t("book.graph.selectedMoveLabel", {
+                          ply: (node.position.ply ?? 1) - 1,
+                          move: moveLabel(tree, node),
+                      })}
             </span>
             {value !== undefined && (
                 <span className={cn("tabular-nums", valueClass(value.value))}>
-                    評価値 {value.text}
+                    {t("book.graph.evaluationLabel", { evaluation: value.text })}
                 </span>
             )}
         </div>
@@ -539,7 +563,7 @@ function DockedPosition({
             onPointerEnter={onPointerEnter}
             onPointerLeave={onPointerLeave}
             hidden={!visible}
-            aria-label="局面"
+            aria-label={t("book.graph.positionLabel")}
             style={
                 boardFooter && overlay
                     ? {
@@ -562,10 +586,10 @@ function DockedPosition({
             <div className="flex items-center gap-2 self-stretch">
                 <p className="text-xs text-wafuu-sumi-light">
                     {hovering
-                        ? "マウスを置いた手"
+                        ? t("book.graph.hoveredMoveLabel")
                         : renderBoard
-                          ? "選んでいる手（盤で指すと手を足せます）"
-                          : "選んでいる手"}
+                          ? t("book.graph.editableMoveLabel")
+                          : t("book.graph.selectedMoveHint")}
                 </p>
                 {onCollapse && (
                     <Button
@@ -576,7 +600,9 @@ function DockedPosition({
                         aria-expanded={!collapsed}
                         onClick={() => onCollapse(!collapsed)}
                     >
-                        {collapsed ? "盤を出す" : "盤をたたむ"}
+                        {collapsed
+                            ? t("book.graph.expandBoardButton")
+                            : t("book.graph.collapseBoardButton")}
                     </Button>
                 )}
             </div>
@@ -602,7 +628,7 @@ function DockedPosition({
                     className="self-stretch"
                     onClick={() => onOpen(id)}
                 >
-                    この局面を盤で開く
+                    {t("book.graph.openPositionButton")}
                 </Button>
             )}
         </aside>
@@ -650,7 +676,7 @@ function PanelToggle({
                     fill="currentColor"
                 />
             </svg>
-            {side === "left" ? "局面" : "一覧"}
+            {side === "left" ? t("book.graph.positionTab") : t("book.graph.listTab")}
         </button>
     );
 }
@@ -676,7 +702,7 @@ export function BookTreeGraph({
     boardFooter,
     readingSummary,
     valueFor,
-    label = "定跡の木",
+    label = t("book.graph.graphLabel"),
     selected,
     onSelect,
     flipBoard = false,
@@ -1253,7 +1279,7 @@ export function BookTreeGraph({
                     </div>
                 )}
                 <nav
-                    aria-label="選んだ手までの道筋"
+                    aria-label={t("book.graph.pathLabel")}
                     className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap"
                 >
                     {trail[0].parent !== null && (
@@ -1278,7 +1304,7 @@ export function BookTreeGraph({
                                 )}
                             >
                                 {node.parent === null
-                                    ? "開始"
+                                    ? t("book.graph.startMarkerLabel")
                                     : `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node)}`}
                             </button>
                         </span>
@@ -1333,8 +1359,10 @@ export function BookTreeGraph({
                                                     style={{ left: boxLeft(col) + 4 }}
                                                 >
                                                     {col === 0
-                                                        ? "開始"
-                                                        : `${col + rootPly - 1}手目`}
+                                                        ? t("book.graph.startMarkerLabel")
+                                                        : t("book.graph.moveNumberLabel", {
+                                                              ply: col + rootPly - 1,
+                                                          })}
                                                 </span>
                                             ),
                                         )}
@@ -1395,8 +1423,8 @@ export function BookTreeGraph({
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 w-7 p-0"
-                                aria-label="縮小"
-                                title="縮小（Ctrl＋ホイール）"
+                                aria-label={t("book.graph.zoomOutButton")}
+                                title={t("book.graph.zoomOutHint")}
                                 disabled={zoom <= MIN_ZOOM}
                                 onClick={() => zoomTo(zoom / ZOOM_STEP)}
                             >
@@ -1409,15 +1437,15 @@ export function BookTreeGraph({
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 w-7 p-0"
-                                aria-label="拡大"
-                                title="拡大（Ctrl＋ホイール）"
+                                aria-label={t("book.graph.zoomInButton")}
+                                title={t("book.graph.zoomInHint")}
                                 disabled={zoom >= MAX_ZOOM}
                                 onClick={() => zoomTo(zoom * ZOOM_STEP)}
                             >
                                 ＋
                             </Button>
                             <Button variant="ghost" size="sm" className="h-7 px-2" onClick={fitAll}>
-                                全体
+                                {t("book.graph.fitButton")}
                             </Button>
                             <Button
                                 variant="ghost"

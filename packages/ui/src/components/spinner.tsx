@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import type { HTMLAttributes, ReactElement } from "react";
@@ -31,7 +32,7 @@ interface SpinnerProps
 export function Spinner({
     className,
     size,
-    label = "読み込み中...",
+    label = t("common.loadingMessage"),
     ...props
 }: SpinnerProps): ReactElement {
     return (

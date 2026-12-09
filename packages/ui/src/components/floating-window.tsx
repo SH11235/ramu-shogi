@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect } from "react";
 import { cardVariants } from "./card";
@@ -90,7 +91,7 @@ export function FloatingWindow({
                 )}
                 onMouseDown={onMoveStart}
                 role="toolbar"
-                aria-label="ウィンドウ移動ハンドル"
+                aria-label={t("uiMisc.floatingWindow.dragHandleLabel")}
             >
                 {typeof title === "string" ? (
                     <span className="text-sm font-semibold">{title}</span>

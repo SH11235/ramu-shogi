@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 
 /**
@@ -13,11 +14,11 @@ type ConnectionLostNoticeProps = { className?: string } & (
     | { reason: "finished"; onExit: () => void }
 );
 
-const MESSAGES: Record<ConnectionLostNoticeProps["reason"], string> = {
-    seat: "接続が切れました。再読み込みすると元の席に戻れます",
-    reload: "接続が切れました。再読み込みしてください",
-    session: "セッションが切れました。再読み込みして、再度参加してください",
-    finished: "接続が切れている間に、この対局は終了しました",
+const MESSAGES: Record<ConnectionLostNoticeProps["reason"], SimpleMessageId> = {
+    seat: "onlineGame.connectionLost.seatMessage",
+    reload: "onlineGame.connectionLost.reloadMessage",
+    session: "onlineGame.connectionLost.sessionMessage",
+    finished: "onlineGame.connectionLost.finishedMessage",
 };
 
 const BUTTON_CLASS =
@@ -32,10 +33,10 @@ export function ConnectionLostNotice(props: ConnectionLostNoticeProps): ReactEle
                 props.className,
             )}
         >
-            <p className="text-sm text-wafuu-sumi">{MESSAGES[props.reason]}</p>
+            <p className="text-sm text-wafuu-sumi">{t(MESSAGES[props.reason])}</p>
             {props.reason === "finished" ? (
                 <button type="button" onClick={props.onExit} className={BUTTON_CLASS}>
-                    トップへ戻る
+                    {t("onlineGame.navigation.homeButton")}
                 </button>
             ) : (
                 <button
@@ -43,7 +44,7 @@ export function ConnectionLostNotice(props: ConnectionLostNoticeProps): ReactEle
                     onClick={() => window.location.reload()}
                     className={BUTTON_CLASS}
                 >
-                    再読み込み
+                    {t("common.reloadButton")}
                 </button>
             )}
         </div>
