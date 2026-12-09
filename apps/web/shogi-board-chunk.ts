@@ -22,4 +22,10 @@ export const SHOGI_BOARD_MODULES = [
  */
 export const SHOGI_BOARD_ALLOWED_SHARED_MODULES = ["shogi-match/hooks/useLocalStorage.ts"];
 
-export const SHOGI_BOARD_ALLOWED_PACKAGES = ["@shogi/app-core", "@shogi/design-system", "react"];
+/** `@shogi/i18n` は起動時 (main.tsx) に読み込み済みなので、盤から引いても chunk は増えない */
+export const SHOGI_BOARD_ALLOWED_PACKAGES = [
+    "@shogi/app-core",
+    "@shogi/design-system",
+    "@shogi/i18n",
+    "react",
+];
