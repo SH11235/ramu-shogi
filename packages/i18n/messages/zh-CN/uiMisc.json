@@ -1,0 +1,15 @@
+{
+    "mobileGameInfo.panelTitle": "对局信息",
+    "floatingWindow.dragHandleLabel": "窗口移动手柄",
+    "boardPattern.plainLabel": "纯色",
+    "boardPattern.checkeredLabel": "棋盘格",
+    "about.dialogTitle": "关于本应用",
+    "about.licenseHeading": "许可证",
+    "about.licenseDescription": "本应用采用 GNU General Public License v3.0 许可证发布。",
+    "about.sourceCodeLink": "源代码 (GitHub)",
+    "about.fullLicenseLink": "许可证全文 (GPL-3.0)",
+    "about.nnueHeading": "关于 NNUE 文件",
+    "about.nnueDescription": "上传的 NNUE 文件属于用户提供的内容。本应用不管理也不验证其许可证。请确认 NNUE 文件的使用权限后再使用。",
+    "about.pieceImagesHeading": "棋子图像",
+    "about.pieceImagesCredit": "棋子图像使用 sunfish-shogi 以 CC0 1.0 Universal（公有领域）发布的素材。"
+}

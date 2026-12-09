@@ -1,0 +1,15 @@
+{
+    "mobileGameInfo.panelTitle": "對局資訊",
+    "floatingWindow.dragHandleLabel": "視窗拖曳控制點",
+    "boardPattern.plainLabel": "素色",
+    "boardPattern.checkeredLabel": "格紋",
+    "about.dialogTitle": "關於此應用程式",
+    "about.licenseHeading": "授權條款",
+    "about.licenseDescription": "本應用程式採用 GNU General Public License v3.0 授權。",
+    "about.sourceCodeLink": "原始碼 (GitHub)",
+    "about.fullLicenseLink": "授權條款全文 (GPL-3.0)",
+    "about.nnueHeading": "關於 NNUE 檔案",
+    "about.nnueDescription": "上傳的 NNUE 檔案為使用者提供的內容。本應用程式不會管理或驗證其授權條款。請在確認 NNUE 檔案的使用權限後再行使用。",
+    "about.pieceImagesHeading": "棋子圖片",
+    "about.pieceImagesCredit": "棋子圖片使用 sunfish-shogi 以 CC0 1.0 Universal（公眾領域）公開的素材。"
+}

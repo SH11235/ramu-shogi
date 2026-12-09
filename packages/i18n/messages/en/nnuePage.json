@@ -1,0 +1,6 @@
+{
+    "account.loadError": "Could not load account AI",
+    "account.saveError": "Could not save to account",
+    "account.importError": "Could not import from account",
+    "account.removeError": "Could not remove from account"
+}

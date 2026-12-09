@@ -1,0 +1,21 @@
+{
+    "internalEngineLabel": "內建引擎",
+    "retryButton": "重試",
+    "reloadButton": "重新載入",
+    "loadingMessage": "載入中...",
+    "copyButton": "複製",
+    "loadMoreButton": "載入更多",
+    "senteLabel": "先手",
+    "goteLabel": "後手",
+    "loadingEllipsisMessage": "載入中…",
+    "deleteButton": "刪除",
+    "reloadAgainButton": "再次載入",
+    "closeButton": "關閉",
+    "rateLimitedError": "操作過於頻繁，請稍候再試",
+    "sessionExpiredError": "登入已過期，請重新載入頁面並重新登入",
+    "cancelButton": "取消",
+    "privateVisibilityLabel": "不公開",
+    "shareLinkCopied": "已複製分享連結。",
+    "shareLinkCopyError": "無法複製分享連結。",
+    "dismissButton": "取消"
+}
