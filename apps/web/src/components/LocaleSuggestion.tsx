@@ -47,7 +47,7 @@ export function LocaleSuggestion(): ReactElement | null {
             aria-label={tr.t("seo.suggest.label")}
             className="flex items-center gap-2 border-b border-border bg-wafuu-washi py-1.5 pr-2 pl-4 text-sm text-wafuu-sumi"
         >
-            <span className="min-w-0 flex-1">{tr.t("seo.suggest.message")}</span>
+            <span className="min-w-0">{tr.t("seo.suggest.message")}</span>
             <Button
                 size="sm"
                 variant="outline"
@@ -59,6 +59,7 @@ export function LocaleSuggestion(): ReactElement | null {
             <CloseIconButton
                 size="sm"
                 aria-label={tr.t("seo.suggest.dismiss")}
+                className="ml-auto"
                 onClick={() => {
                     saveLocaleChoice(SOURCE_LOCALE);
                     setDismissed(true);
