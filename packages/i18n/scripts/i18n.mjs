@@ -24,7 +24,19 @@ function readNamespaces(locale) {
     for (const file of readdirSync(dir).sort()) {
         if (!file.endsWith(".json")) continue;
         const ns = file.slice(0, -".json".length);
-        const data = JSON.parse(readFileSync(join(dir, file), "utf8"));
+        const text = readFileSync(join(dir, file), "utf8");
+        // JSON.parse は同じキーの 2 つ目で 1 つ目を黙って上書きするので、先に数える
+        // (訳文ファイルは文字列だけの平らな表で、1 行に 1 つのキーを書く)
+        const keys = [...text.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
+        const seen = new Set();
+        for (const key of keys) {
+            if (seen.has(key))
+                structureErrors.push(
+                    `同じキーが 1 つのファイルに 2 つある: ${locale}/${file} ${key}`,
+                );
+            seen.add(key);
+        }
+        const data = JSON.parse(text);
         result.set(ns, data);
     }
     return result;
@@ -198,8 +210,10 @@ function staleEntries(locale) {
 
 function check() {
     const errors = [];
-    for (const dir of readdirSync(MESSAGES_DIR)) {
-        if (!LOCALES.includes(dir)) errors.push(`知らない言語の置き場: messages/${dir}`);
+    for (const entry of readdirSync(MESSAGES_DIR, { withFileTypes: true })) {
+        if (entry.isDirectory() && !LOCALES.includes(entry.name)) {
+            errors.push(`知らない言語の置き場: messages/${entry.name}`);
+        }
     }
     let generated;
     try {

@@ -9,7 +9,7 @@ import {
     setActiveTranslator,
     splitLocalePrefix,
 } from "@shogi/i18n";
-import { isPublicPath } from "../seo/route-meta";
+import { isPrivatePath } from "../seo/route-meta";
 
 let startup: StartupLocale | null = null;
 
@@ -23,7 +23,7 @@ export function startupLocale(): StartupLocale {
             pathname: window.location.pathname,
             cookie: document.cookie,
             languages: navigator.languages ?? [],
-            isPublicPath,
+            isPersonalPath: isPrivatePath,
         });
         if (startup.replacePath) {
             const { search, hash } = window.location;

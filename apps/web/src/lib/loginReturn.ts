@@ -1,4 +1,4 @@
-import { splitLocalePrefix } from "@shogi/i18n";
+import { localizePath, splitLocalePrefix } from "@shogi/i18n";
 
 /**
  * ログインを始めた画面を覚えておき、ログイン後にそこへ戻すための「戻り先」。
@@ -140,9 +140,22 @@ export function currentReturnPath(
     return sanitizeReturnPath(`${location.pathname}${location.search}${location.hash}`);
 }
 
+/**
+ * 接頭辞の無い戻り先 (`/studies` など画面が組み立てたパス) に、いま開いている画面の表示言語の
+ * 接頭辞を付ける。ログインのあとも同じ言語で戻すため。
+ */
+function withCurrentLocale(path: string | null | undefined): string | null | undefined {
+    if (typeof path !== "string" || !path.startsWith("/") || typeof window === "undefined") {
+        return path;
+    }
+    if (splitLocalePrefix(path).locale) return path;
+    const current = splitLocalePrefix(window.location.pathname).locale;
+    return current ? localizePath(path, current) : path;
+}
+
 /** ログインの画面へのリンク。戻り先が使える値なら `?next=...` を付ける。 */
 export function buildLoginHref(returnPath: string | null | undefined): string {
-    const safe = sanitizeReturnPath(returnPath);
+    const safe = sanitizeReturnPath(withCurrentLocale(returnPath));
     return safe === null ? AUTH_PATH : `${AUTH_PATH}?next=${encodeURIComponent(safe)}`;
 }
 

@@ -63,13 +63,11 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             // 読み上げだけの文 (sr-only) は 1px の箱に収めて隠しているので数えない
             if (!text || el.getClientRects().length === 0 || el.clientWidth <= 1) continue;
             const style = getComputedStyle(el);
-            const hidesOverflow = ["hidden", "clip"].includes(style.overflowX);
-            if (!hidesOverflow) continue;
-            const hasOwnText = Array.from(el.childNodes).some(
-                (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
-            );
-            if (!hasOwnText) continue;
-            const overflow = el.scrollWidth - el.clientWidth;
+            const hides = (value: string) => value === "hidden" || value === "clip";
+            // 子の要素の文字も含め、overflow で隠している箱からはみ出した分を数える (横と縦)
+            const overflowX = hides(style.overflowX) ? el.scrollWidth - el.clientWidth : 0;
+            const overflowY = hides(style.overflowY) ? el.scrollHeight - el.clientHeight : 0;
+            const overflow = Math.max(overflowX, overflowY);
             if (overflow > 1) {
                 const label = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${Array.from(el.classList).slice(0, 3).join(".")}`;
                 problems.push({

@@ -9,7 +9,12 @@ import {
 } from "@shogi/i18n";
 import { seoCatalog } from "@shogi/i18n/seo";
 import { renderPublicPageHtml } from "../src/seo/prerender-html";
-import { isLocalizedPublicPath, isPublicPath, resolvePublicRouteMeta } from "../src/seo/route-meta";
+import {
+    isLocalizedPublicPath,
+    isPrivatePath,
+    isPublicPath,
+    resolvePublicRouteMeta,
+} from "../src/seo/route-meta";
 import { handleUsageRequest, type UsageEnv } from "./usage";
 
 // Cloudflare Workers Rate Limiting API の型定義
@@ -58,17 +63,6 @@ function stagingRobotsResponse(): Response {
     return new Response("User-agent: *\nDisallow:\n", {
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
-}
-
-/** 個人の棋譜・研究ノート・対局ルーム。URL を知る人だけが開く前提なので検索に載せない */
-const PRIVATE_PATH_PREFIXES = ["/games", "/studies", "/online", "/auth"];
-
-// アプリのルーターは大文字・小文字を区別しないので、比較も揃える
-function isPrivatePath(pathname: string): boolean {
-    const lower = pathname.toLowerCase();
-    return PRIVATE_PATH_PREFIXES.some(
-        (prefix) => lower === prefix || lower.startsWith(`${prefix}/`),
-    );
 }
 
 // 個人のページは nofollow にしない (ページ内の公開ページへのリンクはたどらせる)。

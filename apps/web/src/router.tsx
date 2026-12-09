@@ -133,7 +133,8 @@ const gameDetailRoute = createRoute({
             errorMessage: "棋譜の取得に失敗しました",
             notFound: true,
             onUnauthorized: "redirect_to_auth",
-            returnTo: location.href,
+            // 表示言語の接頭辞 (`/en/...`) を残した URL を戻り先にする
+            returnTo: location.publicHref,
         });
 
         const payload = (await response.json()) as GetGameResponse;

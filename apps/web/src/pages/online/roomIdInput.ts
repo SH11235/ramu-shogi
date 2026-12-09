@@ -1,3 +1,5 @@
+import { splitLocalePrefix } from "@shogi/i18n";
+
 // サーバーが発行する部屋の ID は英数字 6 文字。それ以外の ID の部屋は存在しない
 const ROOM_ID_RE = /^[A-Za-z0-9]{6}$/;
 const INVITE_PATH_RE = /^\/online\/([A-Za-z0-9]{6})\/?$/;
@@ -24,7 +26,8 @@ function roomIdFromLink(text: string): string | null {
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     // pathname は「..」などを畳んだ後のものなので、ブラウザで開いたときに着く部屋と一致する
-    const id = INVITE_PATH_RE.exec(url.pathname)?.[1];
+    // 表示言語の接頭辞 (`/en/online/…`) のついたリンクも同じ部屋を指す
+    const id = INVITE_PATH_RE.exec(splitLocalePrefix(url.pathname).path)?.[1];
     return id && !RESERVED_IDS.has(id) ? id : null;
 }
 

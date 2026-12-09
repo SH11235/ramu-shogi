@@ -207,6 +207,22 @@ function findRoute(pathname: string): PublicRouteDef | null {
     return PUBLIC_ROUTES.find((route) => route.path === normalized) ?? null;
 }
 
+/** 個人の棋譜・研究ノート・対局ルーム。URL を知る人だけが開く前提なので検索に載せない */
+const PRIVATE_PATH_PREFIXES = ["/games", "/studies", "/online", "/auth"];
+
+/**
+ * 検索に載せない個人の画面か (言語の接頭辞を外したパスで判定する)。
+ * 表示言語を利用者ごとに決め、URL に言語の接頭辞を付け直すのはこの画面だけ
+ * (検索に載るページの URL は、どの言語の環境で開いても変えない)
+ */
+export function isPrivatePath(pathname: string): boolean {
+    // アプリのルーターは大文字・小文字を区別しないので、比較も揃える
+    const lower = pathname.toLowerCase();
+    return PRIVATE_PATH_PREFIXES.some(
+        (prefix) => lower === prefix || lower.startsWith(`${prefix}/`),
+    );
+}
+
 /** 検索に出す公開ページか (言語の接頭辞を外したパスで判定する) */
 export function isPublicPath(pathname: string): boolean {
     return findRoute(pathname) !== null;

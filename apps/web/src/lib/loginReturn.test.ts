@@ -147,6 +147,19 @@ describe("readReturnPathFromSearch", () => {
     });
 });
 
+describe("buildLoginHref", () => {
+    it("接頭辞の無い戻り先には、いま開いている画面の表示言語の接頭辞を付ける", () => {
+        window.history.replaceState(null, "", "/zh-TW/studies/abc");
+        try {
+            expect(buildLoginHref("/studies")).toBe("/auth?next=%2Fzh-TW%2Fstudies");
+            expect(buildLoginHref("/en/play")).toBe("/auth?next=%2Fen%2Fplay");
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+        expect(buildLoginHref("/studies")).toBe("/auth?next=%2Fstudies");
+    });
+});
+
 describe("currentReturnPath", () => {
     it("棋譜取り込みのハッシュをログインの戻り先に含めない", () => {
         const pathname = "/studies/%69mport//";
