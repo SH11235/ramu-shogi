@@ -186,8 +186,9 @@ export default function AuthPage(): ReactElement {
                     const target = returnPath ?? "/";
                     // 戻り先の表示言語 (`/en/...`) がこの画面と違えば、その言語で開き直す
                     // (ルーターの basepath は起動時の言語のものなので、別の言語の URL は解けない)
+                    const targetPath = new URL(target, "https://return-path.invalid").pathname;
                     if (
-                        splitLocalePrefix(target).locale !==
+                        splitLocalePrefix(targetPath).locale !==
                         splitLocalePrefix(window.location.pathname).locale
                     ) {
                         window.location.assign(target);

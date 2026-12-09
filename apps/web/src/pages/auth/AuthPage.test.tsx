@@ -158,7 +158,7 @@ describe("AuthPage", () => {
             vi.stubGlobal("location", {
                 ...window.location,
                 pathname: "/auth",
-                search: "?setup=username&next=%2Fzh-TW%2Fstudies%2Fabc",
+                search: "?setup=username&next=%2Fen%3Ffrom%3Dshare%23main",
                 assign,
             });
             session = { authenticated: true, user: { id: "user-1", displayName: "" } };
@@ -176,7 +176,7 @@ describe("AuthPage", () => {
                 target: { value: "ラム" },
             });
             fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
-            await waitFor(() => expect(assign).toHaveBeenCalledWith("/zh-TW/studies/abc"));
+            await waitFor(() => expect(assign).toHaveBeenCalledWith("/en?from=share#main"));
             expect(historyPush).not.toHaveBeenCalled();
         });
 

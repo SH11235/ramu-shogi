@@ -67,12 +67,15 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             const clipY = hides(style.overflowY);
             if (!clipX && !clipY) continue;
             // 隠す箱の内側に、子の要素も含めて文字がはみ出していないか (装飾のはみ出しは数えない)
+            // 拡大・縮小 (transform) された箱は、描かれた大きさに合わせて内側を測る
             const box = el.getBoundingClientRect();
+            const scaleX = el.offsetWidth > 0 ? box.width / el.offsetWidth : 1;
+            const scaleY = el.offsetHeight > 0 ? box.height / el.offsetHeight : 1;
             const inner = {
-                left: box.left + el.clientLeft,
-                top: box.top + el.clientTop,
-                right: box.left + el.clientLeft + el.clientWidth,
-                bottom: box.top + el.clientTop + el.clientHeight,
+                left: box.left + el.clientLeft * scaleX,
+                top: box.top + el.clientTop * scaleY,
+                right: box.left + (el.clientLeft + el.clientWidth) * scaleX,
+                bottom: box.top + (el.clientTop + el.clientHeight) * scaleY,
             };
             const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
             let overflow = 0;
@@ -154,7 +157,11 @@ test("検査そのものが、隠す箱からはみ出した文字を見つけ�
         const wide = document.createElement("div");
         wide.style.cssText = "width:300px;height:5px";
         decorated.append(wide);
-        document.body.append(box, decorated);
+        const scaled = document.createElement("div");
+        scaled.style.cssText =
+            "width:100px;font-size:12px;overflow:hidden;white-space:nowrap;transform:scale(2);transform-origin:0 0";
+        scaled.textContent = "fits scaled";
+        document.body.append(box, decorated, scaled);
     });
     const problems = await findLayoutProblems(page);
     expect(problems.map((problem) => problem.text)).toEqual([
