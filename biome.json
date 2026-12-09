@@ -11,7 +11,8 @@
             "!**/packages/rust-core",
             "!**/src-tauri",
             "!**/infra/pulumi",
-            "!**/packages/match-client/src/rshogi-csa/result-codes.json"
+            "!**/packages/match-client/src/rshogi-csa/result-codes.json",
+            "!**/packages/i18n/src/generated"
         ],
         "ignoreUnknown": true
     },

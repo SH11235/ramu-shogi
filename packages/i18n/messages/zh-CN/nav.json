@@ -1,0 +1,14 @@
+{
+    "menu": "菜单",
+    "siteNavigation": "站内导航",
+    "breadcrumb": "面包屑导航",
+    "headerActions": "顶部操作",
+    "section.play": "对局",
+    "section.records": "棋谱",
+    "section.ai": "AI",
+    "login": "登录",
+    "privacy": "隐私政策",
+    "requiresLogin": "需要登录",
+    "language": "语言",
+    "languageWithEnglish": "语言 / Language"
+}

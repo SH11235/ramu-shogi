@@ -1,5 +1,20 @@
+import {
+    createTranslator,
+    type Locale,
+    localizePath,
+    readLocaleCookie,
+    SOURCE_LOCALE,
+    splitLocalePrefix,
+    type Translator,
+} from "@shogi/i18n";
+import { seoCatalog } from "@shogi/i18n/seo";
 import { renderPublicPageHtml } from "../src/seo/prerender-html";
-import { resolvePublicRouteMeta } from "../src/seo/route-meta";
+import {
+    isLocalizedPublicPath,
+    isPrivatePath,
+    isPublicPath,
+    resolvePublicRouteMeta,
+} from "../src/seo/route-meta";
 import { handleUsageRequest, type UsageEnv } from "./usage";
 
 // Cloudflare Workers Rate Limiting API の型定義
@@ -50,22 +65,41 @@ function stagingRobotsResponse(): Response {
     });
 }
 
-/** 個人の棋譜・研究ノート・対局ルーム。URL を知る人だけが開く前提なので検索に載せない */
-const PRIVATE_PATH_PREFIXES = ["/games", "/studies", "/online", "/auth"];
-
-// アプリのルーターは大文字・小文字を区別しないので、比較も揃える
-function isPrivatePath(pathname: string): boolean {
-    const lower = pathname.toLowerCase();
-    return PRIVATE_PATH_PREFIXES.some(
-        (prefix) => lower === prefix || lower.startsWith(`${prefix}/`),
-    );
-}
-
-// 個人のページは nofollow にしない (ページ内の公開ページへのリンクはたどらせる)
+// 個人のページは nofollow にしない (ページ内の公開ページへのリンクはたどらせる)。
+// 言語の接頭辞つきの URL は公開ページだけを検索に出す (アプリの画面は接頭辞なしの URL が正規)
 function resolveRobotsTag(hostname: string, pathname: string): string | null {
     if (isStagingHost(hostname)) return "noindex, nofollow";
-    if (isPrivatePath(pathname)) return "noindex";
+    const { locale, path } = splitLocalePrefix(pathname);
+    if (locale && !isLocalizedPublicPath(path)) return "noindex";
+    if (isPrivatePath(path)) return "noindex";
     return null;
+}
+
+const translators = new Map<Locale, Translator>();
+
+function seoTranslator(locale: Locale): Translator {
+    let translator = translators.get(locale);
+    if (!translator) {
+        translator = createTranslator(locale, seoCatalog(locale));
+        translators.set(locale, translator);
+    }
+    return translator;
+}
+
+/**
+ * 日本語の公開ページの URL を、別の言語を選んで覚えている人が開いたら、その言語の URL へ移す。
+ * 覚えていない人 (クローラーを含む) は日本語のまま。ブラウザの言語だけでは移さない
+ */
+function savedLocaleRedirect(request: Request, url: URL): Response | null {
+    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    if (splitLocalePrefix(url.pathname).locale || !isPublicPath(url.pathname)) return null;
+    const saved = readLocaleCookie(request.headers.get("cookie"));
+    if (!saved || saved === SOURCE_LOCALE) return null;
+    const location = new URL(`${localizePath(url.pathname, saved)}${url.search}`, url.origin);
+    return new Response(null, {
+        status: 302,
+        headers: { location: location.toString(), "cache-control": "no-store", vary: "Cookie" },
+    });
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -368,14 +402,18 @@ async function handleNnueRequest(request: Request, env: Env): Promise<Response |
  */
 async function servePublicPage(request: Request, env: Env, url: URL): Promise<Response | null> {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
-    const meta = resolvePublicRouteMeta(url.pathname);
+    const { locale, path } = splitLocalePrefix(url.pathname);
+    // 訳し終えていないページの言語別の URL は SPA のまま返す (検索には出さない)
+    if (locale && !isLocalizedPublicPath(path)) return null;
+    const translator = seoTranslator(locale ?? SOURCE_LOCALE);
+    const meta = resolvePublicRouteMeta(path, translator);
     if (!meta) return null;
 
     const shellResponse = await env.ASSETS.fetch(new Request(new URL("/", url.origin)));
     if (!shellResponse.ok || !shellResponse.headers.get("content-type")?.includes("text/html")) {
         return null;
     }
-    const html = renderPublicPageHtml(await shellResponse.text(), meta);
+    const html = renderPublicPageHtml(await shellResponse.text(), meta, translator);
     if (!html) return null;
 
     return new Response(request.method === "HEAD" ? null : html, {
@@ -383,6 +421,7 @@ async function servePublicPage(request: Request, env: Env, url: URL): Promise<Re
         headers: {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
+            vary: "Cookie",
         },
     });
 }
@@ -430,6 +469,9 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     const legacyRedirect = legacyPublicGameRedirect(url);
     if (legacyRedirect) return legacyRedirect;
+
+    const localeRedirect = savedLocaleRedirect(request, url);
+    if (localeRedirect) return localeRedirect;
 
     const publicPage = await servePublicPage(request, env, url);
     if (publicPage) {

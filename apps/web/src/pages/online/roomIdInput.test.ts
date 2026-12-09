@@ -5,6 +5,14 @@ const LINK_MESSAGE = "届いた招待リンクを貼ると参加できます";
 const ID_MESSAGE = "英数字 6 文字を入れると参加できます";
 
 describe("parseRoomIdInput", () => {
+    it("表示言語の接頭辞のついた招待リンクも同じ部屋として読む", () => {
+        expect(parseRoomIdInput("https://ramu-shogi.sh11235.com/en/online/Ab12Cd")).toEqual({
+            kind: "ok",
+            roomId: "Ab12Cd",
+        });
+        expect(parseRoomIdInput("/zh-TW/online/Ab12Cd")).toEqual({ kind: "ok", roomId: "Ab12Cd" });
+    });
+
     it("空白だけなら空として扱う", () => {
         expect(parseRoomIdInput("   ")).toEqual({ kind: "empty" });
     });

@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { activeTranslator, t } from "@shogi/i18n";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect } from "react";
@@ -28,7 +29,7 @@ function useDocumentTitle(current: string | undefined): void {
     useEffect(() => {
         if (!current) return;
         const previous = document.title;
-        document.title = formatDocumentTitle(current);
+        document.title = formatDocumentTitle(current, activeTranslator());
         return () => {
             document.title = previous;
         };
@@ -49,7 +50,10 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
             <div className="flex h-10 items-center justify-between gap-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                     <NavDrawer />
-                    <nav aria-label="パンくずリスト" className="flex min-w-0 items-center gap-1">
+                    <nav
+                        aria-label={t("nav.breadcrumb")}
+                        className="flex min-w-0 items-center gap-1"
+                    >
                         {items.map((item, i) => {
                             const hiddenOnMobile = !mobileIndices.includes(i);
                             const firstOnMobile = i === mobileIndices[0];

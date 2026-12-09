@@ -5,6 +5,7 @@ export default defineConfig({
     test: {
         environment: "happy-dom",
         globals: true,
+        setupFiles: ["../../tooling/vitest-i18n-setup.ts"],
     },
     resolve: { alias: workspaceAliases },
 });

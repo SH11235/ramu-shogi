@@ -1,6 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://ramu-shogi.sh11235.com/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/en</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/zh-CN</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/zh-TW</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/" />
+  </url>
   <url><loc>https://ramu-shogi.sh11235.com/play</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/rshogi-viewer</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/rshogi-viewer/players</loc></url>

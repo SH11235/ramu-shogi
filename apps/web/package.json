@@ -21,7 +21,8 @@
         "test:e2e": "playwright test",
         "test:e2e:rooms": "playwright test -c playwright.room.config.ts",
         "test:visual": "playwright test -c playwright.visual.config.ts",
-        "test:visual:update": "playwright test -c playwright.visual.config.ts --update-snapshots"
+        "test:visual:update": "playwright test -c playwright.visual.config.ts --update-snapshots",
+        "test:layout": "playwright test -c playwright.layout.config.ts"
     },
     "dependencies": {
         "@shogi/api-contract": "workspace:*",
@@ -30,6 +31,7 @@
         "@shogi/design-system": "workspace:*",
         "@shogi/engine-client": "workspace:*",
         "@shogi/engine-wasm": "workspace:*",
+        "@shogi/i18n": "workspace:*",
         "@shogi/match-client": "workspace:*",
         "@shogi/study-client": "workspace:*",
         "@shogi/ui": "workspace:*",

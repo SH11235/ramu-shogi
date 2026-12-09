@@ -1,25 +1,37 @@
 // 公開ページの名前と説明。Worker が初期 HTML に書き込み、画面はタブの名前に使う。
 // React・DOM・import.meta.env に触れない（Worker のバンドルからも読むため）。
+// 文は訳文の ID で持ち、表示言語の Translator で引く。
 
-const SITE_NAME = "ラム将棋";
+import { type Locale, localizePath, type SimpleMessageId, type Translator } from "@shogi/i18n";
+
 export const SITE_ORIGIN = "https://ramu-shogi.sh11235.com";
-const HOME_TITLE = "ラム将棋 - ブラウザで AI と指せる無料の将棋アプリ";
+
+interface RouteLinkDef {
+    /** サイト内のパス、または外部の URL */
+    path: string;
+    label: SimpleMessageId;
+}
 
 interface RouteLink {
-    /** サイト内のパス、または外部の URL */
     path: string;
     label: string;
 }
 
-const RSHOGI_CSA_CLIENT_DOC = {
-    path: "https://github.com/SH11235/rshogi/blob/main/docs/csa-client.md",
-    label: "rshogi の CSA クライアント",
-};
-
-export interface PublicRouteMeta {
+interface PublicRouteDef {
     /** 正規のパス。`/` 以外は末尾スラッシュなし、小文字 */
     path: string;
     /** パンくずの末尾と同じ名前。タブの名前になる */
+    label: SimpleMessageId;
+    heading: SimpleMessageId;
+    description: SimpleMessageId;
+    /** 一覧の項目 (名前と説明) を段落にするページは、その項目 */
+    entries?: readonly HomeEntry[];
+    paragraphs: readonly SimpleMessageId[];
+    links: readonly RouteLinkDef[];
+}
+
+export interface PublicRouteMeta {
+    path: string;
     label: string;
     heading: string;
     description: string;
@@ -27,153 +39,221 @@ export interface PublicRouteMeta {
     links: readonly RouteLink[];
 }
 
+interface HomeEntry {
+    path: string;
+    label: SimpleMessageId;
+    description: SimpleMessageId;
+    usageAction: string;
+}
+
+const RSHOGI_CSA_CLIENT_DOC: RouteLinkDef = {
+    path: "https://github.com/SH11235/rshogi/blob/main/docs/csa-client.md",
+    label: "seo.csaClientDoc",
+};
+
 export const HOME_FEATURES = [
     {
         path: "/play",
-        label: "AI対局",
-        description: "強さと持ち時間を選んでAIと指す",
+        label: "seo.feature.play.label",
+        description: "seo.feature.play.description",
         usageAction: "home.play",
     },
     {
         path: "/online",
-        label: "オンライン対局",
-        description: "ルームを作るか、招待を受けて対局する",
+        label: "seo.feature.online.label",
+        description: "seo.feature.online.description",
         usageAction: "home.online",
     },
     {
         path: "/studies",
-        label: "研究ノート",
-        description: "棋譜を解析し、読み筋や変化を残す",
+        label: "seo.feature.studies.label",
+        description: "seo.feature.studies.description",
         usageAction: "home.studies",
     },
     {
         path: "/nnue",
-        label: "AI（評価関数）",
-        description: "NNUEファイルを追加して、対局・解析に使う",
+        label: "seo.feature.nnue.label",
+        description: "seo.feature.nnue.description",
         usageAction: "home.nnue",
     },
-] as const;
+] as const satisfies readonly HomeEntry[];
 
 export const HOME_RECORDS = [
     {
         path: "/games",
-        label: "マイ棋譜",
-        description: "アカウントに保存した棋譜",
+        label: "seo.record.games.label",
+        description: "seo.record.games.description",
         usageAction: "home.games",
     },
     {
         path: "/rshogi-viewer",
-        label: "観戦",
-        description: "エンジン対局の中継と棋譜",
+        label: "seo.record.viewer.label",
+        description: "seo.record.viewer.description",
         usageAction: "home.viewer",
     },
-] as const;
+] as const satisfies readonly HomeEntry[];
 
-const MAIN_LINKS: readonly RouteLink[] = [
-    { path: "/play", label: "AI対局" },
-    { path: "/rshogi-viewer", label: "観戦" },
-    { path: "/public/games", label: "公開棋譜" },
-    { path: "/nnue", label: "AI（評価関数）" },
+const MAIN_LINKS: readonly RouteLinkDef[] = [
+    { path: "/play", label: "seo.feature.play.label" },
+    { path: "/rshogi-viewer", label: "seo.record.viewer.label" },
+    { path: "/public/games", label: "seo.publicGames.label" },
+    { path: "/nnue", label: "seo.feature.nnue.label" },
 ];
 
-const HOME_LINK: RouteLink = { path: "/", label: "ラム将棋のトップ" };
+const HOME_LINK: RouteLinkDef = { path: "/", label: "seo.homeLink" };
 
-function linksExcept(path: string): readonly RouteLink[] {
+function linksExcept(path: string): readonly RouteLinkDef[] {
     return [HOME_LINK, ...MAIN_LINKS.filter((link) => link.path !== path)];
 }
 
-export const PUBLIC_ROUTES: readonly PublicRouteMeta[] = [
+const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     {
         path: "/",
-        label: SITE_NAME,
-        heading: SITE_NAME,
-        description:
-            "ブラウザでAIや人と将棋を指し、研究ノートに読み筋や変化を残せます。NNUEファイルを追加して、対局や解析に使うAIを選べます。",
-        paragraphs: [...HOME_FEATURES, ...HOME_RECORDS].map(
-            (entry) => `${entry.label}：${entry.description}`,
-        ),
+        label: "seo.siteName",
+        heading: "seo.siteName",
+        description: "seo.home.description",
+        entries: [...HOME_FEATURES, ...HOME_RECORDS],
+        paragraphs: [],
         links: [...HOME_FEATURES, ...HOME_RECORDS],
     },
     {
         path: "/play",
-        label: "AI対局",
-        heading: "AI対局",
-        description:
-            "ブラウザ内で動く NNUE エンジンと将棋を指せます。強さと持ち時間を選べ、ログインは不要です。",
-        paragraphs: [
-            "内蔵の NNUE エンジンと指します。強さと持ち時間を選べます。ログインは不要です。",
-            "思考はサーバーではなく、お使いの端末のブラウザ内で行います。",
-        ],
+        label: "seo.feature.play.label",
+        heading: "seo.feature.play.label",
+        description: "seo.play.description",
+        paragraphs: ["seo.play.paragraph1", "seo.play.paragraph2"],
         links: linksExcept("/play"),
     },
     {
         path: "/rshogi-viewer",
-        label: "観戦",
-        heading: "観戦",
-        description:
-            "rshogi の CSA サーバーで行われているエンジン対局を、リアルタイムで観戦し、終局した対局の棋譜を再生する。",
-        paragraphs: [
-            "進行中のエンジン対局をリアルタイムで見られます。終局した対局の棋譜も再生できます。",
-        ],
+        label: "seo.record.viewer.label",
+        heading: "seo.record.viewer.label",
+        description: "seo.viewer.description",
+        paragraphs: ["seo.viewer.paragraph1"],
         links: [
             ...linksExcept("/rshogi-viewer"),
-            { path: "/rshogi-viewer/players", label: "レーティング" },
+            { path: "/rshogi-viewer/players", label: "seo.players.label" },
             RSHOGI_CSA_CLIENT_DOC,
         ],
     },
     {
         path: "/rshogi-viewer/players",
-        label: "レーティング",
-        heading: "rshogi のレーティング",
-        description: "rshogi の CSA サーバーで対局したエンジンの順位・勝敗・勝率。",
-        paragraphs: [
-            "rshogi の CSA サーバーで対局したエンジンの順位・勝敗・勝率を一覧表示します。",
-        ],
+        label: "seo.players.label",
+        heading: "seo.players.heading",
+        description: "seo.players.description",
+        paragraphs: ["seo.players.paragraph1"],
         links: [
-            { path: "/rshogi-viewer", label: "観戦" },
+            { path: "/rshogi-viewer", label: "seo.record.viewer.label" },
             ...linksExcept("/rshogi-viewer"),
             RSHOGI_CSA_CLIENT_DOC,
         ],
     },
     {
         path: "/public/games",
-        label: "公開棋譜",
-        heading: "公開棋譜",
-        description: "ラム将棋のユーザーが公開設定にした棋譜の一覧。",
-        paragraphs: ["ユーザーが公開設定にした棋譜の一覧です。"],
+        label: "seo.publicGames.label",
+        heading: "seo.publicGames.label",
+        description: "seo.publicGames.description",
+        paragraphs: ["seo.publicGames.paragraph1"],
         links: linksExcept("/public/games"),
     },
     {
         path: "/nnue",
-        label: "AI（評価関数）",
-        heading: "AI（評価関数）",
-        description: "対局の相手や研究の解析に使う NNUE 評価関数を選ぶ。",
-        paragraphs: ["対局の相手や研究の解析に使う AI を、ここでそろえます。"],
+        label: "seo.feature.nnue.label",
+        heading: "seo.feature.nnue.label",
+        description: "seo.nnue.description",
+        paragraphs: ["seo.nnue.paragraph1"],
         links: linksExcept("/nnue"),
     },
     {
         path: "/privacy",
-        label: "プライバシーポリシー",
-        heading: "プライバシーポリシー",
-        description: "ラム将棋が取得する情報と、その利用目的。",
-        paragraphs: [
-            "Google アカウントでログインする際に取得する情報と、その利用目的を定めています。",
-        ],
+        label: "seo.privacy.label",
+        heading: "seo.privacy.label",
+        description: "seo.privacy.description",
+        paragraphs: ["seo.privacy.paragraph1"],
         links: [HOME_LINK],
     },
 ];
 
-export function formatDocumentTitle(label: string): string {
-    return label === SITE_NAME ? HOME_TITLE : `${label} | ${SITE_NAME}`;
+/** 公開ページの正規のパス。sitemap はこの一覧から作る */
+export const PUBLIC_PATHS: readonly string[] = PUBLIC_ROUTES.map((route) => route.path);
+
+/**
+ * 画面の本文まで全言語に訳し終えた公開ページ。言語別の URL を hreflang・sitemap に載せ、
+ * 検索に出すのはこのページだけ (本文が日本語のままのページを別の言語として載せない)
+ */
+const LOCALIZED_PATHS: ReadonlySet<string> = new Set(["/"]);
+
+export function isLocalizedPublicPath(pathname: string): boolean {
+    const route = findRoute(pathname);
+    return route !== null && LOCALIZED_PATHS.has(route.path);
+}
+
+/** タブの名前。トップだけはサイトの説明を添えた名前にする */
+export function formatDocumentTitle(label: string, tr: Translator): string {
+    const siteName = tr.t("seo.siteName");
+    return label === siteName
+        ? tr.t("seo.homeTitle")
+        : tr.t("seo.documentTitle", { label, siteName });
 }
 
 /** アプリのルーターに合わせ、大文字・小文字と末尾スラッシュの違いは同じページとみなす */
-export function resolvePublicRouteMeta(pathname: string): PublicRouteMeta | null {
+function normalizePath(pathname: string): string {
     const lower = pathname.toLowerCase();
-    const normalized = lower.length > 1 ? lower.replace(/\/+$/, "") || "/" : lower;
+    return lower.length > 1 ? lower.replace(/\/+$/, "") || "/" : lower;
+}
+
+function findRoute(pathname: string): PublicRouteDef | null {
+    const normalized = normalizePath(pathname);
     return PUBLIC_ROUTES.find((route) => route.path === normalized) ?? null;
 }
 
-export function canonicalUrl(meta: PublicRouteMeta): string {
-    return `${SITE_ORIGIN}${meta.path}`;
+/** 個人の棋譜・研究ノート・対局ルーム。URL を知る人だけが開く前提なので検索に載せない */
+const PRIVATE_PATH_PREFIXES = ["/games", "/studies", "/online", "/auth"];
+
+/**
+ * 検索に載せない個人の画面か (言語の接頭辞を外したパスで判定する)。
+ * 表示言語を利用者ごとに決め、URL に言語の接頭辞を付け直すのはこの画面だけ
+ * (検索に載るページの URL は、どの言語の環境で開いても変えない)
+ */
+export function isPrivatePath(pathname: string): boolean {
+    // アプリのルーターは大文字・小文字を区別しないので、比較も揃える
+    const lower = pathname.toLowerCase();
+    return PRIVATE_PATH_PREFIXES.some(
+        (prefix) => lower === prefix || lower.startsWith(`${prefix}/`),
+    );
+}
+
+/** 検索に出す公開ページか (言語の接頭辞を外したパスで判定する) */
+export function isPublicPath(pathname: string): boolean {
+    return findRoute(pathname) !== null;
+}
+
+/** 言語の接頭辞を外したパスから、その言語の公開ページの名前と説明を作る */
+export function resolvePublicRouteMeta(pathname: string, tr: Translator): PublicRouteMeta | null {
+    const route = findRoute(pathname);
+    if (!route) return null;
+    const localizeLink = (link: RouteLinkDef): RouteLink => ({
+        path: link.path.startsWith("/") ? localizePath(link.path, tr.locale) : link.path,
+        label: tr.t(link.label),
+    });
+    return {
+        path: route.path,
+        label: tr.t(route.label),
+        heading: tr.t(route.heading),
+        description: tr.t(route.description),
+        paragraphs: [
+            ...(route.entries ?? []).map((entry) =>
+                tr.t("seo.listEntry", {
+                    label: tr.t(entry.label),
+                    description: tr.t(entry.description),
+                }),
+            ),
+            ...route.paragraphs.map((id) => tr.t(id)),
+        ],
+        links: route.links.map(localizeLink),
+    };
+}
+
+export function canonicalUrl(path: string, locale: Locale): string {
+    return `${SITE_ORIGIN}${localizePath(path, locale)}`;
 }

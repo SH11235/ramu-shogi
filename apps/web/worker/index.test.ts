@@ -558,7 +558,7 @@ describe("検索エンジン向けの応答", () => {
 
 describe("公開ページの初期 HTML", () => {
     const SHELL =
-        '<html><head><meta name="description" content="共通" /><meta property="og:title" content="ラム将棋" />' +
+        '<html lang="ja"><head><meta property="og:locale" content="ja_JP" /><meta property="og:site_name" content="ラム将棋" /><meta name="description" content="共通" /><meta property="og:title" content="ラム将棋" />' +
         '<meta property="og:description" content="共通" /><title>ラム将棋</title></head>' +
         '<body><div id="root"></div></body></html>';
 
@@ -597,6 +597,66 @@ describe("公開ページの初期 HTML", () => {
         expect(assetRequests).toHaveLength(1);
         expect(assetRequests[0].url).toBe(`${ORIGIN}/`);
         expect(assetRequests[0].headers.get("If-None-Match")).toBeNull();
+    });
+
+    it("訳し終えた公開ページの言語別の URL は、その言語の HTML を返す", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(new Request(`${ORIGIN}/EN/`), env);
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect(html).toContain('<html lang="en">');
+        expect(html).toContain('href="https://ramu-shogi.sh11235.com/en"');
+        expect(html).not.toContain("<title>ラム将棋");
+        expect(response.headers.get("X-Robots-Tag")).toBeNull();
+    });
+
+    it("訳し終えていない公開ページの言語別の URL は SPA のまま返し、検索に出さない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(new Request(`${ORIGIN}/en/privacy`), env);
+        expect(await response.text()).toBe(SHELL);
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+    });
+
+    it("壊れた言語の cookie でも公開ページを返す", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(
+            new Request(`${ORIGIN}/play`, { headers: { cookie: "ramu_locale=%E0%A4%A" } }),
+            env,
+        );
+        expect(response.status).toBe(200);
+    });
+
+    it("言語の接頭辞つきのアプリの画面は SPA を返し、検索に出さない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(new Request(`${ORIGIN}/zh-TW/online/abc`), env);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe(SHELL);
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+    });
+
+    it("別の言語を覚えている人が日本語の公開ページを開いたら、その言語の URL へ移す", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const response = await worker.fetch(
+            new Request(`${ORIGIN}/play?x=1`, { headers: { cookie: "a=b; ramu_locale=zh-CN" } }),
+            env,
+        );
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(`${ORIGIN}/zh-CN/play?x=1`);
+        expect(response.headers.get("vary")).toBe("Cookie");
+    });
+
+    it("日本語を覚えている人・覚えていない人は日本語の公開ページのまま", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const cases: Record<string, string>[] = [
+            { cookie: "ramu_locale=ja" },
+            {},
+            { "accept-language": "en-US" },
+        ];
+        for (const headers of cases) {
+            const response = await worker.fetch(new Request(`${ORIGIN}/play`, { headers }), env);
+            expect(response.status).toBe(200);
+            expect(await response.text()).toContain("<title>AI対局 | ラム将棋</title>");
+        }
     });
 
     it("HEAD は本文なしで返す", async () => {

@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { splitLocalePrefix } from "@shogi/i18n";
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -182,9 +183,20 @@ export default function AuthPage(): ReactElement {
 
                 if (requiresUsernameSetup) {
                     setIsSubmitting(false);
+                    const target = returnPath ?? "/";
+                    // 戻り先の表示言語 (`/en/...`) がこの画面と違えば、その言語で開き直す
+                    // (ルーターの basepath は起動時の言語のものなので、別の言語の URL は解けない)
+                    const targetPath = new URL(target, "https://return-path.invalid").pathname;
+                    if (
+                        splitLocalePrefix(targetPath).locale !==
+                        splitLocalePrefix(window.location.pathname).locale
+                    ) {
+                        window.location.assign(target);
+                        return;
+                    }
                     // 戻り先はクエリやハッシュを含みうるので、URL のまま履歴へ積む
                     // （`navigate({ to })` はパスだけを受け取る）。
-                    router.history.push(returnPath ?? "/");
+                    router.history.push(target);
                     return;
                 }
 

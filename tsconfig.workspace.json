@@ -14,6 +14,9 @@
             "@shogi/match-protocol": ["./packages/match-protocol/src/index.ts"],
             "@shogi/study-client": ["./packages/study-client/src/index.ts"],
             "@shogi/api-contract": ["./packages/api-contract/src/index.ts"],
+            "@shogi/i18n": ["./packages/i18n/src/index.ts"],
+            "@shogi/i18n/seo": ["./packages/i18n/src/seo-catalogs.ts"],
+            "@shogi/i18n/testing": ["./packages/i18n/src/testing.ts"],
             "@shogi/design-system/tailwind.preset": ["./packages/design-system/tailwind.preset.ts"]
         },
         "rootDir": "."

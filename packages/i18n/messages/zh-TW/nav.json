@@ -1,0 +1,14 @@
+{
+    "menu": "選單",
+    "siteNavigation": "站內導覽",
+    "breadcrumb": "麵包屑導覽",
+    "headerActions": "頁首操作",
+    "section.play": "下棋",
+    "section.records": "棋譜",
+    "section.ai": "AI",
+    "login": "登入",
+    "privacy": "隱私權政策",
+    "requiresLogin": "需要登入",
+    "language": "語言",
+    "languageWithEnglish": "語言 / Language"
+}

@@ -1,0 +1,14 @@
+{
+    "menu": "メニュー",
+    "siteNavigation": "サイト内ナビゲーション",
+    "breadcrumb": "パンくずリスト",
+    "headerActions": "ヘッダーアクション",
+    "section.play": "指す",
+    "section.records": "棋譜",
+    "section.ai": "AI",
+    "login": "ログイン",
+    "privacy": "プライバシーポリシー",
+    "requiresLogin": "要ログイン",
+    "language": "言語",
+    "languageWithEnglish": "言語 / Language"
+}

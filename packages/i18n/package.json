@@ -1,0 +1,29 @@
+{
+    "name": "@shogi/i18n",
+    "private": true,
+    "version": "0.0.0",
+    "type": "module",
+    "main": "./src/index.ts",
+    "types": "./src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./seo": "./src/seo-catalogs.ts",
+        "./testing": "./src/testing.ts"
+    },
+    "scripts": {
+        "build": "tsc -b tsconfig.build.json",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest",
+        "gen": "node scripts/i18n.mjs gen",
+        "check": "node scripts/i18n.mjs check"
+    },
+    "dependencies": {
+        "@formatjs/intl": "catalog:"
+    },
+    "devDependencies": {
+        "@formatjs/icu-messageformat-parser": "catalog:",
+        "happy-dom": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    }
+}

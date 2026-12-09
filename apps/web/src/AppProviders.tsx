@@ -11,6 +11,7 @@ import { UsageTrackingProvider } from "@shogi/ui/providers/UsageContext";
 import { Outlet } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { AppDialogHost } from "./components/AppDialogs";
+import { LocaleSuggestion } from "./components/LocaleSuggestion";
 import { StatusBanner } from "./components/StatusBanner";
 import { AuthSessionProvider } from "./hooks/useAuthSession";
 import { useStudySessionSync } from "./hooks/useStudySessionSync";
@@ -66,6 +67,7 @@ function AppProvidersInner(): ReactElement {
                     </StatusBanner>
                 </div>
             )}
+            <LocaleSuggestion />
             <Outlet />
             <AppDialogHost />
         </NnueProvider>
