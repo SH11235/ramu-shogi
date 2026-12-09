@@ -9,6 +9,7 @@
  */
 
 import {
+    BookSliceError,
     isKingInCheck,
     isStudyUsiMove,
     kifuEvalToStudyScore,
@@ -19,6 +20,7 @@ import {
     parseSelfplayJsonl,
     parseStudySfen,
     type SelfplayJsonlLog,
+    SelfplayJsonlParseError,
     STANDARD_STUDY_RULES,
     type StudyImportAnnotation,
     StudyLimitError,
@@ -80,6 +82,50 @@ type KifStudySource = Extract<StudyKifuSource, { kind: "kif" | "moves" }>;
  */
 const MAX_SELFPLAY_GAMES_PER_IMPORT = 50;
 
+function selfplayParseErrorMessage(error: unknown): string {
+    if (!(error instanceof SelfplayJsonlParseError)) {
+        return error instanceof Error ? error.message : String(error);
+    }
+    const issue = error.issue;
+    switch (issue.code) {
+        case "invalidJson":
+            return t("core.selfplayImport.invalidJsonError", { line: issue.line });
+        case "notObject":
+            return t("core.selfplayImport.notObjectError", { line: issue.line });
+        case "duplicateMeta":
+            return t("core.selfplayImport.duplicateMetaError", { line: issue.line });
+        case "missingMoveFields":
+            return t("core.selfplayImport.missingMoveFieldsError", { line: issue.line });
+        case "duplicateMove":
+            return t("core.selfplayImport.duplicateMoveError", {
+                line: issue.line,
+                gameId: issue.gameId,
+                ply: issue.ply,
+            });
+        case "missingMove":
+            return t("core.selfplayImport.missingMoveError", {
+                gameId: issue.gameId,
+                ply: issue.ply,
+            });
+        case "missingTurn":
+            return t("core.selfplayImport.missingTurnError", {
+                gameId: issue.gameId,
+                ply: issue.ply,
+            });
+        case "repeatedTurn":
+            return t("core.selfplayImport.repeatedTurnError", {
+                gameId: issue.gameId,
+                ply: issue.ply,
+            });
+        case "truncatedGame":
+            return t("core.selfplayImport.truncatedGameError", {
+                gameId: issue.gameId,
+                resultPlies: issue.resultPlies,
+                lastPly: issue.lastPly,
+            });
+    }
+}
+
 const selfplaySource = (text: string, sourceName: string | undefined): StudyKifuSource => {
     let log: SelfplayJsonlLog;
     try {
@@ -87,7 +133,7 @@ const selfplaySource = (text: string, sourceName: string | undefined): StudyKifu
     } catch (error) {
         throw new Error(
             t("study.import.jsonlParseError", {
-                detail: error instanceof Error ? error.message : String(error),
+                detail: selfplayParseErrorMessage(error),
             }),
         );
     }
@@ -386,7 +432,33 @@ const IMPORT_LIMIT_MESSAGE: Partial<Record<string, SimpleMessageId>> = {
     commentBytes: "study.import.commentSizeError",
 };
 
+const BOOK_SLICE_ERRORS = {
+    invalidMove: "core.bookImport.invalidMoveError",
+    invalidMoveRank: "core.bookImport.invalidMoveRankError",
+    nonconsecutiveMoveRanks: "core.bookImport.nonconsecutiveMoveRanksError",
+    invalidEncoding: "core.bookImport.invalidEncodingError",
+    pasteChangedLineEndings: "core.bookImport.pasteChangedLineEndingsError",
+    exportChangedLineEndings: "core.bookImport.exportChangedLineEndingsError",
+    checksumMismatch: "core.bookImport.checksumMismatchError",
+    unsupportedVersion: "core.bookImport.unsupportedVersionError",
+    invalidSlice: "core.bookImport.invalidSliceError",
+    rootPositionMismatch: "core.bookImport.rootPositionMismatchError",
+    invalidPosition: "core.bookImport.invalidPositionError",
+    invalidRootPath: "core.bookImport.invalidRootPathError",
+    duplicatePosition: "core.bookImport.duplicatePositionError",
+    invalidScore: "core.bookImport.invalidScoreError",
+} satisfies Record<Exclude<BookSliceError["issue"]["code"], "illegalMove">, SimpleMessageId>;
+
 export function explainImportError(error: unknown) {
+    if (error instanceof BookSliceError) {
+        const issue = error.issue;
+        return new Error(
+            issue.code === "illegalMove"
+                ? t("core.bookImport.illegalMoveError", { move: issue.move })
+                : t(BOOK_SLICE_ERRORS[issue.code]),
+            { cause: error },
+        );
+    }
     return error instanceof StudyLimitError
         ? new Error(t(IMPORT_LIMIT_MESSAGE[error.limit] ?? "study.import.genericLimitError"))
         : error;

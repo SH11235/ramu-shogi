@@ -4,6 +4,7 @@ import type {
     EngineSessionService,
     OptionValue,
 } from "@shogi/engine-tauri";
+import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { DialogClose } from "@shogi/ui/components/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/components/sheet";
@@ -98,7 +99,11 @@ export function ActiveEngineSettingsPanel({
         try {
             await sessionService.setOption(sessionId, name, value);
         } catch (e) {
-            setApplyError(`反映失敗: ${e instanceof Error ? e.message : String(e)}`);
+            setApplyError(
+                t("desktop.activeEngineSettings.applyError", {
+                    detail: e instanceof Error ? e.message : String(e),
+                }),
+            );
         }
     };
 
@@ -124,7 +129,11 @@ export function ActiveEngineSettingsPanel({
         try {
             await sessionService.sendButton(sessionId, name);
         } catch (e) {
-            setApplyError(`実行失敗: ${e instanceof Error ? e.message : String(e)}`);
+            setApplyError(
+                t("desktop.activeEngineSettings.commandError", {
+                    detail: e instanceof Error ? e.message : String(e),
+                }),
+            );
         }
     };
 
@@ -163,7 +172,7 @@ export function ActiveEngineSettingsPanel({
                         {label}
                     </SheetTitle>
                     <DialogClose className="shrink-0 text-xs text-wafuu-sumi-light hover:text-wafuu-sumi">
-                        閉じる
+                        {t("common.closeButton")}
                     </DialogClose>
                 </header>
 
@@ -176,8 +185,8 @@ export function ActiveEngineSettingsPanel({
 
                     <div className="text-xs text-wafuu-sumi-light">
                         {isLoading
-                            ? "オプションを読み込み中..."
-                            : "オプション変更はセッションに即時反映されます"}
+                            ? t("desktop.activeEngineSettings.loadingMessage")
+                            : t("desktop.activeEngineSettings.immediateChangesDescription")}
                     </div>
 
                     {!isLoading && (
@@ -196,11 +205,11 @@ export function ActiveEngineSettingsPanel({
                                     onClick={handleSaveAsDefault}
                                     disabled={!hasDiff}
                                 >
-                                    デフォルトとして保存
+                                    {t("desktop.activeEngineSettings.saveDefaultButton")}
                                 </Button>
                                 {hasDiff && (
                                     <span className="text-xs text-wafuu-shu">
-                                        未保存の変更があります
+                                        {t("desktop.activeEngineSettings.unsavedMessage")}
                                     </span>
                                 )}
                             </div>

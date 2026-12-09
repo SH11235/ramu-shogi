@@ -1,8 +1,28 @@
 import type { NnueSelection, ResolvedNnue } from "@shogi/app-core";
-import { findNnueMetaProblem, latestPresetMeta, NnueError } from "@shogi/app-core";
+import {
+    findNnueMetaProblem,
+    latestPresetMeta,
+    NnueError,
+    type NnueMetaProblem,
+} from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { useState } from "react";
 import { useNnueContextOptional } from "../providers/NnueContext";
+
+function localizeMetaProblem(problem: NnueMetaProblem): NnueError {
+    switch (problem.reason) {
+        case "fvScaleRequired":
+            return new NnueError(
+                problem.code,
+                t("core.nnue.fvScaleRequiredError", { name: problem.displayName }),
+                problem,
+            );
+        case "layerStacksRequired":
+            return new NnueError(problem.code, t("core.nnue.layerStacksRequiredError"), problem);
+        case "invalidLayerStacks":
+            return new NnueError(problem.code, t("core.nnue.resolveFailedError"), problem);
+    }
+}
 
 interface UseLazyNnueLoaderOptions {
     /**
@@ -53,7 +73,7 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
             throw new NnueError("NNUE_RESOLVE_FAILED", t("nnue.loader.fileMissingError"));
         }
         const problem = findNnueMetaProblem(meta);
-        if (problem) throw problem;
+        if (problem) throw localizeMetaProblem(problem);
         return {
             layerStacks: meta.layerStacks,
             nnueId,
@@ -100,7 +120,7 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
                     meta,
                     getPresetDisplayName?.(presetKey) || meta.displayName,
                 );
-                if (problem) throw problem;
+                if (problem) throw localizeMetaProblem(problem);
                 return createResolvedNnue(meta.id);
             }
 

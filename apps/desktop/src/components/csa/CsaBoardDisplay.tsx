@@ -8,6 +8,7 @@
  * 駒落ち局面の初期表示は本実装の scope 外 (game_summary event payload 拡張が必要)。
  */
 import { deriveLastMove, getPositionService, type PositionState } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { StaticBoardView } from "@shogi/ui";
 import { type ReactElement, useEffect, useState } from "react";
 
@@ -52,10 +53,18 @@ export function CsaBoardDisplay({
     }, [targetSfen]);
 
     if (error) {
-        return <div className="text-xs text-destructive">SFEN 解析エラー: {error}</div>;
+        return (
+            <div className="text-xs text-destructive">
+                {t("desktop.csaBoard.parseError", { detail: error })}
+            </div>
+        );
     }
     if (!position) {
-        return <div className="text-xs text-wafuu-sumi-light">局面読込中...</div>;
+        return (
+            <div className="text-xs text-wafuu-sumi-light">
+                {t("desktop.csaBoard.loadingMessage")}
+            </div>
+        );
     }
 
     const lastMove = lastMoveUsi ? deriveLastMove(lastMoveUsi) : undefined;

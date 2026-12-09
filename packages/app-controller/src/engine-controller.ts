@@ -129,6 +129,30 @@ export type EngineControllerEvent = {
     event: EngineEvent;
 };
 
+type EngineControllerLogNotice =
+    | { kind: "analysisDuringMatch" | "noEngine" }
+    | { kind: "retrying" | "restarting"; side: Player }
+    | {
+          kind:
+              | "analysisDisposeFailed"
+              | "initializationFailed"
+              | "loadPositionFailed"
+              | "searchStartFailed";
+          detail: unknown;
+      }
+    | {
+          kind:
+              | "unsubscribeFailed"
+              | "disposeFailed"
+              | "skillLevelFailed"
+              | "applyThreadsFailed"
+              | "reinitializeThreadsFailed"
+              | "retryFailed"
+              | "restartFailed";
+          side: Player;
+          detail: unknown;
+      };
+
 export type EngineControllerErrorLog = {
     id: number;
     atMs: number;
@@ -136,6 +160,8 @@ export type EngineControllerErrorLog = {
     engineId?: string;
     code?: EngineErrorCode;
     message: string;
+    notice?: EngineControllerLogNotice;
+    event?: Extract<EngineEvent, { type: "error" }>;
 };
 
 export interface EngineControllerState {
@@ -643,7 +669,13 @@ export function createEngineController(
 
     const addErrorLog = (
         message: string,
-        options?: { side?: Player; engineId?: string; code?: EngineErrorCode },
+        options?: {
+            side?: Player;
+            engineId?: string;
+            code?: EngineErrorCode;
+            notice?: EngineControllerLogNotice;
+            event?: Extract<EngineEvent, { type: "error" }>;
+        },
     ) => {
         pushErrorLog({
             id: ++logId,
@@ -652,6 +684,18 @@ export function createEngineController(
             engineId: options?.engineId,
             code: options?.code,
             message,
+            ...(options?.notice && { notice: options.notice }),
+            ...(options?.event && { event: options.event }),
+        });
+    };
+
+    const addNotice = (notice: EngineControllerLogNotice, engineId?: string) => {
+        const diagnostic =
+            notice.kind === "applyThreadsFailed" ? "スレッド数の適用に失敗" : notice.kind;
+        addErrorLog("detail" in notice ? `${diagnostic}: ${String(notice.detail)}` : diagnostic, {
+            notice,
+            engineId,
+            ...("side" in notice && { side: notice.side }),
         });
     };
 
@@ -749,7 +793,7 @@ export function createEngineController(
                     activeSearch = null;
                 }
 
-                addErrorLog(event.message, { side, engineId, code: event.code });
+                addErrorLog(event.message, { side, engineId, code: event.code, event });
 
                 const errorInfo = getEngineErrorInfo(event.code);
                 setEngineErrorDetails(side, {
@@ -810,7 +854,7 @@ export function createEngineController(
         try {
             unsubscribe?.();
         } catch (error) {
-            addErrorLog(`サブスクリプション解除に失敗 (${side}): ${String(error)}`, { side });
+            addNotice({ kind: "unsubscribeFailed", side, detail: error });
         }
 
         try {
@@ -818,7 +862,7 @@ export function createEngineController(
             if (client?.dispose) await client.dispose();
             else await handle?.cancel();
         } catch (error) {
-            addErrorLog(`エンジン破棄に失敗 (${side}): ${String(error)}`, { side });
+            addNotice({ kind: "disposeFailed", side, detail: error });
         }
 
         setEngineReady(side, false);
@@ -844,7 +888,7 @@ export function createEngineController(
         side: Player,
         options: {
             loadPosition: boolean;
-            errorLogPrefix: string;
+            failureNotice: "reinitializeThreadsFailed" | "retryFailed" | "restartFailed";
             nnueSelection?: NnueSelection;
         },
     ): Promise<boolean> => {
@@ -856,7 +900,7 @@ export function createEngineController(
         side: Player,
         options: {
             loadPosition: boolean;
-            errorLogPrefix: string;
+            failureNotice: "reinitializeThreadsFailed" | "retryFailed" | "restartFailed";
             nnueSelection?: NnueSelection;
         },
         generation: number,
@@ -918,7 +962,7 @@ export function createEngineController(
             return true;
         } catch (error) {
             if (!isCurrent()) return false;
-            addErrorLog(`${options.errorLogPrefix} (${side}): ${String(error)}`, { side });
+            addNotice({ kind: options.failureNotice, side, detail: error });
             setEngineStatus(side, "error");
             const errorInfo = getEngineErrorInfo("WASM_INIT_FAILED");
             setEngineErrorDetails(side, {
@@ -1234,7 +1278,7 @@ export function createEngineController(
             if (client?.dispose) await client.dispose();
             else await handle?.cancel();
         } catch (error) {
-            addErrorLog(`解析エンジンの破棄に失敗: ${String(error)}`);
+            addNotice({ kind: "analysisDisposeFailed", detail: error });
         }
     };
 
@@ -1254,14 +1298,14 @@ export function createEngineController(
         await cancelAnalysisInner();
         if (!isCurrent()) return;
         if (context.matchRunning && !dependencies.allowAnalysisDuringMatch) {
-            addErrorLog("対局中は解析できません");
+            addNotice({ kind: "analysisDuringMatch" });
             return;
         }
 
         const engineId =
             request.engineId ?? context.sides.sente.engineId ?? context.sides.gote.engineId;
         if (!engineId) {
-            addErrorLog("利用可能なエンジンがありません");
+            addNotice({ kind: "noEngine" });
             return;
         }
 
@@ -1300,7 +1344,7 @@ export function createEngineController(
                 analysisState.ready = true;
             } catch (error) {
                 if (!isCurrent()) return;
-                addErrorLog(`エンジン初期化エラー: ${String(error)}`);
+                addNotice({ kind: "initializationFailed", detail: error });
                 invalidateAnalysis();
                 return;
             }
@@ -1388,7 +1432,11 @@ export function createEngineController(
 
             if (event.type === "error") {
                 if (run && analysisRun === run) analysisRun = null;
-                addErrorLog(event.message, { engineId: analysisState.engineId ?? engineId });
+                addErrorLog(event.message, {
+                    engineId: analysisState.engineId ?? engineId,
+                    code: event.code,
+                    event,
+                });
                 analysisState.handle = null;
                 analysisState.ply = null;
                 updateState((prev) => ({ ...prev, isAnalyzing: false }));
@@ -1409,7 +1457,7 @@ export function createEngineController(
         } catch (error) {
             analysisState.ready = false;
             if (!isCurrent()) return;
-            addErrorLog(`局面読み込みエラー: ${String(error)}`);
+            addNotice({ kind: "loadPositionFailed", detail: error });
             invalidateAnalysis();
             return;
         }
@@ -1433,7 +1481,7 @@ export function createEngineController(
             analysisState.ready = false;
             if (!isCurrent()) return;
             analysisRun = null;
-            addErrorLog(`探索開始エラー: ${String(error)}`);
+            addNotice({ kind: "searchStartFailed", detail: error });
             invalidateAnalysis();
         }
     };
@@ -1466,10 +1514,7 @@ export function createEngineController(
 
             void applySkillLevelSettings(engineState.client, setting.skillLevel).catch((error) => {
                 if (sideGeneration[side] !== generation) return;
-                addErrorLog(`Skill Level 設定に失敗 (${side}): ${String(error)}`, {
-                    side,
-                    engineId: selectedId,
-                });
+                addNotice({ kind: "skillLevelFailed", side, detail: error }, selectedId);
             });
         }
     };
@@ -1484,7 +1529,7 @@ export function createEngineController(
                 await client.setOption("Threads", threadCount);
             } catch (error) {
                 if (sideGeneration[side] !== generation) return;
-                addErrorLog(`スレッド数の適用に失敗 (${side}): ${String(error)}`, { side });
+                addNotice({ kind: "applyThreadsFailed", side, detail: error });
             }
         });
     };
@@ -1528,7 +1573,7 @@ export function createEngineController(
             if (appliesInitThreads) {
                 void reinitializeEngineCore(side, {
                     loadPosition: true,
-                    errorLogPrefix: "スレッド数変更の再初期化に失敗",
+                    failureNotice: "reinitializeThreadsFailed",
                 });
             } else {
                 void applyThreadOptionQueued(side, client, nextValue);
@@ -1659,7 +1704,7 @@ export function createEngineController(
 
             const searchState = searchStates[side];
             if (searchState.pending) {
-                addErrorLog(`リトライ中です (${side})`, { side });
+                addNotice({ kind: "retrying", side });
                 return;
             }
 
@@ -1669,7 +1714,7 @@ export function createEngineController(
             try {
                 await reinitializeEngineCore(side, {
                     loadPosition: false,
-                    errorLogPrefix: "リトライ失敗",
+                    failureNotice: "retryFailed",
                 });
             } finally {
                 searchState.pending = false;
@@ -1684,7 +1729,7 @@ export function createEngineController(
 
             const searchState = searchStates[side];
             if (searchState.pending) {
-                addErrorLog(`再起動中です (${side})`, { side });
+                addNotice({ kind: "restarting", side });
                 return;
             }
 
@@ -1694,7 +1739,7 @@ export function createEngineController(
             try {
                 await reinitializeEngineCore(side, {
                     loadPosition: true,
-                    errorLogPrefix: "再起動失敗",
+                    failureNotice: "restartFailed",
                     nnueSelection: selection,
                 });
             } finally {

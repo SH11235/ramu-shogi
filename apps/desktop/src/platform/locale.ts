@@ -25,3 +25,8 @@ export async function initLocale(): Promise<void> {
     document.documentElement.lang = locale;
     setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
 }
+
+export function switchLocale(locale: Locale): void {
+    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    window.location.reload();
+}

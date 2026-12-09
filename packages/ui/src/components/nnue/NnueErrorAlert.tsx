@@ -1,7 +1,8 @@
-import { getNnueErrorMessage, NnueError } from "@shogi/app-core";
+import { NnueError } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../button";
+import { getNnueErrorMessage } from "./nnueErrorMessage";
 
 interface NnueErrorAlertProps {
     /** エラー */

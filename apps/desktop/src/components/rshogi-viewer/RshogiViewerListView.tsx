@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { RshogiGameBrowserSearch } from "@shogi/ui";
 import { RshogiCsaGameBrowser } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
@@ -34,7 +35,7 @@ export function RshogiViewerListView({
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" onClick={onBackToLocal}>
-                    ← ローカル対局へ戻る
+                    {t("desktop.viewer.backToLocalButton")}
                 </Button>
                 <span className="text-sm font-semibold text-wafuu-sumi">rshogi viewer</span>
             </div>

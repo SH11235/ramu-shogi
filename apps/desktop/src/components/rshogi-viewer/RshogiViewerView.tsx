@@ -1,4 +1,5 @@
 import { getLegalMoves } from "@shogi/engine-tauri";
+import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
@@ -37,13 +38,15 @@ export function RshogiViewerView({
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" onClick={onBackToLocal}>
-                    ← ローカル対局へ戻る
+                    {t("desktop.viewer.backToLocalButton")}
                 </Button>
                 <Button variant="outline" size="sm" onClick={onBackToList}>
-                    ← 一覧へ戻る
+                    {t("desktop.viewer.backToListButton")}
                 </Button>
                 <span className="text-sm font-semibold text-wafuu-sumi">rshogi viewer</span>
-                <span className="text-xs text-wafuu-sumi-light">対局 ID: {gameId}</span>
+                <span className="text-xs text-wafuu-sumi-light">
+                    {t("desktop.viewer.gameIdLabel", { gameId })}
+                </span>
             </div>
             <RshogiCsaViewer
                 gameId={gameId}
@@ -53,7 +56,7 @@ export function RshogiViewerView({
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
                 renderGameAction={(game, { getPosition }) => (
                     <Button type="button" onClick={() => onOpenAsStudy(game, getPosition())}>
-                        研究ノートで開く
+                        {t("desktop.viewer.openStudyButton")}
                     </Button>
                 )}
                 onPlayFromPosition={onPlayFromPosition}

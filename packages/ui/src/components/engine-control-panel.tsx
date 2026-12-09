@@ -20,6 +20,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "./dialog";
+import { formatEngineErrorEvent, formatEngineOperationError } from "./engineOperationMessage";
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
 import { formatMateScore } from "./shogi-match/utils/kifFormat";
@@ -143,7 +144,7 @@ function formatEvent(event: EngineEvent): string {
             .filter(Boolean)
             .join(" ");
     }
-    return `error ${event.message}`;
+    return `error ${formatEngineErrorEvent(event)}`;
 }
 
 function parseNumber(value: string): number | undefined {
@@ -429,7 +430,7 @@ export function EngineControlPanel({
             }
             await ensureInitialized(true);
         } catch (error) {
-            pushUiError(String(error));
+            pushUiError(formatEngineOperationError(error));
         } finally {
             dispatch({ type: "SET_BUSY", busy: false });
         }
@@ -462,7 +463,7 @@ export function EngineControlPanel({
             const handle = await engine.search({ limits: searchLimits, ponder: limits.ponder });
             handleRef.current = handle;
         } catch (error) {
-            pushUiError(String(error));
+            pushUiError(formatEngineOperationError(error));
         } finally {
             dispatch({ type: "SET_BUSY", busy: false });
         }
@@ -480,7 +481,7 @@ export function EngineControlPanel({
             await engine.stop();
             dispatch({ type: "STOP_DONE" });
         } catch (error) {
-            pushUiError(String(error));
+            pushUiError(formatEngineOperationError(error));
         } finally {
             dispatch({ type: "SET_BUSY", busy: false });
         }

@@ -10,22 +10,55 @@ import { STANDARD_STUDY_RULES, STUDY_LIMITS, type StudyTree } from "./types";
 import { utf8ByteLength } from "./utf8";
 import { assertTreeBytes, isStudyStartSfen, StudyLimitError } from "./validation";
 
+type BookSliceIssue =
+    | {
+          code:
+              | "invalidMove"
+              | "invalidMoveRank"
+              | "nonconsecutiveMoveRanks"
+              | "invalidEncoding"
+              | "pasteChangedLineEndings"
+              | "exportChangedLineEndings"
+              | "checksumMismatch"
+              | "unsupportedVersion"
+              | "invalidSlice"
+              | "rootPositionMismatch"
+              | "invalidPosition"
+              | "invalidRootPath"
+              | "duplicatePosition"
+              | "invalidScore";
+      }
+    | { code: "illegalMove"; move: string };
+
+export class BookSliceError extends Error {
+    constructor(
+        readonly issue: BookSliceIssue,
+        diagnostic: string = issue.code,
+    ) {
+        super(diagnostic);
+        this.name = "BookSliceError";
+    }
+}
+
 const record = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
 function rankedMoves(moves: Record<string, unknown>) {
     const edges: { move: string; rank: number; row: Record<string, unknown> }[] = [];
     for (const [move, row] of Object.entries(moves)) {
-        if (!record(row)) throw new Error("定跡の手の形式が正しくありません");
+        if (!record(row)) throw new BookSliceError({ code: "invalidMove" });
         if (!Object.hasOwn(row, "line_rank")) continue;
         const rank = row.line_rank;
         if (typeof rank !== "number" || !Number.isSafeInteger(rank) || rank < 0)
-            throw new Error("定跡の手の順序が正しくありません");
+            throw new BookSliceError({ code: "invalidMoveRank" });
         edges.push({ move, rank, row });
     }
     edges.sort((a, b) => a.rank - b.rank);
     if (edges.some((edge, i) => edge.rank !== i))
-        throw new Error("定跡の手の順序が 0 から連続していません");
+        throw new BookSliceError(
+            { code: "nonconsecutiveMoveRanks" },
+            "定跡の手の順序が 0 から連続していません",
+        );
     return edges;
 }
 
@@ -46,7 +79,7 @@ export function parseBookSlice(input: string | ArrayBuffer) {
         try {
             new TextDecoder("utf-8", { fatal: true }).decode(input);
         } catch {
-            throw new Error("ファイルを UTF-8 として読み取れませんでした");
+            throw new BookSliceError({ code: "invalidEncoding" });
         }
     }
     const match = /("content_sha256"\s*:\s*")([\da-fA-F]{64})"/.exec(text);
@@ -61,15 +94,19 @@ export function parseBookSlice(input: string | ArrayBuffer) {
         sha256Hex(bytes) !== match[2].toLowerCase()
     ) {
         if (typeof input === "string")
-            throw new Error("貼り付けると改行が変わることがあります。ファイルを選んでください");
+            throw new BookSliceError(
+                { code: "pasteChangedLineEndings" },
+                "貼り付けると改行が変わることがあります。ファイルを選んでください",
+            );
         if (text.startsWith("\uFEFF") || text.includes("\r\n"))
-            throw new Error(
+            throw new BookSliceError(
+                { code: "exportChangedLineEndings" },
                 "改行や BOM が書き出したときから変わっています。書き出したファイルをそのまま選んでください",
             );
-        throw new Error("ファイルが途中で変わっています");
+        throw new BookSliceError({ code: "checksumMismatch" }, "ファイルが途中で変わっています");
     }
 
-    if (slice.version !== 1) throw new Error("この定跡の版には対応していません");
+    if (slice.version !== 1) throw new BookSliceError({ code: "unsupportedVersion" });
     const { header, positions, errors } = slice;
     if (
         !record(header) ||
@@ -82,7 +119,7 @@ export function parseBookSlice(input: string | ArrayBuffer) {
         !record(positions) ||
         !Array.isArray(errors)
     )
-        throw new Error("定跡の切り出しの形式が正しくありません");
+        throw new BookSliceError({ code: "invalidSlice" });
     const startSfen = header.start_sfen;
     const rootMoves: unknown[] = header.root_moves;
     if (rootMoves.length > STUDY_LIMITS.lineLength) throw new StudyLimitError("lineLength");
@@ -108,21 +145,25 @@ export function parseBookSlice(input: string | ArrayBuffer) {
         const { position, id, depth } = current;
         const key = positionToBookKey(position);
         if (depth === rootMoves.length && key !== header.root_key)
-            throw new Error("根までの手順と根の局面が一致しません");
+            throw new BookSliceError({ code: "rootPositionMismatch" });
         const entry = positions[key];
         if (entry !== undefined && (!record(entry) || !record(entry.moves)))
-            throw new Error("定跡の局面の形式が正しくありません");
+            throw new BookSliceError({ code: "invalidPosition" });
         const moves = (entry as { moves: Record<string, unknown> } | undefined)?.moves ?? {};
         let edges = rankedMoves(moves);
         if (depth < rootMoves.length) {
             const first = edges[0];
             if (!first || first.move !== rootMoves[depth] || first.row.origin !== "root_path")
-                throw new Error("根までの手順が正しくありません");
+                throw new BookSliceError({ code: "invalidRootPath" });
             edges = [first];
         }
         // 出口の局面は別の手順から何度着いてもよい。合流で外すのは、先に辿る手のある局面だけ。
         if (edges.length > 0) {
-            if (visited.has(key)) throw new Error("定跡の木に同じ局面が 2 回あります");
+            if (visited.has(key))
+                throw new BookSliceError(
+                    { code: "duplicatePosition" },
+                    "定跡の木に同じ局面が 2 回あります",
+                );
             visited.add(key);
         }
         const children: { position: PositionState; id: string; depth: number }[] = [];
@@ -131,10 +172,10 @@ export function parseBookSlice(input: string | ArrayBuffer) {
             if (nodeCount >= STUDY_LIMITS.nodesPerStudy) throw new StudyLimitError("nodesPerStudy");
             const value = row.value_black;
             if (value !== null && (typeof value !== "number" || !Number.isSafeInteger(value)))
-                throw new Error("定跡の評価値が正しくありません");
+                throw new BookSliceError({ code: "invalidScore" });
             const next = isStudyUsiMove(move) ? applyUsiMoveStrict(position, move) : null;
             if (!next?.ok || (move.startsWith("P*") && isCheckmate(next.next)))
-                throw new Error(`定跡に指せない手があります: ${move}`);
+                throw new BookSliceError({ code: "illegalMove", move });
             const childId = studyChildNodeId(id, move);
             tree.nodes[id].children.push(childId);
             tree.nodes[childId] = {

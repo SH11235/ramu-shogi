@@ -1,6 +1,5 @@
 import {
     formatFileSize,
-    getNnueErrorMessage,
     type LayerStacksConfig,
     type NnueDownloadProgress,
     type NnueError,
@@ -28,6 +27,7 @@ import { Button } from "../button";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { NnueErrorAlert } from "../nnue/NnueErrorAlert";
 import { NnueFvScaleInputDialog } from "../nnue/NnueFvScaleInputDialog";
+import { getNnueErrorMessage } from "../nnue/nnueErrorMessage";
 import { Progress } from "../progress";
 import { MatchNnueDownloadDialog } from "../shogi-match/components/MatchNnueDownloadDialog";
 import { formatLabel } from "./formatLabel";

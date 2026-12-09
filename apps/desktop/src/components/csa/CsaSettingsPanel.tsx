@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 /**
  * CSA接続設定パネル
  *
@@ -89,7 +90,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                 .catch((e) => {
                     if (!active) return;
                     console.error("CSA設定の読み込みに失敗:", e);
-                    setSaveMessage("保存済みの設定を読み込めませんでした。手入力で接続できます。");
+                    setSaveMessage(t("desktop.csaSettings.loadSavedError"));
                 })
                 .finally(() => {
                     if (active) setLoadingConfig(false);
@@ -137,10 +138,14 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
     const handleSave = async () => {
         try {
             await invoke("csa_save_config", { config });
-            setSaveMessage("保存しました");
+            setSaveMessage(t("desktop.csaSettings.savedMessage"));
             setTimeout(() => setSaveMessage(null), 2000);
         } catch (e) {
-            setSaveMessage(`保存失敗: ${e instanceof Error ? e.message : String(e)}`);
+            setSaveMessage(
+                t("desktop.csaSettings.saveError", {
+                    detail: e instanceof Error ? e.message : String(e),
+                }),
+            );
         }
     };
 
@@ -160,23 +165,25 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
         <fieldset
             disabled={loadingConfig}
             aria-busy={loadingConfig}
-            aria-label="CSA接続設定"
+            aria-label={t("desktop.csaSettings.formLabel")}
             className="min-w-0 space-y-5"
         >
             {/* サーバー設定 */}
             <section className="space-y-2">
-                <h3 className="text-sm font-semibold text-wafuu-sumi">サーバー設定</h3>
+                <h3 className="text-sm font-semibold text-wafuu-sumi">
+                    {t("desktop.csaSettings.serverHeading")}
+                </h3>
                 <div className="grid grid-cols-2 gap-2">
-                    <FieldRow label="ホスト" htmlFor="csa-host">
+                    <FieldRow label={t("desktop.csaSettings.hostLabel")} htmlFor="csa-host">
                         <Input
                             id="csa-host"
                             value={config.server.host}
                             onChange={(e) => updateServer({ host: e.target.value })}
-                            placeholder="例: wdoor.c.u-tokyo.ac.jp"
+                            placeholder={t("desktop.csaSettings.hostPlaceholder")}
                             className="h-8 text-xs"
                         />
                     </FieldRow>
-                    <FieldRow label="ポート" htmlFor="csa-port">
+                    <FieldRow label={t("desktop.csaSettings.portLabel")} htmlFor="csa-port">
                         <Input
                             id="csa-port"
                             type="number"
@@ -185,7 +192,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                             className="h-8 text-xs"
                         />
                     </FieldRow>
-                    <FieldRow label="ユーザーID" htmlFor="csa-user">
+                    <FieldRow label={t("desktop.csaSettings.userIdLabel")} htmlFor="csa-user">
                         <Input
                             id="csa-user"
                             value={config.server.user_id}
@@ -193,7 +200,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                             className="h-8 text-xs"
                         />
                     </FieldRow>
-                    <FieldRow label="パスワード" htmlFor="csa-password">
+                    <FieldRow label={t("desktop.csaSettings.passwordLabel")} htmlFor="csa-password">
                         <Input
                             id="csa-password"
                             type="password"
@@ -205,7 +212,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                 </div>
                 <div className="flex items-center gap-3">
                     <Button variant="outline" size="sm" onClick={applyFloodgatePreset}>
-                        Floodgate プリセット
+                        {t("desktop.csaSettings.floodgatePresetButton")}
                     </Button>
                     <label
                         htmlFor="csa-floodgate"
@@ -218,16 +225,21 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                                 updateServer({ floodgate: checked })
                             }
                         />
-                        Floodgate モード
+                        {t("desktop.csaSettings.floodgateModeLabel")}
                     </label>
                 </div>
             </section>
 
             {/* エンジン設定 */}
             <section className="space-y-2">
-                <h3 className="text-sm font-semibold text-wafuu-sumi">エンジン設定</h3>
+                <h3 className="text-sm font-semibold text-wafuu-sumi">
+                    {t("desktop.csaSettings.engineHeading")}
+                </h3>
                 <div className="grid grid-cols-2 gap-2">
-                    <FieldRow label="エンジン種別" htmlFor="csa-engine-type">
+                    <FieldRow
+                        label={t("desktop.csaSettings.engineTypeLabel")}
+                        htmlFor="csa-engine-type"
+                    >
                         <Select
                             value={config.engine.type}
                             onValueChange={(value: string) =>
@@ -242,13 +254,20 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="builtin">内蔵エンジン</SelectItem>
-                                <SelectItem value="external">外部エンジン</SelectItem>
+                                <SelectItem value="builtin">
+                                    {t("common.internalEngineLabel")}
+                                </SelectItem>
+                                <SelectItem value="external">
+                                    {t("desktop.csaSettings.externalEngineOption")}
+                                </SelectItem>
                             </SelectContent>
                         </Select>
                     </FieldRow>
                     {config.engine.type === "external" && (
-                        <FieldRow label="外部エンジン" htmlFor="csa-external-engine">
+                        <FieldRow
+                            label={t("desktop.csaSettings.externalEngineLabel")}
+                            htmlFor="csa-external-engine"
+                        >
                             <Select
                                 value={config.engine.registration_id ?? ""}
                                 onValueChange={(value: string) =>
@@ -256,7 +275,9 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                                 }
                             >
                                 <SelectTrigger id="csa-external-engine" className="h-8 text-xs">
-                                    <SelectValue placeholder="エンジンを選択" />
+                                    <SelectValue
+                                        placeholder={t("desktop.csaSettings.enginePlaceholder")}
+                                    />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {externalEngines.map((eng) => (
@@ -266,7 +287,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                                     ))}
                                     {externalEngines.length === 0 && (
                                         <SelectItem value="" disabled>
-                                            登録エンジンなし
+                                            {t("desktop.csaSettings.noEnginesOption")}
                                         </SelectItem>
                                     )}
                                 </SelectContent>
@@ -283,14 +304,16 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
                         checked={config.engine.ponder}
                         onCheckedChange={(checked: boolean) => updateEngine({ ponder: checked })}
                     />
-                    Ponder（先読み）
+                    {t("desktop.csaSettings.ponderLabel")}
                 </label>
             </section>
 
             {/* 時間設定 */}
             <section className="space-y-2">
-                <h3 className="text-sm font-semibold text-wafuu-sumi">時間設定</h3>
-                <FieldRow label="マージン (ms)" htmlFor="csa-margin">
+                <h3 className="text-sm font-semibold text-wafuu-sumi">
+                    {t("desktop.csaSettings.timeHeading")}
+                </h3>
+                <FieldRow label={t("desktop.csaSettings.marginLabel")} htmlFor="csa-margin">
                     <Input
                         id="csa-margin"
                         type="number"
@@ -303,8 +326,10 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
 
             {/* 対局設定 */}
             <section className="space-y-2">
-                <h3 className="text-sm font-semibold text-wafuu-sumi">対局設定</h3>
-                <FieldRow label="連続対局数" htmlFor="csa-max-games">
+                <h3 className="text-sm font-semibold text-wafuu-sumi">
+                    {t("desktop.csaSettings.gameHeading")}
+                </h3>
+                <FieldRow label={t("desktop.csaSettings.maxGamesLabel")} htmlFor="csa-max-games">
                     <Input
                         id="csa-max-games"
                         type="number"
@@ -318,13 +343,18 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
 
             {/* 棋譜保存設定 */}
             <section className="space-y-2">
-                <h3 className="text-sm font-semibold text-wafuu-sumi">棋譜保存</h3>
-                <FieldRow label="保存先ディレクトリ" htmlFor="csa-save-dir">
+                <h3 className="text-sm font-semibold text-wafuu-sumi">
+                    {t("desktop.csaSettings.recordHeading")}
+                </h3>
+                <FieldRow
+                    label={t("desktop.csaSettings.saveDirectoryLabel")}
+                    htmlFor="csa-save-dir"
+                >
                     <Input
                         id="csa-save-dir"
                         value={config.record.save_dir}
                         onChange={(e) => updateRecord({ save_dir: e.target.value })}
-                        placeholder="空欄の場合は保存しません"
+                        placeholder={t("desktop.csaSettings.saveDirectoryPlaceholder")}
                         className="h-8 text-xs"
                     />
                 </FieldRow>
@@ -333,13 +363,13 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
             {/* アクションボタン */}
             <div className="flex items-center gap-3 pt-2">
                 <Button onClick={handleStart} disabled={!isValid}>
-                    接続
+                    {t("desktop.csaSettings.connectButton")}
                 </Button>
                 <Button variant="outline" onClick={handleSave}>
-                    設定を保存
+                    {t("desktop.csaSettings.saveButton")}
                 </Button>
                 <span role="status" className="text-xs text-wafuu-sumi-light">
-                    {loadingConfig ? "接続設定を読み込み中…" : saveMessage}
+                    {loadingConfig ? t("desktop.csaSettings.loadingMessage") : saveMessage}
                 </span>
             </div>
         </fieldset>

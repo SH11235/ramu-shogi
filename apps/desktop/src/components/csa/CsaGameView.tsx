@@ -1,3 +1,4 @@
+import { formatNumber, t, tRich } from "@shogi/i18n";
 /**
  * CSA対局メインビュー
  *
@@ -49,10 +50,12 @@ export function CsaGameView({ onBackToLocal }: CsaGameViewProps): ReactElement {
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-wafuu-sumi">CSA通信対局</h2>
+                <h2 className="text-base font-semibold text-wafuu-sumi">
+                    {t("desktop.csaGame.heading")}
+                </h2>
                 {state.status === "idle" && (
                     <Button variant="ghost" size="sm" onClick={handleBack}>
-                        ローカルモードに戻る
+                        {t("desktop.csaGame.backToLocalButton")}
                     </Button>
                 )}
             </div>
@@ -83,10 +86,15 @@ function renderStatusView(
             return <CsaSettingsPanel onStart={actions.start} lastConfig={lastConfig} />;
 
         case "starting":
-            return <ConnectingView label="対局セッションを開始中..." />;
+            return <ConnectingView label={t("desktop.csaGame.startingMessage")} />;
 
         case "connecting":
-            return <ConnectingView label="サーバーに接続中..." onStop={actions.stop} />;
+            return (
+                <ConnectingView
+                    label={t("desktop.csaGame.connectingMessage")}
+                    onStop={actions.stop}
+                />
+            );
 
         case "waiting":
             return <WaitingView state={state} onStop={actions.stop} />;
@@ -116,7 +124,7 @@ function ConnectingView({
             <Spinner size="lg" label={label} />
             {onStop && (
                 <Button variant="outline" onClick={() => onStop()}>
-                    中断
+                    {t("desktop.csaGame.stopConnectionButton")}
                 </Button>
             )}
         </div>
@@ -133,25 +141,36 @@ function WaitingView({
     return (
         <div className="space-y-4 py-6">
             <div className="flex flex-col items-center gap-3">
-                <Spinner size="md" label={state.resumeState ? "再開中" : "対局待機中"} />
+                <Spinner
+                    size="md"
+                    label={
+                        state.resumeState
+                            ? t("desktop.csaGame.resumingMessage")
+                            : t("desktop.csaGame.waitingMessage")
+                    }
+                />
             </div>
             {state.gameId && (
                 <div className="bg-muted/30 rounded-lg p-4 text-xs space-y-1">
-                    <InfoRow label="対局ID" value={state.gameId} />
+                    <InfoRow label={t("desktop.csaGame.gameIdLabel")} value={state.gameId} />
                     {state.myColor && (
                         <InfoRow
-                            label="自分の手番"
-                            value={state.myColor === "black" ? "先手" : "後手"}
+                            label={t("desktop.csaGame.mySideLabel")}
+                            value={
+                                state.myColor === "black"
+                                    ? t("common.senteLabel")
+                                    : t("common.goteLabel")
+                            }
                         />
                     )}
-                    <InfoRow label="先手" value={state.senteName ?? "-"} />
-                    <InfoRow label="後手" value={state.goteName ?? "-"} />
+                    <InfoRow label={t("common.senteLabel")} value={state.senteName ?? "-"} />
+                    <InfoRow label={t("common.goteLabel")} value={state.goteName ?? "-"} />
                     {state.resumeState && <ResumeInfo resume={state.resumeState} />}
                 </div>
             )}
             <div className="flex justify-center">
                 <Button variant="outline" onClick={() => onStop()}>
-                    切断
+                    {t("desktop.csaGame.disconnectButton")}
                 </Button>
             </div>
         </div>
@@ -161,18 +180,35 @@ function WaitingView({
 function ResumeInfo({ resume }: { resume: CsaResumeState }): ReactElement {
     return (
         <>
-            <InfoRow label="再開: 手数" value={`${resume.lastPly} 手目から`} />
             <InfoRow
-                label="再開: 手番"
-                value={resume.sideToMove === "black" ? "先手番" : "後手番"}
+                label={t("desktop.csaGame.resumePlyLabel")}
+                value={t("desktop.csaGame.resumePlyValue", { count: resume.lastPly })}
+            />
+            <InfoRow
+                label={t("desktop.csaGame.resumeSideLabel")}
+                value={
+                    resume.sideToMove === "black"
+                        ? t("desktop.csaGame.senteTurnValue")
+                        : t("desktop.csaGame.goteTurnValue")
+                }
             />
             {resume.remainingTimeSelf !== null && (
-                <InfoRow label="残り時間（自分）" value={`${resume.remainingTimeSelf} 秒`} />
+                <InfoRow
+                    label={t("desktop.csaGame.myRemainingTimeLabel")}
+                    value={t("desktop.csaGame.remainingTimeValue", {
+                        seconds: resume.remainingTimeSelf,
+                    })}
+                />
             )}
             {resume.remainingTimeOpp !== null && (
-                <InfoRow label="残り時間（相手）" value={`${resume.remainingTimeOpp} 秒`} />
+                <InfoRow
+                    label={t("desktop.csaGame.opponentRemainingTimeLabel")}
+                    value={t("desktop.csaGame.remainingTimeValue", {
+                        seconds: resume.remainingTimeOpp,
+                    })}
+                />
             )}
-            <InfoRow label="再開時 SFEN" value={resume.lastSfen} />
+            <InfoRow label={t("desktop.csaGame.resumeSfenLabel")} value={resume.lastSfen} />
         </>
     );
 }
@@ -190,19 +226,21 @@ function PlayingView({
             <div className="flex justify-between items-center text-xs">
                 <span className="text-wafuu-sumi font-medium">
                     {state.myColor === "black" ? "* " : ""}
-                    {state.senteName ?? "先手"}
+                    {state.senteName ?? t("common.senteLabel")}
                 </span>
                 <span className="text-wafuu-sumi-light">vs</span>
                 <span className="text-wafuu-sumi font-medium">
                     {state.myColor === "white" ? "* " : ""}
-                    {state.goteName ?? "後手"}
+                    {state.goteName ?? t("common.goteLabel")}
                 </span>
             </div>
 
             {/* resume 表示 (resumeState non-null 時) */}
             {state.resumeState && (
                 <div className="bg-muted/20 rounded-lg p-3 text-xs space-y-1">
-                    <p className="text-wafuu-sumi-light font-medium">再開対局</p>
+                    <p className="text-wafuu-sumi-light font-medium">
+                        {t("desktop.csaGame.resumedGameHeading")}
+                    </p>
                     <ResumeInfo resume={state.resumeState} />
                 </div>
             )}
@@ -210,7 +248,7 @@ function PlayingView({
             {/* 盤面（visual 表示）— resume 時は last_sfen が起点 */}
             <div className="bg-muted/20 rounded-lg p-3">
                 <p className="text-xs text-wafuu-sumi-light mb-1">
-                    局面 (手数: {state.moves.length})
+                    {t("desktop.csaGame.positionHeading", { count: state.moves.length })}
                 </p>
                 <CsaBoardDisplay
                     sfen={state.sfen}
@@ -222,7 +260,9 @@ function PlayingView({
             {/* 指し手履歴（直近5手） */}
             {state.moves.length > 0 && (
                 <div className="bg-muted/20 rounded-lg p-3">
-                    <p className="text-xs text-wafuu-sumi-light mb-1">直近の指し手</p>
+                    <p className="text-xs text-wafuu-sumi-light mb-1">
+                        {t("desktop.csaGame.recentMovesHeading")}
+                    </p>
                     <div className="flex gap-1 flex-wrap">
                         {recentMoves(state.moves, 5).map(({ moveNum, usi }) => (
                             <span
@@ -242,7 +282,7 @@ function PlayingView({
             {/* 停止ボタン */}
             <div className="flex justify-center pt-2">
                 <Button variant="destructive" onClick={() => onStop()}>
-                    対局中断
+                    {t("desktop.csaGame.stopGameButton")}
                 </Button>
             </div>
         </div>
@@ -264,20 +304,22 @@ function FinishedView({
         <div className="space-y-4 py-6">
             <div className="flex flex-col items-center gap-2">
                 <p className="text-lg font-bold text-wafuu-sumi">{resultLabel}</p>
-                <p className="text-xs text-wafuu-sumi-light">手数: {state.moves.length}</p>
+                <p className="text-xs text-wafuu-sumi-light">
+                    {t("desktop.csaGame.moveCount", { count: state.moves.length })}
+                </p>
             </div>
 
             {/* 対局情報 */}
             <div className="bg-muted/30 rounded-lg p-4 text-xs space-y-1">
-                <InfoRow label="対局ID" value={state.gameId ?? "-"} />
-                <InfoRow label="先手" value={state.senteName ?? "-"} />
-                <InfoRow label="後手" value={state.goteName ?? "-"} />
+                <InfoRow label={t("desktop.csaGame.gameIdLabel")} value={state.gameId ?? "-"} />
+                <InfoRow label={t("common.senteLabel")} value={state.senteName ?? "-"} />
+                <InfoRow label={t("common.goteLabel")} value={state.goteName ?? "-"} />
             </div>
 
             <div className="flex justify-center gap-3">
-                <Button onClick={onReset}>もう一度接続</Button>
+                <Button onClick={onReset}>{t("desktop.csaGame.reconnectButton")}</Button>
                 <Button variant="outline" onClick={onBack}>
-                    ローカルモードに戻る
+                    {t("desktop.csaGame.backToLocalButton")}
                 </Button>
             </div>
         </div>
@@ -296,20 +338,24 @@ function ErrorView({
     return (
         <div className="space-y-4 py-6">
             <div className="flex flex-col items-center gap-2">
-                <p className="text-sm font-semibold text-destructive">エラーが発生しました</p>
+                <p className="text-sm font-semibold text-destructive">
+                    {t("desktop.csaGame.errorHeading")}
+                </p>
                 <p className="text-xs text-destructive/80 text-center max-w-md">
-                    {state.error ?? "不明なエラー"}
+                    {state.error ?? t("desktop.csaGame.unknownError")}
                 </p>
                 {state.result && (
                     <p className="text-xs text-wafuu-sumi-light">
-                        直前の対局結果　{formatResult(state.result)}
+                        {t("desktop.csaGame.previousResult", {
+                            result: formatResult(state.result),
+                        })}
                     </p>
                 )}
             </div>
             <div className="flex justify-center gap-3">
-                <Button onClick={onReset}>再試行</Button>
+                <Button onClick={onReset}>{t("common.retryButton")}</Button>
                 <Button variant="outline" onClick={onBack}>
-                    ローカルモードに戻る
+                    {t("desktop.csaGame.backToLocalButton")}
                 </Button>
             </div>
         </div>
@@ -323,21 +369,32 @@ function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
 
     return (
         <div className="bg-muted/20 rounded-lg p-3 text-xs space-y-1">
-            <p className="text-wafuu-sumi-light font-medium">探索情報</p>
+            <p className="text-wafuu-sumi-light font-medium">
+                {t("desktop.csaGame.searchInfoHeading")}
+            </p>
             <div className="grid grid-cols-3 gap-2">
                 <span>
-                    深さ: <strong>{info.depth ?? "-"}</strong>
+                    {tRich("desktop.csaGame.depthValue", {
+                        value: info.depth ?? "-",
+                        strong: (chunks) => <strong key="value">{chunks}</strong>,
+                    })}
                 </span>
                 <span>
-                    評価値: <strong>{score}</strong>
+                    {tRich("desktop.csaGame.scoreValue", {
+                        value: score,
+                        strong: (chunks) => <strong key="value">{chunks}</strong>,
+                    })}
                 </span>
                 <span>
-                    NPS: <strong>{formatNps(info.nps)}</strong>
+                    {tRich("desktop.csaGame.npsValue", {
+                        value: formatNps(info.nps),
+                        strong: (chunks) => <strong key="value">{chunks}</strong>,
+                    })}
                 </span>
             </div>
             {info.pv.length > 0 && (
                 <p className="font-mono text-xs text-wafuu-sumi-light truncate">
-                    PV: {info.pv.join(" ")}
+                    {t("desktop.csaGame.pvLabel", { moves: info.pv.join(" ") })}
                 </p>
             )}
         </div>
@@ -349,7 +406,9 @@ function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
 function InfoRow({ label, value }: { label: string; value: string }): ReactElement {
     return (
         <div className="flex gap-2">
-            <span className="text-wafuu-sumi-light w-24 shrink-0">{label}:</span>
+            <span className="text-wafuu-sumi-light w-24 shrink-0">
+                {t("desktop.csaGame.infoRowLabel", { label })}
+            </span>
             <span className="text-wafuu-sumi break-all">{value}</span>
         </div>
     );
@@ -359,9 +418,11 @@ function InfoRow({ label, value }: { label: string; value: string }): ReactEleme
 
 function formatNps(nps: number | null): string {
     if (nps == null) return "-";
-    if (nps >= 1_000_000) return `${(nps / 1_000_000).toFixed(1)}M`;
-    if (nps >= 1_000) return `${(nps / 1_000).toFixed(1)}K`;
-    return String(nps);
+    if (nps >= 1_000_000)
+        return `${formatNumber(nps / 1_000_000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;
+    if (nps >= 1_000)
+        return `${formatNumber(nps / 1_000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}K`;
+    return formatNumber(nps);
 }
 
 /** 直近 n 手の指し手を、手数付きの配列として返す */
@@ -376,16 +437,16 @@ function recentMoves(moves: string[], count: number): { moveNum: number; usi: st
 function formatResult(result: string | null): string {
     switch (result) {
         case "win":
-            return "勝利";
+            return t("desktop.csaGame.winResult");
         case "lose":
-            return "敗北";
+            return t("desktop.csaGame.lossResult");
         case "draw":
-            return "引き分け";
+            return t("desktop.csaGame.drawResult");
         case "censored":
-            return "中断（検閲）";
+            return t("desktop.csaGame.censoredResult");
         case "interrupted":
-            return "中断";
+            return t("desktop.csaGame.interruptedResult");
         default:
-            return "対局終了";
+            return t("desktop.csaGame.completedResult");
     }
 }

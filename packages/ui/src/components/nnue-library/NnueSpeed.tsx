@@ -7,7 +7,7 @@ import {
 } from "@shogi/app-controller";
 import type { NnueMeta, NnueSpeedRow } from "@shogi/app-core";
 import { detectParallelism, formatNodesPerSecond, nnueSpeedRows } from "@shogi/app-core";
-import { t } from "@shogi/i18n";
+import { formatNumber, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../button";
@@ -19,6 +19,7 @@ import type { NnueSpeedSupport } from "./types";
  * 対局・解析のスレッド設定（先後で多いほう。解析エンジンと同じ決め方）を、エンジンの上限に丸めた数。
  * 0（自動）は推奨値にする。
  */
+
 function readCurrentThreads(maxThreads: number | undefined): number {
     const resolve = (value: unknown) =>
         typeof value === "number" && Number.isFinite(value) && value > 0
@@ -382,14 +383,20 @@ export function NnueSpeedTable({
                                         : row.benchmarkNps === null
                                           ? "—"
                                           : t("nnue.speed.estimatedNpsLabel", {
-                                                nps: formatNodesPerSecond(row.benchmarkNps),
+                                                nps: formatNodesPerSecond(
+                                                    row.benchmarkNps,
+                                                    formatNumber,
+                                                ),
                                             })}
                                 </td>
                                 <td className="py-1">
                                     {row.observedNps === null
                                         ? "—"
                                         : t("nnue.speed.observedNpsLabel", {
-                                              nps: formatNodesPerSecond(row.observedNps),
+                                              nps: formatNodesPerSecond(
+                                                  row.observedNps,
+                                                  formatNumber,
+                                              ),
                                               count: row.observedCount,
                                           })}
                                 </td>

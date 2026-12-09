@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -31,14 +32,18 @@ export function LocalNavigationButton({
             <AlertDialogTrigger asChild>{button}</AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>対局を離れますか？</AlertDialogTitle>
+                    <AlertDialogTitle>{t("desktop.localNavigation.leaveTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
-                        「{label}」を開くと、この対局の棋譜が消えます。
+                        {t("desktop.localNavigation.leaveDescription", { label })}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>対局に戻る</AlertDialogCancel>
-                    <AlertDialogAction onClick={onNavigate}>離れる</AlertDialogAction>
+                    <AlertDialogCancel>
+                        {t("desktop.localNavigation.returnButton")}
+                    </AlertDialogCancel>
+                    <AlertDialogAction onClick={onNavigate}>
+                        {t("desktop.localNavigation.leaveButton")}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

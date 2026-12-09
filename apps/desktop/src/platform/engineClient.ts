@@ -5,6 +5,7 @@ import {
     createTauriEngineClient,
     createTauriNnueStorage,
 } from "@shogi/engine-tauri";
+import { t } from "@shogi/i18n";
 
 // Tauri版のストレージは同期的に初期化可能
 export const nnueStorage = createTauriNnueStorage();
@@ -39,7 +40,7 @@ const createBatchClient = () => recordSpeed(createTauriBatchEngineClient());
 
 export const builtinEngineOption = (maxParallel: number): EngineOption => ({
     id: "native",
-    label: "内蔵エンジン",
+    label: t("common.internalEngineLabel"),
     createClient: () => recordSpeed(createRawClient(9)),
     kind: "internal",
     maxParallel: 1,

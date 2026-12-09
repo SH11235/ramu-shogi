@@ -3,6 +3,7 @@ import {
     copyStudyDocument,
     generateStudyId,
     STUDY_LIMITS,
+    StudyCopyError,
     type StudyCopyRange,
     type StudyCopySummary,
     type StudyDocument,
@@ -345,7 +346,17 @@ function FromNoteForm({
             await onCreateFromNote(copied, { shouldOpen });
             if (shouldOpen()) onDone();
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : t("study.newNote.createError"));
+            setError(
+                failure instanceof StudyCopyError
+                    ? t(
+                          failure.code === "positionMissing"
+                              ? "core.studyCopy.positionMissingError"
+                              : "core.studyCopy.positionUnplayableError",
+                      )
+                    : failure instanceof Error
+                      ? failure.message
+                      : t("study.newNote.createError"),
+            );
         } finally {
             onBusyChange(false);
         }

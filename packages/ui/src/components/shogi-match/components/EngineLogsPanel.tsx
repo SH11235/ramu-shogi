@@ -10,7 +10,82 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
+import {
+    formatEngineErrorEvent,
+    formatEngineErrorMessage,
+    formatEngineOperationError,
+} from "../../engineOperationMessage";
 import { formatEngineEventLog } from "../hooks/formatEngineEvent";
+
+function formatErrorLog({ message, notice, code, event }: EngineControllerErrorLog): string {
+    if (event) return formatEngineErrorEvent(event);
+    if (!notice) return formatEngineErrorMessage(message, code);
+    const side =
+        "side" in notice
+            ? t(notice.side === "sente" ? "common.senteLabel" : "common.goteLabel")
+            : "";
+    switch (notice.kind) {
+        case "unsubscribeFailed":
+            return t("core.engineLog.unsubscribeFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "disposeFailed":
+            return t("core.engineLog.disposeFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "analysisDisposeFailed":
+            return t("core.engineLog.analysisDisposeFailed", {
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "analysisDuringMatch":
+            return t("core.engineLog.analysisDuringMatch");
+        case "noEngine":
+            return t("core.engineLog.noEngine");
+        case "initializationFailed":
+            return t("core.engineLog.initializationFailed", {
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "loadPositionFailed":
+            return t("core.engineLog.loadPositionFailed", {
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "searchStartFailed":
+            return t("core.engineLog.searchStartFailed", {
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "skillLevelFailed":
+            return t("core.engineLog.skillLevelFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "applyThreadsFailed":
+            return t("core.engineLog.applyThreadsFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "retrying":
+            return t("core.engineLog.retrying", { side });
+        case "restarting":
+            return t("core.engineLog.restarting", { side });
+        case "reinitializeThreadsFailed":
+            return t("core.engineLog.reinitializeThreadsFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "retryFailed":
+            return t("core.engineLog.retryFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+        case "restartFailed":
+            return t("core.engineLog.restartFailed", {
+                side,
+                detail: formatEngineOperationError(notice.detail),
+            });
+    }
+}
 
 interface EngineLogsPanelProps {
     /** イベントログのリスト */
@@ -125,7 +200,7 @@ function ErrorDetailSection({
                     {error.errorMessage && (
                         <div>
                             {t("match.engineLogs.errorMessageLabel")}
-                            {error.errorMessage}
+                            {formatEngineErrorMessage(error.errorMessage, error.errorCode)}
                         </div>
                     )}
                 </div>
@@ -182,7 +257,7 @@ export function EngineLogsPanel({
                 ))}
             </ul>
             {errorLogs.length ? (
-                <div className="mt-2 text-xs text-destructive">{errorLogs[0].message}</div>
+                <div className="mt-2 text-xs text-destructive">{formatErrorLog(errorLogs[0])}</div>
             ) : null}
         </Card>
     );

@@ -33,6 +33,7 @@ import {
     type RshogiLiveCallbacks,
     type RshogiLiveConnectionState,
     type RshogiLiveMove,
+    RshogiLiveReconnectLimitError,
     RshogiLiveRoomFullError,
     type RshogiLiveSession,
     type RshogiLiveSnapshot,
@@ -1212,8 +1213,13 @@ function LiveViewerSession({
                         : {
                               lastError:
                                   err instanceof RshogiLiveRoomFullError
-                                      ? err.message
-                                      : t("viewer.live.streamError", { detail: err.message }),
+                                      ? t("core.live.roomFullError")
+                                      : t("viewer.live.streamError", {
+                                            detail:
+                                                err instanceof RshogiLiveReconnectLimitError
+                                                    ? t("core.live.reconnectLimitError")
+                                                    : err.message,
+                                        }),
                           }),
                 }));
             },

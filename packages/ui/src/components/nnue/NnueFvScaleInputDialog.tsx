@@ -14,6 +14,7 @@ import {
 } from "../alert-dialog";
 import { Input } from "../input";
 import { LayerStacksFields } from "./LayerStacksFields";
+import { getLayerStacksErrorMessage } from "./nnueErrorMessage";
 
 interface NnueFvScaleInputDialogProps {
     /** インポート対象のファイル名 */
@@ -90,14 +91,14 @@ export function NnueFvScaleInputDialog({
         try {
             if (layerStacks) validateLayerStacks(layerStacks);
         } catch (error) {
-            setError(error instanceof Error ? error.message : String(error));
+            setError(getLayerStacksErrorMessage(error));
             return;
         }
         setSaving(true);
         try {
             await onConfirm(num, trimmedName, layerStacks);
         } catch (error) {
-            setError(error instanceof Error ? error.message : String(error));
+            setError(getLayerStacksErrorMessage(error));
         } finally {
             setSaving(false);
         }

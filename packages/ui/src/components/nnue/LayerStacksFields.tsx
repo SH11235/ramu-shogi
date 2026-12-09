@@ -7,6 +7,7 @@ import { t } from "@shogi/i18n";
 import { useId, useState } from "react";
 import { Input } from "../input";
 import { NativeSelect } from "../native-select";
+import { getLayerStacksErrorMessage } from "./nnueErrorMessage";
 
 export function LayerStacksFields({
     value,
@@ -125,7 +126,7 @@ export function LayerStacksFields({
                                 );
                                 onChange({ ...value, progressCoeffBase64 });
                             } catch (error) {
-                                setError(error instanceof Error ? error.message : String(error));
+                                setError(getLayerStacksErrorMessage(error));
                             } finally {
                                 setLoading(false);
                                 onLoadingChange?.(false);

@@ -1,4 +1,5 @@
 import type { EngineControllerEvent } from "@shogi/app-controller";
+import { formatEngineErrorEvent } from "../../engineOperationMessage";
 import { formatMateScore } from "../utils/kifFormat";
 
 export function formatEngineEventLog(log: EngineControllerEvent): string {
@@ -22,7 +23,7 @@ export function formatEngineEventLog(log: EngineControllerEvent): string {
         return parts.join(" ");
     }
     if (event.type === "error") {
-        return `[${label}] error: ${event.message}`;
+        return `[${label}] error: ${formatEngineErrorEvent(event)}`;
     }
     return `[${label}] unknown event`;
 }

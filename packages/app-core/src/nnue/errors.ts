@@ -33,34 +33,3 @@ export class NnueError extends Error {
         this.cause = cause;
     }
 }
-
-/**
- * エラーコードに対応するユーザー向けメッセージ（日本語）
- */
-const NNUE_ERROR_MESSAGES: Record<NnueErrorCode, string> = {
-    NNUE_NOT_FOUND: "NNUE ファイルが見つかりません",
-    NNUE_INVALID_FORMAT: "このファイルは NNUE 形式ではありません",
-    NNUE_INCOMPATIBLE: "このエンジンは指定された NNUE 形式に対応していません",
-    NNUE_ALREADY_LOADED: "NNUE を変更するにはエンジンを再起動してください",
-    NNUE_DOWNLOAD_FAILED: "ダウンロードに失敗しました。ネットワークを確認してください",
-    NNUE_DOWNLOAD_IN_PROGRESS: "このファイルは既にダウンロード中です",
-    NNUE_DOWNLOAD_STALLED: "通信が止まったため、中断しました。もう一度お試しください",
-    NNUE_NOT_DOWNLOADED:
-        "評価関数がダウンロードされていません。「AI（評価関数）」からダウンロードしてください",
-    NNUE_RESOLVE_FAILED: "評価関数の解決に失敗しました",
-    NNUE_STORAGE_FULL: "ストレージ容量が不足しています。不要な NNUE を削除してください",
-    NNUE_SIZE_MISMATCH: "ダウンロードしたファイルサイズが一致しません",
-    NNUE_HASH_MISMATCH: "ファイル検証に失敗しました（破損の可能性）",
-    NNUE_STORAGE_FAILED: "保存に失敗しました（容量不足の可能性）",
-    NNUE_DELETE_FAILED: "削除に失敗しました",
-    NNUE_SIZE_EXCEEDED: "ファイルサイズが上限を超えています",
-    NNUE_VALIDATOR_UNAVAILABLE:
-        "評価関数を確かめる部品を読み込めませんでした。ページを再読み込みしてください",
-};
-
-/**
- * ユーザー向けエラーメッセージを取得
- */
-export function getNnueErrorMessage(error: NnueError): string {
-    return NNUE_ERROR_MESSAGES[error.code] ?? error.message;
-}
