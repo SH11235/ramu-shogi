@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -13,10 +14,10 @@ import { fitMobileBoard, mobileCommentMaxHeight } from "./studyMobileBoardFit";
  */
 export type StudyMobileTab = "candidates" | "moves" | "graph";
 
-const MOBILE_TABS: { id: StudyMobileTab; label: string }[] = [
-    { id: "candidates", label: "候補手" },
-    { id: "moves", label: "棋譜" },
-    { id: "graph", label: "グラフ" },
+const MOBILE_TABS: { id: StudyMobileTab; label: SimpleMessageId }[] = [
+    { id: "candidates", label: "study.mobileLayout.candidatesTab" },
+    { id: "moves", label: "study.mobileLayout.movesTab" },
+    { id: "graph", label: "study.mobileLayout.graphTab" },
 ];
 
 /** 要素の大きさを測り続ける callback ref を作る。 */
@@ -161,7 +162,7 @@ export function StudyMobileLayout({
             <div className="flex shrink-0 items-center gap-1">
                 <div
                     role="tablist"
-                    aria-label="表示の切り替え"
+                    aria-label={t("study.mobileLayout.viewTabsLabel")}
                     className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
                 >
                     {MOBILE_TABS.map((item) => (
@@ -182,12 +183,14 @@ export function StudyMobileLayout({
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
                             )}
                         >
-                            {item.label}
+                            {t(item.label)}
                             {/* 文字を動かさず、被らないよう、通知の印と同じく右上の角に置く。 */}
                             {item.id === "candidates" && isReading && tab !== "candidates" && (
                                 <>
                                     <RamRunningIcon className="absolute -top-3 -right-1" />
-                                    <span className="sr-only">（読んでいます）</span>
+                                    <span className="sr-only">
+                                        {t("study.mobileLayout.readingTabStatus")}
+                                    </span>
                                 </>
                             )}
                         </button>
@@ -256,11 +259,11 @@ export function StudyMobileLayout({
                             onBackToMainLine !== null ? (
                                 <button
                                     type="button"
-                                    aria-label="本譜に戻る"
+                                    aria-label={t("study.mobileLayout.returnToMainLineButtonLabel")}
                                     onClick={onBackToMainLine}
                                     className="flex h-10 w-[3.25rem] items-center justify-center rounded-md border border-border bg-card text-xs min-[375px]:w-[3.75rem] font-medium text-wafuu-ai transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                    本譜へ
+                                    {t("study.mobileLayout.returnToMainLineButton")}
                                 </button>
                             ) : undefined
                         }

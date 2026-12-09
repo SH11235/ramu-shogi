@@ -27,6 +27,7 @@ import {
     studyResultToKifuEvals,
     studyScoreToKifuEval,
 } from "@shogi/app-core";
+import { formatDateTime, type SimpleMessageId, t } from "@shogi/i18n";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import type { ShogiBoardArrow } from "../shogi-board-arrows";
 import {
@@ -136,9 +137,12 @@ export function studyLineSourceEvalHistory(
 
 /** 評価値を画面の表記にする（例: `+120`、`mate -5`）。欠測は空文字。 */
 export function formatStudyScore(score: StudyScore | null | undefined): string {
-    const evalData = studyScoreToKifuEval(score ?? null);
-    if (!evalData) return "";
-    return formatEval(evalData.scoreCp, evalData.scoreMate);
+    if (!score) return "";
+    if (score.kind === "cp") return formatEval(score.value);
+    if (score.plies !== null && !Number.isInteger(score.plies)) return "";
+    const sign = score.winner === "sente" ? "+" : "-";
+    const distance = score.plies === null ? sign : `${sign === "-" ? sign : ""}${score.plies}`;
+    return t("study.position.mateScoreLabel", { score: distance });
 }
 
 /** 評価値がどちらに傾いているか（色分け用。色だけに頼らず、数値と符号も必ず出す）。 */
@@ -161,7 +165,8 @@ function studyNodeMover(tree: KifuTree, node: KifuNode): Player | null {
 /** ノードの手の表記（例: `☗7六歩(77)`）。ルートは「開始局面」。 */
 export function studyMoveLabel(tree: KifuTree, nodeId: string): string {
     const node = tree.nodes.get(nodeId);
-    if (!node || node.usiMove === null || node.parentId === null) return "開始局面";
+    if (!node || node.usiMove === null || node.parentId === null)
+        return t("study.position.startLabel");
     const parent = tree.nodes.get(node.parentId);
     if (!parent) return node.usiMove;
     const prevTo: Square | undefined = parent.usiMove ? parseToSquare(parent.usiMove) : undefined;
@@ -457,21 +462,24 @@ export function studyBestCandidate(result: StudyAnalysisResult): StudyCandidate 
 
 /** 注目局面の見出し（例: `42手目 ☖8六歩(87)`）。グラフの印の説明に使う。 */
 export function studyHighlightTitle(tree: KifuTree, highlight: StudyHighlight): string {
-    if (highlight.ply === 0) return "開始局面";
-    return `${highlight.ply}手目 ${studyMoveLabel(tree, highlight.nodeId)}`;
+    if (highlight.ply === 0) return t("study.position.startLabel");
+    return t("study.position.moveLabel", {
+        ply: highlight.ply,
+        move: studyMoveLabel(tree, highlight.nodeId),
+    });
 }
 
 /** 元棋譜の種別の表示名。 */
 export function studyOriginLabel(origin: StudyDocument["origin"]): string {
     switch (origin.kind) {
         case "rshogi_csa":
-            return "観戦の棋譜";
+            return t("study.gameInfo.spectatedGameLabel");
         case "game_record":
-            return "マイ棋譜";
+            return t("study.gameInfo.personalGameLabel");
         case "paste":
-            return "入力・取り込み";
+            return t("study.gameInfo.importedGameLabel");
         default:
-            return "棋譜";
+            return t("study.gameInfo.recordLabel");
     }
 }
 
@@ -480,37 +488,44 @@ export function studyPlayersLabel(meta: StudyDocument["meta"]): string | null {
     const black = meta.blackName?.trim();
     const white = meta.whiteName?.trim();
     if (!black && !white) return null;
-    return `☗${black || "先手"} 対 ☖${white || "後手"}`;
+    return t("study.gameInfo.playersLabel", {
+        sente: black || t("study.position.senteLabel"),
+        gote: white || t("study.position.goteLabel"),
+    });
 }
 
 /** 研究ノートの meta の項目名と、画面に出す見出し（並びもこの順）。 */
-const STUDY_META_LABELS: ReadonlyArray<readonly [string, string]> = [
-    ["event", "棋戦"],
-    ["playedAt", "対局日時"],
-    ["finishedAt", "終了日時"],
-    ["venue", "場所"],
-    ["result", "結果"],
-    ["termination", "終局"],
-    ["timeControl", "持ち時間"],
-    ["searchSettings", "探索の条件"],
-    ["blackEngine", "先手のエンジン"],
-    ["whiteEngine", "後手のエンジン"],
-    ["engineOptionsDiff", "オプションの違い"],
-    ["engineOptions", "共通の USI オプション"],
+const STUDY_META_LABELS: ReadonlyArray<readonly [string, SimpleMessageId]> = [
+    ["event", "study.gameInfo.eventLabel"],
+    ["playedAt", "study.gameInfo.playedAtLabel"],
+    ["finishedAt", "study.gameInfo.finishedAtLabel"],
+    ["venue", "study.gameInfo.venueLabel"],
+    ["result", "study.gameInfo.resultLabel"],
+    ["termination", "study.gameInfo.terminationLabel"],
+    ["timeControl", "study.gameInfo.timeControlLabel"],
+    ["searchSettings", "study.gameInfo.searchSettingsLabel"],
+    ["blackEngine", "study.gameInfo.senteEngineLabel"],
+    ["whiteEngine", "study.gameInfo.goteEngineLabel"],
+    ["engineOptionsDiff", "study.gameInfo.changedOptionsLabel"],
+    ["engineOptions", "study.gameInfo.commonOptionsLabel"],
 ];
 
-const STUDY_RESULT_LABELS: Readonly<Record<string, string>> = {
-    WIN_BLACK: "先手の勝ち",
-    WIN_WHITE: "後手の勝ち",
+const STUDY_RESULT_LABELS: Readonly<Partial<Record<string, SimpleMessageId>>> = {
+    WIN_BLACK: "study.gameInfo.senteWonLabel",
+    WIN_WHITE: "study.gameInfo.goteWonLabel",
 };
 
-const pad2 = (value: number): string => String(value).padStart(2, "0");
-
-/** 対局日時（ISO 8601）を、端末の時刻の `YYYY/MM/DD HH:MM:SS` にする。読めなければそのまま。 */
 const formatPlayedAt = (value: string): string => {
     const time = new Date(value);
     if (Number.isNaN(time.getTime())) return value;
-    return `${time.getFullYear()}/${pad2(time.getMonth() + 1)}/${pad2(time.getDate())} ${pad2(time.getHours())}:${pad2(time.getMinutes())}:${pad2(time.getSeconds())}`;
+    return formatDateTime(time, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+    });
 };
 
 const formatMetaValue = (
@@ -520,7 +535,10 @@ const formatMetaValue = (
 ): string => {
     if (key === "venue" && originKind === "rshogi_csa")
         return resolveRshogiVenue(value)?.label ?? value;
-    if (key === "result") return STUDY_RESULT_LABELS[value] ?? value;
+    if (key === "result" && Object.hasOwn(STUDY_RESULT_LABELS, value)) {
+        const id = STUDY_RESULT_LABELS[value];
+        return id ? t(id) : value;
+    }
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
     }
@@ -541,7 +559,7 @@ export function studyMetaEntries(
         known.add(key);
         const value = meta[key]?.trim();
         if (!value) continue;
-        entries.push({ key, label, value: formatMetaValue(key, value, originKind) });
+        entries.push({ key, label: t(label), value: formatMetaValue(key, value, originKind) });
     }
     for (const [key, raw] of Object.entries(meta)) {
         const value = raw.trim();

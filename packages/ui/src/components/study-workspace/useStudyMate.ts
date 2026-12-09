@@ -19,6 +19,7 @@ import type {
     MateOutcome,
     MateResult,
 } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { EngineOption } from "../shogi-match/types";
 
@@ -139,7 +140,7 @@ class StudyMateUnavailable extends Error {}
 function studyMateErrorMessage(error: unknown): string {
     if (error instanceof StudyMateUnavailable) return error.message;
     console.error("[study] 詰み探索に失敗しました:", error);
-    return "詰み探索を始められませんでした。ページを読み込み直してから、もう一度お試しください。";
+    return t("study.mate.startError");
 }
 
 export function useStudyMate({
@@ -254,7 +255,7 @@ export function useStudyMate({
         await client.init({ ttSizeMb: 1, threads });
         checkCurrent();
         if (!client.mate?.available()) {
-            throw new StudyMateUnavailable("このエンジンでは詰み探索を使えません");
+            throw new StudyMateUnavailable(t("study.mate.unsupportedError"));
         }
     };
 
@@ -288,8 +289,7 @@ export function useStudyMate({
         ): Promise<MateOutcome> => {
             await client.loadPosition(sfen, []);
             checkCurrent();
-            if (!client.mate)
-                throw new StudyMateUnavailable("このエンジンでは詰み探索を使えません");
+            if (!client.mate) throw new StudyMateUnavailable(t("study.mate.unsupportedError"));
             const outcome = await client.mate.solve(
                 { mode, threads, hashMb, timeMs: STUDY_MATE_TIME_MS },
                 (progress) => {
@@ -392,8 +392,7 @@ export function useStudyMate({
                 await initClient(client, checkCurrent);
                 await client.loadPosition(positionToSfen(node.positionAfter), []);
                 checkCurrent();
-                if (!client.mate)
-                    throw new StudyMateUnavailable("このエンジンでは詰み探索を使えません");
+                if (!client.mate) throw new StudyMateUnavailable(t("study.mate.unsupportedError"));
                 let nodes = 0;
                 const outcome = await client.mate.solve(
                     {
@@ -447,7 +446,7 @@ export function useStudyMate({
                     else setShortest(nodeId, { status: "done", line, elapsedMs });
                 } else {
                     // 詰みを見つけた局面から始めるので、不詰・扱えない局面は通常は返らない
-                    throw new StudyMateUnavailable("最短手順を求められませんでした");
+                    throw new StudyMateUnavailable(t("study.mate.shortestLineError"));
                 }
             } catch (error) {
                 if (error instanceof StudyMateCancelled || runRef.current !== run) return;

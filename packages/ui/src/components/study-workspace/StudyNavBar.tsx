@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { StudyIconButton } from "./StudyIconButton";
 import { BackTenIcon, FirstIcon, ForwardTenIcon, LastIcon, NextIcon, PrevIcon } from "./StudyIcons";
@@ -25,11 +26,11 @@ export function StudyNavBar({
     const buttonClass = "w-12 min-w-10 shrink border-border bg-background text-wafuu-sumi";
     return (
         <nav
-            aria-label="局面の移動"
+            aria-label={t("study.navBar.regionLabel")}
             className="flex w-full max-w-max items-center justify-center gap-1.5"
         >
             <StudyIconButton
-                label="最初の局面へ"
+                label={t("study.navBar.firstButton")}
                 className={buttonClass}
                 onClick={onToStart}
                 disabled={index <= 0}
@@ -37,7 +38,7 @@ export function StudyNavBar({
                 <FirstIcon />
             </StudyIconButton>
             <StudyIconButton
-                label="10 手戻る"
+                label={t("study.navBar.backTenButton")}
                 className={buttonClass}
                 onClick={onBackTen}
                 disabled={index <= 0}
@@ -45,7 +46,7 @@ export function StudyNavBar({
                 <BackTenIcon />
             </StudyIconButton>
             <StudyIconButton
-                label="1 手戻る（←）"
+                label={t("study.navBar.previousButton")}
                 className={buttonClass}
                 onClick={onBack}
                 disabled={index <= 0}
@@ -56,7 +57,7 @@ export function StudyNavBar({
                 {`${index} / ${total}`}
             </output>
             <StudyIconButton
-                label="1 手進む（→）"
+                label={t("study.navBar.nextButton")}
                 className={buttonClass}
                 onClick={onForward}
                 disabled={index >= total}
@@ -64,7 +65,7 @@ export function StudyNavBar({
                 <NextIcon />
             </StudyIconButton>
             <StudyIconButton
-                label="10 手進む"
+                label={t("study.navBar.forwardTenButton")}
                 className={buttonClass}
                 onClick={onForwardTen}
                 disabled={index >= total}
@@ -72,7 +73,7 @@ export function StudyNavBar({
                 <ForwardTenIcon />
             </StudyIconButton>
             <StudyIconButton
-                label="最後の局面へ"
+                label={t("study.navBar.lastButton")}
                 className={buttonClass}
                 onClick={onToEnd}
                 disabled={index >= total}

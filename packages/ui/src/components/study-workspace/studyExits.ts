@@ -1,7 +1,12 @@
 import type { BookTree, Player, StudyScore } from "@shogi/app-core";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
 
-export const exitColumns = { ply: "手数・指し手", analysis: "解析", source: "取込値" };
+export const exitColumns = {
+    ply: "study.exitTable.moveColumn",
+    analysis: "study.exitTable.analysisColumn",
+    source: "study.exitTable.importedColumn",
+} as const satisfies Record<string, SimpleMessageId>;
 export type ExitColumn = keyof typeof exitColumns;
 export interface ExitRow {
     id: string;
@@ -113,10 +118,10 @@ export function exitView(
             changedIds.add(row.id);
     }
     const empty = excludedCandidates
-        ? "伸ばしていない候補を除いたので、出口はありません"
+        ? t("study.exitTable.noExitsAfterFilterLabel")
         : mover === "both"
-          ? "出口はありません"
-          : `${mover === "sente" ? "先手" : "後手"}の手で終わる出口はありません`;
+          ? t("study.exitTable.noExitsLabel")
+          : t("study.exitTable.noExitsByMoverLabel", { mover });
     return {
         excludedCandidates,
         hasUnextended: rows.some((row) => row.unextended),
@@ -146,16 +151,21 @@ export function exitStatus(
     const direction =
         sort.column === "ply"
             ? sort.descending
-                ? "長い順"
-                : "短い順"
+                ? t("study.exitTable.longestFirstLabel")
+                : t("study.exitTable.shortestFirstLabel")
             : sort.descending
-              ? "大きい順（先手よし）"
-              : "小さい順（後手よし）";
-    const excluded = view.excludedCandidates ? `（候補 ${view.excludedCandidates} 件を除く）` : "";
+              ? t("study.exitTable.highestFirstLabel")
+              : t("study.exitTable.lowestFirstLabel");
     return {
         changed: changed > 0,
         status: changed
-            ? "解析の値が変わった出口があります。並びはそのままです（見出しを押すと並べ直します）"
-            : `出口 ${view.visible.length} 件${excluded}・${exitColumns[sort.column]}の${direction}${missing ? `・値の無い ${missing} 件は後ろ` : ""}`,
+            ? t("study.exitTable.staleOrderNotice")
+            : t("study.exitTable.orderStatus", {
+                  count: view.visible.length,
+                  excluded: view.excludedCandidates,
+                  column: t(exitColumns[sort.column]),
+                  direction,
+                  missing,
+              }),
     };
 }

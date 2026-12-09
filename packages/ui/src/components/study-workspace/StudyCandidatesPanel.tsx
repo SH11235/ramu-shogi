@@ -6,10 +6,12 @@ import {
     type StudySource,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t, tRich } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useState } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
+import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
 import { convertPvToDisplay } from "../shogi-match/utils/kifFormat";
 import { Switch } from "../switch";
@@ -49,13 +51,6 @@ import {
     type StudyLiveSearch,
     studyLayerAiName,
 } from "./useStudyAnalysis";
-
-/** 「読む」で、続きから読めずに読み終えたときの知らせ。 */
-export const STUDY_AUTO_ANALYZE_FINISHED = "この局面は読み終えました。局面を移ると読みます";
-/** 局面の帯に出す、読み終えた知らせの短い言い方（帯はこの局面のことなので「この局面は」を省く）。 */
-export const STUDY_AUTO_ANALYZE_FINISHED_SHORT = "読み終えました。局面を移ると読みます";
-
-import { SECTION_TITLE_CLASS } from "../heading-styles";
 import type { StudyMateState, StudyShortestState } from "./useStudyMate";
 
 /** 読み筋を盤で見る・変化として足すときに渡す内容。 */
@@ -174,8 +169,6 @@ interface StudyCandidatesPanelProps {
     className?: string;
 }
 
-const PREPARING_TEXT = "AI を準備しています…";
-
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
 
@@ -185,20 +178,24 @@ function resultNote({ layer, result }: StudyPositionResult): string {
             ? result.request?.mode === "read"
             : isStudyAutoReadLayer(layer)
     )
-        ? "読む"
-        : "全体の解析";
+        ? t("study.candidates.readSourceLabel")
+        : t("study.candidates.fullRunSourceLabel");
     return [
         studyLayerAiName(layer),
-        `${source}（深さ ${result.depth}）`,
-        ...(result.timeMs != null ? [`${Math.round(result.timeMs / 1000)} 秒`] : []),
+        t("study.candidates.resultSourceLabel", { source, depth: result.depth }),
+        ...(result.timeMs != null
+            ? [t("study.readingProgress.secondsLabel", { count: Math.round(result.timeMs / 1000) })]
+            : []),
         ...(result.nodes != null ? [formatStudyNodes(result.nodes)] : []),
-    ].join("・");
+    ].join(t("study.readingProgress.statSeparator"));
 }
 
 /** 別の局面で読んでいるときの「・1 分 23 秒」。 */
-function ElsewhereReadingClock({ live }: { live: StudyLiveSearch }): ReactElement | null {
+function ElsewhereReadingClock({ live }: { live: StudyLiveSearch }): string | null {
     const elapsedMs = useStudyReadingClock(live, true);
-    return elapsedMs === null ? null : <>・{formatStudyElapsed(elapsedMs)}</>;
+    return elapsedMs === null
+        ? null
+        : t("study.candidates.elsewhereElapsedLabel", { elapsed: formatStudyElapsed(elapsedMs) });
 }
 
 function ReadingHeader({
@@ -222,23 +219,23 @@ function ReadingHeader({
         ...(elapsedMs !== null ? [formatStudyElapsed(elapsedMs)] : []),
         ...(nodes !== null ? [formatStudyNodes(nodes)] : []),
         ...(nps !== null ? [formatStudyNps(nps)] : []),
-    ].join("・");
+    ].join(t("study.readingProgress.statSeparator"));
     const what = !started
-        ? PREPARING_TEXT
+        ? t("study.candidates.preparingLabel")
         : stopped
           ? depth === null
-              ? "途中で止めました"
-              : `深さ ${depth} の途中で止めました`
+              ? t("study.candidates.stoppedLabel")
+              : t("study.candidates.stoppedAtDepthLabel", { depth })
           : depth === null
-            ? "読んでいます"
-            : `深さ ${depth} を読んでいます`;
+            ? t("study.candidates.readingLabel")
+            : t("study.candidates.readingDepthLabel", { depth });
     // 毎秒変わるので、読み上げの領域にはしない（読み続ける間ずっと読み上げられてしまう）。今の読みで
     // あることは、帯で走るラムで分かる。
     return (
         <section aria-labelledby={headingId} className="flex min-w-0 flex-col text-xs tabular-nums">
             <p className="h-5 truncate leading-5 text-wafuu-sumi">
                 <span id={headingId} className="sr-only">
-                    今の読み
+                    {t("study.candidates.liveReadingLabel")}
                 </span>
                 {what}
             </p>
@@ -246,12 +243,6 @@ function ReadingHeader({
         </section>
     );
 }
-
-const FINISHED_TEXT = {
-    deep: "を読み終えました",
-    mate: "の詰み探索が終わりました",
-    shortest: "の最短手順の探索が終わりました",
-};
 
 /**
  * 別の局面で動いているもの・終わったものの 1 行。終わっても行を消さずに知らせに替えるので、裏の
@@ -261,6 +252,19 @@ const FINISHED_TEXT = {
 function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity }): ReactElement {
     if (activity.kind === "finished") {
         const { position } = activity;
+        const values = {
+            position: position?.positionLabel ?? "",
+            positionLabel: (chunks: ReactNode[]) => (
+                <span key="position" className="truncate">
+                    {chunks}
+                </span>
+            ),
+            status: (chunks: ReactNode[]) => (
+                <span key="status" className="shrink-0">
+                    {chunks}
+                </span>
+            ),
+        };
         return (
             <div className="flex h-8 items-center gap-1 rounded-md bg-muted/40 pl-2 pr-0.5 text-xs text-wafuu-sumi-light">
                 <output
@@ -268,12 +272,19 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                     className="flex min-w-0 flex-1 whitespace-nowrap"
                     title={position?.positionTitle}
                 >
-                    {position && <span className="truncate">{position.positionLabel}</span>}
-                    <span className="shrink-0">
-                        {activity.what === "full"
-                            ? "全体の解析が終わりました"
-                            : FINISHED_TEXT[activity.what]}
-                    </span>
+                    {activity.what === "full" ? (
+                        <span className="shrink-0">
+                            {t("study.candidates.fullRunFinishedNotice")}
+                        </span>
+                    ) : (
+                        tRich<"study.candidates.elsewhereFinishedNotice", ReactElement>(
+                            "study.candidates.elsewhereFinishedNotice",
+                            {
+                                ...values,
+                                kind: activity.what,
+                            },
+                        )
+                    )}
                 </output>
                 {position && (
                     <Button
@@ -283,14 +294,14 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                         className="h-7 shrink-0 px-2 text-xs"
                         onClick={position.onGo}
                     >
-                        その局面へ
+                        {t("study.candidates.goToPositionButton")}
                     </Button>
                 )}
                 <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label="知らせを閉じる"
+                    aria-label={t("study.candidates.dismissNoticeButton")}
                     className="h-7 w-7 shrink-0 p-0 text-xs"
                     onClick={activity.onDismiss}
                 >
@@ -299,29 +310,44 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
             </div>
         );
     }
-    const label = activity.kind === "full" ? null : activity.positionLabel;
+    const fullProgress = activity.kind === "full" ? activity.progress : null;
+    const mateStatus =
+        activity.kind === "mate"
+            ? activity.shortest?.status === "running"
+                ? studyShortestProgressText(activity.shortest, { short: true })
+                : activity.state?.status === "running"
+                  ? studyMateProgressText(activity.state, { short: true })
+                  : t("study.candidates.checkingMateLabel")
+            : "";
     const status =
         activity.kind === "full" ? (
-            <>
-                全体を解析中
-                {activity.progress && (
-                    <>
-                        （{activity.progress.completed} / {activity.progress.total} 局面）
-                    </>
-                )}
-            </>
-        ) : activity.kind === "deep" ? (
-            <>を読んでいます</>
+            <span className="shrink-0">
+                {fullProgress
+                    ? t("study.candidates.fullRunProgressLabel", {
+                          completed: fullProgress.completed,
+                          total: fullProgress.total,
+                      })
+                    : t("study.candidates.fullRunActiveLabel")}
+            </span>
         ) : (
-            <>
-                ：
-                {activity.shortest?.status === "running"
-                    ? studyShortestProgressText(activity.shortest, { short: true })
-                    : activity.state?.status === "running"
-                      ? studyMateProgressText(activity.state, { short: true })
-                      : // 調べ始めた直後で、途中経過がまだ届いていない
-                        "詰みを調べ中"}
-            </>
+            tRich<"study.candidates.elsewhereProgressLabel", ReactElement>(
+                "study.candidates.elsewhereProgressLabel",
+                {
+                    position: activity.positionLabel,
+                    kind: activity.kind,
+                    mateStatus,
+                    positionLabel: (chunks) => (
+                        <span key="position" className="truncate">
+                            {chunks}
+                        </span>
+                    ),
+                    status: (chunks) => (
+                        <span key="status" className="shrink-0">
+                            {chunks}
+                        </span>
+                    ),
+                },
+            )
         );
     return (
         <div className="flex h-8 items-center gap-1 rounded-md bg-muted/40 pl-1 pr-0.5 text-xs text-wafuu-sumi-light">
@@ -331,8 +357,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                 className="flex min-w-0 whitespace-nowrap tabular-nums"
                 title={activity.kind === "full" ? undefined : activity.positionTitle}
             >
-                {label !== null && <span className="truncate">{label}</span>}
-                <span className="shrink-0">{status}</span>
+                {status}
             </output>
             {/* 時間は毎秒変わるので、読み上げの領域の外に置く。 */}
             <span className="flex-1 whitespace-nowrap tabular-nums">
@@ -346,7 +371,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                     className="h-7 shrink-0 px-2 text-xs"
                     onClick={activity.onGo}
                 >
-                    その局面へ
+                    {t("study.candidates.goToPositionButton")}
                 </Button>
             )}
             <Button
@@ -356,7 +381,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                 className="h-7 shrink-0 px-2 text-xs"
                 onClick={activity.onStop}
             >
-                止める
+                {t("study.candidates.stopButton")}
             </Button>
         </div>
     );
@@ -392,8 +417,6 @@ function ArrowSwatch({
         </svg>
     );
 }
-
-const HIDDEN_PASS_REASON = "パスの変化は隠しています（解析の設定の「パスを使う」で表示）";
 
 function StudyPvAction({
     label,
@@ -431,7 +454,7 @@ function StudyPvAction({
         </button>
     );
     if (!hiddenPass) return button;
-    const reason = `${label}（${HIDDEN_PASS_REASON}）`;
+    const reason = t("study.candidates.hiddenPassReason", { label });
     return (
         <span className="relative inline-flex">
             {button}
@@ -442,7 +465,7 @@ function StudyPvAction({
                 <TooltipTrigger asChild>
                     <button
                         type="button"
-                        aria-label={`${label}を使えない理由`}
+                        aria-label={t("study.candidates.disabledReasonButton", { label })}
                         onClick={() => onDisabledReason(reason)}
                         aria-describedby={reasonId}
                         className="absolute inset-0 cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -458,7 +481,7 @@ function CandidateRow({
     node,
     candidate,
     visibleMainLine,
-    groupLabel,
+    inProgress = false,
     arrowEmphasis,
     stale = false,
     onDisabledReason,
@@ -473,7 +496,7 @@ function CandidateRow({
     /** 盤に矢印を出している候補なら、その太さ・濃さ（行に同じ見た目の小さな矢印を添える）。 */
     arrowEmphasis?: "primary" | "secondary";
     /** ボタンの読み上げで、どの局面の候補かを区別するための言葉。 */
-    groupLabel: string;
+    inProgress?: boolean;
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
@@ -502,7 +525,7 @@ function CandidateRow({
                         <ArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
                     <span className="truncate text-sm font-medium text-wafuu-sumi">
-                        {firstLabel ?? "（読み筋なし）"}
+                        {firstLabel ?? t("study.candidates.noPvLabel")}
                     </span>
                     <span
                         className={cn(
@@ -514,8 +537,11 @@ function CandidateRow({
                     </span>
                     {/* 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。 */}
                     <span className="shrink-0 text-xs text-wafuu-sumi-light">
-                        深さ {candidate.depth}
-                        {stale && "（前の段）"}
+                        {stale
+                            ? t("study.candidates.previousDepthLabelWithDepth", {
+                                  depth: candidate.depth,
+                              })
+                            : t("study.candidates.depthLabel", { depth: candidate.depth })}
                     </span>
                 </div>
                 {rest.length > 0 && (
@@ -527,7 +553,10 @@ function CandidateRow({
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
                     <StudyPvAction
-                        label={`${groupLabel}候補 ${candidate.rank} の読み筋を盤で見る`}
+                        label={t("study.candidates.previewCandidateButton", {
+                            stage: inProgress ? "live" : "recorded",
+                            rank: candidate.rank,
+                        })}
                         onDisabledReason={onDisabledReason}
                         hiddenPass={hiddenPass}
                         onClick={() => onPreviewPv(request)}
@@ -535,7 +564,10 @@ function CandidateRow({
                     />
                     {onAddPvAsVariation && (
                         <StudyPvAction
-                            label={`${groupLabel}候補 ${candidate.rank} の読み筋を変化として追加`}
+                            label={t("study.candidates.addCandidateButton", {
+                                stage: inProgress ? "live" : "recorded",
+                                rank: candidate.rank,
+                            })}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={hiddenPass}
                             onClick={() => onAddPvAsVariation(request)}
@@ -648,7 +680,7 @@ export function StudyCandidatesPanel({
                 </label>
                 <Switch
                     id={arrowSwitchId}
-                    aria-label="矢印を表示"
+                    aria-label={t("study.candidates.showArrowsButton")}
                     checked={arrows.enabled}
                     onCheckedChange={arrows.onChange}
                 />
@@ -662,7 +694,9 @@ export function StudyCandidatesPanel({
         <div className="flex min-h-7 items-center gap-2 px-1">
             <div className="min-w-0 flex-1 text-xs text-wafuu-sumi-light">{meta}</div>
             {action}
-            {showArrows && shownCandidates.length > 0 && arrowToggle("矢印")}
+            {showArrows &&
+                shownCandidates.length > 0 &&
+                arrowToggle(t("study.candidates.arrowsButton"))}
         </div>
     );
 
@@ -699,7 +733,7 @@ export function StudyCandidatesPanel({
     }
     return (
         <section
-            aria-label="候補手"
+            aria-label={t("study.candidates.groupLabel")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col gap-3 p-3",
@@ -708,22 +742,28 @@ export function StudyCandidatesPanel({
         >
             {treeRequest ? (
                 <div className="flex items-center justify-between gap-2">
-                    <h2 className={SECTION_TITLE_CLASS}>読み</h2>
+                    <h2 className={SECTION_TITLE_CLASS}>
+                        {t("study.candidates.readingGroupLabel")}
+                    </h2>
                     <Button
                         data-usage-action="study.tree_read"
                         type="button"
                         variant="outline"
                         size="sm"
                         aria-pressed={treeRequest.enabled}
-                        aria-label={treeRequest.enabled ? "✓ この先を木で読む" : "この先を木で読む"}
+                        aria-label={
+                            treeRequest.enabled
+                                ? t("study.candidates.markedForTreeButton")
+                                : t("study.candidates.markForTreeButton")
+                        }
                         onClick={treeRequest.toggle}
                     >
                         <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
-                        この先を木で読む
+                        {t("study.candidates.markForTreeButton")}
                     </Button>
                 </div>
             ) : (
-                <h2 className="sr-only">候補手</h2>
+                <h2 className="sr-only">{t("study.candidates.groupLabel")}</h2>
             )}
             {band}
             {!controlsLast && controls}
@@ -754,7 +794,7 @@ export function StudyCandidatesPanel({
                                     onCancel();
                                 }}
                             >
-                                止める
+                                {t("study.candidates.stopButton")}
                             </Button>
                         ),
                     )}
@@ -770,7 +810,7 @@ export function StudyCandidatesPanel({
                                         shownLive.preview !== null &&
                                         isStudyCandidateStale(shownLive.preview, candidate)
                                     }
-                                    groupLabel="途中の"
+                                    inProgress
                                     arrowEmphasis={arrowEmphasisOf(candidate.rank)}
                                     onDisabledReason={onDisabledReason}
                                     onPreviewPv={onPreviewPv}
@@ -799,7 +839,6 @@ export function StudyCandidatesPanel({
                                 candidate={candidate}
                                 visibleMainLine={visibleMainLine}
                                 stale={isStudyCandidateStale(mainResult.result, candidate)}
-                                groupLabel=""
                                 arrowEmphasis={arrowEmphasisOf(candidate.rank)}
                                 onDisabledReason={onDisabledReason}
                                 onPreviewPv={onPreviewPv}
@@ -812,7 +851,7 @@ export function StudyCandidatesPanel({
 
             {hasSource && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-wafuu-sumi-light">
-                    <span>取込値</span>
+                    <span>{t("study.candidates.importedEvaluationLabel")}</span>
                     {sourceText !== "" && (
                         <span
                             className={cn(
@@ -825,7 +864,7 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
-                            label="取り込んだ読み筋を見る"
+                            label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}
                             onClick={() =>

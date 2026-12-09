@@ -12,6 +12,7 @@
 
 import type { KifuTree, StudyDocument, StudyHighlightKind, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, Ref } from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { cardVariants } from "../card";
@@ -79,22 +80,25 @@ const missingScore = (
         <span aria-hidden="true" className="text-wafuu-sumi-light/60">
             —
         </span>
-        <span className="sr-only">値なし</span>
+        <span className="sr-only">{t("study.moveList.noValueLabel")}</span>
     </>
 );
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
 
-const KIND_MARK: Record<StudyHighlightKind, { text: string; label: string; className: string }> = {
+const KIND_MARK: Record<
+    StudyHighlightKind,
+    { text: SimpleMessageId; label: SimpleMessageId; className: string }
+> = {
     blunder: {
-        text: "悪",
-        label: "悪手",
+        text: "study.moveList.blunderBadge",
+        label: "study.moveList.blunderLabel",
         className: "border-study-blunder-border bg-study-blunder-bg text-study-blunder",
     },
     dubious: {
-        text: "疑",
-        label: "疑問手",
+        text: "study.moveList.mistakeBadge",
+        label: "study.moveList.mistakeLabel",
         className: "border-study-dubious-border bg-study-dubious-bg text-study-dubious",
     },
 };
@@ -186,7 +190,7 @@ export function StudyMoveList({
     return (
         <section
             ref={panelRef}
-            aria-label="棋譜と変化"
+            aria-label={t("study.moveList.heading")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex min-h-0 flex-col gap-2 p-3",
@@ -194,18 +198,20 @@ export function StudyMoveList({
             )}
         >
             <div className="flex shrink-0 items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-wafuu-sumi">棋譜と変化</h2>
+                <h2 className="font-display text-base font-semibold text-wafuu-sumi">
+                    {t("study.moveList.heading")}
+                </h2>
                 {onOpenTree && (
                     <button
                         data-usage-action="study.tree_view"
                         type="button"
                         ref={treeButtonRef}
                         onClick={onOpenTree}
-                        title="本譜と変化を木の図で画面いっぱいに見る"
+                        title={t("study.moveList.openTreeButtonLabel")}
                         className={actionClass}
                     >
                         <BranchIcon className="h-3.5 w-3.5" />
-                        木で見る
+                        {t("study.moveList.openTreeButton")}
                     </button>
                 )}
             </div>
@@ -219,7 +225,11 @@ export function StudyMoveList({
             >
                 <span className="flex min-w-0 items-center gap-1">
                     {!onMainLine && <BranchIcon className="h-3.5 w-3.5 shrink-0" />}
-                    <span className="truncate">{onMainLine ? "本譜を表示中" : "変化を表示中"}</span>
+                    <span className="truncate">
+                        {onMainLine
+                            ? t("study.moveList.showingMainLineLabel")
+                            : t("study.moveList.showingVariationLabel")}
+                    </span>
                 </span>
                 {!onMainLine && (
                     <div className="flex shrink-0 items-center gap-1">
@@ -229,7 +239,7 @@ export function StudyMoveList({
                             onClick={onBackToMainLine}
                             className={actionClass}
                         >
-                            本譜に戻る
+                            {t("study.moveList.returnToMainLineButton")}
                         </button>
                         {onPromoteToMainLine && (
                             <button
@@ -238,14 +248,14 @@ export function StudyMoveList({
                                 onClick={onPromoteToMainLine}
                                 className={actionClass}
                             >
-                                本譜と入れ替える
+                                {t("study.moveList.promoteVariationButton")}
                             </button>
                         )}
                         {deletableHeadId && onRequestDeleteVariation && (
                             <StudyIconButton
                                 data-usage-action="study.delete_variation"
                                 className="border-border bg-background md:h-8 md:w-8"
-                                label="いま見ている変化を削除"
+                                label={t("study.moveList.deleteCurrentVariationButton")}
                                 onClick={(event) =>
                                     onRequestDeleteVariation(deletableHeadId, event.currentTarget)
                                 }
@@ -267,11 +277,13 @@ export function StudyMoveList({
                                     ai.badgeClass,
                                     "border-current bg-wafuu-washi",
                                 )}
-                                title="解析の設定で選んだ AI。外せず、いつも並べます"
+                                title={t("study.moveList.pinnedEngineDescription")}
                             >
                                 <StudyAiBadge ai={ai} />
                                 <span className="truncate text-wafuu-sumi">{ai.name}</span>
-                                <span className="shrink-0 text-xs text-wafuu-sumi-light">固定</span>
+                                <span className="shrink-0 text-xs text-wafuu-sumi-light">
+                                    {t("study.moveList.pinnedEngineBadge")}
+                                </span>
                             </span>
                         ) : (
                             <label
@@ -287,7 +299,9 @@ export function StudyMoveList({
                                 <input
                                     className="sr-only"
                                     type="checkbox"
-                                    aria-label={`${ai.name} を並べる`}
+                                    aria-label={t("study.moveList.compareAiButton", {
+                                        name: ai.name,
+                                    })}
                                     checked={ai.selected}
                                     onChange={() => comparison.toggle(ai.key)}
                                 />
@@ -321,9 +335,9 @@ export function StudyMoveList({
                     )}
                     aria-hidden={comparing ? undefined : true}
                 >
-                    <span className="text-right">手</span>
+                    <span className="text-right">{t("study.moveList.plyColumn")}</span>
                     {hasMarks && <span />}
-                    <span>指し手</span>
+                    <span>{t("study.moveList.moveColumn")}</span>
                     {comparing ? (
                         comparison.selected.map((ai) => (
                             <span key={ai.key} className="flex justify-end">
@@ -331,9 +345,11 @@ export function StudyMoveList({
                             </span>
                         ))
                     ) : (
-                        <span className="text-right">解析</span>
+                        <span className="text-right">{t("study.moveList.analysisColumn")}</span>
                     )}
-                    {hasSource && <span className="text-right">取込値</span>}
+                    {hasSource && (
+                        <span className="text-right">{t("study.moveList.importedColumn")}</span>
+                    )}
                 </div>
 
                 <ol>
@@ -367,7 +383,10 @@ export function StudyMoveList({
                         });
                         const primarySide = studyScoreSide(scores[0]);
                         const sourceScore = stored?.source?.score ?? null;
-                        const label = index === 0 ? "開始局面" : studyMoveLabel(tree, nodeId);
+                        const label =
+                            index === 0
+                                ? t("study.position.startLabel")
+                                : studyMoveLabel(tree, nodeId);
                         return (
                             <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
                                 <button
@@ -390,14 +409,14 @@ export function StudyMoveList({
                                             {kind && (
                                                 <span
                                                     role="img"
-                                                    aria-label={KIND_MARK[kind].label}
-                                                    title={KIND_MARK[kind].label}
+                                                    aria-label={t(KIND_MARK[kind].label)}
+                                                    title={t(KIND_MARK[kind].label)}
                                                     className={cn(
                                                         "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
                                                         KIND_MARK[kind].className,
                                                     )}
                                                 >
-                                                    {KIND_MARK[kind].text}
+                                                    {t(KIND_MARK[kind].text)}
                                                 </span>
                                             )}
                                         </span>
@@ -409,12 +428,14 @@ export function StudyMoveList({
                                                 <span
                                                     title={
                                                         treeRequests.includes(nodeId)
-                                                            ? "木で読む印"
+                                                            ? t("study.moveList.treeMarkLabel")
                                                             : undefined
                                                     }
                                                     className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
                                                 >
-                                                    {treeRequests.includes(nodeId) ? "木" : ""}
+                                                    {treeRequests.includes(nodeId)
+                                                        ? t("study.moveList.treeMarkBadge")
+                                                        : ""}
                                                 </span>
                                             )}
                                             {label}
@@ -424,18 +445,18 @@ export function StudyMoveList({
                                                 role="img"
                                                 aria-label={
                                                     unsavedComments.get(nodeId) === "conflict"
-                                                        ? "書きかけのコメントがあります（保存されていません）"
-                                                        : "コメントが長すぎて保存されていません"
+                                                        ? t("study.moveList.unsavedDraftLabel")
+                                                        : t("study.moveList.oversizedCommentLabel")
                                                 }
                                                 className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-xs font-semibold leading-4 text-status-warning"
                                             >
-                                                未保存
+                                                {t("study.moveList.unsavedBadge")}
                                             </span>
                                         )}
                                         {stored && stored.comment !== "" && (
                                             <span
                                                 role="img"
-                                                aria-label="コメントあり"
+                                                aria-label={t("study.moveList.hasCommentLabel")}
                                                 className="shrink-0"
                                             >
                                                 <CommentIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />
@@ -457,7 +478,9 @@ export function StudyMoveList({
                                                     )}
                                                 >
                                                     <span className="sr-only">
-                                                        {ai.name}の評価値{" "}
+                                                        {t("study.moveList.aiEvaluationLabel", {
+                                                            name: ai.name,
+                                                        })}
                                                     </span>
                                                     {formatStudyScore(scores[i]) || missingScore}
                                                 </span>
@@ -470,7 +493,9 @@ export function StudyMoveList({
                                                 sideClass(mover),
                                             )}
                                         >
-                                            <span className="sr-only">解析の評価値 </span>
+                                            <span className="sr-only">
+                                                {t("study.moveList.evaluationLabel")}{" "}
+                                            </span>
                                             {analysisText || missingScore}
                                         </span>
                                     )}
@@ -481,7 +506,9 @@ export function StudyMoveList({
                                                 sideClass(mover),
                                             )}
                                         >
-                                            <span className="sr-only">取り込んだ評価値 </span>
+                                            <span className="sr-only">
+                                                {t("study.moveList.importedEvaluationLabel")}{" "}
+                                            </span>
                                             {formatStudyScore(sourceScore) || missingScore}
                                         </span>
                                     )}
@@ -522,7 +549,13 @@ export function StudyMoveList({
                                                         >
                                                             <BranchIcon className="h-3.5 w-3.5" />
                                                             <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-xs">
-                                                                {isMain ? "本譜" : "変化"}
+                                                                {isMain
+                                                                    ? t(
+                                                                          "study.moveList.mainLineBadge",
+                                                                      )
+                                                                    : t(
+                                                                          "study.moveList.variationBadge",
+                                                                      )}
                                                             </span>
                                                             <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
                                                                 {treeRequests && (
@@ -531,7 +564,9 @@ export function StudyMoveList({
                                                                             treeRequests.includes(
                                                                                 siblingId,
                                                                             )
-                                                                                ? "木で読む印"
+                                                                                ? t(
+                                                                                      "study.moveList.treeMarkLabel",
+                                                                                  )
                                                                                 : undefined
                                                                         }
                                                                         className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
@@ -539,19 +574,27 @@ export function StudyMoveList({
                                                                         {treeRequests.includes(
                                                                             siblingId,
                                                                         )
-                                                                            ? "木"
+                                                                            ? t(
+                                                                                  "study.moveList.treeMarkBadge",
+                                                                              )
                                                                             : ""}
                                                                     </span>
                                                                 )}
                                                                 {siblingLabel}
                                                             </span>
                                                             <span className="shrink-0">
-                                                                {length} 手
+                                                                {t(
+                                                                    "study.moveList.variationLengthLabel",
+                                                                    { count: length },
+                                                                )}
                                                             </span>
                                                         </button>
                                                         {!isMain && onRequestDeleteVariation && (
                                                             <StudyIconButton
-                                                                label={`変化 ${siblingLabel} を削除`}
+                                                                label={t(
+                                                                    "study.moveList.deleteVariationButton",
+                                                                    { move: siblingLabel },
+                                                                )}
                                                                 onClick={(event) =>
                                                                     onRequestDeleteVariation(
                                                                         siblingId,

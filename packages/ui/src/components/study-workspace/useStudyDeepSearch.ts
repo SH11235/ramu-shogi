@@ -23,6 +23,7 @@ import type {
     LayerStacksOptions,
     LoadPositionOptions,
 } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MATERIAL_FALLBACK_LEVEL } from "../shogi-match/hooks/useEnginePool";
 import type { BookRun, StartBookRun } from "./studyBookRecording";
@@ -184,7 +185,7 @@ export function useStudyDeepSearch(options: Options): {
             session?.throttle.cancel();
             sessionRef.current = null;
             setState(IDLE);
-            options.onError(controllerState.error ?? "解析に失敗しました");
+            options.onError(controllerState.error ?? t("study.analysis.deepSearchError"));
             return;
         }
         // 別の読み（前に止めた読みなど）の知らせは写さない。

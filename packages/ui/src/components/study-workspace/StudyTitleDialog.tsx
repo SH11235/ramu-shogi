@@ -3,6 +3,7 @@
  * 「メニュー」か、ページの見出しの表題から開く。
  */
 import { STUDY_LIMITS } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { Button } from "../button";
@@ -88,12 +89,12 @@ function TitleForm({
             }}
         >
             <DialogHeader>
-                <DialogTitle>表題を変更</DialogTitle>
-                <DialogDescription>研究ノートの一覧とページの見出しに出ます。</DialogDescription>
+                <DialogTitle>{t("study.titleDialog.title")}</DialogTitle>
+                <DialogDescription>{t("study.titleDialog.description")}</DialogDescription>
             </DialogHeader>
             <input
                 type="text"
-                aria-label="研究ノートの表題"
+                aria-label={t("study.titleDialog.titleInputLabel")}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 className="h-10 rounded-md border border-border bg-background px-3 text-base text-wafuu-sumi focus:outline-none focus:ring-2 focus:ring-ring"
@@ -101,11 +102,11 @@ function TitleForm({
             <DialogFooter className="flex-row justify-end gap-2">
                 <DialogClose asChild>
                     <Button type="button" variant="outline">
-                        キャンセル
+                        {t("common.dismissButton")}
                     </Button>
                 </DialogClose>
                 <Button type="submit" disabled={next === ""}>
-                    変更する
+                    {t("study.titleDialog.updateButton")}
                 </Button>
             </DialogFooter>
         </form>

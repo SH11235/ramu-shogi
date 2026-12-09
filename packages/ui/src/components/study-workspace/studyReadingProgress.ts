@@ -7,6 +7,7 @@
 
 import type { StudyAnalysisResult, StudyCandidate } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useEffect, useState } from "react";
 
 /** エンジンが送ってきた読みの時間と、それを受け取った時刻（`Date.now()`）。 */
@@ -124,11 +125,17 @@ export function createStudyLiveThrottle(
 /** 読みの時間（42 秒・1 分 23 秒・1 時間 02 分）。 */
 export function formatStudyElapsed(ms: number): string {
     const seconds = Math.max(0, Math.floor(ms / 1000));
-    if (seconds < 60) return `${seconds} 秒`;
+    if (seconds < 60) return t("study.readingProgress.secondsLabel", { count: seconds });
     if (seconds < 3600) {
-        return `${Math.floor(seconds / 60)} 分 ${String(seconds % 60).padStart(2, "0")} 秒`;
+        return t("study.readingProgress.minutesSecondsLabel", {
+            minutes: Math.floor(seconds / 60),
+            seconds: String(seconds % 60).padStart(2, "0"),
+        });
     }
-    return `${Math.floor(seconds / 3600)} 時間 ${String(Math.floor(seconds / 60) % 60).padStart(2, "0")} 分`;
+    return t("study.readingProgress.hoursMinutesLabel", {
+        hours: Math.floor(seconds / 3600),
+        minutes: String(Math.floor(seconds / 60) % 60).padStart(2, "0"),
+    });
 }
 
 /** 帯の時計（2:30・1:02:05）。 */
@@ -142,14 +149,22 @@ export function formatStudyClock(ms: number): string {
 
 /** 読んだ局面の数（1 万以上は「万」「億」で丸める）。 */
 export function formatStudyNodes(nodes: number): string {
-    if (nodes >= 100_000_000) return `${(nodes / 100_000_000).toFixed(1)} 億局面`;
-    if (nodes >= 10_000) return `${Math.round(nodes / 10_000)} 万局面`;
-    return `${nodes} 局面`;
+    if (nodes >= 100_000_000)
+        return t("study.readingProgress.hundredMillionPositionsLabel", {
+            count: (nodes / 100_000_000).toFixed(1),
+        });
+    if (nodes >= 10_000)
+        return t("study.readingProgress.tenThousandPositionsLabel", {
+            count: Math.round(nodes / 10_000),
+        });
+    return t("study.readingProgress.positionsLabel", { count: nodes });
 }
 
 /** 毎秒の局面数（「毎秒 510 万局面」）。 */
 export function formatStudyNps(nps: number): string {
-    return `毎秒 ${formatStudyNodes(Math.round(nps))}`;
+    return t("study.readingProgress.positionsPerSecondLabel", {
+        positions: formatStudyNodes(Math.round(nps)),
+    });
 }
 
 /** 前の段の値のまま残っている候補（次の段の本が揃う前に、その本がまだ届いていない）。 */

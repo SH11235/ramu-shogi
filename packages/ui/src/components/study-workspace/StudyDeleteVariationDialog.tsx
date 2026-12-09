@@ -1,4 +1,5 @@
 import type { KifuTree, StudyDocument } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import {
     AlertDialog,
@@ -66,20 +67,24 @@ export function StudyDeleteVariationDialog({
                 }}
             >
                 <AlertDialogHeader>
-                    <AlertDialogTitle>この変化を削除しますか？</AlertDialogTitle>
+                    <AlertDialogTitle>{t("study.deleteVariation.title")}</AlertDialogTitle>
                     <AlertDialogDescription>
                         {target && targetId
-                            ? `${target.ply}手目 ${studyMoveLabel(tree, targetId)} から先の ${studyVariationLength(tree, targetId)} 手（その先の枝分かれを含めて ${studySubtreeSize(tree, targetId)} 局面）と、その解析結果・コメントを削除します。${
-                                  hasSource
-                                      ? "取り込んだ棋譜の手（対局時の評価値など）も含まれます。"
-                                      : ""
-                              }元に戻せません。`
-                            : "変化と、その解析結果・コメントを削除します。"}
+                            ? t("study.deleteVariation.details", {
+                                  ply: target.ply,
+                                  move: studyMoveLabel(tree, targetId),
+                                  moves: studyVariationLength(tree, targetId),
+                                  positions: studySubtreeSize(tree, targetId),
+                                  source: hasSource ? "included" : "none",
+                              })
+                            : t("study.deleteVariation.description")}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>やめる</AlertDialogCancel>
-                    <AlertDialogAction onClick={onConfirm}>削除する</AlertDialogAction>
+                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogAction onClick={onConfirm}>
+                        {t("study.deleteVariation.confirmButton")}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

@@ -39,6 +39,7 @@ import {
     studyPassRightsForLine,
 } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNnueContextOptional } from "../../providers/NnueContext";
@@ -330,7 +331,6 @@ interface UseStudyAnalysisOptions {
 }
 
 // 失敗時はエンジン・AI の準備の内部の言葉を出さず、これを添える（開いたままのページでアプリが更新されるなどで起きる）。
-const RELOAD_HINT = "ページを読み込み直してから、もう一度お試しください。";
 
 type StudyStartRequest =
     | { kind: "full"; options?: StudyFullStartOptions }
@@ -364,7 +364,8 @@ export function isSelectedStudyAi(
     );
 }
 
-const layerLimitMessage = `解析の設定は 1 つのノートに ${STUDY_LIMITS.layersPerStudy} 種類までです。`;
+const layerLimitMessage = () =>
+    t("study.analysis.layerLimitError", { count: STUDY_LIMITS.layersPerStudy });
 
 function fullAnalysisSpec(form: StudyAnalysisSettingsForm) {
     const option = form.engines.find((item) => item.id === form.engineId);
@@ -458,7 +459,7 @@ export function studyFullAnalysisPlan(
     tree: KifuTree,
 ) {
     const spec = fullAnalysisSpec(form);
-    if (!spec) return { count: null, reason: "AI の準備ができてから数えます" };
+    if (!spec) return { count: null, reason: t("study.analysis.waitingForAiLabel") };
     const layerId = studyLayerId(buildStudyLayerSpecV2(spec));
     const capped =
         new Set(doc.layers.map(studyAiKey)).size >= STUDY_LIMITS.layersPerStudy &&
@@ -468,9 +469,9 @@ export function studyFullAnalysisPlan(
         count: studyAnalysisTargets(doc, tree, spec, layerId, form.settings.batchAnalysisTimeMs)
             .size,
         reason: capped
-            ? layerLimitMessage
+            ? layerLimitMessage()
             : root && sidesWithoutKing(root.positionAfter).length
-              ? "玉の無い局面は解析できません。"
+              ? t("study.analysis.noKingError")
               : null,
     };
 }
@@ -543,7 +544,7 @@ export function useStudyAnalysis({
         manifestUrl,
         resolveNnue,
         setMessage,
-        cancelReason: "解析を始められません",
+        cancelReason: t("study.analysis.startError"),
     });
 
     const [mode, setMode] = useState<"full" | "deep" | null>(null);
@@ -711,7 +712,7 @@ export function useStudyAnalysis({
         startBookRun: record,
         createClient: () => {
             const create = engineOption?.batch?.createClient ?? engineOption?.createClient;
-            if (!create) throw new Error("解析に使えるエンジンがありません");
+            if (!create) throw new Error(t("study.analysis.noEngineError"));
             return trackStudyEngine(create());
         },
         clientKey: engineOption?.id,
@@ -810,12 +811,12 @@ export function useStudyAnalysis({
             const reason = String(error.cause ?? error.message);
             if (reason.includes("内蔵エンジンが別の評価関数で使用中")) {
                 setMessage({
-                    text: "内蔵エンジンが別の評価関数で使用中です。使用が終わってから、もう一度お試しください。",
+                    text: t("study.analysis.builtInEngineBusyError"),
                     type: "error",
                 });
                 return;
             }
-            setMessage({ text: `解析に失敗した局面があります。${RELOAD_HINT}`, type: "error" });
+            setMessage({ text: t("study.analysis.somePositionsFailedError"), type: "error" });
         },
     });
 
@@ -849,7 +850,7 @@ export function useStudyAnalysis({
         },
         onError: (message) => {
             console.error("[study] 深く解析できませんでした:", message);
-            setMessage({ text: `この局面を読めませんでした。${RELOAD_HINT}`, type: "error" });
+            setMessage({ text: t("study.analysis.positionFailedError"), type: "error" });
         },
     });
     const isDeepSearching = deep.state.phase === "preparing" || deep.state.phase === "running";
@@ -886,10 +887,10 @@ export function useStudyAnalysis({
         if (selection.nnueId) {
             return nnueList.find((nnue) => nnue.id === selection.nnueId)?.displayName ?? "AI";
         }
-        return MATERIAL_AI_NAME;
+        return t("study.analysis.materialAiLabel");
     };
     const aiName = isExternalEngine
-        ? (engineOption?.label ?? "外部エンジン")
+        ? (engineOption?.label ?? t("study.analysis.externalEngineLabel"))
         : nameOf(analysisNnueSelection);
     const settingsSummary: StudyAnalysisSettingsSummary = { aiName, threads: cpuThreads };
     // 全体の解析は評価値と悪手の印に使うので、最善手だけ読む（候補手を並べるのは「読む」の役目）。
@@ -927,7 +928,7 @@ export function useStudyAnalysis({
         } catch (error) {
             console.error("[study] AI を準備できませんでした:", error);
             setMessage({
-                text: `AI を準備できず、解析を始められません。${RELOAD_HINT}`,
+                text: t("study.analysis.prepareAiError"),
                 type: "error",
             });
             return null;
@@ -954,7 +955,7 @@ export function useStudyAnalysis({
             return { layer, resolved, fresh };
         } catch (error) {
             console.error("[study] 解析の設定を作れませんでした:", error);
-            setMessage({ text: `解析を始められません。${RELOAD_HINT}`, type: "error" });
+            setMessage({ text: t("study.analysis.prepareLayerError"), type: "error" });
             return null;
         }
     };
@@ -968,8 +969,8 @@ export function useStudyAnalysis({
             return true;
         setMessage({
             text: layers.some((item) => item.spec.version === 1)
-                ? "解析の設定をまとめられませんでした。ノートを開き直してください。"
-                : layerLimitMessage,
+                ? t("study.analysis.mergeLayersError")
+                : layerLimitMessage(),
             type: "error",
         });
         return false;
@@ -1016,7 +1017,7 @@ export function useStudyAnalysis({
         const root = currentTree.nodes.get(currentTree.rootId);
         if (!root || sidesWithoutKing(root.positionAfter).length === 0) return false;
         setMessage({
-            text: "玉の無い局面は解析できません。",
+            text: t("study.analysis.noKingError"),
             type: "warning",
         });
         return true;
@@ -1377,7 +1378,7 @@ export function useStudyAnalysis({
         if (preparingRef.current || pool.isRunning || isDeepSearching) {
             void cancelRef.current();
             setMessage({
-                text: "解析エンジンが変わったため、解析を止めました。",
+                text: t("study.analysis.engineChangedNotice"),
                 type: "error",
             });
         }

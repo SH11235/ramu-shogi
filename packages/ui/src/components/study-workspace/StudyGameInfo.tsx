@@ -1,4 +1,5 @@
 import type { StudyOrigin } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { studyMetaEntries } from "./studyView";
 
@@ -39,13 +40,13 @@ export function StudyGameInfo({ meta, originKind }: StudyGameInfoProps): ReactEl
     );
     return (
         <>
-            {facts.length > 0 && fields(facts, "対局情報")}
+            {facts.length > 0 && fields(facts, t("study.gameInfo.factsLabel"))}
             {details.length > 0 && (
                 <details className="min-w-0 max-w-full open:basis-full">
                     <summary className="w-fit cursor-pointer hover:text-wafuu-sumi">
-                        対局の詳細
+                        {t("study.gameInfo.detailsHeading")}
                     </summary>
-                    {fields(details, "対局の詳細項目")}
+                    {fields(details, t("study.gameInfo.detailsLabel"))}
                 </details>
             )}
         </>

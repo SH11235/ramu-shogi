@@ -30,6 +30,7 @@
 
 import { STUDY_LIMITS } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cardVariants } from "../card";
@@ -111,11 +112,9 @@ type Conflict =
     /** 書いている間・書きかけを置いている間に、別の画面で変更された。 */
     | "changed";
 
-const CONFLICT_TEXT: Record<Conflict, string> = {
-    restored:
-        "以前の書きかけがあります。そのあとにコメントが変わっているため、自動では保存していません。",
-    changed:
-        "このコメントは別の画面で変更されました。書きかけがあります（自動では保存していません）。",
+const CONFLICT_TEXT: Record<Conflict, SimpleMessageId> = {
+    restored: "study.commentBox.staleDraftMessage",
+    changed: "study.commentBox.changedDraftMessage",
 };
 
 /** 欄の見出しの横に出す、保存の状態。保存できない理由を出している間は出さない。 */
@@ -129,10 +128,10 @@ function saveStatusText({
     blocked: boolean;
 }): string {
     if (blocked) return "";
-    if (saveState === "saving") return "保存しています…";
-    if (saveState === "failed") return "保存できませんでした";
-    if (dirty) return "入力が止まると保存します";
-    if (saveState === "saved") return "保存しました";
+    if (saveState === "saving") return t("study.commentBox.savingLabel");
+    if (saveState === "failed") return t("study.commentBox.saveFailedLabel");
+    if (dirty) return t("study.commentBox.autosaveLabel");
+    if (saveState === "saved") return t("study.commentBox.savedLabel");
     return "";
 }
 
@@ -419,7 +418,7 @@ export function StudyCommentBox({
 
     return (
         <section
-            aria-label="コメント"
+            aria-label={t("study.commentBox.regionLabel")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col gap-1 p-3",
@@ -428,17 +427,17 @@ export function StudyCommentBox({
         >
             {conflict !== null && (
                 <fieldset
-                    aria-label="書きかけの扱い"
+                    aria-label={t("study.commentBox.draftActionsLabel")}
                     className="flex min-w-0 flex-col gap-1.5 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-2 text-xs text-status-warning"
                 >
-                    <p>{CONFLICT_TEXT[conflict]}</p>
+                    <p>{t(CONFLICT_TEXT[conflict])}</p>
                     <div className="flex flex-col gap-0.5">
-                        <span>保存されているコメント</span>
+                        <span>{t("study.commentBox.savedCommentLabel")}</span>
                         <p className="max-h-24 overflow-y-auto whitespace-pre-wrap rounded border border-status-warning-border bg-background px-2 py-1 text-wafuu-sumi">
-                            {value === "" ? "（コメントなし）" : value}
+                            {value === "" ? t("study.commentBox.noSavedCommentLabel") : value}
                         </p>
                     </div>
-                    <p>書きかけは、下の入力欄に残っています。</p>
+                    <p>{t("study.commentBox.draftInInputNotice")}</p>
                     <div className="flex flex-wrap gap-2">
                         <button
                             type="button"
@@ -449,7 +448,7 @@ export function StudyCommentBox({
                                 "border border-current font-medium transition-colors hover:bg-background/60",
                             )}
                         >
-                            書きかけを使う
+                            {t("study.commentBox.useDraftButton")}
                         </button>
                         <button
                             type="button"
@@ -457,14 +456,14 @@ export function StudyCommentBox({
                             disabled={disabled}
                             className={cn(choiceButtonClass, "underline underline-offset-2")}
                         >
-                            捨てる
+                            {t("study.commentBox.discardDraftButton")}
                         </button>
                     </div>
                 </fieldset>
             )}
             <div className="flex min-h-10 items-center gap-2">
                 <label htmlFor={textareaId} className="text-xs text-wafuu-sumi-light">
-                    コメント
+                    {t("study.commentBox.fieldLabel")}
                 </label>
                 {/* 自動で保存されることを見せる（閉じてよいか分かるように）。保存できない理由は、別に出す。 */}
                 <span
@@ -487,7 +486,9 @@ export function StudyCommentBox({
                         disabled={isClosing}
                         className="min-h-10 shrink-0 rounded-md border border-border bg-card px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 md:min-h-8"
                     >
-                        {isClosing ? "保存しています…" : "完了"}
+                        {isClosing
+                            ? t("study.commentBox.savingLabel")
+                            : t("study.commentBox.doneButton")}
                     </button>
                 )}
             </div>
@@ -518,9 +519,7 @@ export function StudyCommentBox({
                 rows={2}
                 aria-invalid={isOver}
                 placeholder={
-                    readOnly
-                        ? "この手にコメントはありません"
-                        : "この手について気づいたことを書けます（自動で保存されます）"
+                    readOnly ? t("study.commentBox.emptyLabel") : t("study.commentBox.placeholder")
                 }
                 className={cn(
                     "w-full resize-y rounded-md border bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
@@ -529,9 +528,7 @@ export function StudyCommentBox({
             />
             {isHeld && conflict === null && !isOver && (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-wafuu-sumi-light">
-                    <p className="min-w-0 flex-1">
-                        最新のコメントを確認しています。確認できるまで、この書きかけは自動では保存しません。
-                    </p>
+                    <p className="min-w-0 flex-1">{t("study.commentBox.checkingLatestNotice")}</p>
                     <button
                         type="button"
                         onClick={keepDraft}
@@ -541,20 +538,19 @@ export function StudyCommentBox({
                             "shrink-0 border border-input bg-background font-medium text-wafuu-sumi transition-colors hover:bg-muted/60",
                         )}
                     >
-                        書きかけを使う
+                        {t("study.commentBox.useDraftButton")}
                     </button>
                 </div>
             )}
             {isOver ? (
                 <p role="alert" className="text-xs text-destructive">
-                    コメントが長すぎます。あと約 {approxChars}{" "}
-                    文字ぶん短くしてください（短くするまで保存されません）。
+                    {t("study.commentBox.overLimitNotice", { count: approxChars })}
                 </p>
             ) : (
                 !readOnly &&
                 remaining < REMAINING_NOTICE_BYTES && (
                     <p className="text-xs text-wafuu-sumi-light">
-                        あと約 {approxChars} 文字まで書けます。
+                        {t("study.commentBox.remainingCharsNotice", { count: approxChars })}
                     </p>
                 )
             )}

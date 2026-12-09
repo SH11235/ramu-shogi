@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../button";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -34,8 +35,15 @@ export function StudyCompactAnalysisAction({
             <div className="flex shrink-0 items-center gap-2">
                 <RamRunningIcon />
                 <output aria-live="polite" className="font-mono tabular-nums">
-                    解析中 {run.progress?.completed ?? 0} / {run.progress?.total ?? 0}
-                    {wide && " 局面"}
+                    {wide
+                        ? t("study.analysisRun.progressLabel", {
+                              completed: run.progress?.completed ?? 0,
+                              total: run.progress?.total ?? 0,
+                          })
+                        : t("study.analysisRun.compactProgressLabel", {
+                              completed: run.progress?.completed ?? 0,
+                              total: run.progress?.total ?? 0,
+                          })}
                 </output>
                 <Button
                     type="button"
@@ -44,7 +52,7 @@ export function StudyCompactAnalysisAction({
                     className="h-7 px-2 text-xs"
                     onClick={run.onCancel}
                 >
-                    止める
+                    {t("study.analysisRun.stopButton")}
                 </Button>
             </div>
         );
@@ -63,7 +71,7 @@ export function StudyCompactAnalysisAction({
                 aria-haspopup="dialog"
             >
                 <AnalyzeIcon />
-                全体を解析
+                {t("study.analysisRun.startButton")}
             </Button>
         );
     }

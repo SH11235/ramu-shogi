@@ -1,5 +1,6 @@
 import { STUDY_LIMITS } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { PlusIcon, SettingsIcon, ShareIcon } from "./StudyIcons";
@@ -31,8 +32,8 @@ function TitleInput({
     return (
         <input
             type="text"
-            aria-label="研究ノートの表題"
-            title="クリックして表題を編集"
+            aria-label={t("study.workspaceHeader.titleInputLabel")}
+            title={t("study.workspaceHeader.editTitleTooltip")}
             value={draft}
             readOnly={disabled}
             onChange={(event) => setDraft(event.target.value)}
@@ -107,7 +108,7 @@ export function StudyWorkspaceHeader({
                         className={HEADER_BUTTON_CLASS}
                     >
                         <PlusIcon />
-                        新しいノート
+                        {t("study.workspaceHeader.newNoteButton")}
                     </button>
                 )}
                 {onOpenShare && (
@@ -119,7 +120,7 @@ export function StudyWorkspaceHeader({
                         className={HEADER_BUTTON_CLASS}
                     >
                         <ShareIcon />
-                        共有
+                        {t("study.workspaceHeader.shareButton")}
                     </button>
                 )}
                 {/* 解析に使う評価関数とスレッド数は読みの強さを大きく左右するので、アイコンだけにせず
@@ -131,11 +132,16 @@ export function StudyWorkspaceHeader({
                         onClick={onOpenSettings}
                         aria-haspopup="dialog"
                         disabled={locked}
-                        title={`${settingsSummary.aiName}・${settingsSummary.threads} スレッド`}
+                        title={t("study.workspaceHeader.settingsTooltip", {
+                            ai: settingsSummary.aiName,
+                            threads: settingsSummary.threads,
+                        })}
                         className={cn(HEADER_BUTTON_CLASS, "max-w-[45%]")}
                     >
                         <SettingsIcon />
-                        <span className="shrink-0">解析の設定</span>
+                        <span className="shrink-0">
+                            {t("study.workspaceHeader.settingsButton")}
+                        </span>
                         <StudySettingsSummary
                             summary={settingsSummary}
                             className={cn("font-medium", navigation && "max-lg:sr-only")}

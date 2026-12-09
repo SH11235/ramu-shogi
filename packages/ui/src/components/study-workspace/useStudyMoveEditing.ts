@@ -14,6 +14,7 @@ import {
     studyLineFitsPassLimit,
     studyPassRightsForLine,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useEffect, useRef } from "react";
 import {
     type UseMoveExecutionReturn,
@@ -83,21 +84,23 @@ export function useStudyMoveEditing({
         const rejected = { added: false } as const;
         if (readOnly) return rejected;
         if (!isStudyUsiMove(usiMove)) {
-            onMessageChange({ text: "この手は研究ノートに追加できません", type: "error" });
+            onMessageChange({ text: t("study.moveEditing.invalidMoveError"), type: "error" });
             return rejected;
         }
         const childId = studyChildNodeId(currentNodeId, usiMove);
         if (!Object.hasOwn(doc.tree.nodes, childId)) {
             if (Object.keys(doc.tree.nodes).length >= STUDY_LIMITS.nodesPerStudy) {
                 onMessageChange({
-                    text: `このノートの局面の数が上限（${STUDY_LIMITS.nodesPerStudy}）に達しました。これ以上、手を足せません。`,
+                    text: t("study.moveEditing.nodeLimitError", {
+                        count: STUDY_LIMITS.nodesPerStudy,
+                    }),
                     type: "error",
                 });
                 return rejected;
             }
             if (currentNode.ply + 1 > STUDY_LIMITS.lineLength) {
                 onMessageChange({
-                    text: `このノートの手数が上限（${STUDY_LIMITS.lineLength} 手）に達しました。`,
+                    text: t("study.moveEditing.lineLimitError", { count: STUDY_LIMITS.lineLength }),
                     type: "error",
                 });
                 return rejected;
@@ -133,7 +136,9 @@ export function useStudyMoveEditing({
         if (!tree.nodes.has(studyChildNodeId(currentNodeId, STUDY_PASS_MOVE))) {
             if (!studyLineFitsPassLimit(tree.startSfen, moves)) {
                 onMessageChange({
-                    text: `1 つの手順で指せるパスは、先手・後手それぞれ ${STUDY_MAX_PASSES_PER_SIDE} 回までです。`,
+                    text: t("study.moveEditing.passLimitError", {
+                        count: STUDY_MAX_PASSES_PER_SIDE,
+                    }),
                     type: "error",
                 });
                 return null;
@@ -154,7 +159,7 @@ export function useStudyMoveEditing({
                 canPass = legal.includes(STUDY_PASS_MOVE);
             } catch {
                 onMessageChange({
-                    text: "パスできるかを確かめられませんでした。もう一度お試しください。",
+                    text: t("study.moveEditing.passCheckError"),
                     type: "error",
                 });
                 return null;
@@ -167,7 +172,7 @@ export function useStudyMoveEditing({
             }
             if (!canPass) {
                 onMessageChange({
-                    text: "この局面ではパスできません（王手がかかっているときは、パスできません）。",
+                    text: t("study.moveEditing.illegalPassError"),
                     type: "error",
                 });
                 return null;
@@ -265,7 +270,7 @@ export function useStudyMoveEditing({
             cursor = applied.next;
         }
         if (moves.length === 0) {
-            onMessageChange({ text: "この読み筋は変化として追加できません", type: "error" });
+            onMessageChange({ text: t("study.moveEditing.invalidPvError"), type: "error" });
             return;
         }
         const added = moves.slice(existing);
@@ -279,7 +284,7 @@ export function useStudyMoveEditing({
         navigateTo(studyChildNodeId(baseNode.id, moves[0]), pvLine);
         if (added.length === 0) return;
         onMessageChange({
-            text: `読み筋を変化として追加しました（${moves.length} 手）`,
+            text: t("study.moveEditing.addedPvNotice", { count: moves.length }),
             type: "success",
         });
     };
@@ -305,7 +310,7 @@ export function useStudyMoveEditing({
         if (ops.length === 0) return;
         void onApplyOps(ops);
         onMessageChange({
-            text: "見ていた変化を本譜にしました。元の本譜は変化として残っています。",
+            text: t("study.moveEditing.promotedVariationNotice"),
             type: "success",
         });
     };

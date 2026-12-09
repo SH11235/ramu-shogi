@@ -7,6 +7,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
@@ -16,7 +17,6 @@ import type { StudyKifuFormat } from "./studyFile";
 
 const KIFU_FORMAT_STORAGE_KEY = "shogi:studyKifuFormat";
 const COPIED_LABEL_MS = 2000;
-const COPIED_LABEL = "コピーしました";
 
 // 共通の Button（outline）を、盤の下の 1 段の高さと文字の太さに合わせる。
 const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-2 text-xs font-normal shadow-none";
@@ -98,7 +98,7 @@ function CopyButton({
                 {hint && <span className="text-xs text-wafuu-sumi-light">{hint}</span>}
             </Button>
             <span role="status" className="sr-only">
-                {copied ? COPIED_LABEL : ""}
+                {copied ? t("study.actionBar.copiedLabel") : ""}
             </span>
         </>
     );
@@ -138,7 +138,7 @@ export function StudyActionBar({
     return (
         <div className="@container flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-t border-border pt-1.5">
             <fieldset
-                aria-label="書き出す（棋譜は表示中の手順を評価値とコメントつきで）"
+                aria-label={t("study.actionBar.exportRegionLabel")}
                 className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-0 p-0"
             >
                 {/* 形式は押すボタンでなく選ぶものなので、枠を付けず文字と下線で選んだ方を示す。 */}
@@ -146,7 +146,7 @@ export function StudyActionBar({
                     aria-describedby={csaUnavailableReason ? csaReasonId : undefined}
                     className="m-0 inline-flex h-8 items-center gap-1 border-0 p-0"
                 >
-                    <legend className="sr-only">棋譜の形式</legend>
+                    <legend className="sr-only">{t("study.actionBar.formatLegend")}</legend>
                     {(["kif", "csa"] as const).map((option) => {
                         const disabled = option === "csa" && csaUnavailableReason !== undefined;
                         return (
@@ -176,14 +176,14 @@ export function StudyActionBar({
                 </fieldset>
                 <GroupRule />
                 <CopyButton
-                    label={`棋譜をコピー（${formatLabel}）`}
-                    text="棋譜をコピー"
+                    label={t("study.actionBar.copyKifuButtonLabel", { format: formatLabel })}
+                    text={t("study.actionBar.copyKifuButton")}
                     copyKey={`${format}:${lineKey}`}
                     onCopy={() => onCopyKifu(format)}
                 />
                 <CopyButton
-                    label="局面をコピー（SFEN）"
-                    text="局面をコピー"
+                    label={t("study.actionBar.copySfenButtonLabel")}
+                    text={t("study.actionBar.copySfenButton")}
                     copyKey={positionKey}
                     hint="SFEN"
                     onCopy={onCopySfen}
@@ -192,11 +192,13 @@ export function StudyActionBar({
                     <Button
                         type="button"
                         variant="outline"
-                        aria-label={`棋譜をファイルに保存（${formatLabel}）`}
+                        aria-label={t("study.actionBar.saveKifuButtonLabel", {
+                            format: formatLabel,
+                        })}
                         className={BUTTON_CLASS}
                         onClick={() => onSaveKifu(format)}
                     >
-                        ファイル保存
+                        {t("study.actionBar.saveKifuButton")}
                     </Button>
                 )}
                 {onBookExport && (
@@ -207,7 +209,7 @@ export function StudyActionBar({
                         className={BUTTON_CLASS}
                         onClick={onBookExport}
                     >
-                        定跡用に書き出す
+                        {t("study.actionBar.exportBookButton")}
                     </Button>
                 )}
             </fieldset>
@@ -225,7 +227,7 @@ export function StudyActionBar({
                         onClick={onPlayFromPosition}
                     >
                         <PlayIcon />
-                        ここから対局
+                        {t("study.actionBar.playFromPositionButton")}
                     </Button>
                 </>
             )}

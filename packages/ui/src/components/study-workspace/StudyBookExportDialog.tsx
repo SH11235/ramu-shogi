@@ -1,4 +1,5 @@
 import type { createStudyBookExport } from "@shogi/app-core";
+import { formatNumber, t } from "@shogi/i18n";
 import { useState } from "react";
 import { Button } from "../button";
 import {
@@ -59,32 +60,35 @@ export function StudyBookExportDialog({
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-y-auto p-3 sm:max-w-3xl sm:gap-4 sm:p-6">
                 <DialogHeader>
-                    <DialogTitle>定跡用に書き出す</DialogTitle>
-                    <DialogDescription>
-                        このファイルは、rshogi の定跡ツール book_mine の master app-import
-                        で研究ノートの記録を定跡の元データに取り込むためのものです。
-                    </DialogDescription>
+                    <DialogTitle>{t("study.bookExport.title")}</DialogTitle>
+                    <DialogDescription>{t("study.bookExport.description")}</DialogDescription>
                 </DialogHeader>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <dt>基にした定跡の切り出し</dt>
-                    <dd>{book.book_slice_sha256?.slice(0, 8) ?? "なし"}</dd>
-                    <dt>書き出す手</dt>
+                    <dt>{t("study.bookExport.sourceSliceLabel")}</dt>
                     <dd>
-                        {book.nodes.length - 1} 手 (うち研究ノートで足した手{" "}
-                        {
-                            book.nodes.filter((n) => n.parent !== null && n.imported !== "book")
-                                .length
-                        }{" "}
-                        手)
+                        {book.book_slice_sha256?.slice(0, 8) ?? t("study.bookExport.noSourceLabel")}
                     </dd>
-                    <dt>読みの記録</dt>
+                    <dt>{t("study.bookExport.movesLabel")}</dt>
                     <dd>
-                        {book.readings.length} 回・
-                        {new Set(book.readings.map((reading) => reading.node)).size} 局面
+                        {t("study.bookExport.movesCount", {
+                            count: book.nodes.length - 1,
+                            added: book.nodes.filter(
+                                (node) => node.parent !== null && node.imported !== "book",
+                            ).length,
+                        })}
+                    </dd>
+                    <dt>{t("study.bookExport.readingsLabel")}</dt>
+                    <dd>
+                        {t("study.bookExport.readingsCount", {
+                            count: book.readings.length,
+                            positions: new Set(book.readings.map((reading) => reading.node)).size,
+                        })}
                     </dd>
                 </dl>
                 <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="study-book-pass">パスを含む線を除く</label>
+                    <label htmlFor="study-book-pass">
+                        {t("study.bookExport.excludePassLabel")}
+                    </label>
                     <Switch
                         id="study-book-pass"
                         checked={book.options.exclude_pass_lines}
@@ -92,35 +96,45 @@ export function StudyBookExportDialog({
                     />
                 </div>
                 <p className="text-xs text-wafuu-sumi-light">
-                    パスの手から先の線を書き出しません。パスの手を含めると、book_mine
-                    は取り込みを止め、その手を一覧に表示します。
+                    {t("study.bookExport.excludePassDescription")}
                 </p>
                 <label className="flex items-center justify-between gap-2">
-                    読みの下限 (合計ノード数)
+                    {t("study.bookExport.minimumNodesLabel")}
                     <NativeSelect
                         value={book.options.min_nodes}
                         onChange={(e) => setMin(Number(e.target.value))}
                     >
-                        <option value={10000000}>1,000 万</option>
-                        <option value={100000000}>1 億</option>
-                        <option value={1000000000}>10 億</option>
+                        <option value={10000000}>
+                            {t("study.bookExport.tenMillionOptionLabel")}
+                        </option>
+                        <option value={100000000}>
+                            {t("study.bookExport.hundredMillionOptionLabel")}
+                        </option>
+                        <option value={1000000000}>
+                            {t("study.bookExport.billionOptionLabel")}
+                        </option>
                     </NativeSelect>
                 </label>
                 <section className="flex flex-col gap-2">
                     <h3 className="font-medium">
-                        下限に届かない局面 {rows.length} (通す {rows.length - missing})
+                        {t("study.bookExport.belowThresholdHeading", {
+                            count: rows.length,
+                            approved: rows.length - missing,
+                        })}
                     </h3>
-                    <p className="text-xs text-wafuu-sumi-light">並びは手数の順</p>
+                    <p className="text-xs text-wafuu-sumi-light">
+                        {t("study.bookExport.sortDescription")}
+                    </p>
                     <div className="overflow-x-auto">
                         <table className={table}>
                             <thead>
                                 <tr>
                                     {[
-                                        "局面 (直前の手)",
-                                        "合計ノード数",
-                                        "時間",
-                                        "人の判断",
-                                        "読み足す",
+                                        t("study.bookExport.positionColumn"),
+                                        t("study.bookExport.nodesColumn"),
+                                        t("study.bookExport.timeColumn"),
+                                        t("study.bookExport.decisionColumn"),
+                                        t("study.bookExport.readMoreColumn"),
                                     ].map((x) => (
                                         <th key={x}>{x}</th>
                                     ))}
@@ -140,11 +154,14 @@ export function StudyBookExportDialog({
                                             </Button>
                                         </td>
                                         <td className="tabular-nums">
-                                            {row.result?.nodes.toLocaleString("ja-JP") ?? "—"}
+                                            {row.result ? formatNumber(row.result.nodes) : "—"}
                                         </td>
                                         <td>
                                             {row.result
-                                                ? `${(row.result.time_ms / 1000).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} 秒`
+                                                ? t("study.bookExport.elapsedSecondsLabel", {
+                                                      count:
+                                                          Math.round(row.result.time_ms / 100) / 10,
+                                                  })
                                                 : "—"}
                                         </td>
                                         <td>
@@ -161,7 +178,9 @@ export function StudyBookExportDialog({
                                                     )
                                                 }
                                             >
-                                                {book.human_ok.includes(row.id) ? "✓ 通す" : "通す"}
+                                                {book.human_ok.includes(row.id)
+                                                    ? t("study.bookExport.approvedToggleLabel")
+                                                    : t("study.bookExport.approveToggleLabel")}
                                             </Button>
                                         </td>
                                         <td>
@@ -171,7 +190,7 @@ export function StudyBookExportDialog({
                                                 className="px-1 text-xs sm:px-2"
                                                 onClick={() => visit(row.id, true)}
                                             >
-                                                読み足す
+                                                {t("study.bookExport.readMoreButton")}
                                             </Button>
                                         </td>
                                     </tr>
@@ -180,25 +199,27 @@ export function StudyBookExportDialog({
                         </table>
                     </div>
                     <p className="text-xs text-wafuu-sumi-light">
-                        局面を押すと盤に移ります。「読み足す」はその局面を一度読み直します。「通す」を付けた局面は、下限に届かなくても取り込めます。
+                        {t("study.bookExport.positionActionsDescription")}
                     </p>
                     <p
                         role="status"
                         className={missing ? "text-xs text-status-warning" : "invisible text-xs"}
                     >
-                        「通す」を付けていない {missing} 局面があるため、book_mine
-                        は取り込みを止め、その局面を一覧に表示します
-                        (除く指定を付ければ、その局面の読みを除いて進められます)。
+                        {t("study.bookExport.unapprovedNotice", { count: missing })}
                     </p>
                 </section>
                 <section className="flex flex-col gap-2">
-                    <h3 className="font-medium">木で読む印 {book.tree_requests.length}</h3>
+                    <h3 className="font-medium">
+                        {t("study.bookExport.treeMarksHeading", {
+                            count: book.tree_requests.length,
+                        })}
+                    </h3>
                     <table className={table}>
                         <thead>
                             <tr>
-                                <th>局面 (直前の手)</th>
-                                <th>手番</th>
-                                <th>印を外す</th>
+                                <th>{t("study.bookExport.positionColumn")}</th>
+                                <th>{t("study.bookExport.turnColumn")}</th>
+                                <th>{t("study.bookExport.removeMarkColumn")}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -220,8 +241,8 @@ export function StudyBookExportDialog({
                                             }
                                         >
                                             {book.tree_requests.includes(id)
-                                                ? "印を外す"
-                                                : "印を戻す"}
+                                                ? t("study.bookExport.removeMarkButton")
+                                                : t("study.bookExport.restoreMarkButton")}
                                         </Button>
                                     </td>
                                 </tr>
@@ -229,16 +250,19 @@ export function StudyBookExportDialog({
                         </tbody>
                     </table>
                     <p className="text-xs text-wafuu-sumi-light">
-                        印の局面までの手順は、パスを含む線を除く設定に従います
-                        (パスを含む印は書き出しません)。
+                        {t("study.bookExport.marksDescription")}
                     </p>
                 </section>
-                <p className="break-all text-xs">ファイル名: {book.study.title}.book-export.json</p>
+                <p className="break-all text-xs">
+                    {t("study.bookExport.fileNameLabel", {
+                        fileName: `${book.study.title}.book-export.json`,
+                    })}
+                </p>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => setOpen(false)}>
-                        閉じる
+                        {t("common.closeButton")}
                     </Button>
-                    <Button onClick={save}>書き出す</Button>
+                    <Button onClick={save}>{t("study.bookExport.exportButton")}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

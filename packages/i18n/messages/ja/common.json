@@ -16,5 +16,6 @@
     "cancelButton": "やめる",
     "privateVisibilityLabel": "非公開",
     "shareLinkCopied": "共有リンクをコピーしました。",
-    "shareLinkCopyError": "共有リンクのコピーに失敗しました。"
+    "shareLinkCopyError": "共有リンクのコピーに失敗しました。",
+    "dismissButton": "キャンセル"
 }

@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
 
@@ -16,7 +17,9 @@ export function StudySettingsSummary({
     return (
         <span className={cn("flex min-w-0 items-baseline", className)}>
             <span className="truncate">{summary.aiName}</span>
-            <span className="shrink-0 whitespace-nowrap">・{summary.threads} スレッド</span>
+            <span className="shrink-0 whitespace-nowrap">
+                {t("study.settingsSummary.threadsLabel", { count: summary.threads })}
+            </span>
         </span>
     );
 }

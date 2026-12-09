@@ -26,6 +26,7 @@ import {
     studyChildNodeId,
     studyRootNodeId,
 } from "@shogi/app-core";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import {
     KIF_SUMMARY,
@@ -85,16 +86,21 @@ const selfplaySource = (text: string, sourceName: string | undefined): StudyKifu
         log = parseSelfplayJsonl(text);
     } catch (error) {
         throw new Error(
-            `JSONL の解析に失敗しました: ${error instanceof Error ? error.message : String(error)}`,
+            t("study.import.jsonlParseError", {
+                detail: error instanceof Error ? error.message : String(error),
+            }),
         );
     }
-    if (log.games.length === 0) throw new Error("JSONL に対局（move の行）がありません");
+    if (log.games.length === 0) throw new Error(t("study.import.emptyJsonlError"));
     if (log.games.length > MAX_SELFPLAY_GAMES_PER_IMPORT) {
         throw new Error(
-            `JSONL に ${log.games.length} 局あります。一度に取り込めるのは ${MAX_SELFPLAY_GAMES_PER_IMPORT} 局までです。`,
+            t("study.import.tooManyGamesError", {
+                count: log.games.length,
+                limit: MAX_SELFPLAY_GAMES_PER_IMPORT,
+            }),
         );
     }
-    for (const game of log.games) assertStandardMoves(game.moves, `第${game.gameId}局の `);
+    for (const game of log.games) assertStandardMoves(game.moves, game.gameId);
     return { kind: "selfplay_jsonl", log, ...(sourceName ? { sourceName } : {}) };
 };
 
@@ -108,25 +114,25 @@ const selfplaySource = (text: string, sourceName: string | undefined): StudyKifu
 export function studyStartPositionError(startSfen: string): string | null {
     try {
         const position = parseStudySfen(normalizeStudyStartSfen(startSfen));
-        if (sidesWithoutKing(position).length === 2) return "玉が盤上にありません。";
+        if (sidesWithoutKing(position).length === 2) return t("study.import.noKingsError");
         const opponent = position.turn === "sente" ? "gote" : "sente";
         if (isKingInCheck({ ...position, turn: opponent })) {
-            return "手番でない側の玉に王手が掛かっています（王手を放置した局面）。";
+            return t("study.import.inactiveKingInCheckError");
         }
         return validateEditedPosition(position);
     } catch {
-        return "局面を読み取れませんでした。";
+        return t("study.import.unreadablePositionError");
     }
 }
 
 /** 局面だけの入力を、研究ノートの材料にする。局面として成り立たなければ断る。 */
 const positionOnlySource = (startSfen: string): MoveStudySource => {
     const reason = studyStartPositionError(startSfen);
-    if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
+    if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
     const normalized = normalizeStudyStartSfen(startSfen);
     // 手数の欄が数でないもの（`… b - 7g7f` のように、指し手が手数の欄に入ったもの）は断る。
     if (!/^[1-9]\d*$/.test(normalized.split(" ")[3] ?? "")) {
-        throw new Error("棋譜の形式を判別できませんでした（CSA / KIF / SFEN に対応）");
+        throw new Error(t("study.import.unknownFormatError"));
     }
     return { kind: "moves", startSfen: normalized, moves: [] };
 };
@@ -234,11 +240,17 @@ const isKifPositionOnly = (text: string, startPly: number): boolean => {
     );
 };
 
-const assertStandardMoves = (moves: readonly string[], prefix = ""): void => {
+const assertStandardMoves = (moves: readonly string[], gameId?: string | number): void => {
     const index = moves.findIndex((move) => !isStudyUsiMove(move));
     if (index >= 0) {
         throw new Error(
-            `${prefix}${index + 1} 手目（${moves[index]}）は研究ノートにできない手です`,
+            gameId === undefined
+                ? t("study.import.invalidMoveError", { ply: index + 1, move: moves[index] })
+                : t("study.import.invalidGameMoveError", {
+                      game: gameId,
+                      ply: index + 1,
+                      move: moves[index],
+                  }),
         );
     }
 };
@@ -352,7 +364,7 @@ export function parseKifuTextForStudy(
         try {
             text = new TextDecoder("utf-8", { fatal: true }).decode(input);
         } catch {
-            throw new Error("ファイルを UTF-8 として読み取れませんでした");
+            throw new Error(t("study.import.utf8ReadError"));
         }
     } else text = decodeKifuFileBytes(input);
     const source = parseKifuSource(text, sourceName);
@@ -367,18 +379,16 @@ export function parseKifuTextForStudy(
 }
 
 /** 上限を超えた棋譜を取り込もうとしたときの説明。 */
-const IMPORT_LIMIT_MESSAGE: Record<string, string> = {
-    lineLength: "この棋譜は長すぎます（研究ノートにできるのは 1,024 手までです）。",
-    nodesPerStudy: "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
-    treeBytes: "この棋譜は大きすぎます（変化やコメントが多すぎます）。",
-    commentBytes: "コメントの長すぎる手があります（1 つのコメントは約 1,300 文字までです）。",
+const IMPORT_LIMIT_MESSAGE: Partial<Record<string, SimpleMessageId>> = {
+    lineLength: "study.import.lineLengthError",
+    nodesPerStudy: "study.import.positionCountError",
+    treeBytes: "study.import.fileSizeError",
+    commentBytes: "study.import.commentSizeError",
 };
 
 export function explainImportError(error: unknown) {
     return error instanceof StudyLimitError
-        ? new Error(
-              IMPORT_LIMIT_MESSAGE[error.limit] ?? "この棋譜は研究ノートの上限を超えています。",
-          )
+        ? new Error(t(IMPORT_LIMIT_MESSAGE[error.limit] ?? "study.import.genericLimitError"))
         : error;
 }
 
@@ -402,7 +412,7 @@ function parseKifSource(text: string, options?: Parameters<typeof parseKif>[1]):
         return { ...positionOnlySource(result.startSfen), ...root };
     }
     if (!result.success) {
-        throw new Error(result.error ?? "KIF の解析に失敗しました");
+        throw new Error(result.error ?? t("study.import.kifParseError"));
     }
     assertStandardMoves(result.moves);
     const startSfen = result.startSfen ?? "startpos";
@@ -447,7 +457,7 @@ function parseKifSource(text: string, options?: Parameters<typeof parseKif>[1]):
 
 function parseKifuSource(text: string, sourceName: string | undefined): StudyKifuSource {
     if (!text.trim()) {
-        throw new Error("入力が空です");
+        throw new Error(t("study.import.emptyInputError"));
     }
     if (looksLikeSelfplayJsonl(text)) return selfplaySource(text, sourceName);
     const format = detectKifuTextFormat(text);
@@ -458,13 +468,15 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             assertStandardMoves(record.moves);
         } catch (error) {
             throw new Error(
-                `CSA の解析に失敗しました: ${error instanceof Error ? error.message : String(error)}`,
+                t("study.import.csaParseError", {
+                    detail: error instanceof Error ? error.message : String(error),
+                }),
             );
         }
         if (record.moves.length === 0) {
             // 見出しだけのもの、指し手らしい行を読めなかったものは、棋譜として読めていない。
             if (!isCsaPositionOnly(text)) {
-                throw new Error("CSA の解析に失敗しました: 指し手を読み取れませんでした");
+                throw new Error(t("study.import.csaMovesReadError"));
             }
             const rootComment = record.positionComments?.[0];
             const meta = {
@@ -494,7 +506,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
         isPosition = false;
     }
     if (!isPosition) {
-        throw new Error("棋譜の形式を判別できませんでした（CSA / KIF / SFEN に対応）");
+        throw new Error(t("study.import.unknownFormatError"));
     }
     if (moves.length === 0) return positionOnlySource(sfen);
     assertStandardMoves(moves);
