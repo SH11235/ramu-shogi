@@ -17,6 +17,36 @@ const SOURCE = "ja";
 const LOCALES = ["ja", "en", "zh-CN", "zh-TW"];
 const ID_RE = /^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+$/;
 
+/** JSON の一番外の表で、2 回以上現れるキー (エスケープを解いた後の名前で比べる) */
+function duplicateTopLevelKeys(text) {
+    const seen = new Set();
+    const duplicates = new Set();
+    let depth = 0;
+    let expectKey = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"') {
+            let j = i + 1;
+            while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+            if (depth === 1 && expectKey) {
+                const key = JSON.parse(text.slice(i, j + 1));
+                if (seen.has(key)) duplicates.add(key);
+                seen.add(key);
+                expectKey = false;
+            }
+            i = j;
+        } else if (ch === "{" || ch === "[") {
+            depth++;
+            expectKey = ch === "{" && depth === 1;
+        } else if (ch === "}" || ch === "]") {
+            depth--;
+        } else if (ch === "," && depth === 1) {
+            expectKey = true;
+        }
+    }
+    return duplicates;
+}
+
 function readNamespaces(locale) {
     const dir = join(MESSAGES_DIR, locale);
     if (!existsSync(dir)) return new Map();
@@ -26,15 +56,8 @@ function readNamespaces(locale) {
         const ns = file.slice(0, -".json".length);
         const text = readFileSync(join(dir, file), "utf8");
         // JSON.parse は同じキーの 2 つ目で 1 つ目を黙って上書きするので、先に数える
-        // (訳文ファイルは文字列だけの平らな表で、1 行に 1 つのキーを書く)
-        const keys = [...text.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
-        const seen = new Set();
-        for (const key of keys) {
-            if (seen.has(key))
-                structureErrors.push(
-                    `同じキーが 1 つのファイルに 2 つある: ${locale}/${file} ${key}`,
-                );
-            seen.add(key);
+        for (const key of duplicateTopLevelKeys(text)) {
+            structureErrors.push(`同じキーが 1 つのファイルに 2 つある: ${locale}/${file} ${key}`);
         }
         const data = JSON.parse(text);
         result.set(ns, data);

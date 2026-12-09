@@ -58,23 +58,48 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
                 overflow: root.scrollWidth - root.clientWidth,
             });
         }
+        const hides = (value: string) => value === "hidden" || value === "clip";
         for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
-            const text = (el.textContent ?? "").trim();
             // 読み上げだけの文 (sr-only) は 1px の箱に収めて隠しているので数えない
-            if (!text || el.getClientRects().length === 0 || el.clientWidth <= 1) continue;
+            if (el.getClientRects().length === 0 || el.clientWidth <= 1) continue;
             const style = getComputedStyle(el);
-            const hides = (value: string) => value === "hidden" || value === "clip";
-            // 子の要素の文字も含め、overflow で隠している箱からはみ出した分を数える (横と縦)
-            const overflowX = hides(style.overflowX) ? el.scrollWidth - el.clientWidth : 0;
-            const overflowY = hides(style.overflowY) ? el.scrollHeight - el.clientHeight : 0;
-            const overflow = Math.max(overflowX, overflowY);
+            const clipX = hides(style.overflowX);
+            const clipY = hides(style.overflowY);
+            if (!clipX && !clipY) continue;
+            // 隠す箱の内側に、子の要素も含めて文字がはみ出していないか (装飾のはみ出しは数えない)
+            const box = el.getBoundingClientRect();
+            const inner = {
+                left: box.left + el.clientLeft,
+                top: box.top + el.clientTop,
+                right: box.left + el.clientLeft + el.clientWidth,
+                bottom: box.top + el.clientTop + el.clientHeight,
+            };
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let overflow = 0;
+            let clippedText = "";
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!node.textContent?.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const rect of Array.from(range.getClientRects())) {
+                    if (rect.width === 0 || rect.height === 0) continue;
+                    const out = Math.max(
+                        clipX ? Math.max(inner.left - rect.left, rect.right - inner.right) : 0,
+                        clipY ? Math.max(inner.top - rect.top, rect.bottom - inner.bottom) : 0,
+                    );
+                    if (out > overflow) {
+                        overflow = out;
+                        clippedText = node.textContent.trim();
+                    }
+                }
+            }
             if (overflow > 1) {
                 const label = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${Array.from(el.classList).slice(0, 3).join(".")}`;
                 problems.push({
                     kind: "clipped",
                     element: label,
-                    text: text.slice(0, 60),
-                    overflow,
+                    text: clippedText.slice(0, 60),
+                    overflow: Math.round(overflow),
                 });
             }
         }
@@ -112,3 +137,27 @@ for (const screen of SCREENS) {
         }
     }
 }
+
+test("検査そのものが、隠す箱からはみ出した文字を見つける", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.locator("main nav a").first().waitFor();
+    await page.evaluate(() => {
+        const box = document.createElement("div");
+        box.style.cssText = "width:60px;overflow:hidden;white-space:nowrap";
+        const inner = document.createElement("span");
+        inner.textContent = "This label is far too long for its box";
+        box.append(inner);
+        const decorated = document.createElement("div");
+        decorated.style.cssText = "width:60px;height:20px;overflow:hidden";
+        decorated.textContent = "ok";
+        const wide = document.createElement("div");
+        wide.style.cssText = "width:300px;height:5px";
+        decorated.append(wide);
+        document.body.append(box, decorated);
+    });
+    const problems = await findLayoutProblems(page);
+    expect(problems.map((problem) => problem.text)).toEqual([
+        "This label is far too long for its box",
+    ]);
+});

@@ -153,6 +153,33 @@ describe("AuthPage", () => {
             expect(historyPush).toHaveBeenCalledWith("/studies/abc?view=tree#n1");
         });
 
+        it("戻り先の表示言語がこの画面と違えば、その言語の URL を開き直す", async () => {
+            const assign = vi.fn();
+            vi.stubGlobal("location", {
+                ...window.location,
+                pathname: "/auth",
+                search: "?setup=username&next=%2Fzh-TW%2Fstudies%2Fabc",
+                assign,
+            });
+            session = { authenticated: true, user: { id: "user-1", displayName: "" } };
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async () => new Response(JSON.stringify({ user: {} }), { status: 200 })),
+            );
+            window.history.replaceState(
+                null,
+                "",
+                "/auth?setup=username&next=%2Fzh-TW%2Fstudies%2Fabc",
+            );
+            render(<AuthPage />);
+            fireEvent.change(screen.getByRole("textbox", { name: "ユーザー名" }), {
+                target: { value: "ラム" },
+            });
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            await waitFor(() => expect(assign).toHaveBeenCalledWith("/zh-TW/studies/abc"));
+            expect(historyPush).not.toHaveBeenCalled();
+        });
+
         it("戻り先が無い・使えないときは、トップへ進む", async () => {
             window.history.replaceState(null, "", "/auth?setup=username&next=%2F%2Fevil.example");
 
