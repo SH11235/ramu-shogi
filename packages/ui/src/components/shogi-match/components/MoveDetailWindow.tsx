@@ -1,3 +1,4 @@
+import { formatNumber, t } from "@shogi/i18n";
 import { NativeSelect } from "../../native-select";
 /**
  * 手の詳細ウィンドウ（ドラッグ・リサイズ可能）
@@ -142,7 +143,8 @@ function PvCandidateItem({
             {/* ヘッダー: 候補番号 + 評価値 */}
             <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-medium bg-muted px-1.5 py-0.5 rounded">
-                    候補{pv.multipv}
+                    {t("match.moveDetails.candidateLabel")}
+                    {pv.multipv}
                 </span>
                 <span
                     className={`font-medium font-mono tabular-nums text-sm ${
@@ -155,7 +157,12 @@ function PvCandidateItem({
                 >
                     {formatEval(pv.evalCp, pv.evalMate, ply)}
                 </span>
-                {pv.depth && <span className="text-xs text-wafuu-sumi-light">深さ{pv.depth}</span>}
+                {pv.depth && (
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.moveDetails.depthLabel")}
+                        {pv.depth}
+                    </span>
+                )}
             </div>
 
             {/* 読み筋 */}
@@ -190,7 +197,7 @@ function PvCandidateItem({
                             "
                         >
                             <span className="mr-1">▶</span>
-                            盤面で確認
+                            {t("match.moveDetails.previewButton")}
                         </button>
                     )}
                     {onAddBranch &&
@@ -206,7 +213,7 @@ function PvCandidateItem({
                                         "
                                     >
                                         <span className="mr-1">✓</span>
-                                        本譜通り
+                                        {t("match.moveDetails.matchesMainLineLabel")}
                                     </div>
                                 )}
                                 {/* 途中から分岐する場合 */}
@@ -222,7 +229,7 @@ function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">✓</span>
-                                            分岐追加済み
+                                            {t("match.moveDetails.branchAlreadyAddedLabel")}
                                         </div>
                                     ) : (
                                         <button
@@ -251,7 +258,9 @@ function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">📂</span>
-                                            {pvComparison.divergePly + 1}手目から分岐
+                                            {t("match.moveDetails.branchFromMoveButton", {
+                                                ply: pvComparison.divergePly + 1,
+                                            })}
                                         </button>
                                     ))}
                                 {/* 最初から異なる場合 */}
@@ -265,7 +274,7 @@ function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">✓</span>
-                                            分岐追加済み
+                                            {t("match.moveDetails.branchAlreadyAddedLabel")}
                                         </div>
                                     ) : (
                                         <button
@@ -279,7 +288,7 @@ function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">📂</span>
-                                            分岐として保存
+                                            {t("match.moveDetails.saveBranchButton")}
                                         </button>
                                     ))}
                             </>
@@ -290,10 +299,10 @@ function PvCandidateItem({
                                     bg-muted/30 text-wafuu-sumi-light
                                     rounded border border-border/50
                                 "
-                                title="分岐上にいるため、本譜への分岐追加は利用できません"
+                                title={t("match.moveDetails.cannotAddOnBranchMessage")}
                             >
                                 <span className="mr-1 opacity-50">📂</span>
-                                本譜に戻ると分岐追加可能
+                                {t("match.moveDetails.returnToMainLineMessage")}
                             </div>
                         ))}
                 </div>
@@ -392,12 +401,15 @@ export function MoveDetailWindow({
         <FloatingWindow
             title={
                 <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">詳細</span>
-                    <span className="text-xs text-wafuu-sumi-light">{move.ply}手目</span>
+                    <span className="font-semibold text-sm">{t("match.moveDetails.heading")}</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.moveDetails.plyLabel", { ply: move.ply })}
+                    </span>
                     <span className="text-sm font-medium">{move.displayText}</span>
                     {move.elapsedMs !== undefined && (
                         <span className="text-xs text-wafuu-sumi-light">
-                            消費 {formatElapsedTime(move.elapsedMs)}
+                            {t("match.moveDetails.elapsedLabel")}
+                            {formatElapsedTime(move.elapsedMs)}
                         </span>
                     )}
                 </div>
@@ -430,7 +442,8 @@ export function MoveDetailWindow({
                 </span>
                 {hasMultiplePv && (
                     <span className="text-xs text-wafuu-sumi-light bg-muted px-1.5 py-0.5 rounded">
-                        {pvList.length}候補
+                        {pvList.length}
+                        {t("match.moveDetails.candidatesHeading")}
                     </span>
                 )}
                 <div className="text-wafuu-sumi-light text-xs ml-auto space-x-1.5">
@@ -443,30 +456,45 @@ export function MoveDetailWindow({
                 // Desktop の記録には、届かなかった項目が null で入っていることがある。
                 <div className="mb-3 grid grid-cols-2 gap-1 text-xs tabular-nums text-wafuu-sumi-light">
                     <span>
-                        深さ {typeof searchStats.depth === "number" ? searchStats.depth : "—"}
+                        {t("match.moveDetails.depthLabel")}
+                        {typeof searchStats.depth === "number" ? searchStats.depth : "—"}
                         {typeof searchStats.seldepth === "number" &&
-                            `（最大 ${searchStats.seldepth}）`}
+                            t("match.moveDetails.maxDepthLabel", { depth: searchStats.seldepth })}
                     </span>
                     <span>
                         {typeof searchStats.nodes === "number"
-                            ? `${formatNodeCount(searchStats.nodes)}局面`
+                            ? t("match.moveDetails.nodesLabel", {
+                                  nodes: formatNodeCount(searchStats.nodes),
+                              })
                             : "—"}
                     </span>
                     <span>
                         {typeof searchStats.nps === "number"
-                            ? `${formatNodeCount(searchStats.nps)}局面/秒`
+                            ? t("match.moveDetails.nodesPerSecondLabel", {
+                                  nodes: formatNodeCount(searchStats.nps),
+                              })
                             : "—"}
                     </span>
                     <span>
-                        考えた時間{" "}
+                        {t("match.moveDetails.elapsedSearchLabel")}{" "}
                         {typeof searchStats.timeMs === "number"
-                            ? `${(searchStats.timeMs / 1000).toFixed(1)}秒`
+                            ? t("match.moveDetails.elapsedSeconds", {
+                                  seconds: formatNumber(searchStats.timeMs / 1000, {
+                                      minimumFractionDigits: 1,
+                                      maximumFractionDigits: 1,
+                                  }),
+                              })
                             : "—"}
                     </span>
                     <span>
-                        思考上限{" "}
+                        {t("match.moveDetails.timeLimitLabel")}{" "}
                         {typeof searchStats.thinkLimitMs === "number"
-                            ? `${(searchStats.thinkLimitMs / 1000).toFixed(1)}秒`
+                            ? t("match.moveDetails.elapsedSeconds", {
+                                  seconds: formatNumber(searchStats.thinkLimitMs / 1000, {
+                                      minimumFractionDigits: 1,
+                                      maximumFractionDigits: 1,
+                                  }),
+                              })
                             : "—"}
                     </span>
                 </div>
@@ -494,11 +522,13 @@ export function MoveDetailWindow({
             {onAnalyze && (
                 <div className={hasPv ? "pt-2 border-t border-border mt-2 space-y-2" : "space-y-2"}>
                     {!hasPv && (
-                        <div className="text-xs text-wafuu-sumi-light mb-2">読み筋がありません</div>
+                        <div className="text-xs text-wafuu-sumi-light mb-2">
+                            {t("match.moveDetails.noVariationsMessage")}
+                        </div>
                     )}
                     {showNnueSelector && (
                         <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
-                            <span>分析に使うAI</span>
+                            <span>{t("match.moveDetails.analysisModelLabel")}</span>
                             <NativeSelect
                                 value={selectedValue}
                                 onChange={(e) =>
@@ -509,7 +539,9 @@ export function MoveDetailWindow({
                                 wrapperClassName="w-full"
                                 className="text-xs"
                             >
-                                <option value="material">簡易AI（駒得）</option>
+                                <option value="material">
+                                    {t("match.batchAnalysis.lightweightAiOption")}
+                                </option>
                                 {nnueOptions.map((opt) => (
                                     <option key={toOptionValue(opt)} value={toOptionValue(opt)}>
                                         {opt.label}
@@ -535,11 +567,13 @@ export function MoveDetailWindow({
                             `}
                     >
                         {isThisPlyAnalyzing ? (
-                            <span>解析中...</span>
+                            <span>{t("match.aiHint.analyzingMessage")}</span>
                         ) : (
                             <>
                                 <span className="mr-1">{hasPv ? "🔄" : "🔍"}</span>
-                                {hasPv ? "再解析する" : "この局面を解析する"}
+                                {hasPv
+                                    ? t("match.moveDetails.analyzeAgainButton")
+                                    : t("match.moveDetails.analyzePositionButton")}
                             </>
                         )}
                     </button>
@@ -555,7 +589,7 @@ export function MoveDetailWindow({
             {/* 読み筋もなく解析機能もない場合のメッセージ */}
             {!hasPv && !onAnalyze && (
                 <div className="text-xs text-wafuu-sumi-light text-center py-4">
-                    この手には詳細情報がありません
+                    {t("match.moveDetails.noDetailsMessage")}
                 </div>
             )}
         </FloatingWindow>

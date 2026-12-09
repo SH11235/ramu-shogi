@@ -4,17 +4,18 @@
  */
 
 import type { GameResult, Player } from "@shogi/app-core";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 
-const STAMP_LABEL: Record<GameResult["reason"]["kind"], string> = {
-    resignation: "投了",
-    checkmate: "詰み",
-    time_expired: "時間切れ",
-    win_declaration: "入玉宣言",
-    repetition: "千日手",
-    perpetual_check: "反則",
+const STAMP_LABEL: Record<GameResult["reason"]["kind"], SimpleMessageId> = {
+    resignation: "match.result.resignationStamp",
+    checkmate: "match.result.mateStamp",
+    time_expired: "match.result.timeoutStamp",
+    win_declaration: "match.result.declarationStamp",
+    repetition: "match.result.repetitionStamp",
+    perpetual_check: "match.result.illegalMoveStamp",
 };
 
 /** 人が投了ボタンで終えた対局か（自分で終えたので、判子での知らせは要らない） */
@@ -30,7 +31,7 @@ export function PlayEndStamp(): ReactElement | null {
     const { sides } = useMatchState();
     const result = play?.gameResult;
     if (!play || !result || !play.resultDialogOpen || isSelfResignation(result, sides)) return null;
-    const label = STAMP_LABEL[result.reason.kind];
+    const label = t(STAMP_LABEL[result.reason.kind]);
 
     return (
         <div

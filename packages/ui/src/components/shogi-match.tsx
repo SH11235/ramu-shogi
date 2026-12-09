@@ -15,6 +15,7 @@ import {
     getPositionService,
     isStudyUsiMove,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { NnueAccountStore } from "./nnue-library/types";
@@ -833,7 +834,7 @@ export function ShogiMatch({
                 } catch (error) {
                     if (!cancelled) {
                         setMessage({
-                            text: `局面のSFEN変換に失敗しました: ${String(error)}`,
+                            text: t("match.board.positionToSfenError", { error: String(error) }),
                             type: "error",
                         });
                     }
@@ -846,7 +847,7 @@ export function ShogiMatch({
             } catch (error) {
                 if (!cancelled) {
                     setMessage({
-                        text: `初期局面の取得に失敗しました: ${String(error)}`,
+                        text: t("match.board.initialPositionError", { error: String(error) }),
                         type: "error",
                     });
                 }
@@ -871,7 +872,7 @@ export function ShogiMatch({
             return sfen;
         } catch (error) {
             setMessage({
-                text: `局面のSFEN変換に失敗しました: ${String(error)}`,
+                text: t("match.board.positionToSfenError", { error: String(error) }),
                 type: "error",
             });
             throw error;
@@ -1038,7 +1039,7 @@ export function ShogiMatch({
         promotionSelection,
         setPromotionSelection,
         setLastMove,
-        setMessage,
+        setMessage: (message, code) => setMessage(message && code ? { ...message, code } : message),
         setLastAddedBranchInfo,
         editFromSquare,
         setEditFromSquare,
@@ -1103,7 +1104,7 @@ export function ShogiMatch({
         onImportError: isPlayScreen
             ? () =>
                   setMessage({
-                      text: "引き継いだ局面を読み込めませんでした。開始局面を確認してから対局を始めてください。",
+                      text: t("match.studyLaunch.loadPositionError"),
                       type: "error",
                   })
             : undefined,
@@ -1168,7 +1169,7 @@ export function ShogiMatch({
         }
     };
 
-    const candidateNote = positionReady ? null : "局面を読み込み中です。";
+    const candidateNote = positionReady ? null : t("match.studyLaunch.loadingPositionMessage");
     const isDraggingPiece = editAllowed && dndController.state.isDragging;
     // 棋譜を見るだけの画面（ビューア）は、盤を操作させない。局面の編集も、駒を動かして変化を
     // 作ることもできない（調べたいときは、研究ノートで開く）。
@@ -1430,14 +1431,13 @@ export function ShogiMatch({
                 }}
             >
                 {navigation.tree.nodes.size > 1
-                    ? "棋譜から研究ノートを作る"
-                    : "局面から研究ノートを作る"}
+                    ? t("match.studyLaunch.createFromRecordButton")
+                    : t("match.studyLaunch.createFromPositionButton")}
             </button>
             <p className="text-xs text-wafuu-sumi-light">
                 {navigation.tree.nodes.size > 1
-                    ? `いま開いている棋譜（${navigation.state.totalPly} 手）`
-                    : "いまの局面"}
-                を研究ノートにして、解析結果・変化・コメントを自動で保存します。
+                    ? t("match.studyLaunch.recordDescription", { count: navigation.state.totalPly })
+                    : t("match.studyLaunch.positionDescription")}
             </p>
         </div>
     ) : null;

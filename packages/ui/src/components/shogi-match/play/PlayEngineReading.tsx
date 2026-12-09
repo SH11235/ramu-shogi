@@ -11,6 +11,7 @@
 import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
@@ -68,13 +69,19 @@ function statsParts(reading: EngineSearchSummary): string[][] {
     if (reading.depth !== undefined) {
         parts.push(
             reading.seldepth !== undefined && reading.seldepth > reading.depth
-                ? [`深さ ${reading.depth}`, `（最大 ${reading.seldepth}）`]
-                : [`深さ ${reading.depth}`],
+                ? [
+                      t("match.engineReading.depthValue", { depth: reading.depth }),
+                      t("match.moveDetails.maxDepthLabel", { depth: reading.seldepth }),
+                  ]
+                : [t("match.engineReading.depthValue", { depth: reading.depth })],
         );
     }
-    if (reading.nodes !== undefined) parts.push([`${formatNodeCount(reading.nodes)}局面`]);
+    if (reading.nodes !== undefined)
+        parts.push([t("match.moveDetails.nodesLabel", { nodes: formatNodeCount(reading.nodes) })]);
     if (reading.nps !== undefined && reading.nps > 0) {
-        parts.push([`${formatNodeCount(reading.nps)}局面/秒`]);
+        parts.push([
+            t("match.moveDetails.nodesPerSecondLabel", { nodes: formatNodeCount(reading.nps) }),
+        ]);
     }
     return parts;
 }
@@ -136,7 +143,10 @@ function PvLine({ moves }: { moves: { step: number; text: string }[] }): ReactEl
 
 /** 「11手目 ☗2三歩成 の読み」（移動元の「(24)」は省く）。 */
 const readingTitle = (move: KifMove): string =>
-    `${move.ply}手目 ${pvMoveText(move.displayText)} の読み`;
+    t("match.engineReading.moveReadingLabel", {
+        ply: move.ply,
+        move: pvMoveText(move.displayText),
+    });
 
 const evalColor = (side: Player) => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
 
@@ -179,7 +189,7 @@ function ReadingDetail({
             {title && <p className="font-semibold">{title}</p>}
             {reveal && evalText && (
                 <div className="flex items-baseline gap-3">
-                    <span className={label}>評価値</span>
+                    <span className={label}>{t("match.engineReading.evaluationLabel")}</span>
                     <span
                         className={cn(
                             "text-lg font-semibold tabular-nums",
@@ -195,27 +205,29 @@ function ReadingDetail({
             )}
             {reveal && (
                 <div className="flex items-baseline gap-3">
-                    <span className={label}>読み筋</span>
+                    <span className={label}>
+                        {t("match.engineReading.principalVariationLabel")}
+                    </span>
                     {pv.length > 0 ? (
                         <span className="leading-relaxed">
                             <PvLine moves={pv} />
                         </span>
                     ) : (
                         <span className="text-xs text-wafuu-sumi-light">
-                            この手は、続きの読み筋が届いていません。
+                            {t("match.engineReading.noContinuationMessage")}
                         </span>
                     )}
                 </div>
             )}
             <div className="flex items-baseline gap-3">
-                <span className={label}>読み</span>
+                <span className={label}>{t("match.engineReading.readingLabel")}</span>
                 <span className="tabular-nums">
                     <StatsText reading={reading} />
                 </span>
             </div>
             {!reveal && (
                 <p className="text-xs text-wafuu-sumi-light">
-                    評価値と読み筋は、終局後に棋譜の上に出します。
+                    {t("match.engineReading.revealAfterGameMessage")}
                 </p>
             )}
         </div>
@@ -241,19 +253,30 @@ export function PlayBarReading({ owner }: { owner: Player }): ReactElement | nul
           ? recordedReadingOf(lastMove, positionHistory[lastMove.ply - 1])
           : null;
     if (!reading || reading.depth === undefined) return null;
-    const nodesText = reading.nodes !== undefined ? `・${formatNodeCount(reading.nodes)}局面` : "";
-    const title = live ? "考えている手の読み" : lastMove ? readingTitle(lastMove) : "";
+    const nodesText =
+        reading.nodes !== undefined
+            ? t("match.engineReading.nodesSuffix", { nodes: formatNodeCount(reading.nodes) })
+            : "";
+    const title = live
+        ? t("match.engineReading.currentMoveReadingLabel")
+        : lastMove
+          ? readingTitle(lastMove)
+          : "";
     const trigger = (
         <button
             type="button"
-            aria-label={`AI の読み 深さ ${reading.depth}${nodesText}`}
+            aria-label={t("match.engineReading.openReadingLabel", {
+                depth: reading.depth,
+                hasNodes: reading.nodes === undefined ? "no" : "yes",
+                nodes: reading.nodes === undefined ? "" : formatNodeCount(reading.nodes),
+            })}
             className={cn(
                 "shrink-0 whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 live ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
             )}
             onClick={isMobile ? () => setOpen(true) : undefined}
         >
-            深さ {reading.depth}
+            {t("match.engineReading.depthCompactValue", { depth: reading.depth })}
             {/* 幅の狭い端末では、名前を削らないよう深さだけにする。 */}
             <span className="max-[479px]:hidden">{nodesText}</span>
         </button>
@@ -382,7 +405,7 @@ export function PlayKifuSheetButton({
                 if (open || sheet === "reading") setSheet("moves");
                 else setSheet("closed");
             }}
-            title="棋譜"
+            title={t("match.engineReading.recordButton")}
             autoFocus
             onOpenAutoFocus={(event) => {
                 if (!(event.currentTarget instanceof HTMLElement)) return;
@@ -396,7 +419,7 @@ export function PlayKifuSheetButton({
             trigger={
                 <button
                     type="button"
-                    aria-label={`棋譜を表示（${count}）`}
+                    aria-label={t("match.engineReading.showRecordButton", { count })}
                     className="h-10 w-full rounded-md border border-border bg-wafuu-washi-warm font-mono text-xs tabular-nums text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[375px]:text-sm"
                 >
                     {count}
@@ -422,18 +445,18 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
     const reveal = useRevealEval();
     const move = useLastEngineMove();
     const reading = move ? recordedReadingOf(move, positionHistory[move.ply - 1]) : null;
-    const heading = move ? readingTitle(move) : "AI の読み";
+    const heading = move ? readingTitle(move) : t("match.engineReading.heading");
     const hasEval = reading && (reading.scoreCp !== undefined || reading.scoreMate !== undefined);
     const body = reading ? (
         <p className="text-xs tabular-nums text-wafuu-sumi-light">
             <StatsText reading={reading} />
         </p>
     ) : (
-        <p className="text-xs text-wafuu-sumi-light">AI が指すと、その手の読みをここに出します。</p>
+        <p className="text-xs text-wafuu-sumi-light">{t("match.engineReading.emptyMessage")}</p>
     );
     return (
         <section
-            aria-label="AI の読み"
+            aria-label={t("match.engineReading.heading")}
             className={cn(
                 // 棋譜の欄の中に別の面を重ねず、罫線だけで棋譜と分ける。
                 "flex flex-col gap-1.5 border-b border-border pb-2.5 text-sm text-wafuu-sumi",
@@ -455,7 +478,9 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
                                 ? formatEval(reading.scoreCp, reading.scoreMate)
                                 : "—"}
                         </span>
-                        <span className="mt-1 text-xs text-wafuu-sumi-light">評価値</span>
+                        <span className="mt-1 text-xs text-wafuu-sumi-light">
+                            {t("match.engineReading.evaluationLabel")}
+                        </span>
                     </div>
                 )}
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -471,7 +496,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
                             <PvLine moves={pvMoves(reading)} />
                         ) : (
                             <span className="text-xs text-wafuu-sumi-light">
-                                この手は、続きの読み筋が届いていません。
+                                {t("match.engineReading.noContinuationMessage")}
                             </span>
                         ))}
                 </p>
@@ -545,25 +570,39 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
 
     return (
         <section
-            aria-label="この対局の AI の読み"
+            aria-label={t("match.engineReading.matchSummaryLabel")}
             className={cn("flex flex-col gap-1 rounded-lg bg-border/40 px-3 py-2", className)}
         >
             <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-xs font-semibold text-wafuu-sumi">評価値の推移</h3>
+                <h3 className="text-xs font-semibold text-wafuu-sumi">
+                    {t("match.engineReading.evaluationHistoryHeading")}
+                </h3>
                 <span className="text-xs text-wafuu-sumi-light">
-                    {last.move.ply}手目{" "}
-                    <span
-                        className={cn("font-semibold tabular-nums", evalColor(moverOf(last.move)))}
-                    >
-                        {formatEval(lastSearch?.scoreCp, lastSearch?.scoreMate)}
-                    </span>
+                    {tRich("match.engineReading.lastEvaluation", {
+                        ply: last.move.ply,
+                        evaluation: formatEval(lastSearch?.scoreCp, lastSearch?.scoreMate),
+                        score: (chunks) => (
+                            <span
+                                key="score"
+                                className={cn(
+                                    "font-semibold tabular-nums",
+                                    evalColor(moverOf(last.move)),
+                                )}
+                            >
+                                {chunks}
+                            </span>
+                        ),
+                    })}
                 </span>
             </div>
             <svg
                 viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
                 className="h-14 w-full"
                 role="img"
-                aria-label={`評価値の推移。最後は ${last.move.ply}手目 ${formatEval(lastSearch?.scoreCp, lastSearch?.scoreMate)}`}
+                aria-label={t("match.engineReading.evaluationHistoryLabel", {
+                    ply: last.move.ply,
+                    evaluation: formatEval(lastSearch?.scoreCp, lastSearch?.scoreMate),
+                })}
             >
                 <line
                     x1={0}
@@ -596,8 +635,11 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                 if (average.count === 0) return null;
                 return (
                     <p key={side} className="text-xs tabular-nums text-wafuu-sumi-light">
-                        {engineSides.length > 1 ? (side === "sente" ? "☗ " : "☖ ") : "AI "}
-                        平均 深さ {average.depth}（{average.count} 手）
+                        {t("match.engineReading.averageDepth", {
+                            side: engineSides.length > 1 ? side : "ai",
+                            depth: average.depth,
+                            count: average.count,
+                        })}
                     </p>
                 );
             })}

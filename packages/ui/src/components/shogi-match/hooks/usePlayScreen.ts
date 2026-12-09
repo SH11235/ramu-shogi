@@ -1,5 +1,6 @@
 import type { KifuTree, NnueSelection, Player, PositionState } from "@shogi/app-core";
 import { isKingInCheck, isStudyUsiMove } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
@@ -12,7 +13,6 @@ import type { useBoardState } from "./useBoardState";
 import type { ClockSettings } from "./useClockManager";
 import type { useGameControls } from "./useGameControls";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
-import { ILLEGAL_MOVE_MESSAGE } from "./useMoveExecution";
 import type { useNnueManager } from "./useNnueManager";
 import type { usePlayHintSearch } from "./usePlayHintSearch";
 
@@ -172,7 +172,7 @@ export function usePlayScreen({
     const notifyPlayPhase = useEffectEvent((phase: PlayPhase) => onPlayPhaseChange?.(phase));
     // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
     const clearIllegalMoveMessage = useEffectEvent(() => {
-        if (message?.text === ILLEGAL_MOVE_MESSAGE) setMessage(null);
+        if (message?.code === "illegalMove") setMessage(null);
     });
     // 進み具合が変わったら、前の段階の選択とメッセージを持ち越さない
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
@@ -188,18 +188,21 @@ export function usePlayScreen({
     // 選んでいた駒の枠は、すぐ外す（知らせだけが先に消えて、枠が残るのを避ける）。
     // 依存は知らせそのもの（続けてもう一度指せない手を選んだときも、枠を外して数え直す）。
     useEffect(() => {
-        if (!isPlayScreen || message?.text !== ILLEGAL_MOVE_MESSAGE) return;
+        if (!isPlayScreen || message?.code !== "illegalMove") return;
         setSelection(null);
         const timer = setTimeout(() => setMessage(null), 2500);
         return () => clearTimeout(timer);
     }, [isPlayScreen, message, setMessage, setSelection]);
     const isHirateStartPosition = isHirateStart(startSfen);
-    const playerNameFor = (side: Player): string => {
+    const playerNameFor = (side: Player, forRecord = false): string => {
         const setting = sides[side];
         if (setting.role === "human") {
             // 人 対 人では、どちらも「あなた」にならないよう、先手・後手で呼ぶ。
             const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-            return bothHumans ? (side === "sente" ? "先手" : "後手") : "あなた";
+            if (forRecord) return bothHumans ? (side === "sente" ? "先手" : "後手") : "あなた";
+            return bothHumans
+                ? t(side === "sente" ? "common.senteLabel" : "common.goteLabel")
+                : t("match.matchConditions.youLabel");
         }
         const engine = engineOptions.find((option) => option.id === setting.engineId);
         if (engine?.kind === "external") return engine.label;
@@ -207,15 +210,19 @@ export function usePlayScreen({
         const preset = presetConfigs.find((config) => config.presetKey === selection.presetKey);
         if (preset) return preset.displayName;
         const custom = nnueList.find((nnue) => nnue.id === selection.nnueId);
-        return custom?.displayName ?? "簡易AI";
+        return (
+            custom?.displayName ?? (forRecord ? "簡易AI" : t("match.playerBar.lightweightAiLabel"))
+        );
     };
+    const recordPlayerNames = () => ({
+        sente: playerNameFor("sente", true),
+        gote: playerNameFor("gote", true),
+    });
     const openStudyNow = () => {
         // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
         onOpenAsStudy?.(
             navigation.tree,
-            navigation.tree.nodes.size > 1
-                ? { players: { sente: playerNameFor("sente"), gote: playerNameFor("gote") } }
-                : {},
+            navigation.tree.nodes.size > 1 ? { players: recordPlayerNames() } : {},
         );
     };
     const openStudyAfterEdit = useEffectEvent(openStudyNow);
@@ -378,6 +385,7 @@ export function usePlayScreen({
                   })();
               },
               playerNames: { sente: playerNameFor("sente"), gote: playerNameFor("gote") },
+              recordPlayerNames: recordPlayerNames(),
               editTurn: position.turn,
               setEditTurn: (turn: Player) => {
                   if (!editAllowed || turn === positionRef.current.turn) return;

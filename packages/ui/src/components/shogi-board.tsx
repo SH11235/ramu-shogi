@@ -1,5 +1,6 @@
 import type { PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
@@ -233,13 +234,11 @@ export function ShogiBoard({
                             const isLastMoveFrom =
                                 cell.id === lastMove?.from && lastMove?.from !== null;
                             const isPromotionSquare = promotionSquare === cell.id;
-                            const promotionHint =
+                            const canPromoteHere =
                                 !readOnly &&
                                 cell.piece &&
                                 !cell.piece.promoted &&
-                                isPromotable(cell.piece.type)
-                                    ? "。Shift+クリックで成って移動"
-                                    : "";
+                                isPromotable(cell.piece.type);
                             const isShadowTarget = shadow?.targets.has(cell.id) ?? false;
                             const isHintTo = hintMove?.to === cell.id;
                             const isHintFrom = hintMove?.from === cell.id;
@@ -317,8 +316,26 @@ export function ShogiBoard({
                                         }}
                                         aria-label={
                                             cell.piece
-                                                ? `${cell.id} ${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}${promotionHint}`
-                                                : `${cell.id} 空マス`
+                                                ? t("match.board.occupiedCellLabel", {
+                                                      square: cell.id,
+                                                      side: t(
+                                                          cell.piece.owner === "sente"
+                                                              ? "common.senteLabel"
+                                                              : "common.goteLabel",
+                                                      ),
+                                                      piece:
+                                                          PIECE_LABELS[cell.piece.type] ??
+                                                          cell.piece.type,
+                                                      state: cell.piece.promoted
+                                                          ? "promoted"
+                                                          : "normal",
+                                                      promotion: canPromoteHere
+                                                          ? "available"
+                                                          : "unavailable",
+                                                  })
+                                                : t("match.board.emptyCellLabel", {
+                                                      square: cell.id,
+                                                  })
                                         }
                                         className={cn(
                                             "absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
@@ -366,7 +383,19 @@ export function ShogiBoard({
                                                             cell.piece.promoted,
                                                         ) ?? ""
                                                     }
-                                                    alt={`${cell.piece.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[cell.piece.type] ?? cell.piece.type}${cell.piece.promoted ? "成" : ""}`}
+                                                    alt={t("match.board.pieceAlt", {
+                                                        side: t(
+                                                            cell.piece.owner === "sente"
+                                                                ? "common.senteLabel"
+                                                                : "common.goteLabel",
+                                                        ),
+                                                        piece:
+                                                            PIECE_LABELS[cell.piece.type] ??
+                                                            cell.piece.type,
+                                                        state: cell.piece.promoted
+                                                            ? "promoted"
+                                                            : "normal",
+                                                    })}
                                                     className="h-[90%] w-[90%] object-contain drop-shadow-piece"
                                                     draggable={false}
                                                 />
@@ -392,7 +421,7 @@ export function ShogiBoard({
                                                 rowIndex <= 4 ? "top-full" : "bottom-full",
                                             )}
                                             role="dialog"
-                                            aria-label="成り選択"
+                                            aria-label={t("match.board.promotionDialogLabel")}
                                             aria-live="assertive"
                                         >
                                             <button
@@ -411,10 +440,10 @@ export function ShogiBoard({
                                                         cancelOnEscape(e);
                                                     }
                                                 }}
-                                                aria-label="成る"
+                                                aria-label={t("match.board.promoteButton")}
                                                 className="flex-1 rounded-md border-2 border-wafuu-sumi bg-wafuu-kin text-[15px] font-bold text-wafuu-sumi shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                             >
-                                                成
+                                                {t("match.board.promoteShortButton")}
                                             </button>
                                             <button
                                                 type="button"
@@ -432,10 +461,10 @@ export function ShogiBoard({
                                                         cancelOnEscape(e);
                                                     }
                                                 }}
-                                                aria-label="成らない"
+                                                aria-label={t("match.board.declinePromotionButton")}
                                                 className="flex-1 rounded-md border-2 border-wafuu-sumi bg-background text-[15px] font-bold text-wafuu-sumi shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                             >
-                                                不成
+                                                {t("match.board.declinePromotionShortButton")}
                                             </button>
                                         </div>
                                     )}

@@ -8,6 +8,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { MutableRefObject } from "react";
 import { useEffect, useRef } from "react";
 import type { Message, PassRightsSettings } from "../types";
@@ -241,7 +242,7 @@ export function useGameControls({
             setIsEditMode(false);
             return true;
         } catch {
-            setMessage({ text: "局面の確定に失敗しました。", type: "error" });
+            setMessage({ text: t("match.matchControls.confirmPositionError"), type: "error" });
             return false;
         }
     };
@@ -331,7 +332,7 @@ export function useGameControls({
                 const prepared = await prepareEngines();
                 if (signal.aborted) return;
                 if (!prepared) {
-                    setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
+                    setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
                     return;
                 }
                 // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
@@ -388,7 +389,7 @@ export function useGameControls({
             const prepared = await prepareEngines();
             if (signal.aborted) return;
             if (!prepared) {
-                setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
+                setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
                 return;
             }
             // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
@@ -441,7 +442,7 @@ export function useGameControls({
                 // 編集モードに移行
                 setIsEditMode(true);
             } catch {
-                setMessage({ text: "編集モードへの移行に失敗しました。", type: "error" });
+                setMessage({ text: t("match.matchControls.enterEditModeError"), type: "error" });
             }
         } finally {
             isTransitioningRef.current = false;
@@ -492,7 +493,10 @@ export function useGameControls({
                 clearLegalCache();
                 turnStartTimeRef.current = Date.now();
             } catch (error) {
-                setMessage({ text: `平手初期化に失敗しました: ${String(error)}`, type: "error" });
+                setMessage({
+                    text: t("match.positionEditor.resetError", { error: String(error) }),
+                    type: "error",
+                });
             }
         } finally {
             isTransitioningRef.current = false;

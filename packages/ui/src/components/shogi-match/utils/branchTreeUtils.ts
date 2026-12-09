@@ -14,6 +14,7 @@ import {
     type Player,
     type Square,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { formatMoveSimple, normalizeEngineMateScore } from "./kifFormat";
 
 /**
@@ -277,7 +278,7 @@ function getToSquare(usiMove: string | null): Square | undefined {
  */
 function getDisplayText(node: KifuNode, prevToSquare: Square | undefined): string {
     if (node.usiMove === null) {
-        return "開始局面";
+        return t("match.kifuPanel.initialPositionLabel");
     }
 
     const turn = getNodeTurn(node);
@@ -384,7 +385,7 @@ function getParentPath(tree: KifuTree, nodeId: string): string | undefined {
         const isOnBranchLine = parent.children[0] !== currentId;
         if (isOnBranchLine) {
             // この分岐点のラベルを追加（nodeは分岐に入った最初のノード）
-            pathParts.unshift(`${node.ply}手目変化`);
+            pathParts.unshift(t("match.kifuBranches.pathEntry", { ply: node.ply }));
         }
 
         currentId = node.parentId;
@@ -447,7 +448,7 @@ export function getAllBranches(tree: KifuTree): BranchSummary[] {
                     displayText,
                     branchLength,
                     isMainLine: false,
-                    tabLabel: `${childNode.ply}手目の変化`,
+                    tabLabel: t("match.kifuBranches.variationTab", { ply: childNode.ply }),
                     nestLevel,
                     parentPath,
                 });

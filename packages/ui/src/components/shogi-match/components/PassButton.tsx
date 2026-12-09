@@ -8,6 +8,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import {
@@ -55,19 +56,19 @@ interface PassButtonProps {
 function getDisabledReasonMessage(reason?: PassDisabledReason): string {
     switch (reason) {
         case "in-check":
-            return "王手されているためパスできません";
+            return t("match.pass.inCheckMessage");
         case "no-rights":
-            return "パス権がありません";
+            return t("match.pass.noRightsMessage");
         case "not-your-turn":
-            return "あなたの手番ではありません";
+            return t("match.pass.notYourTurnMessage");
         case "disabled":
-            return "パス権機能が無効です";
+            return t("match.pass.disabledMessage");
         case "match-not-running":
-            return "対局中ではありません";
+            return t("match.pass.notPlayingMessage");
         case "checking":
-            return "合法手を確認しています";
+            return t("match.pass.checkingLegalMovesMessage");
         default:
-            return "パスできません";
+            return t("match.pass.unavailableMessage");
     }
 }
 
@@ -106,9 +107,11 @@ export function PassButton({
             disabled={!canPass}
             onClick={handleClick}
             className={cn("min-w-[4rem]", className)}
-            aria-label={canPass ? "パスする" : getDisabledReasonMessage(disabledReason)}
+            aria-label={
+                canPass ? t("match.pass.confirmButton") : getDisabledReasonMessage(disabledReason)
+            }
         >
-            パス
+            {t("match.pass.button")}
         </Button>
     );
 
@@ -134,19 +137,23 @@ export function PassButton({
             <AlertDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>パスしますか？</AlertDialogTitle>
+                        <AlertDialogTitle>{t("match.pass.confirmTitle")}</AlertDialogTitle>
                         <AlertDialogDescription>
                             {remainingPassRights !== undefined && (
                                 <span className="block mb-2">
-                                    パス権残り: {remainingPassRights}回
+                                    {t("match.pass.remainingRightsLabel", {
+                                        count: remainingPassRights,
+                                    })}
                                 </span>
                             )}
-                            パスすると手番が相手に移ります。
+                            {t("match.pass.confirmDescription")}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter className="sm:justify-center gap-2">
-                        <AlertDialogCancel>キャンセル</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleConfirm}>パスする</AlertDialogAction>
+                        <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleConfirm}>
+                            {t("match.pass.confirmButton")}
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

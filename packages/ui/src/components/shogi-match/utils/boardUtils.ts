@@ -1,4 +1,5 @@
 import type { Hands, PieceType, Player, PositionState } from "@shogi/app-core";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import { PIECE_CAP, PIECE_LABELS } from "./constants";
 
 /**
@@ -104,7 +105,10 @@ export function countPieces(position: PositionState): Record<Player, Record<Piec
 
 const INVENTORY_ORDER: PieceType[] = ["R", "B", "G", "S", "N", "L", "P"];
 
-const OWNER_LABELS: Record<Player, string> = { sente: "先手", gote: "後手" };
+const OWNER_LABELS: Record<Player, SimpleMessageId> = {
+    sente: "common.senteLabel",
+    gote: "common.goteLabel",
+};
 
 /**
  * 局面内の駒数を、先手・後手を合算して数える（盤上＋双方の持ち駒）
@@ -125,7 +129,10 @@ export function countTotalPieces(position: PositionState): Record<PieceType, num
  * 駒の枚数が上限を超えるときのメッセージ
  */
 export function pieceCapMessage(pieceType: PieceType): string {
-    return `${PIECE_LABELS[pieceType]}は先手・後手あわせて最大${PIECE_CAP[pieceType]}枚までです。`;
+    return t("match.positionEditor.totalPieceLimitError", {
+        piece: PIECE_LABELS[pieceType],
+        count: PIECE_CAP[pieceType],
+    });
 }
 
 /**
@@ -143,11 +150,11 @@ export function pieceCapMessage(pieceType: PieceType): string {
 export function validateEditedPosition(position: PositionState): string | null {
     for (const owner of ["sente", "gote"] as Player[]) {
         if ((position.hands[owner].K ?? 0) > 0) {
-            return "玉は持ち駒にできません。";
+            return t("match.positionEditor.kingInHandError");
         }
     }
     if (Object.values(kingsOnBoard(position)).some((count) => count > PIECE_CAP.K)) {
-        return "玉はそれぞれ1枚まで配置できます。";
+        return t("match.positionEditor.kingCountError");
     }
 
     const total = countTotalPieces(position);
@@ -179,6 +186,6 @@ export function sidesWithoutKing(position: PositionState): Player[] {
 export function missingKingReason(position: PositionState): string | null {
     const missing = sidesWithoutKing(position);
     if (missing.length === 0) return null;
-    const who = missing.map((owner) => OWNER_LABELS[owner]).join("・");
-    return `${who}の玉が無い局面では対局できません。`;
+    const who = missing.map((owner) => t(OWNER_LABELS[owner])).join("・");
+    return t("match.positionEditor.kingMissingError", { side: who });
 }

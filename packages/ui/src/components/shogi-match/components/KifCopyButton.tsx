@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
@@ -33,10 +34,12 @@ export function KifCopyButton({
                     onClick={handleCopy}
                     disabled={disabled}
                     className="w-full"
-                    aria-label="KIF形式でコピー"
+                    aria-label={t("match.kifCopy.copyButton")}
                 >
                     <span aria-live="polite">
-                        {copySuccess ? "コピーしました" : "KIF形式でコピー"}
+                        {copySuccess
+                            ? t("match.kifCopy.copiedLabel")
+                            : t("match.kifCopy.copyButton")}
                     </span>
                 </Button>
             ) : (
@@ -51,19 +54,21 @@ export function KifCopyButton({
                             }`}
                             onClick={handleCopy}
                             disabled={disabled}
-                            aria-label="KIF形式でコピー"
+                            aria-label={t("match.kifCopy.copyButton")}
                         >
                             {copySuccess ? <CheckIcon /> : <CopyIcon />}
                         </button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">
                         <div className="text-xs">
-                            {copySuccess ? "コピー完了!" : "KIF形式でコピー"}
+                            {copySuccess
+                                ? t("match.kifCopy.copiedButton")
+                                : t("match.kifCopy.copyButton")}
                         </div>
                     </TooltipContent>
                     {/* アイコンだけのボタンは名前が変わらないので、成功は別の欄で読み上げる。 */}
                     <span role="status" className="sr-only">
-                        {copySuccess ? "コピーしました" : ""}
+                        {copySuccess ? t("match.kifCopy.copiedLabel") : ""}
                     </span>
                 </Tooltip>
             )}
@@ -72,7 +77,7 @@ export function KifCopyButton({
                 aria-hidden={result !== "failed"}
                 className={`col-span-full text-xs font-normal text-destructive ${result === "failed" ? "" : "invisible"}`}
             >
-                棋譜をコピーできませんでした。ブラウザーのクリップボード設定を確認して、もう一度お試しください。
+                {t("match.kifCopy.clipboardError")}
             </p>
         </>
     );

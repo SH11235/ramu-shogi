@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import {
     AlertDialog,
@@ -36,30 +37,36 @@ export function PlayingModeControls({
     return (
         <>
             <Button type="button" onClick={onStop} variant="destructive">
-                停止
+                {t("match.gameModeControls.stopButton")}
             </Button>
             {onResign && (
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
                         <Button type="button" variant="outline">
-                            投了
+                            {t("match.playControls.resignButton")}
                         </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                         <AlertDialogHeader>
-                            <AlertDialogTitle>投了しますか？</AlertDialogTitle>
-                            <AlertDialogDescription>対局を終了します。</AlertDialogDescription>
+                            <AlertDialogTitle>
+                                {t("match.playControls.resignTitle")}
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                                {t("match.playControls.resignDescription")}
+                            </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel>キャンセル</AlertDialogCancel>
-                            <AlertDialogAction onClick={onResign}>投了する</AlertDialogAction>
+                            <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
+                            <AlertDialogAction onClick={onResign}>
+                                {t("match.playControls.resignConfirmButton")}
+                            </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
                 </AlertDialog>
             )}
             {onUndo && (
                 <Button type="button" onClick={onUndo} variant="outline" disabled={!canUndo}>
-                    待った
+                    {t("match.playControls.undoButton")}
                 </Button>
             )}
         </>
@@ -90,27 +97,29 @@ export function PausedModeControls({
     return (
         <>
             <Button type="button" onClick={onResume}>
-                対局再開
+                {t("match.gameModeControls.resumeButton")}
             </Button>
             {settingsButton}
             {onEnterEditMode && (
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
                         <Button type="button" variant="outline">
-                            局面編集
+                            {t("match.gameModeControls.editPositionButton")}
                         </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                         <AlertDialogHeader>
-                            <AlertDialogTitle>局面編集モードに入りますか？</AlertDialogTitle>
+                            <AlertDialogTitle>
+                                {t("match.gameModeControls.editConfirmationTitle")}
+                            </AlertDialogTitle>
                             <AlertDialogDescription>
-                                現在の対局を中断して編集モードに移行します。
+                                {t("match.gameModeControls.editConfirmationDescription")}
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter className="sm:justify-center">
-                            <AlertDialogCancel>キャンセル</AlertDialogCancel>
+                            <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                             <AlertDialogAction onClick={onEnterEditMode}>
-                                編集モードへ
+                                {t("match.gameModeControls.enterEditModeButton")}
                             </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
@@ -120,17 +129,23 @@ export function PausedModeControls({
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
                         <Button type="button" variant="outline">
-                            投了
+                            {t("match.playControls.resignButton")}
                         </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                         <AlertDialogHeader>
-                            <AlertDialogTitle>投了しますか？</AlertDialogTitle>
-                            <AlertDialogDescription>対局を終了します。</AlertDialogDescription>
+                            <AlertDialogTitle>
+                                {t("match.playControls.resignTitle")}
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                                {t("match.playControls.resignDescription")}
+                            </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel>キャンセル</AlertDialogCancel>
-                            <AlertDialogAction onClick={onResign}>投了する</AlertDialogAction>
+                            <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
+                            <AlertDialogAction onClick={onResign}>
+                                {t("match.playControls.resignConfirmButton")}
+                            </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
                 </AlertDialog>

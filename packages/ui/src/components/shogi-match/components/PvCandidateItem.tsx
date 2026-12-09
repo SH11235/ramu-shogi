@@ -1,4 +1,5 @@
 import type { KifuTree, PositionState } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { PvMainLineComparison } from "../utils/branchTreeUtils";
 import { comparePvWithMainLine, findExistingBranchForPv } from "../utils/branchTreeUtils";
@@ -74,7 +75,8 @@ export function PvCandidateItem({
             {/* ヘッダー: 候補番号 + 評価値 */}
             <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-medium bg-muted px-1.5 py-0.5 rounded">
-                    候補{pv.multipv}
+                    {t("match.moveDetails.candidateLabel")}
+                    {pv.multipv}
                 </span>
                 <span
                     className={`font-medium font-mono tabular-nums text-sm ${
@@ -87,7 +89,12 @@ export function PvCandidateItem({
                 >
                     {formatEval(pv.evalCp, pv.evalMate, ply)}
                 </span>
-                {pv.depth && <span className="text-xs text-wafuu-sumi-light">深さ{pv.depth}</span>}
+                {pv.depth && (
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.moveDetails.depthLabel")}
+                        {pv.depth}
+                    </span>
+                )}
             </div>
 
             {/* 読み筋 */}
@@ -123,7 +130,7 @@ export function PvCandidateItem({
                             "
                         >
                             <span className="mr-1">▶</span>
-                            盤面で確認
+                            {t("match.moveDetails.previewButton")}
                         </button>
                     )}
                     {onAddBranch &&
@@ -139,7 +146,7 @@ export function PvCandidateItem({
                                         "
                                     >
                                         <span className="mr-1">✓</span>
-                                        本譜通り
+                                        {t("match.moveDetails.matchesMainLineLabel")}
                                     </div>
                                 )}
                                 {/* 途中から分岐する場合 */}
@@ -155,7 +162,7 @@ export function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">✓</span>
-                                            分岐追加済み
+                                            {t("match.moveDetails.branchAlreadyAddedLabel")}
                                         </div>
                                     ) : (
                                         <button
@@ -184,7 +191,9 @@ export function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">📂</span>
-                                            {pvComparison.divergePly + 1}手目から分岐
+                                            {t("match.moveDetails.branchFromMoveButton", {
+                                                ply: pvComparison.divergePly + 1,
+                                            })}
                                         </button>
                                     ))}
                                 {/* 最初から異なる場合 */}
@@ -198,7 +207,7 @@ export function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">✓</span>
-                                            分岐追加済み
+                                            {t("match.moveDetails.branchAlreadyAddedLabel")}
                                         </div>
                                     ) : (
                                         <button
@@ -212,7 +221,7 @@ export function PvCandidateItem({
                                             "
                                         >
                                             <span className="mr-1">📂</span>
-                                            分岐として保存
+                                            {t("match.moveDetails.saveBranchButton")}
                                         </button>
                                     ))}
                             </>
@@ -223,10 +232,10 @@ export function PvCandidateItem({
                                     bg-muted/30 text-wafuu-sumi-light
                                     rounded border border-border/50
                                 "
-                                title="分岐上にいるため、本譜への分岐追加は利用できません"
+                                title={t("match.moveDetails.cannotAddOnBranchMessage")}
                             >
                                 <span className="mr-1 opacity-50">📂</span>
-                                本譜に戻ると分岐追加可能
+                                {t("match.moveDetails.returnToMainLineMessage")}
                             </div>
                         ))}
                 </div>

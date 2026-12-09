@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { MouseEventHandler, ReactElement, ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 
@@ -85,7 +86,7 @@ export function MobileKifuBar({
                     className,
                 )}
             >
-                開始局面
+                {t("match.kifuPanel.initialPositionLabel")}
             </div>
         );
     }
@@ -146,7 +147,9 @@ export function MobileKifuBar({
                                         : "border-study-dubious-border bg-study-dubious-bg text-study-dubious",
                                 )}
                             >
-                                {move.mark === "blunder" ? "悪手" : "疑問手"}
+                                {move.mark === "blunder"
+                                    ? t("match.mobileKifuBar.blunderLabel")
+                                    : t("match.mobileKifuBar.dubiousLabel")}
                             </span>
                         )}
                     </button>

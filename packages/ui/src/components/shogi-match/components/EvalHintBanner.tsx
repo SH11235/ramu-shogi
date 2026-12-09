@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { CloseIconButton } from "../../close-icon-button";
 
@@ -47,7 +48,7 @@ export function EvalHintBanner({
                     >
                         ✦
                     </span>
-                    <span>評価値データがあります。表示しますか？</span>
+                    <span>{t("match.evalHint.showEvaluationPrompt")}</span>
                 </button>
 
                 <CloseIconButton size="sm" onClick={onDismiss} />

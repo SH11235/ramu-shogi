@@ -6,6 +6,7 @@ import type {
     PresetConfig,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { NativeSelect } from "../../native-select";
 import type { KifMove, PvEvalInfo } from "../utils/kifFormat";
@@ -107,15 +108,18 @@ export function ExpandedMoveDetails({
                 "p-3 rounded-lg bg-wafuu-washi border border-border shadow-sm animate-[slideDown_0.15s_ease-out]",
                 className,
             )}
-            aria-label={`${move.ply}手目の詳細`}
+            aria-label={t("match.moveDetails.moveTitle", { ply: move.ply })}
         >
             {/* ヘッダー: 評価値情報と閉じるボタン */}
             <div className="flex items-center justify-between mb-2 pb-2 border-b border-border">
                 <div className="flex items-center gap-2">
-                    <span className="text-xs text-wafuu-sumi-light">{move.ply}手目</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.moveDetails.plyLabel", { ply: move.ply })}
+                    </span>
                     {move.elapsedMs !== undefined && (
                         <span className="text-xs text-wafuu-sumi-light">
-                            消費 {formatElapsedTime(move.elapsedMs)}
+                            {t("match.moveDetails.elapsedLabel")}
+                            {formatElapsedTime(move.elapsedMs)}
                         </span>
                     )}
                     <span
@@ -131,7 +135,8 @@ export function ExpandedMoveDetails({
                     </span>
                     {hasMultiplePv && (
                         <span className="text-xs text-wafuu-sumi-light bg-muted px-1.5 py-0.5 rounded">
-                            {pvList.length}候補
+                            {pvList.length}
+                            {t("match.moveDetails.candidatesHeading")}
                         </span>
                     )}
                 </div>
@@ -149,7 +154,7 @@ export function ExpandedMoveDetails({
                             transition-colors cursor-pointer
                             bg-transparent border-none
                         "
-                        aria-label="閉じる"
+                        aria-label={t("common.closeButton")}
                     >
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -191,11 +196,13 @@ export function ExpandedMoveDetails({
             {onAnalyze && (
                 <div className={hasPv ? "pt-2 border-t border-border mt-2 space-y-2" : "space-y-2"}>
                     {!hasPv && (
-                        <div className="text-xs text-wafuu-sumi-light mb-2">読み筋がありません</div>
+                        <div className="text-xs text-wafuu-sumi-light mb-2">
+                            {t("match.moveDetails.noVariationsMessage")}
+                        </div>
                     )}
                     {showNnueSelector && (
                         <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
-                            <span>分析に使うAI</span>
+                            <span>{t("match.moveDetails.analysisModelLabel")}</span>
                             <NativeSelect
                                 value={selectedValue}
                                 onChange={(e) =>
@@ -206,7 +213,9 @@ export function ExpandedMoveDetails({
                                 wrapperClassName="w-full"
                                 className="text-xs"
                             >
-                                <option value="material">簡易AI（駒得）</option>
+                                <option value="material">
+                                    {t("match.batchAnalysis.lightweightAiOption")}
+                                </option>
                                 {nnueOptions.map((opt) => (
                                     <option key={toOptionValue(opt)} value={toOptionValue(opt)}>
                                         {opt.label}
@@ -232,11 +241,13 @@ export function ExpandedMoveDetails({
                         `}
                     >
                         {isThisPlyAnalyzing ? (
-                            <span>解析中...</span>
+                            <span>{t("match.aiHint.analyzingMessage")}</span>
                         ) : (
                             <>
                                 <span className="mr-1">{hasPv ? "🔄" : "🔍"}</span>
-                                {hasPv ? "再解析する" : "この局面を解析する"}
+                                {hasPv
+                                    ? t("match.moveDetails.analyzeAgainButton")
+                                    : t("match.moveDetails.analyzePositionButton")}
                             </>
                         )}
                     </button>

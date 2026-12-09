@@ -1,25 +1,32 @@
+import type { SimpleMessageId } from "@shogi/i18n";
 import type { DisplaySettings, SquareNotation } from "./types";
 
 // 表示設定は対局の設定・PC の検討・スマホの設定シートの 3 か所に出る。項目の名前と選択肢はここだけで決め、
 // 画面ごとに言い方がずれないようにする（どの項目を出すかと並べ方は、画面ごとに決める）。
 
-export const SQUARE_NOTATION_LABEL = "マスの中の座標";
+export const SQUARE_NOTATION_LABEL = "match.displaySettings.squareNotationLabel";
 
-export const SQUARE_NOTATION_OPTIONS: ReadonlyArray<{ value: SquareNotation; label: string }> = [
-    { value: "none", label: "なし" },
-    { value: "sfen", label: "SFEN（5e）" },
-    { value: "japanese", label: "日本式（５五）" },
+export const SQUARE_NOTATION_OPTIONS: ReadonlyArray<{
+    value: SquareNotation;
+    label: SimpleMessageId;
+}> = [
+    { value: "none", label: "match.displaySettings.squareNotationNoneOption" },
+    { value: "sfen", label: "match.displaySettings.sfenNotationOption" },
+    { value: "japanese", label: "match.displaySettings.japaneseNotationOption" },
 ];
 
-export const BOARD_PATTERN_LABEL = "盤の模様";
+export const BOARD_PATTERN_LABEL = "match.displaySettings.boardPatternLabel";
 
-export const CANDIDATE_ARROW_LABEL = "矢印の表示数";
-export const CANDIDATE_ARROW_HINT = "研究ノートの盤に、候補手を上から矢印で示します。";
+export const CANDIDATE_ARROW_LABEL = "match.displaySettings.candidateArrowCountLabel";
+export const CANDIDATE_ARROW_HINT = "match.displaySettings.candidateArrowCountHelp";
 
-export const CANDIDATE_ARROW_OPTIONS: ReadonlyArray<{ value: "0" | "1" | "2"; label: string }> = [
-    { value: "0", label: "なし" },
-    { value: "1", label: "1" },
-    { value: "2", label: "2" },
+export const CANDIDATE_ARROW_OPTIONS: ReadonlyArray<{
+    value: "0" | "1" | "2";
+    label: SimpleMessageId;
+}> = [
+    { value: "0", label: "match.displaySettings.candidateArrowsOffOption" },
+    { value: "1", label: "match.displaySettings.candidateArrowsOneOption" },
+    { value: "2", label: "match.displaySettings.candidateArrowsTwoOption" },
 ];
 
 type CandidateArrowSettings = Pick<DisplaySettings, "showCandidateArrows" | "candidateArrowCount">;
@@ -68,18 +75,17 @@ export type DisplayToggleKey = Extract<
     | "enableWheelNavigation"
 >;
 
-export const DISPLAY_TOGGLE_LABELS: Readonly<Record<DisplayToggleKey, string>> = {
-    showBoardLabels: "盤の外に筋・段を表示",
-    highlightLastMove: "直前の手を強調",
-    showKifuEval: "棋譜に評価値を表示",
-    showSearchInfo: "探索情報（NPS・深さ）を表示",
-    enableWheelNavigation: "盤の上のホイールで棋譜を送る",
+export const DISPLAY_TOGGLE_LABELS: Readonly<Record<DisplayToggleKey, SimpleMessageId>> = {
+    showBoardLabels: "match.displaySettings.outsideCoordinatesLabel",
+    highlightLastMove: "match.displaySettings.highlightLastMoveLabel",
+    showKifuEval: "match.displaySettings.showKifuEvalLabel",
+    showSearchInfo: "match.displaySettings.showSearchInfoLabel",
+    enableWheelNavigation: "match.displaySettings.wheelNavigationLabel",
 };
 
 /** 項目の名前だけでは伝わらない動き（PC でマウスを乗せたときに出す） */
-export const DISPLAY_TOGGLE_HINTS: Readonly<Partial<Record<DisplayToggleKey, string>>> = {
-    enableWheelNavigation:
-        "盤の上でマウスホイールを下に回すと棋譜を 1 手進め、上に回すと 1 手戻します。対局中は効きません。",
+export const DISPLAY_TOGGLE_HINTS: Readonly<Partial<Record<DisplayToggleKey, SimpleMessageId>>> = {
+    enableWheelNavigation: "match.displaySettings.wheelNavigationHelp",
 };
 
 /** 表示設定のチェックボックスの見た目（3 か所でそろえる） */

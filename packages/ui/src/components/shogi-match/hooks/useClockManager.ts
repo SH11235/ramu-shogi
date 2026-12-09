@@ -1,4 +1,5 @@
 import type { Player } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
 
 // クロック更新インターバル（ms）
@@ -116,11 +117,11 @@ function reportExpired(
     try {
         Promise.resolve(onTimeExpired(side)).catch((err) => {
             console.error("時間切れ処理エラー:", err);
-            onClockError?.(`時間切れ処理エラー: ${String(err)}`);
+            onClockError?.(t("match.clock.timeoutHandlingError", { error: String(err) }));
         });
     } catch (err) {
         console.error("時間切れ処理エラー:", err);
-        onClockError?.(`時間切れ処理エラー: ${String(err)}`);
+        onClockError?.(t("match.clock.timeoutHandlingError", { error: String(err) }));
     }
 }
 

@@ -2,6 +2,7 @@ import type { NnueMeta, NnueSelection, PresetWithStatus } from "@shogi/app-core"
 import { NONE_NNUE_SELECTION } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { SkillLevelSettings } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
@@ -195,20 +196,24 @@ function KifuImportSection({
                 onClick={() => setIsExpanded(!isExpanded)}
                 className="flex items-center justify-between w-full text-left"
             >
-                <span className="font-medium text-sm">棋譜/局面インポート</span>
+                <span className="font-medium text-sm">{t("match.kifuImport.title")}</span>
                 <ChevronIcon expanded={isExpanded} />
             </button>
 
             {isExpanded && (
                 <div className="space-y-2 pt-2">
                     <p className="text-xs text-wafuu-sumi-light">
-                        SFEN形式の局面、またはKIF・CSA形式の棋譜を貼り付けるか、ファイルを選んでください
+                        {t("match.kifuImport.instructions")}
                     </p>
                     <textarea
-                        aria-label="棋譜または局面のテキスト"
+                        aria-label={t("match.kifuImport.textInputLabel")}
                         value={inputValue}
                         onChange={(e) => handleInputChange(e.target.value)}
-                        placeholder="startpos moves 7g7f 3c3d&#10;または&#10;1 ７六歩(77)&#10;または&#10;+7776FU"
+                        placeholder={t("match.kifuImport.mobilePlaceholder", {
+                            usi: "startpos moves 7g7f 3c3d",
+                            kif: "1 ７六歩(77)",
+                            csa: "+7776FU",
+                        })}
                         rows={4}
                         className="w-full p-2 text-sm font-mono rounded-md border border-border bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring"
                         disabled={!positionReady}
@@ -224,10 +229,12 @@ function KifuImportSection({
                                 : "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
                         } disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
-                        {success ? "読み込み完了" : "読み込み"}
+                        {success
+                            ? t("match.kifuImport.importedButton")
+                            : t("match.kifuImport.importButton")}
                     </button>
                     <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
-                        ファイルから読み込む（.csa / .kif / .kifu / .sfen / .txt）
+                        {t("match.kifuImport.importFileButton")}
                         <input
                             type="file"
                             accept={KIFU_FILE_ACCEPT}
@@ -285,7 +292,9 @@ function SidePlayerSettings({
     return (
         <div className={cn("flex flex-col gap-2", className)}>
             <label className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">プレイヤー</span>
+                <span className="text-xs text-wafuu-sumi-light">
+                    {t("match.matchSettings.playerLabel")}
+                </span>
                 <NativeSelect
                     value={selectorValue}
                     onChange={(e) => onSelectorChange(e.target.value)}
@@ -305,7 +314,9 @@ function SidePlayerSettings({
                     />
                 ) : (
                     <div className="flex items-center justify-between gap-2 w-full">
-                        <span className="text-sm text-wafuu-sumi-light">時間制限</span>
+                        <span className="text-sm text-wafuu-sumi-light">
+                            {t("match.matchSettings.timeLimitLabel")}
+                        </span>
                         <Switch
                             id={`${side}-time-enabled`}
                             checked={timeSetting.enabled}
@@ -317,7 +328,9 @@ function SidePlayerSettings({
             </div>
             {threads && (
                 <label htmlFor={`mobile-${side}-threads`} className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">スレッド数</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.matchSettings.threadsLabel")}
+                    </span>
                     <NativeSelect
                         id={`mobile-${side}-threads`}
                         value={threads.value}
@@ -332,12 +345,14 @@ function SidePlayerSettings({
                         ))}
                     </NativeSelect>
                     <span className="text-xs text-wafuu-sumi-light">
-                        0 = 自動。外部エンジンの自動は登録時の設定に従います
+                        {t("match.matchSettings.autoThreadsNote")}
                     </span>
                 </label>
             )}
             <label htmlFor={`mobile-${side}-main`} className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">持ち時間(秒)</span>
+                <span className="text-xs text-wafuu-sumi-light">
+                    {t("match.matchSettings.mainTimeSecondsLabel")}
+                </span>
                 <NumericInput
                     id={`mobile-${side}-main`}
                     value={Math.floor(timeSetting.mainMs / 1000)}
@@ -347,7 +362,9 @@ function SidePlayerSettings({
                 />
             </label>
             <label htmlFor={`mobile-${side}-byoyomi`} className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">秒読み(秒)</span>
+                <span className="text-xs text-wafuu-sumi-light">
+                    {t("match.matchSettings.byoyomiSecondsLabel")}
+                </span>
                 <NumericInput
                     id={`mobile-${side}-byoyomi`}
                     value={Math.floor(timeSetting.byoyomiMs / 1000)}
@@ -430,7 +447,7 @@ export function MobileSettingsSheet({
     );
     const playerOptions = (
         <>
-            <option value="human">人間</option>
+            <option value="human">{t("match.matchSettings.humanOption")}</option>
             {/* プリセット NNUE */}
             {presets.map((preset) => (
                 <option key={preset.config.presetKey} value={`preset:${preset.config.presetKey}`}>
@@ -443,7 +460,7 @@ export function MobileSettingsSheet({
                     {nnue.displayName}
                 </option>
             ))}
-            <option value="material">簡易AI（駒得）</option>
+            <option value="material">{t("match.batchAnalysis.lightweightAiOption")}</option>
             {externalEngines.map((engine) => (
                 <option key={engine.id} value={`ext:${engine.id}`}>
                     {engine.label}
@@ -564,14 +581,16 @@ export function MobileSettingsSheet({
             {/* 対局中のロック表示 */}
             {!viewerMode && settingsLocked && (
                 <div className="flex items-center gap-2 p-2 rounded-lg bg-destructive/10 text-destructive text-sm">
-                    <span>対局中は設定を変更できません</span>
+                    <span>{t("match.matchSettings.lockedInGameMessage")}</span>
                 </div>
             )}
 
             {/* 先手/後手ラベル + 入替ボタン */}
             {!viewerMode && (
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 mb-1">
-                    <div className="text-sm font-semibold text-wafuu-shu text-center">☗先手</div>
+                    <div className="text-sm font-semibold text-wafuu-shu text-center">
+                        {t("match.matchSettings.markedSenteHeading")}
+                    </div>
                     <button
                         type="button"
                         onClick={() => {
@@ -591,12 +610,14 @@ export function MobileSettingsSheet({
                             }
                         }}
                         disabled={settingsLocked}
-                        title="先手と後手の設定を入れ替える"
+                        title={t("match.matchSettings.swapSidesButton")}
                         className="px-2 py-1 text-base text-wafuu-sumi-light hover:text-primary hover:bg-primary/10 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         ⇄
                     </button>
-                    <div className="text-sm font-semibold text-wafuu-ai text-center">☖後手</div>
+                    <div className="text-sm font-semibold text-wafuu-ai text-center">
+                        {t("match.matchSettings.markedGoteHeading")}
+                    </div>
                 </div>
             )}
             {/* 先手/後手設定（PC版と同じ2列レイアウト） */}
@@ -647,9 +668,13 @@ export function MobileSettingsSheet({
                 engineOptions &&
                 engineOptions.length > 1 && (
                     <div className={sectionClassName("space-y-2")}>
-                        <div className="font-medium text-sm">解析エンジン</div>
+                        <div className="font-medium text-sm">
+                            {t("match.matchSettings.analysisEngineHeading")}
+                        </div>
                         <label className={labelClassName}>
-                            <span className="text-xs text-wafuu-sumi-light">使用エンジン</span>
+                            <span className="text-xs text-wafuu-sumi-light">
+                                {t("match.matchSettings.engineLabel")}
+                            </span>
                             <NativeSelect
                                 value={resolvedAnalysisEngineId}
                                 disabled={settingsLocked}
@@ -673,7 +698,7 @@ export function MobileSettingsSheet({
                         onClick={onOpenEngineManager}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-left text-sm text-wafuu-sumi"
                     >
-                        エンジンの管理
+                        {t("match.matchSettings.manageEnginesButton")}
                     </button>
                 </div>
             )}
@@ -696,7 +721,7 @@ export function MobileSettingsSheet({
                             engineNotReady ? "text-xs text-wafuu-sumi-light" : "invisible text-xs"
                         }
                     >
-                        エンジン起動後に設定を変更できます
+                        {t("match.matchSettings.engineNotRunningMessage")}
                     </p>
                 </ActiveEngineSettingsButtons>
             )}
@@ -704,10 +729,12 @@ export function MobileSettingsSheet({
             {/* パス権設定（オプション） */}
             {!viewerMode && passRightsSettings && onPassRightsSettingsChange && (
                 <div className="space-y-3 pt-3 border-t border-border">
-                    <div className="font-medium text-sm">変則ルール</div>
+                    <div className="font-medium text-sm">
+                        {t("match.matchSettings.variantRulesHeading")}
+                    </div>
                     <div className="flex items-center justify-between">
                         <label htmlFor="mobile-pass-rights-toggle" className="text-sm">
-                            パス権を有効にする
+                            {t("match.matchSettings.enablePassRightsLabel")}
                         </label>
                         <Switch
                             id="mobile-pass-rights-toggle"
@@ -723,14 +750,16 @@ export function MobileSettingsSheet({
                     </div>
                     {passRightsSettings.enabled && (
                         <div className="flex flex-col gap-2">
-                            <span className="text-sm text-wafuu-sumi-light">初期パス権数</span>
+                            <span className="text-sm text-wafuu-sumi-light">
+                                {t("match.matchSettings.initialPassRightsLabel")}
+                            </span>
                             {/* 先手/後手ラベル */}
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="text-xs font-semibold text-wafuu-shu text-center">
-                                    ☗先手
+                                    {t("match.matchSettings.markedSenteHeading")}
                                 </div>
                                 <div className="text-xs font-semibold text-wafuu-ai text-center">
-                                    ☖後手
+                                    {t("match.matchSettings.markedGoteHeading")}
                                 </div>
                             </div>
                             {/* 先手/後手パス権数設定 */}
@@ -829,7 +858,7 @@ export function MobileSettingsSheet({
                     {passRightsSettings.enabled && (
                         <div className="flex items-center justify-between">
                             <span className="text-sm text-wafuu-sumi-light">
-                                確認ダイアログしきい値(ms)
+                                {t("match.matchSettings.passConfirmationThresholdLabel")}
                             </span>
                             <input
                                 type="number"
@@ -851,7 +880,7 @@ export function MobileSettingsSheet({
                         </div>
                     )}
                     <p className="text-xs text-wafuu-sumi-light">
-                        王手されていない時に手番をパスできます
+                        {t("match.matchSettings.passRightsDescription")}
                     </p>
                 </div>
             )}
@@ -866,7 +895,7 @@ export function MobileSettingsSheet({
                                 onClick={onStopMatch}
                                 className="flex-1 px-6 py-3 bg-destructive text-destructive-foreground rounded-lg font-medium shadow-md active:scale-95 transition-transform"
                             >
-                                対局を停止
+                                {t("match.matchSettings.stopMatchButton")}
                             </button>
                         )
                     ) : (
@@ -877,7 +906,7 @@ export function MobileSettingsSheet({
                                     onClick={onResetToStartpos}
                                     className="px-4 py-3 border border-border rounded-lg font-medium hover:bg-muted active:scale-95 transition-all"
                                 >
-                                    平手に戻す
+                                    {t("match.playControls.resetPositionButton")}
                                 </button>
                             )}
                             {onStartMatch && (
@@ -886,7 +915,7 @@ export function MobileSettingsSheet({
                                     onClick={onStartMatch}
                                     className="flex-1 px-6 py-3 bg-primary text-primary-foreground rounded-lg font-medium shadow-md active:scale-95 transition-transform"
                                 >
-                                    対局を開始
+                                    {t("match.matchSettings.startMatchButton")}
                                 </button>
                             )}
                         </>
@@ -905,11 +934,13 @@ export function MobileSettingsSheet({
 
             {/* 表示設定 */}
             <div className={sectionClassName("space-y-3")}>
-                <div className="font-medium text-sm">表示設定</div>
+                <div className="font-medium text-sm">{t("match.displaySettings.heading")}</div>
 
                 {/* 座標表示 */}
                 <label htmlFor="mobile-notation" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">{SQUARE_NOTATION_LABEL}</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t(SQUARE_NOTATION_LABEL)}
+                    </span>
                     <NativeSelect
                         id="mobile-notation"
                         value={displaySettings.squareNotation}
@@ -923,14 +954,14 @@ export function MobileSettingsSheet({
                     >
                         {SQUARE_NOTATION_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
-                                {opt.label}
+                                {t(opt.label)}
                             </option>
                         ))}
                     </NativeSelect>
                 </label>
 
                 <label htmlFor="mobile-board-pattern" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">{BOARD_PATTERN_LABEL}</span>
+                    <span className="text-xs text-wafuu-sumi-light">{t(BOARD_PATTERN_LABEL)}</span>
                     <NativeSelect
                         id="mobile-board-pattern"
                         value={boardPattern}
@@ -946,7 +977,9 @@ export function MobileSettingsSheet({
                 </label>
 
                 <label htmlFor="mobile-candidate-arrows" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">{CANDIDATE_ARROW_LABEL}</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t(CANDIDATE_ARROW_LABEL)}
+                    </span>
                     <NativeSelect
                         id="mobile-candidate-arrows"
                         value={candidateArrowOption(displaySettings)}
@@ -959,11 +992,11 @@ export function MobileSettingsSheet({
                     >
                         {CANDIDATE_ARROW_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
-                                {opt.label}
+                                {t(opt.label)}
                             </option>
                         ))}
                     </NativeSelect>
-                    <span className="text-xs text-wafuu-sumi-light">{CANDIDATE_ARROW_HINT}</span>
+                    <span className="text-xs text-wafuu-sumi-light">{t(CANDIDATE_ARROW_HINT)}</span>
                 </label>
 
                 {/* チェックボックス設定 */}
@@ -981,7 +1014,7 @@ export function MobileSettingsSheet({
                                 }
                                 className={DISPLAY_TOGGLE_CHECKBOX_CLASS}
                             />
-                            <span>{DISPLAY_TOGGLE_LABELS[key]}</span>
+                            <span>{t(DISPLAY_TOGGLE_LABELS[key])}</span>
                         </label>
                     ))}
                 </div>
@@ -995,7 +1028,7 @@ export function MobileSettingsSheet({
                         onClick={onOpenAbout}
                         className="text-sm text-wafuu-sumi-light hover:text-wafuu-sumi hover:underline transition-colors"
                     >
-                        このアプリについて / ライセンス
+                        {t("match.matchSettings.aboutAndLicensesButton")}
                     </button>
                 </div>
             )}

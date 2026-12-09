@@ -1,5 +1,6 @@
 import type { BoardState, Piece, PieceType, Player, PositionState, Square } from "@shogi/app-core";
 import { cloneBoard, getPositionService } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useState } from "react";
 import { addToHand, cloneHandsState, consumeFromHand, countPieces } from "../utils/boardUtils";
 import { PIECE_CAP, PIECE_LABELS } from "../utils/constants";
@@ -146,9 +147,9 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
             };
             applyEditedPosition(clonedPos);
             props.onInitialBoardChange(cloneBoard(pos.board));
-            props.onMessageChange("平手初期化しました。");
+            props.onMessageChange(t("match.positionEditor.resetSuccess"));
         } catch (error) {
-            props.onMessageChange(`平手初期化に失敗しました: ${String(error)}`);
+            props.onMessageChange(t("match.positionEditor.resetError", { error: String(error) }));
         }
     };
 
@@ -190,7 +191,7 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
         if (!piece) {
             // 玉は削除できない
             if (existing?.type === "K") {
-                props.onMessageChange("玉は削除できません。");
+                props.onMessageChange(t("match.positionEditor.removeKingError"));
                 return false;
             }
             nextBoard[square] = null;
@@ -219,16 +220,21 @@ export function usePositionEditor(props: UsePositionEditorProps): UsePositionEdi
 
         // 駒の上限枚数チェック
         if (nextCount > PIECE_CAP[baseType]) {
-            const ownerLabel = piece.owner === "sente" ? "先手" : "後手";
+            const ownerLabel =
+                piece.owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
             props.onMessageChange(
-                `${ownerLabel}の${PIECE_LABELS[baseType]}は${PIECE_CAP[baseType]}枚までです`,
+                t("match.positionEditor.sidePieceLimitError", {
+                    side: ownerLabel,
+                    piece: PIECE_LABELS[baseType],
+                    count: PIECE_CAP[baseType],
+                }),
             );
             return false;
         }
 
         // 玉は1枚限定チェック
         if (piece.type === "K" && countsBefore[piece.owner][baseType] >= PIECE_CAP.K) {
-            props.onMessageChange("玉はそれぞれ1枚まで配置できます。");
+            props.onMessageChange(t("match.positionEditor.kingCountError"));
             return false;
         }
 

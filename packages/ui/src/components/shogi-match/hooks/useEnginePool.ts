@@ -14,6 +14,7 @@ import type {
     LayerStacksOptions,
     SearchHandle,
 } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { BookRun, StartBookRun } from "../../study-workspace/studyBookRecording";
 
@@ -383,10 +384,10 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
             // エンジンが読み込めない回数のパスを含む手順は、エンジンに渡さずに失敗として数える
             // （他の端末から届いたノートや、読み筋から足した変化に含まれうる）。
             if (!studyLineFitsPassLimit(job.sfen, job.moves)) {
-                throw new Error("パスが多すぎる手順は解析できません");
+                throw new Error(t("match.batchAnalysis.tooManyPassesError"));
             }
             if (!supportsPassRights && job.moves.some((move) => isStudyPassMove(move))) {
-                throw new Error("この解析エンジンは、パスを含む局面を解析できません");
+                throw new Error(t("match.batchAnalysis.unsupportedPassError"));
             }
             // パスを含む手順は、パス権を有効にしないと読み込めない（回数の決め方は
             // `studyPassRightsForLine`。パスを含まなければ何も渡さない）。

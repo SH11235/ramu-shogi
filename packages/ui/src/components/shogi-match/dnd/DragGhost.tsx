@@ -6,6 +6,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { forwardRef } from "react";
 import { createPortal } from "react-dom";
 import { getPieceImagePath, PIECE_LABELS } from "../utils/constants";
@@ -68,7 +69,15 @@ export const DragGhost = forwardRef<HTMLDivElement, DragGhostProps>(function Dra
                             payload.pieceType,
                             payload.isPromoted,
                         )}
-                        alt={`${payload.owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[payload.pieceType]}${payload.isPromoted ? "成" : ""}`}
+                        alt={t("match.board.pieceAlt", {
+                            side: t(
+                                payload.owner === "sente"
+                                    ? "common.senteLabel"
+                                    : "common.goteLabel",
+                            ),
+                            piece: PIECE_LABELS[payload.pieceType],
+                            state: payload.isPromoted ? "promoted" : "normal",
+                        })}
                         className="h-full w-full object-contain"
                         draggable={false}
                     />

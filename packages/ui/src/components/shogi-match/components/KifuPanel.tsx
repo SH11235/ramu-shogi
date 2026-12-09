@@ -11,6 +11,7 @@ import type {
     PositionState,
     PresetConfig,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
@@ -282,9 +283,11 @@ export function KifuPanel({
             <Card elevation="raised" className="w-[var(--panel-width)] p-3">
                 <div className="mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-baseline gap-2">
-                        <span className={SECTION_TITLE_CLASS}>棋譜</span>
+                        <span className={SECTION_TITLE_CLASS}>{t("match.kifuPanel.heading")}</span>
                         <span className="text-sm text-wafuu-sumi-light">
-                            {kifMoves.length === 0 ? "開始局面" : `${kifMoves.length}手`}
+                            {kifMoves.length === 0
+                                ? t("match.kifuPanel.initialPositionLabel")
+                                : t("match.kifuPanel.moveCountLabel", { count: kifMoves.length })}
                         </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -371,7 +374,11 @@ export function KifuPanel({
 
                 {analysisError && (
                     <div className="mx-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm">
-                        <span className="font-medium">{analysisError.ply}手目の解析エラー:</span>{" "}
+                        <span className="font-medium">
+                            {t("match.kifuPanel.moveAnalysisErrorLabel", {
+                                ply: analysisError.ply,
+                            })}
+                        </span>{" "}
                         {analysisError.message}
                     </div>
                 )}
@@ -406,7 +413,7 @@ export function KifuPanel({
                     >
                         {kifMoves.length === 0 ? (
                             <div className="text-sm text-wafuu-sumi-light text-center py-4">
-                                まだ指し手がありません
+                                {t("match.kifuPanel.emptyMessage")}
                             </div>
                         ) : (
                             kifMoves.map((move, index) => {

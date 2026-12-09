@@ -8,12 +8,13 @@
 import type { NnueSelection, Player } from "@shogi/app-core";
 import { formatFileSize, NONE_NNUE_SELECTION } from "@shogi/app-core";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { presetDownloadSize } from "../hooks/useMatchNnueDownload";
 import type { EngineSearchLimit, SideSetting } from "../types";
 import { clampThreads, threadCapOf } from "../utils/threadOptions";
-import { isSameClock } from "../utils/timeSettings";
+import { formatTimeRule, isSameClock } from "../utils/timeSettings";
 
 /** 対局の組み合わせ。 */
 export type PlayMatchKind = "vs-ai" | "humans" | "ai-vs-ai";
@@ -39,14 +40,26 @@ export interface TimeChoice {
     enabled: boolean;
 }
 
-const perMove = (seconds: number): TimeChoice => ({
-    id: String(seconds),
-    label: `1手${seconds}秒`,
-    mainMs: 0,
-    byoyomiMs: seconds * 1000,
-    incrementMs: 0,
-    enabled: true,
+const withTimeLabel = (choice: Omit<TimeChoice, "label">, perMove = false): TimeChoice => ({
+    ...choice,
+    get label() {
+        return choice.enabled
+            ? formatTimeRule(choice, { perMove })
+            : t("match.setup.unlimitedOption");
+    },
 });
+
+const perMove = (seconds: number): TimeChoice =>
+    withTimeLabel(
+        {
+            id: String(seconds),
+            mainMs: 0,
+            byoyomiMs: seconds * 1000,
+            incrementMs: 0,
+            enabled: true,
+        },
+        true,
+    );
 
 /**
  * 自分と指す AI の考慮時間。1 手ごとの秒数にそろえる（返事の速さが毎手同じで、AI が時間切れで負けない）。
@@ -62,36 +75,33 @@ export const AI_MATCH_TIME_CHOICES: TimeChoice[] = [
     perMove(1),
     perMove(3),
     perMove(10),
-    {
+    withTimeLabel({
         id: "1m+1",
-        label: "1分 +1秒",
         mainMs: 60_000,
         byoyomiMs: 0,
         incrementMs: 1_000,
         enabled: true,
-    },
-    {
+    }),
+    withTimeLabel({
         id: "3m+2",
-        label: "3分 +2秒",
         mainMs: 180_000,
         byoyomiMs: 0,
         incrementMs: 2_000,
         enabled: true,
-    },
+    }),
 ];
 
 /** 自分の持ち時間。 */
 export const MY_TIME_CHOICES: TimeChoice[] = [
-    { id: "none", label: "無制限", mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: false },
-    { id: "30", label: "秒読み30秒", mainMs: 0, byoyomiMs: 30_000, incrementMs: 0, enabled: true },
-    {
+    withTimeLabel({ id: "none", mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: false }),
+    withTimeLabel({ id: "30", mainMs: 0, byoyomiMs: 30_000, incrementMs: 0, enabled: true }),
+    withTimeLabel({
         id: "10+30",
-        label: "10分 秒読み30秒",
         mainMs: 600_000,
         byoyomiMs: 30_000,
         incrementMs: 0,
         enabled: true,
-    },
+    }),
 ];
 
 const opposite = (side: Player): Player => (side === "sente" ? "gote" : "sente");
@@ -238,10 +248,10 @@ export function usePlaySetup(): PlaySetup {
             })),
         {
             value: "material",
-            label: "簡易AI（駒得）",
+            label: t("match.setup.lightweightAiOption"),
             downloadSize: null,
             supportsLevel: true,
-            description: "ダウンロード不要",
+            description: t("match.setup.noDownloadNote"),
         },
         ...externalEngines.map((engine) => ({
             value: `ext:${engine.id}`,
@@ -358,8 +368,8 @@ export function usePlaySetup(): PlaySetup {
         const nextSetting = next?.setting ?? aiSetting;
         const nextSelection = next ? next.selection : aiSelection;
         // いまの AI の設定（評価関数・強さ・考慮時間）は、そのまま相手の側へ持っていく。
-        const humanClock = kind === "vs-ai" ? myClock : { ...MY_TIME_CHOICES[0] };
-        const engineClock = aiTime ?? (aiClock.enabled ? aiClock : { ...AI_TIME_CHOICES[1] });
+        const humanClock = kind === "vs-ai" ? myClock : MY_TIME_CHOICES[0];
+        const engineClock = aiTime ?? (aiClock.enabled ? aiClock : AI_TIME_CHOICES[1]);
         if (nextSelection) setSelection(other, nextSelection);
         onEngineSearchLimitsChange({
             ...engineSearchLimits,
@@ -410,7 +420,7 @@ export function usePlaySetup(): PlaySetup {
             return;
         }
         if (next === "humans") {
-            const clock = { ...MY_TIME_CHOICES[0] };
+            const clock = MY_TIME_CHOICES[0];
             onSidesChange({
                 sente: { role: "human", engineId: undefined, skillLevel: undefined },
                 gote: { role: "human", engineId: undefined, skillLevel: undefined },
@@ -425,7 +435,7 @@ export function usePlaySetup(): PlaySetup {
             return;
         }
         // AI 対 AI: いまの相手の AI（評価関数・強さ・考慮時間）を、両方の側に置く。
-        const engineClock = aiClock.enabled ? aiClock : { ...AI_TIME_CHOICES[1] };
+        const engineClock = aiClock.enabled ? aiClock : AI_TIME_CHOICES[1];
         const clock = {
             mainMs: engineClock.mainMs,
             byoyomiMs: engineClock.byoyomiMs,

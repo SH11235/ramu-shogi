@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { ChevronIcon } from "../../chevron-icon";
 import {
     BackTenIcon,
@@ -138,7 +139,7 @@ export function KifuNavigationToolbar({
             <NavButton
                 onClick={onToStart}
                 disabled={disabled || !canGoBack}
-                title="最初へ戻る"
+                title={t("match.kifuNavigation.firstButton")}
                 large={large}
             >
                 <FirstIcon className={large ? "h-5 w-5" : undefined} />
@@ -147,7 +148,7 @@ export function KifuNavigationToolbar({
                 <NavButton
                     onClick={onBackTen}
                     disabled={disabled || !canGoBack}
-                    title="10手戻る"
+                    title={t("match.kifuNavigation.backTenButton")}
                     large={large}
                 >
                     <BackTenIcon className={large ? "h-5 w-5" : undefined} />
@@ -157,7 +158,7 @@ export function KifuNavigationToolbar({
             <NavButton
                 onClick={onBack}
                 disabled={disabled || !canGoBack}
-                title="1手戻る"
+                title={t("match.kifuNavigation.previousButton")}
                 large={large}
             >
                 <PrevIcon className={large ? "h-5 w-5" : undefined} />
@@ -170,14 +171,14 @@ export function KifuNavigationToolbar({
                     ${isRewound ? "text-wafuu-shu" : "text-wafuu-sumi"}
                 `}
             >
-                {currentPly}/{totalPly}手
+                {t("match.kifuNavigation.moveProgress", { current: currentPly, total: totalPly })}
             </div>
 
             {/* 1手進む */}
             <NavButton
                 onClick={onForward}
                 disabled={disabled || !canGoForward}
-                title="1手進む"
+                title={t("match.kifuNavigation.nextButton")}
                 large={large}
             >
                 <NextIcon className={large ? "h-5 w-5" : undefined} />
@@ -187,7 +188,7 @@ export function KifuNavigationToolbar({
                 <NavButton
                     onClick={onForwardTen}
                     disabled={disabled || !canGoForward}
-                    title="10手進む"
+                    title={t("match.kifuNavigation.forwardTenButton")}
                     large={large}
                 >
                     <ForwardTenIcon className={large ? "h-5 w-5" : undefined} />
@@ -197,7 +198,7 @@ export function KifuNavigationToolbar({
             <NavButton
                 onClick={onToEnd}
                 disabled={disabled || !canGoForward}
-                title="最後へ進む"
+                title={t("match.kifuNavigation.lastButton")}
                 large={large}
             >
                 <LastIcon className={large ? "h-5 w-5" : undefined} />
@@ -210,7 +211,10 @@ export function KifuNavigationToolbar({
                         <button
                             type="button"
                             disabled={disabled}
-                            title={`分岐 ${branchInfo.currentIndex + 1}/${branchInfo.count}`}
+                            title={t("match.kifuNavigation.currentBranchButton", {
+                                current: branchInfo.currentIndex + 1,
+                                count: branchInfo.count,
+                            })}
                             className={`
                                 px-2 h-8 flex items-center gap-1
                                 rounded border border-border bg-background
@@ -219,7 +223,7 @@ export function KifuNavigationToolbar({
                                 ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-accent cursor-pointer"}
                             `}
                         >
-                            <span>分岐</span>
+                            <span>{t("match.kifuNavigation.branchesButton")}</span>
                             <span className="text-wafuu-shu font-medium">
                                 {branchInfo.currentIndex + 1}/{branchInfo.count}
                             </span>
@@ -242,7 +246,7 @@ export function KifuNavigationToolbar({
                         <div
                             ref={branchMenuRef}
                             role="menu"
-                            aria-label="分岐選択"
+                            aria-label={t("match.kifuNavigation.selectBranchLabel")}
                             onKeyDown={(event) =>
                                 handleMenuKeyDown(event, {
                                     itemSelector: '[role^="menuitem"]',
@@ -269,10 +273,12 @@ export function KifuNavigationToolbar({
                                         }
                                     `}
                                 >
-                                    変化 {index + 1}
+                                    {t("match.kifuNavigation.variationButton", {
+                                        index: index + 1,
+                                    })}
                                     {index === 0 && (
                                         <span className="ml-1 text-xs text-wafuu-sumi-light">
-                                            (メイン)
+                                            {t("match.kifuNavigation.mainLineSuffix")}
                                         </span>
                                     )}
                                 </button>
@@ -294,7 +300,7 @@ export function KifuNavigationToolbar({
                                         tabIndex={-1}
                                         className="w-full px-3 py-1.5 text-left text-xs text-wafuu-shu hover:bg-accent/50 focus-visible:outline-none focus-visible:bg-accent/50 transition-colors duration-150"
                                     >
-                                        ★ メインに昇格
+                                        {t("match.kifuNavigation.promoteBranchButton")}
                                     </button>
                                 </>
                             )}

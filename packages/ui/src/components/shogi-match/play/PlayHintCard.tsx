@@ -8,6 +8,7 @@
 
 import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Button } from "../../button";
@@ -119,9 +120,9 @@ function HintSearchStatus({ moves, className }: { moves: AiHintMove[]; className
     const depth = moves[0]?.depth;
     if (seconds === null || (!isSearching && moves.length === 0)) return null;
     const parts = [
-        depth !== undefined ? `深さ ${depth}` : null,
-        status?.nodes ? `${formatNodeCount(status.nodes)}局面` : null,
-        `${seconds}秒`,
+        depth !== undefined ? t("match.hint.depthValue", { depth }) : null,
+        status?.nodes ? t("match.hint.nodesValue", { nodes: formatNodeCount(status.nodes) }) : null,
+        t("match.hint.elapsedValue", { seconds }),
     ].filter((part): part is string => part !== null);
     return (
         <span
@@ -183,7 +184,9 @@ function HintCandidateList({
                         >
                             <span className="flex w-full items-baseline gap-2">
                                 <span className="w-14 shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-                                    {index === 0 ? "おすすめ" : `${index + 1}番目`}
+                                    {index === 0
+                                        ? t("match.hint.recommendedLabel")
+                                        : t("match.hint.candidateRankLabel", { rank: index + 1 })}
                                 </span>
                                 <span
                                     className={cn(
@@ -250,24 +253,24 @@ export function describeEval(
     if (move.evalCp === undefined || move.evalCp === null) return { text: "", tone: "even" };
     const value = move.evalCp * sign;
     const size = Math.abs(value);
-    if (size < 150) return { text: "互角", tone: "even" };
+    if (size < 150) return { text: t("match.hint.evenLabel"), tone: "even" };
     const good = value > 0;
     const word =
         size < 500
             ? good
-                ? "やや有利"
-                : "やや不利"
+                ? t("match.hint.slightlyBetterLabel")
+                : t("match.hint.slightlyWorseLabel")
             : size < 1200
               ? good
-                  ? "有利"
-                  : "不利"
+                  ? t("match.hint.betterLabel")
+                  : t("match.hint.worseLabel")
               : size < 2500
                 ? good
-                    ? "優勢"
-                    : "劣勢"
+                    ? t("match.hint.winningLabel")
+                    : t("match.hint.losingLabel")
                 : good
-                  ? "勝勢"
-                  : "敗勢";
+                  ? t("match.hint.decisiveAdvantageLabel")
+                  : t("match.hint.decisiveDisadvantageLabel");
     return { text: word, tone: good ? "good" : "bad" };
 }
 
@@ -286,14 +289,14 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
     const isMyTurn = gameMode === "playing" && sides[position.turn].role === "human";
     const idleText =
         gameMode === "paused"
-            ? "一時停止中は使えません。"
+            ? t("match.hint.unavailableWhilePausedMessage")
             : isMyTurn
               ? ""
-              : "あなたの手番で使えます。";
+              : t("match.hint.availableOnYourTurnMessage");
 
     return (
         <section
-            aria-label="ヒント"
+            aria-label={t("match.hint.heading")}
             className={cn(
                 "flex flex-col gap-2",
                 !compact && cn(cardVariants({ variant: "washi" }), "p-4"),
@@ -301,7 +304,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
             )}
         >
             <div className="flex items-center gap-2">
-                <h2 className={SECTION_TITLE_CLASS}>ヒント</h2>
+                <h2 className={SECTION_TITLE_CLASS}>{t("match.hint.heading")}</h2>
                 <HintSearchStatus moves={moves} className="ml-auto" />
                 {/* 出し直しはしない（押すたびに答えが変わると、どれを信じるか迷う）。読み足すだけにする。 */}
                 {isSearching ? (
@@ -311,7 +314,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
                         className={cn(PLAY_OUTLINE_BUTTON, "ml-auto shrink-0")}
                         onClick={() => play?.stopHint()}
                     >
-                        止める
+                        {t("match.hint.stopButton")}
                     </Button>
                 ) : moves.length > 0 ? (
                     canContinue && (
@@ -321,7 +324,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
                             className={cn(PLAY_OUTLINE_BUTTON, "ml-auto shrink-0")}
                             onClick={continueHint}
                         >
-                            続けて読む
+                            {t("match.hint.continueButton")}
                         </Button>
                     )
                 ) : (
@@ -332,7 +335,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
                         onClick={() => play?.requestHint()}
                         disabled={!isMyTurn || isAnalyzing}
                     >
-                        ヒントを見る
+                        {t("match.hint.showButton")}
                     </Button>
                 )}
             </div>
@@ -340,12 +343,12 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
                 <>
                     <HintCandidateList moves={moves} />
                     <p className="text-xs text-wafuu-sumi-light">
-                        候補を押すと、読み筋を盤で見られます。
+                        {t("match.hint.previewInstructions")}
                     </p>
                 </>
             ) : (
                 <p className="text-xs leading-relaxed text-wafuu-sumi-light" aria-live="polite">
-                    {isThinking ? "候補手を調べています…" : idleText}
+                    {isThinking ? t("match.hint.searchingMessage") : idleText}
                 </p>
             )}
         </section>
@@ -367,7 +370,7 @@ export function PlayHintButton({ className }: { className?: string }): ReactElem
                 className={cn(PLAY_OUTLINE_BUTTON, className)}
                 onClick={continueHint}
             >
-                続けて読む
+                {t("match.hint.continueButton")}
             </Button>
         );
     }
@@ -380,7 +383,7 @@ export function PlayHintButton({ className }: { className?: string }): ReactElem
                 className={cn(PLAY_OUTLINE_BUTTON, className, "max-[449px]:text-xs")}
                 onClick={() => play?.stopHint()}
             >
-                読みを止める
+                {t("match.hint.stopReadingButton")}
             </Button>
         );
     }
@@ -392,7 +395,7 @@ export function PlayHintButton({ className }: { className?: string }): ReactElem
             onClick={() => play?.requestHint()}
             disabled={!isMyTurn || isAnalyzing || moves.length > 0}
         >
-            ヒント
+            {t("match.hint.heading")}
         </Button>
     );
 }
@@ -418,7 +421,9 @@ export function PlayHintLine({
         return (
             <div className={className} aria-live="polite">
                 {isThinking ? (
-                    <span className="text-sm text-wafuu-sumi-light">候補手を調べています…</span>
+                    <span className="text-sm text-wafuu-sumi-light">
+                        {t("match.hint.searchingMessage")}
+                    </span>
                 ) : (
                     fallback
                 )}
@@ -431,14 +436,14 @@ export function PlayHintLine({
             <button
                 type="button"
                 onClick={() => setSheetOpen(true)}
-                aria-label="ヒントの候補と読み筋を見る"
+                aria-label={t("match.hint.openCandidatesButton")}
                 className={cn(
                     "flex items-baseline gap-2 rounded text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     className,
                 )}
             >
                 <span className="shrink-0 rounded border border-wafuu-sumi px-1.5 py-0.5 text-xs font-semibold text-wafuu-sumi">
-                    ヒント
+                    {t("match.hint.heading")}
                 </span>
                 <span className="truncate font-semibold text-wafuu-sumi">{best.displayText}</span>
                 <span className="shrink-0 text-xs text-wafuu-sumi">
@@ -456,7 +461,8 @@ export function PlayHintLine({
                 </span>
                 {best.depth !== undefined && (
                     <span className="shrink-0 text-xs tabular-nums text-wafuu-sumi-light">
-                        深さ{best.depth}
+                        {t("match.hint.depthLabel")}
+                        {best.depth}
                     </span>
                 )}
                 {/* 押すと、全部の候補と読み筋が下から出る */}
@@ -467,7 +473,12 @@ export function PlayHintLine({
                     ›
                 </span>
             </button>
-            <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title="ヒント" height="auto">
+            <BottomSheet
+                open={sheetOpen}
+                onOpenChange={setSheetOpen}
+                title={t("match.hint.heading")}
+                height="auto"
+            >
                 <div className="flex flex-col gap-2 px-1 pb-4">
                     <div className="flex min-h-10 items-center gap-2">
                         <HintSearchStatus moves={moves} />
@@ -478,7 +489,7 @@ export function PlayHintLine({
                                 className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
                                 onClick={() => play?.stopHint()}
                             >
-                                止める
+                                {t("match.hint.stopButton")}
                             </Button>
                         ) : (
                             canContinue && (
@@ -488,14 +499,14 @@ export function PlayHintLine({
                                     className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
                                     onClick={continueHint}
                                 >
-                                    続けて読む
+                                    {t("match.hint.continueButton")}
                                 </Button>
                             )
                         )}
                     </div>
                     <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
                     <p className="text-xs text-wafuu-sumi-light">
-                        候補を押すと、読み筋を盤で見られます。
+                        {t("match.hint.previewInstructions")}
                     </p>
                 </div>
             </BottomSheet>

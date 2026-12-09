@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { BranchSummary } from "../utils/branchTreeUtils";
 
@@ -44,7 +45,9 @@ export function InlineBranchList({
                         >
                             <span className="font-medium text-wafuu-shu">{branch.displayText}</span>
                             <span className="text-xs text-wafuu-sumi-light">
-                                ({branch.branchLength}手)
+                                {t("match.inlineBranchList.branchLength", {
+                                    count: branch.branchLength,
+                                })}
                             </span>
                         </button>
                         {/* 分岐解析ボタン */}
@@ -56,9 +59,9 @@ export function InlineBranchList({
                                     onAnalyzeBranch(branch.nodeId);
                                 }}
                                 className="text-xs px-1 py-0.5 rounded bg-muted hover:bg-accent text-wafuu-sumi-light hover:text-wafuu-sumi transition-colors"
-                                title="この分岐を一括解析"
+                                title={t("match.inlineBranchList.analyzeBranchLabel")}
                             >
-                                解析
+                                {t("match.inlineBranchList.analyzeButton")}
                             </button>
                         )}
                     </div>

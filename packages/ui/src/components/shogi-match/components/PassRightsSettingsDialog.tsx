@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
 import { Switch } from "../../switch";
@@ -24,14 +25,14 @@ export function PassRightsSettingsDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="w-[min(400px,calc(100%-24px))]">
                 <DialogHeader>
-                    <DialogTitle>変則ルール</DialogTitle>
+                    <DialogTitle>{t("match.passRights.settingsTitle")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-4 pt-2">
                     {/* パス権セクション */}
                     <div className="flex flex-col gap-3 p-3 rounded-lg border border-border bg-wafuu-washi/50">
                         <div className="flex items-center justify-between">
                             <label htmlFor="pass-rights-toggle" className="text-sm font-medium">
-                                パス権
+                                {t("match.passRights.fieldLabel")}
                             </label>
                             <Switch
                                 id="pass-rights-toggle"
@@ -46,21 +47,23 @@ export function PassRightsSettingsDialog({
                             />
                         </div>
                         <p className="text-xs text-wafuu-sumi-light">
-                            王手されていない時に手番をパスできます
+                            {t("match.matchSettings.passRightsDescription")}
                         </p>
 
                         {/* 初期パス権数（先手・後手別） */}
                         <div
                             className={`flex flex-col gap-2 ${!passRightsSettings.enabled ? "opacity-50" : ""}`}
                         >
-                            <span className="text-sm">初期パス権数</span>
+                            <span className="text-sm">
+                                {t("match.matchSettings.initialPassRightsLabel")}
+                            </span>
                             {/* 先手/後手ラベル */}
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="text-xs font-semibold text-wafuu-shu text-center">
-                                    ☗先手
+                                    {t("match.matchSettings.markedSenteHeading")}
                                 </div>
                                 <div className="text-xs font-semibold text-wafuu-ai text-center">
-                                    ☖後手
+                                    {t("match.matchSettings.markedGoteHeading")}
                                 </div>
                             </div>
                             {/* 先手/後手パス権数設定 */}
@@ -69,7 +72,7 @@ export function PassRightsSettingsDialog({
                                 <div className="flex items-center justify-center gap-1">
                                     <button
                                         type="button"
-                                        aria-label="先手の初期パス権数を減らす"
+                                        aria-label={t("match.passRights.decreaseSenteButton")}
                                         onClick={() =>
                                             onChange({
                                                 ...passRightsSettings,
@@ -93,7 +96,7 @@ export function PassRightsSettingsDialog({
                                     </span>
                                     <button
                                         type="button"
-                                        aria-label="先手の初期パス権数を増やす"
+                                        aria-label={t("match.passRights.increaseSenteButton")}
                                         onClick={() =>
                                             onChange({
                                                 ...passRightsSettings,
@@ -117,7 +120,7 @@ export function PassRightsSettingsDialog({
                                 <div className="flex items-center justify-center gap-1">
                                     <button
                                         type="button"
-                                        aria-label="後手の初期パス権数を減らす"
+                                        aria-label={t("match.passRights.decreaseGoteButton")}
                                         onClick={() =>
                                             onChange({
                                                 ...passRightsSettings,
@@ -141,7 +144,7 @@ export function PassRightsSettingsDialog({
                                     </span>
                                     <button
                                         type="button"
-                                        aria-label="後手の初期パス権数を増やす"
+                                        aria-label={t("match.passRights.increaseGoteButton")}
                                         onClick={() =>
                                             onChange({
                                                 ...passRightsSettings,
@@ -169,7 +172,7 @@ export function PassRightsSettingsDialog({
                             className={`flex flex-col gap-2 ${!passRightsSettings.enabled ? "opacity-50" : ""}`}
                         >
                             <label htmlFor="pass-rights-confirm-threshold" className="text-sm">
-                                パス確認ダイアログのしきい値（ms）
+                                {t("match.passRights.confirmationThresholdLabel")}
                             </label>
                             <div className="flex items-center gap-2">
                                 <input
@@ -191,7 +194,7 @@ export function PassRightsSettingsDialog({
                                     className="w-28 rounded border border-border bg-card px-2 py-1 text-sm disabled:opacity-50"
                                 />
                                 <span className="text-xs text-wafuu-sumi-light">
-                                    0で即時、時間が多ければ確認
+                                    {t("match.passRights.confirmationThresholdHelp")}
                                 </span>
                             </div>
                         </div>

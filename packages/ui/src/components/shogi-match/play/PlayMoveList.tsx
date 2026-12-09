@@ -5,6 +5,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
@@ -62,7 +63,7 @@ export function PlayMoveList({
     if (kifMoves.length === 0) {
         return (
             <p className={cn("px-1 py-2 text-sm text-wafuu-sumi-light", className)}>
-                まだ指し手がありません。
+                {t("match.playMoveList.emptyMessage")}
             </p>
         );
     }
@@ -88,18 +89,20 @@ export function PlayMoveList({
                 )}
                 aria-hidden="true"
             >
-                <span className="text-right">手</span>
-                <span>指し手</span>
-                <span className="text-right">消費</span>
-                {showEval && <span className="text-right">評価値</span>}
+                <span className="text-right">{t("match.playMoveList.numberColumn")}</span>
+                <span>{t("match.playMoveList.moveColumn")}</span>
+                <span className="text-right">{t("match.playMoveList.elapsedColumn")}</span>
+                {showEval && (
+                    <span className="text-right">{t("match.playMoveList.evaluationColumn")}</span>
+                )}
                 {showSearch && (
                     <>
-                        <span className="text-right">深さ</span>
-                        <span className="text-right">局面</span>
+                        <span className="text-right">{t("match.playMoveList.depthColumn")}</span>
+                        <span className="text-right">{t("match.playMoveList.nodesColumn")}</span>
                     </>
                 )}
             </div>
-            <ol aria-label="棋譜" className="flex flex-col pt-1">
+            <ol aria-label={t("match.playMoveList.tableLabel")} className="flex flex-col pt-1">
                 {kifMoves.map((move) => {
                     const isCurrent = move.ply === currentPly;
                     const mover = move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");

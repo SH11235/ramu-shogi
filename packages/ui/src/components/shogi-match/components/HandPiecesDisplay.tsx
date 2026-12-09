@@ -1,5 +1,6 @@
 import type { PieceType, Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { getPieceImagePath, PIECE_CAP, PIECE_LABELS } from "../utils/constants";
 import { PlayerIcon } from "./PlayerIcon";
@@ -84,7 +85,10 @@ function PieceToken({
             <span className="flex items-end">
                 <img
                     src={imagePath}
-                    alt={`${owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[pieceType]}`}
+                    alt={t("match.handPieces.ownedPieceLabel", {
+                        side: t(owner === "sente" ? "common.senteLabel" : "common.goteLabel"),
+                        piece: PIECE_LABELS[pieceType],
+                    })}
                     className={cn(
                         config.imageSize,
                         "object-contain drop-shadow-piece",
@@ -114,7 +118,10 @@ function PieceToken({
         >
             <img
                 src={imagePath}
-                alt={`${owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[pieceType]}`}
+                alt={t("match.handPieces.ownedPieceLabel", {
+                    side: t(owner === "sente" ? "common.senteLabel" : "common.goteLabel"),
+                    piece: PIECE_LABELS[pieceType],
+                })}
                 className={cn(config.imageSize, "object-contain drop-shadow-piece")}
                 draggable={false}
             />
@@ -408,7 +415,15 @@ export function HandPiecesDisplay({
                                 {/* 駒ボタン */}
                                 <button
                                     type="button"
-                                    aria-label={`${owner === "sente" ? "先手" : "後手"}の${PIECE_LABELS[piece]} ${count}枚`}
+                                    aria-label={t("match.handPieces.pieceCountLabel", {
+                                        side: t(
+                                            owner === "sente"
+                                                ? "common.senteLabel"
+                                                : "common.goteLabel",
+                                        ),
+                                        piece: PIECE_LABELS[piece],
+                                        count,
+                                    })}
                                     onPointerDown={(e) => {
                                         if (canDrag && onPiecePointerDown) {
                                             // タッチ時のテキスト選択・長押しメニューを防止
@@ -474,7 +489,9 @@ export function HandPiecesDisplay({
                                             type="button"
                                             onClick={() => onIncrement?.(piece)}
                                             disabled={!isEditMode || count >= maxCount}
-                                            aria-label={`${PIECE_LABELS[piece]}を増やす`}
+                                            aria-label={t("match.handPieces.increasePieceButton", {
+                                                piece: PIECE_LABELS[piece],
+                                            })}
                                             className={cn(
                                                 "flex items-center justify-center border border-border text-xs font-bold leading-none",
                                                 isEditLayout
@@ -494,7 +511,9 @@ export function HandPiecesDisplay({
                                             type="button"
                                             onClick={() => onDecrement?.(piece)}
                                             disabled={!isEditMode || count <= 0}
-                                            aria-label={`${PIECE_LABELS[piece]}を減らす`}
+                                            aria-label={t("match.handPieces.decreasePieceButton", {
+                                                piece: PIECE_LABELS[piece],
+                                            })}
                                             className={cn(
                                                 "flex items-center justify-center border border-border text-xs font-bold leading-none",
                                                 isEditLayout

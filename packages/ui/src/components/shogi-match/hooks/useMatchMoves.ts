@@ -1,5 +1,6 @@
 import type { LastMove, Player, PositionState } from "@shogi/app-core";
 import { applyMoveWithState, getPositionService } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { isCpuLosing } from "../../../hooks/moveSoundScene";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
@@ -148,7 +149,7 @@ export function useMatchMoves({
                 setIsMatchRunning(false);
                 setIsPaused(true);
                 updateClocksForNextTurn(turnAfterUndo, { undone });
-                setMessage({ text: "エンジンの初期化に失敗しました。", type: "error" });
+                setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
                 return;
             }
 
@@ -231,7 +232,7 @@ export function useMatchMoves({
         const rights = positionRef.current.passRights ?? passRights.ensurePassRightsInitialized();
         const hasRightsNow = rights ? rights[positionRef.current.turn] > 0 : false;
         if (!hasRightsNow) {
-            setMessage({ text: "パス権がありません", type: "error" });
+            setMessage({ text: t("match.pass.noRightsMessage"), type: "error" });
             return;
         }
 
@@ -253,12 +254,15 @@ export function useMatchMoves({
                     clearLegalCache();
                     legal = await legalCache.getOrResolve(movesKey, resolver);
                     if (!legal?.has("pass")) {
-                        setMessage({ text: "王手されているためパスできません", type: "error" });
+                        setMessage({ text: t("match.pass.inCheckMessage"), type: "error" });
                         return;
                     }
                 }
             } catch (error) {
-                setMessage({ text: `合法手の取得に失敗しました: ${String(error)}`, type: "error" });
+                setMessage({
+                    text: t("match.pass.readLegalMovesError", { error: String(error) }),
+                    type: "error",
+                });
                 return;
             }
 
@@ -271,7 +275,10 @@ export function useMatchMoves({
             });
 
             if (!result.ok) {
-                setMessage({ text: `パスに失敗しました: ${result.error}`, type: "error" });
+                setMessage({
+                    text: t("match.pass.applyError", { error: String(result.error) }),
+                    type: "error",
+                });
                 return;
             }
 

@@ -1,5 +1,6 @@
 import type { NnueMeta, NnueSelection, PresetConfig } from "@shogi/app-core";
 import { detectParallelism, resolveWorkerCount } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { NativeSelect } from "../../native-select";
@@ -99,10 +100,10 @@ export function BatchAnalysisDropdown({
                     }`}
                     aria-label={
                         isRunning
-                            ? "一括解析中"
+                            ? t("match.batchAnalysis.runningLabel")
                             : isDisabled
-                              ? "解析対象の手がありません"
-                              : `一括解析: ${movesWithoutPv}手`
+                              ? t("match.batchAnalysis.noMovesLabel")
+                              : t("match.batchAnalysis.openButton", { count: movesWithoutPv })
                     }
                 >
                     ⚡
@@ -110,13 +111,15 @@ export function BatchAnalysisDropdown({
             </PopoverTrigger>
             <PopoverContent side="bottom" align="end" className="w-64 p-3">
                 <div className="space-y-3">
-                    <div className="font-medium text-sm">一括解析</div>
+                    <div className="font-medium text-sm">{t("match.batchAnalysis.heading")}</div>
                     <div className="text-xs text-wafuu-sumi-light">
-                        読み筋がない{movesWithoutPv}手を解析します
+                        {t("match.batchAnalysis.scopeDescription", { count: movesWithoutPv })}
                     </div>
                     {showNnueSelector && (
                         <div className="space-y-1.5">
-                            <div className="text-xs font-medium text-wafuu-sumi">解析用NNUE</div>
+                            <div className="text-xs font-medium text-wafuu-sumi">
+                                {t("match.batchAnalysis.modelLabel")}
+                            </div>
                             <NativeSelect
                                 value={selectedValue}
                                 onChange={(e) =>
@@ -127,7 +130,9 @@ export function BatchAnalysisDropdown({
                                 wrapperClassName="w-full"
                                 className="text-xs"
                             >
-                                <option value="material">簡易AI（駒得）</option>
+                                <option value="material">
+                                    {t("match.batchAnalysis.lightweightAiOption")}
+                                </option>
                                 {nnueOptions.map((opt) => (
                                     <option key={toOptionValue(opt)} value={toOptionValue(opt)}>
                                         {opt.label}
@@ -140,7 +145,9 @@ export function BatchAnalysisDropdown({
                     {/* 解析対象の選択（分岐がある場合のみ表示） */}
                     {hasBranches && onStartTreeBatchAnalysis && (
                         <div className="space-y-1.5">
-                            <div className="text-xs font-medium text-wafuu-sumi">解析対象</div>
+                            <div className="text-xs font-medium text-wafuu-sumi">
+                                {t("match.batchAnalysis.scopeLabel")}
+                            </div>
                             <div className="flex gap-1 flex-wrap">
                                 <button
                                     type="button"
@@ -151,7 +158,7 @@ export function BatchAnalysisDropdown({
                                             : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                     }`}
                                 >
-                                    本譜のみ
+                                    {t("match.batchAnalysis.mainLineOption")}
                                 </button>
                                 <button
                                     type="button"
@@ -162,7 +169,7 @@ export function BatchAnalysisDropdown({
                                             : "bg-muted text-wafuu-sumi-light hover:bg-muted/80"
                                     }`}
                                 >
-                                    分岐を含む
+                                    {t("match.batchAnalysis.includeBranchesOption")}
                                 </button>
                             </div>
                         </div>
@@ -170,7 +177,9 @@ export function BatchAnalysisDropdown({
 
                     {/* 並列数設定 */}
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-wafuu-sumi">並列数</div>
+                        <div className="text-xs font-medium text-wafuu-sumi">
+                            {t("match.batchAnalysis.parallelismLabel")}
+                        </div>
                         {nativeBatchParallelism !== undefined ? (
                             <BatchParallelismSelect
                                 limit={nativeBatchParallelism}
@@ -191,7 +200,9 @@ export function BatchAnalysisDropdown({
                                         }`}
                                     >
                                         {opt.value === 0
-                                            ? `自動(${resolveWorkerCount(0)})`
+                                            ? t("match.batchAnalysis.autoCountOption", {
+                                                  count: resolveWorkerCount(0),
+                                              })
                                             : opt.label}
                                     </button>
                                 ))}
@@ -201,7 +212,9 @@ export function BatchAnalysisDropdown({
 
                     {/* 解析時間設定 */}
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-wafuu-sumi">1手あたり解析時間</div>
+                        <div className="text-xs font-medium text-wafuu-sumi">
+                            {t("match.batchAnalysis.timePerMoveLabel")}
+                        </div>
                         <div className="flex gap-1 flex-wrap">
                             {ANALYSIS_TIME_OPTIONS.map((opt) => (
                                 <button
@@ -222,7 +235,9 @@ export function BatchAnalysisDropdown({
 
                     {/* 候補手数（MultiPV）設定 */}
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-wafuu-sumi">候補手数</div>
+                        <div className="text-xs font-medium text-wafuu-sumi">
+                            {t("match.batchAnalysis.candidateCountLabel")}
+                        </div>
                         <div className="flex gap-1 flex-wrap">
                             {[1, 2, 3, 4, 5].map((n) => (
                                 <button
@@ -244,11 +259,15 @@ export function BatchAnalysisDropdown({
                                 </button>
                             ))}
                         </div>
-                        <div className="text-xs text-wafuu-sumi-light">各手で表示する候補の数</div>
+                        <div className="text-xs text-wafuu-sumi-light">
+                            {t("match.batchAnalysis.candidateCountDescription")}
+                        </div>
                     </div>
 
                     <div className="text-xs text-wafuu-sumi-light">
-                        検出コア数: {parallelismConfig.detectedConcurrency}
+                        {t("match.batchAnalysis.detectedCores", {
+                            count: parallelismConfig.detectedConcurrency,
+                        })}
                     </div>
 
                     {/* 開始ボタン */}
@@ -257,7 +276,7 @@ export function BatchAnalysisDropdown({
                         onClick={handleStart}
                         className="w-full py-2 rounded bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
                     >
-                        解析開始
+                        {t("match.batchAnalysis.startButton")}
                     </button>
                 </div>
             </PopoverContent>

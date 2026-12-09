@@ -6,6 +6,7 @@
 
 import type { PositionState, Square } from "@shogi/app-core";
 import { applyMoveAllowingStudyPass } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CloseIconButton } from "../../close-icon-button";
@@ -220,7 +221,9 @@ export function PvPreviewDialog({
             >
                 <DialogHeader className="flex min-h-8 flex-row items-center justify-between pr-8">
                     <DialogTitle className="text-sm font-medium">
-                        {ply === 0 ? "開始局面からの読み筋" : `${ply}手目を指した後の読み筋`}
+                        {ply === 0
+                            ? t("match.pvPreview.initialPositionTitle")
+                            : t("match.pvPreview.afterMoveTitle", { ply })}
                         {evalText && (
                             <span className="ml-2 whitespace-nowrap text-xs font-normal text-wafuu-sumi-light">
                                 [{evalText}]
@@ -255,8 +258,8 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex(0)}
-                            aria-label="読み筋の最初へ"
-                            title="読み筋の最初へ"
+                            aria-label={t("match.pvPreview.firstButton")}
+                            title={t("match.pvPreview.firstButton")}
                             aria-disabled={previewIndex === 0}
                             tabIndex={previewIndex === 0 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
@@ -266,8 +269,8 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex((prev) => Math.max(0, prev - 1))}
-                            aria-label="読み筋を1手戻る"
-                            title="読み筋を1手戻る"
+                            aria-label={t("match.pvPreview.previousButton")}
+                            title={t("match.pvPreview.previousButton")}
                             aria-disabled={previewIndex === 0}
                             tabIndex={previewIndex === 0 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
@@ -276,16 +279,19 @@ export function PvPreviewDialog({
                         </button>
                         <span className="text-xs text-wafuu-sumi-light min-w-[80px] text-center">
                             {previewIndex === 0
-                                ? "開始局面"
-                                : `${previewIndex}/${validPv.length}手`}
+                                ? t("match.kifuPanel.initialPositionLabel")
+                                : t("match.pvPreview.previewProgress", {
+                                      current: previewIndex,
+                                      count: validPv.length,
+                                  })}
                         </span>
                         <button
                             type="button"
                             onClick={() =>
                                 setPreviewIndex((prev) => Math.min(positions.length - 1, prev + 1))
                             }
-                            aria-label="読み筋を1手進む"
-                            title="読み筋を1手進む"
+                            aria-label={t("match.pvPreview.nextButton")}
+                            title={t("match.pvPreview.nextButton")}
                             aria-disabled={previewIndex >= positions.length - 1}
                             tabIndex={previewIndex >= positions.length - 1 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"
@@ -295,8 +301,8 @@ export function PvPreviewDialog({
                         <button
                             type="button"
                             onClick={() => setPreviewIndex(positions.length - 1)}
-                            aria-label="読み筋の最後へ"
-                            title="読み筋の最後へ"
+                            aria-label={t("match.pvPreview.lastButton")}
+                            title={t("match.pvPreview.lastButton")}
                             aria-disabled={previewIndex >= positions.length - 1}
                             tabIndex={previewIndex >= positions.length - 1 ? -1 : undefined}
                             className="min-w-10 px-3 py-2.5 text-sm bg-muted hover:bg-muted/80 rounded border border-border aria-disabled:opacity-50 aria-disabled:cursor-not-allowed cursor-pointer"

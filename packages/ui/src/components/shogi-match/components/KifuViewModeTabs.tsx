@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { KifuViewMode, SelectedBranch } from "../hooks/useKifuViewState";
 
@@ -34,7 +35,7 @@ export function KifuViewModeTabs({
                     }
                 `}
             >
-                本譜
+                {t("match.kifuView.mainLineTab")}
                 {viewMode === "main" && (
                     <span className="absolute bottom-[-1px] left-[20%] right-[20%] h-0.5 bg-wafuu-shu rounded-t" />
                 )}
@@ -53,7 +54,7 @@ export function KifuViewModeTabs({
                     }
                 `}
             >
-                分岐一覧
+                {t("match.kifuView.branchesTab")}
                 <span className="ml-1 text-xs text-wafuu-sumi-light">({branchCount})</span>
                 {viewMode === "branches" && (
                     <span className="absolute bottom-[-1px] left-[20%] right-[20%] h-0.5 bg-wafuu-shu rounded-t" />

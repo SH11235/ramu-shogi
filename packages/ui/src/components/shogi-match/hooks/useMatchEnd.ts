@@ -1,5 +1,6 @@
 import type { GameResult, KifuTree, Player, PositionState } from "@shogi/app-core";
 import { getPositionService, repetitionResult } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent } from "react";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { Message, SideSetting } from "../types";
@@ -83,7 +84,7 @@ export function useMatchEnd({
         } catch (error) {
             console.error("エンジン停止に失敗しました:", error);
             setMessage({
-                text: `対局終了処理でエンジン停止に失敗しました: ${String(error ?? "unknown")}`,
+                text: t("match.result.stopEngineError", { error: String(error ?? "unknown") }),
                 type: "error",
             });
         }

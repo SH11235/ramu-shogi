@@ -1,6 +1,7 @@
 import type { KifuTree, NnueSelection, ResolvedNnue } from "@shogi/app-core";
 import { getPathToNode } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import { useEffect, useState } from "react";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { AnalysisSettings, AnalyzingState } from "../types";
@@ -154,8 +155,9 @@ export function useBatchAnalysis({
         try {
             await resolveNnue(analysisNnueSelection);
         } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : "評価関数の準備に失敗しました";
-            const detailedMessage = `解析を開始できません: ${errorMessage}\n開いた画面でダウンロードしてから、もう一度お試しください。`;
+            const errorMessage =
+                e instanceof Error ? e.message : t("match.batchAnalysis.modelSetupError");
+            const detailedMessage = t("match.batchAnalysis.startError", { error: errorMessage });
             setMessage({ text: detailedMessage, type: "error" });
             // NNUE管理ダイアログを開く
             openNnueManager("missing-analysis");
@@ -208,13 +210,13 @@ export function useBatchAnalysis({
     const handleAnalyzeNode = async (nodeId: string) => {
         const tree = kifuTree;
         if (!tree) {
-            setMessage({ text: "棋譜ツリーが初期化されていません", type: "error" });
+            setMessage({ text: t("match.batchAnalysis.missingTreeError"), type: "error" });
             return;
         }
 
         const node = tree.nodes.get(nodeId);
         if (!node) {
-            setMessage({ text: "指定されたノードが見つかりません", type: "error" });
+            setMessage({ text: t("match.batchAnalysis.missingNodeError"), type: "error" });
             return;
         }
 
@@ -222,8 +224,9 @@ export function useBatchAnalysis({
         try {
             await resolveNnue(analysisNnueSelection);
         } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : "評価関数の準備に失敗しました";
-            const detailedMessage = `解析を開始できません: ${errorMessage}\n開いた画面でダウンロードしてから、もう一度お試しください。`;
+            const errorMessage =
+                e instanceof Error ? e.message : t("match.batchAnalysis.modelSetupError");
+            const detailedMessage = t("match.batchAnalysis.startError", { error: errorMessage });
             setMessage({ text: detailedMessage, type: "error" });
             openNnueManager("missing-analysis");
             return;
@@ -283,8 +286,11 @@ export function useBatchAnalysis({
         try {
             resolved = await resolveNnue(analysisNnueSelection);
         } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : "評価関数の準備に失敗しました";
-            const detailedMessage = `一括解析を開始できません: ${errorMessage}\n開いた画面でダウンロードしてから、もう一度お試しください。`;
+            const errorMessage =
+                e instanceof Error ? e.message : t("match.batchAnalysis.modelSetupError");
+            const detailedMessage = t("match.batchAnalysis.startBatchError", {
+                error: errorMessage,
+            });
             setMessage({ text: detailedMessage, type: "error" });
             // NNUE管理ダイアログを開く
             openNnueManager("missing-analysis");
@@ -323,7 +329,7 @@ export function useBatchAnalysis({
         });
 
         if (treeJobs.length === 0) {
-            setMessage({ text: "解析対象の手がありません", type: "warning" });
+            setMessage({ text: t("match.batchAnalysis.noMovesLabel"), type: "warning" });
             setTimeout(() => setMessage(null), 3000);
             return;
         }
@@ -333,8 +339,11 @@ export function useBatchAnalysis({
         try {
             resolved = await resolveNnue(analysisNnueSelection);
         } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : "評価関数の準備に失敗しました";
-            const detailedMessage = `ツリー解析を開始できません: ${errorMessage}\n開いた画面でダウンロードしてから、もう一度お試しください。`;
+            const errorMessage =
+                e instanceof Error ? e.message : t("match.batchAnalysis.modelSetupError");
+            const detailedMessage = t("match.batchAnalysis.startTreeError", {
+                error: errorMessage,
+            });
             setMessage({ text: detailedMessage, type: "error" });
             // NNUE管理ダイアログを開く
             openNnueManager("missing-analysis");
@@ -382,8 +391,11 @@ export function useBatchAnalysis({
         try {
             resolved = await resolveNnue(analysisNnueSelection);
         } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : "評価関数の準備に失敗しました";
-            const detailedMessage = `分岐解析を開始できません: ${errorMessage}\n開いた画面でダウンロードしてから、もう一度お試しください。`;
+            const errorMessage =
+                e instanceof Error ? e.message : t("match.batchAnalysis.modelSetupError");
+            const detailedMessage = t("match.batchAnalysis.startBranchError", {
+                error: errorMessage,
+            });
             setMessage({ text: detailedMessage, type: "error" });
             // NNUE管理ダイアログを開く
             openNnueManager("missing-analysis");

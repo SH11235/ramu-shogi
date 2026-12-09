@@ -6,6 +6,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { type MutableRefObject, useRef } from "react";
 import type { Message } from "../types";
 import {
@@ -153,7 +154,7 @@ export function useEditModeActions({
             positionRef.current = rollbackPosition;
             setInitialBoard(cloneBoard(rollbackPosition.board));
             setMessage({
-                text: `局面を適用できなかったため、元に戻しました: ${String(error)}`,
+                text: t("match.positionEditor.rolledBackError", { error: String(error) }),
                 type: "error",
             });
             return;
@@ -179,7 +180,7 @@ export function useEditModeActions({
             matchEndedRef.current = false;
             setIsMatchRunning(false);
         } catch {
-            setMessage({ text: "局面の適用に失敗しました。", type: "error" });
+            setMessage({ text: t("match.positionEditor.applyPositionError"), type: "error" });
         }
     };
 
@@ -192,7 +193,10 @@ export function useEditModeActions({
         const piece = current.board[square];
         if (!piece) return;
         if (!isPromotable(piece.type)) {
-            setMessage({ text: `${PIECE_LABELS[piece.type]}は成れません。`, type: "error" });
+            setMessage({
+                text: t("match.positionEditor.promotionError", { piece: PIECE_LABELS[piece.type] }),
+                type: "error",
+            });
             return;
         }
 
@@ -269,7 +273,10 @@ export function useEditModeActions({
         // 上限は一組の駒の枚数なので、先手・後手の盤上と持ち駒を合わせた数で比べる
         if (pieceType === "K" || countTotalPieces(position)[pieceType] >= PIECE_CAP[pieceType]) {
             setMessage({
-                text: pieceType === "K" ? "玉は持ち駒にできません。" : pieceCapMessage(pieceType),
+                text:
+                    pieceType === "K"
+                        ? t("match.positionEditor.kingInHandError")
+                        : pieceCapMessage(pieceType),
                 type: "warning",
             });
             return;

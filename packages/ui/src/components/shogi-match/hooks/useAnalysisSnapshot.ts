@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { useEffect, useRef } from "react";
 import type { AnalysisSettings, AnalysisSnapshotDraft, AnalysisSnapshotEntryDraft } from "../types";
 import { infinitySafeReplacer } from "../utils/infinitySafeReplacer";
@@ -82,7 +83,7 @@ export function useMatchSnapshotReports({
         onPositionSnapshot?.({
             sfen: startSfen,
             moves,
-            label: "現在局面",
+            label: t("match.positionSnapshot.currentPositionLabel"),
         });
     }, [moves, movesKey, onPositionSnapshot, startSfen]);
 

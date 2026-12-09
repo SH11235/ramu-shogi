@@ -4,6 +4,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
@@ -24,7 +25,6 @@ import { PlayerIcon } from "../components/PlayerIcon";
 import { SoundToggle } from "../components/SoundToggle";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
-import { ILLEGAL_MOVE_MESSAGE } from "../hooks/useMoveExecution";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
@@ -36,9 +36,6 @@ const MESSAGE_STYLES: Record<Message["type"], string> = {
 };
 
 /** 対局画面では、硬い言い回しをやさしい言葉に言い換える。 */
-const MESSAGE_REWORDS: Record<string, string> = {
-    [ILLEGAL_MOVE_MESSAGE]: "そこには動かせません",
-};
 
 /**
  * 進み具合（設定 → 対局 → 終局など）が変わったら、その画面の見出しへフォーカスを移す。
@@ -71,7 +68,9 @@ export function PlayMessage({ className }: { className?: string }): ReactElement
                 className,
             )}
         >
-            {MESSAGE_REWORDS[message.text] ?? message.text}
+            {message.code === "illegalMove"
+                ? t("match.playControls.illegalDestination")
+                : message.text}
         </p>
     );
 }
@@ -83,22 +82,24 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
     const phase = play?.phase;
     const turnIsHuman = sides[position.turn].role === "human";
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
-    const sideName = position.turn === "sente" ? "先手" : "後手";
+    const sideName = position.turn === "sente" ? t("common.senteLabel") : t("common.goteLabel");
 
     let text: string;
     let tone: "mine" | "theirs" | "plain" = "plain";
-    const checkText = play?.inCheck ? "王手がかかっています" : null;
+    const checkText = play?.inCheck ? t("match.playControls.checkStatus") : null;
     if (phase === "paused") {
-        text = "一時停止中";
+        text = t("match.playControls.pausedStatus");
     } else if (phase === "finished") {
-        text = "終局";
+        text = t("match.playControls.endedStatus");
     } else if (phase !== "playing") {
         text = "";
     } else if (isVsAi) {
-        text = turnIsHuman ? "あなたの番です" : "相手が考えています…";
+        text = turnIsHuman
+            ? t("match.playControls.yourTurnStatus")
+            : t("match.playControls.opponentThinkingStatus");
         tone = turnIsHuman ? "mine" : "theirs";
     } else {
-        text = `${sideName}の番です`;
+        text = t("match.playControls.sideTurnStatus", { side: sideName });
     }
 
     return (
@@ -126,7 +127,9 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
             )}
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
                 <span className="text-xs font-normal tabular-nums text-wafuu-sumi-light">
-                    {moves.length === 0 ? "開始局面" : `${moves.length}手目`}
+                    {moves.length === 0
+                        ? t("match.playControls.initialPositionLabel")
+                        : t("match.playControls.moveNumberLabel", { count: moves.length })}
                 </span>
             ) : null}
         </output>
@@ -170,7 +173,7 @@ export function ConfirmButton({
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>キャンセル</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     <AlertDialogAction onClick={onConfirm}>{actionLabel}</AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
@@ -237,13 +240,13 @@ export function PlayMatchActions({
                     className={cn("min-h-10", PLAY_PRIMARY_BUTTON, itemClass)}
                     onClick={() => void play.startMatch()}
                 >
-                    対局を再開
+                    {t("match.playControls.resumeButton")}
                 </Button>
                 <ConfirmButton
-                    label="対局をやめる"
-                    title="対局をやめますか？"
-                    description="この対局の棋譜は残りません。設定画面に戻ります。"
-                    actionLabel="やめる"
+                    label={t("match.playControls.quitButton")}
+                    title={t("match.playControls.quitTitle")}
+                    description={t("match.playControls.quitDescription")}
+                    actionLabel={t("common.cancelButton")}
                     onConfirm={play.newGame}
                     onOpenChange={play.setQuitConfirmOpen}
                     // 止めている間の選択肢はこの 2 つだけなので、離さずに並べる（投了のように右端へ寄せない）。
@@ -265,7 +268,7 @@ export function PlayMatchActions({
                     onClick={handleUndo}
                     disabled={!canUndo}
                 >
-                    待った
+                    {t("match.playControls.undoButton")}
                 </Button>
             )}
             {extra}
@@ -287,15 +290,15 @@ export function PlayMatchActions({
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
                     onClick={pauseAutoPlay}
                 >
-                    一時停止
+                    {t("match.playControls.pauseButton")}
                 </Button>
             )}
             {!bothEngines && (
                 <ConfirmButton
-                    label="投了"
-                    title="投了しますか？"
-                    description="対局を終了します。"
-                    actionLabel="投了する"
+                    label={t("match.playControls.resignButton")}
+                    title={t("match.playControls.resignTitle")}
+                    description={t("match.playControls.resignDescription")}
+                    actionLabel={t("match.playControls.resignConfirmButton")}
                     onConfirm={handleResign}
                     className={cn(!compact && "ml-auto", itemClass)}
                 />
@@ -329,8 +332,8 @@ export function PlayBoardTools({
                 type="button"
                 onClick={() => onFlipBoardChange(!flipBoard)}
                 aria-pressed={flipBoard}
-                aria-label="盤面を反転"
-                title="盤面を反転"
+                aria-label={t("match.playControls.flipBoardButton")}
+                title={t("match.playControls.flipBoardButton")}
                 className={cn(
                     "flex shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     flipSize.button,
@@ -388,7 +391,7 @@ export function PlayPositionEditorPanel({
                 className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
                 onClick={() => play?.closePositionEditor()}
             >
-                この局面に決める
+                {t("match.playControls.confirmPositionButton")}
             </Button>
             <div className="flex flex-wrap gap-2">
                 <Button
@@ -397,7 +400,7 @@ export function PlayPositionEditorPanel({
                     className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
                     onClick={() => play?.resetToStartpos()}
                 >
-                    平手に戻す
+                    {t("match.playControls.resetPositionButton")}
                 </Button>
                 {play?.openStudy && (
                     <Button
@@ -406,7 +409,7 @@ export function PlayPositionEditorPanel({
                         className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
                         onClick={() => play.openStudy?.()}
                     >
-                        研究ノートで調べる
+                        {t("match.playControls.openInStudyButton")}
                     </Button>
                 )}
             </div>
@@ -414,7 +417,10 @@ export function PlayPositionEditorPanel({
     );
 
     return (
-        <section aria-label="開始局面の編集" className={cn("flex flex-col gap-4", className)}>
+        <section
+            aria-label={t("match.playControls.positionEditSectionLabel")}
+            className={cn("flex flex-col gap-4", className)}
+        >
             {!hideHeading && (
                 <h1
                     id="play-editor-heading"
@@ -422,13 +428,13 @@ export function PlayPositionEditorPanel({
                     tabIndex={-1}
                     className={cn(PLAY_HEADING, "outline-none")}
                 >
-                    開始局面を編集
+                    {t("match.playControls.editPositionButton")}
                 </h1>
             )}
             {/* スマホ（操作を下端に留める形）では、盤と操作を 1 画面に収めるため、操作の説明を省く。 */}
             {!stickyPrimary && (
                 <p className="text-sm leading-relaxed text-wafuu-sumi-light">
-                    駒はドラッグで動かし、盤の外へ出すと取り除けます（成・不成は 2 回押し）。
+                    {t("match.playControls.editInstructions")}
                 </p>
             )}
             {/* 先後は駒の向きで決まっているので、選ぶのは局面から先に指す対局者（あなた・AI）。 */}
@@ -440,14 +446,14 @@ export function PlayPositionEditorPanel({
                             : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"
                     }
                 >
-                    この局面から先に指すのは
+                    {t("match.playControls.firstMoverQuestion")}
                 </legend>
                 {stickyPrimary && (
                     <span
                         aria-hidden
                         className="shrink-0 text-xs font-medium text-wafuu-sumi-light"
                     >
-                        先に指す
+                        {t("match.playControls.firstMoverLabel")}
                     </span>
                 )}
                 <ChoiceGroup
@@ -456,7 +462,12 @@ export function PlayPositionEditorPanel({
                         const name = bothHumans ? null : (play?.playerNames[side] ?? null);
                         return {
                             value: side,
-                            ariaLabel: `${name ?? mark}（${side === "sente" ? "先手" : "後手"}）`,
+                            ariaLabel: t("match.playControls.namedSideOption", {
+                                name: name ?? mark,
+                                side: t(
+                                    side === "sente" ? "common.senteLabel" : "common.goteLabel",
+                                ),
+                            }),
                             label: (
                                 <>
                                     <PlayerIcon

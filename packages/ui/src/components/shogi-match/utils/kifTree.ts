@@ -8,6 +8,7 @@ import {
     type KifuTree,
     type PositionState,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { KifMoveData, KifVariation } from "./kifParser";
 
 export function buildKifTree(
@@ -34,7 +35,12 @@ export function buildKifTree(
                     validateTurn: false,
                 });
                 if (!applied.ok) {
-                    throw new Error(`${parent.ply + 1} 手目（${data.usiMove}）を適用できません`);
+                    throw new Error(
+                        t("match.kifuImport.applyMoveError", {
+                            ply: parent.ply + 1,
+                            move: data.usiMove,
+                        }),
+                    );
                 }
                 node = {
                     id: crypto.randomUUID(),

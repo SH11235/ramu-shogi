@@ -8,6 +8,7 @@
 import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "../../button";
@@ -115,14 +116,17 @@ const CUSTOM_TIME_ID = "custom";
 /** 時間の選択肢と「指定」。いまの時間がどれにも当たらなければ、「指定」の所にその時間を書いて選ばれた状態にする。 */
 const timeOptions = (choices: TimeChoice[], currentId: string | null, currentLabel: string) => [
     ...choices.map((choice) => ({ id: choice.id, label: choice.label })),
-    { id: CUSTOM_TIME_ID, label: currentId === null ? currentLabel : "指定" },
+    {
+        id: CUSTOM_TIME_ID,
+        label: currentId === null ? currentLabel : t("match.setup.customOption"),
+    },
 ];
 
 type Clock = ClockSettings[Player];
 
 /** 選択欄の値: 「自分と同じ」・選択肢に無いいまの時間・ノード数や深さで決めた読む量。 */
 const SAME_AS_MINE_ID = "same";
-const ADD_NNUE_LABEL = "＋ 自分の評価関数を追加";
+const ADD_NNUE_LABEL = "match.setup.addCustomModelOption";
 const CURRENT_TIME_ID = "current";
 const CURRENT_LIMIT_ID = "limit";
 const CUSTOM_NODES_ID = "custom-nodes";
@@ -185,7 +189,13 @@ function AiTimeSelect({
                     return;
                 }
                 if (next === SAME_AS_MINE_ID && sameAsMine) {
-                    onChoose(clockAsChoice(SAME_AS_MINE_ID, "自分と同じ", sameAsMine));
+                    onChoose(
+                        clockAsChoice(
+                            SAME_AS_MINE_ID,
+                            t("match.setup.sameAsPlayerLabel"),
+                            sameAsMine,
+                        ),
+                    );
                     return;
                 }
                 const choice = choices.find((item) => item.id === next);
@@ -199,30 +209,35 @@ function AiTimeSelect({
                     {choice.label}
                 </option>
             ))}
-            {sameAsMine && <option value={SAME_AS_MINE_ID}>自分と同じ</option>}
+            {sameAsMine && (
+                <option value={SAME_AS_MINE_ID}>{t("match.setup.sameAsPlayerOption")}</option>
+            )}
             {value === CURRENT_TIME_ID && (
                 <option value={CURRENT_TIME_ID}>
-                    {clock.enabled ? formatTimeRule(clock, { perMove: true }) : "時間無制限"}
+                    {clock.enabled
+                        ? formatTimeRule(clock, { perMove: true })
+                        : t("match.matchConditions.unlimitedTimeLabel")}
                 </option>
             )}
             {limitText && <option value={CURRENT_LIMIT_ID}>{limitText}</option>}
-            <option value={CUSTOM_TIME_ID}>時間で指定…</option>
-            <option value={CUSTOM_NODES_ID}>ノード数で指定…</option>
-            <option value={CUSTOM_DEPTH_ID}>深さで指定…</option>
+            <option value={CUSTOM_TIME_ID}>{t("match.setup.customTimeOption")}</option>
+            <option value={CUSTOM_NODES_ID}>{t("match.setup.customNodeLimitOption")}</option>
+            <option value={CUSTOM_DEPTH_ID}>{t("match.setup.customDepthOption")}</option>
         </NativeSelect>
     );
 }
 
-const KIND_OPTIONS: Array<{ id: PlayMatchKind; label: string }> = [
-    { id: "vs-ai", label: "自分 対 AI" },
-    { id: "humans", label: "人 対 人" },
-    { id: "ai-vs-ai", label: "AI 対 AI" },
+const KIND_OPTIONS: Array<{ id: PlayMatchKind; label: SimpleMessageId }> = [
+    { id: "vs-ai", label: "match.setup.humanVsAiOption" },
+    { id: "humans", label: "match.setup.humanVsHumanOption" },
+    { id: "ai-vs-ai", label: "match.setup.aiVsAiOption" },
 ];
 
 type TimeTarget = "ai" | "my" | "both" | "sente-ai" | "gote-ai";
 type LimitTarget = "ai" | Player;
 
-const sideLabel = (side: Player): string => (side === "sente" ? "先手" : "後手");
+const sideLabel = (side: Player): string =>
+    side === "sente" ? t("common.senteLabel") : t("common.goteLabel");
 
 const FIELD_LABEL_CLASS = "text-xs font-medium text-wafuu-sumi-light";
 const TEXT_LINK_CLASS = PLAY_TEXT_LINK;
@@ -250,10 +265,10 @@ interface PlaySetupPanelProps {
 
 /** 待ちの文言のすべて。見えないまま同じ升に重ね、どの文言でも一番高い高さを押す前から取っておく。 */
 const BUSY_TEXTS = [
-    "対局を準備しています…",
-    "AI を準備しています…",
-    "盤を並べ直しています…",
-    "局面を読み込んでいます…",
+    "match.setup.preparingMatchMessage",
+    "match.setup.preparingAiMessage",
+    "match.setup.restoringBoardMessage",
+    "match.setup.loadingPositionMessage",
 ] as const;
 
 export function PlaySetupPanel({
@@ -313,7 +328,7 @@ export function PlaySetupPanel({
         if (isVsAi && randomSide) {
             const side = Math.random() < 0.5 ? "sente" : "gote";
             setup.chooseSide(side);
-            setPendingNotice(`振り駒の結果、あなたは${sideLabel(side)}です`);
+            setPendingNotice(t("match.setup.randomSideResult", { side: sideLabel(side) }));
             setPendingStart(true);
             return;
         }
@@ -328,7 +343,7 @@ export function PlaySetupPanel({
             // 先後と相手は 1 回の更新で決める（別々に替えると、あとの更新が相手を元に戻す）。
             const side = Math.random() < 0.5 ? "sente" : "gote";
             setup.chooseSide(side, "material", QUICK_AI_TIME);
-            setPendingNotice(`振り駒の結果、あなたは${sideLabel(side)}です`);
+            setPendingNotice(t("match.setup.randomSideResult", { side: sideLabel(side) }));
         } else {
             setup.chooseOpponent("material");
             // 「すぐ指す」ので、簡易AI の考慮時間も短くする（駒得だけの AI を 10 秒待たせない）。
@@ -351,19 +366,21 @@ export function PlaySetupPanel({
     const passRightsNotice = passRightsSettings.enabled && (
         // 変則ルールが効いていることを、開始ボタンのそばで知らせる（スマホでは盤も対局者の帯も見えない）。
         <p className="pb-1 text-center text-xs text-wafuu-sumi-light md:hidden">
-            変則ルール: パス権あり（先手 {passRightsSettings.senteInitialCount} 回・後手{" "}
-            {passRightsSettings.goteInitialCount} 回）
+            {t("match.setup.passRightsNotice", {
+                sente: passRightsSettings.senteInitialCount,
+                gote: passRightsSettings.goteInitialCount,
+            })}
         </p>
     );
-    const busyText =
+    const busyMessageId =
         play?.busyReason === "starting"
             ? setup.kind === "humans"
-                ? "対局を準備しています…"
-                : "AI を準備しています…"
+                ? "match.setup.preparingMatchMessage"
+                : "match.setup.preparingAiMessage"
             : play?.busyReason === "resetting"
-              ? "盤を並べ直しています…"
+              ? "match.setup.restoringBoardMessage"
               : play?.busyReason === "loading"
-                ? "局面を読み込んでいます…"
+                ? "match.setup.loadingPositionMessage"
                 : null;
     const startButton = (
         <>
@@ -372,11 +389,11 @@ export function PlaySetupPanel({
                 size="lg"
                 onClick={handleStart}
                 disabled={play?.busy}
-                aria-busy={busyText !== null}
+                aria-busy={busyMessageId !== null}
                 className={cn(
                     "h-auto min-h-12 w-full whitespace-normal px-3 py-1.5 text-base font-semibold sm:px-8",
                     // 待つ間は理由が読めるよう薄くせず、朱をやめて枠の無い沈んだ地にし、押せるボタンと見分ける。
-                    busyText === null
+                    busyMessageId === null
                         ? PLAY_PRIMARY_BUTTON
                         : "bg-border/60 text-wafuu-sumi shadow-none disabled:opacity-100",
                 )}
@@ -385,32 +402,35 @@ export function PlaySetupPanel({
                     文字を大きくして行数が文言ごとに違っても、押す前から同じ高さを取って並びを動かさない。 */}
                 <span className="grid w-full place-items-center">
                     <span
-                        aria-hidden={busyText !== null || undefined}
-                        className={cn("col-start-1 row-start-1", busyText !== null && "invisible")}
+                        aria-hidden={busyMessageId !== null || undefined}
+                        className={cn(
+                            "col-start-1 row-start-1",
+                            busyMessageId !== null && "invisible",
+                        )}
                     >
-                        対局開始
+                        {t("match.setup.startButton")}
                     </span>
-                    {BUSY_TEXTS.map((text) => (
+                    {BUSY_TEXTS.map((id) => (
                         <span
-                            key={text}
-                            aria-hidden={busyText !== text || undefined}
+                            key={id}
+                            aria-hidden={busyMessageId !== id || undefined}
                             className={cn(
                                 "col-start-1 row-start-1 flex items-center justify-center gap-2 text-center leading-snug",
-                                busyText !== text && "invisible",
+                                busyMessageId !== id && "invisible",
                             )}
                         >
                             <span
                                 aria-hidden
                                 className="size-5 shrink-0 rounded-full border-[3px] border-wafuu-shu border-r-transparent motion-safe:animate-spin"
                             />
-                            <span>{text}</span>
+                            <span>{t(id)}</span>
                         </span>
                     ))}
                 </span>
             </Button>
             {/* 押せなくなったボタンからはフォーカスが外れうるので、理由はボタンの外の常設の領域でも読み上げる。 */}
             <span role="status" className="sr-only">
-                {busyText ?? ""}
+                {busyMessageId === null ? "" : t(busyMessageId)}
             </span>
         </>
     );
@@ -428,7 +448,10 @@ export function PlaySetupPanel({
                 )}
             >
                 <span className="inline-block">
-                    {noteSource.label} は、初回だけ {noteSource.size} のダウンロードがあります。
+                    {t("match.setup.firstDownloadNote", {
+                        model: noteSource.label ?? "",
+                        size: noteSource.size,
+                    })}
                 </span>{" "}
                 <button
                     type="button"
@@ -440,7 +463,7 @@ export function PlaySetupPanel({
                         rows && "min-h-8",
                     )}
                 >
-                    ダウンロードせずに簡易 AI と指す
+                    {t("match.setup.useLightweightAiButton")}
                 </button>
             </p>
         );
@@ -463,21 +486,28 @@ export function PlaySetupPanel({
               : { mainMs: 600_000, byoyomiMs: 30_000, incrementMs: 0 };
     const timeDialogTitle =
         timeDialog === "sente-ai"
-            ? "☗ 先手の AI の考慮時間"
+            ? t("match.setup.senteAiTimeDialogTitle")
             : timeDialog === "gote-ai"
-              ? "☖ 後手の AI の考慮時間"
+              ? t("match.setup.goteAiTimeDialogTitle")
               : timeDialog === "ai"
-                ? "AI の考慮時間を指定"
+                ? t("match.setup.aiTimeDialogTitle")
                 : timeDialog === "both"
-                  ? "持ち時間を指定（両者）"
-                  : "あなたの持ち時間を指定";
+                  ? t("match.setup.sharedTimeDialogTitle")
+                  : t("match.setup.playerTimeDialogTitle");
     const limitDialogOwner =
         limitDialog.target === "ai"
             ? "AI"
-            : `${limitDialog.target === "sente" ? "☗ 先手" : "☖ 後手"}の AI`;
-    const limitDialogTitle = `${limitDialogOwner} の読む量（${
-        limitDialog.kind === "nodes" ? "ノード数" : "深さ"
-    }）`;
+            : t("match.setup.aiOwnedBySide", {
+                  side: t(
+                      limitDialog.target === "sente"
+                          ? "match.setup.markedSenteOption"
+                          : "match.setup.markedGoteOption",
+                  ),
+              });
+    const limitDialogTitle = t("match.setup.searchLimitDialogTitle", {
+        owner: limitDialogOwner,
+        kind: limitDialog.kind,
+    });
     const threadsSelect = ({
         id,
         label,
@@ -535,7 +565,7 @@ export function PlaySetupPanel({
                 htmlFor="play-setup-threads"
                 className={rows ? ROW_LABEL_CLASS : FIELD_LABEL_CLASS}
             >
-                {rows ? "スレッド" : "スレッド数"}
+                {rows ? t("match.setup.threadsLabel") : t("match.setup.threadsSelectLabel")}
             </label>
             {aiThreadsSelect(rows ? "min-w-0 flex-1" : undefined)}
         </div>
@@ -544,7 +574,7 @@ export function PlaySetupPanel({
     const sideThreadsRow = (
         <div className={rows ? cn("flex", ROW_CLASS) : "flex flex-col gap-1.5"}>
             <span className={rows ? ROW_LABEL_CLASS : FIELD_LABEL_CLASS}>
-                {rows ? "スレッド" : "スレッド数"}
+                {rows ? t("match.setup.threadsLabel") : t("match.setup.threadsSelectLabel")}
             </span>
             <div className="flex min-w-0 flex-1 gap-2">
                 {(["sente", "gote"] as const).map((side) => (
@@ -553,7 +583,7 @@ export function PlaySetupPanel({
                             {side === "sente" ? "☗" : "☖"}
                         </span>
                         {threadsSelect({
-                            label: `${sideLabel(side)}の AI のスレッド数`,
+                            label: t("match.setup.aiThreadsLabel", { side: sideLabel(side) }),
                             value: setup.sideAi[side].threads,
                             maxThreads: setup.sideAi[side].maxThreads,
                             onChoose: (threads) => setup.chooseSideThreads(side, threads),
@@ -589,8 +619,8 @@ export function PlaySetupPanel({
             : (play?.playerNames[editTurn] ?? (editTurn === "sente" ? "☗" : "☖"));
     const startTurnNotice =
         preset && !rows
-            ? `上手の駒落ち ・ ${firstMover}から指し始めます`
-            : `${firstMover}から指し始めます`;
+            ? t("match.setup.handicapFirstMoverMessage", { player: firstMover })
+            : t("match.setup.firstMoverMessage", { player: firstMover });
     const advancedButton = (
         <Button
             type="button"
@@ -612,7 +642,7 @@ export function PlaySetupPanel({
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                 <circle cx="12" cy="12" r="3" />
             </svg>
-            詳細設定
+            {t("match.playLayout.advancedSettingsButton")}
         </Button>
     );
 
@@ -638,10 +668,10 @@ export function PlaySetupPanel({
                     className={cn(PLAY_HEADING, "outline-none", rows && "text-xl")}
                 >
                     {setup.kind === "vs-ai"
-                        ? "AI対局"
+                        ? t("match.setup.aiGameHeading")
                         : setup.kind === "humans"
-                          ? "人と人で対局する"
-                          : "AI 同士の対局を見る"}
+                          ? t("match.setup.localMultiplayerOption")
+                          : t("match.setup.watchAiGameOption")}
                 </h1>
                 {/* 音の切り替えも、対局開始前に止められるよう見出しの行に置く（AI が先手なら初手から鳴る）。 */}
                 <span className="flex shrink-0 items-center gap-2">
@@ -654,9 +684,9 @@ export function PlaySetupPanel({
             {!rows && play?.setupFooter}
 
             <Segmented<PlayMatchKind>
-                label="対局の組み合わせ"
-                rowLabel={rows ? "対局" : undefined}
-                options={KIND_OPTIONS}
+                label={t("match.setup.matchTypeLabel")}
+                rowLabel={rows ? t("match.setup.matchTypeShortLabel") : undefined}
+                options={KIND_OPTIONS.map(({ id, label }) => ({ id, label: t(label) }))}
                 value={setup.kind}
                 onChange={(id) => {
                     setRandomSide(false);
@@ -667,12 +697,12 @@ export function PlaySetupPanel({
 
             {isVsAi && (
                 <Segmented<SideChoice>
-                    label="あなたの手番"
-                    rowLabel={rows ? "手番" : undefined}
+                    label={t("match.setup.playerSideLabel")}
+                    rowLabel={rows ? t("match.setup.sideShortLabel") : undefined}
                     options={[
-                        { id: "sente", label: "☗ 先手" },
-                        { id: "gote", label: "☖ 後手" },
-                        { id: "random", label: "振り駒" },
+                        { id: "sente", label: t("match.setup.markedSenteOption") },
+                        { id: "gote", label: t("match.setup.markedGoteOption") },
+                        { id: "random", label: t("match.setup.randomSideOption") },
                     ]}
                     value={sideChoice}
                     onChange={(id) => {
@@ -703,7 +733,9 @@ export function PlaySetupPanel({
                                     htmlFor={`play-setup-ai-${side}`}
                                     className={rows ? ROW_LABEL_CLASS : FIELD_LABEL_CLASS}
                                 >
-                                    {rows ? `${mark} ${name}` : `${mark} ${name}の AI`}
+                                    {rows
+                                        ? `${mark} ${name}`
+                                        : t("match.setup.sideAiLabel", { mark, side: name })}
                                 </label>
                                 {/* スマホ（行の形）は幅が足りないので、AI を 1 段目、強さと時間を 2 段目に置く。 */}
                                 <div
@@ -727,14 +759,18 @@ export function PlaySetupPanel({
                                             <option key={option.value} value={option.value}>
                                                 {option.label}
                                                 {option.downloadSize !== null
-                                                    ? `（初回 ${option.downloadSize}）`
+                                                    ? t("match.setup.initialDownloadSuffix", {
+                                                          size: option.downloadSize,
+                                                      })
                                                     : ""}
                                             </option>
                                         ))}
                                     </NativeSelect>
                                     {ai.option?.supportsLevel !== false && (
                                         <NativeSelect
-                                            aria-label={`${name}の AI の強さ`}
+                                            aria-label={t("match.setup.sideAiStrengthLabel", {
+                                                side: name,
+                                            })}
                                             value={String(ai.level)}
                                             disabled={locked}
                                             onChange={(event) =>
@@ -751,7 +787,9 @@ export function PlaySetupPanel({
                                                 (_, level) => (
                                                     // biome-ignore lint/suspicious/noArrayIndexKey: レベルそのものが並びの位置
                                                     <option key={level} value={level}>
-                                                        レベル {level}
+                                                        {t("match.setup.skillLevelValue", {
+                                                            level,
+                                                        })}
                                                     </option>
                                                 ),
                                             )}
@@ -759,7 +797,7 @@ export function PlaySetupPanel({
                                     )}
                                     <AiTimeSelect
                                         id={`play-setup-ai-time-${side}`}
-                                        label={`${name}の AI の考慮時間`}
+                                        label={t("match.setup.sideAiTimeLabel", { side: name })}
                                         choices={AI_MATCH_TIME_CHOICES}
                                         clock={ai.clock}
                                         searchLimit={ai.searchLimit}
@@ -790,7 +828,7 @@ export function PlaySetupPanel({
                                 "shrink-0 whitespace-nowrap text-xs text-wafuu-ai",
                             )}
                         >
-                            {ADD_NNUE_LABEL}
+                            {t(ADD_NNUE_LABEL)}
                         </button>
                         <PlayTimeRulesHelp variant="text" />
                     </div>
@@ -801,13 +839,15 @@ export function PlaySetupPanel({
                 <div className={rows ? cn("flex flex-wrap", ROW_CLASS) : "flex flex-col gap-1.5"}>
                     {rows ? (
                         <label htmlFor="play-setup-opponent" className={ROW_LABEL_CLASS}>
-                            相手
+                            {t("match.setup.opponentHeading")}
                         </label>
                     ) : (
                         <div className="flex gap-2">
                             <div className="flex flex-1 items-baseline gap-3">
                                 <label htmlFor="play-setup-opponent">
-                                    <span className={FIELD_LABEL_CLASS}>相手</span>
+                                    <span className={FIELD_LABEL_CLASS}>
+                                        {t("match.setup.opponentLabel")}
+                                    </span>
                                 </label>
                                 <button
                                     type="button"
@@ -817,14 +857,14 @@ export function PlaySetupPanel({
                                         "shrink-0 whitespace-nowrap text-xs text-wafuu-ai",
                                     )}
                                 >
-                                    {ADD_NNUE_LABEL}
+                                    {t(ADD_NNUE_LABEL)}
                                 </button>
                             </div>
                             <label htmlFor="play-setup-ai-time" className={AI_TIME_SELECT_WIDTH}>
                                 <span className={FIELD_LABEL_CLASS}>
                                     {setup.aiSearchLimit.kind === "clock"
-                                        ? "考慮時間"
-                                        : "読みの上限"}
+                                        ? t("match.setup.thinkTimeShortLabel")
+                                        : t("match.setup.searchLimitShortLabel")}
                                 </span>
                             </label>
                         </div>
@@ -843,14 +883,16 @@ export function PlaySetupPanel({
                                     {option.label}
                                     {option.description ? ` ・ ${option.description}` : ""}
                                     {option.downloadSize !== null
-                                        ? `（初回 ${option.downloadSize}）`
+                                        ? t("match.setup.initialDownloadSuffix", {
+                                              size: option.downloadSize,
+                                          })
                                         : ""}
                                 </option>
                             ))}
                         </NativeSelect>
                         <AiTimeSelect
                             id="play-setup-ai-time"
-                            label="AI の考慮時間"
+                            label={t("match.setup.aiThinkTimeLabel")}
                             choices={AI_TIME_CHOICES}
                             clock={setup.aiClock}
                             searchLimit={setup.aiSearchLimit}
@@ -871,7 +913,7 @@ export function PlaySetupPanel({
                                 onClick={onOpenNnueManager}
                                 className="-my-1 whitespace-nowrap py-1 text-xs text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                                {ADD_NNUE_LABEL}
+                                {t(ADD_NNUE_LABEL)}
                             </button>
                         </div>
                     )}
@@ -882,10 +924,10 @@ export function PlaySetupPanel({
                 setup.opponent?.supportsLevel !== false &&
                 (rows ? (
                     <label htmlFor="play-setup-level" className={cn("flex", ROW_CLASS)}>
-                        <span className={ROW_LABEL_CLASS}>強さ</span>
+                        <span className={ROW_LABEL_CLASS}>{t("match.setup.strengthLabel")}</span>
                         {levelSlider}
                         <span className="w-16 shrink-0 text-right text-sm tabular-nums text-wafuu-sumi">
-                            レベル {setup.level}
+                            {t("match.setup.skillLevelValue", { level: setup.level })}
                         </span>
                     </label>
                 ) : (
@@ -900,20 +942,20 @@ export function PlaySetupPanel({
                                     FIELD_LABEL_CLASS,
                                 )}
                             >
-                                <span>強さ</span>
+                                <span>{t("match.setup.strengthLabel")}</span>
                                 <span className="text-sm tabular-nums text-wafuu-sumi">
-                                    レベル {setup.level}
+                                    {t("match.setup.skillLevelValue", { level: setup.level })}
                                 </span>
                             </span>
                             <span className="flex min-h-10 items-center gap-2 text-xs text-wafuu-sumi-light">
-                                <span aria-hidden>弱</span>
+                                <span aria-hidden>{t("match.setup.weakLabel")}</span>
                                 {levelSlider}
-                                <span aria-hidden>強</span>
+                                <span aria-hidden>{t("match.setup.strongLabel")}</span>
                             </span>
                         </label>
                         <div className={cn("flex flex-col gap-1.5", AI_TIME_SELECT_WIDTH)}>
                             <label htmlFor="play-setup-threads" className={FIELD_LABEL_CLASS}>
-                                スレッド数
+                                {t("match.setup.threadsSelectLabel")}
                             </label>
                             {aiThreadsSelect()}
                         </div>
@@ -924,8 +966,8 @@ export function PlaySetupPanel({
 
             {isVsAi && (
                 <Segmented
-                    label="あなたの持ち時間"
-                    rowLabel={rows ? "時間" : undefined}
+                    label={t("match.setup.playerTimeLabel")}
+                    rowLabel={rows ? t("match.setup.playerTimeShortLabel") : undefined}
                     labelAddon={<PlayTimeRulesHelp />}
                     wrapLabels
                     options={timeOptions(
@@ -948,8 +990,8 @@ export function PlaySetupPanel({
 
             {setup.kind === "humans" && (
                 <Segmented
-                    label="持ち時間（両者）"
-                    rowLabel={rows ? "時間" : undefined}
+                    label={t("match.setup.sharedTimeLabel")}
+                    rowLabel={rows ? t("match.setup.sharedTimeShortLabel") : undefined}
                     labelAddon={<PlayTimeRulesHelp />}
                     wrapLabels
                     options={timeOptions(
@@ -957,7 +999,7 @@ export function PlaySetupPanel({
                         setup.bothTimeId,
                         isSameClock(setup.clocks.sente, setup.clocks.gote)
                             ? formatTimeRule(setup.clocks.sente)
-                            : "指定",
+                            : t("match.setup.customOption"),
                     )}
                     value={setup.bothTimeId ?? CUSTOM_TIME_ID}
                     onChange={(id) => {
@@ -978,7 +1020,7 @@ export function PlaySetupPanel({
                         htmlFor="play-setup-start-position"
                         className={rows ? ROW_LABEL_CLASS : FIELD_LABEL_CLASS}
                     >
-                        開始局面
+                        {t("match.setup.startPositionLabel")}
                     </label>
                     {play?.isCustomStart && (
                         <span
@@ -999,14 +1041,16 @@ export function PlaySetupPanel({
                     wrapperClassName={rows ? "min-w-0 flex-1" : undefined}
                     className="min-h-10 text-sm"
                 >
-                    <option value="hirate">平手</option>
+                    <option value="hirate">{t("match.setup.hirateOption")}</option>
                     {START_POSITIONS.map((item) => (
                         <option key={item.id} value={item.id}>
-                            {item.label}
+                            {t(item.labelId)}
                         </option>
                     ))}
-                    {startValue === "custom" && <option value="custom">指定の局面</option>}
-                    <option value="edit">盤を編集して決める…</option>
+                    {startValue === "custom" && (
+                        <option value="custom">{t("match.setup.specifiedPositionOption")}</option>
+                    )}
+                    <option value="edit">{t("match.setup.editBoardOption")}</option>
                 </NativeSelect>
             </div>
 

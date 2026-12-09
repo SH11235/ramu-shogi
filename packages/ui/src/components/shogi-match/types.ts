@@ -225,6 +225,7 @@ type MessageType = "error" | "warning" | "success";
 export interface Message {
     text: string;
     type: MessageType;
+    code?: "illegalMove";
 }
 
 /**

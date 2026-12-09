@@ -6,6 +6,7 @@ import type {
 import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { getEngineErrorInfo } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
@@ -51,14 +52,16 @@ function ErrorDetailSection({
                             : "bg-muted text-wafuu-sumi",
                     )}
                 >
-                    {side === "sente" ? "先手" : "後手"}
+                    {side === "sente" ? t("common.senteLabel") : t("common.goteLabel")}
                 </span>
                 <span className="text-sm font-semibold">{errorInfo.userMessage}</span>
             </div>
 
             {/* 考えられる原因 */}
             <div className="mb-2">
-                <div className="mb-1 text-xs text-wafuu-sumi-light">考えられる原因:</div>
+                <div className="mb-1 text-xs text-wafuu-sumi-light">
+                    {t("match.engineLogs.causesHeading")}
+                </div>
                 <ul className="list-disc pl-4 text-xs">
                     {errorInfo.possibleCauses.map((cause) => (
                         <li key={cause} className="mb-0.5">
@@ -70,7 +73,9 @@ function ErrorDetailSection({
 
             {/* 対処法 */}
             <div className="mb-3">
-                <div className="mb-1 text-xs text-wafuu-sumi-light">対処法:</div>
+                <div className="mb-1 text-xs text-wafuu-sumi-light">
+                    {t("match.engineLogs.solutionsHeading")}
+                </div>
                 <ul className="list-disc pl-4 text-xs">
                     {errorInfo.solutions.map((solution) => (
                         <li key={solution} className="mb-0.5">
@@ -94,7 +99,9 @@ function ErrorDetailSection({
                                 : "cursor-pointer bg-primary",
                         )}
                     >
-                        {isRetrying ? "リトライ中..." : "再試行"}
+                        {isRetrying
+                            ? t("match.engineLogs.retryingButton")
+                            : t("common.retryButton")}
                     </button>
                 )}
                 <button
@@ -102,15 +109,25 @@ function ErrorDetailSection({
                     onClick={() => setShowDetails(!showDetails)}
                     className="rounded-md border border-border bg-transparent px-3 py-2 text-xs text-wafuu-sumi-light hover:text-wafuu-sumi"
                 >
-                    {showDetails ? "詳細を隠す" : "詳細を表示"}
+                    {showDetails
+                        ? t("match.engineLogs.hideDetailsButton")
+                        : t("match.engineLogs.showDetailsButton")}
                 </button>
             </div>
 
             {/* 技術的な詳細（折りたたみ） */}
             {showDetails && (
                 <div className="mt-3 rounded bg-muted p-2 text-xs font-mono">
-                    <div>エラーコード: {error.errorCode ?? "UNKNOWN"}</div>
-                    {error.errorMessage && <div>メッセージ: {error.errorMessage}</div>}
+                    <div>
+                        {t("match.engineLogs.errorCodeLabel")}
+                        {error.errorCode ?? "UNKNOWN"}
+                    </div>
+                    {error.errorMessage && (
+                        <div>
+                            {t("match.engineLogs.errorMessageLabel")}
+                            {error.errorMessage}
+                        </div>
+                    )}
                 </div>
             )}
         </div>
@@ -132,13 +149,13 @@ export function EngineLogsPanel({
             elevation="floating"
             className={cn("w-full p-3", hasActiveError && "border-2 border-destructive")}
         >
-            <div className="mb-1.5 font-bold">エンジンログ</div>
+            <div className="mb-1.5 font-bold">{t("match.engineLogs.heading")}</div>
 
             {hasActiveError && (
                 <div className="mb-2 rounded-md border border-destructive bg-destructive/10 p-3">
                     <div className="mb-3 flex items-center gap-2 text-base font-semibold text-destructive">
                         <span className="text-lg">⚠️</span>
-                        エンジンエラー
+                        {t("match.engineLogs.errorHeading")}
                     </div>
 
                     {(["sente", "gote"] as const).map((side) => {

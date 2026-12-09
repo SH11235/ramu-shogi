@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement, Ref } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 import type { KifMove } from "../utils/kifFormat";
@@ -85,7 +86,10 @@ export function KifuMoveRow({
     onToggleDetail,
 }: KifuMoveRowProps): ReactElement {
     const evalText = showEval ? formatEval(move.evalCp, move.evalMate, move.ply) : "";
-    const detailToggleLabel = `${move.ply}手目の読み筋を${isDetailExpanded ? "閉じる" : "開く"}`;
+    const detailToggleLabel = t("match.kifuMoveRow.toggleReadingButton", {
+        ply: move.ply,
+        action: isDetailExpanded ? "close" : "open",
+    });
     const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm font-mono tabular-nums rounded ${
         isCurrent
             ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi ring-1 ring-inset ring-wafuu-kin"
@@ -122,7 +126,10 @@ export function KifuMoveRow({
                             e.stopPropagation();
                             onToggleBranches();
                         }}
-                        title={`${branchCount}つの分岐を${isBranchesExpanded ? "閉じる" : "開く"}`}
+                        title={t("match.kifuMoveRow.toggleBranchesButton", {
+                            count: branchCount ?? 0,
+                            action: isBranchesExpanded ? "close" : "open",
+                        })}
                     >
                         {isBranchesExpanded ? "▼" : "◆"}
                     </button>
@@ -134,7 +141,7 @@ export function KifuMoveRow({
                     {analysisSeats.has("b") && (
                         <span
                             className="text-xs text-wafuu-shu leading-none"
-                            title="先手がAI解析を使用"
+                            title={t("match.kifuMoveRow.senteUsedAnalysisLabel")}
                         >
                             ▲
                         </span>
@@ -142,7 +149,7 @@ export function KifuMoveRow({
                     {analysisSeats.has("w") && (
                         <span
                             className="text-xs text-wafuu-ai leading-none"
-                            title="後手がAI解析を使用"
+                            title={t("match.kifuMoveRow.goteUsedAnalysisLabel")}
                         >
                             △
                         </span>

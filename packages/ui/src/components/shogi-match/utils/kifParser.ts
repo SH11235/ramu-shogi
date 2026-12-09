@@ -14,6 +14,7 @@ import {
     STUDY_LIMITS,
     StudyLimitError,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { START_POSITIONS } from "../play/startPositions";
 
 // ============================================================
@@ -366,9 +367,7 @@ function parseStartSfenLine(line: string): string | null {
 export function namedKifHandicapSfen(line: string): string | undefined {
     const name = kifHeaderValue(line.trim(), KIF_HANDICAP_HEADER);
     if (!name) return undefined;
-    return START_POSITIONS.find(
-        (position) => position.label === name || position.kifAliases?.includes(name),
-    )?.sfen;
+    return START_POSITIONS.find((position) => position.kifAliases.includes(name))?.sfen;
 }
 
 /** 局面図（BOD）の 1 マスの駒 → SFEN の駒（先手の文字。後手は小文字にする）。 */
@@ -483,7 +482,8 @@ function parseBodPosition(lines: readonly string[]): { sfen: string; nextPly?: n
         }
         if (line.startsWith("|")) {
             const row = parseBodRow(line);
-            if (row === null) throw new Error(`局面図の行を読めません: ${line}`);
+            if (row === null)
+                throw new Error(t("match.kifuImport.invalidDiagramRowError", { line }));
             rows.push(row);
             continue;
         }
@@ -493,12 +493,13 @@ function parseBodPosition(lines: readonly string[]): { sfen: string; nextPly?: n
     }
     // 盤が無ければ局面図ではない（見出しに持ち駒の行だけがある KIF などは、ここでは読まない）。
     if (rows.length === 0) return null;
-    if (rows.length !== 9) throw new Error("局面図の段が 9 段そろっていません");
+    if (rows.length !== 9) throw new Error(t("match.kifuImport.missingDiagramRowsError"));
     let senteHand = "";
     let goteHand = "";
     for (const hand of hands) {
         const parsed = parseBodHand(hand.text);
-        if (parsed === null) throw new Error(`持ち駒の欄を読めません: ${hand.line}`);
+        if (parsed === null)
+            throw new Error(t("match.kifuImport.invalidHandError", { line: hand.line }));
         if (hand.side === "先手" || hand.side === "下手") senteHand = parsed;
         else goteHand = parsed.toLowerCase();
     }
@@ -701,7 +702,7 @@ export function parseKif(
             moves: [],
             moveData: [],
             startSfen: undefined,
-            error: "入力が空です",
+            error: t("match.kifuImport.emptyInputError"),
         };
     }
 
@@ -725,7 +726,9 @@ export function parseKif(
             success: false,
             moves: [],
             moveData: [],
-            error: `KIF の局面図を読めません: ${error instanceof Error ? error.message : String(error)}`,
+            error: t("match.kifuImport.parseDiagramError", {
+                error: error instanceof Error ? error.message : String(error),
+            }),
         };
     }
     let nextMoveNumber = strictMoveNumbers && bod ? (bod.nextPly ?? 1) : undefined;
@@ -745,7 +748,7 @@ export function parseKif(
                 success: false,
                 moves: [],
                 moveData: [],
-                error: `指し手の後に開始局面の指定があります: ${trimmed}`,
+                error: t("match.kifuImport.lateStartPositionError", { line: trimmed }),
             };
         }
         const startSfenFromLine = parseStartSfenLine(trimmed);
@@ -769,7 +772,7 @@ export function parseKif(
                     success: false,
                     moves: [],
                     moveData: [],
-                    error: `変化の手数を読み取れませんでした: ${trimmed}`,
+                    error: t("match.kifuImport.invalidVariationPlyError", { line: trimmed }),
                 };
             }
             // 同じ手数を持つ最後の系列から、対象の手と同じ親を引き継ぐ。
@@ -779,7 +782,7 @@ export function parseKif(
                     success: false,
                     moves: [],
                     moveData: [],
-                    error: `変化の分岐元が見つかりません: ${trimmed}`,
+                    error: t("match.kifuImport.variationOriginNotFoundError", { line: trimmed }),
                 };
             }
             nextMoveNumber = variationNumber;
@@ -836,8 +839,10 @@ export function parseKif(
                     moveData: [],
                     error:
                         unreadableMove && strictMoveNumbers
-                            ? `指し手を読み取れませんでした: ${unreadableMove}`
-                            : `指し手の手数が連続していません: ${trimmed}`,
+                            ? t("match.kifuImport.unreadableMoveError", {
+                                  move: String(unreadableMove),
+                              })
+                            : t("match.kifuImport.nonconsecutivePlyError", { line: trimmed }),
                 };
             }
             if (!result) {
@@ -865,7 +870,7 @@ export function parseKif(
             success: false,
             moves: [],
             moveData: [],
-            error: `指し手を読み取れませんでした: ${unreadableMove}`,
+            error: t("match.kifuImport.unreadableMoveError", { move: String(unreadableMove) }),
         };
     }
 
@@ -881,7 +886,7 @@ export function parseKif(
             moveData: [],
             startSfen,
             ...(rootComments.length > 0 ? { rootComment: rootComments.join("\n") } : {}),
-            error: "読み取れる指し手が見つかりませんでした",
+            error: t("match.kifuImport.noReadableMovesError"),
         };
     }
 

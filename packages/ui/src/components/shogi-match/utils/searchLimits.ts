@@ -1,4 +1,5 @@
 import type { Player } from "@shogi/app-core";
+import { formatNumber, getLocale, t } from "@shogi/i18n";
 import type { ClockSettings } from "../hooks/useClockManager";
 import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../types";
 
@@ -66,8 +67,10 @@ export function parseSearchLimitInput(
     const normalized = text.normalize("NFKC").replace(/,/g, "").trim();
     const value = /^[0-9]+$/.test(normalized) ? Number(normalized) : null;
     const max = SEARCH_LIMIT_MAX[kind];
-    if (value === null || value < 1) return { limit: null, error: "1 以上の整数で入れてください" };
-    if (value > max) return { limit: null, error: `${max.toLocaleString()} 以下にしてください` };
+    if (value === null || value < 1)
+        return { limit: null, error: t("match.searchLimit.invalidIntegerMessage") };
+    if (value > max)
+        return { limit: null, error: t("match.searchLimit.aboveMaximumMessage", { max }) };
     return {
         limit: kind === "nodes" ? { kind, nodes: value } : { kind, depth: value },
         error: null,
@@ -101,24 +104,26 @@ export function clockSettingsForLimits(
 
 /** 局面数を「12万」「3.4億」のように短く書く。 */
 export function formatNodeCount(nodes: number): string {
-    const units: Array<[number, string]> = [
-        [100_000_000, "億"],
-        [10_000, "万"],
-    ];
-    for (const [size, unit] of units) {
-        if (nodes >= size) {
-            const value = nodes / size;
-            const text =
-                value >= 100 ? String(Math.round(value)) : String(Math.round(value * 10) / 10);
-            return `${text}${unit}`;
-        }
+    if (getLocale() !== "ja") {
+        return formatNumber(nodes, { notation: "compact", maximumFractionDigits: 1 });
     }
-    return String(nodes);
+    const unit = nodes >= 100_000_000 ? 100_000_000 : nodes >= 10_000 ? 10_000 : null;
+    if (unit === null) return formatNumber(nodes, { useGrouping: false });
+    const value = nodes / unit;
+    const count = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+    return unit === 100_000_000
+        ? t("match.searchLimit.hundredMillionNodes", {
+              count: formatNumber(count, { useGrouping: false }),
+          })
+        : t("match.searchLimit.tenThousandNodes", {
+              count: formatNumber(count, { useGrouping: false }),
+          });
 }
 
 /** 読みの上限の表示（「100万局面」「深さ 12」）。時計どおりなら null。 */
 export function formatSearchLimit(limit: EngineSearchLimit): string | null {
-    if (limit.kind === "nodes") return `${formatNodeCount(limit.nodes)}局面`;
-    if (limit.kind === "depth") return `深さ ${limit.depth}`;
+    if (limit.kind === "nodes")
+        return t("match.moveDetails.nodesLabel", { nodes: formatNodeCount(limit.nodes) });
+    if (limit.kind === "depth") return t("match.engineReading.depthValue", { depth: limit.depth });
     return null;
 }

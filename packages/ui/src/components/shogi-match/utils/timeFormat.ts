@@ -1,3 +1,4 @@
+import { formatNumber, t } from "@shogi/i18n";
 /**
  * ミリ秒を MM:SS 形式にフォーマットする
  *
@@ -28,10 +29,17 @@ export function formatTime(ms: number): string {
 export function formatElapsedTime(ms: number): string {
     const clamped = Math.max(0, ms);
     if (clamped < 10_000 && clamped % 1000 !== 0) {
-        return `${(Math.floor(clamped / 100) / 10).toFixed(1)}秒`;
+        return t("match.elapsedTime.fractionalSeconds", {
+            seconds: formatNumber(Math.floor(clamped / 100) / 10, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+            }),
+        });
     }
     const totalSeconds = Math.floor(clamped / 1000);
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
+    return minutes > 0
+        ? t("match.elapsedTime.minutesAndSeconds", { minutes, seconds })
+        : t("match.elapsedTime.seconds", { seconds });
 }

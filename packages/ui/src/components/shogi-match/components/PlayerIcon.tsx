@@ -1,5 +1,6 @@
 import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "../../dialog";
@@ -62,8 +63,9 @@ export function PlayerIcon({
     const colorClass = side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai";
     const borderColorClass = side === "sente" ? "ring-wafuu-shu" : "ring-wafuu-ai";
     const marker = side === "sente" ? "☗" : "☖";
-    const aiAlt = side === "sente" ? "先手AI" : "後手AI";
-    const aiTitle = side === "sente" ? "先手" : "後手";
+    const aiAlt =
+        side === "sente" ? t("match.playerIcon.senteAiAlt") : t("match.playerIcon.goteAiAlt");
+    const aiTitle = side === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const selectedPresetKey = presetKey === undefined ? matchConfig.aiPresetKeys[side] : presetKey;
     const presetIconSrc = selectedPresetKey
         ? matchConfig.presetIconUrls[selectedPresetKey]
@@ -99,7 +101,7 @@ export function PlayerIcon({
                             borderColorClass,
                         )}
                         onClick={() => setIsZoomOpen(true)}
-                        aria-label={`${aiAlt}を拡大表示`}
+                        aria-label={t("match.playerIcon.expandImageButton", { name: aiAlt })}
                         aria-expanded={isZoomOpen}
                     >
                         {aiImage}
@@ -110,7 +112,9 @@ export function PlayerIcon({
                 {canZoom && (
                     <Dialog open={isZoomOpen} onOpenChange={setIsZoomOpen}>
                         <DialogContent className="w-auto max-w-[min(90vw,400px)] p-4">
-                            <DialogTitle className="sr-only">{aiAlt}を拡大表示</DialogTitle>
+                            <DialogTitle className="sr-only">
+                                {t("match.playerIcon.expandImageButton", { name: aiAlt })}
+                            </DialogTitle>
                             <div className="flex flex-col items-center gap-3">
                                 <img
                                     src={aiIconSrc}
@@ -135,7 +139,7 @@ export function PlayerIcon({
                 colorClass,
                 className,
             )}
-            title={side === "sente" ? "先手" : "後手"}
+            title={side === "sente" ? t("common.senteLabel") : t("common.goteLabel")}
         >
             {marker}
         </span>

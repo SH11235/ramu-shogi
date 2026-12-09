@@ -6,6 +6,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { MouseEvent, PointerEvent, ReactElement } from "react";
 import { useRef } from "react";
 import { Card } from "../../card";
@@ -438,7 +439,7 @@ export function EvalGraph({
                 viewBox={`0 0 100 ${height}`}
                 preserveAspectRatio="none"
                 role="img"
-                aria-label="評価値推移グラフ"
+                aria-label={t("match.evalGraph.graphLabel")}
             >
                 {/* 水平グリッド線 */}
                 {yAxisLabels.map((label) => (
@@ -563,8 +564,8 @@ export function EvalGraph({
                         className="ml-8 bg-transparent border-0 p-0 block text-left w-[calc(100%-32px)] cursor-pointer"
                         style={{ height }}
                         onClick={onClick}
-                        aria-label="評価値グラフを拡大表示"
-                        title="クリックで拡大"
+                        aria-label={t("match.evalGraph.expandButton")}
+                        title={t("match.evalGraph.expandHint")}
                     >
                         {compactSvg}
                     </button>
@@ -585,8 +586,8 @@ export function EvalGraph({
                         {...scrubHandlers}
                         aria-label={
                             scrubbable
-                                ? "グラフを押すか、なぞって手数を選択"
-                                : "グラフをクリックして手数を選択"
+                                ? t("match.evalGraph.touchNavigationHint")
+                                : t("match.evalGraph.mouseNavigationHint")
                         }
                     >
                         {compactSvg}
@@ -608,7 +609,7 @@ export function EvalGraph({
                 {/* X軸ラベル（手数） */}
                 <div className="flex justify-between ml-8 mt-0.5 font-mono text-xs text-wafuu-sumi-light tabular-nums">
                     {xAxisLabels.map((ply) => (
-                        <span key={ply}>{ply}手</span>
+                        <span key={ply}>{t("match.evalGraph.plyLabel", { count: ply })}</span>
                     ))}
                 </div>
             </>
@@ -653,7 +654,9 @@ export function EvalGraph({
                                     className="pointer-events-auto absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
                                     style={style}
                                     onClick={() => onMarkerSelect(marker)}
-                                    aria-label={`${marker.label}へ移動`}
+                                    aria-label={t("match.evalGraph.jumpToMarkerLabel", {
+                                        label: marker.label,
+                                    })}
                                     title={marker.label}
                                 >
                                     <span className={shapeClass} />
@@ -693,7 +696,7 @@ export function EvalGraph({
             viewBox={`0 0 100 ${height}`}
             preserveAspectRatio="none"
             role="img"
-            aria-label="評価値推移グラフ"
+            aria-label={t("match.evalGraph.graphLabel")}
         >
             {/* 背景グリッド */}
             <line
@@ -791,15 +794,15 @@ export function EvalGraph({
     const outerContent = (
         <>
             <div className="flex justify-between items-center mb-1.5">
-                <span className="font-bold text-sm">評価値推移</span>
+                <span className="font-bold text-sm">{t("match.evalGraph.heading")}</span>
                 {/* 拡大ボタン（onPlySelectとonClickの両方がある場合） */}
                 {onPlySelect && onClick && (
                     <button
                         type="button"
                         className="p-1 text-wafuu-sumi-light hover:text-wafuu-sumi hover:bg-accent/50 rounded transition-colors"
                         onClick={onClick}
-                        aria-label="評価値グラフを拡大表示"
-                        title="拡大表示"
+                        aria-label={t("match.evalGraph.expandButton")}
+                        title={t("match.evalGraph.expandShortButton")}
                     >
                         <svg
                             width="14"
@@ -850,7 +853,7 @@ export function EvalGraph({
                         className="ml-5 bg-transparent border-0 p-0 block text-left w-[calc(100%-20px)] cursor-crosshair"
                         style={{ height }}
                         onClick={handleGraphClick}
-                        aria-label="グラフをクリックして手数を選択"
+                        aria-label={t("match.evalGraph.mouseNavigationHint")}
                     >
                         {graphSvg}
                     </button>
@@ -873,7 +876,7 @@ export function EvalGraph({
             <div className="flex justify-between mt-1 ml-5">
                 <span className="font-mono text-xs text-wafuu-sumi-light tabular-nums">0</span>
                 <span className="font-mono text-xs text-wafuu-sumi-light tabular-nums">
-                    {Math.max(evalHistory.length - 1, 0)}手
+                    {t("match.evalGraph.plyLabel", { count: Math.max(evalHistory.length - 1, 0) })}
                 </span>
             </div>
         </>
@@ -897,7 +900,11 @@ export function EvalGraph({
                 elevation="floating"
                 className="w-[var(--panel-width)] cursor-pointer p-3 text-left"
             >
-                <button type="button" onClick={onClick} aria-label="評価値グラフを拡大表示">
+                <button
+                    type="button"
+                    onClick={onClick}
+                    aria-label={t("match.evalGraph.expandButton")}
+                >
                     {outerContent}
                 </button>
             </Card>

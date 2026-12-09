@@ -5,6 +5,7 @@
  * 対局進行状態は MatchStateContext から取得
  */
 
+import { t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
@@ -117,22 +118,28 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                     <div className="flex items-center justify-end w-full gap-4">
                         {/* 手数表示 */}
                         <output className={`${TEXT_CLASSES.moveCount} !m-0 whitespace-nowrap`}>
-                            {moves.length === 0 ? "開始局面" : `${moves.length}手目`}
+                            {moves.length === 0
+                                ? t("match.kifuPanel.initialPositionLabel")
+                                : t("match.pcBoard.moveNumberLabel", { count: moves.length })}
                         </output>
 
                         {/* 手番表示 */}
                         <output
                             className={`${TEXT_CLASSES.mutedSecondary} whitespace-nowrap flex items-center gap-1`}
                         >
-                            手番:{" "}
-                            <PlayerIcon
-                                side={position.turn}
-                                isAI={
-                                    gameMode !== "reviewing" &&
-                                    sides[position.turn].role === "engine"
-                                }
-                                size="lg"
-                            />
+                            {tRich("match.pcBoard.turnLabel", {
+                                player: () => (
+                                    <PlayerIcon
+                                        key="player"
+                                        side={position.turn}
+                                        isAI={
+                                            gameMode !== "reviewing" &&
+                                            sides[position.turn].role === "engine"
+                                        }
+                                        size="lg"
+                                    />
+                                ),
+                            })}
                         </output>
 
                         {/* 反転ボタン */}
@@ -143,10 +150,10 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                             className={`flex items-center gap-1 px-2 py-1 rounded-md border border-border cursor-pointer text-sm whitespace-nowrap ${
                                 flipBoard ? "bg-wafuu-kin/20" : "bg-card"
                             }`}
-                            title="盤面を反転"
+                            title={t("match.playControls.flipBoardButton")}
                         >
                             <FlipBoardIcon />
-                            <span>反転</span>
+                            <span>{t("match.pcBoard.flipButton")}</span>
                         </button>
                         <SoundToggle />
                     </div>
