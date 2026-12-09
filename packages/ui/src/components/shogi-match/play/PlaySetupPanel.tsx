@@ -8,7 +8,7 @@
 import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
-import { type SimpleMessageId, t } from "@shogi/i18n";
+import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "../../button";
@@ -452,7 +452,9 @@ export function PlaySetupPanel({
                         model: noteSource.label ?? "",
                         size: noteSource.size,
                     })}
-                </span>{" "}
+                </span>
+                {/* 中国語は句点の後に空白を入れない (日本語・英語は文とボタンの間を空ける) */}
+                {getLocale().startsWith("zh") ? "" : " "}
                 <button
                     type="button"
                     onClick={handleQuickStart}

@@ -635,7 +635,7 @@
     "setup.threadsLabel": "线程",
     "setup.threadsSelectLabel": "线程数",
     "setup.unlimitedOption": "无限制",
-    "setup.useLightweightAiButton": "不下载，直接与简易 AI 对局",
+    "setup.useLightweightAiButton": "不下载，直接与简易AI对局",
     "setup.watchAiGameOption": "观看 AI 之间对局",
     "setup.weakLabel": "弱",
     "skillLevel.engineStrengthLabel": "引擎强度",

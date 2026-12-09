@@ -540,7 +540,7 @@
     "workspace.signedOutNotice": "登录已过期，当前无法编辑此笔记。重新登录后即可继续编辑（未保存的注释草稿仍会保留）。",
     "workspace.unrestoredVariationsNotice": "此笔记中有 {count, plural, other {# 条}}变化因无法还原棋盘而未显示（数据未被删除）。",
     "workspace.unsavedDraftLabel": "有未保存的草稿",
-    "workspace.useMaterialAiButton": "不下载，使用简易 AI 分析",
+    "workspace.useMaterialAiButton": "不下载，使用简易AI分析",
     "workspaceHeader.editTitleTooltip": "点击编辑标题",
     "workspaceHeader.newNoteButton": "新建笔记",
     "workspaceHeader.settingsButton": "分析设置",
