@@ -1,3 +1,4 @@
+import { formatDateTime, t } from "@shogi/i18n";
 /**
  * 研究ノートの一覧（Desktop）。
  *
@@ -41,9 +42,12 @@ interface Props {
 }
 
 function progressLabel(item: StudyLocalSummary): string {
-    if (item.resultCount <= 0) return "未解析";
-    if (item.resultCount >= item.nodeCount) return "解析済み";
-    return `解析 ${item.resultCount} / ${item.nodeCount} 局面`;
+    if (item.resultCount <= 0) return t("desktop.studies.notAnalyzedStatus");
+    if (item.resultCount >= item.nodeCount) return t("desktop.studies.analyzedStatus");
+    return t("desktop.studies.analysisProgress", {
+        analyzed: item.resultCount,
+        total: item.nodeCount,
+    });
 }
 
 export function StudiesView({
@@ -91,8 +95,7 @@ export function StudiesView({
     }, []);
     const [isCreating, setIsCreating] = useState(false);
     const handleImport = async (source: StudyKifuSource): Promise<void> => {
-        if (busyRef.current)
-            throw new Error("ほかの棋譜を取り込んでいます。終わってからお試しください。");
+        if (busyRef.current) throw new Error(t("desktop.studies.importInProgressError"));
         busyRef.current = true;
         setIsCreating(true);
         try {
@@ -109,9 +112,7 @@ export function StudiesView({
     const [formBusy, setFormBusy] = useState(false);
     const startFromHirate = (source: StudyKifuSource): Promise<void> =>
         formBusyRef.current
-            ? Promise.reject(
-                  new Error("棋譜のファイルを読んでいます。読み終えてからお試しください。"),
-              )
+            ? Promise.reject(new Error(t("desktop.studies.readingFileError")))
             : handleImport(source);
 
     const confirmDelete = (): void => {
@@ -120,7 +121,7 @@ export function StudiesView({
         if (!target) return;
         sync.deleteStudy(target.id).catch((error: unknown) => {
             console.error("[study] ノートを削除できませんでした", error);
-            setLoadError("ノートを削除できませんでした。");
+            setLoadError(t("desktop.studies.deleteError"));
         });
     };
 
@@ -128,20 +129,23 @@ export function StudiesView({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" onClick={onBackToLocal}>
-                    ← ローカル対局へ戻る
+                    {t("desktop.studies.backToLocalButton")}
                 </Button>
                 {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
-                <h1 className="text-sm font-semibold text-wafuu-sumi">研究ノート（整備中）</h1>
+                <h1 className="text-sm font-semibold text-wafuu-sumi">
+                    {t("desktop.studies.heading")}
+                </h1>
                 <span className="text-xs text-wafuu-sumi-light">
-                    ノートは、この端末の中に保存されます。
+                    {t("desktop.studies.localStorageDescription")}
                 </span>
             </div>
 
             <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
-                <h2 className="text-base font-semibold text-wafuu-sumi">盤で検討する</h2>
+                <h2 className="text-base font-semibold text-wafuu-sumi">
+                    {t("desktop.studies.boardHeading")}
+                </h2>
                 <p className="text-sm text-wafuu-sumi-light">
-                    平手の開始局面から、盤で手を指して変化を研究できます。指した局面は AI
-                    の読みと一緒に保存されます。
+                    {t("desktop.studies.boardDescription")}
                 </p>
                 <StudyStartFromHirateButton
                     onImport={startFromHirate}
@@ -152,10 +156,10 @@ export function StudiesView({
 
             <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
                 <h2 className="text-base font-semibold text-wafuu-sumi">
-                    棋譜を取り込んで、研究ノートを作る
+                    {t("desktop.studies.importHeading")}
                 </h2>
                 <p className="text-sm text-wafuu-sumi-light">
-                    棋譜を取り込んで全体を解析すると、見直すべき手が自動で並びます。解析結果・変化・コメントは自動で保存されます。
+                    {t("desktop.studies.importDescription")}
                 </p>
                 <StudyImportForm
                     onImport={handleImport}
@@ -165,7 +169,7 @@ export function StudiesView({
                         formBusyRef.current = busy;
                         setFormBusy(busy);
                     }}
-                    storageNote="読んだ棋譜は、この端末の中で研究ノートになります。"
+                    storageNote={t("desktop.studies.importStorageNote")}
                 />
             </section>
 
@@ -176,12 +180,14 @@ export function StudiesView({
             )}
             {items === null && !loadError && (
                 <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
-                    読み込み中...
+                    {t("common.loadingMessage")}
                 </p>
             )}
             {items !== null && items.length > 0 && (
                 <>
-                    <p className="text-xs text-wafuu-sumi-light">{items.length} 件</p>
+                    <p className="text-xs text-wafuu-sumi-light">
+                        {t("desktop.studies.count", { count: items.length })}
+                    </p>
                     <ul className="grid gap-3">
                         {items.map((item) => {
                             const players = studyPlayersLabel(item.meta);
@@ -210,18 +216,28 @@ export function StudiesView({
                                             <span>{studyOriginLabel(item.origin)}</span>
                                             <span>{progressLabel(item)}</span>
                                             <span>
-                                                更新{" "}
-                                                {new Date(item.updatedAt).toLocaleString("ja-JP")}
+                                                {t("desktop.studies.updatedAt", {
+                                                    date: formatDateTime(new Date(item.updatedAt), {
+                                                        year: "numeric",
+                                                        month: "numeric",
+                                                        day: "numeric",
+                                                        hour: "numeric",
+                                                        minute: "2-digit",
+                                                        second: "2-digit",
+                                                    }),
+                                                })}
                                             </span>
                                         </span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setDeleteTarget(item)}
-                                        aria-label={`「${item.title}」を削除`}
+                                        aria-label={t("desktop.studies.deleteLabel", {
+                                            title: item.title,
+                                        })}
                                         className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
-                                        削除
+                                        {t("common.deleteButton")}
                                     </button>
                                 </li>
                             );
@@ -238,15 +254,18 @@ export function StudiesView({
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>この研究ノートを削除しますか？</AlertDialogTitle>
+                        <AlertDialogTitle>{t("desktop.studies.deleteTitle")}</AlertDialogTitle>
                         <AlertDialogDescription>
-                            「{deleteTarget?.title}
-                            」と、その解析結果・変化・コメントを、この端末から削除します。元に戻せません。
+                            {t("desktop.studies.deleteDescription", {
+                                title: deleteTarget?.title ?? "",
+                            })}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>やめる</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDelete}>削除する</AlertDialogAction>
+                        <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmDelete}>
+                            {t("desktop.studies.confirmDeleteButton")}
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

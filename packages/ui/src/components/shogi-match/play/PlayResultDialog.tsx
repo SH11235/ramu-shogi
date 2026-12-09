@@ -6,6 +6,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { GameResult } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
@@ -148,8 +149,16 @@ function ResultDialogBody({
                         {headline.text}
                     </DialogPrimitive.Title>
                     <p className="text-sm font-medium text-wafuu-sumi">
-                        {reasonText} ・ {result.totalMoves}手まで
-                        {play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
+                        {play.hintCount > 0
+                            ? t("match.result.summaryWithHints", {
+                                  reason: reasonText,
+                                  count: result.totalMoves,
+                                  hints: play.hintCount,
+                              })
+                            : t("match.result.summary", {
+                                  reason: reasonText,
+                                  count: result.totalMoves,
+                              })}
                     </p>
                 </div>
                 <DialogPrimitive.Close asChild>
@@ -157,7 +166,7 @@ function ResultDialogBody({
                         type="button"
                         className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-sm px-1 text-sm text-wafuu-sumi-light hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                        盤を見る
+                        {t("match.result.showBoardButton")}
                         <CloseIcon className="size-3.5" />
                     </button>
                 </DialogPrimitive.Close>
@@ -172,7 +181,7 @@ function ResultDialogBody({
                     className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
                     onClick={closeThen(play.rematch)}
                 >
-                    もう一局
+                    {t("match.result.playAgainButton")}
                 </Button>
             </div>
             {/* PC の右欄と操作の並び・名前を揃える。スマホの下の行は「次の対局」で設定に戻る。 */}
@@ -188,7 +197,7 @@ function ResultDialogBody({
                         )}
                         onClick={closeThen(openStudy)}
                     >
-                        研究ノートで開く
+                        {t("match.result.openInStudyButton")}
                     </Button>
                 )}
                 <Button
@@ -198,7 +207,7 @@ function ResultDialogBody({
                     className={cn(PLAY_OUTLINE_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}
                     onClick={closeThen(play.newGame)}
                 >
-                    設定を変える
+                    {t("match.result.editSettingsButton")}
                 </Button>
             </div>
             <KifuCopyButtons centered />

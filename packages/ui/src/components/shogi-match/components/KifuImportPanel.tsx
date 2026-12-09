@@ -5,6 +5,7 @@
  * 読んだ内容は端末内で盤面へ反映するだけで、サーバーには送らない。
  */
 
+import { sentenceSeparator, t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Card } from "../../card";
 import { useKifuTextImport } from "../hooks/useKifuTextImport";
@@ -37,23 +38,45 @@ export function KifuImportPanel({
         // 要素どうしの間隔は親の gap で決める (子に margin を持たせない)。
         <Card elevation="floating" className="flex w-full flex-col gap-3 p-3">
             <div className="flex flex-col gap-2">
-                <div className="font-bold">インポート（SFEN / KIF / CSA）</div>
+                <div className="font-bold">{t("match.kifuImport.heading")}</div>
 
                 {/* 説明文 */}
                 <div className="text-xs text-wafuu-sumi-light">
-                    SFEN形式の局面、またはKIF・CSA形式の棋譜を貼り付けるか、ファイルを選んでください
+                    {t("match.kifuImport.instructions")}
                     <br />
-                    例: <code className="bg-muted px-1 rounded">startpos moves 7g7f 3c3d</code>
+                    {tRich("match.kifuImport.formatExample", {
+                        text: "startpos moves 7g7f 3c3d",
+                        example: (chunks) => (
+                            <code key="example" className="bg-muted px-1 rounded">
+                                {chunks}
+                            </code>
+                        ),
+                    })}
                     <br />
-                    例: <code className="bg-muted px-1 rounded">1 ７六歩(77)</code>
+                    {tRich("match.kifuImport.formatExample", {
+                        text: "1 ７六歩(77)",
+                        example: (chunks) => (
+                            <code key="example" className="bg-muted px-1 rounded">
+                                {chunks}
+                            </code>
+                        ),
+                    })}
                     <br />
-                    例: <code className="bg-muted px-1 rounded">+7776FU</code>
-                    （CSA は評価値・読み筋・消費時間も読み込みます）
+                    {tRich("match.kifuImport.formatExample", {
+                        text: "+7776FU",
+                        example: (chunks) => (
+                            <code key="example" className="bg-muted px-1 rounded">
+                                {chunks}
+                            </code>
+                        ),
+                    })}
+                    {sentenceSeparator()}
+                    {t("match.kifuImport.csaCapabilities")}
                 </div>
 
                 {/* 入力エリア */}
                 <textarea
-                    aria-label="棋譜または局面のテキスト"
+                    aria-label={t("match.kifuImport.textInputLabel")}
                     value={inputValue}
                     onChange={(e) => handleInputChange(e.target.value)}
                     placeholder={
@@ -79,12 +102,14 @@ export function KifuImportPanel({
                 onClick={() => void handleImport()}
                 disabled={!positionReady || !inputValue.trim()}
             >
-                {success ? "読み込み完了" : "読み込み"}
+                {success
+                    ? t("match.kifuImport.importedButton")
+                    : t("match.kifuImport.importButton")}
             </button>
 
             {/* ファイル選択 */}
             <label className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
-                ファイルから読み込む（.csa / .kif / .kifu / .sfen / .txt）
+                {t("match.kifuImport.importFileButton")}
                 <input
                     type="file"
                     accept={KIFU_FILE_ACCEPT}

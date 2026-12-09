@@ -1,4 +1,5 @@
 import type { PieceType, Player, PositionState, Square } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { applyDropResult } from "../dnd/dropLogic";
 import type { DropResult } from "../dnd/types";
 import { usePieceDnd } from "../dnd/usePieceDnd";
@@ -27,7 +28,10 @@ export function usePositionEditDnd({
 
         const applied = applyDropResult(result, positionRef.current);
         if (!applied.ok) {
-            setMessage({ text: applied.error ?? "ドロップに失敗しました", type: "error" });
+            setMessage({
+                text: applied.error ?? t("match.positionEditor.dropError"),
+                type: "error",
+            });
             return;
         }
 

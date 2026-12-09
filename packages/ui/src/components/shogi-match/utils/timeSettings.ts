@@ -3,6 +3,7 @@
  */
 
 import type { Player } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ClockSettings } from "../hooks/useClockManager";
 
 /**
@@ -80,15 +81,6 @@ export function isSameClock(a: ClockSettings[Player], b: ClockSettings[Player]):
     );
 }
 
-/** 「10分」「1分30秒」「30秒」。0 なら空文字。 */
-function formatDuration(ms: number): string {
-    const total = Math.round(ms / 1000);
-    const minutes = Math.floor(total / 60);
-    const rest = total % 60;
-    if (minutes > 0) return rest > 0 ? `${minutes}分${rest}秒` : `${minutes}分`;
-    return rest > 0 ? `${rest}秒` : "";
-}
-
 /**
  * 時間の決まりを言葉にする。「+」は加算（フィッシャー）だけに使い、秒読みは「秒読み」と書く
  * （「10分+30秒」は将棋では秒読み、チェスでは加算と読まれて紛らわしい）。
@@ -101,19 +93,24 @@ export function formatTimeRule(
     clock: Pick<ClockSettings[Player], "mainMs" | "byoyomiMs" | "incrementMs">,
     options?: { perMove?: boolean },
 ): string {
-    const main = formatDuration(clock.mainMs);
-    const byoyomiSeconds = Math.round(clock.byoyomiMs / 1000);
-    const incrementSeconds = Math.round(clock.incrementMs / 1000);
-    const parts: string[] = [];
-    if (main) parts.push(main);
-    if (incrementSeconds > 0) parts.push(`+${incrementSeconds}秒`);
-    if (byoyomiSeconds > 0) {
-        parts.push(
-            !main && incrementSeconds === 0 && options?.perMove
-                ? `1手${byoyomiSeconds}秒`
-                : `秒読み${byoyomiSeconds}秒`,
-        );
-    }
-    if (main && incrementSeconds === 0 && byoyomiSeconds === 0) parts.push("切れ負け");
-    return parts.join(" ");
+    const mainSeconds = Math.round(clock.mainMs / 1000);
+    const minutes = Math.floor(mainSeconds / 60);
+    const rest = mainSeconds % 60;
+    const hasMain = mainSeconds > 0 ? "yes" : "no";
+    const increment = Math.round(clock.incrementMs / 1000);
+    const byoyomi = Math.round(clock.byoyomiMs / 1000);
+    if (increment > 0 && byoyomi > 0)
+        return t("match.clockRule.incrementAndByoyomi", {
+            minutes,
+            rest,
+            hasMain,
+            increment,
+            byoyomi,
+        });
+    if (increment > 0) return t("match.clockRule.increment", { minutes, rest, hasMain, increment });
+    if (byoyomi > 0 && hasMain === "no" && options?.perMove)
+        return t("match.clockRule.perMove", { byoyomi });
+    if (byoyomi > 0) return t("match.clockRule.byoyomi", { minutes, rest, hasMain, byoyomi });
+    if (hasMain === "yes") return t("match.clockRule.suddenDeath", { minutes, rest });
+    return "";
 }

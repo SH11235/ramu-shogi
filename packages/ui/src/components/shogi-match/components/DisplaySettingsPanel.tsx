@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { NativeSelect } from "../../native-select";
@@ -39,11 +40,11 @@ export function DisplaySettingsPanel({
     return (
         <section
             id="board-display-settings"
-            aria-label="表示設定"
+            aria-label={t("match.displaySettings.heading")}
             className="flex flex-col gap-4 border-t border-border p-3"
         >
             <label className="flex flex-col gap-2 text-sm">
-                <span>{SQUARE_NOTATION_LABEL}</span>
+                <span>{t(SQUARE_NOTATION_LABEL)}</span>
                 <NativeSelect
                     value={settings.squareNotation}
                     onChange={(event) =>
@@ -55,13 +56,13 @@ export function DisplaySettingsPanel({
                 >
                     {SQUARE_NOTATION_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {t(opt.label)}
                         </option>
                     ))}
                 </NativeSelect>
             </label>
             <label className="flex flex-col gap-2 text-sm">
-                <span>{BOARD_PATTERN_LABEL}</span>
+                <span>{t(BOARD_PATTERN_LABEL)}</span>
                 <NativeSelect
                     value={boardPattern}
                     onChange={(event) => setBoardPattern(event.target.value as BoardPattern)}
@@ -73,8 +74,8 @@ export function DisplaySettingsPanel({
                     ))}
                 </NativeSelect>
             </label>
-            <label className="flex flex-col gap-2 text-sm" title={CANDIDATE_ARROW_HINT}>
-                <span>{CANDIDATE_ARROW_LABEL}</span>
+            <label className="flex flex-col gap-2 text-sm" title={t(CANDIDATE_ARROW_HINT)}>
+                <span>{t(CANDIDATE_ARROW_LABEL)}</span>
                 <NativeSelect
                     value={candidateArrowOption(settings)}
                     onChange={(event) =>
@@ -83,26 +84,31 @@ export function DisplaySettingsPanel({
                 >
                     {CANDIDATE_ARROW_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {t(opt.label)}
                         </option>
                     ))}
                 </NativeSelect>
             </label>
-            {TOGGLES.map((key) => (
-                <label
-                    key={key}
-                    className="flex cursor-pointer items-center gap-3 text-sm"
-                    title={DISPLAY_TOGGLE_HINTS[key]}
-                >
-                    <input
-                        type="checkbox"
-                        checked={settings[key]}
-                        onChange={(event) => onChange({ ...settings, [key]: event.target.checked })}
-                        className={DISPLAY_TOGGLE_CHECKBOX_CLASS}
-                    />
-                    <span>{DISPLAY_TOGGLE_LABELS[key]}</span>
-                </label>
-            ))}
+            {TOGGLES.map((key) => {
+                const hintId = DISPLAY_TOGGLE_HINTS[key];
+                return (
+                    <label
+                        key={key}
+                        className="flex cursor-pointer items-center gap-3 text-sm"
+                        title={hintId ? t(hintId) : undefined}
+                    >
+                        <input
+                            type="checkbox"
+                            checked={settings[key]}
+                            onChange={(event) =>
+                                onChange({ ...settings, [key]: event.target.checked })
+                            }
+                            className={DISPLAY_TOGGLE_CHECKBOX_CLASS}
+                        />
+                        <span>{t(DISPLAY_TOGGLE_LABELS[key])}</span>
+                    </label>
+                );
+            })}
         </section>
     );
 }

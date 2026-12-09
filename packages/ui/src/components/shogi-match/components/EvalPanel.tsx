@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { Card } from "../../card";
 import { ChevronIcon } from "../../chevron-icon";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
@@ -71,10 +72,10 @@ export function EvalPanel({
                     aria-expanded={isOpen}
                 >
                     <div className="flex items-center gap-2">
-                        <span className={SECTION_TITLE_CLASS}>評価値グラフ</span>
+                        <span className={SECTION_TITLE_CLASS}>{t("match.evalPanel.heading")}</span>
                         {!isOpen && (
                             <span className="text-xs text-wafuu-sumi-light font-normal">
-                                （クリックで展開）
+                                {t("match.evalPanel.expandHint")}
                             </span>
                         )}
                     </div>
@@ -82,7 +83,7 @@ export function EvalPanel({
                 </button>
             ) : (
                 <div className={cn(SECTION_TITLE_CLASS, "border-b border-border px-3 py-2.5")}>
-                    評価値グラフ
+                    {t("match.evalPanel.heading")}
                 </div>
             )}
 

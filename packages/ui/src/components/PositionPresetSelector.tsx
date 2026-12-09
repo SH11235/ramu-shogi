@@ -1,3 +1,4 @@
+import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 // 開始局面セレクター
 // ローカル対局・オンライン対局で共通使用
 
@@ -11,49 +12,39 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 interface PositionPreset {
     /** API に送信する startSfen 値（"startpos" または "handicap:xxx" または SFEN 文字列） */
     value: string;
-    label: string;
+    label: SimpleMessageId;
     /** 選択時に表示する補助説明 */
-    description?: string;
+    description?: SimpleMessageId;
 }
 
 /** v0.1 プリセット一覧（仕様書 §5.2 準拠） */
 export const POSITION_PRESETS: PositionPreset[] = [
-    { value: "startpos", label: "平手" },
+    { value: "startpos", label: "preset.position.standardLabel" },
     {
         value: "handicap:bishop",
-        label: "角落ち",
-        description: "後手（上手）が角行を落とし、最初に指します。",
+        label: "preset.position.bishopHandicapLabel",
+        description: "preset.position.bishopHandicapDescription",
     },
     {
         value: "handicap:rook",
-        label: "飛車落ち",
-        description: "後手（上手）が飛車を落とし、最初に指します。",
+        label: "preset.position.rookHandicapLabel",
+        description: "preset.position.rookHandicapDescription",
     },
     {
         value: "handicap:rook-bishop",
-        label: "飛車角落ち",
-        description: "後手（上手）が飛車と角行を落とし、最初に指します。",
+        label: "preset.position.rookBishopHandicapLabel",
+        description: "preset.position.rookBishopHandicapDescription",
     },
     {
         value: "custom",
-        label: "SFEN 直接入力",
-        description:
-            "局面を SFEN（盤面・手番・持ち駒・手数を 1 行で書いたもの）で貼り付けます。将棋ソフトの「局面のコピー」などで得られます。",
+        label: "preset.position.customSfenLabel",
+        description: "preset.position.customSfenDescription",
     },
 ];
 
 const CUSTOM_VALUE = "custom";
 
-const ONLINE_FORMAT_MESSAGE =
-    "オンライン対局では読み取れない局面です。SFEN の書き方を確認してください";
-const ONLINE_FIELD_COUNT_MESSAGE =
-    "SFEN は「盤面 手番 持ち駒 手数」の 4 つだけにしてください。先頭の sfen や後ろの moves は外してください";
-const ONLINE_KING_COUNT_MESSAGE =
-    "オンライン対局では、先手と後手の玉が 1 枚ずつある局面だけ使えます";
-const ONLINE_PIECE_COUNT_MESSAGE =
-    "駒が多すぎます。盤と持ち駒を合わせて、歩は 18 枚、香・桂・銀・金は 4 枚、角・飛は 2 枚までです";
 const ONLINE_MAX_START_PLY = 1_000_000;
-const ONLINE_PLY_MESSAGE = `SFEN の最後の数字（手数）は 1 から ${ONLINE_MAX_START_PLY.toLocaleString("ja-JP")} までにしてください`;
 const ONLINE_MAX_SFEN_LENGTH = 512;
 
 // 盤上と両者の持ち駒を合わせた枚数の上限。サーバーの合法手判定はこれを超える局面を読めない
@@ -69,22 +60,23 @@ export function onlineStartSfenProblem(value: string): string | null {
     const fields = value.trim().split(/\s+/);
     // 手数を省いた「盤面 手番 持ち駒」は、サーバーが 1 手目として受け付ける
     if (fields.length === 3) fields.push("1");
-    if (fields.length > 4) return ONLINE_FIELD_COUNT_MESSAGE;
-    if (fields.length < 4) return ONLINE_FORMAT_MESSAGE;
+    if (fields.length > 4) return t("preset.position.fieldCountError");
+    if (fields.length < 4) return t("preset.position.invalidOnlineSfenError");
     const [board = "", turn, hands = "", ply = ""] = fields;
     const counts =
         value.length <= ONLINE_MAX_SFEN_LENGTH && (turn === "b" || turn === "w")
             ? countPieces(board, hands)
             : null;
-    if (!counts) return ONLINE_FORMAT_MESSAGE;
-    if (counts.get("K") !== 1 || counts.get("k") !== 1) return ONLINE_KING_COUNT_MESSAGE;
+    if (!counts) return t("preset.position.invalidOnlineSfenError");
+    if (counts.get("K") !== 1 || counts.get("k") !== 1) return t("preset.position.kingCountError");
     const tooMany = Object.entries(PIECE_LIMITS).some(
         ([piece, max]) => (counts.get(piece) ?? 0) + (counts.get(piece.toLowerCase()) ?? 0) > max,
     );
-    if (tooMany) return ONLINE_PIECE_COUNT_MESSAGE;
+    if (tooMany) return t("preset.position.pieceCountError");
     // サーバーは先頭に 0 の付いた手数や数字以外を書式の誤りとして断る
-    if (!/^(0|-?[1-9]\d*)$/.test(ply)) return ONLINE_FORMAT_MESSAGE;
-    if (Number(ply) < 1 || Number(ply) > ONLINE_MAX_START_PLY) return ONLINE_PLY_MESSAGE;
+    if (!/^(0|-?[1-9]\d*)$/.test(ply)) return t("preset.position.invalidOnlineSfenError");
+    if (Number(ply) < 1 || Number(ply) > ONLINE_MAX_START_PLY)
+        return t("preset.position.plyRangeError", { maxPly: formatNumber(ONLINE_MAX_START_PLY) });
     return null;
 }
 
@@ -122,24 +114,23 @@ function countPieces(board: string, hands: string): Map<string, number> | null {
 // ─── バリデーション ────────────────────────────────────────────────────────────
 
 function validateCustomSfen(sfen: string): string | null {
-    if (!sfen.trim()) return "局面（SFEN）を入力してください";
+    if (!sfen.trim()) return t("preset.position.emptySfenError");
 
     // SFEN形式: 「盤面 手番 持駒 手数」をスペース区切りで
     const parts = sfen.trim().split(/\s+/);
     // USI の position コマンドや棋譜ソフトの出力をそのまま貼ると、先頭の sfen や後ろの moves が付く
     if (parts[0] === "position" || parts[0] === "sfen" || parts.includes("moves"))
-        return ONLINE_FIELD_COUNT_MESSAGE;
-    if (parts.length < 3)
-        return "有効な局面ではありません（例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1）";
+        return t("preset.position.fieldCountError");
+    if (parts.length < 3) return t("preset.position.invalidSfenError");
 
     const [board, turn] = parts;
 
     // 盤面: スラッシュで9段に分かれていること
     const rows = board.split("/");
-    if (rows.length !== 9) return "盤面の形式が正しくありません（スラッシュ区切りで9段必要）";
+    if (rows.length !== 9) return t("preset.position.invalidBoardError");
 
     // 手番: b（先手）または w（後手）
-    if (turn !== "b" && turn !== "w") return "手番の指定が正しくありません（b = 先手 / w = 後手）";
+    if (turn !== "b" && turn !== "w") return t("preset.position.invalidTurnError");
 
     return null;
 }
@@ -244,8 +235,8 @@ export function PositionPresetSelector({
     return (
         <div className="flex flex-col gap-2">
             <Select value={selectValue} onValueChange={handleSelectChange} disabled={disabled}>
-                <SelectTrigger aria-label="開始局面を選択">
-                    <SelectValue placeholder="開始局面を選択..." />
+                <SelectTrigger aria-label={t("preset.position.selectLabel")}>
+                    <SelectValue placeholder={t("preset.position.selectPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                     {POSITION_PRESETS.map((preset) => (
@@ -254,17 +245,17 @@ export function PositionPresetSelector({
                             value={preset.value}
                             className="min-h-10 text-sm"
                         >
-                            {preset.label}
+                            {t(preset.label)}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
             {selectValue === CUSTOM_VALUE && (
                 <Input
-                    aria-label="開始局面の SFEN"
+                    aria-label={t("preset.position.sfenInputLabel")}
                     disabled={disabled}
                     aria-describedby={messageId}
-                    placeholder="例: lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
+                    placeholder={t("preset.position.sfenPlaceholder")}
                     value={customSfen}
                     onChange={(e) => handleCustomInput(e.target.value)}
                     onFocus={() => setEditing(true)}
@@ -286,7 +277,7 @@ export function PositionPresetSelector({
                         shownError ? "text-destructive" : "text-wafuu-sumi-light"
                     }`}
                 >
-                    {shownError ?? selectedPreset?.description}
+                    {shownError ?? (selectedPreset?.description && t(selectedPreset.description))}
                 </p>
             )}
         </div>

@@ -5,8 +5,8 @@
  */
 
 import type { GameResult, Player } from "@shogi/app-core";
-import { getWinnerLabel } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../../button";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -29,11 +29,32 @@ export function useResultHeadline(result: GameResult): {
     if (senteIsHuman !== goteIsHuman && result.winner) {
         const mySide = senteIsHuman ? "sente" : "gote";
         return result.winner === mySide
-            ? { text: "あなたの勝ち", short: "勝ち", tone: "win" }
-            : { text: "あなたの負け", short: "負け", tone: "lose" };
+            ? {
+                  text: t("match.result.yourWinLabel"),
+                  short: t("match.result.winLabel"),
+                  tone: "win",
+              }
+            : {
+                  text: t("match.result.yourLossLabel"),
+                  short: t("match.result.lossLabel"),
+                  tone: "lose",
+              };
     }
-    const short = result.winner === null ? "引分" : `${result.winner === "sente" ? "☗" : "☖"}勝`;
-    return { text: getWinnerLabel(result.winner), short, tone: "plain" };
+    const short =
+        result.winner === null
+            ? t("match.result.drawLabel")
+            : t("match.result.sideWinShortLabel", { mark: result.winner === "sente" ? "☗" : "☖" });
+    return { text: resultWinnerLabel(result.winner), short, tone: "plain" };
+}
+
+export function resultWinnerLabel(winner: Player | null): string {
+    return t(
+        winner === "sente"
+            ? "match.result.senteWinsLabel"
+            : winner === "gote"
+              ? "match.result.goteWinsLabel"
+              : "match.result.drawTitle",
+    );
 }
 
 /**
@@ -46,23 +67,32 @@ export function useReasonText(result: GameResult, { omitSide = false } = {}): st
     // 同じ名前どうし（同じ AI 同士など）では、名前ではどちらか分からないので先手・後手で書く。
     const sameNames = names !== undefined && names.sente === names.gote;
     const nameOf = (side: Player): string =>
-        (sameNames ? undefined : names?.[side]) ?? (side === "sente" ? "先手" : "後手");
-    const of = (side: Player, what: string, particle = "の"): string =>
-        omitSide ? what : `${nameOf(side)}${particle}${what}`;
+        (sameNames ? undefined : names?.[side]) ??
+        t(side === "sente" ? "common.senteLabel" : "common.goteLabel");
     const reason = result.reason;
     switch (reason.kind) {
         case "time_expired":
-            return of(reason.loser, "時間切れ");
+            return omitSide
+                ? t("match.result.timeoutLabel")
+                : t("match.result.timeoutBy", { name: nameOf(reason.loser) });
         case "resignation":
-            return of(reason.loser, "投了");
+            return omitSide
+                ? t("match.result.resignationLabel")
+                : t("match.result.resignationBy", { name: nameOf(reason.loser) });
         case "checkmate":
-            return of(reason.loser, "詰み", "が");
+            return omitSide
+                ? t("match.result.mateLabel")
+                : t("match.result.mateBy", { name: nameOf(reason.loser) });
         case "win_declaration":
-            return of(reason.winner, "入玉宣言");
+            return omitSide
+                ? t("match.result.declarationLabel")
+                : t("match.result.declarationBy", { name: nameOf(reason.winner) });
         case "repetition":
-            return "千日手";
+            return t("match.result.repetitionLabel");
         case "perpetual_check":
-            return of(reason.loser, "連続王手の千日手");
+            return omitSide
+                ? t("match.result.perpetualCheckLabel")
+                : t("match.result.perpetualCheckBy", { name: nameOf(reason.loser) });
         default: {
             // 終局の理由が増えたら、ここで型エラーにして書き足し漏れに気づけるようにする。
             const unhandled: never = reason;
@@ -110,7 +140,7 @@ export function PlayResultCard({
                     className={cn("font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
                     onClick={play.newGame}
                 >
-                    次の対局
+                    {t("match.result.nextGameButton")}
                 </Button>
                 {play.openStudy && (
                     <Button
@@ -120,7 +150,7 @@ export function PlayResultCard({
                         className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
                         onClick={() => play.openStudy?.()}
                     >
-                        研究ノートで開く
+                        {t("match.result.openInStudyButton")}
                     </Button>
                 )}
             </section>
@@ -130,7 +160,7 @@ export function PlayResultCard({
     return (
         <section
             // 見出しを別の場所に出すときは、操作だけの欄なので「対局結果」の領域にしない（同じ名前の領域を 2 つ作らない）。
-            aria-label={hideSummary ? undefined : "対局結果"}
+            aria-label={hideSummary ? undefined : t("match.result.heading")}
             aria-live={hideSummary ? undefined : "polite"}
             className={cn("flex flex-col", compact ? "gap-2.5" : "gap-4", className)}
         >
@@ -147,7 +177,7 @@ export function PlayResultCard({
                     )}
                     onClick={play.rematch}
                 >
-                    もう一局
+                    {t("match.result.playAgainButton")}
                 </Button>
                 <div className={cn("grid gap-2", play.openStudy ? "grid-cols-2" : "grid-cols-1")}>
                     {play.openStudy && (
@@ -158,7 +188,7 @@ export function PlayResultCard({
                             className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}
                             onClick={() => play.openStudy?.()}
                         >
-                            研究ノートで開く
+                            {t("match.result.openInStudyButton")}
                         </Button>
                     )}
                     <Button
@@ -168,7 +198,7 @@ export function PlayResultCard({
                         className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}
                         onClick={play.newGame}
                     >
-                        設定を変える
+                        {t("match.result.editSettingsButton")}
                     </Button>
                 </div>
             </div>
@@ -200,7 +230,7 @@ function ResultHeadlineLine({
     const fullReason = useReasonText(result);
     return (
         <section
-            aria-label="対局結果"
+            aria-label={t("match.result.heading")}
             aria-live="polite"
             className={cn("@container h-9 min-w-0 overflow-hidden", className)}
         >
@@ -233,7 +263,9 @@ function ResultHeadlineLine({
                         <span aria-hidden>{reasonText}</span>
                     </p>
                     {/* ヒントの回数は終局ダイアログに出し、この行は手数だけにして幅を取らせない。 */}
-                    <p className="whitespace-nowrap">{result.totalMoves}手まで</p>
+                    <p className="whitespace-nowrap">
+                        {t("match.result.moveCount", { count: result.totalMoves })}
+                    </p>
                 </div>
             </div>
         </section>
@@ -271,8 +303,13 @@ function ResultSummary({
             </h1>
             {/* 何で終わったかは、勝敗と並ぶ主な情報なので、補足の色にせず読める大きさで出す。 */}
             <p className={cn("font-medium text-wafuu-sumi", compact ? "text-sm" : "text-base")}>
-                {reasonText} ・ {result.totalMoves}手まで
-                {play && play.hintCount > 0 ? ` ・ ヒント ${play.hintCount} 回` : ""}
+                {play && play.hintCount > 0
+                    ? t("match.result.summaryWithHints", {
+                          reason: reasonText,
+                          count: result.totalMoves,
+                          hints: play.hintCount,
+                      })
+                    : t("match.result.summary", { reason: reasonText, count: result.totalMoves })}
             </p>
         </div>
     );

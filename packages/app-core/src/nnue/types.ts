@@ -148,6 +148,11 @@ export interface PresetConfig {
     displayName: string;
     /** 説明 */
     description: string;
+    /**
+     * 表示言語 (`en`・`zh-CN`・`zh-TW`) ごとの用途の案内と説明。無い言語・無い項目は
+     * `usageLabel`・`description` (日本語) を使う。
+     */
+    localized?: Readonly<Record<string, { usageLabel?: string; description?: string }>>;
     /** ダウンロード URL */
     url: string;
     /** ファイルサイズ（バイト） */

@@ -7,6 +7,7 @@
  * - Aboutボタン
  */
 
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { AboutDialog } from "../../AboutDialog";
 import { EngineRestartingOverlay } from "../../nnue/EngineRestartingOverlay";
@@ -671,8 +672,8 @@ export function ShogiMatchLayout({
                     type="button"
                     onClick={() => setIsAboutOpen(true)}
                     className="fixed bottom-2 right-2 z-40 px-2 py-1 text-xs text-wafuu-sumi-light/60 hover:text-wafuu-sumi-light hover:underline transition-colors"
-                    aria-label="このアプリについて"
-                    title="このアプリについて"
+                    aria-label={t("match.matchLayout.aboutButton")}
+                    title={t("match.matchLayout.aboutButton")}
                 >
                     About
                 </button>

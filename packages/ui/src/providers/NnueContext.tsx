@@ -1,5 +1,6 @@
 import type { NnueFormat, NnueMeta, NnueStorage } from "@shogi/app-core";
 import { NnueError } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
 
@@ -64,7 +65,7 @@ async function fetchNnueList(storage: NnueStorage, setters: NnueStateSetters): P
         const err =
             e instanceof NnueError
                 ? e
-                : new NnueError("NNUE_STORAGE_FAILED", "NNUE 一覧の取得に失敗しました", e);
+                : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.listError"), e);
         setError(err);
     } finally {
         setIsLoading(false);

@@ -4,6 +4,7 @@ import type {
     UpdateGameVisibilityResponse,
 } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, sentenceSeparator, t } from "@shogi/i18n";
 import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -32,21 +33,27 @@ const routeApi = getRouteApi("/games/$gameId");
 
 const VISIBILITY_OPTIONS: readonly {
     value: GameRecordVisibility;
-    label: string;
-    description: string;
+    label: SimpleMessageId;
 }[] = [
-    { value: "private", label: VISIBILITY_LABELS.private, description: "自分だけが見られます。" },
+    {
+        value: "private",
+        label: VISIBILITY_LABELS.private,
+    },
     {
         value: "unlisted",
         label: VISIBILITY_LABELS.unlisted,
-        description: "共有リンクを知っている人が見られます（公開棋譜には載りません）。",
     },
     {
         value: "public",
         label: VISIBILITY_LABELS.public,
-        description: "公開棋譜に載り、誰でも見られます。",
     },
 ];
+
+const VISIBILITY_DESCRIPTIONS: Record<GameRecordVisibility, SimpleMessageId> = {
+    private: "games.detail.privateDescription",
+    unlisted: "games.detail.unlistedDescription",
+    public: "games.detail.publicDescription",
+};
 
 /**
  * サーバーは盤を持たず kifuText に USI を並べるだけなので、対局ルームの棋譜は開始局面と指し手から
@@ -96,6 +103,7 @@ export default function GameDetailPage(): ReactElement {
     const [error, setError] = useState<string | null>(null);
 
     const kifText = useGameRecordKif(game);
+    const visibilityDescription = VISIBILITY_DESCRIPTIONS[game.visibility];
 
     const publicUrl =
         game.publicId && game.visibility !== "private" ? buildPublicUrl(game.publicId) : null;
@@ -122,11 +130,9 @@ export default function GameDetailPage(): ReactElement {
             }
             const payload = (await response.json()) as UpdateGameVisibilityResponse;
             setGame((prev) => ({ ...prev, ...payload.game }));
-            setStatus("公開設定を更新しました。");
+            setStatus(t("games.detail.visibilitySaved"));
         } catch {
-            setError(
-                "公開設定の変更を確認できませんでした。通信状況を確認して、もう一度お試しください。",
-            );
+            setError(t("games.detail.visibilityError"));
         } finally {
             setIsUpdatingVisibility(false);
         }
@@ -136,9 +142,9 @@ export default function GameDetailPage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "マイ棋譜", to: "/games" },
-                    { label: "棋譜詳細" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.record.games.label"), to: "/games" },
+                    { label: t("games.detail.breadcrumbLabel") },
                 ]}
                 right={<HeaderNav />}
             />
@@ -156,9 +162,17 @@ export default function GameDetailPage(): ReactElement {
                         </h1>
                         <p className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</p>
                         <p className="flex flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
-                            <span>開始: {formatGameDate(game.startedAt)}</span>
-                            <span>終了: {formatGameDate(game.finishedAt)}</span>
-                            <span>{SOURCE_LABELS[game.source]}</span>
+                            <span>
+                                {t("games.detail.startedAt", {
+                                    date: formatGameDate(game.startedAt),
+                                })}
+                            </span>
+                            <span>
+                                {t("games.detail.finishedAt", {
+                                    date: formatGameDate(game.finishedAt),
+                                })}
+                            </span>
+                            <span>{t(SOURCE_LABELS[game.source])}</span>
                         </p>
                     </div>
                     {/* 盤で見直す入口。研究ノートにできない棋譜（パスが多すぎるなど）では出さない。 */}
@@ -167,9 +181,9 @@ export default function GameDetailPage(): ReactElement {
                     )}
                 </div>
 
-                <Section title="公開設定">
+                <Section title={t("games.detail.visibilitySectionLabel")}>
                     <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-                        <legend className="sr-only">公開範囲</legend>
+                        <legend className="sr-only">{t("games.detail.visibilityLabel")}</legend>
                         <div className="flex flex-wrap gap-2">
                             {VISIBILITY_OPTIONS.map(({ value, label }) => (
                                 <button
@@ -185,20 +199,20 @@ export default function GameDetailPage(): ReactElement {
                                             : "border-input bg-background text-wafuu-sumi hover:bg-muted/50 disabled:opacity-50",
                                     )}
                                 >
-                                    {label}
+                                    {t(label)}
                                 </button>
                             ))}
                         </div>
                         <p className="text-xs text-wafuu-sumi-light">
-                            {VISIBILITY_OPTIONS.find(({ value }) => value === game.visibility)
-                                ?.description ?? ""}
-                            限定公開・公開にできるのはメール確認済みのアカウントだけです。
+                            {visibilityDescription && t(visibilityDescription)}
+                            {visibilityDescription && sentenceSeparator()}
+                            {t("games.detail.sharingRequiresVerifiedEmail")}
                         </p>
                     </fieldset>
                 </Section>
 
                 {publicUrl && game.publicId && (
-                    <Section title="共有リンク">
+                    <Section title={t("games.detail.shareLinkLabel")}>
                         <div className="flex items-center gap-2">
                             <span className="flex-1 truncate rounded-md bg-wafuu-washi-warm px-3 py-2 text-sm text-wafuu-sumi">
                                 {publicUrl}
@@ -209,15 +223,15 @@ export default function GameDetailPage(): ReactElement {
                                     navigator.clipboard
                                         .writeText(publicUrl)
                                         .then(() => {
-                                            setStatus("共有リンクをコピーしました。");
+                                            setStatus(t("common.shareLinkCopied"));
                                         })
                                         .catch(() => {
-                                            setError("共有リンクのコピーに失敗しました。");
+                                            setError(t("common.shareLinkCopyError"));
                                         });
                                 }}
                                 className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                             >
-                                コピー
+                                {t("common.copyButton")}
                             </button>
                             <Link
                                 to="/public/games/$publicId"
@@ -226,7 +240,7 @@ export default function GameDetailPage(): ReactElement {
                                 rel="noopener noreferrer"
                                 className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                             >
-                                開く
+                                {t("games.detail.openShareLinkButton")}
                             </Link>
                         </div>
                     </Section>
@@ -235,7 +249,7 @@ export default function GameDetailPage(): ReactElement {
                 <Section>
                     <div className="flex items-center justify-between gap-3">
                         {/* ボタンと横に並べて中央で揃えるので、下の余白を外す。 */}
-                        <h2 className={SECTION_TITLE_CLASS}>KIF テキスト</h2>
+                        <h2 className={SECTION_TITLE_CLASS}>{t("games.detail.kifLabel")}</h2>
                         <button
                             type="button"
                             disabled={kifText === null}
@@ -244,19 +258,19 @@ export default function GameDetailPage(): ReactElement {
                                 navigator.clipboard
                                     .writeText(kifText)
                                     .then(() => {
-                                        setStatus("棋譜をコピーしました。");
+                                        setStatus(t("games.detail.kifCopied"));
                                     })
                                     .catch(() => {
-                                        setError("棋譜のコピーに失敗しました。");
+                                        setError(t("games.detail.kifCopyError"));
                                     });
                             }}
                             className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:opacity-50"
                         >
-                            コピー
+                            {t("common.copyButton")}
                         </button>
                     </div>
                     <pre className="overflow-x-auto rounded-md bg-wafuu-washi-warm p-4 text-xs text-wafuu-sumi">
-                        {kifText ?? "KIF を作成中..."}
+                        {kifText ?? t("games.detail.generatingKifMessage")}
                     </pre>
                 </Section>
             </PageContainer>

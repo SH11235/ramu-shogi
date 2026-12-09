@@ -8,6 +8,7 @@ import type {
     UserSettingsDocument,
     UserSettingsDocumentKey,
 } from "@shogi/api-contract";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 // 起動時の同期から対局画面の chunk を読み込まないよう、軽量な storage モジュールを直接参照する。
 import {
     dispatchLocalStorageSyncEvent,
@@ -18,36 +19,33 @@ const SETTINGS_STORAGE_MAPPINGS = [
     {
         documentKey: "match.time-settings",
         storageKey: "shogi-match-time-settings",
-        label: "持ち時間設定",
+        label: "app.settingsSync.clockLabel",
     },
     {
         documentKey: "match.display-settings",
         storageKey: "shogi-display-settings",
-        label: "表示設定",
+        label: "app.settingsSync.displayLabel",
     },
     {
         documentKey: "match.analysis-settings",
         storageKey: "shogi-analysis-settings",
-        label: "解析設定",
+        label: "app.settingsSync.analysisLabel",
     },
     {
         documentKey: "match.pass-rights-settings",
         storageKey: "shogi-pass-rights-settings",
-        label: "パス権設定",
+        label: "app.settingsSync.passRightsLabel",
     },
 ] as const;
 
 const LAST_SYNCED_USER_ID_STORAGE_KEY = "shogi-user-settings-last-user-id";
 const INITIAL_OWNER_STORAGE_KEY = "shogi-user-settings-initial-owner";
 const OWNERSHIP_STORAGE_PREFIX = "shogi-user-settings-owner:";
-const REQUEST_ERROR = "設定を同期できませんでした。この端末の設定は保持しています。";
-const AUTH_ERROR =
-    "ログイン状態を確認できないため、設定の同期を停止しました。この端末の設定は保持しています。";
 
 interface DocumentState {
     documentKey: UserSettingsDocumentKey;
     storageKey: string;
-    label: string;
+    label: SimpleMessageId;
     localValue: string | null;
     editBase: string | null | undefined;
     editBaseRevision: number;
@@ -183,9 +181,9 @@ export function createUserSettingsSync(
         const failed = user?.documents.find((document) => document.failure);
         const message =
             failed?.failure === "conflict"
-                ? `${failed.label}の更新が競合しました。この端末の設定は保持しています。設定を変更すると同期を再開します。`
+                ? t("app.settingsSync.conflictError", { setting: t(failed.label) })
                 : failed
-                  ? REQUEST_ERROR
+                  ? t("app.settingsSync.syncError")
                   : null;
         onError(user?.initialError ?? message);
     }
@@ -244,7 +242,7 @@ export function createUserSettingsSync(
             (error.status === 401 || error.code === "SETTINGS_USER_MISMATCH")
         ) {
             pause();
-            candidate.user.initialError = AUTH_ERROR;
+            candidate.user.initialError = t("app.settingsSync.sessionError");
             const shouldRefresh = !candidate.user.authRefreshRequested;
             candidate.user.authRefreshRequested = true;
             publishError();
@@ -254,7 +252,7 @@ export function createUserSettingsSync(
         if (document) {
             document.failure = "request";
         } else {
-            candidate.user.initialError = REQUEST_ERROR;
+            candidate.user.initialError = t("app.settingsSync.syncError");
         }
         publishError();
     }

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { PlayFromPosition } from "@shogi/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { alertDialog } from "../components/AppDialogs";
@@ -13,8 +14,8 @@ export function usePlayFromPosition(): (position: PlayFromPosition) => boolean {
     return (position) => {
         if (!savePlayHandoff(position)) {
             void alertDialog({
-                title: "局面を引き継げませんでした",
-                description: "ブラウザの保存領域が使えません。",
+                title: t("app.playHandoff.errorTitle"),
+                description: t("app.playHandoff.storageError"),
             });
             return false;
         }

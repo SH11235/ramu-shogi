@@ -1,10 +1,16 @@
 import { detectParallelism, resolveWorkerCount } from "@shogi/app-core";
+import { formatNumber, t } from "@shogi/i18n";
 import type { EngineOption } from "../types";
 
 type ThreadSelectOption = { value: number; label: string };
 
 export const PARALLEL_WORKER_OPTIONS: ThreadSelectOption[] = [
-    { value: 0, label: "自動" },
+    {
+        value: 0,
+        get label() {
+            return t("match.threadOptions.autoOption");
+        },
+    },
     { value: 1, label: "1" },
     { value: 2, label: "2" },
     { value: 3, label: "3" },
@@ -24,10 +30,30 @@ export function resolveBatchWorkerCount(
 }
 
 export const ANALYSIS_TIME_OPTIONS: ThreadSelectOption[] = [
-    { value: 500, label: "0.5秒" },
-    { value: 1000, label: "1秒" },
-    { value: 2000, label: "2秒" },
-    { value: 3000, label: "3秒" },
+    {
+        value: 500,
+        get label() {
+            return t("match.threadOptions.durationOption", { seconds: 0.5 });
+        },
+    },
+    {
+        value: 1000,
+        get label() {
+            return t("match.threadOptions.durationOption", { seconds: 1 });
+        },
+    },
+    {
+        value: 2000,
+        get label() {
+            return t("match.threadOptions.durationOption", { seconds: 2 });
+        },
+    },
+    {
+        value: 3000,
+        get label() {
+            return t("match.threadOptions.durationOption", { seconds: 3 });
+        },
+    },
 ];
 
 const DEFAULT_MAX_OPTIONS = 32;
@@ -87,10 +113,15 @@ export function buildThreadOptions(options?: {
     const maxSelectable = maxSelectableThreads(options?.maxThreads);
     const auto = autoThreadCount(options?.maxThreads);
     const result: ThreadSelectOption[] = [
-        { value: 0, label: options?.compact ? `自動（${auto}）` : `自動（推奨: ${auto}）` },
+        {
+            value: 0,
+            label: options?.compact
+                ? t("match.threadOptions.autoCompactOption", { count: auto })
+                : t("match.threadOptions.autoRecommendedOption", { count: auto }),
+        },
     ];
     for (let i = 1; i <= maxSelectable; i += 1) {
-        result.push({ value: i, label: String(i) });
+        result.push({ value: i, label: formatNumber(i) });
     }
     return result;
 }

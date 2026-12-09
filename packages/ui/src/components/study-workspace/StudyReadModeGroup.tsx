@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 
 /**
@@ -12,42 +13,42 @@ export type StudyReadMode = "read" | "pass" | "mate" | "stop";
 
 const OPTIONS: readonly {
     mode: StudyReadMode;
-    label: string;
-    title: string;
+    label: SimpleMessageId;
+    title: SimpleMessageId;
     usageAction: string;
 }[] = [
     {
         mode: "read",
-        label: "読む",
-        title: "開いている局面を読み続けます",
+        label: "study.readMode.readButton",
+        title: "study.readMode.readDescription",
         usageAction: "study.read_mode.read",
     },
     {
         mode: "pass",
-        label: "パス",
-        title: "いまの手番を飛ばして、もう一方の側の狙いを読みます（パスは変化として足します）",
+        label: "study.readMode.passButton",
+        title: "study.readMode.passDescription",
         usageAction: "study.read_mode.pass",
     },
     {
         mode: "mate",
-        label: "詰み",
-        title: "開いている局面の詰み・詰めろを探します",
+        label: "study.readMode.mateButton",
+        title: "study.readMode.mateDescription",
         usageAction: "study.read_mode.mate",
     },
     {
         mode: "stop",
-        label: "停止",
-        title: "読むのを止めます（読んだ分は残ります）",
+        label: "study.readMode.stopButton",
+        title: "study.readMode.stopDescription",
         usageAction: "study.read_mode.stop",
     },
 ];
 
 /** 選んでいる読み方の、グループの下に出す説明。 */
-export const STUDY_READ_MODE_STATUS: Record<StudyReadMode, string> = {
-    read: "開いている局面を読み続けます",
-    pass: "パスした局面を読み続けます",
-    mate: "開いている局面の詰みを探します",
-    stop: "読んでいません",
+export const STUDY_READ_MODE_STATUS: Record<StudyReadMode, SimpleMessageId> = {
+    read: "study.readMode.readDescription",
+    pass: "study.readMode.passStatus",
+    mate: "study.readMode.mateStatus",
+    stop: "study.readMode.stopStatus",
 };
 
 /**
@@ -83,7 +84,7 @@ export function StudyReadModeGroup({
                 className,
             )}
         >
-            <legend className="sr-only">読み方</legend>
+            <legend className="sr-only">{t("study.readMode.legend")}</legend>
             {OPTIONS.map((option, index) => {
                 if (option.mode === "pass" && !passEnabled) return null;
                 const selected = option.mode === mode;
@@ -93,7 +94,7 @@ export function StudyReadModeGroup({
                         data-usage-action={option.usageAction}
                         type="button"
                         aria-pressed={selected}
-                        title={option.title}
+                        title={t(option.title)}
                         disabled={disabled[option.mode] === true}
                         onClick={() => {
                             if (!selected) onChange(option.mode);
@@ -110,7 +111,7 @@ export function StudyReadModeGroup({
                                 : "font-medium text-wafuu-sumi hover:bg-wafuu-washi-warm",
                         )}
                     >
-                        {option.label}
+                        {t(option.label)}
                     </button>
                 );
             })}

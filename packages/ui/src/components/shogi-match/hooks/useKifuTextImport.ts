@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import {
@@ -82,7 +83,7 @@ export function useKifuTextImport({
                 await importKifuText(text, { onImportSfen, onImportKif });
             } catch (e) {
                 if (isLatest(requestId)) {
-                    setError(e instanceof Error ? e.message : "インポートに失敗しました");
+                    setError(e instanceof Error ? e.message : t("match.kifuImport.importError"));
                 }
                 return;
             }
@@ -111,7 +112,11 @@ export function useKifuTextImport({
         if (!file) return;
         const requestId = beginRequest();
         if (file.size > MAX_KIFU_FILE_BYTES) {
-            setError(`ファイルが大きすぎます（上限 ${MAX_KIFU_FILE_BYTES / (1024 * 1024)}MB）`);
+            setError(
+                t("match.kifuImport.fileTooLargeError", {
+                    max: MAX_KIFU_FILE_BYTES / (1024 * 1024),
+                }),
+            );
             return;
         }
         let text: string;
@@ -120,7 +125,9 @@ export function useKifuTextImport({
         } catch (e) {
             if (isLatest(requestId)) {
                 setError(
-                    `ファイルを読み込めませんでした: ${e instanceof Error ? e.message : String(e)}`,
+                    t("match.kifuImport.readFileError", {
+                        error: e instanceof Error ? e.message : String(e),
+                    }),
                 );
             }
             return;

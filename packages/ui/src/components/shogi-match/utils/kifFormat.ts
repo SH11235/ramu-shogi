@@ -11,6 +11,7 @@ import {
     dropNeedsMarker,
     relativeMoveNotation,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { needsKifCommentEscape, parseSfen } from "./kifParser";
 
 /** 手数不明の詰みを表す evalMate センチネル。符号は勝つ側を先手視点で表す。 */
@@ -498,7 +499,7 @@ export function getEvalTooltipInfo(
         return {
             description: mateScore,
             detail: "",
-            depthText: depth !== undefined ? `深さ${depth}` : null,
+            depthText: depth !== undefined ? t("match.kifuEval.tooltipDepth", { depth }) : null,
             advantage: mateScoreSide(evalMate),
         };
     }
@@ -508,34 +509,32 @@ export function getEvalTooltipInfo(
         const absValue = Math.abs(evalCp);
         const isSenteAdvantage = evalCp >= 0;
         const mark = isSenteAdvantage ? "☗" : "☖";
-        const sideName = isSenteAdvantage ? "先手" : "後手";
+        const sideName = isSenteAdvantage ? t("common.senteLabel") : t("common.goteLabel");
 
         // 優勢度の表現
         let levelText: string;
         if (absValue < 100) {
-            levelText = "互角";
+            levelText = t("match.kifuEval.evenLabel");
         } else if (absValue < 300) {
-            levelText = `${sideName}やや有利`;
+            levelText = t("match.kifuEval.slightAdvantage", { mark, side: sideName });
         } else if (absValue < 600) {
-            levelText = `${sideName}有利`;
+            levelText = t("match.kifuEval.advantage", { mark, side: sideName });
         } else if (absValue < 1000) {
-            levelText = `${sideName}優勢`;
+            levelText = t("match.kifuEval.strongAdvantage", { mark, side: sideName });
         } else {
-            levelText = `${sideName}勝勢`;
+            levelText = t("match.kifuEval.decisiveAdvantage", { mark, side: sideName });
         }
 
-        const description = absValue < 100 ? levelText : `${mark}${levelText}`;
-
         return {
-            description,
+            description: levelText,
             detail: `${evalCp >= 0 ? "+" : ""}${evalCp}cp`,
-            depthText: depth !== undefined ? `深さ${depth}` : null,
+            depthText: depth !== undefined ? t("match.kifuEval.tooltipDepth", { depth }) : null,
             advantage: absValue < 100 ? null : isSenteAdvantage ? "sente" : "gote",
         };
     }
 
     return {
-        description: "評価なし",
+        description: t("match.kifuEval.unavailableLabel"),
         detail: "",
         depthText: null,
         advantage: null,

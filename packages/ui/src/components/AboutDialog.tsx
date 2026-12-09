@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 /**
  * ライセンス・アプリ情報表示ダイアログ
  *
@@ -30,7 +31,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
             <DialogContent className="w-[min(480px,calc(100%-24px))]">
                 {/* ヘッダー */}
                 <DialogHeader className="flex flex-row items-center justify-between">
-                    <DialogTitle>このアプリについて</DialogTitle>
+                    <DialogTitle>{t("uiMisc.about.dialogTitle")}</DialogTitle>
                     <DialogClose asChild>
                         <CloseIconButton />
                     </DialogClose>
@@ -45,10 +46,11 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
 
                     {/* ライセンス情報 */}
                     <section className="space-y-2">
-                        <h3 className="font-semibold text-wafuu-sumi">ライセンス</h3>
+                        <h3 className="font-semibold text-wafuu-sumi">
+                            {t("uiMisc.about.licenseHeading")}
+                        </h3>
                         <p className="text-sm text-wafuu-sumi-light">
-                            このアプリケーションは GNU General Public License v3.0
-                            の下でライセンスされています。
+                            {t("uiMisc.about.licenseDescription")}
                         </p>
                         <div className="flex flex-col gap-1 text-sm">
                             <a
@@ -57,7 +59,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
                                 rel="noopener noreferrer"
                                 className="text-primary hover:underline"
                             >
-                                ソースコード (GitHub)
+                                {t("uiMisc.about.sourceCodeLink")}
                             </a>
                             <a
                                 href={GPL_URL}
@@ -65,27 +67,28 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
                                 rel="noopener noreferrer"
                                 className="text-primary hover:underline"
                             >
-                                ライセンス全文 (GPL-3.0)
+                                {t("uiMisc.about.fullLicenseLink")}
                             </a>
                         </div>
                     </section>
 
                     {/* NNUEファイルに関する注意 */}
                     <section className="space-y-2">
-                        <h3 className="font-semibold text-wafuu-sumi">NNUEファイルについて</h3>
+                        <h3 className="font-semibold text-wafuu-sumi">
+                            {t("uiMisc.about.nnueHeading")}
+                        </h3>
                         <p className="text-sm text-wafuu-sumi-light">
-                            アップロードされたNNUEファイルはユーザー提供コンテンツです。
-                            そのライセンスは本アプリケーションでは管理・検証されません。
-                            NNUEファイルの使用権を確認の上、ご利用ください。
+                            {t("uiMisc.about.nnueDescription")}
                         </p>
                     </section>
 
                     {/* 駒画像のクレジット */}
                     <section className="space-y-2">
-                        <h3 className="font-semibold text-wafuu-sumi">駒画像</h3>
+                        <h3 className="font-semibold text-wafuu-sumi">
+                            {t("uiMisc.about.pieceImagesHeading")}
+                        </h3>
                         <p className="text-sm text-wafuu-sumi-light">
-                            駒画像は sunfish-shogi 氏が CC0 1.0
-                            Universal（パブリックドメイン）で公開している素材を使用しています。
+                            {t("uiMisc.about.pieceImagesCredit")}
                         </p>
                         <div className="flex flex-col gap-1 text-sm">
                             <a

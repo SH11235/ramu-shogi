@@ -1,4 +1,5 @@
 import { getCurrentNode, type KifuEval } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { AiHintMove, AiHintSummary } from "../components/AiHintPanel";
 import { summarizeAiHintEval } from "../components/AiHintPanel";
 import { useAnalysis } from "../contexts/AnalysisContext";
@@ -84,7 +85,7 @@ export function useCurrentPositionAiHints(options?: {
         summary,
         isAnalyzing,
         canAnalyze,
-        analyzeHint: "「解析する」を押すと現在の局面の候補手を表示します",
+        analyzeHint: t("match.aiHint.instructions"),
         handleAnalyze: () => {
             void handleAnalyzeHintPly(navigationState.currentPly);
         },

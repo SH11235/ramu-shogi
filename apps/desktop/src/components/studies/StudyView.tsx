@@ -1,3 +1,4 @@
+import { type SimpleMessageId, t } from "@shogi/i18n";
 /**
  * 研究ノートの画面（Desktop）。
  *
@@ -65,25 +66,26 @@ const builtinEngine = {
 };
 
 /** 上限の名前（保存層が返す `limit`）ごとの、その場で分かる文言。 */
-const LIMIT_MESSAGE: Record<string, string> = {
-    commentBytes: "コメントが長すぎます。短くしてください。",
-    nodesPerStudy: "このノートの局面の数が上限に達しました。",
-    lineLength: "このノートの手数が上限に達しました。",
-    layersPerStudy: `解析の設定が多すぎます（1 つのノートに ${STUDY_LIMITS.layersPerStudy} 種類まで）。`,
-    titleLength: "表題が長すぎます。",
-    treeBytes: "棋譜と変化が大きすぎます。これ以上、手やコメントを足せません。",
-    layerResultsBytes:
-        "この設定の解析結果を保存できる上限に達しました。解析を止めました（ここまでの結果は残っています）。",
+const LIMIT_MESSAGE: Record<string, SimpleMessageId> = {
+    commentBytes: "desktop.study.limit.commentBytes",
+    nodesPerStudy: "desktop.study.limit.nodesPerStudy",
+    lineLength: "desktop.study.limit.lineLength",
+    titleLength: "desktop.study.limit.titleLength",
+    treeBytes: "desktop.study.limit.treeBytes",
+    layerResultsBytes: "desktop.study.limit.layerResultsBytes",
 };
 
 function describeOpError(error: unknown): string {
     const fields = error !== null && typeof error === "object" ? error : {};
     const limit = "limit" in fields ? fields.limit : undefined;
+    if (limit === "layersPerStudy") {
+        return t("desktop.study.limit.layersPerStudy", { count: STUDY_LIMITS.layersPerStudy });
+    }
     if (typeof limit === "string" && Object.hasOwn(LIMIT_MESSAGE, limit)) {
-        return LIMIT_MESSAGE[limit];
+        return t(LIMIT_MESSAGE[limit]);
     }
     const detail = error instanceof Error ? error.message : String(error);
-    return `変更を保存できませんでした: ${detail}`;
+    return t("desktop.study.saveError", { detail });
 }
 
 export function StudyView(props: Props): ReactElement {
@@ -270,24 +272,24 @@ function OpenStudyView({
     };
 
     const navigation = (
-        <nav aria-label="研究ノートのナビゲーション" className="flex shrink-0 items-center">
+        <nav aria-label={t("desktop.study.navigationLabel")} className="flex shrink-0 items-center">
             <Button
                 variant="ghost"
                 size="sm"
                 className="gap-1 px-2 text-sm font-medium text-wafuu-sumi pointer-coarse:min-h-11"
-                aria-label="← ローカル対局へ戻る"
+                aria-label={t("desktop.study.backToLocalLabel")}
                 onClick={onBackToLocal}
             >
-                ← ローカル対局
+                {t("desktop.study.backToLocalButton")}
             </Button>
             <Button
                 variant="ghost"
                 size="sm"
                 className="gap-1 px-2 text-sm font-medium text-wafuu-sumi pointer-coarse:min-h-11"
-                aria-label="← ノート一覧へ戻る"
+                aria-label={t("desktop.study.backToListLabel")}
                 onClick={onBackToList}
             >
-                ← ノート一覧
+                {t("desktop.study.backToListButton")}
             </Button>
         </nav>
     );
@@ -297,22 +299,22 @@ function OpenStudyView({
             {state.status !== "ready" && <div className="px-3 py-1">{navigation}</div>}
             {state.status === "loading" && (
                 <p aria-live="polite" className="px-4 text-sm text-wafuu-sumi-light">
-                    研究ノートを読み込み中...
+                    {t("desktop.study.loadingMessage")}
                 </p>
             )}
             {state.status === "not_found" && (
                 <p className="px-4 text-sm text-wafuu-sumi-light">
-                    この研究ノートは、この端末にありません。削除された可能性があります。
+                    {t("desktop.study.notFoundMessage")}
                 </p>
             )}
             {state.status === "removed" && (
                 <p className="px-4 text-sm text-wafuu-sumi-light">
-                    この研究ノートは削除されました。
+                    {t("desktop.study.deletedMessage")}
                 </p>
             )}
             {state.status === "unavailable" && (
                 <p role="alert" className="px-4 text-sm text-destructive">
-                    研究ノートを読み込めませんでした: {state.message}
+                    {t("desktop.study.loadError", { detail: state.message })}
                 </p>
             )}
             {state.status === "ready" && (
@@ -348,7 +350,7 @@ function OpenStudyView({
                                 );
                                 openCreated(startedFrom, created, shouldOpen);
                             },
-                            storageNote: "読んだ棋譜は、この端末の中で研究ノートになります。",
+                            storageNote: t("desktop.studies.importStorageNote"),
                         }}
                         // 保存先はこの端末だけ（ログインの仕組みが無い）。
                         localOnly

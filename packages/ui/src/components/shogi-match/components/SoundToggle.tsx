@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { normalizeSoundVoice, type SoundVoice } from "../../../hooks/useShogiSound";
@@ -19,10 +20,10 @@ const SIZE_CLASS = {
     lg: { button: "h-9 w-9", icon: "h-7 w-7" },
 } as const;
 
-const MODE_OPTIONS: Array<{ mode: SoundMode; label: string }> = [
-    { mode: "dog", label: "犬" },
-    { mode: "standard", label: "通常" },
-    { mode: "off", label: "OFF" },
+const MODE_OPTIONS: Array<{ mode: SoundMode; label: SimpleMessageId }> = [
+    { mode: "dog", label: "match.sound.dogOption" },
+    { mode: "standard", label: "match.sound.standardOption" },
+    { mode: "off", label: "match.sound.offOption" },
 ];
 
 const ICON_PROPS = {
@@ -111,9 +112,9 @@ export function SoundToggle({ size = "md" }: { size?: "md" | "lg" }): ReactEleme
         return (
             <button
                 type="button"
-                aria-label="サウンド"
+                aria-label={t("match.sound.heading")}
                 aria-pressed={enabled}
-                title={enabled ? "サウンドON（クリックでOFF）" : "サウンドOFF（クリックでON）"}
+                title={enabled ? t("match.sound.turnOffButton") : t("match.sound.turnOnButton")}
                 onClick={() =>
                     onDisplaySettingsChange((previous) => ({
                         ...previous,
@@ -152,8 +153,12 @@ export function SoundToggle({ size = "md" }: { size?: "md" | "lg" }): ReactEleme
             <PopoverTrigger asChild>
                 <button
                     type="button"
-                    aria-label={`着手音: ${current?.label}`}
-                    title={`着手音: ${current?.label}（クリックで変更）`}
+                    aria-label={t("match.sound.selectedSoundLabel", {
+                        sound: t(current?.label ?? "match.sound.offOption"),
+                    })}
+                    title={t("match.sound.changeSoundButton", {
+                        sound: t(current?.label ?? "match.sound.offOption"),
+                    })}
                     className={cn(buttonClass, "relative data-[state=open]:bg-border")}
                 >
                     <SoundIcon mode={mode} className={sizeClass.icon} />
@@ -190,7 +195,7 @@ export function SoundToggle({ size = "md" }: { size?: "md" | "lg" }): ReactEleme
                 <div
                     ref={menuRef}
                     role="menu"
-                    aria-label="着手音"
+                    aria-label={t("match.sound.selectHeading")}
                     onKeyDown={(event) =>
                         handleMenuKeyDown(event, {
                             itemSelector: '[role="menuitemradio"]',
@@ -215,7 +220,7 @@ export function SoundToggle({ size = "md" }: { size?: "md" | "lg" }): ReactEleme
                                 )}
                             >
                                 <SoundIcon mode={option.mode} />
-                                <span className="flex-1">{option.label}</span>
+                                <span className="flex-1">{t(option.label)}</span>
                                 {checked && (
                                     <svg
                                         viewBox="0 0 24 24"

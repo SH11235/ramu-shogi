@@ -274,6 +274,9 @@ describe("RshogiCsaGameList", () => {
         delete intl.Segmenter;
         try {
             vi.resetModules();
+            // 読み直したモジュールは辞書を持たない別の @shogi/i18n を見るので、日本語の辞書を入れ直す
+            const { installSourceTranslatorForTests } = await import("@shogi/i18n/testing");
+            installSourceTranslatorForTests();
             const { RshogiCsaGameList: ListWithoutSegmenter } = await import(
                 "./rshogi-csa-game-list"
             );

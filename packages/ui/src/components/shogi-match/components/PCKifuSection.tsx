@@ -10,6 +10,7 @@
  */
 
 import { resolveWorkerCount } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useAnalysis } from "../contexts/AnalysisContext";
@@ -85,8 +86,8 @@ export function PCKifuSection(): ReactElement {
                 <TabHeader
                     className="mb-2"
                     tabs={[
-                        { id: "kifu", label: "棋譜" },
-                        { id: "ai", label: "AI解析" },
+                        { id: "kifu", label: t("match.pcKifu.recordTab") },
+                        { id: "ai", label: t("match.pcKifu.aiAnalysisTab") },
                     ]}
                     activeTab={activeTab}
                     onChange={setActiveTab}
@@ -213,15 +214,17 @@ export function PCKifuSection(): ReactElement {
             {!readOnly && (
                 <div className={`flex flex-col gap-3 ${activeTab !== "ai" ? "hidden" : ""}`}>
                     {/* 現在局面のAIヒント（playing/reviewing 両モードで利用可能） */}
-                    <CurrentPositionAiHintPanel title="AI解析" />
+                    <CurrentPositionAiHintPanel title={t("match.pcKifu.aiAnalysisHeading")} />
 
                     {/* 一括解析設定 */}
                     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
                         <span className="text-xs font-semibold text-wafuu-sumi-light">
-                            一括解析設定
+                            {t("match.pcKifu.batchSettingsHeading")}
                         </span>
                         <div className="flex flex-col gap-1">
-                            <span className="text-xs text-wafuu-sumi-light">並列数</span>
+                            <span className="text-xs text-wafuu-sumi-light">
+                                {t("match.pcKifu.parallelismLabel")}
+                            </span>
                             {nativeBatchParallelism !== undefined ? (
                                 <BatchParallelismSelect
                                     limit={nativeBatchParallelism}
@@ -252,7 +255,9 @@ export function PCKifuSection(): ReactElement {
                                             }`}
                                         >
                                             {opt.value === 0
-                                                ? `自動(${resolveWorkerCount(0)})`
+                                                ? t("match.batchAnalysis.autoCountOption", {
+                                                      count: resolveWorkerCount(0),
+                                                  })
                                                 : opt.label}
                                         </button>
                                     ))}
@@ -260,7 +265,9 @@ export function PCKifuSection(): ReactElement {
                             )}
                         </div>
                         <div className="flex flex-col gap-1">
-                            <span className="text-xs text-wafuu-sumi-light">解析時間</span>
+                            <span className="text-xs text-wafuu-sumi-light">
+                                {t("match.pcKifu.analysisTimeLabel")}
+                            </span>
                             <div className="flex gap-1 flex-wrap">
                                 {ANALYSIS_TIME_OPTIONS.map((opt) => (
                                     <button

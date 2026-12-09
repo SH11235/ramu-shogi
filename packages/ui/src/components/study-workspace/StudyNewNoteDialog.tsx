@@ -3,12 +3,14 @@ import {
     copyStudyDocument,
     generateStudyId,
     STUDY_LIMITS,
+    StudyCopyError,
     type StudyCopyRange,
     type StudyCopySummary,
     type StudyDocument,
     summarizeStudyCopy,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
 import type { ReactElement, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
@@ -57,9 +59,9 @@ interface StudyNewNoteDialogProps {
     fallbackFocusId?: string;
 }
 
-const TABS: ReadonlyArray<{ id: NewNoteTab; label: string }> = [
-    { id: "note", label: "いまのノートから" },
-    { id: "import", label: "棋譜・局面を読む" },
+const TABS: ReadonlyArray<{ id: NewNoteTab; label: SimpleMessageId }> = [
+    { id: "note", label: "study.newNote.copyTab" },
+    { id: "import", label: "study.newNote.importTab" },
 ];
 
 export function StudyNewNoteDialog({
@@ -119,9 +121,9 @@ export function StudyNewNoteDialog({
                 }}
             >
                 <DialogHeader>
-                    <DialogTitle>新しい研究ノート</DialogTitle>
+                    <DialogTitle>{t("study.newNote.title")}</DialogTitle>
                     <DialogDescription className="sr-only">
-                        いまのノートから範囲を選んで写すか、棋譜・局面を読んで、新しいノートを作ります。
+                        {t("study.newNote.description")}
                     </DialogDescription>
                 </DialogHeader>
                 <NewNoteBody
@@ -187,7 +189,7 @@ function NewNoteBody({
         <>
             <div
                 role="tablist"
-                aria-label="作り方"
+                aria-label={t("study.newNote.methodTabsLabel")}
                 className="flex shrink-0 overflow-hidden rounded-md border border-wafuu-border"
             >
                 {TABS.map((item) => (
@@ -217,7 +219,7 @@ function NewNoteBody({
                                 "bg-wafuu-kin/20 font-bold text-wafuu-sumi hover:bg-wafuu-kin/20",
                         )}
                     >
-                        {item.label}
+                        {t(item.label)}
                     </button>
                 ))}
             </div>
@@ -266,13 +268,13 @@ function NewNoteBody({
                     busy={busy}
                     error={importError}
                     onErrorChange={onImportErrorChange}
-                    submitLabel="ノートを作る"
+                    submitLabel={t("study.newNote.submitButton")}
                     storageNote={storageNote}
                 />
                 <div className="flex justify-end">
                     <DialogClose asChild>
                         <Button type="button" variant="outline">
-                            やめる
+                            {t("common.cancelButton")}
                         </Button>
                     </DialogClose>
                 </div>
@@ -327,7 +329,8 @@ function FromNoteForm({
     const summary = summarizeStudyCopy(doc, selection);
     const ply = summary.currentPly;
     const title = editedTitle ?? defaultTitle(doc.title, RANGE_TITLE_SUFFIX[range](ply));
-    const here = ply === 0 ? "開始局面" : `${ply} 手目`;
+    const here =
+        ply === 0 ? t("study.position.startLabel") : t("study.newNote.moveNumberLabel", { ply });
 
     const create = async (): Promise<void> => {
         if (busy) return;
@@ -343,7 +346,17 @@ function FromNoteForm({
             await onCreateFromNote(copied, { shouldOpen });
             if (shouldOpen()) onDone();
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : "ノートを作れませんでした");
+            setError(
+                failure instanceof StudyCopyError
+                    ? t(
+                          failure.code === "positionMissing"
+                              ? "core.studyCopy.positionMissingError"
+                              : "core.studyCopy.positionUnplayableError",
+                      )
+                    : failure instanceof Error
+                      ? failure.message
+                      : t("study.newNote.createError"),
+            );
         } finally {
             onBusyChange(false);
         }
@@ -352,21 +365,21 @@ function FromNoteForm({
     const ranges: Array<{ id: StudyCopyRange; label: string; note: string }> = [
         {
             id: "upto",
-            label: "開始局面からこの局面まで",
+            label: t("study.newNote.throughPositionOption"),
             note:
                 ply === 0
-                    ? "開始局面だけで始めます。"
-                    : `${positionTitle} までの手順を本譜にします。`,
+                    ? t("study.newNote.throughRootDescription")
+                    : t("study.newNote.throughPositionDescription", { position: positionTitle }),
         },
         {
             id: "all",
-            label: "ノートまるごと（この先も）",
-            note: "この局面の先も含めて、いまのノートを写します。",
+            label: t("study.newNote.entireNoteOption"),
+            note: t("study.newNote.entireNoteDescription"),
         },
         {
             id: "here",
-            label: "この局面だけ",
-            note: `${here}の局面を開始局面にして、手順なしで始めます。`,
+            label: t("study.newNote.positionOnlyOption"),
+            note: t("study.newNote.positionOnlyDescription", { position: here }),
         },
     ];
     const variationsDisabled = range === "here";
@@ -381,7 +394,7 @@ function FromNoteForm({
         >
             <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
                 <legend className="mb-1.5 p-0 text-xs text-wafuu-sumi-light">
-                    どこまで入れるか
+                    {t("study.newNote.extentLegend")}
                 </legend>
                 {ranges.map((option) => (
                     <label
@@ -410,7 +423,7 @@ function FromNoteForm({
 
             <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
                 <legend className="mb-1.5 p-0 text-xs text-wafuu-sumi-light">
-                    一緒に入れるもの
+                    {t("study.newNote.contentsLegend")}
                 </legend>
                 <label
                     className={cn(
@@ -428,13 +441,13 @@ function FromNoteForm({
                         onChange={(event) => setIncludeVariations(event.target.checked)}
                     />
                     <span className="flex flex-col">
-                        変化も入れる
+                        {t("study.newNote.includeVariationsLabel")}
                         <span className="text-xs text-wafuu-sumi-light">
                             {variationsDisabled
-                                ? "この局面だけのときは、手順を入れません。"
+                                ? t("study.newNote.noMovesHint")
                                 : range === "upto"
-                                  ? "この局面より手前で分かれた変化を、その先まで入れます。"
-                                  : "すべての変化を入れます。"}
+                                  ? t("study.newNote.earlierVariationsHint")
+                                  : t("study.newNote.allVariationsHint")}
                         </span>
                     </span>
                 </label>
@@ -446,11 +459,11 @@ function FromNoteForm({
                         onChange={(event) => setIncludeAnalysis(event.target.checked)}
                     />
                     <span className="flex flex-col">
-                        解析結果とコメントも入れる
+                        {t("study.newNote.includeAnalysisLabel")}
                         <span className="text-xs text-wafuu-sumi-light">
                             {range === "here"
-                                ? "この局面の評価値・候補手・コメントを写します。"
-                                : "入れる局面の評価値・候補手・コメントを写します。"}
+                                ? t("study.newNote.positionAnalysisHint")
+                                : t("study.newNote.lineAnalysisHint")}
                         </span>
                     </span>
                 </label>
@@ -458,15 +471,23 @@ function FromNoteForm({
 
             <CopyDiagram summary={summary} range={range} />
             <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-wafuu-sumi">
-                <span className="font-medium">入るもの: </span>
-                {describeCopy(summary, range, includeAnalysis)}
+                {tRich("study.newNote.contentsSummary", {
+                    label: (chunks) => (
+                        <span key="label" className="font-medium">
+                            {chunks}
+                        </span>
+                    ),
+                    contents: describeCopy(summary, range, includeAnalysis),
+                })}
             </p>
 
             <label className="flex items-center gap-2 text-sm">
-                <span className="shrink-0 text-xs text-wafuu-sumi-light">表題</span>
+                <span className="shrink-0 text-xs text-wafuu-sumi-light">
+                    {t("study.newNote.titleLabel")}
+                </span>
                 <input
                     type="text"
-                    aria-label="新しいノートの表題"
+                    aria-label={t("study.newNote.titleInputLabel")}
                     value={title}
                     onChange={(event) => setEditedTitle(event.target.value)}
                     className="h-10 min-w-0 flex-1 rounded-md border border-wafuu-border bg-background px-3 text-base text-wafuu-sumi focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
@@ -480,11 +501,11 @@ function FromNoteForm({
             <div className="flex justify-end gap-2">
                 <DialogClose asChild>
                     <Button type="button" variant="outline">
-                        やめる
+                        {t("common.cancelButton")}
                     </Button>
                 </DialogClose>
                 <Button type="submit" disabled={busy || title.trim() === ""}>
-                    {copying ? "作成中…" : "ノートを作る"}
+                    {copying ? t("study.newNote.creatingLabel") : t("study.newNote.submitButton")}
                 </Button>
             </div>
         </form>
@@ -497,27 +518,45 @@ function describeCopy(
     range: StudyCopyRange,
     includeAnalysis: boolean,
 ): string {
-    const here = summary.currentPly === 0 ? "開始局面" : `${summary.currentPly} 手目`;
+    const here =
+        summary.currentPly === 0
+            ? t("study.position.startLabel")
+            : t("study.newNote.moveNumberLabel", { ply: summary.currentPly });
     const parts: string[] = [];
     if (range === "here") {
-        parts.push(`${here}の局面（開始局面にします）`);
+        parts.push(t("study.newNote.rootSummary", { position: here }));
     } else if (summary.plies === 0) {
-        parts.push("開始局面");
+        parts.push(t("study.position.startLabel"));
     } else {
-        parts.push(`開始局面から ${summary.plies} 手目までの手順`);
+        parts.push(t("study.newNote.lineSummary", { ply: summary.plies }));
     }
     const { variationsBefore: before, variationsAfter: after } = summary;
     if (range !== "here" && before.total + after.total > 0) {
         if (before.included + after.included === 0) {
-            parts.push("変化は入れない");
+            parts.push(t("study.newNote.excludeVariationsSummary"));
         } else if (range === "upto") {
-            parts.push(`${here}より手前で分かれた変化 ${before.included} つ（その先まで）`);
+            parts.push(
+                t("study.newNote.earlierVariationsSummary", {
+                    position: here,
+                    count: before.included,
+                }),
+            );
         } else {
-            parts.push(`すべての変化（${before.included + after.included} つ）`);
+            parts.push(
+                t("study.newNote.allVariationsSummary", {
+                    count: before.included + after.included,
+                }),
+            );
         }
     }
-    parts.push(includeAnalysis ? "解析結果とコメント" : "解析結果とコメントは入れない（手順だけ）");
-    return `${parts.join("、")}。`;
+    parts.push(
+        includeAnalysis
+            ? t("study.newNote.includeAnalysisSummary")
+            : t("study.newNote.excludeAnalysisSummary"),
+    );
+    return t("study.newNote.summarySentence", {
+        contents: parts.join(t("study.newNote.summarySeparator")),
+    });
 }
 
 /**
@@ -554,11 +593,9 @@ function CopyDiagram({
                 strokeLinejoin="round"
             />
             <circle cx={fromX + 120} cy={branchY} r={6} className={dot(included)} />
-            <text
-                x={fromX + 34}
-                y={branchY + 22}
-                className="fill-wafuu-sumi-light text-sm"
-            >{`変化 ${count} つ（${label}）`}</text>
+            <text x={fromX + 34} y={branchY + 22} className="fill-wafuu-sumi-light text-sm">
+                {t("study.newNote.branchCountLabel", { count, location: label })}
+            </text>
         </g>
     );
     return (
@@ -592,14 +629,14 @@ function CopyDiagram({
                         (startX + currentX) / 2 - 40,
                         variationsBefore.total,
                         variationsBefore.included > 0,
-                        "手前で分岐",
+                        t("study.newNote.earlierBranchesLabel"),
                     )}
                 {variationsAfter.total > 0 &&
                     branch(
                         hasAfter ? (currentX + endX) / 2 - 40 : currentX - 80,
                         variationsAfter.total,
                         variationsAfter.included > 0,
-                        "先で分岐",
+                        t("study.newNote.laterBranchesLabel"),
                     )}
                 {hasBefore && <circle cx={startX} cy={mainY} r={7} className={dot(beforeIn)} />}
                 {hasAfter && <circle cx={endX} cy={mainY} r={7} className={dot(afterIn)} />}
@@ -618,7 +655,7 @@ function CopyDiagram({
                     }
                     className="fill-wafuu-sumi text-sm"
                 >
-                    いまの局面
+                    {t("study.newNote.selectedPositionLabel")}
                 </text>
                 {hasBefore && (
                     <text
@@ -627,7 +664,7 @@ function CopyDiagram({
                         textAnchor="middle"
                         className="fill-wafuu-sumi-light text-sm"
                     >
-                        開始
+                        {t("study.newNote.rootMarker")}
                     </text>
                 )}
                 {hasAfter && (
@@ -637,7 +674,7 @@ function CopyDiagram({
                         textAnchor="end"
                         className="fill-wafuu-sumi-light text-sm"
                     >
-                        {`${linePlies} 手目`}
+                        {t("study.newNote.moveNumberLabel", { ply: linePlies })}
                     </text>
                 )}
             </svg>

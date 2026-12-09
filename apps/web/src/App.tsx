@@ -1,3 +1,4 @@
+import { t, tRich } from "@shogi/i18n";
 import type { EngineOption } from "@shogi/ui";
 import { EngineControlPanel, ShogiMatch, useDevMode } from "@shogi/ui";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
@@ -9,15 +10,17 @@ import { useAccountNnue } from "./hooks/useAccountNnue";
 import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
 import { createWebWasmEngineClient, getWebWasmMaxThreads } from "./platform/wasm-engine-client";
 
-const engineOptions: EngineOption[] = [
-    {
-        id: "wasm",
-        label: "内蔵エンジン",
-        createClient: createWebWasmEngineClient,
-        kind: "internal",
-        maxThreads: getWebWasmMaxThreads(),
-    },
-];
+function createEngineOptions(): EngineOption[] {
+    return [
+        {
+            id: "wasm",
+            label: t("common.internalEngineLabel"),
+            createClient: createWebWasmEngineClient,
+            kind: "internal",
+            maxThreads: getWebWasmMaxThreads(),
+        },
+    ];
+}
 
 const panelEngine = createWebWasmEngineClient();
 
@@ -27,6 +30,7 @@ const LEAVE_MATCH_DIALOG_KEY = "leave-match";
 const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;
 
 function App() {
+    const [engineOptions] = useState(createEngineOptions);
     const isDevMode = useDevMode();
     const navigate = useNavigate();
     const nnueAccount = useAccountNnue();
@@ -34,7 +38,7 @@ function App() {
         label?: string;
         sfen: string;
         moves?: string[];
-    }>({ label: "現在局面", sfen: "startpos", moves: [] });
+    }>({ label: t("app.play.currentPositionLabel"), sfen: "startpos", moves: [] });
     // 棋譜ビューアの「この局面から対局」などから引き継がれた局面。あれば、その局面を読み込んだ
     // 検討の状態で開く（対局は始めない。先後・相手・持ち時間を選んでから「対局開始」を押す）。
     // 読むのは最初の描画の 1 回だけで、消すのは描画が確定してから（描画のやり直しや
@@ -50,10 +54,10 @@ function App() {
         shouldBlockFn: async () =>
             isInMatch &&
             !(await confirmDialog({
-                title: "対局中です",
-                description: "このページを離れると、この対局は残りません。離れますか？",
-                actionLabel: "離れる",
-                cancelLabel: "対局に戻る",
+                title: t("app.play.leaveTitle"),
+                description: t("app.play.leaveDescription"),
+                actionLabel: t("app.play.leaveButton"),
+                cancelLabel: t("app.play.returnButton"),
                 key: LEAVE_MATCH_DIALOG_KEY,
             })),
         enableBeforeUnload: () => isInMatch,
@@ -65,7 +69,10 @@ function App() {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "AI対局" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.play.label") },
+                ]}
                 right={<HeaderNav />}
             />
             {/* 対局レイアウトは 3 カラム (サイドバー+盤+棋譜 ≈ 1260px) で幅が広い。
@@ -97,16 +104,27 @@ function App() {
                     }}
                     playSetupFooter={
                         <p className="leading-relaxed text-wafuu-sumi-light">
-                            <span className="inline-block">棋譜を調べる・検討するなら</span>{" "}
-                            <span className="inline-block">
-                                <Link
-                                    to="/studies"
-                                    className="font-medium text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
-                                >
-                                    研究ノート
-                                </Link>{" "}
-                                へ
-                            </span>
+                            {tRich("app.play.studySuggestion", {
+                                intro: (chunks) => (
+                                    <span key="intro" className="inline-block">
+                                        {chunks}
+                                    </span>
+                                ),
+                                destination: (chunks) => (
+                                    <span key="destination" className="inline-block">
+                                        {chunks}
+                                    </span>
+                                ),
+                                studyLink: (chunks) => (
+                                    <Link
+                                        key="studyLink"
+                                        to="/studies"
+                                        className="font-medium text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                                    >
+                                        {chunks}
+                                    </Link>
+                                ),
+                            })}
                         </p>
                     }
                     // 読み込んだ棋譜（分岐・コメントごと）を研究ノートにして、その画面へ移る。
@@ -125,7 +143,7 @@ function App() {
                             .catch((error: unknown) => {
                                 console.error("[study] 研究ノートを作れませんでした", error);
                                 void alertDialog({
-                                    title: "研究ノートを作れませんでした",
+                                    title: t("app.play.createStudyError"),
                                     description:
                                         error instanceof Error ? error.message : String(error),
                                 });

@@ -1,0 +1,15 @@
+{
+    "mobileGameInfo.panelTitle": "Game info",
+    "floatingWindow.dragHandleLabel": "Window drag handle",
+    "boardPattern.plainLabel": "Plain",
+    "boardPattern.checkeredLabel": "Checkered",
+    "about.dialogTitle": "About this app",
+    "about.licenseHeading": "License",
+    "about.licenseDescription": "This application is licensed under the GNU General Public License v3.0.",
+    "about.sourceCodeLink": "Source code (GitHub)",
+    "about.fullLicenseLink": "Full license (GPL-3.0)",
+    "about.nnueHeading": "About NNUE files",
+    "about.nnueDescription": "Uploaded NNUE files are user-provided content. Their licenses are not managed or verified by this application. Please verify your rights to use an NNUE file before using it.",
+    "about.pieceImagesHeading": "Piece art",
+    "about.pieceImagesCredit": "Piece images use assets published by sunfish-shogi under CC0 1.0 Universal (Public Domain)."
+}

@@ -1,5 +1,6 @@
 import { type BookTree, type BookTreeNode, bookKeyFromPositionText } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { type ReactElement, type ReactNode, type RefCallback, useState } from "react";
 import { ChoiceGroup } from "../choice-group";
 import { moveLabel } from "./bookLabels";
@@ -23,7 +24,7 @@ export function JumpMore({
             onClick={onMore}
             className="rounded border border-border px-2 py-1 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-            続きを出す（ほか {(count - limit).toLocaleString("ja-JP")} 件）
+            {t("book.jump.showMoreButton", { count: count - limit })}
         </button>
     );
 }
@@ -59,7 +60,7 @@ function forkNodes(tree: BookTree): BookTreeNode[] {
 }
 
 function nodeTitle(tree: BookTree, node: BookTreeNode) {
-    if (node.parent === null) return "開始局面";
+    if (node.parent === null) return t("book.position.startLabel");
     return `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node)}`;
 }
 
@@ -90,9 +91,9 @@ export function BookTreeJump({
     const [query, setQuery] = useState("");
     const [message, setMessage] = useState<string | null>(null);
     const kinds: { value: JumpKind; label: string }[] = [
-        { value: "forks", label: "分かれ目" },
-        { value: "exits", label: "出口" },
-        { value: "bookmarks", label: "しおり" },
+        { value: "forks", label: t("book.jump.forksTab") },
+        { value: "exits", label: t("book.jump.exitsTab") },
+        { value: "bookmarks", label: t("book.jump.bookmarksTab") },
     ];
 
     function jump(id: number) {
@@ -108,14 +109,14 @@ export function BookTreeJump({
         try {
             key = bookKeyFromPositionText(query);
         } catch {
-            setMessage("局面を読めませんでした");
+            setMessage(t("book.jump.invalidPositionError"));
             return;
         }
         const id = tree.firstByKey.get(key);
         if (id !== undefined) {
             setMessage(null);
             jump(id);
-        } else setMessage("この局面は木にありません");
+        } else setMessage(t("book.jump.positionMissingError"));
     }
 
     let nodes: BookTreeNode[];
@@ -124,8 +125,8 @@ export function BookTreeJump({
     if (study.kind === "forks") {
         nodes = forkNodes(tree);
         detail = (node) =>
-            `${node.children.length} 通り・先に ${counts[node.id].toLocaleString("ja-JP")} 手`;
-        empty = "分かれ目はありません";
+            t("book.jump.forkDetail", { branches: node.children.length, moves: counts[node.id] });
+        empty = t("book.jump.noForksMessage");
     } else if (study.kind === "exits") {
         nodes = [];
         detail = () => null;
@@ -133,7 +134,7 @@ export function BookTreeJump({
     } else {
         nodes = tree.nodes.filter((node) => study.bookmarked.has(node.id)).sort(byPly);
         detail = () => null;
-        empty = "しおりはありません";
+        empty = t("book.jump.noBookmarksMessage");
     }
     const shown = nodes.slice(0, limit);
     const Panel = column ? "aside" : "div";
@@ -143,7 +144,7 @@ export function BookTreeJump({
             ref={column ? panelRef : focusOverlay}
             role={column ? undefined : "dialog"}
             data-tree-jump={column ? "column" : "overlay"}
-            aria-label="局面へ移動"
+            aria-label={t("book.jump.sectionLabel")}
             tabIndex={-1}
             onKeyDown={(event) => {
                 if (!column && event.key === "Escape") {
@@ -169,8 +170,8 @@ export function BookTreeJump({
                 }}
             >
                 <input
-                    aria-label="局面（SFEN）"
-                    placeholder="SFEN・position コマンドを貼り付け"
+                    aria-label={t("book.jump.positionInputLabel")}
+                    placeholder={t("book.jump.positionInputPlaceholder")}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     className="min-w-0 flex-1 rounded border border-input bg-transparent px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -180,7 +181,7 @@ export function BookTreeJump({
                     disabled={query.trim() === ""}
                     className="rounded border border-border px-2 py-1 hover:bg-wafuu-washi-warm disabled:opacity-50"
                 >
-                    探す
+                    {t("book.jump.findButton")}
                 </button>
             </form>
             {message && <output className="text-wafuu-sumi-light">{message}</output>}
@@ -196,7 +197,10 @@ export function BookTreeJump({
                 study.exits(jump)
             ) : (
                 <>
-                    <ul aria-label="移る局面" className="min-h-0 flex-1 overflow-y-auto">
+                    <ul
+                        aria-label={t("book.jump.positionsListLabel")}
+                        className="min-h-0 flex-1 overflow-y-auto"
+                    >
                         {shown.map((node) => (
                             <li key={study.nodeIds[node.id]}>
                                 <button

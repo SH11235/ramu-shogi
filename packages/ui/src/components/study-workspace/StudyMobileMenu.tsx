@@ -8,6 +8,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
@@ -191,7 +192,9 @@ export function StudyMobileCopyMenu({
     onCopySfen,
     onOpenChange,
 }: StudyMobileCopyMenuProps): ReactElement {
-    const title = onPlayFromPosition ? "コピー・保存・対局" : "コピー・保存";
+    const title = onPlayFromPosition
+        ? t("study.mobileMenu.exportAndPlayTitle")
+        : t("study.mobileMenu.exportTitle");
     return (
         <MobileSheet
             title={title}
@@ -235,12 +238,18 @@ export function StudyMobileCopyMenu({
                 ];
                 return (
                     <>
-                        {row("棋譜をコピー", <CopyIcon />, kifuFormats(onCopyKifu))}
-                        {row("局面をコピー", <CopyIcon />, [{ name: "SFEN", run: onCopySfen }])}
+                        {row(
+                            t("study.mobileMenu.copyKifuGroupLabel"),
+                            <CopyIcon />,
+                            kifuFormats(onCopyKifu),
+                        )}
+                        {row(t("study.mobileMenu.copySfenGroupLabel"), <CopyIcon />, [
+                            { name: "SFEN", run: onCopySfen },
+                        ])}
                         {onSaveKifu && (
                             <div className={DIVIDER_CLASS}>
                                 {row(
-                                    "棋譜をファイルに保存",
+                                    t("study.mobileMenu.saveKifuGroupLabel"),
                                     <DownloadIcon />,
                                     kifuFormats(onSaveKifu),
                                 )}
@@ -253,14 +262,14 @@ export function StudyMobileCopyMenu({
                                 onClick={close(onBookExport)}
                             >
                                 <DownloadIcon />
-                                定跡用に書き出す
+                                {t("study.mobileMenu.exportBookButton")}
                             </button>
                         )}
                         {onPlayFromPosition && (
                             <div className={DIVIDER_CLASS}>
                                 {renderItem(
                                     {
-                                        label: "ここから対局",
+                                        label: t("study.mobileMenu.playFromPositionButton"),
                                         icon: <PlayIcon />,
                                         run: onPlayFromPosition,
                                     },
@@ -306,9 +315,9 @@ export function StudyMobileMenu({
 }: StudyMobileMenuProps): ReactElement {
     return (
         <MobileSheet
-            title="研究ノートの操作"
-            triggerLabel="研究ノートの操作"
-            triggerContent="操作"
+            title={t("study.mobileMenu.actionsTitle")}
+            triggerLabel={t("study.mobileMenu.actionsTriggerLabel")}
+            triggerContent={t("study.mobileMenu.actionsButton")}
             triggerId={triggerId}
             onOpenChange={onOpenChange}
         >
@@ -319,7 +328,7 @@ export function StudyMobileMenu({
                         items: analysisSettings
                             ? [
                                   {
-                                      label: "解析の設定",
+                                      label: t("study.mobileMenu.analysisSettingsMenuLabel"),
                                       icon: <SettingsIcon />,
                                       note: (
                                           <StudySettingsSummary

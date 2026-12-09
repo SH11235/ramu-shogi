@@ -5,6 +5,7 @@ import {
     type StudyDocument,
     StudyLimitError,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { formatMoveSimple, parseToSquare } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import {
     prepareStudyFromKifuSource,
@@ -15,8 +16,6 @@ import {
     parseStudyKifText,
 } from "@shogi/ui/components/study-workspace/studyImport";
 import { decodeStudyHash } from "./studyHash";
-
-const KIF_READ_ERROR = "KIF を読み取れませんでした。";
 
 export async function studyHashImportDigest(hash: string): Promise<string> {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(hash));
@@ -41,14 +40,14 @@ export async function prepareStudyHashImport(
         source = parseStudyKifText(kif);
     } catch (error) {
         if (error instanceof StudyLimitError) throw explainImportError(error);
-        throw new Error(KIF_READ_ERROR);
+        throw new Error(t("app.studyImport.readKifError"));
     }
     const title = name?.trim() || source.title;
     try {
         return await prepareStudyFromKifuSource({ ...source, title }, { replayMovesStrict });
     } catch (error) {
         if (error instanceof StudyLimitError) throw explainImportError(error);
-        throw new Error("この棋譜を研究ノートに取り込めませんでした。");
+        throw new Error(t("app.studyImport.importError"));
     }
 }
 

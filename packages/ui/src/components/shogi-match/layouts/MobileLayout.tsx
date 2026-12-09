@@ -10,6 +10,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t, tRich } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { EvalChartIcon, FlipBoardIcon } from "../../line-icons";
@@ -82,7 +83,7 @@ export function MobileLayout({
     const matchSettings = useMatchSettings();
     const navigation = useNavigation();
     // 棋譜を見るだけの画面（棋譜ビューア・観戦）では、対局を始める・棋譜を読み込む・
-    // 局面を編集する・平手に戻す操作を出さない。
+    // 局面を編集する・{t("match.playControls.resetPositionButton")}操作を出さない。
     const { viewerMode, mobileHeaderContent, mobileReviewActions } = useShogiMatchConfig();
 
     // MatchStateContext から取得
@@ -198,7 +199,7 @@ export function MobileLayout({
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isAiHintOpen, setIsAiHintOpen] = useState(false);
 
-    // 「グラフ・読み筋」シートの状態。指し手を押しただけでは開かない（評価値の行のボタンから開く）。
+    // 「{t("match.mobileAnalysis.title")}」シートの状態。指し手を押しただけでは開かない（評価値の行のボタンから開く）。
     const [isAnalysisSheetOpen, setIsAnalysisSheetOpen] = useState(false);
     const analysisSheetTrigger = useRef<HTMLButtonElement>(null);
     // いま見ている手と、その手が指された後の局面（シートの読み筋用）。
@@ -224,7 +225,9 @@ export function MobileLayout({
     const headerControls = (
         <>
             <span className="hidden min-[360px]:inline shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light tabular-nums">
-                {moves.length === 0 ? "開始" : `${moves.length}手`}
+                {moves.length === 0
+                    ? t("match.mobileLayout.initialPositionLabel")
+                    : t("match.mobileLayout.moveCountLabel", { count: moves.length })}
             </span>
             <button
                 type="button"
@@ -233,8 +236,8 @@ export function MobileLayout({
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     flipBoard ? "bg-wafuu-kin/20" : "bg-card"
                 }`}
-                title="盤面を反転"
-                aria-label="盤面を反転"
+                title={t("match.playControls.flipBoardButton")}
+                aria-label={t("match.playControls.flipBoardButton")}
             >
                 <FlipBoardIcon className="h-[18px] w-[18px]" />
             </button>
@@ -363,7 +366,7 @@ export function MobileLayout({
                                 onClick={() => setIsAiHintOpen(true)}
                                 className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted active:scale-95 transition-all"
                             >
-                                🤖 ヒント
+                                {t("match.mobileLayout.hintButton")}
                             </button>
                         </div>
                     </div>
@@ -389,7 +392,7 @@ export function MobileLayout({
                                 onClick={() => setIsAiHintOpen(true)}
                                 className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted active:scale-95 transition-all"
                             >
-                                🤖 ヒント
+                                {t("match.mobileLayout.hintButton")}
                             </button>
                         </div>
                     </div>
@@ -401,7 +404,7 @@ export function MobileLayout({
                             onClick={resumeAutoPlay}
                             className="px-8 py-3 bg-primary text-primary-foreground rounded-lg font-medium shadow-md active:scale-95 transition-transform"
                         >
-                            対局を開始
+                            {t("match.matchSettings.startMatchButton")}
                         </button>
                     </div>
                 ) : isReviewMode ? (
@@ -420,10 +423,25 @@ export function MobileLayout({
                             操作のボタンが動かないように）。 */}
                         <div className="flex items-center justify-between gap-2 px-1 text-sm">
                             <div className="flex min-w-0 items-baseline gap-1.5">
-                                <span className="shrink-0 text-wafuu-sumi-light">評価:</span>
-                                <span className="truncate font-mono tabular-nums">
-                                    {formatMobileCompactEval(evalCp, evalMate)}
-                                </span>
+                                {tRich("match.mobileLayout.evaluationLabel", {
+                                    evaluation: formatMobileCompactEval(evalCp, evalMate),
+                                    label: (chunks) => (
+                                        <span
+                                            key="label"
+                                            className="shrink-0 text-wafuu-sumi-light"
+                                        >
+                                            {chunks}
+                                        </span>
+                                    ),
+                                    value: (chunks) => (
+                                        <span
+                                            key="value"
+                                            className="truncate font-mono tabular-nums"
+                                        >
+                                            {chunks}
+                                        </span>
+                                    ),
+                                })}
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
                                 <button
@@ -436,7 +454,7 @@ export function MobileLayout({
                                 >
                                     <span className="inline-flex items-center gap-1">
                                         <EvalChartIcon className="h-3.5 w-3.5" />
-                                        グラフ・読み筋
+                                        {t("match.mobileAnalysis.title")}
                                     </span>
                                 </button>
                                 {/* 棋譜を見るだけの画面では、解析（ヒント）は出さない。 */}
@@ -446,7 +464,7 @@ export function MobileLayout({
                                         onClick={() => setIsAiHintOpen(true)}
                                         className="px-2 py-0.5 text-xs rounded bg-muted hover:bg-muted/80 active:scale-95 transition-all"
                                     >
-                                        🤖 ヒント
+                                        {t("match.mobileLayout.hintButton")}
                                     </button>
                                 )}
                                 {mobileReviewActions}
@@ -474,13 +492,14 @@ export function MobileLayout({
                         />
                     </div>
                 ) : viewerMode ? null : (
-                    /* 編集モード: 対局開始 + 平手に戻す + 設定ボタン */
+                    /* 編集モード: 対局開始 + {t("match.playControls.resetPositionButton")} + 設定ボタン */
                     <div className="flex flex-col gap-1.5 flex-shrink-0">
                         <div className="flex flex-col gap-0.5 text-center text-wafuu-sumi-light">
-                            <div className="text-sm">盤面をタップ / 長押し・ドラッグで編集</div>
+                            <div className="text-sm">
+                                {t("match.mobileLayout.editInstructions")}
+                            </div>
                             <div className="text-xs opacity-80">
-                                ダブルタップ: 成切替 / 盤外へ: 削除 /
-                                持ち駒を長押し・ドラッグで盤に追加
+                                {t("match.mobileLayout.editShortcuts")}
                             </div>
                         </div>
                         <div className="flex items-center justify-center gap-2 py-2">
@@ -489,14 +508,14 @@ export function MobileLayout({
                                 onClick={resumeAutoPlay}
                                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium shadow-md active:scale-95 transition-all"
                             >
-                                対局を開始
+                                {t("match.matchSettings.startMatchButton")}
                             </button>
                             <button
                                 type="button"
                                 onClick={handleResetToStartpos}
                                 className="px-4 py-2 border border-border rounded-lg text-sm font-medium hover:bg-muted active:scale-95 transition-all"
                             >
-                                平手に戻す
+                                {t("match.playControls.resetPositionButton")}
                             </button>
                             {/* 設定・NNUE管理ボタン */}
                             <MobileSettingsActions
@@ -531,7 +550,7 @@ export function MobileLayout({
             <BottomSheet
                 open={isSettingsOpen}
                 onOpenChange={setIsSettingsOpen}
-                title="設定"
+                title={t("match.mobileSettingsActions.settingsButton")}
                 height="full"
             >
                 <MobileSettingsSheet
@@ -589,13 +608,13 @@ export function MobileLayout({
             <BottomSheet
                 open={isAiHintOpen}
                 onOpenChange={setIsAiHintOpen}
-                title="AI ヒント"
+                title={t("match.aiHint.heading")}
                 height="auto"
             >
-                <CurrentPositionAiHintPanel title="AI ヒント" />
+                <CurrentPositionAiHintPanel title={t("match.aiHint.heading")} />
             </BottomSheet>
 
-            {/* グラフ・読み筋（検討モード用） */}
+            {/* {t("match.mobileAnalysis.title")}（検討モード用） */}
             <MobileAnalysisSheet
                 open={isReviewMode && isAnalysisSheetOpen}
                 onOpenChange={setIsAnalysisSheetOpen}

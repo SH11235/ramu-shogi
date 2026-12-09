@@ -1,6 +1,7 @@
 import type { NnueSelection } from "@shogi/app-core";
 import { NONE_NNUE_SELECTION } from "@shogi/app-core";
 import type { SkillLevelSettings } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { ChevronIcon } from "../../chevron-icon";
 import { Input } from "../../input";
@@ -16,8 +17,6 @@ import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
 
-const EVAL_FILE_MANAGER_LABEL = "AI（評価関数）";
-const SETTINGS_LOCKED_MESSAGE = "対局中は変更不可";
 const sectionClassName = "flex flex-col gap-3";
 const labelClassName = "flex flex-col gap-1 text-xs text-wafuu-sumi-light";
 const inputClassName = "border border-border bg-wafuu-washi text-xs";
@@ -214,13 +213,19 @@ export function LeftSidebar({
                 className={`flex flex-col gap-2 ${hasBorder ? "border-r-2 border-wafuu-sumi/20 pr-3" : "pl-3"}`}
             >
                 <div className={labelClassName}>
-                    <span>プレイヤー</span>
+                    <span>{t("match.matchSettings.playerLabel")}</span>
                     <Select
                         value={selectorValue}
                         onValueChange={(value) => handlePlayerChange(side, value)}
                         disabled={settingsLocked}
                     >
-                        <SelectTrigger title={settingsLocked ? SETTINGS_LOCKED_MESSAGE : undefined}>
+                        <SelectTrigger
+                            title={
+                                settingsLocked
+                                    ? t("match.matchSettings.lockedInGameLabel")
+                                    : undefined
+                            }
+                        >
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -238,7 +243,9 @@ export function LeftSidebar({
                                     </span>
                                 </SelectItem>
                             )}
-                            <SelectItem value="human">人間</SelectItem>
+                            <SelectItem value="human">
+                                {t("match.matchSettings.humanOption")}
+                            </SelectItem>
                             {/* プリセット NNUE（未ダウンロードでも選択可能） */}
                             {presets.map((preset) => (
                                 <SelectItem
@@ -281,7 +288,7 @@ export function LeftSidebar({
                                         showBorder={false}
                                         size="xs"
                                     />
-                                    簡易AI（駒得）
+                                    {t("match.batchAnalysis.lightweightAiOption")}
                                 </span>
                             </SelectItem>
                             {/* 外部エンジン */}
@@ -312,7 +319,9 @@ export function LeftSidebar({
                         />
                     ) : (
                         <div className="flex items-center justify-between gap-2 w-full">
-                            <span className="text-xs text-wafuu-sumi-light">時間制限</span>
+                            <span className="text-xs text-wafuu-sumi-light">
+                                {t("match.matchSettings.timeLimitLabel")}
+                            </span>
                             <Switch
                                 checked={timeSettings[side].enabled}
                                 onCheckedChange={(enabled) =>
@@ -325,7 +334,7 @@ export function LeftSidebar({
                 </div>
                 {isDevMode && (
                     <div className={labelClassName}>
-                        <span>スレッド数</span>
+                        <span>{t("match.matchSettings.threadsLabel")}</span>
                         <NativeSelect
                             value={String(
                                 clampThreads(
@@ -348,12 +357,12 @@ export function LeftSidebar({
                             ))}
                         </NativeSelect>
                         <span className="text-xs text-wafuu-sumi-light">
-                            0 = 自動。外部エンジンの自動は登録時の設定に従います
+                            {t("match.matchSettings.autoThreadsNote")}
                         </span>
                     </div>
                 )}
                 <div className={labelClassName}>
-                    <span>持ち時間(秒)</span>
+                    <span>{t("match.matchSettings.mainTimeSecondsLabel")}</span>
                     <Input
                         type="number"
                         min={0}
@@ -362,9 +371,9 @@ export function LeftSidebar({
                         disabled={settingsLocked || !timeSettings[side].enabled}
                         title={
                             settingsLocked
-                                ? SETTINGS_LOCKED_MESSAGE
+                                ? t("match.matchSettings.lockedInGameLabel")
                                 : !timeSettings[side].enabled
-                                  ? "時間制限を有効にしてください"
+                                  ? t("match.matchSettings.enableTimeLimitMessage")
                                   : undefined
                         }
                         className={inputClassName}
@@ -372,7 +381,7 @@ export function LeftSidebar({
                     />
                 </div>
                 <div className={labelClassName}>
-                    <span>秒読み(秒)</span>
+                    <span>{t("match.matchSettings.byoyomiSecondsLabel")}</span>
                     <Input
                         type="number"
                         min={0}
@@ -381,9 +390,9 @@ export function LeftSidebar({
                         disabled={settingsLocked || !timeSettings[side].enabled}
                         title={
                             settingsLocked
-                                ? SETTINGS_LOCKED_MESSAGE
+                                ? t("match.matchSettings.lockedInGameLabel")
                                 : !timeSettings[side].enabled
-                                  ? "時間制限を有効にしてください"
+                                  ? t("match.matchSettings.enableTimeLimitMessage")
                                   : undefined
                         }
                         className={inputClassName}
@@ -400,7 +409,9 @@ export function LeftSidebar({
             <div className={sectionClassName}>
                 {/* 先手/後手ラベル + 入替ボタン */}
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 mb-1">
-                    <div className="text-xs font-semibold text-wafuu-shu text-center">☗先手</div>
+                    <div className="text-xs font-semibold text-wafuu-shu text-center">
+                        {t("match.matchSettings.markedSenteHeading")}
+                    </div>
                     <button
                         type="button"
                         onClick={() => {
@@ -420,14 +431,16 @@ export function LeftSidebar({
                         disabled={settingsLocked}
                         title={
                             settingsLocked
-                                ? SETTINGS_LOCKED_MESSAGE
-                                : "先手と後手の設定を入れ替える"
+                                ? t("match.matchSettings.lockedInGameLabel")
+                                : t("match.matchSettings.swapSidesButton")
                         }
                         className="px-1.5 py-0.5 text-sm text-wafuu-sumi-light hover:text-wafuu-kincha hover:bg-wafuu-kincha/10 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         ⇄
                     </button>
-                    <div className="text-xs font-semibold text-wafuu-ai text-center">☖後手</div>
+                    <div className="text-xs font-semibold text-wafuu-ai text-center">
+                        {t("match.matchSettings.markedGoteHeading")}
+                    </div>
                 </div>
                 {/* 先手/後手設定 */}
                 <div className="grid grid-cols-2">
@@ -440,16 +453,22 @@ export function LeftSidebar({
                     type="button"
                     onClick={onOpenPassRightsSettings}
                     disabled={settingsLocked}
-                    title={settingsLocked ? SETTINGS_LOCKED_MESSAGE : "変則ルール設定を開く"}
+                    title={
+                        settingsLocked
+                            ? t("match.matchSettings.lockedInGameLabel")
+                            : t("match.matchSettings.openVariantRulesButton")
+                    }
                     className="w-full text-left px-3 py-2 rounded-lg text-sm text-wafuu-sumi bg-wafuu-washi border-2 border-border shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-wafuu-kincha transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-sm disabled:hover:translate-y-0 disabled:hover:border-border flex items-center gap-2"
                 >
                     <span>🎲</span>
                     <span>
-                        変則ルール
+                        {t("match.matchSettings.variantRulesButton")}
                         {passRightsSettings.enabled && (
                             <span className="ml-2 text-xs text-wafuu-sumi-light">
-                                (パス権: ☗{passRightsSettings.senteInitialCount}/☖
-                                {passRightsSettings.goteInitialCount})
+                                {t("match.matchSettings.passRightsSummary", {
+                                    sente: passRightsSettings.senteInitialCount,
+                                    gote: passRightsSettings.goteInitialCount,
+                                })}
                             </span>
                         )}
                     </span>
@@ -457,7 +476,7 @@ export function LeftSidebar({
 
                 {onAnalysisEngineIdChange && availableEngines.length > 1 && (
                     <div className={labelClassName}>
-                        <span>解析エンジン</span>
+                        <span>{t("match.matchSettings.analysisEngineHeading")}</span>
                         <NativeSelect
                             value={analysisEngineId ?? internalEngineId}
                             disabled={settingsLocked}
@@ -480,7 +499,7 @@ export function LeftSidebar({
                 className="w-full text-left px-3 py-2 rounded-lg text-sm text-wafuu-sumi bg-wafuu-washi border-2 border-border shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-wafuu-kincha transition-all flex items-center gap-2"
             >
                 <span>📁</span>
-                <span>{EVAL_FILE_MANAGER_LABEL}</span>
+                <span>{t("match.matchSettings.modelHeading")}</span>
             </button>
 
             {/* 外部エンジン管理（available な場合のみ） */}
@@ -491,7 +510,7 @@ export function LeftSidebar({
                     className="w-full text-left px-3 py-2 rounded-lg text-sm text-wafuu-sumi bg-wafuu-washi border-2 border-border shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-wafuu-kincha transition-all flex items-center gap-2"
                 >
                     <span>⚙️</span>
-                    <span>エンジンの管理</span>
+                    <span>{t("match.matchSettings.manageEnginesButton")}</span>
                 </button>
             )}
 
@@ -512,7 +531,7 @@ export function LeftSidebar({
                     className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-wafuu-sumi transition-colors hover:bg-border"
                 >
                     <span aria-hidden="true">👁️</span>
-                    <span className="flex-1">表示設定</span>
+                    <span className="flex-1">{t("match.displaySettings.heading")}</span>
                     <ChevronIcon expanded={displaySettingsOpen} />
                 </button>
                 {displaySettingsPanel}

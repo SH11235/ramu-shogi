@@ -9,6 +9,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { Button } from "../../button";
 import { cardVariants } from "../../card";
@@ -204,9 +205,11 @@ export function PlayPCLayout({
                             >
                                 <div className="flex flex-col gap-4">
                                     <DialogHeader>
-                                        <DialogTitle>詳細設定</DialogTitle>
+                                        <DialogTitle>
+                                            {t("match.playLayout.advancedSettingsButton")}
+                                        </DialogTitle>
                                         <DialogDescription>
-                                            ふだんは変えなくてよい設定です。
+                                            {t("match.playLayout.advancedSettingsDescription")}
                                         </DialogDescription>
                                     </DialogHeader>
                                     <PlayAdvancedSettings
@@ -219,7 +222,7 @@ export function PlayPCLayout({
                                             variant="outline"
                                             className={`self-end ${PLAY_OUTLINE_BUTTON}`}
                                         >
-                                            閉じる
+                                            {t("common.closeButton")}
                                         </Button>
                                     </DialogClose>
                                 </div>
@@ -233,7 +236,7 @@ export function PlayPCLayout({
             {(phase === "playing" || phase === "paused") && (
                 <div className="flex flex-col">
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
-                        対局中
+                        {t("match.playLayout.inProgressHeading")}
                     </h1>
                     <PlayTurnStatus className="min-h-9 text-lg" />
                     {/* 知らせ（指せない手など）は手番のそばに出す。高さを確保して下を動かさない。 */}
@@ -245,7 +248,7 @@ export function PlayPCLayout({
             {(phase === "playing" || phase === "paused") && hasHumanPlayer && <PlayHintCard />}
             {inGame && (
                 <section
-                    aria-label="棋譜"
+                    aria-label={t("match.playLayout.recordLabel")}
                     // 欄の下端を盤の列の下端に揃える。338px は、この欄より上に積む欄（手番・ヒントなど）と
                     // 下の余白の分。終局後は、ヒントの代わりに出す結果の欄が約 45px 高いので引く
                     // （それらの欄の高さを変えたら、この値も見直す）。AI の読みの欄を足しても、
@@ -259,7 +262,7 @@ export function PlayPCLayout({
                             : "max-h-[max(182px,calc(100dvh-338px))]",
                     )}
                 >
-                    <h2 className={SECTION_TITLE_CLASS}>棋譜</h2>
+                    <h2 className={SECTION_TITLE_CLASS}>{t("match.playLayout.recordLabel")}</h2>
                     {hasEngine && displaySettings.showEngineReading && (
                         <PlayKifuReading className="shrink-0" />
                     )}

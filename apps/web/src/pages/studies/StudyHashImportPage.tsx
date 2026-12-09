@@ -1,4 +1,5 @@
 import { STUDY_HIRATE_SFEN, STUDY_LIMITS, type StudyDocument } from "@shogi/app-core";
+import { t, tRich } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { Input } from "@shogi/ui/components/input";
 import { StaticBoardView } from "@shogi/ui/components/static-board-view";
@@ -52,9 +53,9 @@ export default function StudyHashImportPage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "研究ノート", to: "/studies" },
-                    { label: "取り込み" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.feature.studies.label"), to: "/studies" },
+                    { label: t("studiesPage.import.breadcrumbLabel") },
                 ]}
                 right={<HeaderNav />}
             />
@@ -116,7 +117,9 @@ function HashImport({
                 setState({
                     status: "error",
                     message:
-                        error instanceof Error ? error.message : "棋譜を読み込めませんでした。",
+                        error instanceof Error
+                            ? error.message
+                            : t("studiesPage.import.loadRecordError"),
                 });
             });
         return () => controller.abort();
@@ -150,10 +153,10 @@ function HashImport({
 
     return (
         <>
-            <PageHeading title="研究ノートに取り込む">
+            <PageHeading title={t("studiesPage.import.heading")}>
                 {state.status === "ready" && !saved && (
                     <p className="text-xs text-wafuu-sumi-light">
-                        保存を押すまでノートは作られません。
+                        {t("studiesPage.import.saveHint")}
                     </p>
                 )}
             </PageHeading>
@@ -167,7 +170,7 @@ function HashImport({
                 />
             ) : state.status === "loading" ? (
                 <p role="status" className="text-sm text-wafuu-sumi-light">
-                    棋譜を読み込んでいます…
+                    {t("studiesPage.import.loadingRecordMessage")}
                 </p>
             ) : (
                 <div className="flex flex-col items-start gap-3">
@@ -176,7 +179,7 @@ function HashImport({
                     </p>
                     <Button asChild variant="outline">
                         <Link to="/studies" replace>
-                            研究ノート一覧で棋譜を貼り付ける
+                            {t("studiesPage.import.pasteFromListLink")}
                         </Link>
                     </Button>
                 </div>
@@ -215,9 +218,9 @@ function ImportForm({
     useEffect(() => () => attempt.current?.abort(), []);
     const trimmedTitle = title.trim();
     const titleError = !trimmedTitle
-        ? "ノートの名前を入力してください。"
+        ? t("studiesPage.import.titleRequiredError")
         : Array.from(trimmedTitle).length > STUDY_LIMITS.titleLength
-          ? `ノートの名前は ${STUDY_LIMITS.titleLength} 文字までです。`
+          ? t("studiesPage.import.titleTooLongError", { maximum: STUDY_LIMITS.titleLength })
           : null;
 
     const save = async (): Promise<void> => {
@@ -268,8 +271,8 @@ function ImportForm({
             if (isCurrent()) {
                 setSaveError(
                     note === null
-                        ? "研究ノートを保存できませんでした。"
-                        : "保存した研究ノートを開けませんでした。",
+                        ? t("studiesPage.import.saveError")
+                        : t("studiesPage.import.openSavedError"),
                 );
             }
         } finally {
@@ -281,52 +284,72 @@ function ImportForm({
     };
 
     const { position, positionCount, moves, moveCount, scoreCount } = summary;
-    const side = position.turn === "sente" ? "先手番" : "後手番";
+    const side =
+        position.turn === "sente"
+            ? t("studiesPage.import.senteTurnLabel")
+            : t("studiesPage.import.goteTurnLabel");
     const startPly = (position.ply ?? 1) - 1;
+    const renderSummaryCount = (chunks: Array<string | ReactElement>) => (
+        <span key="number" className="font-mono">
+            {chunks}
+        </span>
+    );
     const rows = [
         {
-            label: "開始局面",
+            label: t("studiesPage.import.startPositionLabel"),
             value:
-                doc.startSfen === STUDY_HIRATE_SFEN ? (
-                    "平手の初期局面"
-                ) : startPly > 0 ? (
-                    <>
-                        <span className="font-mono">{startPly}</span>手目・{side}
-                    </>
-                ) : (
-                    side
-                ),
+                doc.startSfen === STUDY_HIRATE_SFEN
+                    ? t("studiesPage.import.standardStartLabel")
+                    : startPly > 0
+                      ? tRich<"studiesPage.import.startPositionOnMove", ReactElement>(
+                            "studiesPage.import.startPositionOnMove",
+                            {
+                                count: startPly,
+                                side,
+                                number: renderSummaryCount,
+                            },
+                        )
+                      : side,
         },
         {
-            label: "局面の数",
-            value: (
-                <>
-                    <span className="font-mono">{positionCount.toLocaleString("ja-JP")}</span>局面
-                </>
+            label: t("studiesPage.import.positionCountLabel"),
+            value: tRich<"studiesPage.import.positionCount", ReactElement>(
+                "studiesPage.import.positionCount",
+                {
+                    count: positionCount,
+                    number: renderSummaryCount,
+                },
             ),
         },
         {
-            label: "本譜",
+            label: t("studiesPage.import.mainLineLabel"),
             value: moveCount ? (
                 <>
                     {moves.join(" ")}
-                    {moveCount > moves.length ? " …" : ""} 全
-                    <span className="font-mono">{moveCount}</span>手
+                    {moveCount > moves.length ? " …" : ""}{" "}
+                    {tRich<"studiesPage.import.moveCount", ReactElement>(
+                        "studiesPage.import.moveCount",
+                        {
+                            count: moveCount,
+                            number: renderSummaryCount,
+                        },
+                    )}
                 </>
             ) : (
-                "なし"
+                t("studiesPage.import.noMainLineStatus")
             ),
         },
         {
-            label: "評価値",
-            value: scoreCount ? (
-                <>
-                    <span className="font-mono">{scoreCount.toLocaleString("ja-JP")}</span>
-                    手に評価値あり
-                </>
-            ) : (
-                "なし"
-            ),
+            label: t("studiesPage.import.scoresLabel"),
+            value: scoreCount
+                ? tRich<"studiesPage.import.scoreCount", ReactElement>(
+                      "studiesPage.import.scoreCount",
+                      {
+                          count: scoreCount,
+                          number: renderSummaryCount,
+                      },
+                  )
+                : t("studiesPage.import.noScoresStatus"),
         },
     ];
 
@@ -350,7 +373,9 @@ function ImportForm({
             >
                 {saved ? (
                     <dl className="flex flex-col gap-1">
-                        <dt className="text-xs text-wafuu-sumi-light">ノートの名前</dt>
+                        <dt className="text-xs text-wafuu-sumi-light">
+                            {t("studiesPage.import.titleLabel")}
+                        </dt>
                         <dd className="wrap-anywhere text-base font-medium text-wafuu-sumi">
                             {saved.title}
                         </dd>
@@ -358,7 +383,7 @@ function ImportForm({
                 ) : (
                     <div className="flex flex-col gap-1 sm:gap-2">
                         <label htmlFor="import-study-title" className="text-sm font-medium">
-                            ノートの名前
+                            {t("studiesPage.import.titleLabel")}
                         </label>
                         <Input
                             id="import-study-title"
@@ -392,14 +417,16 @@ function ImportForm({
                         disabled={isSaving || isOpening || (saved === null && titleError !== null)}
                     >
                         {isSaving
-                            ? "保存中…"
+                            ? t("studiesPage.import.savingMessage")
                             : saved
-                              ? "保存したノートを開く"
-                              : "研究ノートとして保存"}
+                              ? t("studiesPage.import.openSavedButton")
+                              : t("studiesPage.import.saveButton")}
                     </Button>
                     <Button asChild variant="outline">
                         <Link to="/studies" replace>
-                            {saved ? "研究ノート一覧へ" : "取り込まない"}
+                            {saved
+                                ? t("studiesPage.import.listLink")
+                                : t("studiesPage.import.discardButton")}
                         </Link>
                     </Button>
                 </div>

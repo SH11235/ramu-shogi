@@ -3,6 +3,7 @@ import type {
     ListNnueFilesResponse,
     NnueFileSummary,
 } from "@shogi/api-contract";
+import { t } from "@shogi/i18n";
 import type { NnueAccountFile, NnueAccountStore } from "@shogi/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buildLoginHref, currentReturnPath } from "../lib/loginReturn";
@@ -126,7 +127,7 @@ export function useAccountNnue(): NnueAccountStore {
         try {
             await applyFetchedFiles();
         } catch (nextError) {
-            setError(messageOf(nextError, "アカウントの AI を読み込めませんでした"));
+            setError(messageOf(nextError, t("nnuePage.account.loadError")));
         } finally {
             setIsLoading(false);
         }
@@ -174,7 +175,7 @@ export function useAccountNnue(): NnueAccountStore {
         uploadProgress,
         loginHref: buildLoginHref(currentReturnPath()),
         upload: (file, key, knownSha256Hex) =>
-            run(key, "アカウントに保存できませんでした", async () => {
+            run(key, t("nnuePage.account.saveError"), async () => {
                 setUploadProgress(0);
                 try {
                     await uploadFile(file, setUploadProgress, knownSha256Hex);
@@ -184,7 +185,7 @@ export function useAccountNnue(): NnueAccountStore {
                 }
             }),
         download: (fileId) =>
-            run(fileId, "アカウントから取り込めませんでした", async () => {
+            run(fileId, t("nnuePage.account.importError"), async () => {
                 const response = await fetch(`/api/nnue/files/${fileId}`, {
                     credentials: "same-origin",
                 });
@@ -192,7 +193,7 @@ export function useAccountNnue(): NnueAccountStore {
                 return response.blob();
             }),
         remove: (fileId) =>
-            run(fileId, "アカウントから削除できませんでした", async () => {
+            run(fileId, t("nnuePage.account.removeError"), async () => {
                 const response = await fetch(`/api/nnue/files/${fileId}`, {
                     method: "DELETE",
                     credentials: "same-origin",

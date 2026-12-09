@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Switch } from "../../switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
@@ -53,13 +54,13 @@ export function KifuEvalToggle({
                     }
                 `}
             >
-                評価値
+                {t("match.kifuEval.heading")}
             </span>
             <Switch
                 id="kifu-eval-toggle"
                 checked={showEval}
                 onCheckedChange={onShowEvalChange}
-                aria-label="評価値を表示"
+                aria-label={t("match.kifuEval.showEvaluationLabel")}
             />
             {/* 評価値の凡例インフォアイコン */}
             <Tooltip>
@@ -75,26 +76,34 @@ export function KifuEvalToggle({
                             cursor-help transition-colors
                             bg-transparent
                         "
-                        aria-label="評価値の見方"
+                        aria-label={t("match.kifuEval.helpButton")}
                     >
                         ?
                     </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-[220px]">
                     <div className="space-y-1.5 text-xs">
-                        <div className="font-medium">評価値の見方</div>
+                        <div className="font-medium">{t("match.kifuEval.helpTitle")}</div>
                         <div className="space-y-0.5">
                             <div>
-                                <span className="text-wafuu-shu">+値</span>
-                                <span className="text-wafuu-sumi-light ml-1">☗先手有利</span>
+                                <span className="text-wafuu-shu">
+                                    {t("match.kifuEval.positiveLabel")}
+                                </span>
+                                <span className="text-wafuu-sumi-light ml-1">
+                                    {t("match.kifuEval.senteAdvantageLabel")}
+                                </span>
                             </div>
                             <div>
-                                <span className="text-wafuu-ai">-値</span>
-                                <span className="text-wafuu-sumi-light ml-1">☖後手有利</span>
+                                <span className="text-wafuu-ai">
+                                    {t("match.kifuEval.negativeLabel")}
+                                </span>
+                                <span className="text-wafuu-sumi-light ml-1">
+                                    {t("match.kifuEval.goteAdvantageLabel")}
+                                </span>
                             </div>
                         </div>
                         <div className="text-wafuu-sumi-light text-xs pt-1 border-t border-border">
-                            各評価値にホバーで詳細表示
+                            {t("match.kifuEval.hoverDetailsMessage")}
                         </div>
                     </div>
                 </TooltipContent>

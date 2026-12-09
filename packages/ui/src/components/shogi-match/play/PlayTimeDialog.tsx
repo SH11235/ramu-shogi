@@ -6,6 +6,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Button } from "../../button";
@@ -24,23 +25,10 @@ const NUMBER_INPUT_CLASS =
 
 type RuleMode = "byoyomi" | "increment";
 
-const RULE_OPTIONS: Array<{ id: RuleMode; title: ReactElement; description: string }> = [
-    {
-        id: "byoyomi",
-        title: <>秒読み</>,
-        description: "持ち時間を使い切ったら、1 手ごとに決まった秒数で指す",
-    },
-    {
-        id: "increment",
-        title: (
-            <>
-                1 手ごとに加算
-                <span className="font-normal text-wafuu-sumi-light">（フィッシャー方式）</span>
-            </>
-        ),
-        description: "1 手指すごとに持ち時間が増える。秒読みはない",
-    },
-];
+const RULE_OPTIONS = [
+    { id: "byoyomi", description: "match.timeDialog.byoyomiDescription" },
+    { id: "increment", description: "match.timeDialog.incrementDescription" },
+] as const;
 
 /** このダイアログの入力（分と秒、秒読みか加算のどちらか一方）で、そのまま書き表せる時間か。 */
 export function isDialogRepresentable(clock: {
@@ -108,15 +96,15 @@ function PlayTimeForm({
     const isIncrement = mode === "increment";
     const error =
         minutes === null || seconds === null
-            ? "0 以上の整数を入力してください"
+            ? t("match.timeDialog.invalidIntegerMessage")
             : isIncrement && minutes === 0
-              ? "加算では、持ち時間を 1 分以上にしてください"
+              ? t("match.timeDialog.incrementNeedsMainTimeMessage")
               : isIncrement && seconds === 0
-                ? "加算する秒数を 1 秒以上にしてください"
+                ? t("match.timeDialog.incrementNeedsSecondsMessage")
                 : minutes === 0 && seconds === 0
                   ? kind === "ai"
-                      ? "1 秒以上にしてください"
-                      : "時間を決めないときは「無制限」を選んでください"
+                      ? t("match.timeDialog.secondsRequiredMessage")
+                      : t("match.timeDialog.useUnlimitedMessage")
                   : null;
     const clock =
         minutes === null || seconds === null
@@ -129,13 +117,15 @@ function PlayTimeForm({
     // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。
     const help =
         error ??
-        (isIncrement
-            ? `${minutes} 分から始まり、1 手指すたびに ${seconds} 秒増えます。持ち時間が 0 になったら負けです。`
-            : minutes === 0
-              ? `毎手 ${seconds} 秒以内に指します。`
-              : seconds === 0
-                ? `${minutes} 分を使い切ったら負けです（切れ負け）。`
-                : `${minutes} 分を使い切ったら、そこからは 1 手 ${seconds} 秒以内に指します。`);
+        (minutes === null || seconds === null
+            ? ""
+            : isIncrement
+              ? t("match.timeDialog.incrementSummary", { minutes, seconds })
+              : minutes === 0
+                ? t("match.timeDialog.perMoveSummary", { seconds })
+                : seconds === 0
+                  ? t("match.timeDialog.suddenDeathSummary", { minutes })
+                  : t("match.timeDialog.byoyomiSummary", { minutes, seconds }));
 
     const apply = () => {
         if (error !== null || clock === null) return;
@@ -157,17 +147,28 @@ function PlayTimeForm({
             }}
         >
             <fieldset className="flex flex-col gap-1.5">
-                <legend className="sr-only">持ち時間を使い切ったあとの決まり</legend>
+                <legend className="sr-only">{t("match.timeDialog.expiryRuleLabel")}</legend>
                 <ChoiceGroup
                     options={RULE_OPTIONS.map((option) => ({
                         value: option.id,
                         label: (
                             <>
                                 <span className="text-sm font-semibold text-wafuu-sumi">
-                                    {option.title}
+                                    {option.id === "byoyomi"
+                                        ? t("match.timeDialog.byoyomiOption")
+                                        : tRich("match.timeDialog.incrementOptionLabel", {
+                                              method: (chunks) => (
+                                                  <span
+                                                      key="method"
+                                                      className="font-normal text-wafuu-sumi-light"
+                                                  >
+                                                      {chunks}
+                                                  </span>
+                                              ),
+                                          })}
                                 </span>
                                 <span className="text-xs font-normal text-wafuu-sumi-light">
-                                    {option.description}
+                                    {t(option.description)}
                                 </span>
                             </>
                         ),
@@ -180,7 +181,7 @@ function PlayTimeForm({
             </fieldset>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-sm text-wafuu-sumi">
                 <label className="flex items-center gap-1.5">
-                    持ち時間
+                    {t("match.timeDialog.mainTimeLabel")}
                     <input
                         type="text"
                         inputMode="numeric"
@@ -188,10 +189,12 @@ function PlayTimeForm({
                         onChange={(event) => setMinutesText(event.target.value)}
                         className={NUMBER_INPUT_CLASS}
                     />
-                    分
+                    {t("match.timeDialog.minuteUnit")}
                 </label>
                 <label className="flex items-center gap-1.5">
-                    {isIncrement ? "1手ごとに +" : "秒読み"}
+                    {isIncrement
+                        ? t("match.timeDialog.incrementSecondsLabel")
+                        : t("match.timeDialog.byoyomiSecondsLabel")}
                     <input
                         type="text"
                         inputMode="numeric"
@@ -199,7 +202,7 @@ function PlayTimeForm({
                         onChange={(event) => setSecondsText(event.target.value)}
                         className={NUMBER_INPUT_CLASS}
                     />
-                    秒
+                    {t("match.timeDialog.secondUnit")}
                 </label>
             </div>
             <p
@@ -218,14 +221,14 @@ function PlayTimeForm({
                     className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
                     onClick={() => onOpenChange(false)}
                 >
-                    やめる
+                    {t("common.cancelButton")}
                 </Button>
                 <Button
                     type="submit"
                     disabled={error !== null}
                     className={cn("h-10 flex-1 font-semibold", PLAY_PRIMARY_BUTTON)}
                 >
-                    この時間にする
+                    {t("match.timeDialog.confirmButton")}
                 </Button>
             </div>
         </form>

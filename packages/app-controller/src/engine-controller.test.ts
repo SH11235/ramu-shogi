@@ -1545,7 +1545,7 @@ describe("createEngineController", () => {
             expect(
                 controller
                     .getState()
-                    .errorLogs.some((log) => log.message.includes("スレッド数の適用に失敗")),
+                    .errorLogs.some((log) => log.notice?.kind === "applyThreadsFailed"),
             ).toBe(true);
         } finally {
             vi.unstubAllGlobals();

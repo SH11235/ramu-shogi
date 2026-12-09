@@ -12,6 +12,21 @@ export function latestPresetMeta(metas: readonly NnueMeta[], presetKey: string):
     return latest;
 }
 
+export class NnueMetaProblem extends NnueError {
+    constructor(
+        readonly reason: "fvScaleRequired" | "layerStacksRequired" | "invalidLayerStacks",
+        readonly displayName: string,
+        cause?: unknown,
+    ) {
+        super(
+            "NNUE_RESOLVE_FAILED",
+            reason === "fvScaleRequired" ? "FV_SCALE is required" : "振り分け方式を設定できません",
+            cause,
+        );
+        this.name = "NnueMetaProblem";
+    }
+}
+
 /**
  * この評価関数をエンジンに渡せない理由。渡せるなら null。
  * 対局・解析で使う前の確認と、自動で選ぶときの候補の確認で同じ判定を使う。
@@ -19,24 +34,18 @@ export function latestPresetMeta(metas: readonly NnueMeta[], presetKey: string):
 export function findNnueMetaProblem(
     meta: NnueMeta,
     displayName: string = meta.displayName,
-): NnueError | null {
+): NnueMetaProblem | null {
     if (meta.fvScale === undefined) {
-        return new NnueError(
-            "NNUE_RESOLVE_FAILED",
-            `評価関数「${displayName}」の FV_SCALE が未設定です。「AI（評価関数）」を開いて FV_SCALE を設定してください。`,
-        );
+        return new NnueMetaProblem("fvScaleRequired", displayName);
     }
     if (meta.format?.architecture.includes("LayerStacks") && !meta.layerStacks) {
-        return new NnueError(
-            "NNUE_RESOLVE_FAILED",
-            "LayerStacks の振り分け方式が未設定です。「AI（評価関数）」で設定してください。",
-        );
+        return new NnueMetaProblem("layerStacksRequired", displayName);
     }
     if (meta.layerStacks) {
         try {
             validateLayerStacks(meta.layerStacks);
         } catch (error) {
-            return new NnueError("NNUE_RESOLVE_FAILED", "評価関数の解決に失敗しました", error);
+            return new NnueMetaProblem("invalidLayerStacks", displayName, error);
         }
     }
     return null;

@@ -6,6 +6,7 @@
  */
 
 import { type CsaMoveAnnotation, parseCsaGameRecord } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReviewMoveEval } from "../hooks/useKifuImportExport";
 import { MATE_WITHOUT_PLY } from "./kifFormat";
 import { type KifMoveData, type KifVariation, parseKif, parseSfen } from "./kifParser";
@@ -100,7 +101,7 @@ export async function importKifuText(
     handlers: { onImportSfen: ImportSfenHandler; onImportKif: ImportKifHandler },
 ): Promise<void> {
     if (!text.trim()) {
-        throw new Error("入力が空です");
+        throw new Error(t("match.kifuImport.emptyInputError"));
     }
     const format = detectKifuTextFormat(text);
     if (format === "csa") {
@@ -109,7 +110,9 @@ export async function importKifuText(
             record = parseCsaGameRecord(text);
         } catch (error) {
             throw new Error(
-                `CSA の解析に失敗しました: ${error instanceof Error ? error.message : String(error)}`,
+                t("match.kifuImport.parseCsaError", {
+                    error: error instanceof Error ? error.message : String(error),
+                }),
             );
         }
         // 開始局面は平手なら "startpos"、駒落ち・途中局面ならその SFEN。
@@ -125,7 +128,7 @@ export async function importKifuText(
     if (format === "kif") {
         const result = parseKif(text, { strictMoves: true });
         if (!result.success) {
-            throw new Error(result.error ?? "KIFの読み込みに失敗しました");
+            throw new Error(result.error ?? t("match.kifuImport.kifReadError"));
         }
         await handlers.onImportKif(
             result.moves,
@@ -137,7 +140,7 @@ export async function importKifuText(
     }
     const { sfen, moves } = parseSfen(text);
     if (!sfen) {
-        throw new Error("SFENの形式が正しくありません");
+        throw new Error(t("match.kifuImport.invalidSfenError"));
     }
     await handlers.onImportSfen(sfen, moves);
 }

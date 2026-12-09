@@ -1,3 +1,5 @@
+export type { EngineOperationNotice } from "./engine/operation-error";
+export { EngineOperationError } from "./engine/operation-error";
 /**
  * @shogi/app-core パッケージ公開 API
  *
@@ -128,13 +130,13 @@ export { positionToSfen } from "./game/position-sfen";
 export { repetitionResult } from "./game/repetition";
 // game/result
 export type { GameResult } from "./game/result";
-export {
-    getReasonText,
-    getWinnerLabel,
-} from "./game/result";
 // game/selfplay-jsonl
 export type { SelfplayJsonlLog } from "./game/selfplay-jsonl";
-export { looksLikeSelfplayJsonl, parseSelfplayJsonl } from "./game/selfplay-jsonl";
+export {
+    looksLikeSelfplayJsonl,
+    parseSelfplayJsonl,
+    SelfplayJsonlParseError,
+} from "./game/selfplay-jsonl";
 
 // ============================================================
 // nnue モジュール
@@ -149,10 +151,7 @@ export {
     NNUE_PROGRESS_THROTTLE_MS,
 } from "./nnue/constants";
 // nnue/errors
-export {
-    getNnueErrorMessage,
-    NnueError,
-} from "./nnue/errors";
+export { NnueError } from "./nnue/errors";
 
 // nnue/speed
 export type {
@@ -195,7 +194,7 @@ export {
     NONE_NNUE_SELECTION,
 } from "./nnue/types";
 // nnue/usability
-export { findNnueMetaProblem, latestPresetMeta } from "./nnue/usability";
+export { findNnueMetaProblem, latestPresetMeta, NnueMetaProblem } from "./nnue/usability";
 // nnue/utils
 export { formatFileSize, generateNnueId } from "./nnue/utils";
 
@@ -207,7 +206,7 @@ export { positionToBookKey } from "./book/book";
 export type { BookTree, BookTreeNode } from "./book/tree";
 export { bookKeyFromPositionText } from "./book/tree";
 export { applyUsiMoveStrict } from "./book/usi-move";
-export { parseBookSlice } from "./study/book-slice";
+export { BookSliceError, parseBookSlice } from "./study/book-slice";
 
 // ============================================================
 // engine モジュール
@@ -221,6 +220,7 @@ export {
 
 export {
     encodeProgressCoefficients,
+    LayerStacksError,
     PROGRESS_COEFFICIENTS_SIZE,
     validateLayerStacks,
 } from "./nnue/layer-stacks";
@@ -254,7 +254,7 @@ export type {
     StudyCopySelection,
     StudyCopySummary,
 } from "./study/copy";
-export { copyStudyDocument, summarizeStudyCopy } from "./study/copy";
+export { copyStudyDocument, StudyCopyError, summarizeStudyCopy } from "./study/copy";
 // study/doc-diff
 export { diffStudyDocuments } from "./study/doc-diff";
 // study/highlights

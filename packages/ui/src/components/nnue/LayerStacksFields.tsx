@@ -3,9 +3,11 @@ import {
     type LayerStacksConfig,
     PROGRESS_COEFFICIENTS_SIZE,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useId, useState } from "react";
 import { Input } from "../input";
 import { NativeSelect } from "../native-select";
+import { getLayerStacksErrorMessage } from "./nnueErrorMessage";
 
 export function LayerStacksFields({
     value,
@@ -22,7 +24,7 @@ export function LayerStacksFields({
     return (
         <div className="flex flex-col gap-2">
             <label htmlFor={id} className="text-sm font-medium">
-                LayerStacks の振り分け方式
+                {t("nnue.layerStacks.routingLabel")}
             </label>
             <NativeSelect
                 id={id}
@@ -42,24 +44,23 @@ export function LayerStacksFields({
                     );
                 }}
             >
-                <option value="">未設定（HalfKP 等では不要）</option>
-                <option value="kingrank9">KingRank9 / k3k3（9 バケット）</option>
-                <option value="progresskpabs">f32 進行度（rshogi / tatara progresskpabs）</option>
+                <option value="">{t("nnue.layerStacks.unsetOptionLabel")}</option>
+                <option value="kingrank9">{t("nnue.layerStacks.kingRankOptionLabel")}</option>
+                <option value="progresskpabs">
+                    {t("nnue.layerStacks.floatProgressOptionLabel")}
+                </option>
                 <option value="progresskpabsq16">
-                    Q16 進行度（rshogi / tatara progresskpabsq16、YaneuraOu / BulletOu progressN）
+                    {t("nnue.layerStacks.q16ProgressOptionLabel")}
                 </option>
             </NativeSelect>
-            <p className="text-xs text-wafuu-sumi-light">
-                LayerStacks はモデル配布元が指定する方式を選択してください。rshogi / tatara の
-                progresskpabsq16 は「Q16 進行度」です。
-            </p>
+            <p className="text-xs text-wafuu-sumi-light">{t("nnue.layerStacks.routingHint")}</p>
             {(value?.bucketMode === "progresskpabs" ||
                 value?.bucketMode === "progresskpabsq16") && (
                 <>
                     <label htmlFor={`${id}-buckets`} className="text-sm">
                         {value.bucketMode === "progresskpabsq16"
-                            ? "進行度バケット数（2・4・8・16）"
-                            : "進行度バケット数（1〜16）"}
+                            ? t("nnue.layerStacks.q16BucketCountLabel")
+                            : t("nnue.layerStacks.bucketCountLabel")}
                     </label>
                     {value.bucketMode === "progresskpabsq16" ? (
                         <NativeSelect
@@ -75,7 +76,7 @@ export function LayerStacksFields({
                                 })
                             }
                         >
-                            <option value="">選択してください</option>
+                            <option value="">{t("nnue.layerStacks.bucketCountPlaceholder")}</option>
                             {[2, 4, 8, 16].map((count) => (
                                 <option key={count} value={count}>
                                     {count}
@@ -100,7 +101,7 @@ export function LayerStacksFields({
                         />
                     )}
                     <label htmlFor={`${id}-coefficients`} className="text-sm">
-                        進行度係数ファイル（f64 LE、2 バケット以上では必須）
+                        {t("nnue.layerStacks.coefficientFileLabel")}
                     </label>
                     <Input
                         id={`${id}-coefficients`}
@@ -115,9 +116,9 @@ export function LayerStacksFields({
                             try {
                                 if (file.size !== PROGRESS_COEFFICIENTS_SIZE)
                                     throw new Error(
-                                        "進行度係数ファイルのサイズが不正です（" +
-                                            PROGRESS_COEFFICIENTS_SIZE +
-                                            " バイトが必要）",
+                                        t("nnue.layerStacks.coefficientSizeError", {
+                                            count: PROGRESS_COEFFICIENTS_SIZE,
+                                        }),
                                     );
                                 const progressCoeffBase64 = encodeProgressCoefficients(
                                     new Uint8Array(await file.arrayBuffer()),
@@ -125,7 +126,7 @@ export function LayerStacksFields({
                                 );
                                 onChange({ ...value, progressCoeffBase64 });
                             } catch (error) {
-                                setError(error instanceof Error ? error.message : String(error));
+                                setError(getLayerStacksErrorMessage(error));
                             } finally {
                                 setLoading(false);
                                 onLoadingChange?.(false);
@@ -134,10 +135,10 @@ export function LayerStacksFields({
                     />
                     <span className="text-xs text-wafuu-sumi-light">
                         {loading
-                            ? "読み込み中…"
+                            ? t("common.loadingEllipsisMessage")
                             : value.progressCoeffBase64
-                              ? "係数ファイル設定済み"
-                              : "係数ファイル未設定"}
+                              ? t("nnue.layerStacks.coefficientPresentLabel")
+                              : t("nnue.layerStacks.coefficientMissingLabel")}
                     </span>
                 </>
             )}

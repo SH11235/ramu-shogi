@@ -7,6 +7,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { MutableRefObject } from "react";
 import type { Message, PromotionSelection } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
@@ -15,9 +16,6 @@ import type { ClockTurnOptions } from "./useClockManager";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
 type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: PieceType };
-
-/** 指せない手を選んだときの知らせ。対局画面は、この知らせをしばらくして消し、言い換えて出す。 */
-export const ILLEGAL_MOVE_MESSAGE = "合法手ではありません";
 
 /**
  * useMoveExecution の props
@@ -72,7 +70,7 @@ interface UseMoveExecutionProps {
     /** 最後の手を設定する */
     setLastMove: (lastMove: LastMove | undefined) => void;
     /** メッセージを設定する */
-    setMessage: (message: Message | null) => void;
+    setMessage: (message: Message | null, code?: Message["code"]) => void;
     /** 最後に追加された分岐情報を設定する */
     setLastAddedBranchInfo: (info: { ply: number; firstMove: string } | null) => void;
     /** 編集モードの移動元マス */
@@ -159,6 +157,12 @@ export function useMoveExecution({
     onHumanMoveApplied,
 }: UseMoveExecutionProps): UseMoveExecutionReturn {
     // 合法手セットを取得
+    const reportIllegalMove = () =>
+        setMessage(
+            { text: t("match.playControls.illegalMoveError"), type: "error" },
+            "illegalMove",
+        );
+
     const getLegalSet = async (): Promise<Set<string> | null> => {
         if (!positionReady) return null;
         const ply = moves.length;
@@ -326,13 +330,13 @@ export function useMoveExecution({
             const moveStr = `${selection.piece}*${square}`;
             const legal = await getLegalSet();
             if (legal && !legal.has(moveStr)) {
-                setMessage({ text: ILLEGAL_MOVE_MESSAGE, type: "error" });
+                reportIllegalMove();
                 return true;
             }
             const result = applyMoveWithState(position, moveStr, { validateTurn: false });
             if (!result.ok) {
                 setMessage({
-                    text: result.error ?? "持ち駒を打てませんでした",
+                    text: result.error ?? t("match.playControls.dropFailedError"),
                     type: "error",
                 });
                 return true;
@@ -360,7 +364,7 @@ export function useMoveExecution({
             if (promotion === "none") {
                 const moveStr = `${from}${to}`;
                 if (!legal.has(moveStr)) {
-                    setMessage({ text: ILLEGAL_MOVE_MESSAGE, type: "error" });
+                    reportIllegalMove();
                     return true;
                 }
                 const result = applyMoveWithState(position, moveStr, {
@@ -368,7 +372,7 @@ export function useMoveExecution({
                 });
                 if (!result.ok) {
                     setMessage({
-                        text: result.error ?? "指し手を適用できませんでした",
+                        text: result.error ?? t("match.playControls.applyMoveError"),
                         type: "error",
                     });
                     return true;
@@ -384,7 +388,7 @@ export function useMoveExecution({
                 });
                 if (!result.ok) {
                     setMessage({
-                        text: result.error ?? "指し手を適用できませんでした",
+                        text: result.error ?? t("match.playControls.applyMoveError"),
                         type: "error",
                     });
                     return true;
@@ -401,7 +405,7 @@ export function useMoveExecution({
                 });
                 if (!result.ok) {
                     setMessage({
-                        text: result.error ?? "指し手を適用できませんでした",
+                        text: result.error ?? t("match.playControls.applyMoveError"),
                         type: "error",
                     });
                     return true;
@@ -411,7 +415,7 @@ export function useMoveExecution({
             }
 
             if (!piece) {
-                setMessage({ text: "駒が見つかりません", type: "error" });
+                setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
             setPromotionSelection({ from: from as Square, to: to as Square, piece });
@@ -481,13 +485,13 @@ export function useMoveExecution({
             if (promotion === "none") {
                 const moveStr = `${from}${to}`;
                 if (!legal.has(moveStr)) {
-                    setMessage({ text: ILLEGAL_MOVE_MESSAGE, type: "error" });
+                    reportIllegalMove();
                     return true;
                 }
                 const result = applyMoveWithState(position, moveStr, { validateTurn: true });
                 if (!result.ok) {
                     setMessage({
-                        text: result.error ?? "指し手を適用できませんでした",
+                        text: result.error ?? t("match.playControls.applyMoveError"),
                         type: "error",
                     });
                     return true;
@@ -502,7 +506,7 @@ export function useMoveExecution({
                 const result = applyMoveWithState(position, moveStr, { validateTurn: true });
                 if (!result.ok) {
                     setMessage({
-                        text: result.error ?? "指し手を適用できませんでした",
+                        text: result.error ?? t("match.playControls.applyMoveError"),
                         type: "error",
                     });
                     return true;
@@ -518,7 +522,7 @@ export function useMoveExecution({
                 const result = applyMoveWithState(position, moveStr, { validateTurn: true });
                 if (!result.ok) {
                     setMessage({
-                        text: result.error ?? "指し手を適用できませんでした",
+                        text: result.error ?? t("match.playControls.applyMoveError"),
                         type: "error",
                     });
                     return true;
@@ -529,7 +533,7 @@ export function useMoveExecution({
 
             // 通常クリック：成り選択ダイアログを表示
             if (!piece) {
-                setMessage({ text: "駒が見つかりません", type: "error" });
+                setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
             setPromotionSelection({ from: from as Square, to: to as Square, piece });
@@ -540,12 +544,15 @@ export function useMoveExecution({
         const moveStr = `${selection.piece}*${square}`;
         const legal = await getLegalSet();
         if (legal && !legal.has(moveStr)) {
-            setMessage({ text: ILLEGAL_MOVE_MESSAGE, type: "error" });
+            reportIllegalMove();
             return true;
         }
         const result = applyMoveWithState(position, moveStr, { validateTurn: true });
         if (!result.ok) {
-            setMessage({ text: result.error ?? "持ち駒を打てませんでした", type: "error" });
+            setMessage({
+                text: result.error ?? t("match.playControls.dropFailedError"),
+                type: "error",
+            });
             return true;
         }
         applyMoveCommon(result.next, moveStr, result.lastMove);
@@ -580,7 +587,10 @@ export function useMoveExecution({
         // 検討モードでは手番チェックをスキップ
         const result = applyMoveWithState(position, moveStr, { validateTurn: !isReviewMode });
         if (!result.ok) {
-            setMessage({ text: result.error ?? "指し手を適用できませんでした", type: "error" });
+            setMessage({
+                text: result.error ?? t("match.playControls.applyMoveError"),
+                type: "error",
+            });
             setPromotionSelection(null);
             setSelection(null);
             return;
@@ -639,7 +649,7 @@ export function useMoveExecution({
         const result = applyMoveWithState(position, usiMove, { validateTurn: !isReviewMode });
         if (!result.ok) {
             setMessage({
-                text: result.error ?? "指し手を適用できませんでした",
+                text: result.error ?? t("match.playControls.applyMoveError"),
                 type: "error",
             });
             return false;

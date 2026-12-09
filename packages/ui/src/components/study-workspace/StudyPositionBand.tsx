@@ -1,5 +1,6 @@
 import type { StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -92,9 +93,11 @@ export function StudyPositionBand({
         : null;
     const progressNodes = readingProgress ? studyReadingNodes(readingProgress) : null;
     const progressText = [
-        ...(progressDepth !== null ? [`深さ ${progressDepth} を読み中`] : []),
+        ...(progressDepth !== null
+            ? [t("study.positionBand.readingDepthStatus", { depth: progressDepth })]
+            : []),
         ...(progressNodes !== null ? [formatStudyNodes(progressNodes)] : []),
-    ].join("・");
+    ].join(t("study.readingProgress.statSeparator"));
     // 評価値の無い結果でも、最善手があれば記録として出す。
     const hasRecord = record !== null && (record.score !== null || record.bestMove !== null);
     const shownNotice = reading ? null : notice;
@@ -105,7 +108,7 @@ export function StudyPositionBand({
     const showsRecordWhileReading = reading && hasRecord && live === null;
     const upper = showsRecordWhileReading ? (
         <BandRow
-            label="記録"
+            label={t("study.positionBand.recordedLabel")}
             line={record}
             empty="—"
             primary
@@ -116,21 +119,25 @@ export function StudyPositionBand({
         <BandRow
             label={
                 <>
-                    いま
+                    {t("study.positionBand.liveLabel")}
                     {/* ラムは読み上げないので、上の段が今の読みだと名前で伝える。 */}
-                    <span className="sr-only">（今の読み）</span>
+                    <span className="sr-only">{t("study.positionBand.liveAccessibleLabel")}</span>
                 </>
             }
             line={live}
-            empty={awaitingFirstReading ? "準備中…" : "読み中…"}
+            empty={
+                awaitingFirstReading
+                    ? t("study.positionBand.preparingLabel")
+                    : t("study.positionBand.readingLabel")
+            }
             primary
             playSlot={playSlot}
         />
     ) : (
         <BandRow
-            label={hasRecord ? "記録" : null}
+            label={hasRecord ? t("study.positionBand.recordedLabel") : null}
             line={record}
-            empty={hasRecord ? "—" : "未解析"}
+            empty={hasRecord ? "—" : t("study.positionBand.unanalyzedLabel")}
             primary
             playSlot={playSlot}
             onPlay={hasRecord ? onPlayRecord : undefined}
@@ -166,7 +173,7 @@ export function StudyPositionBand({
                 {/* 読んでいる間に何度も変わるので、読み上げの領域にはしない（帯全体が繰り返し読み上げられて
                     しまう）。 */}
                 <output
-                    aria-label="この局面の最善手"
+                    aria-label={t("study.positionBand.bestMoveLabel")}
                     aria-live="off"
                     className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 pl-2.5 pr-2 max-[359px]:pl-2 max-[359px]:pr-1.5"
                 >
@@ -189,7 +196,7 @@ export function StudyPositionBand({
                 </output>
                 {showsProgress && (
                     <span className="flex h-full w-14 shrink-0 items-center justify-end border-l border-border pr-2.5 text-xs tabular-nums text-wafuu-sumi-light max-[359px]:w-12 max-[359px]:pr-2">
-                        <span className="sr-only">読んだ時間 </span>
+                        <span className="sr-only">{t("study.positionBand.elapsedLabel")} </span>
                         {elapsedMs !== null ? formatStudyClock(elapsedMs) : ""}
                     </span>
                 )}
@@ -283,7 +290,8 @@ function BandRow({
                     </span>
                     {/* 読み始めの浅い値は振れるので、どれだけ読んだ値かを添える。 */}
                     <span className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light max-[359px]:min-w-0">
-                        {line.depth !== null && `深さ ${line.depth}`}
+                        {line.depth !== null &&
+                            t("study.positionBand.depthLabel", { depth: line.depth })}
                     </span>
                 </span>
             )}
@@ -297,7 +305,7 @@ function BandRow({
                     {onPlay && <PlayIcon className="h-4 w-4 text-wafuu-sumi-light" />}
                 </span>
             )}
-            {onPlay && <span className="sr-only">（読み筋を盤で見る）</span>}
+            {onPlay && <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>}
         </>
     );
     if (!onPlay) return <span className={rowClass}>{content}</span>;

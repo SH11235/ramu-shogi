@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { formatNumber, t } from "@shogi/i18n";
 import type { RshogiPlayerDetail } from "@shogi/match-client";
 import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
@@ -84,7 +85,11 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                     setLoadError(
                         error instanceof Error
                             ? error
-                            : new Error(`レーティング情報の取得に失敗しました: ${String(error)}`),
+                            : new Error(
+                                  t("viewerPage.playerDetail.ratingError", {
+                                      detail: String(error),
+                                  }),
+                              ),
                     );
                 }
             })
@@ -159,10 +164,14 @@ export default function RshogiPlayerDetailPage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "観戦", to: "/rshogi-viewer" },
-                    { label: "レーティング", to: "/rshogi-viewer/players", search: rankingSearch },
-                    { label: player?.displayName ?? "レーティング詳細" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.record.viewer.label"), to: "/rshogi-viewer" },
+                    {
+                        label: t("seo.players.label"),
+                        to: "/rshogi-viewer/players",
+                        search: rankingSearch,
+                    },
+                    { label: player?.displayName ?? t("viewerPage.playerDetail.breadcrumbLabel") },
                 ]}
                 right={<HeaderNav />}
             />
@@ -170,14 +179,14 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 {loadError instanceof RshogiPlayerNotFoundError ? (
                     <StatusBanner variant="error" className="flex flex-col items-start gap-2">
                         <span className="break-all">
-                            選手 ID「{playerId}」が見つかりませんでした。
+                            {t("viewerPage.playerDetail.notFoundMessage", { playerId })}
                         </span>
                         <Link
                             to="/rshogi-viewer/players"
                             search={rankingSearch}
                             className="inline-flex min-h-9 items-center rounded-md border border-current px-3 font-medium"
                         >
-                            レーティング一覧へ戻る
+                            {t("viewerPage.playerDetail.backToRankingsLink")}
                         </Link>
                     </StatusBanner>
                 ) : (
@@ -189,7 +198,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 )}
                 {isLoading && !detail && (
                     <p className="text-sm text-wafuu-sumi-light" aria-live="polite">
-                        対局記録を読み込み中…
+                        {t("viewerPage.playerDetail.loadingGamesMessage")}
                     </p>
                 )}
                 {player && (
@@ -207,19 +216,19 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                 </div>
                                 <div className="flex flex-col items-end">
                                     <span className="text-xs text-wafuu-sumi-light">
-                                        レーティング
+                                        {t("seo.players.label")}
                                     </span>
                                     <strong className="font-mono text-3xl font-semibold tabular-nums text-wafuu-sumi">
-                                        {Math.round(player.rating).toLocaleString("ja-JP")}
+                                        {formatNumber(Math.round(player.rating))}
                                     </strong>
                                 </div>
                             </div>
                             <dl className="grid grid-cols-4 divide-x divide-border rounded-md bg-wafuu-washi-warm">
                                 {[
-                                    ["対局", player.games],
-                                    ["勝", player.wins],
-                                    ["敗", player.losses],
-                                    ["分", player.draws],
+                                    [t("viewerPage.playerDetail.gamesLabel"), player.games],
+                                    [t("viewerPage.playerDetail.winsLabel"), player.wins],
+                                    [t("viewerPage.playerDetail.lossesLabel"), player.losses],
+                                    [t("viewerPage.playerDetail.drawsLabel"), player.draws],
                                 ].map(([label, value]) => (
                                     <div
                                         key={label}
@@ -237,7 +246,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                 search={rankingSearch}
                                 className="w-fit text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                             >
-                                ← レーティングへ戻る
+                                {t("viewerPage.playerDetail.rankingsLink")}
                             </Link>
                         </section>
 
@@ -252,7 +261,8 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                     {nnueLabExperiment.experiment_name}
                                 </span>
                                 <span className="shrink-0 text-sm text-wafuu-ai">
-                                    nnue-lab で実験を見る <span aria-hidden="true">↗</span>
+                                    {t("viewerPage.playerDetail.experimentsLink")}
+                                    <span aria-hidden="true">↗</span>
                                 </span>
                             </a>
                         )}
@@ -264,10 +274,12 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                     tabIndex={-1}
                                     className={cn(SECTION_TITLE_CLASS, "outline-none")}
                                 >
-                                    対局記録
+                                    {t("viewerPage.playerDetail.gamesHeading")}
                                 </h2>
                                 <span className="text-xs text-wafuu-sumi-light">
-                                    全 {detail.totalCount} 局
+                                    {t("viewerPage.playerDetail.gameCount", {
+                                        count: detail.totalCount,
+                                    })}
                                 </span>
                             </div>
                             <RshogiCsaGameList
@@ -294,12 +306,12 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                     }).href
                                 }
                                 isLoading={isLoading}
-                                emptyMessage="該当する棋譜はありません。"
+                                emptyMessage={t("viewerPage.playerDetail.emptyGamesMessage")}
                             />
                             {totalPages > 1 && (
                                 <nav
                                     className="flex items-center justify-between border-t border-border pt-3"
-                                    aria-label="対局記録ページ"
+                                    aria-label={t("viewerPage.playerDetail.paginationLabel")}
                                 >
                                     <button
                                         type="button"
@@ -307,7 +319,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         disabled={displayedPage <= 1 || isLoading}
                                         className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
                                     >
-                                        ← 新しい対局
+                                        {t("viewerPage.playerDetail.newerGamesLink")}
                                     </button>
                                     <span className="font-mono text-xs text-wafuu-sumi-light">
                                         {displayedPage} / {totalPages}
@@ -320,7 +332,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         disabled={displayedPage >= totalPages || isLoading}
                                         className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
                                     >
-                                        古い対局 →
+                                        {t("viewerPage.playerDetail.olderGamesLink")}
                                     </button>
                                 </nav>
                             )}

@@ -5,6 +5,7 @@
 
 import type { Player } from "@shogi/app-core";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment } from "react";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
@@ -17,7 +18,10 @@ import { formatTimeRule } from "../utils/timeSettings";
 import { averageReading } from "./PlayEngineReading";
 import { startPositionLabel } from "./startPositions";
 
-const SIDE_MARK: Record<Player, string> = { sente: "☗ 先手", gote: "☖ 後手" };
+const SIDE_MARK: Record<Player, SimpleMessageId> = {
+    sente: "match.matchConditions.markedSenteLabel",
+    gote: "match.matchConditions.markedGoteLabel",
+};
 
 interface ConditionRow {
     id: string;
@@ -37,7 +41,7 @@ function useConditionRows(): ConditionRow[] {
     // 設定の画面・対局者の帯と同じく、AI は「1手30秒」、人は「秒読み30秒」と書く。
     const timeText = (side: Player): string => {
         const rule = timeSettings[side];
-        if (!rule.enabled) return "時間無制限";
+        if (!rule.enabled) return t("match.matchConditions.unlimitedTimeLabel");
         return formatTimeRule(rule, { perMove: sides[side].role === "engine" });
     };
     const engineSides = (["sente", "gote"] as const).filter(
@@ -47,11 +51,14 @@ function useConditionRows(): ConditionRow[] {
     const rows: ConditionRow[] = [
         {
             id: "start",
-            label: "開始局面",
+            label: t("match.matchConditions.startPositionLabel"),
             // 棋譜の途中の局面から指し始めたときは、何手目からかを添える（棋譜の最初の局面は元のまま）。
             value:
                 play.startPly > 0
-                    ? `${startPositionLabel(kifuTree?.startSfen ?? "startpos")}の ${play.startPly}手目の局面から`
+                    ? t("match.matchConditions.fromRecordedPosition", {
+                          position: startPositionLabel(kifuTree?.startSfen ?? "startpos"),
+                          ply: play.startPly,
+                      })
                     : startPositionLabel(kifuTree?.startSfen ?? "startpos"),
         },
     ];
@@ -59,10 +66,14 @@ function useConditionRows(): ConditionRow[] {
     for (const side of engineSides) {
         const setting = sides[side];
         const engine = engineOptions?.find((option) => option.id === setting.engineId);
-        const level =
+        const name = play.playerNames[side];
+        const opponent =
             engine?.kind === "external"
-                ? ""
-                : `　レベル ${setting.skillLevel?.skillLevel ?? SKILL_LEVEL_MAX}`;
+                ? name
+                : t("match.matchConditions.opponentWithLevel", {
+                      name,
+                      level: setting.skillLevel?.skillLevel ?? SKILL_LEVEL_MAX,
+                  });
         const limit = formatSearchLimit(engineSearchLimits[side]) ?? timeText(side);
         // この対局で指した手だけ（棋譜の途中から始めたときの、それより前の手は数えない）。
         const sideMoves = kifMoves.filter(
@@ -88,16 +99,24 @@ function useConditionRows(): ConditionRow[] {
         rows.push(
             {
                 id: `${side}-engine`,
-                label: engineSides.length > 1 ? SIDE_MARK[side] : "相手",
-                value: `${play.playerNames[side]}${level}`,
+                label:
+                    engineSides.length > 1
+                        ? t(SIDE_MARK[side])
+                        : t("match.matchConditions.opponentLabel"),
+                value: opponent,
             },
             {
                 id: `${side}-limit`,
-                label: "読む量",
-                value: threads === null ? limit : `${limit}・スレッド ${threads}`,
+                label: t("match.matchConditions.searchLimitLabel"),
+                value:
+                    threads === null
+                        ? limit
+                        : t("match.matchConditions.searchAndThreads", { limit, threads }),
                 note:
                     average.nps !== null
-                        ? `この端末で 平均 ${formatNodeCount(average.nps)}局面/秒`
+                        ? t("match.matchConditions.averageSpeed", {
+                              speed: formatNodeCount(average.nps),
+                          })
                         : undefined,
             },
         );
@@ -105,11 +124,14 @@ function useConditionRows(): ConditionRow[] {
     for (const side of humanSides) {
         rows.push({
             id: `${side}-human`,
-            label: humanSides.length > 1 ? SIDE_MARK[side] : "あなた",
+            label: humanSides.length > 1 ? t(SIDE_MARK[side]) : t("match.matchConditions.youLabel"),
             value:
                 humanSides.length > 1
                     ? timeText(side)
-                    : `${side === "sente" ? "先手" : "後手"}・${timeText(side)}`,
+                    : t("match.matchConditions.playerTime", {
+                          side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
+                          time: timeText(side),
+                      }),
         });
     }
     return rows;

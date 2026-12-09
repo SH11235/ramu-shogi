@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { ConnectionLostNotice } from "../connection-lost-notice";
 import type { GameConnection } from "./useOnlineGameRoom";
@@ -22,13 +23,17 @@ export function ConnectionNotices({
             {offlineSeats.size > 0 && (
                 <div className="rounded-lg bg-destructive px-4 py-2 text-sm text-destructive-foreground shadow-panel">
                     {Array.from(offlineSeats).map((s) => (
-                        <span key={s}>{s === "b" ? "先手" : "後手"}が切断しました</span>
+                        <span key={s}>
+                            {s === "b"
+                                ? t("onlineGame.connection.senteOfflineMessage")
+                                : t("onlineGame.connection.goteOfflineMessage")}
+                        </span>
                     ))}
                 </div>
             )}
             {!isGameOver && connection.state === "reconnecting" && (
                 <output className="rounded-lg border border-border bg-card px-4 py-2 text-sm text-wafuu-sumi-light shadow-panel">
-                    再接続中...
+                    {t("onlineGame.connection.reconnectingMessage")}
                 </output>
             )}
             {!isGameOver && connection.state === "lost" && (

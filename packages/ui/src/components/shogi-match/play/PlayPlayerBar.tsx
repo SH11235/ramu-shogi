@@ -8,6 +8,7 @@
 import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
@@ -48,13 +49,14 @@ function usePlayerTimeTextOnly(owner: Player): string {
     const clock = clocks[owner];
     const fixedSearch = isAI ? formatSearchLimit(engineSearchLimits[owner]) : null;
     if (fixedSearch) return fixedSearch;
-    if (!rule.enabled) return "時間無制限";
+    if (!rule.enabled) return t("match.matchConditions.unlimitedTimeLabel");
     if (phase !== "playing" && phase !== "paused") {
         // 対局の前後は、残り時間でなく決まり（持ち時間・秒読み）を出す。
         return describeTimeRule(rule, { perMove: isAI });
     }
     // AI の 1 手の考慮時間は、設定と同じ言い方で出す（刻々と減る秒は見せない）。
-    if (isAI && rule.mainMs === 0) return `1手${seconds(rule.byoyomiMs)}秒`;
+    if (isAI && rule.mainMs === 0)
+        return t("match.playerBar.perMoveTime", { seconds: seconds(rule.byoyomiMs) });
     return describeRemaining(clock.mainMs, clock.byoyomiMs);
 }
 
@@ -64,9 +66,9 @@ function usePlayerTimeTextOnly(owner: Player): string {
  */
 export function describeRemaining(mainMs: number, byoyomiMs: number): string {
     const main = seconds(mainMs);
-    if (main >= 60) return `残り ${formatTime(main * 1000)}`;
-    if (main > 0) return `残り ${main}秒`;
-    return `残り ${seconds(byoyomiMs)}秒`;
+    if (main >= 60) return t("match.playerBar.remainingTime", { time: formatTime(main * 1000) });
+    if (main > 0) return t("match.playerBar.remainingSeconds", { seconds: main });
+    return t("match.playerBar.remainingSeconds", { seconds: seconds(byoyomiMs) });
 }
 
 /**
@@ -86,7 +88,7 @@ export function describeTimeRule(
         },
         options,
     );
-    return text || "1手0秒";
+    return text || t("match.playerBar.perMoveTime", { seconds: 0 });
 }
 
 /** パス権（変則ルール）の残りの文言。対局が始まる前は、設定した初めの回数を出す。無効なら null。 */
@@ -99,7 +101,7 @@ function usePassRightsText(owner: Player): string | null {
         (owner === "sente"
             ? passRightsSettings.senteInitialCount
             : passRightsSettings.goteInitialCount);
-    return `パス残り${remaining}`;
+    return t("match.playerBar.passRightsLabel", { remaining });
 }
 
 interface PlayPlayerBarProps {
@@ -134,13 +136,15 @@ export function PlayPlayerBar({
     const engine = engineOptions?.find((option) => option.id === setting.engineId);
     const levelText =
         isAI && engine?.kind !== "external"
-            ? `レベル${setting.skillLevel?.skillLevel ?? SKILL_LEVEL_MAX}`
+            ? t("match.playerBar.skillLevelLabel", {
+                  level: setting.skillLevel?.skillLevel ?? SKILL_LEVEL_MAX,
+              })
             : null;
 
     // 人 対 人では、どちらも「あなた」になってしまうので、先手・後手で呼ぶ。
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
     const isTurn = phase === "playing" && isMatchRunning && board.turn === owner;
-    const sideLabel = owner === "sente" ? "先手" : "後手";
+    const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const showReading =
         isAI &&
         displaySettings.showEngineReading &&
@@ -216,7 +220,7 @@ export function PlayMyStatus({
     // 盤を反転して AI が盤の下に来たときも、その AI の読みは出す。
     const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
     if (!withPlayer && !showTime && !passText && !showReading) return null;
-    const sideLabel = owner === "sente" ? "先手" : "後手";
+    const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
     const name = bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel);
     return (

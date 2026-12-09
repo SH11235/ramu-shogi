@@ -790,6 +790,9 @@ importers:
       '@shogi/engine-client':
         specifier: workspace:*
         version: link:../engine-client
+      '@shogi/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@shogi/match-client':
         specifier: workspace:*
         version: link:../match-client

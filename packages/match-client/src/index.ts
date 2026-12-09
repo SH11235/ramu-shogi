@@ -55,7 +55,11 @@ export type {
     RshogiLiveSnapshot,
     RshogiLiveStaticFallbackReason,
 } from "./rshogi-csa/live";
-export { RshogiLiveRoomFullError, subscribeRshogiLiveGame } from "./rshogi-csa/live";
+export {
+    RshogiLiveReconnectLimitError,
+    RshogiLiveRoomFullError,
+    subscribeRshogiLiveGame,
+} from "./rshogi-csa/live";
 export type {
     GameResult,
     RoomClient,

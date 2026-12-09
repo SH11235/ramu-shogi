@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import {
     AlertDialog,
@@ -51,7 +52,7 @@ export function StudyPlayFromPositionDialog({
                 }}
             >
                 <AlertDialogHeader>
-                    <AlertDialogTitle>この局面から対局しますか？</AlertDialogTitle>
+                    <AlertDialogTitle>{t("study.playFromPosition.title")}</AlertDialogTitle>
                     {/* 局面と手番も説明に含め、開いたときに読み上げで伝わるようにする。 */}
                     <AlertDialogDescription asChild>
                         <div className="flex flex-col gap-2">
@@ -61,15 +62,15 @@ export function StudyPlayFromPositionDialog({
                                 </span>
                                 <span className="text-xs">{turnLabel}</span>
                             </span>
-                            <span>
-                                対局の画面に移ります。先後・相手・持ち時間は、そこで選べます。このノートには、あとで戻れます。
-                            </span>
+                            <span>{t("study.playFromPosition.description")}</span>
                         </div>
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>やめる</AlertDialogCancel>
-                    <AlertDialogAction onClick={onConfirm}>対局の画面へ</AlertDialogAction>
+                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogAction onClick={onConfirm}>
+                        {t("study.playFromPosition.confirmButton")}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

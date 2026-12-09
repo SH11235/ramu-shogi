@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { t } from "./runtime";
+import { setActiveTranslator, t, tRich } from "./runtime";
 import { createTranslator, type MessageId } from "./translator";
 
 describe("createTranslator", () => {
@@ -56,5 +56,16 @@ function typeContract(
 describe("型の契約", () => {
     it("tsc で検査する関数がある", () => {
         expect(typeof typeContract).toBe("function");
+    });
+});
+
+describe("tRich", () => {
+    it("表示言語の辞書でタグを部品に置き換える", () => {
+        setActiveTranslator(createTranslator("ja", { "x.rich": "<b>強く</b>する" }));
+        const rich = tRich as unknown as (id: string, v: object) => unknown[];
+        // 部品が文字列なら前後の文とつながった 1 つの文字列になる
+        expect(rich("x.rich", { b: (chunks: unknown[]) => `[${chunks.join("")}]` })).toEqual([
+            "[強く]する",
+        ]);
     });
 });

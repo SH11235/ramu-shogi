@@ -1,4 +1,5 @@
 import type { NnueSelection } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useNnueContextOptional } from "../../../providers/NnueContext";
 import { NativeSelect } from "../../native-select";
@@ -66,13 +67,13 @@ function getScoreClassName(tone: AiHintMove["scoreTone"]): string {
 }
 
 export function AiHintPanel({
-    title = "AI ヒント",
+    title = t("match.aiHint.heading"),
     remainingLabel = null,
     isAnalyzing,
     moves,
     canAnalyze,
     analyzeHint,
-    analyzeButtonLabel = "解析する",
+    analyzeButtonLabel = t("match.aiHint.analyzeButton"),
     summary = null,
     nnueSelection,
     onNnueSelectionChange,
@@ -106,7 +107,7 @@ export function AiHintPanel({
                         wrapperClassName="flex-1"
                         className="text-xs"
                     >
-                        <option value="">駒得（NNUE なし）</option>
+                        <option value="">{t("match.aiHint.materialOnlyOption")}</option>
                         {nnueList.map((nnue) => (
                             <option key={nnue.id} value={nnue.id}>
                                 {nnue.displayName}
@@ -118,7 +119,7 @@ export function AiHintPanel({
                         onClick={onOpenNnueManager}
                         className="rounded-md border border-border px-2 py-1 text-xs text-wafuu-sumi-light hover:bg-muted"
                     >
-                        管理
+                        {t("match.aiHint.manageModelsButton")}
                     </button>
                 </div>
 
@@ -154,7 +155,7 @@ export function AiHintPanel({
                                         onClick={() => onPreviewPv(move)}
                                         className="rounded border border-border px-1.5 py-0.5 text-xs text-wafuu-sumi-light hover:bg-muted"
                                     >
-                                        盤面
+                                        {t("match.aiHint.previewButton")}
                                     </button>
                                 )}
                                 {index === 0 && onApplyMove && (
@@ -165,7 +166,7 @@ export function AiHintPanel({
                                         }}
                                         className="rounded bg-wafuu-shu px-1.5 py-0.5 text-xs text-wafuu-shu-fg hover:bg-wafuu-shu-light"
                                     >
-                                        指す
+                                        {t("match.aiHint.playMoveButton")}
                                     </button>
                                 )}
                             </div>
@@ -174,7 +175,9 @@ export function AiHintPanel({
                 )}
 
                 {isAnalyzing && moves.length === 0 && (
-                    <p className="text-xs text-wafuu-sumi-light">解析中...</p>
+                    <p className="text-xs text-wafuu-sumi-light">
+                        {t("match.aiHint.analyzingMessage")}
+                    </p>
                 )}
 
                 {!isAnalyzing && moves.length === 0 && (
@@ -190,7 +193,7 @@ export function AiHintPanel({
                         disabled={!canAnalyze}
                         className="w-full rounded-md bg-primary py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
                     >
-                        {isAnalyzing ? "解析中..." : analyzeButtonLabel}
+                        {isAnalyzing ? t("match.aiHint.analyzingMessage") : analyzeButtonLabel}
                     </button>
                 )}
             </div>

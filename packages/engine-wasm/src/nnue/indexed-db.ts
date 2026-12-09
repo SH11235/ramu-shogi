@@ -61,10 +61,10 @@ function getNnueDB(): Promise<IDBPDatabase<NnueDBSchema>> {
 function mapIdbError(error: unknown): NnueError {
     if (error instanceof DOMException) {
         if (error.name === "QuotaExceededError") {
-            return new NnueError("NNUE_STORAGE_FULL", "ストレージ容量が不足しています", error);
+            return new NnueError("NNUE_STORAGE_FULL", "IndexedDB quota exceeded", error);
         }
     }
-    return new NnueError("NNUE_STORAGE_FAILED", "保存に失敗しました", error);
+    return new NnueError("NNUE_STORAGE_FAILED", "IndexedDB write failed", error);
 }
 
 /**

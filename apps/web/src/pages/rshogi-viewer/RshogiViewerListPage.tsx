@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { RshogiGameListPage } from "@shogi/match-client";
 import {
     normalizeRshogiGameBrowserSearch,
@@ -88,12 +89,15 @@ export default function RshogiViewerListPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: "ラム将棋", to: "/" }, { label: "観戦" }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.record.viewer.label") },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 {/* 一覧をすぐ見せるため、見出しは画面には出さない (現在地はパンくずにある)。 */}
-                <h1 className="sr-only">観戦</h1>
+                <h1 className="sr-only">{t("seo.record.viewer.label")}</h1>
 
                 <RshogiCsaGameBrowser
                     returnFocus={

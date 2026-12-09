@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { summarizeAiHintEval } from "../shogi-match/components/AiHintPanel";
@@ -36,7 +37,9 @@ export function AnalysisSummaryBar({
             >
                 {formatEval(evalCp, evalMate) || "---"}
             </span>
-            <span className="text-wafuu-sumi-light shrink-0">詳細 ›</span>
+            <span className="text-wafuu-sumi-light shrink-0">
+                {t("onlineGame.analysis.detailsButton")}
+            </span>
         </button>
     );
 }

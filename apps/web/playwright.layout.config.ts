@@ -25,6 +25,12 @@ export default defineConfig({
         command: `pnpm exec vite --port ${PORT} --strictPort`,
         port: PORT,
         reuseExistingServer: false,
+        // 配布 AI の欄 (説明・スレッド数・計測の表) は長い文で崩れやすいので、リポジトリの一覧
+        // (nnue/manifest.json、各言語の訳を含む) を開発サーバーから読んで描く
+        env: {
+            VITE_NNUE_MANIFEST_URL:
+                process.env.VITE_NNUE_MANIFEST_URL ?? `http://localhost:${PORT}/nnue/manifest.json`,
+        },
         timeout: 120_000,
     },
 });

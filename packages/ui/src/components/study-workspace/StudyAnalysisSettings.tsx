@@ -4,6 +4,7 @@
  * 検討モードと共通（研究ノートだけで使う項目もある）。
  */
 
+import { sentenceSeparator, t } from "@shogi/i18n";
 import { type ReactElement, useId, useState } from "react";
 import {
     AlertDialog,
@@ -103,9 +104,6 @@ function Field({ label, children }: { label: string; children: ReactElement }): 
     );
 }
 
-const FULL_ANALYSIS_NOTICE =
-    "全体の解析の途中は、使う AI・時間・スレッド数を変えられません。解析を止めると変えられます。";
-
 type ReadingChange = { ai: string } | { deepMultiPv: number } | { studyThreads: number };
 
 function matchesReading(
@@ -192,19 +190,19 @@ function SettingsBody({
             {showNotice && (
                 <div className="grid rounded-md border border-border bg-muted p-2 text-xs text-wafuu-sumi-light">
                     <span className="invisible col-start-1 row-start-1" aria-hidden="true">
-                        {FULL_ANALYSIS_NOTICE}
+                        {t("study.analysisSettings.fullRunLockedNotice")}
                     </span>
                     <p role="status" className="col-start-1 row-start-1">
                         {fullAnalysisActive
-                            ? FULL_ANALYSIS_NOTICE
-                            : "解析が終わったので変えられます。"}
+                            ? t("study.analysisSettings.fullRunLockedNotice")
+                            : t("study.analysisSettings.unlockedNotice")}
                     </p>
                 </div>
             )}
             {form.engines.length > 1 && (
-                <Field label="解析エンジン">
+                <Field label={t("study.analysisSettings.engineLabel")}>
                     <NativeSelect
-                        aria-label="解析エンジン"
+                        aria-label={t("study.analysisSettings.engineLabel")}
                         value={form.engineId}
                         // 解析の準備中・実行中は切り替えさせない（切り替えると、その解析は止まる）。
                         disabled={!canStart || fullAnalysisActive}
@@ -222,9 +220,9 @@ function SettingsBody({
             {/* 外部エンジンは、そのエンジンに設定してある AI で読むので、AI は選ばせない。 */}
             {!isExternalEngine && (
                 <div className="flex flex-col gap-1.5">
-                    <Field label="使う AI">
+                    <Field label={t("study.analysisSettings.aiLabel")}>
                         <NativeSelect
-                            aria-label="使う AI"
+                            aria-label={t("study.analysisSettings.aiLabel")}
                             value={toNnueSelectionValue(form.nnueSelection)}
                             disabled={
                                 editingBlocked || fullAnalysisActive || (!canStart && !canConfirm)
@@ -239,7 +237,7 @@ function SettingsBody({
                                     {missingNnueOption.label}
                                 </option>
                             )}
-                            <option value="material">簡易AI（駒得）</option>
+                            <option value="material">{t("study.analysis.materialAiLabel")}</option>
                             {nnueOptions.map((option) => (
                                 <option key={toOptionValue(option)} value={toOptionValue(option)}>
                                     {option.label}
@@ -256,12 +254,12 @@ function SettingsBody({
                             }}
                             className="self-start text-xs text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                         >
-                            自分の評価関数（NNUE）を追加する
+                            {t("study.analysisSettings.addNnueButton")}
                         </button>
                     )}
                 </div>
             )}
-            <Field label="全体の解析の時間（1 手）">
+            <Field label={t("study.analysisSettings.timePerMoveLabel")}>
                 <ChoiceGroup
                     disabled={editingBlocked || fullAnalysisActive}
                     options={ANALYSIS_TIME_OPTIONS}
@@ -271,7 +269,7 @@ function SettingsBody({
                 />
             </Field>
             {start === undefined && (
-                <Field label="候補手の数">
+                <Field label={t("study.analysisSettings.candidateCountLabel")}>
                     <ChoiceGroup
                         disabled={editingBlocked}
                         options={MULTI_PV_OPTIONS}
@@ -287,12 +285,15 @@ function SettingsBody({
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex flex-col gap-1">
                         <label htmlFor={passId} className="text-sm font-medium">
-                            パスを使う
+                            {t("study.analysisSettings.usePassLabel")}
                         </label>
                         <p id={descriptionId} className="text-xs text-wafuu-sumi-light">
-                            読み方に「パス」を加え、パスの変化を表示します。
+                            {t("study.analysisSettings.usePassDescription")}
+                            {passSetting.hiddenCount > 0 && sentenceSeparator()}
                             {passSetting.hiddenCount > 0 &&
-                                `このノートのパスの変化 ${passSetting.hiddenCount} 本を隠しています。`}
+                                t("study.analysisSettings.hiddenPassNotice", {
+                                    count: passSetting.hiddenCount,
+                                })}
                         </p>
                     </div>
                     <Switch
@@ -307,15 +308,17 @@ function SettingsBody({
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex flex-col gap-1">
                         <label className="text-sm font-medium" htmlFor={`${passId}-book`}>
-                            定跡に渡す記録をとる
+                            {t("study.analysisSettings.recordForBookLabel")}
                         </label>
                         <p className="text-xs text-wafuu-sumi-light">
-                            rshogi の定跡ツールに渡すため、読むたびに読みの条件
-                            (エンジン・評価関数・スレッド数など)
-                            と結果を、この端末に別に残します。研究ノートの解析の結果は今までどおりです。記録はサーバーに送りません。
+                            {t("study.analysisSettings.recordForBookDescription")}
                         </p>
                         {bookSetting.enabled && (
-                            <p className="text-xs">この研究ノートの記録: {bookSetting.count} 回</p>
+                            <p className="text-xs">
+                                {t("study.analysisSettings.bookRecordingCount", {
+                                    count: bookSetting.count,
+                                })}
+                            </p>
                         )}
                     </div>
                     <Switch
@@ -326,9 +329,9 @@ function SettingsBody({
                 </div>
             )}
             {threadOptions.length > 2 && (
-                <Field label="スレッド数">
+                <Field label={t("study.analysisSettings.threadsLabel")}>
                     <NativeSelect
-                        aria-label="スレッド数"
+                        aria-label={t("study.analysisSettings.threadsLabel")}
                         // 上限を超えて保存してある数（別の端末で選んだ数など）は、上限として見せる。
                         value={String(clampStudyThreads(form.settings.studyThreads, maxThreads))}
                         disabled={editingBlocked || fullAnalysisActive}
@@ -355,15 +358,18 @@ function SettingsBody({
                 <AlertDialogContent
                     overlayProps={{ className: "z-modal", onClick: () => setPending(null) }}
                 >
-                    <AlertDialogTitle>読み直しますか？</AlertDialogTitle>
+                    <AlertDialogTitle>{t("study.analysisSettings.restartTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
-                        この局面の読みを止めて、新しい設定で最初から読み直します。
+                        {t("study.analysisSettings.restartDescription")}
+                        {sentenceSeparator()}
                         {reading?.depth == null
-                            ? "ここまでの値は保存されています。"
-                            : `深さ ${reading.depth} までの値は保存されています。`}
+                            ? t("study.analysisSettings.restartSavedNotice")
+                            : t("study.analysisSettings.restartDepthSavedNotice", {
+                                  depth: reading.depth,
+                              })}
                     </AlertDialogDescription>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>やめる</AlertDialogCancel>
+                        <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
                                 if (!validPending) return;
@@ -371,7 +377,7 @@ function SettingsBody({
                                 onReadingSettingsChange?.();
                             }}
                         >
-                            読み直す
+                            {t("study.analysisSettings.restartButton")}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
@@ -397,13 +403,13 @@ function StartFooter({
             )}
             {!start.reason && start.stopsReading && start.count !== null && start.count > 0 && (
                 <p role="note" className="text-xs text-destructive">
-                    始めると、いまの局面の「読む」は止まります。
+                    {t("study.analysisSettings.fullRunDescription")}
                 </p>
             )}
             <DialogFooter>
                 {onCancel && (
                     <Button type="button" variant="outline" onClick={onCancel}>
-                        やめる
+                        {t("common.cancelButton")}
                     </Button>
                 )}
                 <Button
@@ -412,10 +418,12 @@ function StartFooter({
                     disabled={start.disabled || !start.count}
                 >
                     {start.count === null
-                        ? "局面を数えています"
+                        ? t("study.analysisSettings.countingPositionsLabel")
                         : start.count === 0
-                          ? "解析する局面はありません"
-                          : `${start.count} 局面を解析する`}
+                          ? t("study.analysisSettings.noPositionsLabel")
+                          : t("study.analysisSettings.analyzePositionsButton", {
+                                count: start.count,
+                            })}
                 </Button>
             </DialogFooter>
         </div>
@@ -429,10 +437,12 @@ export function StudyAnalysisSettings({
     returnFocusId,
     ...props
 }: StudyAnalysisSettingsProps): ReactElement {
-    const title = props.start ? "全体を解析" : "解析の設定";
+    const title = props.start
+        ? t("study.analysisSettings.startTitle")
+        : t("study.analysisSettings.title");
     const description = props.start
-        ? "この設定で、解析が必要な局面を順に解析します。"
-        : "使う AI と、解析の読み方を決めます。";
+        ? t("study.analysisSettings.startDescription")
+        : t("study.analysisSettings.description");
     const footer = props.start && (
         <StartFooter
             start={props.start}

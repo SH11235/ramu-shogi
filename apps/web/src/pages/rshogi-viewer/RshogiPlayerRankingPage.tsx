@@ -1,3 +1,4 @@
+import { formatDateTime, formatNumber, t } from "@shogi/i18n";
 import type { RshogiPlayerList, RshogiPlayerSummary } from "@shogi/match-client";
 import { fetchRshogiPlayerList } from "@shogi/match-client";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -14,24 +15,28 @@ import { usePlayerListReturn } from "./usePlayerListReturn";
 const PAGE_SIZE = 50;
 const routeApi = getRouteApi("/rshogi-viewer/players");
 
-const formatRate = (rating: number): string => Math.round(rating).toLocaleString("ja-JP");
+const formatRate = (rating: number): string => formatNumber(Math.round(rating));
 
 const winRate = (player: RshogiPlayerSummary): string => {
     if (player.games === 0) return "—";
-    return `${((player.wins / player.games) * 100).toFixed(1)}%`;
+    return formatNumber(player.wins / player.games, {
+        style: "percent",
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+    });
 };
 
 const lastPlayed = (value: number | undefined): string => {
-    if (value === undefined) return "対局記録なし";
+    if (value === undefined) return t("viewerPage.ranking.noGamesMessage");
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "日時不明";
-    return new Intl.DateTimeFormat("ja-JP", {
+    if (Number.isNaN(date.getTime())) return t("viewerPage.ranking.unknownDate");
+    return formatDateTime(date, {
         year: "numeric",
         month: "short",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
-    }).format(date);
+    });
 };
 
 export default function RshogiPlayerRankingPage(): ReactElement {
@@ -72,7 +77,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     setErrorMessage(
                         error instanceof Error
                             ? error.message
-                            : `ランキングの取得に失敗しました: ${String(error)}`,
+                            : t("viewerPage.ranking.loadError", { detail: String(error) }),
                     );
                 }
             })
@@ -102,20 +107,20 @@ export default function RshogiPlayerRankingPage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
-                    { label: "観戦", to: "/rshogi-viewer" },
-                    { label: "レーティング" },
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.record.viewer.label"), to: "/rshogi-viewer" },
+                    { label: t("seo.players.label") },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="wide" className="gap-5">
                 <div className="flex flex-wrap items-end justify-between gap-3">
-                    <h1 className={PAGE_TITLE_CLASS}>レーティング</h1>
+                    <h1 className={PAGE_TITLE_CLASS}>{t("seo.players.label")}</h1>
                     <Link
                         to="/rshogi-viewer"
                         className="text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
                     >
-                        棋譜一覧を見る
+                        {t("viewerPage.ranking.gameListLink")}
                     </Link>
                 </div>
 
@@ -127,11 +132,11 @@ export default function RshogiPlayerRankingPage(): ReactElement {
 
                 <section
                     className="grid grid-cols-3 rounded-md bg-wafuu-washi-warm"
-                    aria-label="レーティング概要"
+                    aria-label={t("viewerPage.ranking.summaryLabel")}
                 >
                     <div className="flex flex-col gap-1 border-r border-border px-3 py-4 text-center sm:px-6">
                         <span className="text-xs tracking-widest text-wafuu-sumi-light">
-                            集計対象
+                            {t("viewerPage.ranking.trackedPlayersLabel")}
                         </span>
                         <strong className="font-mono text-xl font-semibold tabular-nums text-wafuu-sumi">
                             {totals.players}
@@ -139,14 +144,16 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     </div>
                     <div className="flex flex-col gap-1 border-r border-border px-3 py-4 text-center sm:px-6">
                         <span className="text-xs tracking-widest text-wafuu-sumi-light">
-                            集計対局
+                            {t("viewerPage.ranking.trackedGamesLabel")}
                         </span>
                         <strong className="font-mono text-xl font-semibold tabular-nums text-wafuu-sumi">
                             {totals.games}
                         </strong>
                     </div>
                     <div className="flex min-w-0 flex-col gap-1 px-3 py-4 text-center sm:px-6">
-                        <span className="text-xs tracking-widest text-wafuu-sumi-light">首位</span>
+                        <span className="text-xs tracking-widest text-wafuu-sumi-light">
+                            {t("viewerPage.ranking.leaderLabel")}
+                        </span>
                         <strong className="truncate text-base font-medium text-wafuu-sumi sm:text-lg">
                             {totals.leader?.displayName ?? "—"}
                         </strong>
@@ -155,29 +162,33 @@ export default function RshogiPlayerRankingPage(): ReactElement {
 
                 <section className="border-b border-border">
                     <div className="grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center border-b border-border px-3 py-2 text-xs text-wafuu-sumi-light sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5">
-                        <span>順位</span>
-                        <span>名前</span>
+                        <span>{t("viewerPage.ranking.rankColumn")}</span>
+                        <span>{t("viewerPage.ranking.playerColumn")}</span>
                         <span className="text-right">RATING</span>
-                        <span className="hidden text-right sm:block">勝–敗–分</span>
-                        <span className="hidden text-right sm:block">勝率</span>
+                        <span className="hidden text-right sm:block">
+                            {t("viewerPage.ranking.resultsColumn")}
+                        </span>
+                        <span className="hidden text-right sm:block">
+                            {t("viewerPage.ranking.winRateColumn")}
+                        </span>
                     </div>
                     {isLoading && (
                         <div
                             className="px-5 py-12 text-center text-sm text-wafuu-sumi-light"
                             aria-live="polite"
                         >
-                            レーティングを集計中…
+                            {t("viewerPage.ranking.loadingMessage")}
                         </div>
                     )}
                     {!isLoading && players.length === 0 && !errorMessage && (
                         <div className="px-5 py-12 text-center text-sm text-wafuu-sumi-light">
-                            集計できる終局済みの対局がまだありません。
+                            {t("viewerPage.ranking.emptyMessage")}
                         </div>
                     )}
                     {!isLoading && players.length > 0 && (
                         <ol
                             start={firstRank}
-                            aria-label="レーティング一覧"
+                            aria-label={t("viewerPage.ranking.rankingsLabel")}
                             className="divide-y divide-border"
                         >
                             {players.map((player, index) => {
@@ -235,8 +246,10 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                                     )}
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-wafuu-sumi-light">
-                                                    {player.games}局 · 最終{" "}
-                                                    {lastPlayed(player.lastPlayedAtMs)}
+                                                    {t("viewerPage.ranking.playerActivity", {
+                                                        count: player.games,
+                                                        date: lastPlayed(player.lastPlayedAtMs),
+                                                    })}
                                                 </span>
                                             </span>
                                             <strong className="text-right font-mono text-sm font-semibold tabular-nums text-wafuu-sumi">
@@ -259,7 +272,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 {totalPages > 1 && (
                     <nav
                         className="flex items-center justify-between border-t border-border pt-3"
-                        aria-label="レーティング一覧ページ"
+                        aria-label={t("viewerPage.ranking.paginationLabel")}
                     >
                         <button
                             type="button"
@@ -267,7 +280,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                             disabled={displayedPage <= 1 || isLoading}
                             className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
                         >
-                            ← 上位
+                            {t("viewerPage.ranking.higherRanksLink")}
                         </button>
                         <span className="font-mono text-xs text-wafuu-sumi-light">
                             {displayedPage} / {totalPages}
@@ -278,15 +291,13 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                             disabled={displayedPage >= totalPages || isLoading}
                             className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
                         >
-                            下位 →
+                            {t("viewerPage.ranking.lowerRanksLink")}
                         </button>
                     </nav>
                 )}
 
                 <p className="text-xs leading-6 text-wafuu-sumi-light">
-                    Elo は初期値 1500、K=32、引分 0.5 で算出。同一 ID
-                    同士の対局は集計対象外です。LEGACY
-                    は識別情報導入前の棋譜を名前だけでまとめた記録です。
+                    {t("viewerPage.ranking.calculationNote")}
                 </p>
             </PageContainer>
         </>

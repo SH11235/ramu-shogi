@@ -7,6 +7,7 @@
 
 import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
@@ -41,11 +42,11 @@ import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOp
 import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 import { usePlaySetup } from "./usePlaySetup";
 
-const DISPLAY_TOGGLES: Array<{ key: DisplayToggleKey; label?: string }> = [
+const DISPLAY_TOGGLES: Array<{ key: DisplayToggleKey; labelId?: SimpleMessageId }> = [
     { key: "showBoardLabels" },
     { key: "highlightLastMove" },
     // 対局中は効かないので、対局の設定では効く場面を添える
-    { key: "enableWheelNavigation", label: "終局後、盤の上のホイールで棋譜を送る" },
+    { key: "enableWheelNavigation", labelId: "match.advancedSettings.replayWheelLabel" },
 ];
 
 const MAX_SECONDS = 86_400;
@@ -69,10 +70,10 @@ const ROW_BUTTON_CLASS = cn(
 
 type SearchKind = EngineSearchLimit["kind"];
 
-const SEARCH_KIND_OPTIONS: Array<{ id: SearchKind; label: string }> = [
-    { id: "clock", label: "時計どおり" },
-    { id: "nodes", label: "ノード数" },
-    { id: "depth", label: "深さ" },
+const SEARCH_KIND_OPTIONS: Array<{ id: SearchKind; label: SimpleMessageId }> = [
+    { id: "clock", label: "match.advancedSettings.clockLimitOption" },
+    { id: "nodes", label: "match.advancedSettings.nodeLimitOption" },
+    { id: "depth", label: "match.advancedSettings.depthLimitOption" },
 ];
 
 const searchValueOf = (limit: FixedSearchLimit): number =>
@@ -105,7 +106,9 @@ function SearchLimitInput({
     return (
         <div className="flex flex-col gap-1">
             <label className="flex items-center gap-1.5 text-sm">
-                {kind === "nodes" ? "ノード数" : "深さ"}
+                {kind === "nodes"
+                    ? t("match.advancedSettings.nodeLimitLabel")
+                    : t("match.advancedSettings.depthLimitLabel")}
                 <input
                     type="text"
                     inputMode="numeric"
@@ -124,7 +127,7 @@ function SearchLimitInput({
                     onBlur={() => setDraft(null)}
                     className={cn(NUMBER_INPUT_CLASS, kind === "nodes" && "w-32")}
                 />
-                {kind === "nodes" && "局面"}
+                {kind === "nodes" && t("match.advancedSettings.nodeUnit")}
             </label>
             <p
                 id={hintId}
@@ -132,7 +135,10 @@ function SearchLimitInput({
                 className={cn("text-xs", error ? "text-destructive" : "text-wafuu-sumi-light")}
             >
                 {error ??
-                    `毎手 ${formatSearchLimit(limit)}${kind === "depth" ? " " : ""}まで読む（時計は使わない）`}
+                    t("match.advancedSettings.fixedSearchHelp", {
+                        limit: formatSearchLimit(limit) ?? "",
+                        kind,
+                    })}
             </p>
         </div>
     );
@@ -174,9 +180,15 @@ export function PlayAdvancedSettings({
     const [isPassRightsOpen, setIsPassRightsOpen] = useState(false);
 
     const sideName = (side: Player): string => {
-        const mark = side === "sente" ? "☗ 先手" : "☖ 後手";
+        const mark =
+            side === "sente"
+                ? t("match.advancedSettings.markedSenteLabel")
+                : t("match.advancedSettings.markedGoteLabel");
         if (setup.kind === "vs-ai") {
-            return `${mark}（${sides[side].role === "human" ? "あなた" : "AI"}）`;
+            return t("match.advancedSettings.sideAndRoleLabel", {
+                side: mark,
+                role: sides[side].role,
+            });
         }
         return mark;
     };
@@ -217,7 +229,13 @@ export function PlayAdvancedSettings({
 
     return (
         <div className="flex flex-col gap-4 text-wafuu-sumi">
-            <Group title={hasAi ? "時間・読む量" : "時間を秒で指定"}>
+            <Group
+                title={
+                    hasAi
+                        ? t("match.advancedSettings.timeAndSearchHeading")
+                        : t("match.advancedSettings.timeInSecondsHeading")
+                }
+            >
                 {(["sente", "gote"] as const).map((side) => {
                     const clock = timeSettings[side];
                     const isAi = sides[side].role === "engine";
@@ -228,8 +246,13 @@ export function PlayAdvancedSettings({
                     return (
                         <fieldset key={side} className="flex min-w-0 flex-col gap-1.5">
                             <legend className="sr-only">
-                                {sideName(side)}
-                                {isAi ? "の時間・読む量" : "の時間"}
+                                {isAi
+                                    ? t("match.advancedSettings.sideTimeAndSearchLabel", {
+                                          side: sideName(side),
+                                      })
+                                    : t("match.advancedSettings.sideTimeLabel", {
+                                          side: sideName(side),
+                                      })}
                             </legend>
                             <div className="flex items-center justify-between gap-3">
                                 <span aria-hidden className="text-sm font-medium">
@@ -238,7 +261,7 @@ export function PlayAdvancedSettings({
                                 {/* AI は必ず考慮時間か読む量を持つ。人は時間無制限にできる。 */}
                                 {isAi && (
                                     <label className="flex items-center gap-1.5 text-sm">
-                                        読み方
+                                        {t("match.advancedSettings.searchModeLabel")}
                                         <NativeSelect
                                             value={searchLimit.kind}
                                             disabled={settingsLocked}
@@ -253,7 +276,7 @@ export function PlayAdvancedSettings({
                                         >
                                             {SEARCH_KIND_OPTIONS.map((option) => (
                                                 <option key={option.id} value={option.id}>
-                                                    {option.label}
+                                                    {t(option.label)}
                                                 </option>
                                             ))}
                                         </NativeSelect>
@@ -276,7 +299,7 @@ export function PlayAdvancedSettings({
                                             }
                                             className="h-4 w-4 accent-wafuu-shu"
                                         />
-                                        時間制限あり
+                                        {t("match.advancedSettings.timedLabel")}
                                     </label>
                                 )}
                             </div>
@@ -295,7 +318,7 @@ export function PlayAdvancedSettings({
                             ) : (
                                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                     <label className="flex items-center gap-1.5 text-sm">
-                                        持ち時間
+                                        {t("match.advancedSettings.mainTimeLabel")}
                                         <input
                                             type="number"
                                             inputMode="numeric"
@@ -308,10 +331,10 @@ export function PlayAdvancedSettings({
                                             }
                                             className={NUMBER_INPUT_CLASS}
                                         />
-                                        秒
+                                        {t("match.advancedSettings.secondUnit")}
                                     </label>
                                     <label className="flex items-center gap-1.5 text-sm">
-                                        秒読み
+                                        {t("match.advancedSettings.byoyomiLabel")}
                                         <input
                                             type="number"
                                             inputMode="numeric"
@@ -324,10 +347,10 @@ export function PlayAdvancedSettings({
                                             }
                                             className={NUMBER_INPUT_CLASS}
                                         />
-                                        秒
+                                        {t("match.advancedSettings.secondUnit")}
                                     </label>
                                     <label className="flex items-center gap-1.5 text-sm">
-                                        1手ごとに +
+                                        {t("match.advancedSettings.incrementLabel")}
                                         <input
                                             type="number"
                                             inputMode="numeric"
@@ -340,7 +363,7 @@ export function PlayAdvancedSettings({
                                             }
                                             className={NUMBER_INPUT_CLASS}
                                         />
-                                        秒
+                                        {t("match.advancedSettings.secondUnit")}
                                     </label>
                                 </div>
                             )}
@@ -350,7 +373,7 @@ export function PlayAdvancedSettings({
             </Group>
 
             {(sides.sente.role === "engine" || sides.gote.role === "engine") && (
-                <Group title="AI のスレッド数">
+                <Group title={t("match.advancedSettings.engineThreadsHeading")}>
                     {(["sente", "gote"] as const)
                         .filter((side) => sides[side].role === "engine")
                         .map((side) => (
@@ -358,7 +381,9 @@ export function PlayAdvancedSettings({
                                 key={side}
                                 className="flex items-center justify-between gap-3 text-sm"
                             >
-                                {side === "sente" ? "☗ 先手" : "☖ 後手"}
+                                {side === "sente"
+                                    ? t("match.advancedSettings.markedSenteLabel")
+                                    : t("match.advancedSettings.markedGoteLabel")}
                                 <NativeSelect
                                     value={String(
                                         clampThreads(
@@ -392,7 +417,7 @@ export function PlayAdvancedSettings({
             )}
 
             {(sides.sente.role === "engine" || sides.gote.role === "engine") && (
-                <Group title="AI の読み">
+                <Group title={t("match.advancedSettings.engineReadingHeading")}>
                     <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm">
                         <input
                             type="checkbox"
@@ -405,12 +430,12 @@ export function PlayAdvancedSettings({
                             }
                             className="h-4 w-4 accent-wafuu-shu"
                         />
-                        AI が読んだ深さ・局面数を表示
+                        {t("match.advancedSettings.showEngineReadingLabel")}
                     </label>
                 </Group>
             )}
 
-            <Group title="ルール・評価関数">
+            <Group title={t("match.advancedSettings.rulesAndEngineHeading")}>
                 <button
                     data-usage-action="play.pass_rights"
                     ref={passRightsButtonRef}
@@ -419,11 +444,14 @@ export function PlayAdvancedSettings({
                     onClick={() => setIsPassRightsOpen(true)}
                     className={ROW_BUTTON_CLASS}
                 >
-                    <span>変則ルール（パス権）</span>
+                    <span>{t("match.advancedSettings.passRightsLabel")}</span>
                     <span className="text-xs text-wafuu-sumi-light">
                         {passRightsSettings.enabled
-                            ? `あり（☗${passRightsSettings.senteInitialCount}・☖${passRightsSettings.goteInitialCount}）`
-                            : "なし"}
+                            ? t("match.advancedSettings.passRightsEnabledLabel", {
+                                  sente: passRightsSettings.senteInitialCount,
+                                  gote: passRightsSettings.goteInitialCount,
+                              })
+                            : t("match.advancedSettings.passRightsDisabledLabel")}
                     </span>
                 </button>
                 <button
@@ -432,7 +460,7 @@ export function PlayAdvancedSettings({
                     onClick={onOpenNnueManager}
                     className={ROW_BUTTON_CLASS}
                 >
-                    <span>AI（評価関数）</span>
+                    <span>{t("match.advancedSettings.evaluationModelLabel")}</span>
                     <span aria-hidden className="text-wafuu-sumi-light">
                         ›
                     </span>
@@ -444,7 +472,7 @@ export function PlayAdvancedSettings({
                         onClick={onOpenEngineManager}
                         className={ROW_BUTTON_CLASS}
                     >
-                        <span>エンジンの管理</span>
+                        <span>{t("match.advancedSettings.manageEnginesButton")}</span>
                         <span aria-hidden className="text-wafuu-sumi-light">
                             ›
                         </span>
@@ -453,9 +481,9 @@ export function PlayAdvancedSettings({
             </Group>
 
             {play && (
-                <Group title="ヒント">
+                <Group title={t("match.advancedSettings.hintHeading")}>
                     <label className="flex items-center justify-between gap-3 text-sm">
-                        候補手の数
+                        {t("match.advancedSettings.hintCandidateCountLabel")}
                         <NativeSelect
                             value={String(play.hintMultiPv)}
                             onChange={(event) => play.setHintMultiPv(Number(event.target.value))}
@@ -472,9 +500,9 @@ export function PlayAdvancedSettings({
                 </Group>
             )}
 
-            <Group title="盤の表示">
+            <Group title={t("match.advancedSettings.boardHeading")}>
                 <label className="flex items-center justify-between gap-3 text-sm">
-                    {SQUARE_NOTATION_LABEL}
+                    {t(SQUARE_NOTATION_LABEL)}
                     <NativeSelect
                         value={displaySettings.squareNotation}
                         onChange={(event) =>
@@ -489,13 +517,13 @@ export function PlayAdvancedSettings({
                     >
                         {SQUARE_NOTATION_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
-                                {opt.label}
+                                {t(opt.label)}
                             </option>
                         ))}
                     </NativeSelect>
                 </label>
                 <label className="flex items-center justify-between gap-3 text-sm">
-                    {BOARD_PATTERN_LABEL}
+                    {t(BOARD_PATTERN_LABEL)}
                     <NativeSelect
                         value={boardPattern}
                         onChange={(event) => setBoardPattern(event.target.value as BoardPattern)}
@@ -511,9 +539,9 @@ export function PlayAdvancedSettings({
                 </label>
                 <label
                     className="flex items-center justify-between gap-3 text-sm"
-                    title={CANDIDATE_ARROW_HINT}
+                    title={t(CANDIDATE_ARROW_HINT)}
                 >
-                    {CANDIDATE_ARROW_LABEL}
+                    {t(CANDIDATE_ARROW_LABEL)}
                     <NativeSelect
                         value={candidateArrowOption(displaySettings)}
                         onChange={(event) =>
@@ -526,12 +554,12 @@ export function PlayAdvancedSettings({
                     >
                         {CANDIDATE_ARROW_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
-                                {opt.label}
+                                {t(opt.label)}
                             </option>
                         ))}
                     </NativeSelect>
                 </label>
-                {DISPLAY_TOGGLES.map(({ key, label }) => (
+                {DISPLAY_TOGGLES.map(({ key, labelId }) => (
                     <label
                         key={key}
                         className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm"
@@ -547,12 +575,14 @@ export function PlayAdvancedSettings({
                             }
                             className={DISPLAY_TOGGLE_CHECKBOX_CLASS}
                         />
-                        {label ?? DISPLAY_TOGGLE_LABELS[key]}
+                        {t(labelId ?? DISPLAY_TOGGLE_LABELS[key])}
                     </label>
                 ))}
             </Group>
 
-            {isDevMode && devTools && <Group title="開発者向け">{devTools}</Group>}
+            {isDevMode && devTools && (
+                <Group title={t("match.advancedSettings.developerHeading")}>{devTools}</Group>
+            )}
 
             <PassRightsSettingsDialog
                 open={isPassRightsOpen}

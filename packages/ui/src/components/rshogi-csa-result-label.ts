@@ -1,19 +1,22 @@
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { RshogiGameResult } from "@shogi/match-client";
 
-const RESULT_KIND_LABEL: Record<RshogiGameResult["kind"], string> = {
-    resignation: "投了",
-    checkmate: "詰み",
-    time_expired: "時間切れ",
-    draw: "千日手",
-    jishogi: "入玉勝ち",
-    oute_sennichite: "連続王手千日手",
-    abort: "中断",
-    max_moves: "最大手数",
-    abnormal: "異常終了",
+const RESULT_KIND_LABEL: Record<RshogiGameResult["kind"], SimpleMessageId> = {
+    resignation: "viewer.result.resignationLabel",
+    checkmate: "viewer.result.checkmateLabel",
+    time_expired: "viewer.result.timeoutLabel",
+    draw: "viewer.result.repetitionLabel",
+    jishogi: "viewer.result.enteringKingLabel",
+    oute_sennichite: "viewer.result.perpetualCheckLabel",
+    abort: "viewer.result.abortLabel",
+    max_moves: "viewer.result.moveLimitLabel",
+    abnormal: "viewer.result.abnormalLabel",
 };
 
 export function rshogiResultReason(result: RshogiGameResult): string {
-    return result.endReason === "ILLEGAL" ? "反則" : (RESULT_KIND_LABEL[result.kind] ?? "終局");
+    return result.endReason === "ILLEGAL"
+        ? t("viewer.result.illegalLabel")
+        : t(RESULT_KIND_LABEL[result.kind] ?? "viewer.result.finishedLabel");
 }
 
 export function isRshogiDraw(result: RshogiGameResult): boolean {

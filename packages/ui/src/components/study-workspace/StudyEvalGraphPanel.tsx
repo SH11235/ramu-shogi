@@ -8,6 +8,7 @@ import {
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { cardVariants } from "../card";
 import { EvalGraph, type EvalGraphMarker } from "../shogi-match/components/EvalGraph";
@@ -120,7 +121,9 @@ export function buildStudyEvalGraph({
         markers.push({
             ply: index,
             tone: "blunder",
-            label: `${studyHighlightTitle(tree, highlight)}（悪手）`,
+            label: t("study.evalGraph.blunderMarkerLabel", {
+                position: studyHighlightTitle(tree, highlight),
+            }),
             // 悪手は解析の値で決めるので、印は解析の線に載せる。
             series: primary === "analysis" ? "primary" : "secondary",
         });
@@ -186,7 +189,7 @@ function MobileGraphHeader({
     const noteHasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
     return (
         <div className="flex h-7 items-center justify-between gap-2 text-xs text-wafuu-sumi-light">
-            <h2 className="sr-only">評価値グラフ</h2>
+            <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
             <div className="flex min-w-0 items-baseline gap-3">
                 <span className="flex min-w-0 items-baseline gap-1">
                     <span className="min-w-0 truncate">{analysisLabel}</span>
@@ -199,12 +202,14 @@ function MobileGraphHeader({
                         {formatStudyScore(current?.score ?? null) || "—"}
                     </span>
                     {current && (
-                        <span className="whitespace-nowrap tabular-nums">深さ{current.depth}</span>
+                        <span className="whitespace-nowrap tabular-nums">
+                            {t("study.evalGraph.depthLabel", { depth: current.depth })}
+                        </span>
                     )}
                 </span>
                 {noteHasSource && (
                     <span className="flex items-baseline gap-1">
-                        取込値
+                        {t("study.evalGraph.importedLabel")}
                         <span
                             className={cn(
                                 "inline-block min-w-[6ch] whitespace-nowrap text-right font-mono text-sm tabular-nums opacity-80",
@@ -239,7 +244,7 @@ function DesktopGraphHeader({
     return (
         <div className="flex min-h-7 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <h2 className="sr-only">評価値グラフ</h2>
+                <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
                 {selected.length > 1 ? (
                     <>
                         {selected.map((ai) => (
@@ -263,7 +268,7 @@ function DesktopGraphHeader({
                         {graph.secondaryHistory && (
                             <span className="flex items-center gap-1 text-xs">
                                 <span className="w-4 border-t border-dashed border-wafuu-sumi-light" />
-                                取込値
+                                {t("study.evalGraph.importedLabel")}
                             </span>
                         )}
                     </>
@@ -271,11 +276,11 @@ function DesktopGraphHeader({
                     // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
                     // ボタンの線の見本が、そのまま凡例になる。
                     <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
-                        <legend className="sr-only">主に描く評価値</legend>
+                        <legend className="sr-only">{t("study.evalGraph.seriesLegend")}</legend>
                         {(
                             [
                                 { series: "analysis", label: analysisLabel },
-                                { series: "source", label: "取込値" },
+                                { series: "source", label: t("study.evalGraph.importedLabel") },
                             ] as const
                         ).map(({ series, label }) => {
                             const isPrimary = graph.primary === series;
@@ -311,10 +316,10 @@ function DesktopGraphHeader({
                         {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                         <span className="truncate">
                             {graph.hasSourceGraph
-                                ? "取込値"
+                                ? t("study.evalGraph.importedLabel")
                                 : hasResults
                                   ? analysisLabel
-                                  : "解析すると、形勢の流れが出ます"}
+                                  : t("study.evalGraph.emptyLabel")}
                         </span>
                     </span>
                 )}
@@ -358,7 +363,7 @@ export function StudyEvalGraphPanel({
 }): ReactElement {
     return (
         <section
-            aria-label="評価値グラフ"
+            aria-label={t("study.evalGraph.heading")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col gap-1",
@@ -370,7 +375,7 @@ export function StudyEvalGraphPanel({
                     doc={doc}
                     currentNode={currentNode}
                     graph={graph}
-                    analysisLabel={displayLayerLabel ?? "解析"}
+                    analysisLabel={displayLayerLabel ?? t("study.evalGraph.analysisLabel")}
                     run={run}
                 />
             ) : (
@@ -379,7 +384,11 @@ export function StudyEvalGraphPanel({
                     graph={graph}
                     hasResults={graph.hasAnalysis}
                     analysisLabel={
-                        displayLayerLabel !== null ? `解析（${displayLayerLabel}）` : "解析"
+                        displayLayerLabel !== null
+                            ? t("study.evalGraph.analysisWithLayerLabel", {
+                                  layer: displayLayerLabel,
+                              })
+                            : t("study.evalGraph.analysisLabel")
                     }
                     onPrimaryChange={onPrimaryChange}
                     run={run}

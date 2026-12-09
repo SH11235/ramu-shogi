@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { CloseIconButton } from "../../close-icon-button";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
@@ -14,7 +15,7 @@ export function ImportDialog({ open, onOpenChange, children }: ImportDialogProps
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="flex max-h-[85vh] w-[min(520px,calc(100%-24px))] flex-col p-0">
                 <DialogHeader className="sticky top-0 flex flex-row items-center justify-between border-b border-border bg-background px-6 py-4">
-                    <DialogTitle>棋譜/局面インポート</DialogTitle>
+                    <DialogTitle>{t("match.kifuImport.title")}</DialogTitle>
                     <DialogClose asChild>
                         <CloseIconButton />
                     </DialogClose>

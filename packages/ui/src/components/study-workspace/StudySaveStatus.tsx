@@ -6,6 +6,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { AlertIcon, CloudCheckIcon, CloudUploadIcon, DeviceIcon } from "./StudyIcons";
 
@@ -26,16 +27,16 @@ export interface StudyWorkspaceSaveStatus {
 }
 
 /** 上限の名前（サーバーの `LIMIT_EXCEEDED` の `limit`）を利用者向けの言葉にする。 */
-const LIMIT_TEXT: Record<string, string> = {
-    studiesPerUser: "研究ノートの数",
-    nodesPerStudy: "局面の数",
-    lineLength: "手順の長さ",
-    layersPerStudy: "解析の設定の数",
-    treeBytes: "棋譜と変化の大きさ",
-    aliasesPerLayer: "まとめ直した解析設定の数",
-    layerResultsBytes: "解析結果の大きさ",
-    commentBytes: "コメントの長さ",
-    titleLength: "表題の長さ",
+const LIMIT_TEXT: Partial<Record<string, SimpleMessageId>> = {
+    studiesPerUser: "study.saveStatus.studiesLimitLabel",
+    nodesPerStudy: "study.saveStatus.nodesLimitLabel",
+    lineLength: "study.saveStatus.lineLimitLabel",
+    layersPerStudy: "study.saveStatus.layersLimitLabel",
+    treeBytes: "study.saveStatus.treeSizeLimitLabel",
+    aliasesPerLayer: "study.saveStatus.aliasesLimitLabel",
+    layerResultsBytes: "study.saveStatus.resultSizeLimitLabel",
+    commentBytes: "study.saveStatus.commentSizeLimitLabel",
+    titleLength: "study.saveStatus.titleLengthLimitLabel",
 };
 
 interface IndicatorView {
@@ -48,30 +49,47 @@ interface IndicatorView {
 function indicatorView(status: StudyWorkspaceSaveStatus): IndicatorView {
     switch (status.state) {
         case "synced":
-            return { icon: <CloudCheckIcon />, text: "クラウドに保存済み", attention: false };
+            return {
+                icon: <CloudCheckIcon />,
+                text: t("study.saveStatus.cloudSavedLabel"),
+                attention: false,
+            };
         case "pending":
             if (status.stalled) {
                 return {
                     icon: <AlertIcon />,
-                    text: "クラウドに保存できていません",
+                    text: t("study.saveStatus.cloudUnsavedLabel"),
                     attention: true,
                 };
             }
             return {
                 icon: <CloudUploadIcon />,
-                text: status.retrying ? "クラウドへ再送待ち" : "クラウドへ保存中",
+                text: status.retrying
+                    ? t("study.saveStatus.cloudRetryingLabel")
+                    : t("study.saveStatus.cloudSavingLabel"),
                 attention: false,
             };
         case "limit_exceeded":
-            return { icon: <AlertIcon />, text: "クラウドの上限超過", attention: true };
+            return {
+                icon: <AlertIcon />,
+                text: t("study.saveStatus.cloudLimitLabel"),
+                attention: true,
+            };
         case "error":
             return {
                 icon: <AlertIcon />,
-                text: status.reason === "deleted_remotely" ? "削除済み" : "保存に失敗",
+                text:
+                    status.reason === "deleted_remotely"
+                        ? t("study.saveStatus.deletedLabel")
+                        : t("study.saveStatus.failedLabel"),
                 attention: true,
             };
         default:
-            return { icon: <DeviceIcon />, text: "このブラウザに保存済み", attention: false };
+            return {
+                icon: <DeviceIcon />,
+                text: t("study.saveStatus.browserSavedLabel"),
+                attention: false,
+            };
     }
 }
 
@@ -96,14 +114,16 @@ export function StudySaveIndicator({
 }: StudySaveIndicatorProps): ReactElement {
     const base = indicatorView(status);
     const view =
-        localOnly && status.state === "local" ? { ...base, text: "この端末に保存済み" } : base;
+        localOnly && status.state === "local"
+            ? { ...base, text: t("study.saveStatus.deviceSavedLabel") }
+            : base;
     const loginText =
         localOnly || status.state !== "local"
             ? null
             : status.reason === "anonymous"
-              ? "ログインするとクラウドにも保存できます"
+              ? t("study.saveStatus.anonymousTooltip")
               : status.reason === "signed_out"
-                ? "ログインするとクラウドへの保存を再開します"
+                ? t("study.saveStatus.signedOutTooltip")
                 : null;
     return (
         <div
@@ -113,7 +133,10 @@ export function StudySaveIndicator({
                 className,
             )}
         >
-            <output className="flex items-center gap-1" aria-label={`保存の状態: ${view.text}`}>
+            <output
+                className="flex items-center gap-1"
+                aria-label={t("study.saveStatus.statusLabel", { status: view.text })}
+            >
                 {view.icon}
                 <span>{view.text}</span>
             </output>
@@ -137,8 +160,8 @@ export function StudySaveIndicator({
 
 const saveStripAction = (status: StudyWorkspaceSaveStatus, localOnly: boolean): string | null => {
     if (localOnly || status.state !== "local") return null;
-    if (status.reason === "anonymous") return "ログインしてクラウドへ";
-    if (status.reason === "signed_out") return "ログインして再開";
+    if (status.reason === "anonymous") return t("study.saveStatus.signInToSyncButton");
+    if (status.reason === "signed_out") return t("study.saveStatus.signInToResumeButton");
     return null;
 };
 
@@ -159,10 +182,10 @@ export function StudySaveStrip({
         <div className="flex h-6 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-wafuu-washi-warm text-xs text-wafuu-sumi-light">
             <output
                 className="flex items-center gap-1"
-                aria-label="保存の状態: このブラウザだけに保存"
+                aria-label={t("study.saveStatus.browserOnlyStatusLabel")}
             >
                 <DeviceIcon className="h-3.5 w-3.5" />
-                <span>このブラウザだけに保存</span>
+                <span>{t("study.saveStatus.browserOnlyLabel")}</span>
             </output>
             {onLogin ? (
                 <button
@@ -198,27 +221,28 @@ export function StudySaveNotice({
 }: StudySaveNoticeProps): ReactElement | null {
     const notice = ((): { text: string; action?: ReactNode; tone: "error" | "warning" } | null => {
         const retry = onRetry ? (
-            <NoticeButton onClick={onRetry}>もう一度保存する</NoticeButton>
+            <NoticeButton onClick={onRetry}>{t("study.saveStatus.retryButton")}</NoticeButton>
         ) : undefined;
         if (status.state === "limit_exceeded") {
-            const what = (status.limit && LIMIT_TEXT[status.limit]) ?? "保存できる量";
+            const limitId = status.limit ? LIMIT_TEXT[status.limit] : undefined;
+            const what = t(limitId ?? "study.saveStatus.genericLimitLabel");
             return {
                 tone: "warning",
-                text: `このブラウザには保存済みですが、${what}がクラウドの上限を超えたため、クラウドへの保存が止まっています。`,
+                text: t("study.saveStatus.cloudLimitNotice", { limit: what }),
                 action: retry,
             };
         }
         if (status.state === "pending" && status.stalled) {
             return {
                 tone: "warning",
-                text: "クラウドに保存できていません（このブラウザには保存済み）。ノートが大きいと、保存できないことがあります。",
+                text: t("study.saveStatus.cloudRetryNotice"),
                 action: retry,
             };
         }
         if (status.state === "local" && status.reason === "other_account") {
             return {
                 tone: "warning",
-                text: "別のアカウントで作ったノートです。いまのアカウントには保存されません（このブラウザには保存されます）。",
+                text: t("study.saveStatus.accountMismatchNotice"),
             };
         }
         if (status.state !== "error") return null;
@@ -226,32 +250,38 @@ export function StudySaveNotice({
             case "deleted_remotely":
                 return {
                     tone: "error",
-                    text: "このノートは他の端末で削除されました。ここでの変更はクラウドに保存されません。",
+                    text: t("study.saveStatus.deletedRemotelyNotice"),
                     action: onDiscard ? (
-                        <NoticeButton onClick={onDiscard}>このブラウザからも消す</NoticeButton>
+                        <NoticeButton onClick={onDiscard}>
+                            {t("study.saveStatus.discardLocalButton")}
+                        </NoticeButton>
                     ) : undefined,
                 };
             case "storage_quota":
                 return {
                     tone: "error",
-                    text: `${localOnly ? "端末" : "ブラウザ"}の保存容量が足りず、変更を保存できませんでした。不要なデータを消してから、もう一度操作してください。`,
+                    text: t("study.saveStatus.storageFullNotice", {
+                        storage: localOnly ? "device" : "browser",
+                    }),
                 };
             case "storage_unavailable":
                 return {
                     tone: "error",
                     text: localOnly
-                        ? "この端末では保存領域が使えないため、変更を保存できません。"
-                        : "このブラウザでは保存領域が使えないため、変更を保存できません（プライベートブラウズでは保存できないことがあります）。",
+                        ? t("study.saveStatus.deviceUnavailableNotice")
+                        : t("study.saveStatus.browserUnavailableNotice"),
                 };
             case "storage_failed":
                 return {
                     tone: "error",
-                    text: `${localOnly ? "端末" : "ブラウザ"}への保存に失敗しました。直前の変更は保存されていない可能性があります。`,
+                    text: t("study.saveStatus.storageFailedNotice", {
+                        storage: localOnly ? "device" : "browser",
+                    }),
                 };
             default:
                 return {
                     tone: "error",
-                    text: "クラウドへの保存に失敗しました。このブラウザには保存されています。",
+                    text: t("study.saveStatus.cloudFailedNotice"),
                     action: retry,
                 };
         }

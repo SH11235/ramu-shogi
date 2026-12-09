@@ -7,6 +7,7 @@
 
 import type { NnueMeta, NnueSelection, PresetConfig } from "@shogi/app-core";
 import { findNnueMetaProblem, latestPresetMeta } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 
 /**
  * select要素のvalue値のプレフィックス
@@ -48,7 +49,9 @@ export function buildNnueOptions(params: {
         options.push({
             type: "preset",
             key: preset.presetKey,
-            label: isDownloaded ? preset.displayName : `${preset.displayName} (要DL)`,
+            label: isDownloaded
+                ? preset.displayName
+                : t("match.nnueSelection.downloadRequiredLabel", { model: preset.displayName }),
         });
     }
 
@@ -138,14 +141,16 @@ export function missingNnueSelectionOption(
             value: `preset:${key}`,
             label:
                 saved?.displayName ??
-                (isPresetsLoading ? "読み込み中…" : "配布一覧を取得できませんでした"),
+                (isPresetsLoading
+                    ? t("common.loadingEllipsisMessage")
+                    : t("match.nnueSelection.manifestError")),
         };
     }
     if (
         selection.nnueId &&
         !nnueList.some((nnue) => nnue.source !== "preset" && nnue.id === selection.nnueId)
     ) {
-        return { value: `nnue:${selection.nnueId}`, label: "読み込み中…" };
+        return { value: `nnue:${selection.nnueId}`, label: t("common.loadingEllipsisMessage") };
     }
     return null;
 }

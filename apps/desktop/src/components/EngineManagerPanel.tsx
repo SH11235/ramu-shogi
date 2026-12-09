@@ -5,6 +5,7 @@ import type {
     PreviewSessionService,
     PreviewSessionStatus,
 } from "@shogi/engine-tauri";
+import { t } from "@shogi/i18n";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -36,7 +37,7 @@ function deriveDisplayName(path: string, probedName: string): string {
         return probedName;
     }
     const basename = path.split(/[/\\]/).pop();
-    return basename && basename.length > 0 ? basename : "Unknown";
+    return basename && basename.length > 0 ? basename : t("desktop.engineManager.unknownFileName");
 }
 
 function PreviewStatusBadge({ status }: { status: PreviewSessionStatus }): ReactElement | null {
@@ -45,12 +46,22 @@ function PreviewStatusBadge({ status }: { status: PreviewSessionStatus }): React
             return null;
         case "starting":
             return (
-                <span className="text-xs text-wafuu-kincha animate-pulse">エンジン起動中...</span>
+                <span className="text-xs text-wafuu-kincha animate-pulse">
+                    {t("desktop.engineManager.startingStatus")}
+                </span>
             );
         case "ready":
-            return <span className="text-xs text-status-success">接続済み</span>;
+            return (
+                <span className="text-xs text-status-success">
+                    {t("desktop.engineManager.connectedStatus")}
+                </span>
+            );
         case "error":
-            return <span className="text-xs text-destructive">エラー: {status.error}</span>;
+            return (
+                <span className="text-xs text-destructive">
+                    {t("desktop.engineManager.errorStatus", { detail: status.error })}
+                </span>
+            );
     }
 }
 
@@ -105,23 +116,19 @@ export function EngineManagerPanel({
         setErrorMessage(null);
         try {
             const path = await open({
-                title: "外部 USI エンジンの実行ファイルを選択",
+                title: t("desktop.engineManager.filePickerTitle"),
                 multiple: false,
                 directory: false,
             });
             if (!path) return;
             if (/\.nnue$/i.test(path)) {
-                throw new Error(
-                    "NNUE ファイルは「評価関数ライブラリを開く」から追加してください。",
-                );
+                throw new Error(t("desktop.engineManager.nnueFileError"));
             }
             setState("probing");
             const probeResult = await registryService.probe(path).catch((error: unknown) => {
                 if (!/\.bin$/i.test(path)) throw error;
                 const detail = error instanceof Error ? error.message : String(error);
-                throw new Error(
-                    `${detail}。評価関数の .bin ファイルは「評価関数ライブラリを開く」から追加してください。`,
-                );
+                throw new Error(t("desktop.engineManager.binFileError", { detail }));
             });
             const displayName = deriveDisplayName(path, probeResult.name);
 
@@ -174,7 +181,9 @@ export function EngineManagerPanel({
         } catch (error) {
             if (selectedEngineIdRef.current === engineId) {
                 setErrorMessage(
-                    `設定を読み込めませんでした: ${error instanceof Error ? error.message : String(error)}`,
+                    t("desktop.engineManager.loadOptionsError", {
+                        detail: error instanceof Error ? error.message : String(error),
+                    }),
                 );
             }
             return;
@@ -218,7 +227,9 @@ export function EngineManagerPanel({
         setOptionValues(newValues);
         void registryService.saveOptions(selectedEngine.id, newValues).catch((error: unknown) => {
             setErrorMessage(
-                `設定を保存できませんでした: ${error instanceof Error ? error.message : String(error)}`,
+                t("desktop.engineManager.saveOptionsError", {
+                    detail: error instanceof Error ? error.message : String(error),
+                }),
             );
         });
 
@@ -260,18 +271,22 @@ export function EngineManagerPanel({
     return (
         <div className="flex flex-col gap-3">
             <section className="flex flex-col items-start gap-2 border-b border-border pb-4">
-                <h3 className="font-semibold text-wafuu-sumi">内蔵 rshogi</h3>
+                <h3 className="font-semibold text-wafuu-sumi">
+                    {t("desktop.engineManager.builtInHeading")}
+                </h3>
                 <p className="text-sm text-wafuu-sumi-light">
-                    対局や解析に使う評価関数（.nnue / .bin）をライブラリに追加できます。
+                    {t("desktop.engineManager.builtInDescription")}
                 </p>
                 <Button variant="outline" size="sm" onClick={onOpenNnueLibrary}>
-                    評価関数ライブラリを開く
+                    {t("desktop.engineManager.openLibraryButton")}
                 </Button>
             </section>
             <div className="flex flex-col items-start gap-2">
-                <h3 className="font-semibold text-wafuu-sumi">外部 USI エンジン</h3>
+                <h3 className="font-semibold text-wafuu-sumi">
+                    {t("desktop.engineManager.externalHeading")}
+                </h3>
                 <p className="text-sm text-wafuu-sumi-light">
-                    YaneuraOu などの実行ファイルを登録すると、対局や解析で選べます。
+                    {t("desktop.engineManager.externalDescription")}
                 </p>
                 <Button
                     variant="outline"
@@ -280,10 +295,10 @@ export function EngineManagerPanel({
                     disabled={state === "probing" || state === "saving"}
                 >
                     {state === "probing"
-                        ? "検証中..."
+                        ? t("desktop.engineManager.validatingStatus")
                         : state === "saving"
-                          ? "保存中..."
-                          : "実行ファイルを登録…"}
+                          ? t("desktop.engineManager.savingStatus")
+                          : t("desktop.engineManager.registerButton")}
                 </Button>
             </div>
 
@@ -300,12 +315,12 @@ export function EngineManagerPanel({
             <div className="flex flex-col gap-1">
                 {engines.length === 0 ? (
                     <div className="text-xs text-wafuu-sumi-light py-2">
-                        外部 USI エンジンは未登録です。
+                        {t("desktop.engineManager.noEnginesMessage")}
                     </div>
                 ) : (
                     <>
                         <p className="text-xs text-wafuu-sumi-light">
-                            登録済みのエンジンを選ぶと設定を開きます。
+                            {t("desktop.engineManager.openSettingsDescription")}
                         </p>
                         {engines.map((engine) => (
                             <div
@@ -334,7 +349,7 @@ export function EngineManagerPanel({
                                     onClick={() => setDeleteTarget(engine.id)}
                                     className="text-destructive hover:text-destructive shrink-0"
                                 >
-                                    削除
+                                    {t("common.deleteButton")}
                                 </Button>
                             </div>
                         ))}
@@ -366,13 +381,13 @@ export function EngineManagerPanel({
                     <div className="flex items-center gap-2">
                         <span className="text-xs text-wafuu-sumi-light">
                             {isPreviewReady
-                                ? "オプション（即時反映 + 保存）"
-                                : "オプション（次回起動時に適用）"}
+                                ? t("desktop.engineManager.liveOptionsHeading")
+                                : t("desktop.engineManager.nextStartOptionsHeading")}
                         </span>
                         <PreviewStatusBadge status={previewStatus} />
                         {previewStatus.state === "error" && (
                             <Button variant="outline" size="sm" onClick={handleRetryPreview}>
-                                再起動
+                                {t("desktop.engineManager.restartButton")}
                             </Button>
                         )}
                     </div>
@@ -403,19 +418,21 @@ export function EngineManagerPanel({
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>エンジンを削除しますか？</AlertDialogTitle>
+                        <AlertDialogTitle>
+                            {t("desktop.engineManager.deleteTitle")}
+                        </AlertDialogTitle>
                         <AlertDialogDescription>
-                            このエンジンの登録情報とオプション設定が完全に削除されます。この操作は取り消せません。
+                            {t("desktop.engineManager.deleteDescription")}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>キャンセル</AlertDialogCancel>
+                        <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
                                 if (deleteTarget) handleDeleteConfirmed(deleteTarget);
                             }}
                         >
-                            削除
+                            {t("common.deleteButton")}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

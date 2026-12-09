@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { RshogiLiveGameSummary } from "@shogi/match-client";
 import { fetchRshogiLiveGameList } from "@shogi/match-client";
 import { useEffect, useRef, useState } from "react";
@@ -67,7 +68,7 @@ export function useRshogiLiveGameList(apiBaseUrl: string | undefined): UseRshogi
                 setErrorMessage(
                     error instanceof Error
                         ? error.message
-                        : `進行中対局一覧の取得に失敗しました: ${String(error)}`,
+                        : t("viewer.liveList.loadError", { detail: String(error) }),
                 );
             } finally {
                 if (!controller.signal.aborted) setIsLoading(false);
@@ -108,7 +109,7 @@ export function useRshogiLiveGameList(apiBaseUrl: string | undefined): UseRshogi
             setErrorMessage(
                 error instanceof Error
                     ? error.message
-                    : `進行中対局一覧の取得に失敗しました: ${String(error)}`,
+                    : t("viewer.liveList.loadError", { detail: String(error) }),
             );
         } finally {
             if (!controller.signal.aborted) setIsLoading(false);

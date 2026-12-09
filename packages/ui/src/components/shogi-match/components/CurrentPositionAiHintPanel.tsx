@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useAnalysis } from "../contexts/AnalysisContext";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
@@ -9,7 +10,7 @@ interface CurrentPositionAiHintPanelProps {
 }
 
 export function CurrentPositionAiHintPanel({
-    title = "AI ヒント",
+    title = t("match.aiHint.heading"),
 }: CurrentPositionAiHintPanelProps): ReactElement {
     const { analysisNnueSelection, onAnalysisNnueSelectionChange } = useAnalysis();
     const { onOpenNnueManager } = useMatchSettings();

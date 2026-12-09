@@ -32,9 +32,10 @@ import {
     studyRootNodeId,
     validateStudyDocument,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { RshogiGame } from "@shogi/match-client";
 import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state";
-import { formatGameEndReason } from "../online-game-view/gameResultText";
+import { savedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { formatKifEnding } from "../shogi-match/utils/kifEnding";
 import { formatKifEndingLines } from "../shogi-match/utils/kifFormat";
@@ -234,26 +235,21 @@ async function assertLegalLine(
         replay ??
         ((sfen, line, options) => getPositionService().replayMovesStrict(sfen, line, options));
     const reason = studyStartPositionError(startSfen);
-    if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
+    if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
     if (moves.length === 0) {
         const loaded = await run(startSfen, []);
-        if (loaded.error)
-            throw new Error("この局面は研究ノートにできません（読み込めない局面です）");
+        if (loaded.error) throw new Error(t("study.entry.unreadablePositionError"));
         return;
     }
     if (!studyLineFitsPassLimit(startSfen, moves)) {
-        throw new Error(
-            `この棋譜はパスが多すぎます（1 つの手順で、先手・後手それぞれ ${STUDY_MAX_PASSES_PER_SIDE} 回まで）。`,
-        );
+        throw new Error(t("study.entry.tooManyPassesError", { count: STUDY_MAX_PASSES_PER_SIDE }));
     }
     // パスを含む手順は、パス権を有効にしないと再生できない（回数の決め方は `studyPassRightsForLine`）。
     const passRights = studyPassRightsForLine(startSfen, moves);
     const result = await run(startSfen, [...moves], passRights ? { passRights } : undefined);
     if (result.applied.length >= moves.length && !result.error) return;
     const index = Math.min(result.applied.length, moves.length - 1);
-    throw new Error(
-        `${index + 1} 手目（${moves[index]}）は指せない手です。棋譜を確かめてください。`,
-    );
+    throw new Error(t("study.entry.illegalMoveError", { ply: index + 1, move: moves[index] }));
 }
 
 const RESULT_BY_WINNER = { sente: "WIN_BLACK", gote: "WIN_WHITE" } as const;
@@ -381,7 +377,7 @@ export function gameRecordStudyDetails(game: GameRecordForStudy): {
             ...(game.startedAt ? { playedAt: game.startedAt } : {}),
             ...(game.finishedAt ? { finishedAt: game.finishedAt } : {}),
             ...(result ? { result } : {}),
-            ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
+            ...(game.result ? { termination: savedGameEndReason(game.result) } : {}),
             ...gameRecordStudyEndingMeta(game),
         },
     };
@@ -438,7 +434,7 @@ export async function createStudyFromKifuSource(
     if (source.kind === "book") {
         const { startSfen, tree, meta, errorCount } = source.slice;
         const reason = studyStartPositionError(startSfen);
-        if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
+        if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
         const result = await openOrCreateStudy({
             ...deps,
             origin,
@@ -457,7 +453,7 @@ export async function createStudyFromKifuSource(
         if (errorCount)
             pendingImportNotice = {
                 studyId: result.studyId,
-                text: `定跡の切り出しを作るときに除いた指せない手が ${errorCount} 件あります`,
+                text: t("study.entry.excludedMovesNotice", { count: errorCount }),
             };
         return result;
     }
@@ -484,7 +480,7 @@ export async function prepareStudyFromKifuSource(
 ): Promise<StudyDocument> {
     if (source.kind === "kif") {
         const reason = studyStartPositionError(source.startSfen);
-        if (reason) throw new Error(`この局面は研究ノートにできません: ${reason}`);
+        if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
         const start = parseStudySfen(normalizeStudyStartSfen(source.startSfen));
         const tree = buildKifTree(
             start,
@@ -538,7 +534,9 @@ async function createStudiesFromSelfplayLog(
             docs.push(doc);
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            throw new Error(`第${game.gameId}局: ${message}`);
+            throw new Error(
+                t("study.entry.gameImportError", { game: game.gameId, error: message }),
+            );
         }
     }
     // 保存が途中で失敗したら、作ったぶんを消して、取り込み前に戻す（やり直しで同じ局が重複しないように）。
@@ -557,12 +555,10 @@ async function createStudiesFromSelfplayLog(
         if (left === 0) throw error;
         // 容量不足などで消すこともできなかったときは、残ったことを知らせる（黙って残さない）。
         const message = error instanceof Error ? error.message : String(error);
-        throw new Error(
-            `${message}（途中まで作ったノートのうち ${left} 件を消せませんでした。一覧から消してください）`,
-        );
+        throw new Error(t("study.entry.rollbackError", { error: message, count: left }));
     }
     const first = docs[0];
-    if (!first) throw new Error("JSONL に対局がありません");
+    if (!first) throw new Error(t("study.entry.noGamesError"));
     return { studyId: first.id, existing: false };
 }
 

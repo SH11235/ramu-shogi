@@ -50,13 +50,20 @@ export interface StudyCopySummary {
 
 const PASTE_ORIGIN: StudyOrigin = { kind: "paste", ref: null };
 
+export class StudyCopyError extends Error {
+    constructor(readonly code: "positionMissing" | "positionUnplayable") {
+        super(code);
+        this.name = "StudyCopyError";
+    }
+}
+
 function pathTo(doc: StudyDocument, nodeId: string): string[] {
     const path: string[] = [];
     let id: string | null = nodeId;
     while (id !== null) {
         const node: StudyNode | undefined = doc.tree.nodes[id];
         // 親をたどって輪になる壊れた文書でも、止まらずに回り続けないようにする。
-        if (!node || path.includes(id)) throw new Error("局面がノートにありません");
+        if (!node || path.includes(id)) throw new StudyCopyError("positionMissing");
         path.unshift(id);
         id = node.parentId;
     }
@@ -163,7 +170,7 @@ function positionSfenAt(doc: StudyDocument, nodeId: string): string {
         const move = doc.tree.nodes[id]?.usiMove;
         if (!move) continue;
         const applied = applyStudyMoveWithState(position, move);
-        if (!applied.ok) throw new Error("この局面を再現できません");
+        if (!applied.ok) throw new StudyCopyError("positionUnplayable");
         position = applied.next;
     }
     return positionToSfen(position);
@@ -183,7 +190,7 @@ export function copyStudyDocument(doc: StudyDocument, options: StudyCopyOptions)
     };
     if (options.range === "here") {
         const source = doc.tree.nodes[options.nodeId];
-        if (!source) throw new Error("局面がノートにありません");
+        if (!source) throw new StudyCopyError("positionMissing");
         const startSfen = positionSfenAt(doc, options.nodeId);
         const rootId = studyRootNodeId(startSfen, doc.rules);
         return {

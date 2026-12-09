@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { Message } from "../shogi-match/types";
 
@@ -35,7 +36,7 @@ export function StudyNotice({
                         onClick={onDismiss}
                         className="shrink-0 rounded-sm text-xs underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                        閉じる
+                        {t("common.closeButton")}
                     </button>
                 </div>
             )}

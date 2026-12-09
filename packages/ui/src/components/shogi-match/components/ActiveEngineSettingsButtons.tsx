@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactNode } from "react";
 import type { MatchSettingsContextValue } from "../contexts/MatchSettingsContext.types";
 
@@ -7,9 +8,9 @@ type Props = Pick<MatchSettingsContextValue, "sides" | "analysisEngineId" | "eng
 };
 
 const targets = [
-    { side: "sente", icon: "☗", label: "先手" },
-    { side: "gote", icon: "☖", label: "後手" },
-    { side: "analysis", icon: "🔍", label: "解析" },
+    { side: "sente", icon: "☗", label: "common.senteLabel" },
+    { side: "gote", icon: "☖", label: "common.goteLabel" },
+    { side: "analysis", icon: "🔍", label: "match.activeEngineSettings.analysisLabel" },
 ] as const;
 
 export function ActiveEngineSettingsButtons({
@@ -38,7 +39,10 @@ export function ActiveEngineSettingsButtons({
             >
                 <span aria-hidden="true">{icon}</span>
                 <span>
-                    {label} {engine.label} 設定
+                    {t("match.activeEngineSettings.settingsButtonLabel", {
+                        side: t(label),
+                        engine: engine.label,
+                    })}
                 </span>
             </button>
         );

@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { Button } from "../button";
@@ -22,9 +23,9 @@ interface NnueLibraryDialogProps {
 }
 
 function reasonMessage(reason: string): string {
-    if (reason === "missing-sente") return "先手の AI がまだダウンロードされていません。";
-    if (reason === "missing-gote") return "後手の AI がまだダウンロードされていません。";
-    if (reason === "missing-analysis") return "解析に使う AI がまだダウンロードされていません。";
+    if (reason === "missing-sente") return t("nnue.dialog.missingSenteMessage");
+    if (reason === "missing-gote") return t("nnue.dialog.missingGoteMessage");
+    if (reason === "missing-analysis") return t("nnue.dialog.missingAnalysisMessage");
     return reason;
 }
 
@@ -65,7 +66,7 @@ export function NnueLibraryDialog({
                 className="flex max-h-[90dvh] w-[min(760px,calc(100%-24px))] flex-col"
             >
                 <DialogHeader>
-                    <DialogTitle>AI（評価関数）</DialogTitle>
+                    <DialogTitle>{t("nnue.dialog.title")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
                     {openReason && (
@@ -76,21 +77,21 @@ export function NnueLibraryDialog({
                                     size="sm"
                                     onClick={onClearOpenReason}
                                     className="-my-1 -mr-1"
-                                    aria-label="メッセージを閉じる"
+                                    aria-label={t("nnue.dialog.dismissMessageButton")}
                                 />
                             )}
                         </div>
                     )}
                     <NnueLibrary
                         {...libraryProps}
-                        lockedReason={isMatchActive ? "対局中は変更できません" : undefined}
+                        lockedReason={isMatchActive ? t("nnue.dialog.lockedMessage") : undefined}
                         onBusyChange={setIsBusy}
                     />
                 </div>
                 <DialogFooter className="items-center gap-3">
                     {isBusy && (
                         <span className="text-xs text-wafuu-sumi-light">
-                            処理が終わると閉じられます
+                            {t("nnue.dialog.busyCloseHint")}
                         </span>
                     )}
                     <Button
@@ -98,7 +99,7 @@ export function NnueLibraryDialog({
                         disabled={isBusy}
                         onClick={() => handleOpenChange(false)}
                     >
-                        閉じる
+                        {t("common.closeButton")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

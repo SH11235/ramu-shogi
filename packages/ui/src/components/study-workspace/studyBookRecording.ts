@@ -6,6 +6,8 @@ import {
     studyBookScore,
 } from "@shogi/app-core";
 import type { EngineClient, EngineInfoEvent } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
+import { formatEngineOperationError } from "../engineOperationMessage";
 import { readStoredValue } from "../shogi-match/hooks/useLocalStorage";
 
 export const STUDY_BOOK_ENABLED = "shogi:studyBookRecording";
@@ -64,17 +66,17 @@ export function studyBookRecorder(
         const actualThreads = client.getThreadInfo?.().activeThreads;
         const resolveCondition = async (): Promise<StudyBookReading["condition"]> => {
             const meta = await client.getBookEngineInfo?.();
-            if (!meta) throw new Error("エンジンの識別情報を取得できません");
+            if (!meta) throw new Error(t("study.bookRecording.engineIdentityError"));
             const options = { ...sent, ...meta.options };
             if (runtime.request.kind === "wasm" && actualThreads)
                 options.Threads = String(actualThreads);
             if (runtime.request.kind === "external" && !meta.evalSha256)
-                throw new Error("外部エンジンの評価関数を特定できません");
+                throw new Error(t("study.bookRecording.externalEvaluationError"));
             const values = { ...meta.defaults, ...options };
             const number = (name: string) => {
                 const text = values[name];
                 if (!text?.trim() || !Number.isInteger(Number(text)))
-                    throw new Error(`${name} の実効値を確認できません`);
+                    throw new Error(t("study.bookRecording.effectiveOptionError", { name }));
                 return Number(text);
             };
             return {
@@ -100,7 +102,11 @@ export function studyBookRecorder(
             const key = JSON.stringify([spec.engine, String(error)]);
             if (!reported.has(key)) {
                 reported.add(key);
-                onError(`定跡用の条件を確認できず、この読みを記録できません。${String(error)}`);
+                onError(
+                    t("study.bookRecording.conditionsError", {
+                        detail: formatEngineOperationError(error),
+                    }),
+                );
             }
             return null;
         });
@@ -166,7 +172,7 @@ export function studyBookRecorder(
                 pending = pending
                     .then(persist)
                     .catch((error) =>
-                        onError(`定跡用の読みを保存できませんでした。${String(error)}`),
+                        onError(t("study.bookRecording.saveError", { detail: String(error) })),
                     );
                 onWrite?.(pending);
             },

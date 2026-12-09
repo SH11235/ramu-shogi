@@ -6,6 +6,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { Button } from "../../button";
 import {
@@ -150,7 +151,7 @@ export function BottomSheet({
                 >
                     <DialogClose asChild>
                         <Button type="button" variant="secondary" className="w-full">
-                            閉じる
+                            {t("common.closeButton")}
                         </Button>
                     </DialogClose>
                 </div>

@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 
 /** "header": 盤の上の行（手数・反転・サウンド）に並べる、同じ大きさの小さなボタン。 */
@@ -29,8 +30,11 @@ export function MobileSettingsActions({
     const fabButtonClassName =
         "w-9 h-9 rounded-full bg-background/60 backdrop-blur-sm border border-border/30 shadow-sm flex items-center justify-center text-wafuu-sumi-light/70 hover:text-wafuu-sumi-light hover:bg-background/80 active:scale-95 transition-all";
 
-    const settingsTitle = isNavigation || isHeader ? "設定" : undefined;
-    const settingsAriaLabel = isNavigation ? "設定を開く" : "対局設定を開く";
+    const settingsTitle =
+        isNavigation || isHeader ? t("match.mobileSettingsActions.settingsButton") : undefined;
+    const settingsAriaLabel = isNavigation
+        ? t("match.mobileSettingsActions.openSettingsLabel")
+        : t("match.mobileSettingsActions.openMatchSettingsLabel");
 
     return (
         <>
@@ -50,10 +54,10 @@ export function MobileSettingsActions({
                                 )
                               : fabButtonClassName
                     }
-                    title="AI（評価関数）"
-                    aria-label="AI（評価関数）を開く"
+                    title={t("match.matchSettings.modelHeading")}
+                    aria-label={t("match.mobileSettingsActions.openModelLabel")}
                 >
-                    <span role="img" aria-label="フォルダ">
+                    <span role="img" aria-label={t("match.mobileSettingsActions.folderLabel")}>
                         📁
                     </span>
                 </button>

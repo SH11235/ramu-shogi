@@ -1,3 +1,4 @@
+import { EngineOperationError, type EngineOperationNotice } from "@shogi/app-core";
 import type {
     EngineBackendStatus,
     EngineClient,
@@ -490,8 +491,18 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         emit({ type: "error", message, severity: "warning", code });
     };
 
-    const emitError = (code: EngineErrorCode, message: string) => {
-        emit({ type: "error", message, severity: "error", code });
+    const emitError = (
+        code: EngineErrorCode,
+        message: string,
+        operationNotice?: EngineOperationNotice,
+    ) => {
+        emit({
+            type: "error",
+            message,
+            severity: "error",
+            code,
+            ...(operationNotice && { operationNotice }),
+        });
     };
 
     const pendingAcks = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
@@ -529,8 +540,9 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
     /** 解析・詰み探索の最中は、ほかの操作をすぐ失敗させる (待たせると後ろの操作がタイムアウトし、worker の状態とずれる) */
     const assertIdle = () => {
-        if (analysisBridge.busy()) throw new Error("解析を停止してから操作してください");
-        if (mateBusy()) throw new Error("詰み探索が終わってから操作してください");
+        if (analysisBridge.busy()) throw new EngineOperationError("analysisBusy");
+        if (mateBusy())
+            throw new EngineOperationError("mateBusy", "詰み探索が終わってから操作してください");
     };
 
     const receiveMate = (message: MateMessage) => {
@@ -720,11 +732,15 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         rejectAllPending(new Error(reason));
     };
 
-    const enterErrorState = (message: string, code: EngineErrorCode) => {
+    const enterErrorState = (
+        message: string,
+        code: EngineErrorCode,
+        operationNotice?: EngineOperationNotice,
+    ) => {
         replaceWorker("engine worker is unavailable");
         initInFlight = null;
         backend = "error";
-        emitError(code, message);
+        emitError(code, message, operationNotice);
         // Do not attach mock - engine is in error state
     };
 
@@ -987,16 +1003,20 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         available: () => initialized && backend === "threaded",
         ready: async () => {
             if (normalSearches > 0 || searchesStarting > 0)
-                throw new Error("通常探索を停止してから解析を開始してください");
-            if (mateBusy()) throw new Error("詰み探索が終わってから解析を開始してください");
+                throw new EngineOperationError("searchBeforeAnalysis");
+            if (mateBusy()) throw new EngineOperationError("mateBeforeAnalysis");
             await ensureReady();
         },
         send: (command) => postToWorker(command),
         release: async () => {
-            if (mateBusy()) throw new Error("詰み探索が終わってから操作してください");
+            if (mateBusy())
+                throw new EngineOperationError(
+                    "mateBusy",
+                    "詰み探索が終わってから操作してください",
+                );
             await postToWorkerAwait({ type: "releaseAnalysis" });
         },
-        fail: () => enterErrorState("解析状態が失われました", "TIMEOUT"),
+        fail: () => enterErrorState("Analysis state was lost", "TIMEOUT", "analysisStateLost"),
     });
 
     const terminateAndRecover = () => {
@@ -1027,13 +1047,14 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         replaceWorker("engine worker recovered after panic");
         void ensureReady()
             .then(() => {
-                emit({
+                const event = {
                     type: "error",
                     severity: "warning",
                     code: "WASM_WORKER_FAILED",
-                    message:
-                        "エンジンを再起動しました。局面はリセットされたため、再度局面を読み込んでください。",
-                });
+                    message: "The engine was restarted and its position was reset",
+                    operationNotice: "positionResetAfterRecovery",
+                } as const;
+                emit(event);
             })
             .catch((error) => {
                 const code = classifyErrorCode(error);
@@ -1049,10 +1070,13 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         async solve(params, onProgress, onLine) {
             assertIdle();
             if (normalSearches > 0 || searchesStarting > 0) {
-                throw new Error("通常探索を停止してから詰み探索を始めてください");
+                throw new EngineOperationError(
+                    "searchBeforeMate",
+                    "通常探索を停止してから詰み探索を始めてください",
+                );
             }
             if (backend === "mock" || backend === "error") {
-                throw new Error("詰み探索は利用できません");
+                throw new EngineOperationError("mateUnavailable", "詰み探索は利用できません");
             }
             const normalized = normalizeMateParams(params);
             analysisBridge.invalidate("新しい局面・設定・探索が指定されました");
@@ -1064,8 +1088,10 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 // 取り消された後に始まった別の solve の準備の印は消さない
                 if (mateStartingEpoch === cancelled) mateStartingEpoch = null;
             }
-            if (cancelEpoch !== cancelled) throw new Error("詰み探索は開始前に停止されました");
-            if (!worker) throw new Error("詰み探索は利用できません");
+            if (cancelEpoch !== cancelled)
+                throw new EngineOperationError("mateCancelledBeforeStart");
+            if (!worker)
+                throw new EngineOperationError("mateUnavailable", "詰み探索は利用できません");
             // 補助スレッドはエンジンのスレッドプールで動くので、プールより多く並べても速くならない
             const threads = Math.min(normalized.threads ?? 1, activeThreads ?? 1);
             const requestId = createRequestId();
@@ -1089,11 +1115,12 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         analysis: analysisBridge.client,
         mate: mateClient,
         async getBookEngineInfo() {
-            if (!worker || backend === "mock") throw new Error("エンジン本体を確認できません");
+            if (!worker || backend === "mock")
+                throw new EngineOperationError("engineBytesUnavailable");
             const generation = workerGen;
             await postToWorkerAwait({ type: "bookEngineInfo" });
             if (generation !== workerGen || !bookInfo)
-                throw new Error("エンジン本体を確認できません");
+                throw new EngineOperationError("engineBytesUnavailable");
             return {
                 sha256: bookInfo.sha256,
                 options: bookInfo.options,
@@ -1143,7 +1170,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return mock.loadPosition(sfen, moves, options);
             }
             if (backend === "error") {
-                throw new Error(
+                throw new EngineOperationError(
+                    "engineErrorState",
                     "エンジンはエラー状態です。init()を呼び出してリトライしてください。",
                 );
             }
@@ -1187,7 +1215,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             if (backend === "error") {
                 emit({
                     type: "error",
-                    message: "エンジンはエラー状態です。init()を呼び出してリトライしてください。",
+                    message: "Engine is in an error state",
                     severity: "error",
                     code: "ENGINE_ERROR_STATE",
                 });
@@ -1379,7 +1407,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return;
             }
             if (backend === "error") {
-                throw new Error(
+                throw new EngineOperationError(
+                    "engineErrorState",
                     "エンジンはエラー状態です。init()を呼び出してリトライしてください。",
                 );
             }

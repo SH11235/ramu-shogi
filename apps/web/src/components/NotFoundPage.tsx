@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -17,11 +18,11 @@ interface NotFoundPageProps {
 }
 
 export function NotFoundPage({
-    title = "ページが見つかりません",
+    title = t("app.notFound.heading"),
     destination,
     secondaryDestination,
     parent,
-    description = <p>URL が変わったか、削除された可能性があります。</p>,
+    description = <p>{t("app.notFound.description")}</p>,
     note,
     headerRight,
 }: NotFoundPageProps) {
@@ -37,7 +38,7 @@ export function NotFoundPage({
         <>
             <PageHeader
                 items={[
-                    { label: "ラム将棋", to: "/" },
+                    { label: t("seo.siteName"), to: "/" },
                     ...(parent ? [parent] : []),
                     // 狭い幅で長い現在地が切れないよう、そこでは上の画面までにして現在地は見出しに任せる
                     { label: title, hideOnMobile: parent !== undefined },
@@ -61,15 +62,15 @@ export function NotFoundPage({
                     {!destination && (
                         <>
                             <Button asChild>
-                                <Link to="/play">AI対局</Link>
+                                <Link to="/play">{t("seo.feature.play.label")}</Link>
                             </Button>
                             <Button asChild variant="outline">
                                 <Link to="/rshogi-viewer" search={{}}>
-                                    観戦
+                                    {t("seo.record.viewer.label")}
                                 </Link>
                             </Button>
                             <Button asChild variant="outline">
-                                <Link to="/">トップ</Link>
+                                <Link to="/">{t("app.notFound.homeLink")}</Link>
                             </Button>
                         </>
                     )}

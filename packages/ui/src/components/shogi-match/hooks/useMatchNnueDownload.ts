@@ -5,6 +5,7 @@ import {
     type PresetConfig,
     type ResolvedNnue,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
 import { createPresetManager, downloadPreset } from "../../../adapters/preset-manager";
 import { useNnueContextOptional } from "../../../providers/NnueContext";
@@ -41,7 +42,7 @@ export function useMatchNnueDownload({
     manifestUrl,
     resolveNnue,
     setMessage,
-    cancelReason = "対局を開始できません",
+    cancelReason = t("match.nnueDownload.matchCannotStart"),
     silentOnDecline = false,
 }: {
     manifestUrl: string;
@@ -96,7 +97,10 @@ export function useMatchNnueDownload({
         // そろっているなら未ダウンロードではない（始めずに閉じるだけ）。
         if (!silentOnDecline && !ready) {
             setMessage({
-                text: `${presets.map((preset) => preset.displayName).join("・")}が未ダウンロードのため、${cancelReason}。`,
+                text: t("match.nnueDownload.downloadDeclinedMessage", {
+                    models: presets.map((preset) => preset.displayName).join("・"),
+                    reason: cancelReason,
+                }),
                 type: "error",
             });
         }
@@ -131,14 +135,13 @@ export function useMatchNnueDownload({
                 }
             }
             if (missing.size === 0) return true;
-            if (!context || !manifestUrl)
-                throw new Error("AIのダウンロード情報を取得できません。もう一度お試しください。");
+            if (!context || !manifestUrl) throw new Error(t("match.nnueDownload.manifestError"));
             const manager = createPresetManager({ manifestUrl, storage: context.storage });
             const manifest = await unlessAborted(manager.getManifest(), signal);
             if (manifest === ABORTED) return false;
             const required = [...missing].map((key) => {
                 const config = manifest.presets.find((preset) => preset.presetKey === key);
-                if (!config) throw new Error("選択したAIのダウンロード情報が見つかりません。");
+                if (!config) throw new Error(t("match.nnueDownload.modelNotFoundError"));
                 return config;
             });
             if (!mounted.current || signal?.aborted) return false;
@@ -169,7 +172,10 @@ export function useMatchNnueDownload({
         } catch (failure) {
             if (signal?.aborted) return false;
             setMessage({
-                text: failure instanceof Error ? failure.message : "AIの確認に失敗しました。",
+                text:
+                    failure instanceof Error
+                        ? failure.message
+                        : t("match.nnueDownload.modelCheckError"),
                 type: "error",
             });
             return false;
@@ -267,7 +273,9 @@ export function useMatchNnueDownload({
                 );
             } else
                 setError(
-                    failure instanceof Error ? failure.message : "ダウンロードに失敗しました。",
+                    failure instanceof Error
+                        ? failure.message
+                        : t("match.nnueDownload.downloadError"),
                 );
         } finally {
             if (abortRef.current === controller) abortRef.current = null;

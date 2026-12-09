@@ -1,20 +1,22 @@
 import type { KifuTree, StudyDocument, StudyHighlight, StudyHighlightKind } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { cardVariants } from "../card";
 import { visibleStudyPv } from "./studyPassVisibility";
 import { type StudyPositionResult, studyFirstMoveLabel, studyMoveLabel } from "./studyView";
 
-const STUDY_KIND_BADGE: Record<StudyHighlightKind, { label: string; className: string }> = {
-    blunder: {
-        label: "悪手",
-        className: "border-study-blunder-border bg-study-blunder-bg text-study-blunder",
-    },
-    dubious: {
-        label: "疑問手",
-        className: "border-study-dubious-border bg-study-dubious-bg text-study-dubious",
-    },
-};
+const STUDY_KIND_BADGE: Record<StudyHighlightKind, { label: SimpleMessageId; className: string }> =
+    {
+        blunder: {
+            label: "study.reviewList.blunderBadge",
+            className: "border-study-blunder-border bg-study-blunder-bg text-study-blunder",
+        },
+        dubious: {
+            label: "study.reviewList.mistakeBadge",
+            className: "border-study-dubious-border bg-study-dubious-bg text-study-dubious",
+        },
+    };
 
 export interface StudyReviewItem {
     nodeId: string;
@@ -90,17 +92,19 @@ export function StudyReviewList({
 }): ReactElement {
     return (
         <section
-            aria-label="見直す手"
+            aria-label={t("study.reviewList.heading")}
             className={cn(cardVariants({ variant: "wafuu", elevation: "raised" }), "px-2 py-1")}
         >
-            <h2 className="sr-only">見直す手</h2>
+            <h2 className="sr-only">{t("study.reviewList.heading")}</h2>
             {items.length === 0 ? (
                 <p className="px-1 py-2 text-xs text-wafuu-sumi-light">
                     {!hasResults
-                        ? "全体を解析すると、悪手・疑問手がここに並びます。"
+                        ? t("study.reviewList.beforeAnalysisLabel")
                         : unanalyzedCount !== null && unanalyzedCount > 0
-                          ? `解析した手には、悪手・疑問手・コメントのある手はありません（まだ解析していない局面が ${unanalyzedCount} 件あります）。`
-                          : "悪手・疑問手・コメントのある手はありません。"}
+                          ? t("study.reviewList.partiallyAnalyzedEmptyLabel", {
+                                count: unanalyzedCount,
+                            })
+                          : t("study.reviewList.emptyLabel")}
                 </p>
             ) : (
                 <ol className="flex flex-col">
@@ -124,11 +128,11 @@ export function StudyReviewList({
                                                 STUDY_KIND_BADGE[item.kind].className,
                                             )}
                                         >
-                                            {STUDY_KIND_BADGE[item.kind].label}
+                                            {t(STUDY_KIND_BADGE[item.kind].label)}
                                         </span>
                                     ) : (
                                         <span className="shrink-0 rounded border border-border px-1 text-xs text-wafuu-sumi-light">
-                                            コメント
+                                            {t("study.reviewList.commentBadge")}
                                         </span>
                                     )}
                                     <span className="shrink-0 tabular-nums text-wafuu-sumi-light">
@@ -139,7 +143,9 @@ export function StudyReviewList({
                                     </span>
                                     <span className="ml-auto min-w-0 truncate text-xs text-wafuu-sumi-light">
                                         {item.bestLabel !== null
-                                            ? `最善 ${item.bestLabel}`
+                                            ? t("study.reviewList.bestMoveLabel", {
+                                                  move: item.bestLabel,
+                                              })
                                             : item.comment}
                                     </span>
                                 </button>

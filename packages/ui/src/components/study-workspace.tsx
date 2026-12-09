@@ -27,6 +27,7 @@ import {
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
@@ -60,8 +61,6 @@ import {
 } from "./study-workspace/StudyAnalysisSettings";
 import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
 import {
-    STUDY_AUTO_ANALYZE_FINISHED,
-    STUDY_AUTO_ANALYZE_FINISHED_SHORT,
     StudyCandidatesPanel,
     type StudyElsewhereActivity,
     type StudyPvRequest,
@@ -190,16 +189,10 @@ const legacyStoredReadMode = (): StoredReadMode =>
         ? "read"
         : "stop";
 
-const AUTO_ANALYZE_OFF_NOTICE: Message = {
-    text: "読み方を「停止」にしました（読んだ分は残っています）。",
-    type: "warning",
-};
-
 export type { StudyCommentDraft };
 
 /** 通知を出しておく時間（ミリ秒）。エラーは読む時間を長めに取る。 */
 const NOTICE_DURATION_MS = { error: 9000, warning: 7000, success: 4000 } as const;
-const COPY_FAILED_MESSAGE = "コピーできませんでした。";
 
 interface StudyWorkspaceCommonProps {
     navigation?: ReactNode;
@@ -390,7 +383,7 @@ function StudyWorkspaceContent({
     const bookError = (error: unknown) =>
         onMessageChange({
             type: "error",
-            text: error instanceof Error ? error.message : "定跡用の記録を保存できませんでした",
+            text: error instanceof Error ? error.message : t("study.workspace.bookSaveError"),
         });
     const reportBookError = useEffectEvent(bookError);
     const markWrites = useRef(new Set<Promise<void>>());
@@ -522,7 +515,7 @@ function StudyWorkspaceContent({
     const notifyOnOpen = useEffectEvent((key: string) => {
         if (seenNotice.current?.key === key || readStoredValue(key, false)) return;
         const notice: Message = {
-            text: `パスの変化 ${hidden.count} 本は隠しています（解析の設定で表示できます）。`,
+            text: t("study.workspace.hiddenPassNotice", { count: hidden.count }),
             type: "warning",
         };
         seenNotice.current = { key, message: notice };
@@ -659,7 +652,10 @@ function StudyWorkspaceContent({
             const draft = comments.drafts.get(leaving.id);
             if (draft !== undefined && isStudyCommentOverLimit(draft.text)) {
                 onMessageChange({
-                    text: `${leaving.ply === 0 ? "開始局面" : `${leaving.ply}手目`}のコメントは長すぎるため、保存されていません。入力はその手に残してあります（棋譜に「未保存」の印が付きます）。`,
+                    text:
+                        leaving.ply === 0
+                            ? t("study.workspace.oversizedRootCommentNotice")
+                            : t("study.workspace.oversizedMoveCommentNotice", { ply: leaving.ply }),
                     type: "warning",
                 });
             }
@@ -816,6 +812,7 @@ function StudyWorkspaceContent({
     };
     // PC の盤の下のボタンは押したボタンの文字で返すので、画面の上の通知は出さない（notify: false）。
     // スマートフォンのメニューは押すと閉じるので、通知で返す。
+    const copyFailure = useRef<Message | null>(null);
     const copyText = (
         text: string,
         done: string,
@@ -823,7 +820,9 @@ function StudyWorkspaceContent({
         onCopied?: () => void,
     ): Promise<boolean> => {
         const failed = (): boolean => {
-            onMessageChange({ text: COPY_FAILED_MESSAGE, type: "error" });
+            const failure: Message = { text: t("study.workspace.copyError"), type: "error" };
+            copyFailure.current = failure;
+            onMessageChange(failure);
             return false;
         };
         try {
@@ -832,9 +831,7 @@ function StudyWorkspaceContent({
                     onMessageChange({ text: done, type: "success" });
                 } else {
                     onMessageChange((current) =>
-                        current?.type === "error" && current.text === COPY_FAILED_MESSAGE
-                            ? null
-                            : current,
+                        current === copyFailure.current ? null : current,
                     );
                 }
                 onCopied?.();
@@ -845,24 +842,30 @@ function StudyWorkspaceContent({
         }
     };
     const csaUnavailableReason = studyLineHasPass(tree, line)
-        ? "パスを含む手順は CSA にできません"
+        ? t("study.workspace.csaPassUnavailable")
         : undefined;
     const exportKifu = (format: StudyKifuFormat): string =>
         format === "csa"
             ? exportStudyLineToCsa(doc, tree, line)
             : exportStudyLineToKif(doc, tree, line);
-    const kifuLabel = (format: StudyKifuFormat): string =>
-        `${line.length > 1 ? `表示中の手順（${line.length - 1} 手）` : "開始局面"}を ${format.toUpperCase()} で`;
     const copyKifu = (format: StudyKifuFormat, notify: boolean): Promise<boolean> => {
         let text: string;
         try {
             text = exportKifu(format);
         } catch {
-            onMessageChange({ text: "棋譜を書き出せませんでした。", type: "error" });
+            onMessageChange({ text: t("study.workspace.exportError"), type: "error" });
             return Promise.resolve(false);
         }
-        return copyText(text, `${kifuLabel(format)}コピーしました。`, notify, () =>
-            track("kifu_export", { format }),
+        return copyText(
+            text,
+            line.length > 1
+                ? t("study.workspace.lineCopiedNotice", {
+                      count: line.length - 1,
+                      format: format.toUpperCase(),
+                  })
+                : t("study.workspace.rootCopiedNotice", { format: format.toUpperCase() }),
+            notify,
+            () => track("kifu_export", { format }),
         );
     };
     const saveKifu = onSaveKifuFile
@@ -873,17 +876,28 @@ function StudyWorkspaceContent({
                       text: exportKifu(format),
                   });
                   if (saved === false) return;
-                  onMessageChange({ text: `${kifuLabel(format)}保存しました。`, type: "success" });
+                  onMessageChange({
+                      text:
+                          line.length > 1
+                              ? t("study.workspace.lineSavedNotice", {
+                                    count: line.length - 1,
+                                    format: format.toUpperCase(),
+                                })
+                              : t("study.workspace.rootSavedNotice", {
+                                    format: format.toUpperCase(),
+                                }),
+                      type: "success",
+                  });
                   track("kifu_export", { format });
               } catch {
-                  onMessageChange({ text: "ファイルに保存できませんでした。", type: "error" });
+                  onMessageChange({ text: t("study.workspace.fileSaveError"), type: "error" });
               }
           }
         : undefined;
     const copySfen = (notify: boolean): Promise<boolean> =>
         copyText(
             exportStudyPositionToSfen(tree.startSfen, movesToCurrent),
-            "いま見ている局面を SFEN でコピーしました。",
+            t("study.workspace.sfenCopiedNotice"),
             notify,
         );
     const confirmDeleteVariation = (): void => {
@@ -1016,7 +1030,7 @@ function StudyWorkspaceContent({
                 else localAutoAnalyzeRef.current = false;
             },
             isWanted,
-            notice: AUTO_ANALYZE_OFF_NOTICE,
+            notice: { type: "warning", text: t("study.workspace.autoAnalyzeOffNotice") },
             // 始められなかったら（AI のダウンロードを断った、など）、切った「読む」を戻して読み直す。
             onNotStarted: () => {
                 if (!isWanted()) return;
@@ -1344,7 +1358,7 @@ function StudyWorkspaceContent({
         if (analysis.mode === "full") {
             cancelAnalysis();
             onMessageChange({
-                text: "全体の解析を止めました（解析した分は残っています）。",
+                text: t("study.workspace.analysisStoppedNotice"),
                 type: "warning",
             });
         }
@@ -1525,26 +1539,39 @@ function StudyWorkspaceContent({
      */
     const positionOf = (nodeId: string): { positionLabel: string; positionTitle: string } => {
         const node = tree.nodes.get(nodeId);
-        if (!node) return { positionLabel: "別の局面", positionTitle: "別の局面" };
-        if (node.ply === 0) return { positionLabel: "開始局面", positionTitle: "開始局面" };
+        if (!node)
+            return {
+                positionLabel: t("study.position.otherLabel"),
+                positionTitle: t("study.position.otherLabel"),
+            };
+        if (node.ply === 0)
+            return {
+                positionLabel: t("study.position.startLabel"),
+                positionTitle: t("study.position.startLabel"),
+            };
         return {
-            positionLabel: `${node.ply}手目`,
-            positionTitle: `${node.ply}手目 ${studyMoveLabel(tree, nodeId)}`,
+            positionLabel: t("study.position.moveNumberLabel", { ply: node.ply }),
+            positionTitle: t("study.position.moveLabel", {
+                ply: node.ply,
+                move: studyMoveLabel(tree, nodeId),
+            }),
         };
     };
     /** 「読む」で、いま読んでいる。 */
     const autoReadingNow = autoAnalyze && analysis.mode === "deep";
     /** 「読む」の、読み上げ向けに添える状態（読んでいる局面の表記）。出すものが無ければ null。 */
+    const autoReadingFinished =
+        autoAnalyze && analysis.mode === null && autoFinishedNodeId === currentNodeId;
     const autoReading = ((): string | null => {
-        if (autoAnalyze && analysis.mode === null && autoFinishedNodeId === currentNodeId) {
-            return STUDY_AUTO_ANALYZE_FINISHED;
-        }
         if (!autoReadingNow) return null;
         // 前の局面の読みを止め終わるまで live は前の局面を指す。「読む」は見ている局面を読むので、
         // 前の局面の深さは出さない。
         // 候補手の欄の見出しと同じく、いま読んでいる段を伝える。
         const depth = liveHere ? studyReadingDepth(liveHere, rootMoveCount) : null;
-        return `${positionOf(currentNodeId).positionLabel}を読んでいます${depth === null ? "" : `・深さ ${depth}`}`;
+        const position = positionOf(currentNodeId).positionLabel;
+        return depth === null
+            ? t("study.workspace.readingPositionStatus", { position })
+            : t("study.workspace.readingPositionDepthStatus", { position, depth });
     })();
     /** いま読んでいる（CPU を使っている）か。スマートフォンで、候補手の欄を開いていない間に知らせる。 */
     const isReading = analysis.mode !== null || mateRunning;
@@ -1754,8 +1781,11 @@ function StudyWorkspaceContent({
     };
     const moveTitle =
         currentNode.ply === 0
-            ? "開始局面"
-            : `${currentNode.ply}手目 ${studyMoveLabel(tree, currentNodeId)}`;
+            ? t("study.position.startLabel")
+            : t("study.position.moveLabel", {
+                  ply: currentNode.ply,
+                  move: studyMoveLabel(tree, currentNodeId),
+              });
     // 取り込んだ棋譜の表題は「先手 対 後手」になる。表題がその形のままなら、対局者の行は同じ内容の
     // 繰り返しになるので出さない（利用者が表題を書き換えたら、対局者の行を出す）。
     const playersLabel = ((): string | null => {
@@ -1788,14 +1818,14 @@ function StudyWorkspaceContent({
             data-usage-action="study.comment_toggle"
             label={
                 commentNeedsAttention
-                    ? "コメント（保存できていない書きかけがあります）"
+                    ? t("study.workspace.commentUnsavedButton")
                     : showsComment
-                      ? "コメントを閉じる"
+                      ? t("study.workspace.closeCommentButton")
                       : hasCommentDraft
-                        ? "コメントを開く（保存していない書きかけあり）"
+                        ? t("study.workspace.openCommentWithDraftButton")
                         : savedComment !== ""
-                          ? "コメントを開く（コメントあり）"
-                          : "コメントを開く"
+                          ? t("study.workspace.openCommentWithTextButton")
+                          : t("study.workspace.openCommentButton")
             }
             pressed={showsComment}
             aria-expanded={showsComment}
@@ -1825,14 +1855,16 @@ function StudyWorkspaceContent({
             <output className="flex min-w-0 items-baseline gap-2">
                 <span className="truncate text-sm font-semibold text-wafuu-sumi">{moveTitle}</span>
                 <span className="shrink-0 text-xs text-wafuu-sumi-light">
-                    {position.turn === "sente" ? "☗先手番" : "☖後手番"}
+                    {position.turn === "sente"
+                        ? t("study.workspace.senteTurnLabel")
+                        : t("study.workspace.goteTurnLabel")}
                 </span>
             </output>
             <div className="flex shrink-0 items-center gap-1">
                 {commentButton}
                 <StudyIconButton
                     data-usage-action="study.flip_board"
-                    label="盤面を反転"
+                    label={t("study.workspace.flipBoardButton")}
                     pressed={flipBoard}
                     onClick={() => setFlipBoard(!flipBoard)}
                 >
@@ -2021,9 +2053,9 @@ function StudyWorkspaceContent({
             // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
             readingProgress={isMobile ? (liveHere ?? null) : undefined}
             rootMoveCount={rootMoveCount}
-            notice={autoReading === STUDY_AUTO_ANALYZE_FINISHED ? autoReading : null}
+            notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
-            noticeShort={STUDY_AUTO_ANALYZE_FINISHED_SHORT}
+            noticeShort={t("study.workspace.autoReadingFinishedShortNotice")}
             awaitingFirstReading={awaitingFirstReading}
             readMode={
                 editingDisabled
@@ -2033,9 +2065,12 @@ function StudyWorkspaceContent({
                           // 選んでいる読み方の説明に、読んでいる局面を添える（読み終えた知らせは帯の
                           // 読み上げの領域で伝えるので重ねない）。
                           status:
-                              autoReading === null || autoReading === STUDY_AUTO_ANALYZE_FINISHED
-                                  ? STUDY_READ_MODE_STATUS[readMode]
-                                  : `${STUDY_READ_MODE_STATUS[readMode]}。${autoReading}`,
+                              autoReading === null
+                                  ? t(STUDY_READ_MODE_STATUS[readMode])
+                                  : t("study.workspace.readModeProgressStatus", {
+                                        mode: t(STUDY_READ_MODE_STATUS[readMode]),
+                                        progress: autoReading,
+                                    }),
                       }
             }
         />
@@ -2130,7 +2165,7 @@ function StudyWorkspaceContent({
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
-            {readOnly && <span>閲覧のみ</span>}
+            {readOnly && <span>{t("study.workspace.readOnlyLabel")}</span>}
             {!readOnly && (
                 <StudySaveIndicator
                     status={saveStatus}
@@ -2148,7 +2183,7 @@ function StudyWorkspaceContent({
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
-            {readOnly && <span>閲覧のみ</span>}
+            {readOnly && <span>{t("study.workspace.readOnlyLabel")}</span>}
             {/* 保存の状態の帯はメニューの幕の後ろに隠れるので、帯を出している間もここに出す。 */}
             {!readOnly && (
                 <StudySaveIndicator status={saveStatus} onLogin={onLogin} localOnly={localOnly} />
@@ -2160,7 +2195,10 @@ function StudyWorkspaceContent({
               setPlayConfirm({
                   position: { sfen: tree.startSfen, moves: movesToCurrent },
                   title: moveTitle,
-                  turnLabel: position.turn === "sente" ? "☗先手番" : "☖後手番",
+                  turnLabel:
+                      position.turn === "sente"
+                          ? t("study.workspace.senteTurnLabel")
+                          : t("study.workspace.goteTurnLabel"),
               });
           }
         : undefined;
@@ -2183,14 +2221,16 @@ function StudyWorkspaceContent({
                 // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
                 // （コメントのある手は、棋譜の一覧の印で分かる）。
                 {
-                    label: showsComment ? "コメントを閉じる" : "コメントを開く",
+                    label: showsComment
+                        ? t("study.workspace.closeCommentButton")
+                        : t("study.workspace.openCommentButton"),
                     icon: <CommentIcon />,
                     note: commentNeedsAttention
-                        ? "保存できていない書きかけあり"
+                        ? t("study.workspace.unsavedDraftLabel")
                         : hasCommentDraft
-                          ? "書きかけあり"
+                          ? t("study.workspace.draftLabel")
                           : savedComment !== ""
-                            ? "この手にあり"
+                            ? t("study.workspace.hasCommentLabel")
                             : undefined,
                     // 対応が要る書きかけがある間は、閉じられない。ログインが切れている間は、コメント欄の
                     // ある表示の場所ごと操作を止めているので、開いても入れない。
@@ -2208,22 +2248,36 @@ function StudyWorkspaceContent({
             ]}
             noteItems={[
                 ...(openNewNote
-                    ? [{ label: "新しいノート", icon: <PlusIcon />, run: openNewNote }]
+                    ? [
+                          {
+                              label: t("study.workspace.newNoteMenuLabel"),
+                              icon: <PlusIcon />,
+                              run: openNewNote,
+                          },
+                      ]
                     : []),
                 ...(openShare
-                    ? [{ label: "公開設定・共有リンク", icon: <ShareIcon />, run: openShare }]
+                    ? [
+                          {
+                              label: t("study.workspace.shareMenuLabel"),
+                              icon: <ShareIcon />,
+                              run: openShare,
+                          },
+                      ]
                     : []),
                 ...(!editingDisabled
                     ? [
                           {
-                              label: "表題を変更",
+                              label: t("study.workspace.editTitleMenuLabel"),
                               icon: <PencilIcon />,
                               run: () => setIsTitleDialogOpen(true),
                           },
                       ]
                     : []),
                 {
-                    label: flipBoard ? "盤面を元に戻す" : "盤面を反転",
+                    label: flipBoard
+                        ? t("study.workspace.resetBoardButton")
+                        : t("study.workspace.flipBoardButton"),
                     icon: <FlipIcon />,
                     run: () => setFlipBoard(!flipBoard),
                 },
@@ -2318,8 +2372,9 @@ function StudyWorkspaceContent({
 
                 {unrestoredCount > 0 && (
                     <output className="block rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning">
-                        このノートには、盤面を再現できず表示していない変化が {unrestoredCount}{" "}
-                        件あります（データは消していません）。
+                        {t("study.workspace.unrestoredVariationsNotice", {
+                            count: unrestoredCount,
+                        })}
                     </output>
                 )}
 
@@ -2330,16 +2385,14 @@ function StudyWorkspaceContent({
                         role="alert"
                         className="sticky top-2 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning shadow-panel"
                     >
-                        <p className="min-w-0 flex-1">
-                            ログインが切れたため、このノートはいま編集できません。ログインし直すと、続きから編集できます（書きかけのコメントは残っています）。
-                        </p>
+                        <p className="min-w-0 flex-1">{t("study.workspace.signedOutNotice")}</p>
                         {onLogin && (
                             <button
                                 type="button"
                                 onClick={onLogin}
                                 className="min-h-10 shrink-0 rounded-md border border-current px-3 text-xs font-medium transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                                ログインし直す
+                                {t("study.workspace.signInButton")}
                             </button>
                         )}
                     </div>
@@ -2451,9 +2504,16 @@ function StudyWorkspaceContent({
                         const ply = node?.ply ?? 0;
                         const black = (doc.startSfen.split(" ")[1] === "b") === (ply % 2 === 0);
                         return {
-                            label: ply ? `${ply}手目 ${studyMoveLabel(fullTree, id)}` : "開始局面",
+                            label: ply
+                                ? t("study.position.moveLabel", {
+                                      ply,
+                                      move: studyMoveLabel(fullTree, id),
+                                  })
+                                : t("study.position.startLabel"),
                             ply,
-                            turn: black ? "先手" : "後手",
+                            turn: black
+                                ? t("study.position.senteLabel")
+                                : t("study.position.goteLabel"),
                         };
                     }}
                     visit={(id, read) => {
@@ -2461,7 +2521,7 @@ function StudyWorkspaceContent({
                         if (hidden.ancestors.has(id)) {
                             onMessageChange({
                                 type: "warning",
-                                text: "「パスを使う」がオフのため、この局面は開けません。",
+                                text: t("study.workspace.hiddenPassPositionNotice"),
                             });
                             return;
                         }
@@ -2472,7 +2532,8 @@ function StudyWorkspaceContent({
                         try {
                             await waitForPendingWrites();
                             const latest = await bookStore?.readBookRecords?.(doc.id);
-                            if (!latest || !onSaveKifuFile) throw new Error("記録を読み込めません");
+                            if (!latest || !onSaveKifuFile)
+                                throw new Error(t("study.workspace.recordUnavailableError"));
                             const saved = await onSaveKifuFile({
                                 fileName: `${doc.title}.book-export.json`,
                                 text: JSON.stringify(makeBook(latest), null, 2),
@@ -2586,7 +2647,9 @@ function StudyWorkspaceContent({
                                 className="flex min-w-0 items-center justify-center text-xs text-wafuu-sumi-light hover:underline"
                                 onClick={() => setIsSettingsOpen(true)}
                             >
-                                <span className="shrink-0">解析の設定：</span>
+                                <span className="shrink-0">
+                                    {t("study.workspace.analysisSettingsLabel")}
+                                </span>
                                 <StudySettingsSummary summary={analysis.settingsSummary} />
                             </button>
                         )}
@@ -2650,7 +2713,7 @@ function StudyWorkspaceContent({
                     squareNotation={displaySettings.squareNotation}
                     showBoardLabels={displaySettings.showBoardLabels}
                     flipBoard={flipBoard}
-                    description="読み筋を 1 手ずつ盤面で再生します。"
+                    description={t("study.workspace.pvPlaybackDescription")}
                     firstMoveLabel={pvPreview.firstMoveLabel ?? undefined}
                 />
             )}
@@ -2846,7 +2909,7 @@ export function StudyWorkspace({
                 state={download}
                 purpose="analysis"
                 alternative={{
-                    label: "ダウンロードせず、簡易 AI で解析する",
+                    label: t("study.workspace.useMaterialAiButton"),
                     onSelect: switchToSimpleAi,
                 }}
             />

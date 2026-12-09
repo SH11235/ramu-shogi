@@ -1,4 +1,5 @@
 import type { OptionValue, UsiOptionDef } from "@shogi/engine-tauri";
+import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { Input } from "@shogi/ui/components/input";
 import {
@@ -81,7 +82,7 @@ export function UsiOptionForm({
                     onClick={handleReset}
                     className="mt-2 self-start"
                 >
-                    デフォルトに戻す
+                    {t("desktop.usiOption.resetButton")}
                 </Button>
             )}
         </div>
@@ -203,7 +204,7 @@ function OptionRow({
                             className="w-40 text-xs border border-border bg-wafuu-washi"
                         />
                         <Button
-                            aria-label={`${opt.name} のファイルを選択`}
+                            aria-label={t("desktop.usiOption.selectFileLabel", { name: opt.name })}
                             variant="outline"
                             size="sm"
                             onClick={() => {
@@ -214,7 +215,7 @@ function OptionRow({
                                 });
                             }}
                         >
-                            選択
+                            {t("desktop.usiOption.selectFileButton")}
                         </Button>
                     </div>
                 </div>
@@ -225,14 +226,18 @@ function OptionRow({
                 <div className="flex items-center justify-between gap-2">
                     <span className={labelClass}>{opt.name}</span>
                     <Button
-                        aria-label={`${opt.name} を実行`}
+                        aria-label={t("desktop.usiOption.executeLabel", { name: opt.name })}
                         variant="outline"
                         size="sm"
                         disabled={!onButtonClick}
                         onClick={() => onButtonClick?.(opt.name)}
-                        title={onButtonClick ? undefined : "エンジン起動中に使用可能"}
+                        title={
+                            onButtonClick
+                                ? undefined
+                                : t("desktop.usiOption.requiresActiveEngineTooltip")
+                        }
                     >
-                        実行
+                        {t("desktop.usiOption.executeButton")}
                     </Button>
                 </div>
             );

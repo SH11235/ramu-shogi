@@ -1,5 +1,6 @@
 import type { Player, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { useId, useLayoutEffect, useState } from "react";
 import { focusPanelOnRowRemoval, JumpMore, LIST_PAGE } from "../book-tree-viewer/BookTreeJump";
 import { valueClass } from "../book-tree-viewer/bookLabels";
@@ -28,7 +29,7 @@ function Score({ score, live }: { score: StudyScore | null; live?: boolean }) {
             {live && (
                 <>
                     <span aria-hidden="true">● </span>
-                    <span className="sr-only">読み中 </span>
+                    <span className="sr-only">{t("study.exitTable.readingLabel")} </span>
                 </>
             )}
             {text}
@@ -99,7 +100,7 @@ function SortedExitTable({
         <>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-1">
                 <label className="flex items-center gap-1">
-                    最後の手
+                    {t("study.exitTable.lastMoverLabel")}
                     <select
                         className="rounded border border-border bg-background p-1"
                         value={mover}
@@ -108,9 +109,9 @@ function SortedExitTable({
                             setLimit(LIST_PAGE);
                         }}
                     >
-                        <option value="both">両方</option>
-                        <option value="sente">▲先手</option>
-                        <option value="gote">△後手</option>
+                        <option value="both">{t("study.exitTable.bothMoversOption")}</option>
+                        <option value="sente">{t("study.exitTable.senteMoverOption")}</option>
+                        <option value="gote">{t("study.exitTable.goteMoverOption")}</option>
                     </select>
                 </label>
                 {view.hasUnextended && (
@@ -123,7 +124,7 @@ function SortedExitTable({
                                 setLimit(LIST_PAGE);
                             }}
                         />
-                        伸ばしていない候補を除く
+                        {t("study.exitTable.excludeCandidatesLabel")}
                     </label>
                 )}
             </div>
@@ -158,7 +159,7 @@ function SortedExitTable({
                                             setLimit(LIST_PAGE);
                                         }}
                                     >
-                                        {exitColumns[column]}
+                                        {t(exitColumns[column])}
                                         {sort.column === column && (sort.descending ? " ▼" : " ▲")}
                                     </button>
                                 </th>

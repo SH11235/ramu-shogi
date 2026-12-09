@@ -189,6 +189,13 @@ export class RshogiLiveRoomFullError extends Error {
     }
 }
 
+export class RshogiLiveReconnectLimitError extends Error {
+    constructor() {
+        super("再接続の上限に達したため観戦を終了しました");
+        this.name = "RshogiLiveReconnectLimitError";
+    }
+}
+
 export interface RshogiLiveCallbacks {
     /** 初回 + 再接続時に毎回呼ばれる (state を全置換)。 */
     onSnapshot(snapshot: RshogiLiveSnapshot): void;
@@ -1111,7 +1118,7 @@ export function subscribeRshogiLiveGame(
         // emitError は disposed 中は無視される契約なので、disposed を立てる前に通知する。
         if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
             requestStaticFallback("reconnect-limit-reached");
-            emitError(new Error("再接続の上限に達したため観戦を終了しました"));
+            emitError(new RshogiLiveReconnectLimitError());
             disposed = true;
             emitConnectionState("closed");
             return;

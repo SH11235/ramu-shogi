@@ -1,4 +1,4 @@
-import { splitLocalePrefix } from "@shogi/i18n";
+import { splitLocalePrefix, t } from "@shogi/i18n";
 
 // サーバーが発行する部屋の ID は英数字 6 文字。それ以外の ID の部屋は存在しない
 const ROOM_ID_RE = /^[A-Za-z0-9]{6}$/;
@@ -10,9 +10,6 @@ export type RoomIdInputResult =
     | { kind: "empty" }
     | { kind: "ok"; roomId: string }
     | { kind: "invalid"; message: string };
-
-const INVALID_ID_MESSAGE = "英数字 6 文字を入れると参加できます";
-const INVALID_LINK_MESSAGE = "届いた招待リンクを貼ると参加できます";
 
 function roomIdFromLink(text: string): string | null {
     // スキームを省いたリンク（example.com/online/…）も、ホストから始まるものとして読む
@@ -38,10 +35,10 @@ export function parseRoomIdInput(input: string): RoomIdInputResult {
     if (!text.includes("/")) {
         return ROOM_ID_RE.test(text) && !RESERVED_IDS.has(text)
             ? { kind: "ok", roomId: text }
-            : { kind: "invalid", message: INVALID_ID_MESSAGE };
+            : { kind: "invalid", message: t("online.roomIdInput.enterIdHint") };
     }
     const fromLink = roomIdFromLink(text);
     return fromLink
         ? { kind: "ok", roomId: fromLink }
-        : { kind: "invalid", message: INVALID_LINK_MESSAGE };
+        : { kind: "invalid", message: t("online.roomIdInput.pasteInviteHint") };
 }

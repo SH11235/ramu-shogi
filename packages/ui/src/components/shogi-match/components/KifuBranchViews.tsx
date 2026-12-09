@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { BranchSummary, FlatTreeNode } from "../utils/branchTreeUtils";
 import { formatEval } from "../utils/kifFormat";
@@ -30,7 +31,7 @@ export function KifuBranchListView({
         >
             {branches.length === 0 ? (
                 <div className="text-sm text-wafuu-sumi-light text-center py-4">
-                    分岐がありません
+                    {t("match.kifuBranches.emptyMessage")}
                 </div>
             ) : (
                 <div className="space-y-1">
@@ -59,7 +60,9 @@ export function KifuBranchListView({
                                     )}
                                     <div className="flex items-center gap-2">
                                         <span className="text-xs text-wafuu-sumi-light min-w-[2.5rem]">
-                                            {branch.ply + 1}手目
+                                            {t("match.kifuBranches.startPlyLabel", {
+                                                ply: branch.ply + 1,
+                                            })}
                                         </span>
                                         <span className="text-sm font-medium">
                                             {branch.displayText}
@@ -67,7 +70,9 @@ export function KifuBranchListView({
                                     </div>
                                 </div>
                                 <span className="text-xs text-wafuu-sumi-light">
-                                    {branch.branchLength}手
+                                    {t("match.kifuBranches.lengthLabel", {
+                                        count: branch.branchLength,
+                                    })}
                                 </span>
                             </div>
                         </button>
@@ -107,7 +112,9 @@ export function KifuSelectedBranchView({
             {/* 分岐ヘッダー: 解析ボタン（分岐部分が1手以上ある場合のみ表示） */}
             {onAnalyzeBranch && branchMoveCount > 0 && (
                 <div className="flex items-center justify-between gap-2 px-2 py-1.5 mb-1 bg-wafuu-washi rounded-lg border border-border">
-                    <span className="text-xs text-wafuu-sumi-light">{branchMoveCount}手の分岐</span>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.kifuBranches.currentBranchLength", { count: branchMoveCount })}
+                    </span>
                     <button
                         type="button"
                         onClick={() => onAnalyzeBranch(branchNodeId)}
@@ -118,14 +125,14 @@ export function KifuSelectedBranchView({
                             rounded transition-colors cursor-pointer
                         "
                     >
-                        この分岐を解析
+                        {t("match.kifuBranches.analyzeSelectedBranchButton")}
                     </button>
                 </div>
             )}
             <div className="max-h-[var(--kifu-panel-branch-max-h,calc(70vh-40px))] overflow-auto [scrollbar-gutter:stable]">
                 {moves.length === 0 ? (
                     <div className="text-sm text-wafuu-sumi-light text-center py-4">
-                        分岐データがありません
+                        {t("match.kifuBranches.missingBranchMessage")}
                     </div>
                 ) : (
                     moves.map((node, index) => {
@@ -145,7 +152,9 @@ export function KifuSelectedBranchView({
                                     <div className="flex items-center gap-2 my-1.5 px-1">
                                         <div className="flex-1 h-px bg-wafuu-shu/30" />
                                         <span className="text-xs text-wafuu-shu">
-                                            {node.ply}手目から分岐
+                                            {t("match.kifuBranches.branchStartLabel", {
+                                                ply: node.ply,
+                                            })}
                                         </span>
                                         {onAnalyzeBranch && (
                                             <button
@@ -155,9 +164,11 @@ export function KifuSelectedBranchView({
                                                     e.stopPropagation();
                                                     onAnalyzeBranch(node.nodeId);
                                                 }}
-                                                title="この分岐の全手を一括解析"
+                                                title={t(
+                                                    "match.kifuBranches.analyzeAllBranchMovesLabel",
+                                                )}
                                             >
-                                                分岐を解析
+                                                {t("match.kifuBranches.analyzeBranchButton")}
                                             </button>
                                         )}
                                         <div className="flex-1 h-px bg-wafuu-shu/30" />
@@ -197,14 +208,20 @@ export function KifuSelectedBranchView({
                                                 e.stopPropagation();
                                                 onAnalyzeNode(node.nodeId);
                                             }}
-                                            title={evalText ? "この手を再解析" : "この手を解析"}
+                                            title={
+                                                evalText
+                                                    ? t("match.kifuBranches.reanalyzeMoveLabel")
+                                                    : t("match.kifuBranches.analyzeMoveLabel")
+                                            }
                                         >
-                                            {evalText ? "再解析" : "解析"}
+                                            {evalText
+                                                ? t("match.kifuBranches.reanalyzeButton")
+                                                : t("match.kifuBranches.analyzeButton")}
                                         </button>
                                     )}
                                     {analyzingPly === node.ply && (
                                         <span className="text-xs text-wafuu-sumi-light animate-pulse">
-                                            解析中...
+                                            {t("match.aiHint.analyzingMessage")}
                                         </span>
                                     )}
                                 </div>

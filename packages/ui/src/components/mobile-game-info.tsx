@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import { KifCopyButton } from "./shogi-match/components/KifCopyButton";
@@ -10,7 +11,7 @@ export function MobileGameInfo({ children }: { children: ReactNode }): ReactElem
         <BottomSheet
             open={open}
             onOpenChange={setOpen}
-            title="対局情報"
+            title={t("uiMisc.mobileGameInfo.panelTitle")}
             height="auto"
             autoFocus
             trigger={
@@ -18,7 +19,7 @@ export function MobileGameInfo({ children }: { children: ReactNode }): ReactElem
                     type="button"
                     className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
                 >
-                    対局情報
+                    {t("uiMisc.mobileGameInfo.panelTitle")}
                 </button>
             }
         >

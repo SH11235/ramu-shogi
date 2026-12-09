@@ -19,6 +19,8 @@ interface Screen {
     act?: (page: Page) => Promise<void>;
 }
 
+const mainReady = (page: Page) => page.locator("main").first().waitFor();
+
 const SCREENS: readonly Screen[] = [
     {
         name: "home",
@@ -36,6 +38,29 @@ const SCREENS: readonly Screen[] = [
             await page.getByRole("dialog").waitFor();
         },
     },
+    // 公開ページも言語の接頭辞つきの URL で開く (本文が訳し終わっていなくても画面は使える)
+    { name: "play", path: "/play", public: true, ready: mainReady },
+    {
+        name: "nnue",
+        path: "/nnue",
+        public: true,
+        ready: (page) => page.locator("main li").first().waitFor(),
+    },
+    { name: "privacy", path: "/privacy", public: true, ready: mainReady },
+    {
+        name: "studies",
+        path: "/studies",
+        public: false,
+        // 一覧の読み込みが終わってから撮る (読み込み中の表示を撮らない)
+        ready: (page) => page.locator("main textarea").first().waitFor(),
+    },
+    { name: "online", path: "/online", public: false, ready: mainReady },
+    { name: "auth", path: "/auth", public: false, ready: mainReady },
+    { name: "viewer", path: "/rshogi-viewer", public: true, ready: mainReady },
+    { name: "publicGames", path: "/public/games", public: true, ready: mainReady },
+    { name: "games", path: "/games", public: false, ready: mainReady },
+    { name: "newStudy", path: "/studies/new", public: false, ready: mainReady },
+    { name: "createRoom", path: "/online/create", public: false, ready: mainReady },
 ];
 
 interface Problem {
@@ -57,6 +82,26 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
                 text: "",
                 overflow: root.scrollWidth - root.clientWidth,
             });
+        }
+        // 選択欄 (select) は選んだ項目の文字を中で描くので、文字の幅を測って欄の内側と比べる
+        const canvas = document.createElement("canvas").getContext("2d");
+        for (const select of Array.from(document.querySelectorAll("select"))) {
+            if (!canvas || select.getClientRects().length === 0) continue;
+            const text = select.selectedOptions[0]?.textContent?.trim() ?? "";
+            if (!text) continue;
+            const style = getComputedStyle(select);
+            canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const available =
+                select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const overflow = canvas.measureText(text).width - available;
+            if (overflow > 1) {
+                problems.push({
+                    kind: "clipped",
+                    element: `select#${select.id || select.name || ""}`,
+                    text: text.slice(0, 60),
+                    overflow: Math.round(overflow),
+                });
+            }
         }
         const hides = (value: string) => value === "hidden" || value === "clip";
         for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
@@ -82,6 +127,15 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             let clippedText = "";
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.textContent?.trim()) continue;
+                // 省略記号 (…) で切る作りの文字は、デザインの意図として数えない
+                let ellipsis = false;
+                for (let at = node.parentElement; at && el.contains(at); at = at.parentElement) {
+                    if (getComputedStyle(at).textOverflow === "ellipsis") {
+                        ellipsis = true;
+                        break;
+                    }
+                }
+                if (ellipsis) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
                 for (const rect of Array.from(range.getClientRects())) {
@@ -129,12 +183,16 @@ for (const screen of SCREENS) {
     for (const locale of LOCALES) {
         for (const size of WIDTHS) {
             test(`${screen.name} ${locale} ${size.name}`, async ({ page, baseURL }) => {
+                // 画面で起きた例外 (辞書を読む前の t() など) も失敗にする
+                const pageErrors: string[] = [];
+                page.on("pageerror", (error) => pageErrors.push(error.message));
                 await page.setViewportSize({ width: size.width, height: size.height });
                 await openScreen(page, screen, locale, baseURL ?? "");
                 await page.screenshot({
                     path: `layout-shots/${screen.name}-${locale}-${size.name}.png`,
                     fullPage: true,
                 });
+                expect(pageErrors).toEqual([]);
                 expect(await findLayoutProblems(page)).toEqual([]);
             });
         }

@@ -10,6 +10,7 @@
  * Context の前提: MatchSettings / Analysis / MatchState / Navigation を親で Provider 済み。
  */
 
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { BottomSheet } from "../components/BottomSheet";
@@ -161,7 +162,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             <BottomSheet
                                 open={isAdvancedOpen}
                                 onOpenChange={setIsAdvancedOpen}
-                                title="詳細設定"
+                                title={t("match.playLayout.advancedSettingsButton")}
                                 height="full"
                                 trigger={trigger}
                                 autoFocus
@@ -181,7 +182,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             {isEditing && (
                 <div className="flex items-center justify-between gap-2 px-2 pt-2">
                     <h1 data-play-heading tabIndex={-1} className={`${PLAY_HEADING} outline-none`}>
-                        開始局面を編集
+                        {t("match.playControls.editPositionButton")}
                     </h1>
                     <PlayBoardTools />
                 </div>
@@ -190,7 +191,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 <>
                     {phase !== "finished" && (
                         <h1 data-play-heading tabIndex={-1} className="sr-only">
-                            対局中
+                            {t("match.playLayout.inProgressHeading")}
                         </h1>
                     )}
                     {/* 相手の帯と、盤の横の操作（盤の向き・着手音）。対局中は棋譜の帯を出さない（直前の手は盤に示す。

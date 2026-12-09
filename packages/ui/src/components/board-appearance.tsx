@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { createContext, type ReactElement, type ReactNode, useContext } from "react";
 
 /** 盤のマス目の模様。plain = 無地（格子の線だけ）、checkered = 市松（交互に濃淡） */
@@ -6,8 +7,18 @@ export type BoardPattern = "plain" | "checkered";
 export const DEFAULT_BOARD_PATTERN: BoardPattern = "plain";
 
 export const BOARD_PATTERN_OPTIONS: ReadonlyArray<{ value: BoardPattern; label: string }> = [
-    { value: "plain", label: "無地" },
-    { value: "checkered", label: "市松" },
+    {
+        value: "plain",
+        get label() {
+            return t("uiMisc.boardPattern.plainLabel");
+        },
+    },
+    {
+        value: "checkered",
+        get label() {
+            return t("uiMisc.boardPattern.checkeredLabel");
+        },
+    },
 ];
 
 const BoardPatternContext = createContext<BoardPattern>(DEFAULT_BOARD_PATTERN);

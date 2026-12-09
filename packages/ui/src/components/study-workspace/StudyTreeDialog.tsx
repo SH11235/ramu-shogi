@@ -4,6 +4,7 @@ import {
     type StudyScore,
     type StudyTree,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { type BookTreeBoardRenderer, BookTreeGraph } from "../book-tree-viewer/BookTreeGraph";
@@ -91,19 +92,22 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
             >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <DialogTitle className="shrink-0 whitespace-nowrap font-display text-base">
-                        変化の木
+                        {t("study.treeDialog.title")}
                     </DialogTitle>
                     <output className="min-w-0 flex-1 truncate text-sm lg:flex-none">
                         {!graph || !node || node.parent === null
-                            ? "開始局面"
-                            : `${(node.position.ply ?? 1) - 1}手目 ${moveLabel(graph.tree, node)}`}
+                            ? t("study.position.startLabel")
+                            : t("study.position.moveLabel", {
+                                  ply: (node.position.ply ?? 1) - 1,
+                                  move: moveLabel(graph.tree, node),
+                              })}
                     </output>
                     <p className="hidden min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light lg:block">
-                        矢印キーで手を移動し、Ctrl＋ホイールで拡大縮小、Esc で閉じます。
+                        {t("study.treeDialog.keyboardInstructions")}
                     </p>
                     <DialogClose asChild>
                         <Button autoFocus variant="outline" size="sm" className="ml-auto shrink-0">
-                            盤に戻る
+                            {t("study.treeDialog.backToBoardButton")}
                         </Button>
                     </DialogClose>
                 </div>
@@ -171,19 +175,25 @@ function StudyGraph({
                     options.readingLine?.score ||
                     options.readingLine?.bestMove) && (
                     <output
-                        aria-label="局面の読み"
+                        aria-label={t("study.treeDialog.readingRegionLabel")}
                         aria-live="off"
                         className="flex items-center gap-1 rounded-md border border-border bg-wafuu-washi-warm px-1.5 py-1 tabular-nums"
                     >
                         {options.reading && <RamRunningIcon />}
                         <span className="flex min-w-0 flex-col">
-                            <span>{options.reading ? "読んでいます" : "記録"}</span>
+                            <span>
+                                {options.reading
+                                    ? t("study.treeDialog.readingLabel")
+                                    : t("study.treeDialog.recordedLabel")}
+                            </span>
                             <span className="truncate">
                                 <span className={studyBandScoreColor(options.readingLine)}>
                                     {formatStudyScore(options.readingLine?.score ?? null)}
                                 </span>{" "}
                                 {options.readingLine?.depth != null &&
-                                    `深さ ${options.readingLine.depth}`}
+                                    t("study.treeDialog.depthLabel", {
+                                        depth: options.readingLine.depth,
+                                    })}
                             </span>
                         </span>
                     </output>
@@ -229,7 +239,7 @@ function StudyGraph({
                     live: true,
                 };
             }}
-            label="変化の木"
+            label={t("study.treeDialog.openButton")}
             selected={selected}
             onSelect={select}
             flipBoard={flipBoard}

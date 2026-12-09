@@ -7,6 +7,7 @@
 
 import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { DragEvent, ReactElement } from "react";
 import { useId, useRef, useState } from "react";
 import { Button } from "../button";
@@ -61,7 +62,7 @@ export function StudyImportForm({
     busy = false,
     error: errorProp,
     onErrorChange,
-    submitLabel = "研究ノートを作る",
+    submitLabel = t("study.importForm.submitButton"),
     className,
 }: StudyImportFormProps): ReactElement {
     const [text, setText] = useState("");
@@ -91,7 +92,9 @@ export function StudyImportForm({
         try {
             await task();
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : "取り込みに失敗しました");
+            setError(
+                failure instanceof Error ? failure.message : t("study.importForm.importError"),
+            );
         } finally {
             busyRef.current = false;
             setOperation(null);
@@ -108,13 +111,17 @@ export function StudyImportForm({
                 ? MAX_JSON_FILE_BYTES
                 : MAX_KIFU_FILE_BYTES;
             if (file.size > maxBytes) {
-                throw new Error(`ファイルが大きすぎます（上限 ${maxBytes / (1024 * 1024)}MB）`);
+                throw new Error(
+                    t("study.importForm.fileTooLargeError", {
+                        maxMegabytes: maxBytes / (1024 * 1024),
+                    }),
+                );
             }
             let bytes: ArrayBuffer;
             try {
                 bytes = await file.arrayBuffer();
             } catch {
-                throw new Error("ファイルを読み込めませんでした");
+                throw new Error(t("study.importForm.fileReadError"));
             }
             await onImport(parseKifuTextForStudy(bytes, file.name));
         });
@@ -124,7 +131,7 @@ export function StudyImportForm({
         event.preventDefault();
         setIsDragOver(false);
         if (event.dataTransfer.files.length > 1) {
-            setError("ファイルは 1 つずつドロップしてください。");
+            setError(t("study.importForm.multipleFilesError"));
             return;
         }
         const file = event.dataTransfer.files[0];
@@ -162,18 +169,16 @@ export function StudyImportForm({
                 onDrop={dropFile}
                 className="m-0 min-w-0 border-0 p-0"
             >
-                <legend className="sr-only">棋譜のファイル</legend>
+                <legend className="sr-only">{t("study.importForm.fileLabel")}</legend>
                 <textarea
-                    aria-label="棋譜のテキスト"
+                    aria-label={t("study.importForm.textLabel")}
                     value={text}
                     onChange={(event) => {
                         setText(event.target.value);
                         setError(null);
                     }}
                     rows={5}
-                    placeholder={
-                        "棋譜を貼り付けるか、ファイルをドロップしてください（CSA / KIF / SFEN / 定跡 JSON）\n例: +7776FU\n例: 1 ７六歩(77)"
-                    }
+                    placeholder={t("study.importForm.placeholder")}
                     className={cn(
                         "w-full resize-y rounded-md border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 transition-colors focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
                         isDragOver ? "border-wafuu-kin bg-wafuu-kin/10" : "border-border",
@@ -191,7 +196,9 @@ export function StudyImportForm({
                         if (file) void readFile(file, "pick");
                     }}
                     className="sr-only"
-                    aria-label={`棋譜のファイル（${STUDY_FILE_ACCEPT.split(",").join(" / ")}）`}
+                    aria-label={t("study.importForm.fileFormatsLabel", {
+                        formats: STUDY_FILE_ACCEPT.split(",").join(" / "),
+                    })}
                     tabIndex={-1}
                 />
             </fieldset>
@@ -207,7 +214,7 @@ export function StudyImportForm({
                         disabled={isBusy || !text.trim()}
                         aria-describedby={needsText ? emptyHintId : undefined}
                     >
-                        {operation === "paste" ? "取り込み中…" : submitLabel}
+                        {operation === "paste" ? t("study.importForm.importingLabel") : submitLabel}
                     </Button>
                     <Button
                         type="button"
@@ -216,8 +223,8 @@ export function StudyImportForm({
                         onClick={() => fileInputRef.current?.click()}
                     >
                         {operation === "pick" || operation === "drop"
-                            ? "取り込み中…"
-                            : "ファイルを選ぶ"}
+                            ? t("study.importForm.importingLabel")
+                            : t("study.importForm.chooseFileButton")}
                     </Button>
                 </div>
                 {/* 押せない理由を、押せるようになっても場所ごと残し、下の行が上下に動かないようにする。 */}
@@ -225,7 +232,7 @@ export function StudyImportForm({
                     id={emptyHintId}
                     className={cn("text-xs text-wafuu-sumi-light", !needsText && "invisible")}
                 >
-                    棋譜を貼り付けると押せます
+                    {t("study.importForm.pasteToEnableHint")}
                 </p>
             </div>
             {storageNote && <p className="text-xs text-wafuu-sumi-light">{storageNote}</p>}
@@ -254,7 +261,9 @@ export function StudyStartFromHirateButton({
         try {
             await onImport({ kind: "moves", startSfen: STUDY_HIRATE_SFEN, moves: [] });
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : "研究ノートを作れませんでした");
+            setError(
+                failure instanceof Error ? failure.message : t("study.importForm.createError"),
+            );
         } finally {
             setIsBusy(false);
         }
@@ -267,7 +276,9 @@ export function StudyStartFromHirateButton({
                 disabled={isBusy || busy}
                 onClick={() => void start()}
             >
-                {isBusy ? "作成中…" : "平手から研究ノートを作る"}
+                {isBusy
+                    ? t("study.importForm.creatingLabel")
+                    : t("study.importForm.createFromStartButton")}
             </Button>
             {error && (
                 <p role="alert" className="text-sm text-destructive">

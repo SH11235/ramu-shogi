@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { cardVariants } from "@shogi/ui/components/card";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -17,7 +18,7 @@ export function AuthRequiredCard({
     title,
     detail,
     nextPath,
-    loginLabel = "Googleでログイン",
+    loginLabel = t("app.authRequired.loginButton"),
 }: AuthRequiredCardProps): ReactElement {
     const authHref = buildLoginHref(nextPath);
 
@@ -39,7 +40,7 @@ export function AuthRequiredCard({
                     to="/"
                     className="inline-flex h-10 items-center justify-center rounded-md border border-input px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
                 >
-                    トップへ戻る
+                    {t("app.authRequired.homeLink")}
                 </Link>
             </div>
         </section>

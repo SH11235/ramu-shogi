@@ -7,6 +7,7 @@
 import { type KifuNode, STUDY_PASS_MOVE } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { MateResult } from "@shogi/engine-client";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../button";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -30,12 +31,10 @@ type Side = "sente" | "gote";
 const sideClass = (side: Side): string => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
 const sideMark = (side: Side): string => (side === "sente" ? "☗" : "☖");
 const opponent = (side: Side): Side => (side === "sente" ? "gote" : "sente");
-const king = (side: Side): string => `${sideMark(side)}玉`;
+const king = (side: Side): string => t("study.mate.kingLabel", { side: sideMark(side) });
 
 const LIMIT_SECONDS = STUDY_MATE_TIME_MS / 1000;
-const UNKNOWN_TEXT = `${LIMIT_SECONDS} 秒では読み切れませんでした`;
 const SHORTEST_LIMIT_SECONDS = STUDY_SHORTEST_MATE_TIME_MS / 1000;
-const TSUME_RULE_NOTE = "詰将棋のルールの手順なので、最後に受け方の無駄合いが残ることがあります";
 
 const sameMoves = (a: readonly string[], b: readonly string[]): boolean =>
     a.length === b.length && a.every((move, index) => move === b[index]);
@@ -62,10 +61,14 @@ export function studyMateProgressText(
     state: StudyMateState & { status: "running" },
     { short = false }: { short?: boolean } = {},
 ): string {
-    const what = `${state.phase === "mate" ? "詰み" : "詰めろ"}を${short ? "調べ中" : "調べています"}`;
-    // 最初の途中経過はエンジンの起動を待つ間なので、数字を出さない
-    if (state.nodes === 0) return what;
-    return `${what}（${Math.floor(state.elapsedMs / 1000)} / ${LIMIT_SECONDS} 秒）`;
+    const width = short ? "short" : "wide";
+    if (state.nodes === 0) return t("study.mate.matePendingLabel", { phase: state.phase, width });
+    return t("study.mate.mateProgressLabel", {
+        phase: state.phase,
+        width,
+        elapsed: Math.floor(state.elapsedMs / 1000),
+        limit: LIMIT_SECONDS,
+    });
 }
 
 /** 最短手順を求めている途中の表示（例: `最短手順を求めています（3 / 120 秒）`）。 */
@@ -73,15 +76,19 @@ export function studyShortestProgressText(
     state: StudyShortestState & { status: "running" },
     { short = false }: { short?: boolean } = {},
 ): string {
-    const what = `最短手順を${short ? "求め中" : "求めています"}`;
-    if (state.nodes === 0) return what;
-    return `${what}（${Math.floor(state.elapsedMs / 1000)} / ${SHORTEST_LIMIT_SECONDS} 秒）`;
+    const width = short ? "short" : "wide";
+    if (state.nodes === 0) return t("study.mate.shortestPendingLabel", { width });
+    return t("study.mate.shortestProgressLabel", {
+        width,
+        elapsed: Math.floor(state.elapsedMs / 1000),
+        limit: SHORTEST_LIMIT_SECONDS,
+    });
 }
 
 /** 調べるのに掛かった時間。一瞬で終わっても、調べ終えたことが分かるように 0 秒とは書かない。 */
 function formatMateSeconds(elapsedMs: number): string {
-    if (elapsedMs < 100) return "0.1 秒未満";
-    return `${(elapsedMs / 1000).toFixed(1)} 秒`;
+    if (elapsedMs < 100) return t("study.mate.belowTenthSecondLabel");
+    return t("study.mate.elapsedSecondsLabel", { seconds: (elapsedMs / 1000).toFixed(1) });
 }
 
 /** 候補手の欄の操作のボタン。1 行に並べて候補手の場所を空けるため、小さめにする。 */
@@ -121,22 +128,33 @@ function MateLine({
                 {result.kind === "mate" ? (
                     // 見つけた手順は最短とも、受けの最善とも限らないので「N 手詰め」とは言わない
                     <span className="flex flex-wrap items-baseline gap-x-1.5">
-                        <span className={cn("text-sm font-medium", sideClass(mover))}>あり</span>
+                        <span className={cn("text-sm font-medium", sideClass(mover))}>
+                            {t("study.mate.foundLabel")}
+                        </span>
                         <span className="text-xs text-wafuu-sumi-light">
-                            （{result.pv.length} 手・{formatMateSeconds(elapsedMs)}）
+                            {t("study.mate.foundDetailsLabel", {
+                                count: result.pv.length,
+                                elapsed: formatMateSeconds(elapsedMs),
+                            })}
                         </span>
                     </span>
                 ) : result.kind === "noMate" ? (
                     // 「なし」は打ち切りではなく、王手を続けて詰む手順が無いと読み切った結論
                     <span className="flex flex-wrap items-baseline gap-x-1.5">
-                        <span className="text-sm text-wafuu-sumi">なし</span>
+                        <span className="text-sm text-wafuu-sumi">
+                            {t("study.mate.absentLabel")}
+                        </span>
                         <span className="text-xs text-wafuu-sumi-light">
-                            （読み切り・{formatMateSeconds(elapsedMs)}）
+                            {t("study.mate.absentDetailsLabel", {
+                                elapsed: formatMateSeconds(elapsedMs),
+                            })}
                         </span>
                     </span>
                 ) : (
                     <span className="text-sm text-wafuu-sumi">
-                        {result.kind === "unknown" ? UNKNOWN_TEXT : unsupportedText}
+                        {result.kind === "unknown"
+                            ? t("study.mate.timeoutLabel", { count: LIMIT_SECONDS })
+                            : unsupportedText}
                     </span>
                 )}
             </div>
@@ -197,19 +215,19 @@ export function StudyMateResult({
         sameMoves(shortestState.line.pv, done.mate.pv);
     return (
         <section
-            aria-label="詰み探索"
+            aria-label={t("study.mate.heading")}
             className="@container flex flex-col rounded-lg border border-border px-1 py-1"
         >
             {/* ラムが出入りしても下が動かないよう、高さを取っておく。 */}
             <div className="flex min-h-7 flex-wrap items-center gap-x-1.5 px-1 text-xs text-wafuu-sumi-light">
-                <h3 className="shrink-0 font-medium text-wafuu-sumi">詰み探索</h3>
+                <h3 className="shrink-0 font-medium text-wafuu-sumi">{t("study.mate.heading")}</h3>
                 {state.status === "running" ? (
                     <output aria-live="polite" className="flex items-center gap-1.5 tabular-nums">
                         <RamRunningIcon />
                         {studyMateProgressText(state)}
                     </output>
                 ) : (
-                    <span>（詰み・詰めろをそれぞれ最大 {LIMIT_SECONDS} 秒）</span>
+                    <span>{t("study.mate.searchLimitLabel", { limit: LIMIT_SECONDS })}</span>
                 )}
             </div>
             {done && (
@@ -248,25 +266,27 @@ export function StudyMateResult({
 function MateGlossary(): ReactElement {
     return (
         <details className="px-1 py-0.5 text-xs text-wafuu-sumi-light">
-            <summary className="cursor-pointer select-none">詰み・詰めろとは</summary>
+            <summary className="cursor-pointer select-none">
+                {t("study.mate.glossaryHeading")}
+            </summary>
             <dl className="flex flex-col gap-1 pt-1 leading-relaxed">
                 <div>
-                    <dt className="inline font-medium text-wafuu-sumi">詰み</dt>
-                    <dd className="inline">
-                        ：王手を続けて、相手がどう応じても最後には王手を防げなくなる手順があること。いまの手番の側が、相手の玉を詰ませられるかを調べます。
-                    </dd>
+                    <dt className="inline font-medium text-wafuu-sumi">
+                        {t("study.mate.mateTerm")}
+                    </dt>
+                    <dd className="inline">{t("study.mate.mateDefinition")}</dd>
                 </div>
                 <div>
-                    <dt className="inline font-medium text-wafuu-sumi">詰めろ</dt>
-                    <dd className="inline">
-                        ：受けの手を指さないと、次に詰まされる状態。いまの手番の側がこの局面で何もしなかったら（手番を相手に渡したら）、王手の連続で自分の玉が詰まされるかを調べます。詰めろが掛かっている側は、受けるか、先に相手の玉を詰ませる必要があります。
-                    </dd>
+                    <dt className="inline font-medium text-wafuu-sumi">
+                        {t("study.mate.threatTerm")}
+                    </dt>
+                    <dd className="inline">{t("study.mate.threatDefinition")}</dd>
                 </div>
                 <div>
-                    <dt className="inline font-medium text-wafuu-sumi">なし（読み切り）</dt>
-                    <dd className="inline">
-                        ：王手を続けて詰ませる手順が無いと、最後まで調べた結果です。時間内に調べ切れなかったときは「読み切れませんでした」と出します。
-                    </dd>
+                    <dt className="inline font-medium text-wafuu-sumi">
+                        {t("study.mate.absenceTerm")}
+                    </dt>
+                    <dd className="inline">{t("study.mate.absenceDefinition")}</dd>
                 </div>
             </dl>
         </details>
@@ -307,30 +327,29 @@ function MateResults({
             ? { nodeId: node.id, pv: [STUDY_PASS_MOVE, ...threat.pv], score: null }
             : null;
     // 開始局面は直前の手が無いので、どの手が詰めろかは言わない
-    const threatPrefix = moveLabel ? `${moveLabel} は詰めろ。` : "";
     return (
         <>
             <MateLine
-                label={`${king(opponent(turn))}の詰み`}
+                label={t("study.mate.mateResultLabel", { king: king(opponent(turn)) })}
                 mover={turn}
                 result={mate}
                 elapsedMs={mateMs}
                 caption={
                     mateIsProvenShortest
-                        ? "最短と証明した詰み手順"
-                        : `${sideMark(turn)}が王手を続けて詰ませる手順`
+                        ? t("study.mate.provenShortestCaption")
+                        : t("study.mate.mateLineCaption", { side: sideMark(turn) })
                 }
                 moves={mateMoves}
-                note={mateIsProvenShortest ? TSUME_RULE_NOTE : undefined}
+                note={mateIsProvenShortest ? t("study.mate.ruleNote") : undefined}
                 unsupportedText={
                     sidesWithoutKing(node.positionAfter).includes(opponent(turn))
-                        ? "相手の玉が無い局面は調べられません"
-                        : "王手を放置した局面（手番でない側の玉に王手が掛かっている）は調べられません"
+                        ? t("study.mate.missingKingReason")
+                        : t("study.mate.illegalCheckReason")
                 }
                 actions={
                     request ? (
                         <PvActions
-                            what="詰み手順"
+                            kind="mate"
                             request={request}
                             onPreviewPv={onPreviewPv}
                             onAddPvAsVariation={onAddPvAsVariation}
@@ -340,16 +359,23 @@ function MateResults({
             />
             {threat && threatMs !== null && (
                 <MateLine
-                    label={`${king(turn)}に詰めろ`}
+                    label={t("study.mate.threatResultLabel", { king: king(turn) })}
                     mover={opponent(turn)}
                     result={threat}
                     elapsedMs={threatMs}
-                    caption={`${threatPrefix}${sideMark(turn)}が受けないと、次の手順で詰まされる`}
+                    caption={
+                        moveLabel
+                            ? t("study.mate.threatAfterMoveCaption", {
+                                  move: moveLabel,
+                                  side: sideMark(turn),
+                              })
+                            : t("study.mate.threatCaption", { side: sideMark(turn) })
+                    }
                     moves={threatMoves}
                     actions={
                         threatRequest ? (
                             <PvActions
-                                what="詰めろの手順"
+                                kind="threat"
                                 request={threatRequest}
                                 onPreviewPv={onPreviewPv}
                                 onAddPvAsVariation={
@@ -376,24 +402,27 @@ function mateMovesText(node: KifuNode, pv: string[]): string[] {
 
 /** 詰み手順を盤で見る・変化として足すボタン。 */
 function PvActions({
-    what,
+    kind,
     request,
     onPreviewPv,
     onAddPvAsVariation,
 }: {
-    what: "詰み手順" | "詰めろの手順";
+    kind: "mate" | "threat";
     request: StudyPvRequest;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
 }): ReactElement {
     return (
         <div className="flex items-center">
-            <StudyIconButton label={`${what}を盤で見る`} onClick={() => onPreviewPv(request)}>
+            <StudyIconButton
+                label={t("study.mate.previewLineButton", { kind })}
+                onClick={() => onPreviewPv(request)}
+            >
                 <PlayIcon />
             </StudyIconButton>
             {onAddPvAsVariation && (
                 <StudyIconButton
-                    label={`${what}を変化として追加`}
+                    label={t("study.mate.addLineButton", { kind })}
                     onClick={() => onAddPvAsVariation(request)}
                 >
                     <AddBranchIcon />
@@ -407,11 +436,11 @@ function PvActions({
 function shortestLineText({ stage, pv }: StudyShortestLine): string {
     switch (stage) {
         case "estimated":
-            return `推定した手順（${pv.length} 手、未証明）`;
+            return t("study.mate.estimatedLineLabel", { count: pv.length });
         case "bounded":
-            return `${pv.length} 手以内に詰むことを証明`;
+            return t("study.mate.provenBoundLabel", { count: pv.length });
         case "proven":
-            return `最短 ${pv.length} 手（証明済み）`;
+            return t("study.mate.provenShortestLabel", { count: pv.length });
     }
 }
 
@@ -453,7 +482,9 @@ function StudyShortestMate({
     return (
         <div className="flex flex-col gap-0.5 px-1 py-1">
             <div className="flex items-center gap-2">
-                <span className="w-20 shrink-0 text-xs text-wafuu-sumi-light">最短手順</span>
+                <span className="w-20 shrink-0 text-xs text-wafuu-sumi-light">
+                    {t("study.mate.shortestLineLabel")}
+                </span>
                 <div className="flex min-w-0 flex-1 items-baseline">
                     {state?.status === "running" ? (
                         <output
@@ -468,7 +499,9 @@ function StudyShortestMate({
                             {state.message}
                         </span>
                     ) : state?.status === "done" && !finished ? (
-                        <span className="text-xs text-wafuu-sumi-light">求め切れませんでした</span>
+                        <span className="text-xs text-wafuu-sumi-light">
+                            {t("study.mate.shortestUnresolvedLabel")}
+                        </span>
                     ) : state?.status === "error" ? (
                         <span role="alert" className="text-xs text-destructive">
                             {state.message}
@@ -480,11 +513,11 @@ function StudyShortestMate({
                         type="button"
                         variant="outline"
                         size="sm"
-                        aria-label="最短手順を求めるのを止める"
+                        aria-label={t("study.mate.stopShortestButtonLabel")}
                         className={COMPACT_BUTTON_CLASS}
                         onClick={onStop}
                     >
-                        止める
+                        {t("study.mate.stopShortestButton")}
                     </Button>
                 ) : (
                     !finished && (
@@ -492,12 +525,14 @@ function StudyShortestMate({
                             type="button"
                             variant="outline"
                             size="sm"
-                            title={`詰将棋のルール（無駄合いを数えない）で最短の詰み手順を求めます（最大 ${SHORTEST_LIMIT_SECONDS} 秒）`}
+                            title={t("study.mate.findShortestTooltip", {
+                                count: SHORTEST_LIMIT_SECONDS,
+                            })}
                             className={COMPACT_BUTTON_CLASS}
                             onClick={onStart}
                             disabled={disabled}
                         >
-                            最短手順を求める
+                            {t("study.mate.findShortestButton")}
                         </Button>
                     )
                 )}
@@ -557,11 +592,11 @@ function ShortestLineBlock({
                 <p className="line-clamp-2 min-h-8 text-xs text-wafuu-sumi-light">
                     {line.pv.length > 0 ? mateMovesText(node, line.pv).join(" ") : null}
                 </p>
-                <p className="text-xs text-wafuu-sumi-light">{TSUME_RULE_NOTE}</p>
+                <p className="text-xs text-wafuu-sumi-light">{t("study.mate.ruleNote")}</p>
             </div>
             <div className={RESULT_ACTIONS_CLASS}>
                 <PvActions
-                    what="詰み手順"
+                    kind="mate"
                     request={{ nodeId: node.id, pv: line.pv, score: null }}
                     onPreviewPv={onPreviewPv}
                     onAddPvAsVariation={onAddPvAsVariation}

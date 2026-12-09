@@ -1,3 +1,4 @@
+import { type SimpleMessageId, t } from "@shogi/i18n";
 /**
  * rshogi viewer の一覧画面本体 (進行中の対局 + 検索フォーム + 終局済み一覧)。
  *
@@ -28,7 +29,11 @@ import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-met
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiCsaLiveGamesSection } from "./rshogi-csa-live-games-section";
 import { formatRshogiEventLabel } from "./rshogi-csa-time-control";
-import { RSHOGI_VENUE_FILTERS, type RshogiVenueFilterKind } from "./rshogi-csa-venue";
+import {
+    RSHOGI_VENUE_FILTERS,
+    type RshogiVenueFilterKind,
+    rshogiVenueLabel,
+} from "./rshogi-csa-venue";
 
 const PAGE_LIMIT = 50;
 /** 検索の欄に並ぶボタン（詳細条件・検索・クリア）。同じ並びなので、形と地の色をそろえる。 */
@@ -37,15 +42,15 @@ const SEARCH_BUTTON_CLASS =
 const SEARCH_PAGE_SIZE = 20;
 const MAX_TEXT_LENGTH = 200;
 
-const RESULT_OPTIONS: { value: RshogiGameResultKind; label: string }[] = [
-    { value: "resignation", label: "投了" },
-    { value: "time_expired", label: "時間切れ" },
-    { value: "draw", label: "千日手" },
-    { value: "jishogi", label: "入玉勝ち" },
-    { value: "oute_sennichite", label: "連続王手千日手" },
-    { value: "abort", label: "反則・中断" },
-    { value: "max_moves", label: "最大手数" },
-    { value: "abnormal", label: "異常終了" },
+const RESULT_OPTIONS: { value: RshogiGameResultKind; label: SimpleMessageId }[] = [
+    { value: "resignation", label: "viewer.result.resignationLabel" },
+    { value: "time_expired", label: "viewer.result.timeoutLabel" },
+    { value: "draw", label: "viewer.result.repetitionLabel" },
+    { value: "jishogi", label: "viewer.result.enteringKingLabel" },
+    { value: "oute_sennichite", label: "viewer.result.perpetualCheckLabel" },
+    { value: "abort", label: "viewer.search.combinedAbortFilterLabel" },
+    { value: "max_moves", label: "viewer.result.moveLimitLabel" },
+    { value: "abnormal", label: "viewer.result.abnormalLabel" },
 ];
 
 /** 一覧の絞り込み条件。すべて省略可で、空なら新着順の一覧を出す。 */
@@ -210,7 +215,10 @@ const toEventOptions = (
     );
     const options = named.map(({ event, games, name }) => ({
         event,
-        label: games === undefined ? name : `${name}（${games}局）`,
+        label:
+            games === undefined
+                ? name
+                : t("viewer.search.playerOptionLabel", { name, count: games }),
     }));
     // イベント一覧に無い値 (一覧の取得失敗時や、リンクで直接指定された場合) も選択肢に出す。
     if (selected && !counts.has(selected))
@@ -264,19 +272,38 @@ function describeConditions(
     const items: { key: ConditionKey; label: string }[] = [];
     if (conditions.venue) {
         const venue = RSHOGI_VENUE_FILTERS.find((filter) => filter.kind === conditions.venue);
-        items.push({ key: "venue", label: `対局場所: ${venue?.label ?? conditions.venue}` });
+        items.push({
+            key: "venue",
+            label: t("viewer.search.venueFilterLabel", {
+                venue: venue ? rshogiVenueLabel(venue.kind) : conditions.venue,
+            }),
+        });
     }
-    if (conditions.name) items.push({ key: "name", label: `対局者名: ${conditions.name}` });
+    if (conditions.name)
+        items.push({
+            key: "name",
+            label: t("viewer.search.playerFilterLabel", { name: conditions.name }),
+        });
     if (conditions.event) {
         const label = findRshogiEventMeta(events, conditions.event)?.title ?? conditions.event;
-        items.push({ key: "event", label: `イベント: ${label}` });
+        items.push({ key: "event", label: t("viewer.search.eventFilterLabel", { event: label }) });
     }
     if (conditions.result) {
         const result = RESULT_OPTIONS.find((option) => option.value === conditions.result);
-        items.push({ key: "result", label: `終わり方: ${result?.label ?? conditions.result}` });
+        items.push({
+            key: "result",
+            label: t("viewer.search.resultFilterLabel", {
+                result: result ? t(result.label) : conditions.result,
+            }),
+        });
     }
-    if (conditions.from) items.push({ key: "from", label: `${conditions.from} から` });
-    if (conditions.to) items.push({ key: "to", label: `${conditions.to} まで` });
+    if (conditions.from)
+        items.push({
+            key: "from",
+            label: t("viewer.search.fromFilterLabel", { date: conditions.from }),
+        });
+    if (conditions.to)
+        items.push({ key: "to", label: t("viewer.search.toFilterLabel", { date: conditions.to }) });
     return items;
 }
 
@@ -291,14 +318,19 @@ function AppliedConditions({
 }): ReactElement {
     return (
         <div className="flex flex-col gap-2">
-            <p className="text-xs">条件を外すと見つかるかもしれません。</p>
-            <ul aria-label="適用中の条件" className="flex flex-wrap items-center gap-2">
+            <p className="text-xs">{t("viewer.search.clearFiltersHint")}</p>
+            <ul
+                aria-label={t("viewer.search.activeFiltersLabel")}
+                className="flex flex-wrap items-center gap-2"
+            >
                 {conditions.map((condition) => (
                     <li key={condition.key} className="min-w-0 max-w-full">
                         <button
                             type="button"
                             onClick={() => onRemove(condition.key)}
-                            aria-label={`${condition.label} を外す`}
+                            aria-label={t("viewer.search.removeFilterButton", {
+                                filter: condition.label,
+                            })}
                             className="flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 text-left text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
                         >
                             {/* 長い値は 1 行のまま省略する (全文は読み上げ名にある)。 */}
@@ -316,7 +348,7 @@ function AppliedConditions({
                             onClick={onClear}
                             className="min-h-8 rounded-md px-2 text-xs text-wafuu-sumi underline underline-offset-2"
                         >
-                            クリア
+                            {t("viewer.search.clearButton")}
                         </button>
                     </li>
                 )}
@@ -404,7 +436,11 @@ export function RshogiCsaGameBrowser({
         const kind = hasSearchCondition(normalized) ? "search" : "recent";
         statusOperationCountRef.current += 1;
         statusOperationRef.current = { id: statusOperationCountRef.current, kind, key };
-        setStatus(kind === "search" ? "検索しています。" : "新着の棋譜を読み込んでいます。");
+        setStatus(
+            kind === "search"
+                ? t("viewer.search.searchingMessage")
+                : t("viewer.search.loadingLatestMessage"),
+        );
     };
 
     // 履歴の移動などで操作の行き先と違う条件になったら、その操作の読み上げをやめる。
@@ -452,7 +488,7 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                `新着の棋譜を ${loaded.count} 件表示しました。`,
+                t("viewer.search.latestCountMessage", { count: loaded.count }),
                 setStatus,
                 setResultsMinHeight,
             );
@@ -478,7 +514,7 @@ export function RshogiCsaGameBrowser({
                 settleStatusOperation(
                     statusOperationRef,
                     operation,
-                    `新着の棋譜を ${page.games.length} 件表示しました。`,
+                    t("viewer.search.latestCountMessage", { count: page.games.length }),
                     setStatus,
                     setResultsMinHeight,
                 );
@@ -491,7 +527,7 @@ export function RshogiCsaGameBrowser({
                     setStatus,
                     setResultsMinHeight,
                 );
-                setErrorMessage(describeError(error, "棋譜一覧の取得に失敗しました"));
+                setErrorMessage(describeError(error, t("viewer.search.listError")));
             } finally {
                 if (!controller.signal.aborted) setIsLoading(false);
             }
@@ -564,7 +600,7 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                `検索結果は ${result.totalCount} 件です。`,
+                t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
                 setResultsMinHeight,
             );
@@ -582,7 +618,7 @@ export function RshogiCsaGameBrowser({
                 setStatus,
                 setResultsMinHeight,
             );
-            setErrorMessage(describeError(error, "棋譜検索に失敗しました"));
+            setErrorMessage(describeError(error, t("viewer.search.searchError")));
             setLastSearchFailed(true);
             if (
                 searchPage &&
@@ -670,7 +706,7 @@ export function RshogiCsaGameBrowser({
             onExpandRecentGames?.({ games: expanded, nextCursor: page.nextCursor });
         } catch (error) {
             if (controller.signal.aborted) return;
-            setErrorMessage(describeError(error, "棋譜一覧の取得に失敗しました"));
+            setErrorMessage(describeError(error, t("viewer.search.listError")));
         } finally {
             if (!controller.signal.aborted) setIsLoading(false);
             if (loadMoreControllerRef.current === controller) loadMoreControllerRef.current = null;
@@ -764,7 +800,7 @@ export function RshogiCsaGameBrowser({
                 className="flex flex-col gap-3"
             >
                 <h2 id="rshogi-finished-games-heading" className={SECTION_TITLE_CLASS}>
-                    終局済みの棋譜
+                    {t("viewer.search.heading")}
                 </h2>
 
                 {/*
@@ -776,11 +812,11 @@ export function RshogiCsaGameBrowser({
                     onSubmit={handleSearch}
                     noValidate
                     className="flex flex-col gap-2"
-                    aria-label="棋譜検索"
+                    aria-label={t("viewer.search.formLabel")}
                 >
                     <div className="flex flex-wrap items-center gap-2">
                         <NativeSelect
-                            aria-label="対局場所"
+                            aria-label={t("viewer.search.venueSelectLabel")}
                             value={searchForm.venue}
                             onChange={(event) =>
                                 setSearchForm({
@@ -792,21 +828,23 @@ export function RshogiCsaGameBrowser({
                             wrapperClassName="basis-full sm:basis-auto"
                         >
                             {/* 選んだ後も何の欄か分かるよう、どの選択肢にも「対局場所:」を付ける。 */}
-                            <option value="">対局場所: すべて</option>
+                            <option value="">{t("viewer.search.allVenuesOptionLabel")}</option>
                             {RSHOGI_VENUE_FILTERS.map((filter) => (
                                 <option key={filter.kind} value={filter.kind}>
-                                    対局場所: {filter.label}
+                                    {t("viewer.search.venueFilterLabel", {
+                                        venue: rshogiVenueLabel(filter.kind),
+                                    })}
                                 </option>
                             ))}
                         </NativeSelect>
                         <Input
-                            aria-label="名前"
+                            aria-label={t("viewer.search.playerInputLabel")}
                             value={searchForm.name}
                             maxLength={MAX_TEXT_LENGTH}
                             onChange={(event) =>
                                 setSearchForm({ ...searchForm, name: event.target.value })
                             }
-                            placeholder="対局者名"
+                            placeholder={t("viewer.search.playerInputPlaceholder")}
                             className="h-9 basis-full text-sm sm:min-w-32 sm:flex-1 sm:max-w-64"
                         />
                         <button
@@ -817,7 +855,7 @@ export function RshogiCsaGameBrowser({
                             aria-controls="rshogi-search-detail"
                             className={SEARCH_BUTTON_CLASS}
                         >
-                            詳細条件
+                            {t("viewer.search.detailsButton")}
                             {detailCount > 0 ? `（${detailCount}）` : ""}
                             <span aria-hidden="true">{isDetailOpen ? " ▴" : " ▾"}</span>
                         </button>
@@ -828,7 +866,9 @@ export function RshogiCsaGameBrowser({
                             aria-describedby={needsSearchCondition ? searchHintId : undefined}
                             className={SEARCH_BUTTON_CLASS}
                         >
-                            {isSearchLoading ? "検索中..." : "検索"}
+                            {isSearchLoading
+                                ? t("viewer.search.searchingButton")
+                                : t("viewer.search.submitButton")}
                         </button>
                         {(formHasCondition || isSearchMode) && (
                             <button
@@ -836,14 +876,14 @@ export function RshogiCsaGameBrowser({
                                 onClick={() => handleClear()}
                                 className={SEARCH_BUTTON_CLASS}
                             >
-                                クリア
+                                {t("viewer.search.clearButton")}
                             </button>
                         )}
                         <p
                             id={searchHintId}
                             className={`basis-full text-xs text-wafuu-sumi-light ${needsSearchCondition ? "" : "invisible"}`}
                         >
-                            条件を 1 つ入れると検索できます
+                            {t("viewer.search.noFiltersHint")}
                         </p>
                     </div>
                     <div
@@ -859,7 +899,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-event"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            イベント
+                            {t("viewer.search.eventSelectLabel")}
                             <NativeSelect
                                 id="rshogi-search-event"
                                 value={searchForm.event}
@@ -868,7 +908,7 @@ export function RshogiCsaGameBrowser({
                                 }
                                 className="h-9 text-sm"
                             >
-                                <option value="">すべて</option>
+                                <option value="">{t("viewer.search.allEventsOptionLabel")}</option>
                                 {eventOptions.map((option) => (
                                     <option key={option.event} value={option.event}>
                                         {option.label}
@@ -880,7 +920,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-result"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            終わり方
+                            {t("viewer.search.resultSelectLabel")}
                             <NativeSelect
                                 id="rshogi-search-result"
                                 value={searchForm.result}
@@ -892,10 +932,10 @@ export function RshogiCsaGameBrowser({
                                 }
                                 className="h-9 text-sm"
                             >
-                                <option value="">すべて</option>
+                                <option value="">{t("viewer.search.allResultsOptionLabel")}</option>
                                 {RESULT_OPTIONS.map((option) => (
                                     <option key={option.value} value={option.value}>
-                                        {option.label}
+                                        {t(option.label)}
                                     </option>
                                 ))}
                             </NativeSelect>
@@ -904,7 +944,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-from"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            終局した日（この日から）
+                            {t("viewer.search.fromDateLabel")}
                             <Input
                                 id="rshogi-search-from"
                                 type="date"
@@ -919,7 +959,7 @@ export function RshogiCsaGameBrowser({
                             htmlFor="rshogi-search-to"
                             className="flex flex-col gap-1 text-xs text-wafuu-sumi"
                         >
-                            終局した日（この日まで）
+                            {t("viewer.search.toDateLabel")}
                             <Input
                                 id="rshogi-search-to"
                                 type="date"
@@ -941,7 +981,7 @@ export function RshogiCsaGameBrowser({
                                 role="alert"
                                 className="col-span-full text-xs text-destructive"
                             >
-                                「この日から」が「この日まで」より後です。
+                                {t("viewer.search.invalidDateRangeError")}
                             </p>
                         )}
                     </div>
@@ -958,7 +998,11 @@ export function RshogiCsaGameBrowser({
                 <fieldset
                     ref={resultsRef}
                     tabIndex={-1}
-                    aria-label={isSearchMode ? "検索結果" : "棋譜一覧"}
+                    aria-label={
+                        isSearchMode
+                            ? t("viewer.search.resultsLabel")
+                            : t("viewer.search.recordsLabel")
+                    }
                     style={
                         resultsMinHeight === undefined ? undefined : { minHeight: resultsMinHeight }
                     }
@@ -980,7 +1024,7 @@ export function RshogiCsaGameBrowser({
                             isLoading={isSearchMode ? isSearchLoading : isLoading}
                             hasMore={!isSearchMode && nextCursor !== undefined}
                             emptyMessage={
-                                isSearchMode ? "この条件に合う棋譜はありません。" : undefined
+                                isSearchMode ? t("viewer.search.emptyMessage") : undefined
                             }
                             emptyActions={
                                 isSearchMode && showSearchResult && searchPage?.totalCount === 0 ? (
@@ -1008,10 +1052,14 @@ export function RshogiCsaGameBrowser({
                 {isSearchMode && searchPage && searchPage.totalCount > 0 && (
                     <nav
                         className="flex flex-wrap items-center justify-between gap-3"
-                        aria-label="検索結果のページネーション"
+                        aria-label={t("viewer.search.paginationLabel")}
                     >
                         <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
-                            {searchPage.totalCount}件中 {rangeStart}-{rangeEnd}件
+                            {t("viewer.search.pageRangeLabel", {
+                                total: searchPage.totalCount,
+                                from: rangeStart,
+                                to: rangeEnd,
+                            })}
                         </span>
                         <div className="flex gap-2">
                             <button
@@ -1020,7 +1068,7 @@ export function RshogiCsaGameBrowser({
                                 disabled={searchPage.page <= 1 || isSearchLoading}
                                 className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                前へ
+                                {t("viewer.search.previousPageButton")}
                             </button>
                             <button
                                 type="button"
@@ -1028,7 +1076,7 @@ export function RshogiCsaGameBrowser({
                                 disabled={rangeEnd >= searchPage.totalCount || isSearchLoading}
                                 className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                次へ
+                                {t("viewer.search.nextPageButton")}
                             </button>
                         </div>
                     </nav>

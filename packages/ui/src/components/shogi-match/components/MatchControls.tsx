@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../../button";
 import type { GameMode, Message } from "../types";
@@ -32,7 +33,7 @@ function ImportButton({ onClick }: { onClick: () => void }): ReactElement {
     return (
         <Button type="button" onClick={onClick} variant="outline">
             <SettingsIcon />
-            棋譜読込
+            {t("match.matchControls.importKifuButton")}
         </Button>
     );
 }
@@ -159,11 +160,11 @@ export function MatchControls({
                         {isEditMode && (
                             <>
                                 <Button type="button" onClick={onStart}>
-                                    対局開始
+                                    {t("match.setup.startButton")}
                                 </Button>
                                 {onOpenImport && <ImportButton onClick={onOpenImport} />}
                                 <Button type="button" onClick={onResetToStartpos} variant="outline">
-                                    平手に戻す
+                                    {t("match.playControls.resetPositionButton")}
                                 </Button>
                                 {onStartReview && (
                                     <Button
@@ -171,7 +172,7 @@ export function MatchControls({
                                         onClick={onStartReview}
                                         variant="secondary"
                                     >
-                                        検討開始
+                                        {t("match.matchControls.startReviewButton")}
                                     </Button>
                                 )}
                             </>
@@ -181,11 +182,11 @@ export function MatchControls({
                         {isReviewMode && (
                             <>
                                 <Button type="button" onClick={onStart}>
-                                    対局開始
+                                    {t("match.setup.startButton")}
                                 </Button>
                                 {onOpenImport && <ImportButton onClick={onOpenImport} />}
                                 <Button type="button" onClick={onResetToStartpos} variant="outline">
-                                    平手に戻す
+                                    {t("match.playControls.resetPositionButton")}
                                 </Button>
                                 {onEnterEditMode && (
                                     <Button
@@ -193,7 +194,7 @@ export function MatchControls({
                                         onClick={onEnterEditMode}
                                         variant="outline"
                                     >
-                                        局面編集
+                                        {t("match.matchControls.editPositionButton")}
                                     </Button>
                                 )}
                             </>
@@ -217,15 +218,15 @@ export function MatchControls({
             {/* モード表示 */}
             {isEditMode && (
                 <div className="flex flex-col gap-0.5 text-xs text-wafuu-sumi-light text-center">
-                    <div>編集モード: 駒をドラッグして盤面を編集できます</div>
+                    <div>{t("match.matchControls.editModeDescription")}</div>
                     <div className="text-xs opacity-80">
-                        ダブルクリック: 成切替 / Shift+ドラッグ: 成駒 / 盤外: 削除
+                        {t("match.matchControls.editModeShortcuts")}
                     </div>
                 </div>
             )}
             {isReviewMode && (
                 <div className="text-xs text-wafuu-sumi-light">
-                    検討モード: 駒を動かして分岐を作成できます
+                    {t("match.matchControls.reviewModeDescription")}
                 </div>
             )}
 

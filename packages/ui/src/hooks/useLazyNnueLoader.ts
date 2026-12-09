@@ -1,7 +1,28 @@
 import type { NnueSelection, ResolvedNnue } from "@shogi/app-core";
-import { findNnueMetaProblem, latestPresetMeta, NnueError } from "@shogi/app-core";
+import {
+    findNnueMetaProblem,
+    latestPresetMeta,
+    NnueError,
+    type NnueMetaProblem,
+} from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useState } from "react";
 import { useNnueContextOptional } from "../providers/NnueContext";
+
+function localizeMetaProblem(problem: NnueMetaProblem): NnueError {
+    switch (problem.reason) {
+        case "fvScaleRequired":
+            return new NnueError(
+                problem.code,
+                t("core.nnue.fvScaleRequiredError", { name: problem.displayName }),
+                problem,
+            );
+        case "layerStacksRequired":
+            return new NnueError(problem.code, t("core.nnue.layerStacksRequiredError"), problem);
+        case "invalidLayerStacks":
+            return new NnueError(problem.code, t("core.nnue.resolveFailedError"), problem);
+    }
+}
 
 interface UseLazyNnueLoaderOptions {
     /**
@@ -45,14 +66,14 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
      */
     const createResolvedNnue = async (nnueId: string): Promise<ResolvedNnue> => {
         if (!storage) {
-            throw new NnueError("NNUE_RESOLVE_FAILED", "評価関数ストレージが利用できません。");
+            throw new NnueError("NNUE_RESOLVE_FAILED", t("nnue.loader.storageUnavailableError"));
         }
         const meta = await storage.getMeta(nnueId);
         if (!meta) {
-            throw new NnueError("NNUE_RESOLVE_FAILED", "評価関数ファイルが見つかりません。");
+            throw new NnueError("NNUE_RESOLVE_FAILED", t("nnue.loader.fileMissingError"));
         }
         const problem = findNnueMetaProblem(meta);
-        if (problem) throw problem;
+        if (problem) throw localizeMetaProblem(problem);
         return {
             layerStacks: meta.layerStacks,
             nnueId,
@@ -84,7 +105,10 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
 
             // storage がない場合はエラー（fvScale を解決できない）
             if (!storage) {
-                throw new NnueError("NNUE_RESOLVE_FAILED", "評価関数ストレージが利用できません。");
+                throw new NnueError(
+                    "NNUE_RESOLVE_FAILED",
+                    t("nnue.loader.storageUnavailableError"),
+                );
             }
 
             const presetKey = selection.presetKey;
@@ -96,7 +120,7 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
                     meta,
                     getPresetDisplayName?.(presetKey) || meta.displayName,
                 );
-                if (problem) throw problem;
+                if (problem) throw localizeMetaProblem(problem);
                 return createResolvedNnue(meta.id);
             }
 
@@ -104,14 +128,14 @@ export function useLazyNnueLoader(options?: UseLazyNnueLoaderOptions): UseLazyNn
             const displayName = getPresetDisplayName?.(presetKey) ?? presetKey;
             throw new NnueError(
                 "NNUE_NOT_DOWNLOADED",
-                `評価関数「${displayName}」がダウンロードされていません。「AI（評価関数）」からダウンロードしてください。`,
+                t("nnue.loader.downloadRequiredError", { name: displayName }),
             );
         } catch (e) {
             if (e instanceof NnueError) {
                 setError(e);
                 throw e;
             }
-            const err = new NnueError("NNUE_RESOLVE_FAILED", "評価関数の解決に失敗しました", e);
+            const err = new NnueError("NNUE_RESOLVE_FAILED", t("nnue.loader.resolveError"), e);
             setError(err);
             throw err;
         }

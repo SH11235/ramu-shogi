@@ -5,6 +5,7 @@ import {
     ensureWasmModule,
     is_nnue_compatible,
 } from "@shogi/engine-wasm";
+import { t } from "@shogi/i18n";
 import { StoredBoardPatternProvider } from "@shogi/ui/components/shogi-match/hooks/useBoardPattern";
 import { NnueProvider } from "@shogi/ui/providers/NnueContext";
 import { UsageTrackingProvider } from "@shogi/ui/providers/UsageContext";
@@ -36,7 +37,7 @@ const validateNnueHeader = async (header: Uint8Array, fileSize: number) => {
         if (isStaleAssetError(error) || (await assetReturnsNotOk(defaultWasmModuleUrl))) {
             reloadForStaleDeploy();
         }
-        throw new NnueError("NNUE_VALIDATOR_UNAVAILABLE", "wasm を読み込めませんでした", error);
+        throw new NnueError("NNUE_VALIDATOR_UNAVAILABLE", t("app.wasm.loadError"), error);
     }
     return {
         format: detect_nnue_format(header, BigInt(fileSize)) as NnueFormat,
@@ -61,7 +62,7 @@ function AppProvidersInner(): ReactElement {
                                 className="font-medium underline"
                                 onClick={retrySync}
                             >
-                                再確認
+                                {t("app.wasm.recheckButton")}
                             </button>
                         </div>
                     </StatusBanner>

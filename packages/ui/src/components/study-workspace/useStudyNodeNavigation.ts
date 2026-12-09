@@ -1,4 +1,5 @@
 import { type KifuNode, type KifuTree, studyChildNodeId } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
 import type { Message, PromotionSelection, Selection } from "../shogi-match/types";
 import { resolveStudyLine, studyPathTo } from "./studyView";
@@ -96,7 +97,7 @@ export function useStudyNodeNavigation({
         onCurrentNodeChange?.(currentNodeId);
         if (wasSeen && !wasRejectedAdd && !hiddenAncestors.has(requestedNodeId)) {
             onMessageChange({
-                text: "見ていた変化は別の画面で削除されました。分岐の手前の局面に移りました。",
+                text: t("study.navigation.deletedVariationNotice"),
                 type: "warning",
             });
         }

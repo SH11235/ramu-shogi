@@ -1,8 +1,9 @@
 import type { BookTree, BookTreeNode } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { formatMoveSimple } from "../shogi-match/utils/kifFormat";
 
 export function moveLabel(tree: BookTree, node: BookTreeNode): string {
-    if (node.parent === null || !node.move) return "開始局面";
+    if (node.parent === null || !node.move) return t("book.position.startLabel");
     const parent = tree.nodes[node.parent];
     return formatMoveSimple(node.move, parent.position.turn, parent.position.board);
 }

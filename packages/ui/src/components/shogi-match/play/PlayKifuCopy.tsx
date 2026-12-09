@@ -1,5 +1,6 @@
 import { movesToCsa } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { useUsageTracker } from "../../../providers/UsageContext";
@@ -11,14 +12,14 @@ import { isHirateStart } from "./startPositions";
 
 type KifuFormat = "kif" | "csa" | "usi";
 
-const FORMATS: ReadonlyArray<{ id: KifuFormat; label: string; description: string }> = [
-    { id: "kif", label: "KIF", description: "多くの将棋ソフト・サイトで読める棋譜" },
-    { id: "csa", label: "CSA", description: "コンピュータ将棋の対局で使う形式" },
-    { id: "usi", label: "USI", description: "開始局面と指し手（USI の position の形）" },
+const FORMATS: ReadonlyArray<{ id: KifuFormat; label: string; description: SimpleMessageId }> = [
+    { id: "kif", label: "KIF", description: "match.playKifuCopy.kifFormatDescription" },
+    { id: "csa", label: "CSA", description: "match.playKifuCopy.csaFormatDescription" },
+    { id: "usi", label: "USI", description: "match.playKifuCopy.usiFormatDescription" },
 ];
 
 /** CSA にできない棋譜（平手でない開始局面・パスを含む）のときの説明。 */
-const CSA_UNAVAILABLE = "CSA は、平手から指したパスのない棋譜だけコピーできます";
+const CSA_UNAVAILABLE = "match.playKifuCopy.csaUnavailableReason";
 
 /** 形式ごとの棋譜の文字列を作り、クリップボードに写す。 */
 function useKifuCopy(): {
@@ -46,8 +47,8 @@ function useKifuCopy(): {
         if (!csaAvailable) return null;
         try {
             return movesToCsa(moves, {
-                senteName: play?.playerNames.sente,
-                goteName: play?.playerNames.gote,
+                senteName: (play?.recordPlayerNames ?? play?.playerNames)?.sente,
+                goteName: (play?.recordPlayerNames ?? play?.playerNames)?.gote,
             });
         } catch {
             return null;
@@ -79,8 +80,6 @@ function useKifuCopy(): {
     };
 }
 
-const COPY_FAILED = "コピーできませんでした（クリップボードの許可を確認）";
-
 const labelOf = (format: KifuFormat): string =>
     FORMATS.find((candidate) => candidate.id === format)?.label ?? format;
 
@@ -103,7 +102,9 @@ export function KifuCopyButtons({
                     centered && "justify-center",
                 )}
             >
-                <span className="text-sm text-wafuu-sumi-light">棋譜をコピー</span>
+                <span className="text-sm text-wafuu-sumi-light">
+                    {t("match.playKifuCopy.copyRecordButton")}
+                </span>
                 {FORMATS.map((format) => {
                     const disabled = format.id === "csa" && !csaAvailable;
                     return (
@@ -113,8 +114,10 @@ export function KifuCopyButtons({
                             variant="outline"
                             size="sm"
                             disabled={disabled}
-                            title={disabled ? CSA_UNAVAILABLE : format.description}
-                            aria-label={`${format.label} 形式でコピー`}
+                            title={t(disabled ? CSA_UNAVAILABLE : format.description)}
+                            aria-label={t("match.playKifuCopy.copyFormatButton", {
+                                format: format.label,
+                            })}
                             className={cn(
                                 PLAY_OUTLINE_BUTTON,
                                 inSheet
@@ -130,12 +133,13 @@ export function KifuCopyButtons({
             </div>
             {inSheet && !csaAvailable && (
                 <span className="text-xs tracking-tight text-wafuu-sumi-light">
-                    {CSA_UNAVAILABLE}
+                    {t(CSA_UNAVAILABLE)}
                 </span>
             )}
             <span aria-live="polite" className="min-h-4 text-xs leading-4 text-wafuu-sumi-light">
-                {copyFailed && COPY_FAILED}
-                {copiedFormat && `${labelOf(copiedFormat)} をコピーしました`}
+                {copyFailed && t("match.playKifuCopy.clipboardError")}
+                {copiedFormat &&
+                    t("match.playKifuCopy.copiedFormatMessage", { format: labelOf(copiedFormat) })}
             </span>
         </div>
     );

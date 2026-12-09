@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 /**
  * 終局済み一覧の上に置く「進行中の対局」セクション。
  *
@@ -37,11 +38,13 @@ export function RshogiCsaLiveGamesSection({
         <section aria-labelledby="rshogi-live-games-heading" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="rshogi-live-games-heading" className={SECTION_TITLE_CLASS}>
-                    進行中の対局
+                    {t("viewer.liveSection.heading")}
                 </h2>
                 <div className="flex items-center gap-3">
                     <span className="text-xs text-wafuu-sumi-light">
-                        {errorMessage ? "最新の状態を取得できませんでした" : "60 秒ごとに自動更新"}
+                        {errorMessage
+                            ? t("viewer.liveSection.staleMessage")
+                            : t("viewer.liveSection.autoRefreshMessage")}
                     </span>
                     <button
                         type="button"
@@ -49,7 +52,9 @@ export function RshogiCsaLiveGamesSection({
                         disabled={isLoading}
                         className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        {isLoading ? "更新中..." : "更新"}
+                        {isLoading
+                            ? t("viewer.liveSection.refreshingButton")
+                            : t("viewer.liveSection.refreshButton")}
                     </button>
                 </div>
             </div>

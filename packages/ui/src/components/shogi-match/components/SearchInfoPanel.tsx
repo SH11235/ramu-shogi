@@ -1,5 +1,6 @@
 import type { Player } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { formatNumber, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { formatEval, toEngineSearchSummary } from "../utils/kifFormat";
@@ -35,13 +36,29 @@ export function SearchInfoPanel({
     const details = (
         <div className="text-xs">
             <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums">
-                <span>{side === "sente" ? "▲" : "△"} 思考中</span>
-                <span>深さ {depth}</span>
-                <span>評価 {formatEval(scoreCp, scoreMate) || "-"}</span>
+                <span>
+                    {side === "sente" ? "▲" : "△"} {t("match.searchInfo.thinkingLabel")}
+                </span>
+                <span>{t("match.searchInfo.depthValue", { value: depth })}</span>
+                <span>
+                    {t("match.searchInfo.evaluationValue", {
+                        value: formatEval(scoreCp, scoreMate) || "-",
+                    })}
+                </span>
                 <span>nodes {formatCount(info.nodes)}</span>
                 <span>NPS {formatCount(info.nps)}</span>
                 <span>
-                    時間 {info.timeMs === undefined ? "-" : `${(info.timeMs / 1000).toFixed(1)}秒`}
+                    {t("match.searchInfo.timeValue", {
+                        value:
+                            info.timeMs === undefined
+                                ? "-"
+                                : t("match.searchInfo.elapsedSeconds", {
+                                      seconds: formatNumber(info.timeMs / 1000, {
+                                          minimumFractionDigits: 1,
+                                          maximumFractionDigits: 1,
+                                      }),
+                                  }),
+                    })}
                 </span>
                 <span>hash {info.hashfull === undefined ? "-" : `${info.hashfull}‰`}</span>
             </div>
@@ -59,14 +76,20 @@ export function SearchInfoPanel({
                     type="button"
                     className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg border border-border bg-card px-2 py-1 text-xs tabular-nums"
                     onClick={() => setDetailsOpen(true)}
-                    aria-label="探索情報の詳細"
+                    aria-label={t("match.searchInfo.detailsLabel")}
                 >
-                    <span>{side === "sente" ? "▲" : "△"} 思考中</span>
+                    <span>
+                        {side === "sente" ? "▲" : "△"} {t("match.searchInfo.thinkingLabel")}
+                    </span>
                     <span>NPS {formatCount(info.nps)}</span>
-                    <span>深さ {info.depth ?? "-"}</span>
-                    <span>詳細</span>
+                    <span>{t("match.searchInfo.depthValue", { value: info.depth ?? "-" })}</span>
+                    <span>{t("match.searchInfo.detailsButton")}</span>
                 </button>
-                <BottomSheet open={detailsOpen} onOpenChange={setDetailsOpen} title="探索情報">
+                <BottomSheet
+                    open={detailsOpen}
+                    onOpenChange={setDetailsOpen}
+                    title={t("match.searchInfo.title")}
+                >
                     {details}
                 </BottomSheet>
             </>

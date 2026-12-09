@@ -42,6 +42,7 @@ export interface PlayScreenConfig {
     loadStartPosition: (sfen: string) => void;
     /** 対局者の名前（人は「あなた」、AI はその名前） */
     playerNames: Record<Player, string>;
+    recordPlayerNames?: Record<Player, string>;
     /** 開始局面の編集中の手番（どちらから指し始めるか）と、その切り替え */
     editTurn: Player;
     setEditTurn: (turn: Player) => void;

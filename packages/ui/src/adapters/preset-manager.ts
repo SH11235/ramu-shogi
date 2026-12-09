@@ -15,6 +15,7 @@ import {
     type PresetWithStatus,
     validateLayerStacks,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 
 /**
  * プリセットダウンロード進捗ハンドラー
@@ -41,8 +42,6 @@ export const PRESET_MANIFEST_TIMEOUT_MS = 15_000;
  * 全体の時間で区切ると、遅い回線で進んでいるダウンロードまで打ち切ってしまう。
  */
 const PRESET_DOWNLOAD_STALL_MS = 30_000;
-
-const STALLED_MESSAGE = "通信が止まったため、ダウンロードを中断しました。もう一度お試しください";
 
 /** 利用者が取り消したときに投げる。呼び出し側は `signal.aborted` で失敗と分ける。 */
 function abortError(): DOMException {
@@ -73,7 +72,9 @@ function createStallGuard(stallMs: number, outer?: AbortSignal) {
             pause();
             timer = setTimeout(() => {
                 stalled = true;
-                controller.abort(new NnueError("NNUE_DOWNLOAD_STALLED", STALLED_MESSAGE));
+                controller.abort(
+                    new NnueError("NNUE_DOWNLOAD_STALLED", t("preset.download.stalledError")),
+                );
             }, stallMs);
         },
         pause,
@@ -132,7 +133,7 @@ export async function fetchPresetManifest(
         if (!response.ok) {
             throw new NnueError(
                 "NNUE_DOWNLOAD_FAILED",
-                `manifest.json の取得に失敗しました: ${response.status}`,
+                t("preset.download.manifestStatusError", { status: response.status }),
             );
         }
         const manifest = (await response.json()) as PresetManifest;
@@ -142,13 +143,13 @@ export async function fetchPresetManifest(
         if (controller.signal.aborted) {
             throw new NnueError(
                 "NNUE_DOWNLOAD_STALLED",
-                "AI の一覧を取得できませんでした。通信が止まっているようです",
+                t("preset.download.manifestStalledError"),
                 error,
             );
         }
         throw new NnueError(
             "NNUE_DOWNLOAD_FAILED",
-            "manifest.json の取得に失敗しました。ネットワークを確認してください。",
+            t("preset.download.manifestNetworkError"),
             error,
         );
     } finally {
@@ -201,22 +202,19 @@ async function downloadPresetGuarded(
     if (preset.recommendedFvScale === undefined) {
         throw new NnueError(
             "NNUE_DOWNLOAD_FAILED",
-            `プリセット「${preset.displayName}」の FV_SCALE が manifest に設定されていません`,
+            t("preset.download.missingFvScaleError", { name: preset.displayName }),
         );
     }
 
     if (preset.format?.architecture?.includes("LayerStacks") && !preset.layerStacks) {
-        throw new NnueError(
-            "NNUE_INVALID_FORMAT",
-            "LayerStacks プリセットの振り分け方式が未設定です",
-        );
+        throw new NnueError("NNUE_INVALID_FORMAT", t("preset.download.missingLayerStacksError"));
     }
 
     // サイズチェック（ダウンロード前）
     if (preset.size > NNUE_MAX_SIZE_BYTES) {
         throw new NnueError(
             "NNUE_SIZE_EXCEEDED",
-            `ファイルサイズが上限（${formatFileSize(NNUE_MAX_SIZE_BYTES)}）を超えています`,
+            t("preset.download.fileTooLargeError", { limit: formatFileSize(NNUE_MAX_SIZE_BYTES) }),
         );
     }
 
@@ -236,17 +234,13 @@ async function downloadPresetGuarded(
         if (!response.ok) {
             throw new NnueError(
                 "NNUE_DOWNLOAD_FAILED",
-                `ダウンロードに失敗しました: ${response.status}`,
+                t("preset.download.statusError", { status: response.status }),
             );
         }
     } catch (error) {
         if (guard.signal.aborted) throw guard.signal.reason;
         if (error instanceof NnueError) throw error;
-        throw new NnueError(
-            "NNUE_DOWNLOAD_FAILED",
-            "ダウンロードに失敗しました。ネットワークを確認してください。",
-            error,
-        );
+        throw new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.download.networkError"), error);
     }
 
     // Content-Length がある場合はサイズ検証（ただし Content-Encoding がない場合のみ）
@@ -256,14 +250,17 @@ async function downloadPresetGuarded(
     if (contentLength && !contentEncoding && Number(contentLength) !== preset.size) {
         throw new NnueError(
             "NNUE_SIZE_MISMATCH",
-            `ファイルサイズが一致しません（期待: ${preset.size}, 実際: ${contentLength}）`,
+            t("preset.download.sizeMismatchError", {
+                expected: preset.size,
+                actual: contentLength,
+            }),
         );
     }
 
     // 進捗付きダウンロード
     const reader = response.body?.getReader();
     if (!reader) {
-        throw new NnueError("NNUE_DOWNLOAD_FAILED", "レスポンスボディを読み取れません");
+        throw new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.download.readBodyError"));
     }
 
     const chunks: Uint8Array[] = [];
@@ -301,7 +298,7 @@ async function downloadPresetGuarded(
     if (loaded !== preset.size) {
         throw new NnueError(
             "NNUE_SIZE_MISMATCH",
-            `ファイルサイズが一致しません（期待: ${preset.size}, 実際: ${loaded}）`,
+            t("preset.download.sizeMismatchError", { expected: preset.size, actual: loaded }),
         );
     }
 
@@ -324,7 +321,7 @@ async function downloadPresetGuarded(
     // SHA-256 検証
     const hash = await computeSha256(data.buffer);
     if (hash !== preset.sha256) {
-        throw new NnueError("NNUE_HASH_MISMATCH", "ファイル検証に失敗しました（ハッシュ不一致）");
+        throw new NnueError("NNUE_HASH_MISMATCH", t("preset.download.hashMismatchError"));
     }
 
     let layerStacks = preset.layerStacks;
@@ -335,7 +332,7 @@ async function downloadPresetGuarded(
             (layerStacks?.bucketMode !== "progresskpabs" &&
                 layerStacks?.bucketMode !== "progresskpabsq16")
         ) {
-            throw new NnueError("NNUE_INVALID_FORMAT", "進行度係数の配布設定が不正です");
+            throw new NnueError("NNUE_INVALID_FORMAT", t("preset.download.progressConfigError"));
         }
         let coefficientResponse: Response;
         try {
@@ -345,15 +342,15 @@ async function downloadPresetGuarded(
             if (guard.signal.aborted) throw guard.signal.reason;
             throw new NnueError(
                 "NNUE_DOWNLOAD_FAILED",
-                "進行度係数をダウンロードできませんでした",
+                t("preset.download.progressDownloadError"),
                 error,
             );
         }
         if (!coefficientResponse.ok)
-            throw new NnueError("NNUE_DOWNLOAD_FAILED", "進行度係数をダウンロードできませんでした");
+            throw new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.download.progressDownloadError"));
         const coefficientReader = coefficientResponse.body?.getReader();
         if (!coefficientReader)
-            throw new NnueError("NNUE_DOWNLOAD_FAILED", "進行度係数を読み込めませんでした");
+            throw new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.download.progressReadError"));
         const coefficientBytes = new Uint8Array(coefficients.size);
         let coefficientOffset = 0;
         try {
@@ -364,7 +361,7 @@ async function downloadPresetGuarded(
                     await coefficientReader.cancel();
                     throw new NnueError(
                         "NNUE_SIZE_MISMATCH",
-                        "進行度係数のサイズが上限を超えています",
+                        t("preset.download.progressTooLargeError"),
                     );
                 }
                 coefficientBytes.set(value, coefficientOffset);
@@ -387,12 +384,21 @@ async function downloadPresetGuarded(
         }
         guard.pause();
         if (coefficientOffset !== coefficients.size)
-            throw new NnueError("NNUE_SIZE_MISMATCH", "進行度係数のサイズが一致しません");
+            throw new NnueError(
+                "NNUE_SIZE_MISMATCH",
+                t("preset.download.progressSizeMismatchError"),
+            );
         const coefficientData = coefficientBytes.buffer;
         if (coefficientData.byteLength !== coefficients.size)
-            throw new NnueError("NNUE_SIZE_MISMATCH", "進行度係数のサイズが一致しません");
+            throw new NnueError(
+                "NNUE_SIZE_MISMATCH",
+                t("preset.download.progressSizeMismatchError"),
+            );
         if ((await computeSha256(coefficientData)) !== coefficients.sha256)
-            throw new NnueError("NNUE_HASH_MISMATCH", "進行度係数のハッシュが一致しません");
+            throw new NnueError(
+                "NNUE_HASH_MISMATCH",
+                t("preset.download.progressHashMismatchError"),
+            );
         layerStacks = {
             ...layerStacks,
             progressCoeffBase64: encodeProgressCoefficients(
@@ -557,7 +563,10 @@ export function createPresetManager(options: PresetManagerOptions) {
             const manifest = await this.getManifest();
             const preset = manifest.presets.find((p) => p.presetKey === presetKey);
             if (!preset) {
-                throw new NnueError("NNUE_NOT_FOUND", `プリセット "${presetKey}" が見つかりません`);
+                throw new NnueError(
+                    "NNUE_NOT_FOUND",
+                    t("preset.download.presetNotFoundError", { presetKey }),
+                );
             }
             return downloadPreset(preset, storage, onProgress, { signal });
         },

@@ -5,6 +5,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { Button } from "../../button";
@@ -64,8 +65,10 @@ function PlaySearchLimitForm({
         limit === null
             ? error
             : limit.kind === "nodes"
-              ? `毎手 ${formatNodeCount(limit.nodes)}局面まで読んで指します。端末の速さで考える時間が変わります。`
-              : `毎手 ${formatSearchLimit(limit)} まで読んで指します。深くすると、1 手に長くかかることがあります。`;
+              ? t("match.searchLimitDialog.nodeLimitHelp", { nodes: formatNodeCount(limit.nodes) })
+              : t("match.searchLimitDialog.depthLimitHelp", {
+                    limit: formatSearchLimit(limit) ?? "",
+                });
 
     const apply = () => {
         if (limit === null) return;
@@ -82,7 +85,9 @@ function PlaySearchLimitForm({
             }}
         >
             <label className="flex items-center gap-1.5 text-sm text-wafuu-sumi">
-                {kind === "nodes" ? "ノード数" : "深さ"}
+                {kind === "nodes"
+                    ? t("match.searchLimitDialog.nodeCountLabel")
+                    : t("match.searchLimitDialog.depthLabel")}
                 <input
                     type="text"
                     inputMode="numeric"
@@ -90,7 +95,7 @@ function PlaySearchLimitForm({
                     onChange={(event) => setText(event.target.value)}
                     className={NUMBER_INPUT_CLASS}
                 />
-                {kind === "nodes" && "局面"}
+                {kind === "nodes" && t("match.searchLimitDialog.nodeUnit")}
             </label>
             <p
                 role={error ? "alert" : undefined}
@@ -108,14 +113,14 @@ function PlaySearchLimitForm({
                     className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
                     onClick={() => onOpenChange(false)}
                 >
-                    やめる
+                    {t("common.cancelButton")}
                 </Button>
                 <Button
                     type="submit"
                     disabled={error !== null}
                     className={cn("h-10 flex-1 font-semibold", PLAY_PRIMARY_BUTTON)}
                 >
-                    この量にする
+                    {t("match.searchLimitDialog.confirmButton")}
                 </Button>
             </div>
         </form>

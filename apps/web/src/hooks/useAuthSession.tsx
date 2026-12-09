@@ -4,9 +4,10 @@ import type {
     AuthSessionUser,
     UpdateProfileRequest,
 } from "@shogi/api-contract";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
-import { RATE_LIMITED_MESSAGE } from "../lib/rateLimitMessage";
+import { rateLimitedMessage } from "../lib/rateLimitMessage";
 
 const AUTH_SESSION_SYNC_EVENT = "ramu-auth-session-sync";
 
@@ -15,12 +16,11 @@ const AUTH_SESSION_SYNC_EVENT = "ramu-auth-session-sync";
  * ログイン状態が分かるのを待つ画面（研究ノートの入口など）が進めなくなる。
  */
 export const AUTH_SESSION_TIMEOUT_MS = 10_000;
-const SESSION_TIMEOUT_MESSAGE = "ログイン状態を確認できませんでした（時間切れ）";
 
 export type SessionUser = AuthSessionUser;
 
 export async function parseApiError(response: Response): Promise<string> {
-    if (response.status === 429) return RATE_LIMITED_MESSAGE;
+    if (response.status === 429) return rateLimitedMessage();
     try {
         const payload = (await response.json()) as ApiErrorResponse;
         if (typeof payload.message === "string" && payload.message.trim() !== "") {
@@ -33,7 +33,7 @@ export async function parseApiError(response: Response): Promise<string> {
         // noop
     }
 
-    return `リクエストに失敗しました (${response.status})`;
+    return t("app.authSession.sessionRequestError", { status: response.status });
 }
 
 export function dispatchAuthSessionSyncEvent(): void {
@@ -120,7 +120,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }): Reac
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
-                const timeoutError = new Error(SESSION_TIMEOUT_MESSAGE);
+                const timeoutError = new Error(t("app.authSession.timeoutError"));
                 controller.abort(timeoutError);
                 reject(timeoutError);
             }, AUTH_SESSION_TIMEOUT_MS);
@@ -131,7 +131,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }): Reac
         } catch (nextError) {
             if (!isLatest()) return;
             setError(
-                nextError instanceof Error ? nextError.message : "セッションの取得に失敗しました",
+                nextError instanceof Error ? nextError.message : t("app.authSession.sessionError"),
             );
         } finally {
             clearTimeout(timer);

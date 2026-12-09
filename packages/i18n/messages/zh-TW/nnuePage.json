@@ -1,0 +1,6 @@
+{
+    "account.loadError": "無法載入帳號中的 AI",
+    "account.saveError": "無法儲存至帳號",
+    "account.importError": "無法從帳號匯入",
+    "account.removeError": "無法從帳號刪除"
+}

@@ -5,6 +5,7 @@ import {
     deriveLastMove,
     getPositionService,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { formatKifEnding } from "../utils/kifEnding";
 import type { KifEnding, KifMove } from "../utils/kifFormat";
@@ -166,7 +167,10 @@ export function useKifuImportExport({
         );
         const result = await getPositionService().replayMovesStrict(sfen, moves, passRightsOption);
         if (result.error || result.applied.length !== moves.length) {
-            throw new Error(result.error ?? `${result.applied.length + 1} 手目を適用できません`);
+            throw new Error(
+                result.error ??
+                    t("match.kifuImport.applyPlyError", { ply: result.applied.length + 1 }),
+            );
         }
     };
 
@@ -185,7 +189,9 @@ export function useKifuImportExport({
             const result = applyMoveAllowingStudyPass(current, move, { validateTurn: false });
             if (!result.ok) {
                 if (strict) {
-                    throw new Error(`${prepared.length + 1} 手目（${move}）を適用できません`);
+                    throw new Error(
+                        t("match.kifuImport.applyMoveError", { ply: prepared.length + 1, move }),
+                    );
                 }
                 break;
             }
@@ -315,7 +321,7 @@ export function useKifuImportExport({
             setIsEditMode(false);
             setIsMatchRunning(false);
         } catch (error) {
-            throw new Error(`SFENの適用に失敗しました: ${String(error)}`);
+            throw new Error(t("match.kifuImport.applySfenError", { error: String(error) }));
         }
     };
 
@@ -337,13 +343,15 @@ export function useKifuImportExport({
         if (startSfenFromKif?.trim()) {
             const parsed = parseSfen(startSfenFromKif);
             if (!parsed.sfen) {
-                throw new Error("開始局面のSFENが空です。");
+                throw new Error(t("match.kifuImport.emptyStartSfenError"));
             }
             startSfenToLoad = parsed.sfen;
             try {
                 startPosition = await service.parseSfen(startSfenToLoad);
             } catch (error) {
-                throw new Error(`開始局面の解析に失敗しました: ${String(error)}`);
+                throw new Error(
+                    t("match.kifuImport.parseStartPositionError", { error: String(error) }),
+                );
             }
         } else {
             startSfenToLoad = "startpos";

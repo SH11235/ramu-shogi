@@ -1,6 +1,8 @@
-import { getNnueErrorMessage, NnueError } from "@shogi/app-core";
+import { NnueError } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../button";
+import { getNnueErrorMessage } from "./nnueErrorMessage";
 
 interface NnueErrorAlertProps {
     /** エラー */
@@ -46,7 +48,7 @@ export function NnueErrorAlert({ error, onClose }: NnueErrorAlertProps): ReactEl
                     size="sm"
                     onClick={onClose}
                     className="min-w-0 shrink-0 p-1 text-inherit"
-                    aria-label="エラーを閉じる"
+                    aria-label={t("nnue.error.dismissButton")}
                 >
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path

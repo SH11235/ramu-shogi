@@ -1,5 +1,9 @@
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import type { Preview } from "@storybook/react-vite";
 import "./storybook.css";
+
+// 部品は表示言語の辞書から文を引くので、story は日本語の辞書で描く
+installSourceTranslatorForTests();
 
 // staging では Storybook がアプリと同じオリジン（`/storybook/`）で動くので、story が書く設定
 // （「読む」、など）がアプリの localStorage に入ると、開いているアプリの動作が変わる。story からの

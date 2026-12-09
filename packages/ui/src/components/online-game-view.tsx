@@ -7,6 +7,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type {
     AiSupportSettings,
     ErrorCode,
@@ -67,18 +68,15 @@ const BOARD_DISPLAY_SETTINGS = {
 // サーバーに拒否された操作のうち、利用者がやり直せるものだけ案内する
 function rejectedCommandNotice(code: ErrorCode, seat: Seat): string | null {
     if (code === "DESYNC") {
-        return "局面が更新されました。もう一度操作してください。";
+        return t("onlineGame.match.positionChangedError");
     }
     // 対局者の席でこのエラーになるのは、同じ席を後から開いた別の接続が操作している場合か、
     // この接続が席に結び付いていない場合。画面からはどちらか区別できないので断定しない
     if (code === "SPECTATOR_FORBIDDEN" && seat !== "s") {
-        return "この画面からは操作できません。別のタブやウィンドウで対局中の場合は、そちらで続けてください。";
+        return t("onlineGame.match.inactiveWindowError");
     }
     return null;
 }
-
-const CHECKMATE_REJECTED_NOTICE =
-    "サーバーではこの局面を詰みと判定しませんでした。指せる手が表示されないときは、投了で対局を終えてください。";
 
 // ─── メインコンポーネント ──────────────────────────────────────────────────────
 
@@ -347,11 +345,11 @@ export function OnlineGameView({
         const nextSfen = await getPositionService().boardToSfen(nextPos);
         // 変換を待つ間に切断や局面の更新があると、古い局面の SFEN を送ることになる
         if (connectionEpochRef.current !== epoch) {
-            setCommandNotice({ text: "指し手を送れませんでした。もう一度操作してください。" });
+            setCommandNotice({ text: t("onlineGame.match.moveSendError") });
             return;
         }
         if (positionVersionRef.current !== positionVersion) {
-            setCommandNotice({ text: "局面が更新されました。もう一度操作してください。" });
+            setCommandNotice({ text: t("onlineGame.match.positionChangedError") });
             return;
         }
         // 局面が変わっていなければ、その間に進んだイベント番号で送っても同じ局面を指す
@@ -606,12 +604,16 @@ export function OnlineGameView({
             : null;
 
     const playerNames = {
-        b: snapshot.players.b?.name ?? "先手",
-        w: snapshot.players.w?.name ?? "後手",
+        b: snapshot.players.b?.name ?? t("common.senteLabel"),
+        w: snapshot.players.w?.name ?? t("common.goteLabel"),
     };
 
     // KIF テキスト（対局終了後のダウンロード・コピー用）
-    const generatedKif = exportGameKif(gameState, snapshot.settings.startSfen, playerNames);
+    const recordPlayerNames = {
+        b: snapshot.players.b?.name ?? "先手",
+        w: snapshot.players.w?.name ?? "後手",
+    };
+    const generatedKif = exportGameKif(gameState, snapshot.settings.startSfen, recordPlayerNames);
 
     // 画面全体を覆うので、つながっていない間に出すと再読み込みの案内を押せなくなる
     const showTakebackApproval =
@@ -626,10 +628,10 @@ export function OnlineGameView({
         !gameResult && (isMyTurn || isSpectator) && (canSend || !analysisNeedsServer);
     const analyzeHintText =
         !gameResult && !isMyTurn && !isSpectator
-            ? "相手の手番中は解析できません。自分の手番になってから使用してください。"
+            ? t("onlineGame.match.analysisWrongTurnHint")
             : !gameResult && !canSend && analysisNeedsServer
-              ? "接続が戻るまで解析できません。"
-              : "「解析する」を押すと現在の局面をAIが分析します";
+              ? t("onlineGame.match.analysisOfflineHint")
+              : t("onlineGame.match.analysisHint");
     const aiPanelContent =
         aiSupport || analysis ? (
             <OnlineAiPanel
@@ -720,7 +722,9 @@ export function OnlineGameView({
                         />
                     ) : (
                         <div className="flex h-64 items-center justify-center">
-                            <p className="text-wafuu-sumi-light">局面を読み込み中...</p>
+                            <p className="text-wafuu-sumi-light">
+                                {t("onlineGame.match.positionLoadingMessage")}
+                            </p>
                         </div>
                     )
                 ) : // === PC: PCBoardContent（オフラインと共通） ===
@@ -754,7 +758,9 @@ export function OnlineGameView({
                     </div>
                 ) : (
                     <div className="flex h-64 items-center justify-center rounded-lg border border-border bg-card">
-                        <p className="text-wafuu-sumi-light">局面を読み込み中...</p>
+                        <p className="text-wafuu-sumi-light">
+                            {t("onlineGame.match.positionLoadingMessage")}
+                        </p>
                     </div>
                 )}
 
@@ -774,7 +780,10 @@ export function OnlineGameView({
                 {gameResult && (
                     <GameResultStrip
                         shown={endDialogClosed}
-                        text={`${formatGameResultTitle(gameResult, playerNames)}（${formatGameEndReason(gameResult)}）`}
+                        text={t("onlineGame.result.summaryLabel", {
+                            result: formatGameResultTitle(gameResult, playerNames),
+                            reason: formatGameEndReason(gameResult),
+                        })}
                         onReopen={() =>
                             dispatchUI({ type: "set_end_dialog_closed", closed: false })
                         }
@@ -820,9 +829,7 @@ export function OnlineGameView({
 
                 {(loadFailed || commandNotice) && (
                     <p role="alert" className="text-sm text-destructive">
-                        {loadFailed
-                            ? "局面を読み込めませんでした。ページを再読み込みしてください。"
-                            : commandNotice?.text}
+                        {loadFailed ? t("onlineGame.match.positionLoadError") : commandNotice?.text}
                     </p>
                 )}
 
@@ -835,7 +842,7 @@ export function OnlineGameView({
                             disabled={!canSend || !legalMoves.includes("pass")}
                             className="rounded-md bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            パス
+                            {t("onlineGame.match.passButton")}
                         </button>
                     )}
                     {!isSpectator &&
@@ -850,7 +857,7 @@ export function OnlineGameView({
                                 disabled={!canSend}
                                 className="rounded-md border border-wafuu-kincha/40 bg-wafuu-kincha/10 px-4 py-2 text-sm font-medium text-wafuu-kincha hover:bg-wafuu-kincha/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                待った
+                                {t("onlineGame.match.takebackButton")}
                             </button>
                         )}
                     {!isSpectator && !gameResult && (
@@ -865,16 +872,16 @@ export function OnlineGameView({
                         type="button"
                         onClick={() => dispatchUI({ type: "set_kifu_sheet_open", open: true })}
                         className="md:hidden rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-wafuu-sumi hover:bg-muted"
-                        aria-label="棋譜"
+                        aria-label={t("onlineGame.match.kifuTab")}
                     >
-                        棋譜
+                        {t("onlineGame.match.kifuTab")}
                     </button>
                     {(aiSupport || analysis) && (
                         <button
                             type="button"
                             onClick={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
                             className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
-                            aria-label="AI解析"
+                            aria-label={t("onlineGame.match.analysisTab")}
                         >
                             {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
                             <RamRunningIcon
@@ -883,7 +890,7 @@ export function OnlineGameView({
                                 running={false}
                                 className="mr-1 align-middle"
                             />
-                            AI解析
+                            {t("onlineGame.match.analysisTab")}
                         </button>
                     )}
                 </div>
@@ -891,7 +898,7 @@ export function OnlineGameView({
                 {/* 投了を案内するので、出し入れで投了ボタンの位置がずれないよう操作ボタンの下に置く */}
                 {showsCheckmateRejected && (
                     <p role="alert" className="text-sm text-destructive">
-                        {CHECKMATE_REJECTED_NOTICE}
+                        {t("onlineGame.match.checkmateRejectedError")}
                     </p>
                 )}
 
@@ -906,7 +913,7 @@ export function OnlineGameView({
                 {/* 観戦者数 */}
                 {snapshot.spectators > 0 && (
                     <p className="text-xs text-wafuu-sumi-light">
-                        観戦者: {snapshot.spectators} 人
+                        {t("onlineGame.match.spectatorsLabel", { count: snapshot.spectators })}
                     </p>
                 )}
             </div>
@@ -916,8 +923,10 @@ export function OnlineGameView({
                 <TabHeader
                     className="mb-2"
                     tabs={[
-                        { id: "kifu" as const, label: "棋譜" },
-                        ...(aiSupport || analysis ? [{ id: "ai" as const, label: "AI解析" }] : []),
+                        { id: "kifu" as const, label: t("onlineGame.match.kifuTab") },
+                        ...(aiSupport || analysis
+                            ? [{ id: "ai" as const, label: t("onlineGame.match.analysisTab") }]
+                            : []),
                     ]}
                     activeTab={rightTab}
                     onChange={setRightTab}
@@ -960,7 +969,7 @@ export function OnlineGameView({
                                           : undefined,
                                       analysisMarkers: analysisLog,
                                       gameRecordId: gameRecordIdRef.current,
-                                      playerNames,
+                                      playerNames: recordPlayerNames,
                                       result: gameResult,
                                   })
                             : undefined
@@ -975,7 +984,7 @@ export function OnlineGameView({
                 <BottomSheet
                     open={kifuSheetOpen}
                     onOpenChange={(open) => dispatchUI({ type: "set_kifu_sheet_open", open })}
-                    title="棋譜"
+                    title={t("onlineGame.match.kifuPanelTitle")}
                     height="half"
                 >
                     {kifuPanelContent}
@@ -987,7 +996,7 @@ export function OnlineGameView({
                 <BottomSheet
                     open={aiSheetOpen}
                     onOpenChange={(open) => dispatchUI({ type: "set_ai_sheet_open", open })}
-                    title="AI 解析"
+                    title={t("onlineGame.analysis.panelTitle")}
                     height="auto"
                 >
                     {aiPanelContent}

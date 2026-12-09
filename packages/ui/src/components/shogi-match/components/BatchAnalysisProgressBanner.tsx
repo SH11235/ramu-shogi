@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 
 /**
@@ -21,14 +22,20 @@ export function BatchAnalysisProgressBanner({
     return (
         <section
             className={cn("bg-primary/10 border border-primary/30 rounded-lg px-3 py-2", className)}
-            aria-label={`一括解析中: ${currentIndex}/${totalCount}手完了`}
+            aria-label={t("match.batchAnalysis.progressLabel", {
+                current: currentIndex,
+                total: totalCount,
+            })}
         >
             <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2 text-xs text-primary font-medium">
                     <span className="animate-pulse">●</span>
                     <span>
-                        一括解析中... {currentIndex}/{totalCount}
-                        {inProgress && inProgress.length > 1 && ` (${inProgress.length}手並列)`}
+                        {t("match.batchAnalysis.progressMessage", {
+                            current: currentIndex,
+                            total: totalCount,
+                            parallel: (inProgress?.length ?? 0) > 1 ? (inProgress?.length ?? 0) : 0,
+                        })}
                     </span>
                 </div>
                 {onCancel && (
@@ -37,7 +44,7 @@ export function BatchAnalysisProgressBanner({
                         onClick={onCancel}
                         className="px-2 py-0.5 text-xs rounded border cursor-pointer transition-colors bg-background text-wafuu-sumi border-border hover:bg-muted"
                     >
-                        キャンセル
+                        {t("common.dismissButton")}
                     </button>
                 )}
             </div>

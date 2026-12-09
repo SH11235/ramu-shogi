@@ -1,0 +1,15 @@
+{
+    "mobileGameInfo.panelTitle": "対局情報",
+    "floatingWindow.dragHandleLabel": "ウィンドウ移動ハンドル",
+    "boardPattern.plainLabel": "無地",
+    "boardPattern.checkeredLabel": "市松",
+    "about.dialogTitle": "このアプリについて",
+    "about.licenseHeading": "ライセンス",
+    "about.licenseDescription": "このアプリケーションは GNU General Public License v3.0 の下でライセンスされています。",
+    "about.sourceCodeLink": "ソースコード (GitHub)",
+    "about.fullLicenseLink": "ライセンス全文 (GPL-3.0)",
+    "about.nnueHeading": "NNUEファイルについて",
+    "about.nnueDescription": "アップロードされたNNUEファイルはユーザー提供コンテンツです。 そのライセンスは本アプリケーションでは管理・検証されません。 NNUEファイルの使用権を確認の上、ご利用ください。",
+    "about.pieceImagesHeading": "駒画像",
+    "about.pieceImagesCredit": "駒画像は sunfish-shogi 氏が CC0 1.0 Universal（パブリックドメイン）で公開している素材を使用しています。"
+}

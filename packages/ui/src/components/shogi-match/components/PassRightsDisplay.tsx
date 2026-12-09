@@ -8,6 +8,7 @@
  */
 
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../tooltip";
 
@@ -77,7 +78,9 @@ export function PassRightsDisplay({
                 className,
             )}
         >
-            <span className={cn("text-xs text-wafuu-sumi-light", compact && "sr-only")}>パス</span>
+            <span className={cn("text-xs text-wafuu-sumi-light", compact && "sr-only")}>
+                {t("match.passRights.compactLabel")}
+            </span>
             <div className="flex items-center gap-0.5">{dots}</div>
             {!compact && <span className="text-xs text-wafuu-sumi-light">({remaining})</span>}
         </div>
@@ -92,9 +95,7 @@ export function PassRightsDisplay({
                         <div className="cursor-help">{content}</div>
                     </TooltipTrigger>
                     <TooltipContent>
-                        <p>
-                            パス権: {remaining}/{max}
-                        </p>
+                        <p>{t("match.passRights.labelValue", { remaining, max })}</p>
                     </TooltipContent>
                 </Tooltip>
             </TooltipProvider>

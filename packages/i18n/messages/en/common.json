@@ -1,0 +1,21 @@
+{
+    "internalEngineLabel": "Built-in AI",
+    "retryButton": "Retry",
+    "reloadButton": "Reload",
+    "loadingMessage": "Loading...",
+    "copyButton": "Copy",
+    "loadMoreButton": "Load more",
+    "senteLabel": "Sente",
+    "goteLabel": "Gote",
+    "loadingEllipsisMessage": "Loading…",
+    "deleteButton": "Delete",
+    "reloadAgainButton": "Load again",
+    "closeButton": "Close",
+    "rateLimitedError": "Too many requests. Please wait a moment and try again.",
+    "sessionExpiredError": "Your sign-in session has expired. Please reload the page and sign in again.",
+    "cancelButton": "Cancel",
+    "privateVisibilityLabel": "Private",
+    "shareLinkCopied": "Share link copied.",
+    "shareLinkCopyError": "Failed to copy share link.",
+    "dismissButton": "Cancel"
+}

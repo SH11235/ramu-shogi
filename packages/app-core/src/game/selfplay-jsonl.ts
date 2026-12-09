@@ -7,6 +7,27 @@
  * 評価値はログでは手番側から見た値なので、ここで先手から見た値に直す。
  */
 
+type SelfplayJsonlParseIssue =
+    | { code: "invalidJson"; line: number }
+    | { code: "notObject"; line: number }
+    | { code: "duplicateMeta"; line: number }
+    | { code: "missingMoveFields"; line: number }
+    | { code: "duplicateMove"; line: number; gameId: number; ply: number }
+    | { code: "missingMove"; gameId: number; ply: number }
+    | { code: "missingTurn"; gameId: number; ply: number }
+    | { code: "repeatedTurn"; gameId: number; ply: number }
+    | { code: "truncatedGame"; gameId: number; resultPlies: number; lastPly: number };
+
+export class SelfplayJsonlParseError extends Error {
+    constructor(
+        readonly issue: SelfplayJsonlParseIssue,
+        diagnostic: string,
+    ) {
+        super(diagnostic);
+        this.name = "SelfplayJsonlParseError";
+    }
+}
+
 /** 対局ログの 1 手に付いていた探索の情報。評価値は先手から見た値。 */
 export interface SelfplayJsonlMoveInfo {
     /** その手を指したエンジンのラベル。 */
@@ -225,14 +246,21 @@ export function parseSelfplayJsonl(text: string): SelfplayJsonlLog {
             row = JSON.parse(line);
         } catch {
             if (index === lastIndex) continue;
-            throw new Error(`${index + 1} 行目を JSON として読めません`);
+            throw new SelfplayJsonlParseError(
+                { code: "invalidJson", line: index + 1 },
+                `${index + 1} 行目を JSON として読めません`,
+            );
         }
         if (!isObject(row))
-            throw new Error(`${index + 1} 行目が JSON のオブジェクトではありません`);
+            throw new SelfplayJsonlParseError(
+                { code: "notObject", line: index + 1 },
+                `${index + 1} 行目が JSON のオブジェクトではありません`,
+            );
         switch (row.type) {
             case "meta":
                 if (meta !== undefined) {
-                    throw new Error(
+                    throw new SelfplayJsonlParseError(
+                        { code: "duplicateMeta", line: index + 1 },
                         `${index + 1} 行目に 2 つ目の meta があります（ログを連結したものは読めません）`,
                     );
                 }
@@ -244,13 +272,15 @@ export function parseSelfplayJsonl(text: string): SelfplayJsonlLog {
                 const sfenBefore = str(row.sfen_before);
                 const move = str(row.move_usi);
                 if (gameId === undefined || ply === undefined || !sfenBefore || !move) {
-                    throw new Error(
+                    throw new SelfplayJsonlParseError(
+                        { code: "missingMoveFields", line: index + 1 },
                         `${index + 1} 行目の move に game_id / ply / sfen_before / move_usi がありません`,
                     );
                 }
                 const list = movesById.get(gameId) ?? [];
                 if (list.some((raw) => raw.ply === ply)) {
-                    throw new Error(
+                    throw new SelfplayJsonlParseError(
+                        { code: "duplicateMove", line: index + 1, gameId, ply },
                         `${index + 1} 行目: 第${gameId}局の ${ply} 手目が 2 回あります（ログを連結したものは読めません）`,
                     );
                 }
@@ -290,14 +320,23 @@ export function parseSelfplayJsonl(text: string): SelfplayJsonlLog {
         rawMoves.forEach((raw, index) => {
             // 行が欠けた・手番の壊れたログは、残りの手を別の手順として読んでしまうので断る。
             if (raw.ply !== first.ply + index) {
-                throw new Error(`第${gameId}局の ${first.ply + index} 手目の行がありません`);
+                throw new SelfplayJsonlParseError(
+                    { code: "missingMove", gameId, ply: first.ply + index },
+                    `第${gameId}局の ${first.ply + index} 手目の行がありません`,
+                );
             }
             if (raw.turn === undefined) {
-                throw new Error(`第${gameId}局の ${raw.ply} 手目の sfen_before に手番がありません`);
+                throw new SelfplayJsonlParseError(
+                    { code: "missingTurn", gameId, ply: raw.ply },
+                    `第${gameId}局の ${raw.ply} 手目の sfen_before に手番がありません`,
+                );
             }
             const previous = rawMoves[index - 1];
             if (previous && previous.turn === raw.turn) {
-                throw new Error(`第${gameId}局の ${raw.ply} 手目の手番が前の手と同じです`);
+                throw new SelfplayJsonlParseError(
+                    { code: "repeatedTurn", gameId, ply: raw.ply },
+                    `第${gameId}局の ${raw.ply} 手目の手番が前の手と同じです`,
+                );
             }
         });
         // 末尾の行が欠けていないか、結果の手数と照らす。結果の手数は最後に記録した手の手数と同じ
@@ -308,7 +347,8 @@ export function parseSelfplayJsonl(text: string): SelfplayJsonlLog {
         const reasonForCheck = resultRowForCheck?.reason;
         const slack = reasonForCheck === "watchdog" || reasonForCheck === "game_time_limit" ? 1 : 0;
         if (resultPlies !== undefined && lastPly + slack < resultPlies) {
-            throw new Error(
+            throw new SelfplayJsonlParseError(
+                { code: "truncatedGame", gameId, resultPlies, lastPly },
                 `第${gameId}局の末尾の手の行が欠けています（結果は ${resultPlies} 手、記録は ${lastPly} 手まで）`,
             );
         }

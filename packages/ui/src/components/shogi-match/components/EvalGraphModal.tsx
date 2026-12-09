@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { FloatingWindow } from "../../floating-window";
 import type { EvalHistory } from "../utils/kifFormat";
@@ -31,7 +32,7 @@ export function EvalGraphModal({
 }: EvalGraphModalProps): ReactElement | null {
     return (
         <FloatingWindow
-            title="評価値推移"
+            title={t("match.evalGraph.heading")}
             onClose={onClose}
             open={open}
             initialPosition={{

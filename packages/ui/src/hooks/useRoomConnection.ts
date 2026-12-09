@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import type { ErrorCode, RoomClient, ServerMessage, SnapshotPayload } from "@shogi/match-client";
 import {
     createRoomClient,
@@ -15,31 +16,31 @@ import { onlineStartSfenProblem } from "../components/PositionPresetSelector";
 function errorCodeToMessage(code: ErrorCode): string {
     switch (code) {
         case "ROOM_FULL":
-            return "この席はすでに埋まっています";
+            return t("onlineGame.room.seatTakenError");
         case "ROOM_NOT_FOUND":
-            return "ルームが見つかりません";
+            return t("onlineGame.room.notFoundError");
         case "ROOM_FINISHED":
-            return "この対局はすでに終了しています";
+            return t("onlineGame.room.alreadyFinishedError");
         case "ROOM_EXPIRED":
-            return "ルームの有効期限が切れました";
+            return t("onlineGame.room.expiredError");
         case "INVALID_TOKEN":
-            return "セッションが切れました。再度参加してください";
+            return t("onlineGame.room.sessionLostError");
         case "DESYNC":
-            return "同期エラーが発生しました。ページを再読み込みしてください";
+            return t("onlineGame.room.syncError");
         case "ILLEGAL_MOVE":
-            return "不正な指し手です";
+            return t("onlineGame.room.illegalMoveError");
         case "NOT_YOUR_TURN":
-            return "あなたの手番ではありません";
+            return t("onlineGame.room.wrongTurnError");
         case "RATE_LIMITED":
-            return "操作が多すぎます。しばらく待ってからお試しください";
+            return t("common.rateLimitedError");
         case "SPECTATOR_FORBIDDEN":
-            return "観戦者はこの操作を行えません";
+            return t("onlineGame.room.spectatorActionError");
         case "ANALYSIS_LIMIT_EXCEEDED":
-            return "AI 解析の使用回数が上限に達しました";
+            return t("onlineGame.room.analysisLimitError");
         case "AI_SUPPORT_DISABLED":
-            return "このルームでは AI サポートを使えません";
+            return t("onlineGame.room.aiSupportDisabledError");
         default:
-            return "エラーが発生しました";
+            return t("onlineGame.room.unknownError");
     }
 }
 
@@ -450,7 +451,7 @@ export function useRoomConnection({
     const handleJoin = (seatToJoin: "b" | "w" | "s"): void => {
         if (joinForm.isJoining) return;
         if (!joinForm.name.trim()) {
-            dispatchJoin({ type: "error", message: "プレイヤー名を入力してください" });
+            dispatchJoin({ type: "error", message: t("onlineGame.room.playerNameRequiredError") });
             return;
         }
         dispatchJoin({ type: "start_join", seat: seatToJoin });
@@ -458,7 +459,7 @@ export function useRoomConnection({
         const trimmedName = joinForm.name.trim();
 
         connectClient({
-            timeoutMessage: "接続がタイムアウトしました。再度お試しください。",
+            timeoutMessage: t("onlineGame.room.joinTimeoutError"),
             onOpen: (client) => {
                 client.join({ seat: seatToJoin, name: trimmedName });
             },
@@ -506,7 +507,7 @@ export function useRoomConnection({
         dispatchJoin({ type: "start_join", seat });
 
         connectClientEvent({
-            timeoutMessage: "接続がタイムアウトしました。再度参加してください。",
+            timeoutMessage: t("onlineGame.room.rejoinTimeoutError"),
             onOpen: (client) => {
                 client.resume({ resumeToken: token, lastEventId: 0 });
             },
@@ -519,7 +520,7 @@ export function useRoomConnection({
                     client.resume({ resumeToken: token, lastEventId: 0 });
                     return true;
                 },
-                errorMessage: () => "セッションが切れました。再度参加してください。",
+                errorMessage: () => t("onlineGame.room.rejoinSessionLostError"),
                 onError: forgetRejectedResumeToken(roomId),
             }),
         });

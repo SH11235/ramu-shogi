@@ -6,6 +6,7 @@
 
 import type { Piece, PositionState } from "@shogi/app-core";
 import { cloneBoard } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import {
     addToHand,
     cloneHandsState,
@@ -49,7 +50,7 @@ export function validateDrop(
     if (target.type === "delete") {
         // 玉は削除できない
         if (payload.pieceType === "K") {
-            return { ok: false, error: "玉は削除できません" };
+            return { ok: false, error: t("match.pieceDrop.deleteKingError") };
         }
         return { ok: true };
     }
@@ -58,11 +59,11 @@ export function validateDrop(
     if (target.type === "hand") {
         // board からのみ許可（hand/stock → hand は意味がない）
         if (origin.type !== "board") {
-            return { ok: false, error: "持ち駒から持ち駒への移動はできません" };
+            return { ok: false, error: t("match.pieceDrop.handToHandError") };
         }
         // 玉は持ち駒にできない（盤上に玉が無い局面は成り立たない）
         if (payload.pieceType === "K") {
-            return { ok: false, error: "玉は持ち駒にできません" };
+            return { ok: false, error: t("match.pieceDrop.kingInHandError") };
         }
         // 成り駒は生駒に戻る（自動）
         return { ok: true };
@@ -80,12 +81,12 @@ export function validateDrop(
         }
 
         if (existing && existing.owner === payload.owner) {
-            return { ok: false, error: "自分の駒がある場所には置けません" };
+            return { ok: false, error: t("match.pieceDrop.occupiedSquareError") };
         }
 
         // 相手の玉は取れない（取ると盤上から玉が無くなる）
         if (existing?.type === "K") {
-            return { ok: false, error: "玉は取れません" };
+            return { ok: false, error: t("match.pieceDrop.captureKingError") };
         }
 
         // 駒数制限チェック
@@ -99,7 +100,7 @@ export function validateDrop(
             // 玉は先手・後手それぞれ1枚まで
             if (baseType === "K") {
                 if (countPieces(position)[payload.owner].K >= PIECE_CAP.K) {
-                    return { ok: false, error: "玉はそれぞれ1枚までです" };
+                    return { ok: false, error: t("match.pieceDrop.oneKingPerSideError") };
                 }
             } else if (countTotalPieces(position)[baseType] >= PIECE_CAP[baseType]) {
                 // 上限は一組の駒の枚数なので、先手・後手を合わせた数で比べる
@@ -110,7 +111,7 @@ export function validateDrop(
         return { ok: true };
     }
 
-    return { ok: false, error: "不明なドロップ先" };
+    return { ok: false, error: t("match.pieceDrop.unknownTargetError") };
 }
 
 /**
@@ -202,7 +203,7 @@ export function applyDrop(
         };
     }
 
-    return { ok: false, next: position, error: "不明なドロップ先" };
+    return { ok: false, next: position, error: t("match.pieceDrop.unknownTargetError") };
 }
 
 /**

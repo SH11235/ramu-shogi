@@ -10,6 +10,7 @@ import {
     getNativeBatchParallelism,
     is_nnue_compatible,
 } from "@shogi/engine-tauri";
+import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
 import { EngineControlPanel, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
@@ -29,6 +30,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActiveEngineSettingsPanel } from "./components/ActiveEngineSettingsPanel";
 import { CsaGameView } from "./components/csa/CsaGameView";
 import { EngineManagerPanel } from "./components/EngineManagerPanel";
+import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { LocalNavigationButton } from "./components/LocalNavigationButton";
 import { RshogiViewerListView } from "./components/rshogi-viewer/RshogiViewerListView";
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
@@ -83,6 +85,8 @@ type AppMode =
 
 function App() {
     const [isInLocalMatch, setIsInLocalMatch] = useState(false);
+    // 言語の切り替えはページを読み直すので、終局後の書き出していない棋譜も消える。対局中に加えて確かめる
+    const [hasLocalRecord, setHasLocalRecord] = useState(false);
     const [appMode, setAppMode] = useState<AppMode>("local");
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
     const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
@@ -118,7 +122,9 @@ function App() {
             (error: unknown) => {
                 console.error("[study] 研究ノートを作れませんでした", error);
                 setStudyError(
-                    `研究ノートを作れませんでした: ${error instanceof Error ? error.message : String(error)}`,
+                    t("desktop.app.createStudyError", {
+                        detail: error instanceof Error ? error.message : String(error),
+                    }),
                 );
             },
         );
@@ -170,7 +176,7 @@ function App() {
         label?: string;
         sfen: string;
         moves?: string[];
-    }>({ label: "現在局面", sfen: "startpos", moves: [] });
+    }>({ label: t("desktop.app.currentPositionLabel"), sfen: "startpos", moves: [] });
 
     const [engineOptions, setEngineOptions] = useState<EngineOption[]>(() => [
         builtinEngineOption(1),
@@ -205,7 +211,9 @@ function App() {
             .catch((e) => {
                 console.error("Failed to load engine registrations:", e);
                 setStoreError(
-                    `外部エンジンの読み込みに失敗しました: ${e instanceof Error ? e.message : String(e)}`,
+                    t("desktop.app.loadEngineError", {
+                        detail: e instanceof Error ? e.message : String(e),
+                    }),
                 );
             });
     }, []);
@@ -238,19 +246,24 @@ function App() {
             if (sessionNotReadyTimerRef.current) {
                 clearTimeout(sessionNotReadyTimerRef.current);
             }
-            setSessionNotReadyMessage("エンジン起動後に設定を変更できます");
+            setSessionNotReadyMessage(t("desktop.app.sessionNotReadyMessage"));
             sessionNotReadyTimerRef.current = setTimeout(() => {
                 setSessionNotReadyMessage(null);
                 sessionNotReadyTimerRef.current = null;
             }, 3000);
             return;
         }
-        const sideLabel =
-            info.side === "sente" ? "☗ 先手" : info.side === "gote" ? "☖ 後手" : "🔍 解析";
         setEngineSettingsTarget({
             registration: reg,
             sessionId: info.sessionId,
-            label: `${sideLabel} ${reg.displayName}`,
+            label:
+                info.side === "sente"
+                    ? t("desktop.app.senteEngineSettingsTitle", { engineName: reg.displayName })
+                    : info.side === "gote"
+                      ? t("desktop.app.goteEngineSettingsTitle", { engineName: reg.displayName })
+                      : t("desktop.app.analysisEngineSettingsTitle", {
+                            engineName: reg.displayName,
+                        }),
         });
     };
 
@@ -359,27 +372,31 @@ function App() {
     return (
         <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
             <main className="mx-auto flex max-w-[1600px] flex-col gap-3 md:px-5">
-                <div className="flex justify-end gap-2 pt-2 px-1">
+                <div className="flex flex-wrap justify-end gap-2 pt-2 px-1">
                     <LocalNavigationButton
-                        label="研究ノート"
+                        label={t("desktop.app.studiesButton")}
                         confirmLeave={isInLocalMatch}
                         onNavigate={handleOpenStudies}
                     />
                     <LocalNavigationButton
-                        label="rshogi viewer"
+                        label={t("desktop.app.viewerButton")}
                         confirmLeave={isInLocalMatch}
                         onNavigate={handleSwitchToRshogiViewer}
                     />
                     <LocalNavigationButton
-                        label="CSA対局"
+                        label={t("desktop.app.csaButton")}
                         confirmLeave={isInLocalMatch}
                         onNavigate={handleSwitchToCsa}
                     />
+                    <LanguageSwitcher confirmLeave={hasLocalRecord} />
                 </div>
                 <ShogiMatch
-                    onPlayPhaseChange={(phase) =>
-                        setIsInLocalMatch(phase === "playing" || phase === "paused")
-                    }
+                    onPlayPhaseChange={(phase) => {
+                        setIsInLocalMatch(phase === "playing" || phase === "paused");
+                        setHasLocalRecord(
+                            phase === "playing" || phase === "paused" || phase === "finished",
+                        );
+                    }}
                     engineOptions={engineOptions}
                     fetchLegalMoves={(sfen, moves, options) =>
                         getLegalMoves({ sfen, moves, passRights: options?.passRights })
@@ -443,11 +460,11 @@ function App() {
                     >
                         <DialogHeader className="flex-row items-center justify-between gap-3">
                             <DialogTitle ref={managerTitle} tabIndex={-1} className="outline-none">
-                                エンジンの管理
+                                {t("desktop.app.engineManagerTitle")}
                             </DialogTitle>
                             <DialogClose asChild>
                                 <Button variant="ghost" size="sm">
-                                    閉じる
+                                    {t("common.closeButton")}
                                 </Button>
                             </DialogClose>
                         </DialogHeader>

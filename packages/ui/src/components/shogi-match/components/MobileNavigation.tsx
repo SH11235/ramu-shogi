@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import {
     BackTenIcon,
@@ -87,16 +88,28 @@ export function MobileNavigation({
 
     return (
         <nav
-            aria-label="局面の移動"
+            aria-label={t("match.mobileNavigation.navigationLabel")}
             className={cn("flex items-center justify-center gap-1", className)}
         >
-            <MobileNavButton title="最初へ" onClick={onToStart} disabled={!canGoBack}>
+            <MobileNavButton
+                title={t("match.mobileNavigation.firstButton")}
+                onClick={onToStart}
+                disabled={!canGoBack}
+            >
                 <FirstIcon className="h-5 w-5" />
             </MobileNavButton>
-            <MobileNavButton title="10手戻る" onClick={onBackTen} disabled={!canGoBack}>
+            <MobileNavButton
+                title={t("match.kifuNavigation.backTenButton")}
+                onClick={onBackTen}
+                disabled={!canGoBack}
+            >
                 <BackTenIcon className="h-5 w-5" />
             </MobileNavButton>
-            <MobileNavButton title="1手戻る" onClick={onBack} disabled={!canGoBack}>
+            <MobileNavButton
+                title={t("match.kifuNavigation.previousButton")}
+                onClick={onBack}
+                disabled={!canGoBack}
+            >
                 <PrevIcon className="h-5 w-5" />
             </MobileNavButton>
             {/* 3 桁の手数（143/143）でも幅が増えないよう、空白を入れず、狭い画面では文字を小さくする。 */}
@@ -112,13 +125,25 @@ export function MobileNavigation({
                     </output>
                 )}
             </div>
-            <MobileNavButton title="1手進む" onClick={onForward} disabled={!canGoForward}>
+            <MobileNavButton
+                title={t("match.kifuNavigation.nextButton")}
+                onClick={onForward}
+                disabled={!canGoForward}
+            >
                 <NextIcon className="h-5 w-5" />
             </MobileNavButton>
-            <MobileNavButton title="10手進む" onClick={onForwardTen} disabled={!canGoForward}>
+            <MobileNavButton
+                title={t("match.kifuNavigation.forwardTenButton")}
+                onClick={onForwardTen}
+                disabled={!canGoForward}
+            >
                 <ForwardTenIcon className="h-5 w-5" />
             </MobileNavButton>
-            <MobileNavButton title="最後へ" onClick={onToEnd} disabled={!canGoForward}>
+            <MobileNavButton
+                title={t("match.mobileNavigation.lastButton")}
+                onClick={onToEnd}
+                disabled={!canGoForward}
+            >
                 <LastIcon className="h-5 w-5" />
             </MobileNavButton>
         </nav>

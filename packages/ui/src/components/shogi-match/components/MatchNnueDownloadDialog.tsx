@@ -1,5 +1,6 @@
 import { formatFileSize } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
 import {
@@ -15,25 +16,19 @@ import { presetDownloadSize, type useMatchNnueDownload } from "../hooks/useMatch
 /** ダウンロードの目的ごとの文言。既定は対局の開始。 */
 const PURPOSE_TEXT = {
     match: {
-        description: "対局を始めるには、",
-        after: "ダウンロード後、自動で対局を開始します。",
-        action: "ダウンロードして対局開始",
-        ready: "ダウンロードは済んでいます。対局を始められます。",
-        readyAction: "対局開始",
+        action: "match.nnueDownload.downloadAndPlayButton",
+        ready: "match.nnueDownload.playReadyMessage",
+        readyAction: "match.setup.startButton",
     },
     analysis: {
-        description: "解析を始めるには、",
-        after: "ダウンロード後、自動で解析を始めます。",
-        action: "ダウンロードして解析",
-        ready: "ダウンロードは済んでいます。解析を始められます。",
-        readyAction: "解析開始",
+        action: "match.nnueDownload.downloadAndAnalyzeButton",
+        ready: "match.nnueDownload.analysisReadyMessage",
+        readyAction: "match.batchAnalysis.startButton",
     },
     speed: {
-        description: "測るには、",
-        after: "ダウンロード後、自動で測ります。",
-        action: "ダウンロードして測る",
-        ready: "ダウンロードは済んでいます。測り始められます。",
-        readyAction: "測る",
+        action: "match.nnueDownload.downloadAndBenchmarkButton",
+        ready: "match.nnueDownload.benchmarkReadyMessage",
+        readyAction: "match.nnueDownload.benchmarkButton",
     },
 } as const;
 
@@ -124,8 +119,17 @@ export function MatchNnueDownloadDialog({
     const remainingKeys = new Set(presets.map((preset) => preset.presetKey));
     // 見出し・説明・明細・ボタンは、すべてこの段階から決める（失敗の知らせと準備完了の見出しが並ばない）。
     const stage = busy ? "busy" : error ? "error" : ready ? "ready" : "confirm";
-    const description = (bytes: number) =>
-        `${text.description}${formatFileSize(bytes)} のダウンロードが必要です。${text.after}`;
+    const description = (bytes: number) => {
+        const size = formatFileSize(bytes);
+        switch (purpose) {
+            case "match":
+                return t("match.nnueDownload.playDownloadDescription", { size });
+            case "analysis":
+                return t("match.nnueDownload.analysisDownloadDescription", { size });
+            case "speed":
+                return t("match.nnueDownload.benchmarkDownloadDescription", { size });
+        }
+    };
     const saving = progress?.phase === "saving";
 
     // 押したボタンが押せなくなる・入れ替わるとフォーカスが外れるので、次に押すボタンへ移す。
@@ -178,10 +182,12 @@ export function MatchNnueDownloadDialog({
                                 <StableText
                                     shown={stage === "error" ? "confirm" : stage}
                                     options={{
-                                        confirm: `${names}をダウンロードしますか？`,
-                                        requested: `${requestedNames}をダウンロードしますか？`,
-                                        busy: "AIをダウンロードしています",
-                                        ready: "AIの準備ができました",
+                                        confirm: t("match.nnueDownload.confirmTitle", { names }),
+                                        requested: t("match.nnueDownload.confirmTitle", {
+                                            names: requestedNames,
+                                        }),
+                                        busy: t("match.nnueDownload.downloadingTitle"),
+                                        ready: t("match.nnueDownload.readyTitle"),
                                     }}
                                 />
                             </DialogTitle>
@@ -191,7 +197,7 @@ export function MatchNnueDownloadDialog({
                                     options={{
                                         confirm: description(total),
                                         requested: description(requestedTotal),
-                                        ready: text.ready,
+                                        ready: t(text.ready),
                                     }}
                                 />
                             </DialogDescription>
@@ -208,7 +214,7 @@ export function MatchNnueDownloadDialog({
                                         <span>
                                             {stage === "ready" ||
                                             !remainingKeys.has(preset.presetKey)
-                                                ? "保存済み"
+                                                ? t("match.nnueDownload.cachedStatus")
                                                 : formatFileSize(presetDownloadSize(preset))}
                                         </span>
                                     </li>
@@ -221,7 +227,7 @@ export function MatchNnueDownloadDialog({
                             {busy ? (
                                 <>
                                     <progress
-                                        aria-label="AIのダウンロード進捗"
+                                        aria-label={t("match.nnueDownload.progressLabel")}
                                         value={loaded}
                                         max={total || 1}
                                         className="h-2 w-full accent-wafuu-shu"
@@ -232,12 +238,12 @@ export function MatchNnueDownloadDialog({
                                     </p>
                                     {progress?.phase === "validating" && (
                                         <p className="text-sm text-wafuu-sumi-light">
-                                            ファイルを確認しています…
+                                            {t("match.nnueDownload.checkingMessage")}
                                         </p>
                                     )}
                                     {saving && (
                                         <p className="text-sm text-wafuu-sumi-light">
-                                            端末に保存しています…
+                                            {t("match.nnueDownload.savingMessage")}
                                         </p>
                                     )}
                                 </>
@@ -268,7 +274,10 @@ export function MatchNnueDownloadDialog({
                                 <StableText
                                     className="place-items-center"
                                     shown="stop"
-                                    options={{ cancel: "キャンセル", stop: "ダウンロードをやめる" }}
+                                    options={{
+                                        cancel: t("common.dismissButton"),
+                                        stop: t("match.nnueDownload.cancelDownloadButton"),
+                                    }}
                                 />
                             </Button>
                         ) : (
@@ -280,7 +289,10 @@ export function MatchNnueDownloadDialog({
                                 <StableText
                                     className="place-items-center"
                                     shown="cancel"
-                                    options={{ cancel: "キャンセル", stop: "ダウンロードをやめる" }}
+                                    options={{
+                                        cancel: t("common.dismissButton"),
+                                        stop: t("match.nnueDownload.cancelDownloadButton"),
+                                    }}
                                 />
                             </Button>
                         )}
@@ -294,10 +306,10 @@ export function MatchNnueDownloadDialog({
                                 className="place-items-center"
                                 shown={stage}
                                 options={{
-                                    confirm: text.action,
-                                    busy: "ダウンロードしています…",
-                                    error: "再試行",
-                                    ready: text.readyAction,
+                                    confirm: t(text.action),
+                                    busy: t("match.nnueDownload.downloadingButton"),
+                                    error: t("common.retryButton"),
+                                    ready: t(text.readyAction),
                                 }}
                             />
                         </Button>

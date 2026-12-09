@@ -1,4 +1,5 @@
 import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 
 /**
  * 選べる開始局面。駒落ちは後手（上手）の駒を落とし、上手から指す
@@ -6,24 +7,26 @@ import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
  */
 export const START_POSITIONS: Array<{
     id: string;
-    label: string;
+    labelId: SimpleMessageId;
     sfen: string;
-    kifAliases?: string[];
+    kifAliases: string[];
 }> = [
     {
         id: "bishop",
-        label: "角落ち",
+        labelId: "match.startPosition.bishopHandicapOption",
+        kifAliases: ["角落ち"],
         sfen: "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
     },
     {
         id: "rook",
-        label: "飛車落ち",
+        labelId: "match.startPosition.rookHandicapOption",
+        kifAliases: ["飛車落ち"],
         sfen: "lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
     },
     {
         id: "rook-bishop",
-        label: "飛車角落ち（二枚落ち）",
-        kifAliases: ["飛車角落ち", "二枚落ち"],
+        labelId: "match.startPosition.twoPieceHandicapOption",
+        kifAliases: ["飛車角落ち（二枚落ち）", "飛車角落ち", "二枚落ち"],
         sfen: "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
     },
 ];
@@ -50,6 +53,6 @@ export const findStartPosition = (startSfen: string) => {
 
 /** 開始局面の名前（平手・駒落ち）。選べる局面のどれでもなければ「カスタム」（局面を編集して始めたとき）。 */
 export function startPositionLabel(startSfen: string): string {
-    if (isHirateStart(startSfen)) return "平手";
-    return findStartPosition(startSfen)?.label ?? "カスタム";
+    if (isHirateStart(startSfen)) return t("match.startPosition.hirateLabel");
+    return t(findStartPosition(startSfen)?.labelId ?? "match.startPosition.customLabel");
 }

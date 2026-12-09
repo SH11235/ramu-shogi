@@ -6,6 +6,7 @@
  */
 
 import type { PositionState } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import type { EvalHistory, KifMove, PvDisplayMove, PvEvalInfo } from "../utils/kifFormat";
 import { convertPvToDisplay, formatEval, getEvalTooltipInfo } from "../utils/kifFormat";
@@ -86,7 +87,7 @@ function MobilePvCandidateItem({
             <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                     <span className="text-xs font-medium bg-muted px-2 py-1 rounded-md">
-                        候補{pv.multipv}
+                        {t("match.mobileAnalysis.candidatesValue", { value: pv.multipv })}
                     </span>
                     <span
                         className={`font-semibold font-mono tabular-nums text-base ${
@@ -100,7 +101,11 @@ function MobilePvCandidateItem({
                         {formatEval(pv.evalCp, pv.evalMate, ply)}
                     </span>
                 </div>
-                {pv.depth && <span className="text-xs text-wafuu-sumi-light">深さ{pv.depth}</span>}
+                {pv.depth && (
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.mobileAnalysis.depthValue", { value: pv.depth })}
+                    </span>
+                )}
             </div>
 
             {/* 読み筋 */}
@@ -137,7 +142,7 @@ function MobilePvCandidateItem({
                                 active:scale-95 transition-transform
                             "
                         >
-                            ▶ 盤面で確認
+                            {t("match.mobileAnalysis.previewButton")}
                         </button>
                     )}
                     {onAddBranch && isOnMainLine && (
@@ -154,7 +159,7 @@ function MobilePvCandidateItem({
                                 active:scale-95 transition-transform
                             "
                         >
-                            📂 分岐保存
+                            {t("match.mobileAnalysis.saveBranchButton")}
                         </button>
                     )}
                 </div>
@@ -216,7 +221,7 @@ export function MobileAnalysisSheet({
             open={open}
             onOpenChange={onOpenChange}
             onCloseAutoFocus={onCloseAutoFocus}
-            title="グラフ・読み筋"
+            title={t("match.mobileAnalysis.title")}
             height="auto"
             // 盤を見ながらグラフをなぞれるよう、背後を暗くしない。
             overlay="transparent"
@@ -251,12 +256,16 @@ export function MobileAnalysisSheet({
                             )}
                             {move.elapsedMs !== undefined && (
                                 <span className="text-xs text-wafuu-sumi-light">
-                                    消費 {formatElapsedTime(move.elapsedMs)}
+                                    {t("match.mobileAnalysis.elapsedValue", {
+                                        value: formatElapsedTime(move.elapsedMs),
+                                    })}
                                 </span>
                             )}
                         </>
                     ) : (
-                        <span className="text-wafuu-sumi-light">開始局面</span>
+                        <span className="text-wafuu-sumi-light">
+                            {t("match.kifuPanel.initialPositionLabel")}
+                        </span>
                     )}
                 </div>
                 <MobileNavigation
@@ -288,7 +297,7 @@ export function MobileAnalysisSheet({
                     </div>
                 ) : (
                     <div className="py-3 text-center text-sm text-wafuu-sumi-light">
-                        この手の読み筋はありません
+                        {t("match.mobileAnalysis.noVariationMessage")}
                     </div>
                 )}
             </div>
