@@ -690,8 +690,7 @@ export function createEngineController(
     };
 
     const addNotice = (notice: EngineControllerLogNotice, engineId?: string) => {
-        const diagnostic =
-            notice.kind === "applyThreadsFailed" ? "スレッド数の適用に失敗" : notice.kind;
+        const diagnostic = notice.kind;
         addErrorLog("detail" in notice ? `${diagnostic}: ${String(notice.detail)}` : diagnostic, {
             notice,
             engineId,

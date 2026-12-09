@@ -9,6 +9,7 @@ import type { NnueSelection, Player } from "@shogi/app-core";
 import { formatFileSize, NONE_NNUE_SELECTION } from "@shogi/app-core";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
+import { presetText } from "../../nnue-library/presetText";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { presetDownloadSize } from "../hooks/useMatchNnueDownload";
@@ -235,7 +236,7 @@ export function usePlaySetup(): PlaySetup {
                     : null,
             supportsLevel: true,
             // 一覧では「RAMU ・ 棋力重視」のように、用途の短い案内を名前に添える。
-            description: preset.config.usageLabel ?? null,
+            description: presetText(preset.config).usageLabel ?? null,
         })),
         ...nnueList
             .filter((nnue) => nnue.source !== "preset")

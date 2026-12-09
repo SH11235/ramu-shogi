@@ -15,7 +15,7 @@
     "analysis.engineChangedNotice": "由于分析引擎已变更，已停止分析。",
     "analysis.externalEngineLabel": "外部引擎",
     "analysis.layerLimitError": "每本笔记最多可保存 {count, plural, other {# 种}}分析设置。",
-    "analysis.materialAiLabel": "简易 AI（子力）",
+    "analysis.materialAiLabel": "简易AI（子力）",
     "analysis.mergeLayersError": "无法合并分析设置。请重新打开笔记。",
     "analysis.noEngineError": "没有可用于分析的引擎",
     "analysis.noKingError": "无法分析没有玉将的局面。",

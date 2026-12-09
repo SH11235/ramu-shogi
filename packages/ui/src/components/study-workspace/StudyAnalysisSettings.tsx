@@ -361,6 +361,7 @@ function SettingsBody({
                     <AlertDialogTitle>{t("study.analysisSettings.restartTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
                         {t("study.analysisSettings.restartDescription")}
+                        {sentenceSeparator()}
                         {reading?.depth == null
                             ? t("study.analysisSettings.restartSavedNotice")
                             : t("study.analysisSettings.restartDepthSavedNotice", {

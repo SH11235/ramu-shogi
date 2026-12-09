@@ -32,6 +32,7 @@ import { Progress } from "../progress";
 import { MatchNnueDownloadDialog } from "../shogi-match/components/MatchNnueDownloadDialog";
 import { formatLabel } from "./formatLabel";
 import { NnueSpeedTable, useNnueSpeedBenchmark } from "./NnueSpeed";
+import { presetText } from "./presetText";
 import type { NnueAccountFile, NnueAccountStore, NnueSpeedSupport } from "./types";
 
 interface NnueLibraryProps {
@@ -962,7 +963,7 @@ function PresetRow({
                     <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-medium text-wafuu-sumi">
                         {config.displayName}
                         {[
-                            config.usageLabel,
+                            presetText(config).usageLabel,
                             formatLabel(config.format),
                             formatFileSize(downloadSize),
                         ]
@@ -976,7 +977,9 @@ function PresetRow({
                                 </span>
                             ))}
                     </h3>
-                    <p className="text-sm text-wafuu-sumi-light">{config.description}</p>
+                    <p className="text-sm text-wafuu-sumi-light">
+                        {presetText(config).description}
+                    </p>
                     {speedLine}
                 </div>
             </div>

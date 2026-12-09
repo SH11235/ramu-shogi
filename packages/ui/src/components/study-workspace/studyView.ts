@@ -27,7 +27,8 @@ import {
     studyResultToKifuEvals,
     studyScoreToKifuEval,
 } from "@shogi/app-core";
-import { formatDateTime, type SimpleMessageId, t } from "@shogi/i18n";
+import { type SimpleMessageId, t } from "@shogi/i18n";
+import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import type { ShogiBoardArrow } from "../shogi-board-arrows";
 import {
@@ -515,17 +516,13 @@ const STUDY_RESULT_LABELS: Readonly<Partial<Record<string, SimpleMessageId>>> = 
     WIN_WHITE: "study.gameInfo.goteWonLabel",
 };
 
+const pad2 = (n: number): string => n.toString().padStart(2, "0");
+
+/** 数字だけの日時 (言語によらず同じ書き方。一覧の幅を言語で変えない)。ローカル時刻 */
 const formatPlayedAt = (value: string): string => {
     const time = new Date(value);
     if (Number.isNaN(time.getTime())) return value;
-    return formatDateTime(time, {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-    });
+    return `${time.getFullYear()}/${pad2(time.getMonth() + 1)}/${pad2(time.getDate())} ${pad2(time.getHours())}:${pad2(time.getMinutes())}:${pad2(time.getSeconds())}`;
 };
 
 const formatMetaValue = (
@@ -539,6 +536,7 @@ const formatMetaValue = (
         const id = STUDY_RESULT_LABELS[value];
         return id ? t(id) : value;
     }
+    if (key === "termination") return translateSavedGameEndReason(value);
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
     }

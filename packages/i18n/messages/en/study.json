@@ -15,7 +15,7 @@
     "analysis.engineChangedNotice": "Analysis stopped because the engine changed.",
     "analysis.externalEngineLabel": "Ext. engine",
     "analysis.layerLimitError": "A note can have up to {count, plural, one {# analysis setting} other {# analysis settings}}.",
-    "analysis.materialAiLabel": "Material AI",
+    "analysis.materialAiLabel": "Simple AI (material)",
     "analysis.mergeLayersError": "Could not merge analysis settings. Please reopen the note.",
     "analysis.noEngineError": "No analysis engine available",
     "analysis.noKingError": "Cannot analyze without a king.",

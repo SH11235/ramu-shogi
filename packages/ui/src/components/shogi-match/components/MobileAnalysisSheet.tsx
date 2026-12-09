@@ -87,8 +87,7 @@ function MobilePvCandidateItem({
             <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                     <span className="text-xs font-medium bg-muted px-2 py-1 rounded-md">
-                        {t("match.mobileAnalysis.candidatesHeading")}
-                        {pv.multipv}
+                        {t("match.mobileAnalysis.candidatesValue", { value: pv.multipv })}
                     </span>
                     <span
                         className={`font-semibold font-mono tabular-nums text-base ${
@@ -104,8 +103,7 @@ function MobilePvCandidateItem({
                 </div>
                 {pv.depth && (
                     <span className="text-xs text-wafuu-sumi-light">
-                        {t("match.mobileAnalysis.depthLabel")}
-                        {pv.depth}
+                        {t("match.mobileAnalysis.depthValue", { value: pv.depth })}
                     </span>
                 )}
             </div>
@@ -258,8 +256,9 @@ export function MobileAnalysisSheet({
                             )}
                             {move.elapsedMs !== undefined && (
                                 <span className="text-xs text-wafuu-sumi-light">
-                                    {t("match.mobileAnalysis.elapsedLabel")}
-                                    {formatElapsedTime(move.elapsedMs)}
+                                    {t("match.mobileAnalysis.elapsedValue", {
+                                        value: formatElapsedTime(move.elapsedMs),
+                                    })}
                                 </span>
                             )}
                         </>

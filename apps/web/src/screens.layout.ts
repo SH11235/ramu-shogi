@@ -40,9 +40,20 @@ const SCREENS: readonly Screen[] = [
     },
     // 公開ページも言語の接頭辞つきの URL で開く (本文が訳し終わっていなくても画面は使える)
     { name: "play", path: "/play", public: true, ready: mainReady },
-    { name: "nnue", path: "/nnue", public: true, ready: mainReady },
+    {
+        name: "nnue",
+        path: "/nnue",
+        public: true,
+        ready: (page) => page.locator("main li").first().waitFor(),
+    },
     { name: "privacy", path: "/privacy", public: true, ready: mainReady },
-    { name: "studies", path: "/studies", public: false, ready: mainReady },
+    {
+        name: "studies",
+        path: "/studies",
+        public: false,
+        // 一覧の読み込みが終わってから撮る (読み込み中の表示を撮らない)
+        ready: (page) => page.locator("main textarea").first().waitFor(),
+    },
     { name: "online", path: "/online", public: false, ready: mainReady },
     { name: "auth", path: "/auth", public: false, ready: mainReady },
     { name: "viewer", path: "/rshogi-viewer", public: true, ready: mainReady },

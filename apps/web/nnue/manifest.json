@@ -21,6 +21,20 @@
                 "l3Dimension": 32,
                 "activation": "CReLU",
                 "versionHeader": "0x7AF32F16"
+            },
+            "localized": {
+                "en": {
+                    "usageLabel": "Lightweight",
+                    "description": "Lightweight model. About +156 nElo against Suisho 5. Its light computation gives a higher NPS."
+                },
+                "zh-CN": {
+                    "usageLabel": "轻量",
+                    "description": "轻量模型。对水匠5约 +156 nElo。计算量小，NPS 较高。"
+                },
+                "zh-TW": {
+                    "usageLabel": "輕量",
+                    "description": "輕量模型。對水匠5約 +156 nElo。計算量小，NPS 較高。"
+                }
             }
         },
         {
@@ -51,6 +65,20 @@
                 "url": "https://ramu-shogi.sh11235.com/nnue/files/progress-hao-full-cuda-e1.bin",
                 "size": 1003104,
                 "sha256": "8d0058b899768c00e71be5508c5c4544d8c8ce24b30c32024c2a0a4452dbdb53"
+            },
+            "localized": {
+                "en": {
+                    "usageLabel": "Strong",
+                    "description": "Strength-focused model. Its NPS is lower than COCO, but it is recommended for games and analysis."
+                },
+                "zh-CN": {
+                    "usageLabel": "棋力优先",
+                    "description": "棋力优先的模型。NPS 比 COCO 低，但推荐用于对局和研究。"
+                },
+                "zh-TW": {
+                    "usageLabel": "棋力優先",
+                    "description": "棋力優先的模型。NPS 比 COCO 低，但推薦用於對局與研究。"
+                }
             }
         }
     ]

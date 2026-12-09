@@ -85,6 +85,8 @@ type AppMode =
 
 function App() {
     const [isInLocalMatch, setIsInLocalMatch] = useState(false);
+    // 言語の切り替えはページを読み直すので、終局後の書き出していない棋譜も消える。対局中に加えて確かめる
+    const [hasLocalRecord, setHasLocalRecord] = useState(false);
     const [appMode, setAppMode] = useState<AppMode>("local");
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
     const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
@@ -386,12 +388,15 @@ function App() {
                         confirmLeave={isInLocalMatch}
                         onNavigate={handleSwitchToCsa}
                     />
-                    <LanguageSwitcher confirmLeave={isInLocalMatch} />
+                    <LanguageSwitcher confirmLeave={hasLocalRecord} />
                 </div>
                 <ShogiMatch
-                    onPlayPhaseChange={(phase) =>
-                        setIsInLocalMatch(phase === "playing" || phase === "paused")
-                    }
+                    onPlayPhaseChange={(phase) => {
+                        setIsInLocalMatch(phase === "playing" || phase === "paused");
+                        setHasLocalRecord(
+                            phase === "playing" || phase === "paused" || phase === "finished",
+                        );
+                    }}
                     engineOptions={engineOptions}
                     fetchLegalMoves={(sfen, moves, options) =>
                         getLegalMoves({ sfen, moves, passRights: options?.passRights })

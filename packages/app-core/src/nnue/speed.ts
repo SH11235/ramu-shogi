@@ -188,8 +188,9 @@ export function formatNodesPerSecond(
     format: (value: number, options: Intl.NumberFormatOptions) => string = (value, options) =>
         new Intl.NumberFormat("ja-JP", options).format(value),
 ): string {
-    return format(roundNodesPerSecond(nps), {
-        ...(nps >= 10_000 && { notation: "compact" }),
-        minimumFractionDigits: nps >= 100_000_000 || (nps >= 10_000 && nps < 100_000) ? 1 : 0,
-    });
+    // 万・億 (日本語・中国語) でも K・M (英語) でも、丸めた値を短い表記にする (末尾の 0 は出さない)
+    return format(
+        roundNodesPerSecond(nps),
+        nps >= 10_000 ? { notation: "compact", maximumSignificantDigits: 3 } : {},
+    );
 }

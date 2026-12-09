@@ -461,8 +461,7 @@ export function PlayHintLine({
                 </span>
                 {best.depth !== undefined && (
                     <span className="shrink-0 text-xs tabular-nums text-wafuu-sumi-light">
-                        {t("match.hint.depthLabel")}
-                        {best.depth}
+                        {t("match.hint.depthCompact", { value: best.depth })}
                     </span>
                 )}
                 {/* 押すと、全部の候補と読み筋が下から出る */}

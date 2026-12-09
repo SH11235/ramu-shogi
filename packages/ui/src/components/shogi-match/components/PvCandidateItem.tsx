@@ -75,8 +75,7 @@ export function PvCandidateItem({
             {/* ヘッダー: 候補番号 + 評価値 */}
             <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-medium bg-muted px-1.5 py-0.5 rounded">
-                    {t("match.moveDetails.candidateLabel")}
-                    {pv.multipv}
+                    {t("match.moveDetails.candidateValue", { value: pv.multipv })}
                 </span>
                 <span
                     className={`font-medium font-mono tabular-nums text-sm ${
@@ -91,8 +90,7 @@ export function PvCandidateItem({
                 </span>
                 {pv.depth && (
                     <span className="text-xs text-wafuu-sumi-light">
-                        {t("match.moveDetails.depthLabel")}
-                        {pv.depth}
+                        {t("match.moveDetails.depthValue", { value: pv.depth })}
                     </span>
                 )}
             </div>

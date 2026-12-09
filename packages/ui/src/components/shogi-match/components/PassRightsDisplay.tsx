@@ -95,10 +95,7 @@ export function PassRightsDisplay({
                         <div className="cursor-help">{content}</div>
                     </TooltipTrigger>
                     <TooltipContent>
-                        <p>
-                            {t("match.passRights.label")}
-                            {remaining}/{max}
-                        </p>
+                        <p>{t("match.passRights.labelValue", { remaining, max })}</p>
                     </TooltipContent>
                 </Tooltip>
             </TooltipProvider>

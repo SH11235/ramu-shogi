@@ -39,26 +39,26 @@ export function SearchInfoPanel({
                 <span>
                     {side === "sente" ? "▲" : "△"} {t("match.searchInfo.thinkingLabel")}
                 </span>
+                <span>{t("match.searchInfo.depthValue", { value: depth })}</span>
                 <span>
-                    {t("match.searchInfo.depthLabel")}
-                    {depth}
-                </span>
-                <span>
-                    {t("match.searchInfo.evaluationLabel")}
-                    {formatEval(scoreCp, scoreMate) || "-"}
+                    {t("match.searchInfo.evaluationValue", {
+                        value: formatEval(scoreCp, scoreMate) || "-",
+                    })}
                 </span>
                 <span>nodes {formatCount(info.nodes)}</span>
                 <span>NPS {formatCount(info.nps)}</span>
                 <span>
-                    {t("match.searchInfo.timeLabel")}
-                    {info.timeMs === undefined
-                        ? "-"
-                        : t("match.searchInfo.elapsedSeconds", {
-                              seconds: formatNumber(info.timeMs / 1000, {
-                                  minimumFractionDigits: 1,
-                                  maximumFractionDigits: 1,
-                              }),
-                          })}
+                    {t("match.searchInfo.timeValue", {
+                        value:
+                            info.timeMs === undefined
+                                ? "-"
+                                : t("match.searchInfo.elapsedSeconds", {
+                                      seconds: formatNumber(info.timeMs / 1000, {
+                                          minimumFractionDigits: 1,
+                                          maximumFractionDigits: 1,
+                                      }),
+                                  }),
+                    })}
                 </span>
                 <span>hash {info.hashfull === undefined ? "-" : `${info.hashfull}‰`}</span>
             </div>
@@ -82,10 +82,7 @@ export function SearchInfoPanel({
                         {side === "sente" ? "▲" : "△"} {t("match.searchInfo.thinkingLabel")}
                     </span>
                     <span>NPS {formatCount(info.nps)}</span>
-                    <span>
-                        {t("match.searchInfo.depthLabel")}
-                        {info.depth ?? "-"}
-                    </span>
+                    <span>{t("match.searchInfo.depthValue", { value: info.depth ?? "-" })}</span>
                     <span>{t("match.searchInfo.detailsButton")}</span>
                 </button>
                 <BottomSheet

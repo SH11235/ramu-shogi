@@ -34,8 +34,7 @@ export function SkillLevelSelector({
             <span className="flex justify-between">
                 <span>{t("match.skillLevel.engineStrengthLabel")}</span>
                 <span className="font-mono text-wafuu-kincha">
-                    {t("match.skillLevel.levelLabel")}
-                    {currentLevel}
+                    {t("match.skillLevel.levelValue", { value: currentLevel })}
                 </span>
             </span>
             <input

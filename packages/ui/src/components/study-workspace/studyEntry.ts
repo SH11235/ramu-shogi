@@ -35,7 +35,7 @@ import {
 import { t } from "@shogi/i18n";
 import type { RshogiGame } from "@shogi/match-client";
 import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state";
-import { formatGameEndReason } from "../online-game-view/gameResultText";
+import { savedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { formatKifEnding } from "../shogi-match/utils/kifEnding";
 import { formatKifEndingLines } from "../shogi-match/utils/kifFormat";
@@ -377,7 +377,7 @@ export function gameRecordStudyDetails(game: GameRecordForStudy): {
             ...(game.startedAt ? { playedAt: game.startedAt } : {}),
             ...(game.finishedAt ? { finishedAt: game.finishedAt } : {}),
             ...(result ? { result } : {}),
-            ...(game.result ? { termination: formatGameEndReason(game.result) } : {}),
+            ...(game.result ? { termination: savedGameEndReason(game.result) } : {}),
             ...gameRecordStudyEndingMeta(game),
         },
     };

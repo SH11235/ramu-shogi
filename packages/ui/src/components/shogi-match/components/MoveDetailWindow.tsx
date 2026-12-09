@@ -143,8 +143,7 @@ function PvCandidateItem({
             {/* ヘッダー: 候補番号 + 評価値 */}
             <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-medium bg-muted px-1.5 py-0.5 rounded">
-                    {t("match.moveDetails.candidateLabel")}
-                    {pv.multipv}
+                    {t("match.moveDetails.candidateValue", { value: pv.multipv })}
                 </span>
                 <span
                     className={`font-medium font-mono tabular-nums text-sm ${
@@ -159,8 +158,7 @@ function PvCandidateItem({
                 </span>
                 {pv.depth && (
                     <span className="text-xs text-wafuu-sumi-light">
-                        {t("match.moveDetails.depthLabel")}
-                        {pv.depth}
+                        {t("match.moveDetails.depthValue", { value: pv.depth })}
                     </span>
                 )}
             </div>
@@ -408,8 +406,9 @@ export function MoveDetailWindow({
                     <span className="text-sm font-medium">{move.displayText}</span>
                     {move.elapsedMs !== undefined && (
                         <span className="text-xs text-wafuu-sumi-light">
-                            {t("match.moveDetails.elapsedLabel")}
-                            {formatElapsedTime(move.elapsedMs)}
+                            {t("match.moveDetails.elapsedValue", {
+                                value: formatElapsedTime(move.elapsedMs),
+                            })}
                         </span>
                     )}
                 </div>
@@ -442,8 +441,7 @@ export function MoveDetailWindow({
                 </span>
                 {hasMultiplePv && (
                     <span className="text-xs text-wafuu-sumi-light bg-muted px-1.5 py-0.5 rounded">
-                        {pvList.length}
-                        {t("match.moveDetails.candidatesHeading")}
+                        {t("match.moveDetails.candidatesCount", { count: pvList.length })}
                     </span>
                 )}
                 <div className="text-wafuu-sumi-light text-xs ml-auto space-x-1.5">
@@ -456,8 +454,9 @@ export function MoveDetailWindow({
                 // Desktop の記録には、届かなかった項目が null で入っていることがある。
                 <div className="mb-3 grid grid-cols-2 gap-1 text-xs tabular-nums text-wafuu-sumi-light">
                     <span>
-                        {t("match.moveDetails.depthLabel")}
-                        {typeof searchStats.depth === "number" ? searchStats.depth : "—"}
+                        {t("match.moveDetails.depthValueSpaced", {
+                            value: typeof searchStats.depth === "number" ? searchStats.depth : "—",
+                        })}
                         {typeof searchStats.seldepth === "number" &&
                             t("match.moveDetails.maxDepthLabel", { depth: searchStats.seldepth })}
                     </span>

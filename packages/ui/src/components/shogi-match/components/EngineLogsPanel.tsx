@@ -194,13 +194,18 @@ function ErrorDetailSection({
             {showDetails && (
                 <div className="mt-3 rounded bg-muted p-2 text-xs font-mono">
                     <div>
-                        {t("match.engineLogs.errorCodeLabel")}
-                        {error.errorCode ?? "UNKNOWN"}
+                        {t("match.engineLogs.errorCodeValue", {
+                            value: error.errorCode ?? "UNKNOWN",
+                        })}
                     </div>
                     {error.errorMessage && (
                         <div>
-                            {t("match.engineLogs.errorMessageLabel")}
-                            {formatEngineErrorMessage(error.errorMessage, error.errorCode)}
+                            {t("match.engineLogs.errorMessageValue", {
+                                value: formatEngineErrorMessage(
+                                    error.errorMessage,
+                                    error.errorCode,
+                                ),
+                            })}
                         </div>
                     )}
                 </div>

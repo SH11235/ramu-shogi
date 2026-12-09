@@ -118,8 +118,9 @@ export function ExpandedMoveDetails({
                     </span>
                     {move.elapsedMs !== undefined && (
                         <span className="text-xs text-wafuu-sumi-light">
-                            {t("match.moveDetails.elapsedLabel")}
-                            {formatElapsedTime(move.elapsedMs)}
+                            {t("match.moveDetails.elapsedValue", {
+                                value: formatElapsedTime(move.elapsedMs),
+                            })}
                         </span>
                     )}
                     <span
@@ -135,8 +136,7 @@ export function ExpandedMoveDetails({
                     </span>
                     {hasMultiplePv && (
                         <span className="text-xs text-wafuu-sumi-light bg-muted px-1.5 py-0.5 rounded">
-                            {pvList.length}
-                            {t("match.moveDetails.candidatesHeading")}
+                            {t("match.moveDetails.candidatesCount", { count: pvList.length })}
                         </span>
                     )}
                 </div>

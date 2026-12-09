@@ -7,6 +7,7 @@ import {
 } from "@shogi/app-core";
 import type { EngineClient, EngineInfoEvent } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
+import { formatEngineOperationError } from "../engineOperationMessage";
 import { readStoredValue } from "../shogi-match/hooks/useLocalStorage";
 
 export const STUDY_BOOK_ENABLED = "shogi:studyBookRecording";
@@ -101,7 +102,11 @@ export function studyBookRecorder(
             const key = JSON.stringify([spec.engine, String(error)]);
             if (!reported.has(key)) {
                 reported.add(key);
-                onError(t("study.bookRecording.conditionsError", { detail: String(error) }));
+                onError(
+                    t("study.bookRecording.conditionsError", {
+                        detail: formatEngineOperationError(error),
+                    }),
+                );
             }
             return null;
         });
