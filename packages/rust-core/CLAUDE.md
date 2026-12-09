@@ -16,7 +16,7 @@ This file provides guidance to Claude Code when working with Rust code in this d
 
 ### Format Strings - Use Modern Syntax
 
-**IMPORTANT**: Always use inline variables in format strings instead of positional arguments.
+Use inline variables in format strings instead of positional arguments.
 
 ```rust
 // ❌ OLD STYLE - Don't use this
@@ -38,7 +38,7 @@ This modern syntax:
 
 ### Required Linting Checks
 
-Before committing any Rust code changes, ALWAYS run:
+Before committing any Rust code changes, run:
 
 1. `cargo fmt` - Format code according to Rust style guidelines
 2. `cargo clippy -- -D warnings` - Run clippy with warnings as errors
@@ -57,8 +57,6 @@ If Clippy reports warnings:
 
 - Use `Result` types for error handling instead of panicking
 - Document public APIs with doc comments (`///`)
-- Keep functions focused and small
-- Use descriptive variable names
 - Prefer iterators over manual loops where appropriate
 
 ## Language Preference

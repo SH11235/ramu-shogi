@@ -7,8 +7,6 @@ TypeScriptプロジェクト（ui, app-core, apps/*）向けです。
 /implement <設計ドキュメントパス1> [設計ドキュメントパス2] ...
 ```
 
-**Rust将棋エンジンの実装は `/implement-rust` を使用してください。**
-
 ### 使用例
 
 ```

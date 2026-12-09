@@ -1,9 +1,9 @@
 # Rust Core Agent Guide
 
 ## 0. スコープと言語
-- ここは npm/Turbo モノレポ `shogi` の Rust ワークスペース。上位リポジトリと密結合しているため、JavaScript パッケージの状態も常に意識してください。
+- ここは pnpm/Turbo モノレポ `shogi` の Rust ワークスペース。上位リポジトリと密結合しているため、JavaScript パッケージの状態も常に意識してください。
 - モノレポ全体（JS/Turbo/Volta）の詳細な運用ルールはリポジトリルートの `../../AGENTS.md` にまとめてあります。JS/フロント側の作業をする場合は必ずそちらを参照してください。
-- Volta により Node 24.0.1 / npm 11.3.0 が固定されています。JS 側の作業前に `npm install` を一度だけ実行して依存を同期します。
+- Node と pnpm の版はリポジトリルートの `package.json`（`packageManager`・`volta`・`engines`）が決めます。JS 側の作業前に `pnpm install` を一度だけ実行して依存を同期します。
 - このコードベースでは日本語でやり取りすること。ドキュメントやコメントも可能な限り日本語（英語併記可）でまとめてください。
 
 ## Claude / Coding Expectations
