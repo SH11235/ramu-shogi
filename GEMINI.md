@@ -1,1 +1,0 @@
-After making any changes to the code, run `pnpm build` to ensure that the changes do not break the build.
