@@ -22,6 +22,7 @@
         "@shogi/app-core": "workspace:*",
         "@shogi/design-system": "workspace:*",
         "@shogi/engine-tauri": "workspace:*",
+        "@shogi/i18n": "workspace:*",
         "@shogi/study-client": "workspace:*",
         "@shogi/ui": "workspace:*",
         "@tauri-apps/api": "catalog:",

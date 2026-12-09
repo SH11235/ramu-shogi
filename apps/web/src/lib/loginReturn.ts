@@ -1,3 +1,5 @@
+import { splitLocalePrefix } from "@shogi/i18n";
+
 /**
  * ログインを始めた画面を覚えておき、ログイン後にそこへ戻すための「戻り先」。
  *
@@ -42,6 +44,8 @@ const ENCODED_SEPARATOR = /%2f|%5c/i;
  * - `invalid`: 解けないエンコード、エンコードした区切り文字（解く層によって別のパスになる）、
  *   解くと制御文字になるもの
  * - `page`: それ以外
+ *
+ * 表示言語の接頭辞（`/en/...`）は外してから分類する（`/en/auth` もログインの画面）。
  */
 const classifyPath = (pathname: string): "auth" | "api" | "studyImport" | "invalid" | "page" => {
     if (ENCODED_SEPARATOR.test(pathname)) return "invalid";
@@ -52,10 +56,17 @@ const classifyPath = (pathname: string): "auth" | "api" | "studyImport" | "inval
         return "invalid";
     }
     if (hasControlCharacter(decoded)) return "invalid";
+    decoded = splitLocalePrefix(decoded).path;
     if (decoded === AUTH_PATH || decoded.startsWith(`${AUTH_PATH}/`)) return "auth";
     if (decoded === "/api" || decoded.startsWith("/api/")) return "api";
     if (/^\/studies\/import\/*$/.test(decoded)) return "studyImport";
     return "page";
+};
+
+/** 研究ノートの取り込みの代わりに戻す、研究ノートの一覧 (表示言語の接頭辞は残す) */
+const studiesPathFor = (pathname: string): string => {
+    const { locale } = splitLocalePrefix(pathname);
+    return locale ? `/${locale}/studies` : "/studies";
 };
 
 /**
@@ -89,7 +100,7 @@ export function sanitizeReturnPath(raw: unknown): string | null {
     const { pathname } = url;
     if (pathname.startsWith("//")) return null;
     const kind = classifyPath(pathname);
-    if (kind === "studyImport") return "/studies";
+    if (kind === "studyImport") return studiesPathFor(pathname);
     if (kind !== "page") return null;
 
     const normalized = `${pathname}${url.search}${url.hash}`;
@@ -121,7 +132,7 @@ export function currentReturnPath(
     if (!location) return null;
     const kind = classifyPath(location.pathname);
     // 棋譜を含むハッシュが、ログインのクエリとしてサーバーに送られるのを防ぐ。
-    if (kind === "studyImport") return "/studies";
+    if (kind === "studyImport") return studiesPathFor(location.pathname);
     // ログインの画面かどうかは、戻り先の検証と同じ規則で見る（`/AUTH` や `/auth/` も同じ画面）。
     if (kind === "auth") {
         return readReturnPathFromSearch(location.search);

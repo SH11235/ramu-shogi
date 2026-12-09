@@ -4,7 +4,7 @@ import { resolveStartupLocale } from "./startup";
 const isPublicPath = (path: string) => path === "/" || path === "/play";
 
 describe("resolveStartupLocale", () => {
-    it("接頭辞つきの URL はその言語で、選んだ言語として覚える", () => {
+    it("接頭辞つきの URL はその言語で、ルーターの basepath にする", () => {
         expect(
             resolveStartupLocale({
                 pathname: "/en/play",
@@ -12,21 +12,7 @@ describe("resolveStartupLocale", () => {
                 languages: ["ja"],
                 isPublicPath,
             }),
-        ).toEqual({
-            locale: "en",
-            basepath: "/en",
-            cookieToSave: expect.stringContaining("ramu_locale=en"),
-        });
-    });
-
-    it("同じ言語を覚えていれば書き直さない", () => {
-        const startup = resolveStartupLocale({
-            pathname: "/en/play",
-            cookie: "ramu_locale=en",
-            languages: [],
-            isPublicPath,
-        });
-        expect(startup.cookieToSave).toBeNull();
+        ).toEqual({ locale: "en", basepath: "/en", replacePath: null });
     });
 
     it("接頭辞なしの公開ページは日本語", () => {
@@ -40,14 +26,36 @@ describe("resolveStartupLocale", () => {
         ).toBe("ja");
     });
 
-    it("ほかの画面は、覚えた言語、なければブラウザの言語", () => {
+    it("ほかの画面は、覚えた言語、なければブラウザの言語で、その言語の接頭辞つきのパスに置き換える", () => {
         const base = { pathname: "/online/abc", isPublicPath };
         expect(
-            resolveStartupLocale({ ...base, cookie: "ramu_locale=zh-CN", languages: ["en"] })
-                .locale,
-        ).toBe("zh-CN");
+            resolveStartupLocale({ ...base, cookie: "ramu_locale=zh-CN", languages: ["en"] }),
+        ).toEqual({ locale: "zh-CN", basepath: "/zh-CN", replacePath: "/zh-CN/online/abc" });
         expect(resolveStartupLocale({ ...base, cookie: "", languages: ["zh-HK"] }).locale).toBe(
             "zh-TW",
         );
+        expect(resolveStartupLocale({ ...base, cookie: "", languages: [] }).locale).toBe("en");
+    });
+
+    it("ほかの画面でも日本語なら接頭辞なしのまま", () => {
+        expect(
+            resolveStartupLocale({
+                pathname: "/online/abc",
+                cookie: "",
+                languages: ["ja-JP"],
+                isPublicPath,
+            }),
+        ).toEqual({ locale: "ja", basepath: "", replacePath: null });
+    });
+
+    it("壊れた cookie は覚えていないものとして扱う", () => {
+        expect(
+            resolveStartupLocale({
+                pathname: "/online/abc",
+                cookie: "ramu_locale=%E0%A4%A",
+                languages: ["ja"],
+                isPublicPath,
+            }).locale,
+        ).toBe("ja");
     });
 });

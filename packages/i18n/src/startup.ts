@@ -1,6 +1,6 @@
 import {
     type Locale,
-    localeCookie,
+    localizePath,
     negotiateLocale,
     readLocaleCookie,
     SOURCE_LOCALE,
@@ -19,34 +19,30 @@ export interface StartupLocaleInput {
 
 export interface StartupLocale {
     locale: Locale;
-    /** ルーターの basepath。言語の接頭辞つきの URL で開いたときだけ `/en` など */
+    /** ルーターの basepath。日本語以外は `/en` など、日本語は空 */
     basepath: string;
-    /** 表示言語を覚え直す cookie。変えないときは null */
-    cookieToSave: string | null;
+    /** 接頭辞なしで開いた画面を、表示言語の接頭辞つきのパスに置き換えるとき、そのパス */
+    replacePath: string | null;
 }
 
 /**
- * 起動時の表示言語を決める。
- * - 接頭辞つきの URL (`/en/...`) はその言語。開いた言語を覚える
- * - 接頭辞なしの公開ページは日本語 (日本語のページの URL。保存した言語が別なら Worker が移している)
- * - ほかの画面 (対局室など) は、保存した言語 → ブラウザの言語
+ * 起動時の表示言語を決める。URL の接頭辞と表示言語を一致させ、画面の中の移動も接頭辞の下で行う。
+ * - 接頭辞つきの URL (`/en/...`) はその言語。選んだ言語としては覚えない (検索・共有のリンクから来ただけかもしれない)
+ * - 接頭辞なしの公開ページは日本語 (日本語のページの URL。別の言語を覚えた人は Worker が移している)
+ * - ほかの画面 (対局室・招待のリンクなど) は、覚えた言語 → ブラウザの言語。
+ *   日本語以外になったら、その言語の接頭辞つきのパスに置き換える
  */
 export function resolveStartupLocale(input: StartupLocaleInput): StartupLocale {
     const { locale: prefixed, path } = splitLocalePrefix(input.pathname);
-    const saved = readLocaleCookie(input.cookie);
     if (prefixed) {
-        return {
-            locale: prefixed,
-            basepath: `/${prefixed}`,
-            cookieToSave: saved === prefixed ? null : localeCookie(prefixed),
-        };
+        return { locale: prefixed, basepath: `/${prefixed}`, replacePath: null };
     }
     if (input.isPublicPath(path)) {
-        return { locale: SOURCE_LOCALE, basepath: "", cookieToSave: null };
+        return { locale: SOURCE_LOCALE, basepath: "", replacePath: null };
     }
-    return {
-        locale: saved ?? negotiateLocale(input.languages),
-        basepath: "",
-        cookieToSave: null,
-    };
+    const locale = readLocaleCookie(input.cookie) ?? negotiateLocale(input.languages, "en");
+    if (locale === SOURCE_LOCALE) {
+        return { locale, basepath: "", replacePath: null };
+    }
+    return { locale, basepath: `/${locale}`, replacePath: localizePath(path, locale) };
 }

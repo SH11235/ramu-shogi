@@ -9,7 +9,7 @@ import {
 } from "@shogi/i18n";
 import { seoCatalog } from "@shogi/i18n/seo";
 import { renderPublicPageHtml } from "../src/seo/prerender-html";
-import { isPublicPath, resolvePublicRouteMeta } from "../src/seo/route-meta";
+import { isLocalizedPublicPath, isPublicPath, resolvePublicRouteMeta } from "../src/seo/route-meta";
 import { handleUsageRequest, type UsageEnv } from "./usage";
 
 // Cloudflare Workers Rate Limiting API の型定義
@@ -76,7 +76,7 @@ function isPrivatePath(pathname: string): boolean {
 function resolveRobotsTag(hostname: string, pathname: string): string | null {
     if (isStagingHost(hostname)) return "noindex, nofollow";
     const { locale, path } = splitLocalePrefix(pathname);
-    if (locale && !isPublicPath(path)) return "noindex";
+    if (locale && !isLocalizedPublicPath(path)) return "noindex";
     if (isPrivatePath(path)) return "noindex";
     return null;
 }
@@ -409,6 +409,8 @@ async function handleNnueRequest(request: Request, env: Env): Promise<Response |
 async function servePublicPage(request: Request, env: Env, url: URL): Promise<Response | null> {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
     const { locale, path } = splitLocalePrefix(url.pathname);
+    // 訳し終えていないページの言語別の URL は SPA のまま返す (検索には出さない)
+    if (locale && !isLocalizedPublicPath(path)) return null;
     const translator = seoTranslator(locale ?? SOURCE_LOCALE);
     const meta = resolvePublicRouteMeta(path, translator);
     if (!meta) return null;

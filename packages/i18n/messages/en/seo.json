@@ -17,7 +17,7 @@
     "record.games.label": "My records",
     "record.games.description": "Your saved game records",
     "record.viewer.label": "Spectate",
-    "record.viewer.description": "Live engine games & kifu",
+    "record.viewer.description": "Live engine games and records",
     "home.description": "Play shogi against AI or other players in your browser, and save lines and variations in study notes. Add NNUE files to choose the AI used for games and analysis.",
     "play.description": "Play shogi against an NNUE engine running in your browser. Choose the strength and time control, with no login required.",
     "play.paragraph1": "Play against the built-in NNUE engine. You can choose the strength and time control. No login is required.",
@@ -36,8 +36,8 @@
     "privacy.label": "Privacy policy",
     "privacy.description": "What data Ramu Shogi collects and why.",
     "privacy.paragraph1": "Explains what information is collected when you log in with a Google account and how it is used.",
-    "suggest.message": "This page is available in English.",
-    "suggest.switch": "View in English",
+    "suggest.message": "Available in English.",
+    "suggest.switch": "Switch",
     "suggest.dismiss": "Close",
     "suggest.label": "Language notice"
 }

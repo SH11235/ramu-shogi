@@ -13,6 +13,8 @@ export default defineConfig({
     testDir: "./src",
     testMatch: "**/*.layout.ts",
     fullyParallel: true,
+    // 開発サーバーの初回の変換が重なると時間切れになるので、並列を抑える
+    workers: 4,
     reporter: [["list"]],
     timeout: 60_000,
     use: {

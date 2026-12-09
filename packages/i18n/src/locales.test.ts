@@ -17,7 +17,8 @@ describe("matchLocale", () => {
         ["zh-Hant", "zh-TW"],
         ["zh-Hant-CN", "zh-TW"],
         ["zh-CN", "zh-CN"],
-        ["zh-Hans-TW", "zh-TW"],
+        ["zh-Hans-TW", "zh-CN"],
+        ["zh-Hans-HK", "zh-CN"],
         ["zh", "zh-CN"],
         ["zh-SG", "zh-CN"],
         ["fr-FR", null],
@@ -28,11 +29,12 @@ describe("matchLocale", () => {
 
 describe("negotiateLocale", () => {
     it("最初に当たった言語を選ぶ", () => {
-        expect(negotiateLocale(["fr", "zh-TW", "en"])).toBe("zh-TW");
+        expect(negotiateLocale(["fr", "zh-TW", "en"], "ja")).toBe("zh-TW");
     });
-    it("どれにも当たらなければ英語、空なら日本語", () => {
-        expect(negotiateLocale(["fr", "de"])).toBe("en");
-        expect(negotiateLocale([])).toBe("ja");
+    it("どれにも当たらなければ英語、空なら指定の言語", () => {
+        expect(negotiateLocale(["fr", "de"], "ja")).toBe("en");
+        expect(negotiateLocale([], "ja")).toBe("ja");
+        expect(negotiateLocale([], "en")).toBe("en");
     });
 });
 
@@ -60,6 +62,7 @@ describe("splitLocalePrefix と localizePath", () => {
         expect(splitLocalePrefix("/en/play")).toEqual({ locale: "en", path: "/play" });
         expect(splitLocalePrefix("/zh-TW")).toEqual({ locale: "zh-TW", path: "/" });
         expect(splitLocalePrefix("/english")).toEqual({ locale: null, path: "/english" });
+        expect(splitLocalePrefix("/ZH-cn/Play")).toEqual({ locale: "zh-CN", path: "/Play" });
         expect(localizePath("/play", "en")).toBe("/en/play");
         expect(localizePath("/", "zh-CN")).toBe("/zh-CN");
         expect(localizePath("/play", "ja")).toBe("/play");

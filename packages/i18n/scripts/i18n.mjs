@@ -30,18 +30,43 @@ function readNamespaces(locale) {
     return result;
 }
 
-function flatten(namespaces) {
+// 名前空間ファイルを ID (`<名前空間>.<キー>`) の表にする。値は空でない文字列だけを受け付け、
+// 別のファイルから同じ ID ができたら (`a.json` の `b.c` と `a.b.json` の `c`) 誤りにする
+const structureErrors = [];
+
+function flatten(namespaces, locale = "") {
     const flat = {};
     for (const [ns, data] of namespaces) {
-        for (const [key, value] of Object.entries(data)) flat[`${ns}.${key}`] = value;
+        for (const [key, value] of Object.entries(data)) {
+            const id = `${ns}.${key}`;
+            if (typeof value !== "string" || value.trim() === "") {
+                structureErrors.push(`空か文字列でない文: ${locale} ${id}`);
+                continue;
+            }
+            if (id in flat) structureErrors.push(`同じ ID が 2 か所にある: ${locale} ${id}`);
+            flat[id] = value;
+        }
     }
     return flat;
+}
+
+function readFlat(locale) {
+    return flatten(readNamespaces(locale), locale);
 }
 
 /** ICU の文から引数とタグを集める。kind は TypeScript の型を決める */
 function collectArgs(message) {
     const args = new Map();
     const tags = new Set();
+    const conflicts = [];
+    const setArg = (name, type) => {
+        const previous = args.get(name);
+        if (previous && previous !== type && previous !== "string | number") {
+            if (type !== "string | number") conflicts.push(name);
+            return;
+        }
+        args.set(name, type);
+    };
     const visit = (elements) => {
         for (const el of elements) {
             switch (el.type) {
@@ -49,18 +74,18 @@ function collectArgs(message) {
                     if (!args.has(el.value)) args.set(el.value, "string | number");
                     break;
                 case TYPE.number:
-                    args.set(el.value, "number");
+                    setArg(el.value, "number");
                     break;
                 case TYPE.date:
                 case TYPE.time:
-                    args.set(el.value, "Date | number");
+                    setArg(el.value, "Date | number");
                     break;
                 case TYPE.select:
-                    args.set(el.value, "string");
+                    setArg(el.value, "string");
                     for (const option of Object.values(el.options)) visit(option.value);
                     break;
                 case TYPE.plural:
-                    args.set(el.value, "number");
+                    setArg(el.value, "number");
                     for (const option of Object.values(el.options)) visit(option.value);
                     break;
                 case TYPE.tag:
@@ -73,6 +98,11 @@ function collectArgs(message) {
         }
     };
     visit(parse(message));
+    if (conflicts.length > 0) {
+        throw new Error(
+            `同じ引数を両立しない型で使っている: ${[...new Set(conflicts)].join(", ")}`,
+        );
+    }
     return { args, tags };
 }
 
@@ -86,7 +116,7 @@ export function hashSource(text) {
 }
 
 function generate() {
-    const source = flatten(readNamespaces(SOURCE));
+    const source = readFlat(SOURCE);
     const lines = [
         "// このファイルは scripts/i18n.mjs gen が messages/ja から作る。手で書き換えない。",
         "",
@@ -115,7 +145,7 @@ function generate() {
     lines.push(...rich, "}", "");
     const files = new Map([[join(GENERATED_DIR, "message-types.ts"), lines.join("\n")]]);
     for (const locale of LOCALES) {
-        const flat = flatten(readNamespaces(locale));
+        const flat = readFlat(locale);
         const sorted = Object.fromEntries(
             Object.keys(flat)
                 .sort()
@@ -125,6 +155,11 @@ function generate() {
             join(GENERATED_DIR, `catalog.${locale}.json`),
             `${JSON.stringify(sorted, null, 4)}\n`,
         );
+        // Worker が公開ページの HTML に使う分だけ (画面全体の辞書を Worker に入れない)
+        const seo = Object.fromEntries(
+            Object.entries(sorted).filter(([id]) => id.startsWith("seo.")),
+        );
+        files.set(join(GENERATED_DIR, `seo.${locale}.json`), `${JSON.stringify(seo, null, 4)}\n`);
     }
     return files;
 }
@@ -146,8 +181,8 @@ function writeState(state) {
 }
 
 function staleEntries(locale) {
-    const source = flatten(readNamespaces(SOURCE));
-    const target = flatten(readNamespaces(locale));
+    const source = readFlat(SOURCE);
+    const target = readFlat(locale);
     const state = readState()[locale] ?? {};
     const stale = [];
     for (const id of Object.keys(source).sort()) {
@@ -163,15 +198,24 @@ function staleEntries(locale) {
 
 function check() {
     const errors = [];
-    for (const [path, content] of generate()) {
+    for (const dir of readdirSync(MESSAGES_DIR)) {
+        if (!LOCALES.includes(dir)) errors.push(`知らない言語の置き場: messages/${dir}`);
+    }
+    let generated;
+    try {
+        generated = generate();
+    } catch (error) {
+        errors.push(`生成できない: ${error.message}`);
+        generated = new Map();
+    }
+    for (const [path, content] of generated) {
         const current = existsSync(path) ? readFileSync(path, "utf8") : null;
         if (current !== content)
             errors.push(`生成物が古い: ${path} (pnpm --filter @shogi/i18n gen)`);
     }
-    const source = flatten(readNamespaces(SOURCE));
-    for (const [id, message] of Object.entries(source)) {
+    const source = readFlat(SOURCE);
+    for (const id of Object.keys(source)) {
         if (!ID_RE.test(id)) errors.push(`キーの形が不正: ${id}`);
-        if (typeof message !== "string") errors.push(`文字列でない: ja ${id}`);
     }
     const sourceSigs = new Map();
     for (const [id, message] of Object.entries(source)) {
@@ -183,7 +227,7 @@ function check() {
     }
     for (const locale of LOCALES) {
         if (locale === SOURCE) continue;
-        const target = flatten(readNamespaces(locale));
+        const target = readFlat(locale);
         for (const id of Object.keys(target)) {
             if (!(id in source)) errors.push(`日本語に無いキー: ${locale} ${id}`);
         }
@@ -205,6 +249,8 @@ function check() {
             );
         }
     }
+    for (const locale of LOCALES) readFlat(locale);
+    errors.push(...new Set(structureErrors));
     const state = readState();
     for (const locale of Object.keys(state)) {
         for (const id of Object.keys(state[locale])) {
@@ -225,8 +271,8 @@ function check() {
 
 function mark(locale, ids) {
     if (!LOCALES.includes(locale) || locale === SOURCE) throw new Error(`言語が不正: ${locale}`);
-    const source = flatten(readNamespaces(SOURCE));
-    const target = flatten(readNamespaces(locale));
+    const source = readFlat(SOURCE);
+    const target = readFlat(locale);
     const state = readState();
     state[locale] ??= {};
     const targets = ids.length > 0 ? ids : Object.keys(target);

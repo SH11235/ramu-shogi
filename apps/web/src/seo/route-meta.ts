@@ -174,8 +174,19 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
 ];
 
-/** 公開ページの正規のパス。sitemap と言語別の URL はこの一覧から作る */
+/** 公開ページの正規のパス。sitemap はこの一覧から作る */
 export const PUBLIC_PATHS: readonly string[] = PUBLIC_ROUTES.map((route) => route.path);
+
+/**
+ * 画面の本文まで全言語に訳し終えた公開ページ。言語別の URL を hreflang・sitemap に載せ、
+ * 検索に出すのはこのページだけ (本文が日本語のままのページを別の言語として載せない)
+ */
+const LOCALIZED_PATHS: ReadonlySet<string> = new Set(["/"]);
+
+export function isLocalizedPublicPath(pathname: string): boolean {
+    const route = findRoute(pathname);
+    return route !== null && LOCALIZED_PATHS.has(route.path);
+}
 
 /** タブの名前。トップだけはサイトの説明を添えた名前にする */
 export function formatDocumentTitle(label: string, tr: Translator): string {

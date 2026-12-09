@@ -15,7 +15,17 @@ export type SimpleMessageId = {
 /** 文中にタグを持つ文。`rich` でタグを部品に置き換える */
 export type RichMessageId = keyof MessageTags;
 
-type ArgsOf<K extends MessageId> = MessageArgs[K] extends undefined ? [] : [values: MessageArgs[K]];
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;
+
+/**
+ * 文の ID と引数を対応づける。引数の要らない文は ID が 1 つに決まらなくてもよい (表に持った ID など)。
+ * 引数の要る文で ID が 1 つに決まらない (`a | b` 型の) 呼び出しは、対応を検査できないので型エラーにする。
+ */
+export type ArgsOf<K extends MessageId> = [MessageArgs[K]] extends [undefined]
+    ? []
+    : true extends IsUnion<K>
+      ? [never]
+      : [values: MessageArgs[K]];
 
 type RichValues<K extends RichMessageId, R> = (MessageArgs[K] extends undefined
     ? unknown
@@ -29,7 +39,10 @@ export type Catalog = Readonly<Record<string, string>>;
 export interface Translator {
     readonly locale: Locale;
     t<K extends PlainMessageId>(id: K, ...args: ArgsOf<K>): string;
-    rich<K extends RichMessageId, R>(id: K, values: RichValues<K, R>): Array<string | R>;
+    rich<K extends RichMessageId, R>(
+        id: K,
+        values: RichValues<K, R> & (true extends IsUnion<K> ? never : unknown),
+    ): Array<string | R>;
     number(value: number, options?: Intl.NumberFormatOptions): string;
     dateTime(value: Date | number, options?: Intl.DateTimeFormatOptions): string;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createTranslator } from "./translator";
+import { t } from "./runtime";
+import { createTranslator, type MessageId } from "./translator";
 
 describe("createTranslator", () => {
     it("ICU の引数と複数形を整形する", () => {
@@ -31,5 +32,29 @@ describe("createTranslator", () => {
 
     it("言語の書き方で数を整形する", () => {
         expect(createTranslator("en", {}).number(1234567)).toBe("1,234,567");
+    });
+});
+
+// 型の契約。tsc (typecheck) で @ts-expect-error が外れたら、引数の過不足を型で拒めていない。呼ばない。
+function typeContract(
+    id: Extract<MessageId, "seo.listEntry" | "seo.documentTitle">,
+    simple: Extract<MessageId, "seo.siteName" | "seo.homeLink">,
+): void {
+    t(simple);
+    t("seo.siteName");
+    t("seo.documentTitle", { label: "a", siteName: "b" });
+    // @ts-expect-error 引数が要る文に引数を渡していない
+    t("seo.documentTitle");
+    // @ts-expect-error 引数の欠け
+    t("seo.documentTitle", { label: "a" });
+    // @ts-expect-error 引数の要らない文に引数を渡している
+    t("seo.siteName", { label: "a" });
+    // @ts-expect-error ID が 1 つに決まらない呼び出し
+    t(id, { label: "a", siteName: "b" });
+}
+
+describe("型の契約", () => {
+    it("tsc で検査する関数がある", () => {
+        expect(typeof typeContract).toBe("function");
     });
 });

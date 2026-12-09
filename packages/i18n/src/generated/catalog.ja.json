@@ -50,8 +50,8 @@
     "seo.siteName": "ラム将棋",
     "seo.suggest.dismiss": "閉じる",
     "seo.suggest.label": "表示言語の案内",
-    "seo.suggest.message": "このページは日本語でも表示できます。",
-    "seo.suggest.switch": "日本語で表示する",
+    "seo.suggest.message": "日本語でも表示できます。",
+    "seo.suggest.switch": "切り替える",
     "seo.viewer.description": "rshogi の CSA サーバーで行われているエンジン対局を、リアルタイムで観戦し、終局した対局の棋譜を再生する。",
     "seo.viewer.paragraph1": "進行中のエンジン対局をリアルタイムで見られます。終局した対局の棋譜も再生できます。"
 }

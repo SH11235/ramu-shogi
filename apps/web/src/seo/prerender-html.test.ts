@@ -30,7 +30,7 @@ describe("renderPublicPageHtml", () => {
         expect(count(html ?? "", '<link rel="canonical"')).toBe(1);
         expect(count(html ?? "", 'property="og:url"')).toBe(1);
         expect(count(html ?? "", "<title>")).toBe(1);
-        expect(count(html ?? "", 'rel="alternate" hreflang=')).toBe(5);
+        expect(count(html ?? "", 'rel="alternate" hreflang=')).toBe(path === "/" ? 5 : 0);
         expect(html).toContain(
             `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${meta.heading}</h1>`,
         );
@@ -49,20 +49,19 @@ describe("renderPublicPageHtml", () => {
     });
 
     it("言語別のページは、その言語の文・lang・正規 URL と、各言語への hreflang を持つ", () => {
-        const html = renderPublicPageHtml(SHELL, metaFor("/play", en), en) ?? "";
+        const html = renderPublicPageHtml(SHELL, metaFor("/", en), en) ?? "";
         expect(html).toContain('<html lang="en">');
         expect(html).toContain('<meta property="og:locale" content="en_US" />');
+        expect(html).toContain('<meta property="og:site_name" content="Ramu Shogi" />');
+        expect(html).toContain('<link rel="canonical" href="https://ramu-shogi.sh11235.com/en" />');
         expect(html).toContain(
-            '<link rel="canonical" href="https://ramu-shogi.sh11235.com/en/play" />',
+            '<link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW" />',
         );
         expect(html).toContain(
-            '<link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/play" />',
+            '<link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/" />',
         );
-        expect(html).toContain(
-            '<link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/play" />',
-        );
-        expect(html).toContain('href="/en"');
-        expect(html).not.toContain("ブラウザ内で動く");
+        expect(html).toContain('href="/en/play"');
+        expect(html).not.toContain("ブラウザでAIや人と");
     });
 
     it("WebApplication の構造化データは日本語のトップにだけ残す", () => {

@@ -1,6 +1,5 @@
-import type { MessageArgs } from "./generated/message-types";
 import type { Locale } from "./locales";
-import type { PlainMessageId, Translator } from "./translator";
+import type { ArgsOf, PlainMessageId, Translator } from "./translator";
 
 // 表示言語は起動時に 1 つに決め、切り替えはページの読み直しで行う。
 // そのため訳した文を React の状態に持たず、どの層からも同じ関数で引ける。
@@ -28,10 +27,6 @@ export function activeTranslator(): Translator {
 export function getLocale(): Locale {
     return current().locale;
 }
-
-type ArgsOf<K extends keyof MessageArgs> = MessageArgs[K] extends undefined
-    ? []
-    : [values: MessageArgs[K]];
 
 /** 表示言語の文。引数の過不足は型で検査する */
 export function t<K extends PlainMessageId>(id: K, ...args: ArgsOf<K>): string {

@@ -406,6 +406,9 @@ importers:
       '@shogi/engine-tauri':
         specifier: workspace:*
         version: link:../../packages/engine-tauri
+      '@shogi/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@shogi/study-client':
         specifier: workspace:*
         version: link:../../packages/study-client

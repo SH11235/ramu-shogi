@@ -155,6 +155,19 @@ describe("currentReturnPath", () => {
         expect(buildLoginHref(`${pathname}${hash}`)).toBe("/auth?next=%2Fstudies");
     });
 
+    it("表示言語の接頭辞つきの画面でも、棋譜取り込みのハッシュを含めず、ログインの画面を戻り先にしない", () => {
+        expect(
+            currentReturnPath({ pathname: "/en/studies/import", search: "", hash: "#kif=abc" }),
+        ).toBe("/en/studies");
+        expect(sanitizeReturnPath("/zh-TW/studies/import#kif=abc")).toBe("/zh-TW/studies");
+        expect(sanitizeReturnPath("/en/auth")).toBeNull();
+        expect(sanitizeReturnPath("/EN/AUTH/")).toBeNull();
+        expect(
+            currentReturnPath({ pathname: "/en/auth", search: "?next=%2Fen%2Fplay", hash: "" }),
+        ).toBe("/en/play");
+        expect(sanitizeReturnPath("/en/play?x=1")).toBe("/en/play?x=1");
+    });
+
     it("いま開いている画面のパス + クエリ + ハッシュを戻り先にする", () => {
         expect(
             currentReturnPath({

@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import { initLocale } from "./platform/locale";
 import { initializePositionService } from "./platform/position-service-bootstrap";
 
 // PositionService を初期化（React レンダリング前に実行）
@@ -17,10 +18,13 @@ const preventFileDrop = (event: DragEvent): void => {
 window.addEventListener("dragover", preventFileDrop);
 window.addEventListener("drop", preventFileDrop);
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <StrictMode>
-        <StoredBoardPatternProvider>
-            <App />
-        </StoredBoardPatternProvider>
-    </StrictMode>,
-);
+// 表示言語の辞書を読んでから描く (辞書はアプリに同梱しているので読み込みには失敗しない前提)
+void initLocale().then(() => {
+    ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+        <StrictMode>
+            <StoredBoardPatternProvider>
+                <App />
+            </StoredBoardPatternProvider>
+        </StrictMode>,
+    );
+});

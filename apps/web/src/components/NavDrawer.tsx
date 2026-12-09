@@ -189,14 +189,14 @@ export function NavDrawer(): ReactElement {
                                 onNavigate={() => setOpen(false)}
                             />
                         )}
+                        <LanguageSwitcher className="mt-5" />
                         <Link
                             to="/privacy"
                             onClick={() => setOpen(false)}
-                            className="mt-3 block px-3 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
+                            className="mt-5 block px-3 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
                         >
                             {t("nav.privacy")}
                         </Link>
-                        <LanguageSwitcher className="mt-4" />
                     </div>
                 </nav>
             </SheetContent>

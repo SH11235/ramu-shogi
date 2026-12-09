@@ -6,6 +6,7 @@ import sitemap from "../../public/sitemap.xml?raw";
 import {
     canonicalUrl,
     formatDocumentTitle,
+    isLocalizedPublicPath,
     isPublicPath,
     PUBLIC_PATHS,
     resolvePublicRouteMeta,
@@ -38,12 +39,24 @@ describe("resolvePublicRouteMeta", () => {
 });
 
 describe("公開ページの表", () => {
-    it("sitemap.xml は全言語の URL を持つ", () => {
-        const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-        const expected = PUBLIC_PATHS.flatMap((path) =>
-            LOCALES.map((locale) => canonicalUrl(path, locale)),
-        );
-        expect(locs.sort()).toEqual(expected.sort());
+    it("sitemap.xml は公開ページを持ち、訳し終えたページだけ全言語の URL と hreflang を持つ", () => {
+        const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(([, body]) => ({
+            loc: /<loc>([^<]+)<\/loc>/.exec(body)?.[1],
+            alternates: [...body.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map(
+                ([, lang, href]) => `${lang} ${href}`,
+            ),
+        }));
+        const expected = PUBLIC_PATHS.flatMap((path) => {
+            if (!isLocalizedPublicPath(path)) {
+                return [{ loc: canonicalUrl(path, "ja"), alternates: [] as string[] }];
+            }
+            const alternates = [
+                ...LOCALES.map((locale) => `${locale} ${canonicalUrl(path, locale)}`),
+                `x-default ${canonicalUrl(path, "ja")}`,
+            ];
+            return LOCALES.map((locale) => ({ loc: canonicalUrl(path, locale), alternates }));
+        });
+        expect(entries).toEqual(expected);
     });
 
     it("トップの title は index.html と同じにする", () => {

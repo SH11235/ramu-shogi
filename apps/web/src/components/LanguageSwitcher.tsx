@@ -28,10 +28,10 @@ export function LanguageSwitcher({ className }: { className?: string }): ReactEl
                             if (locale !== current) switchLocale(locale);
                         }}
                         className={cn(
-                            "min-h-9 rounded-md border px-2 py-1.5 text-sm transition-colors",
+                            "min-h-9 rounded-md px-3 py-1.5 text-left text-sm transition-colors",
                             locale === current
-                                ? "border-wafuu-shu bg-wafuu-shu/10 font-medium text-wafuu-shu"
-                                : "border-border text-wafuu-sumi hover:bg-muted/50",
+                                ? "bg-wafuu-washi-warm font-medium text-wafuu-sumi"
+                                : "text-wafuu-sumi-light hover:bg-muted/50 hover:text-wafuu-sumi",
                         )}
                     >
                         {LOCALE_NAMES[locale]}

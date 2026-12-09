@@ -13,13 +13,13 @@ export const PREFIXED_LOCALES = ["en", "zh-CN", "zh-TW"] as const satisfies read
 
 export type PrefixedLocale = (typeof PREFIXED_LOCALES)[number];
 
-function isLocale(value: unknown): value is Locale {
+export function isLocale(value: unknown): value is Locale {
     return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
 /**
  * ブラウザの言語タグ (`navigator.languages`・Accept-Language の各項目) を表示言語に当てる。
- * 台湾・香港・マカオと繁体字の指定は繁体字中国語、ほかの中国語は簡体字中国語にする。
+ * 中国語は文字の指定 (Hant・Hans) を優先し、無ければ台湾・香港・マカオを繁体字、ほかを簡体字にする。
  */
 export function matchLocale(tag: string): Locale | null {
     const lower = tag.trim().toLowerCase();
@@ -27,24 +27,23 @@ export function matchLocale(tag: string): Locale | null {
     if (lower === "en" || lower.startsWith("en-")) return "en";
     if (lower === "zh" || lower.startsWith("zh-")) {
         const parts = lower.split("-");
-        if (parts.includes("hant") || parts.some((part) => ["tw", "hk", "mo"].includes(part))) {
-            return "zh-TW";
-        }
-        return "zh-CN";
+        if (parts.includes("hant")) return "zh-TW";
+        if (parts.includes("hans")) return "zh-CN";
+        return parts.some((part) => ["tw", "hk", "mo"].includes(part)) ? "zh-TW" : "zh-CN";
     }
     return null;
 }
 
 /**
  * 優先順に並んだ言語タグから表示言語を選ぶ。どれにも当たらなければ英語にする
- * (日本語・中国語を読まない人には英語のほうが読める)。空なら日本語にする。
+ * (日本語・中国語を読まない人には英語のほうが読める)。言語タグが無いときは `whenEmpty`。
  */
-export function negotiateLocale(tags: readonly string[]): Locale {
+export function negotiateLocale(tags: readonly string[], whenEmpty: Locale): Locale {
     for (const tag of tags) {
         const locale = matchLocale(tag);
         if (locale) return locale;
     }
-    return tags.length > 0 ? "en" : SOURCE_LOCALE;
+    return tags.length > 0 ? "en" : whenEmpty;
 }
 
 /** Accept-Language を q 値の高い順の言語タグに並べる */
@@ -69,7 +68,13 @@ export function readLocaleCookie(cookieHeader: string | null | undefined): Local
     for (const part of cookieHeader.split(";")) {
         const [name, ...rest] = part.trim().split("=");
         if (name === LOCALE_COOKIE) {
-            const value = decodeURIComponent(rest.join("="));
+            // 壊れた値は覚えていないものとして扱う (起動を止めない)
+            let value: string;
+            try {
+                value = decodeURIComponent(rest.join("="));
+            } catch {
+                return null;
+            }
             return isLocale(value) ? value : null;
         }
     }
@@ -89,9 +94,11 @@ export function splitLocalePrefix(pathname: string): {
     locale: PrefixedLocale | null;
     path: string;
 } {
+    // ルーターと同じく大文字・小文字を区別しない (`/EN/play` も英語のページ)
+    const lower = pathname.toLowerCase();
     for (const locale of PREFIXED_LOCALES) {
-        const prefix = `/${locale}`;
-        if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+        const prefix = `/${locale.toLowerCase()}`;
+        if (lower === prefix || lower.startsWith(`${prefix}/`)) {
             return { locale, path: pathname.slice(prefix.length) || "/" };
         }
     }

@@ -1,5 +1,10 @@
 import { LOCALES, type Translator } from "@shogi/i18n";
-import { canonicalUrl, formatDocumentTitle, type PublicRouteMeta } from "./route-meta";
+import {
+    canonicalUrl,
+    formatDocumentTitle,
+    isLocalizedPublicPath,
+    type PublicRouteMeta,
+} from "./route-meta";
 
 // 共通の index.html を、公開ページごとの head と本文に書き換える。
 // 本文は #root に入れ、createRoot の初回描画で画面に置き換わる。JavaScript を実行しない
@@ -42,8 +47,9 @@ function homePath(tr: Translator): string {
     return tr.locale === "ja" ? "/" : `/${tr.locale}`;
 }
 
-/** 同じページの各言語の URL。x-default は日本語 (接頭辞なし) の URL */
+/** 同じページの各言語の URL。x-default は日本語 (接頭辞なし) の URL。訳し終えていないページには付けない */
 function alternateLinks(path: string): string {
+    if (!isLocalizedPublicPath(path)) return "";
     return [
         ...LOCALES.map(
             (locale) =>
@@ -85,6 +91,10 @@ export function renderPublicPageHtml(
         [
             metaTagRe("property", "og:locale"),
             `<meta property="og:locale" content="${OG_LOCALES[tr.locale]}" />`,
+        ],
+        [
+            metaTagRe("property", "og:site_name"),
+            `<meta property="og:site_name" content="${escapeHtml(tr.t("seo.siteName"))}" />`,
         ],
         [TITLE_RE, `<title>${escapeHtml(title)}</title>`],
         [

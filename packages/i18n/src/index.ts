@@ -1,6 +1,7 @@
 export { loadCatalog } from "./catalog";
 export type { Locale } from "./locales";
 export {
+    isLocale,
     LOCALE_NAMES,
     LOCALES,
     localeCookie,

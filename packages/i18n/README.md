@@ -12,17 +12,17 @@
 ## コードから引く
 
 ```ts
-import { formatNumber, t, tRich } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 
 t("seo.siteName");
 t("seo.documentTitle", { label, siteName }); // 引数の過不足は型で検査する
-tRich("privacy.lead", { link: (chunks) => <a href="...">{chunks}</a> });
-formatNumber(12345);
 ```
 
 - 表示言語は起動時に 1 つに決め、切り替えはページの読み直しで行う。そのため `t()` は React の外 (関数・定数の組み立て) からも呼べる。
 - モジュールの読み込み時 (トップレベル) には呼ばない。辞書を読む前なので例外になる。表に文を持たせるときは ID (`SimpleMessageId`) を持たせ、描画のときに `t()` で引く。
-- Worker など表示言語が 1 つに決まらない所は `createTranslator(locale, catalog)` で Translator を作って使う。
+- 引数の要る文は、ID を 1 つに決めて呼ぶ (`a | b` 型の ID に引数を渡すと型エラー)。
+- 文中にリンクなどの部品を入れる文 (`<link>…</link>`) と、数・日時の書式は Translator の `rich`・`number`・`dateTime` で扱う。
+- Worker など表示言語が 1 つに決まらない所は `createTranslator(locale, catalog)` で Translator を作って使う。Worker の辞書は `@shogi/i18n/seo` (`seo` の文だけ)。
 - 試験は `@shogi/i18n/testing` の `installSourceTranslatorForTests()` で日本語の辞書を入れる (vitest の setupFiles)。
 
 ## 訳さないもの
@@ -35,7 +35,7 @@ formatNumber(12345);
 `pnpm check:i18n` (CI でも走る) が次を検査する。
 
 - 生成物が最新か
-- 全言語のキーが日本語と揃っているか、引数とタグが日本語と同じか
+- 全言語のキーが日本語と揃っているか、引数とタグが日本語と同じか、空の文や同じ ID の重なりが無いか
 - 訳が古くないか: `translation-state.json` に、訳した時点の日本語のハッシュを言語・キーごとに持つ。日本語を直すとハッシュが合わなくなり、訳し直すまで落ちる
 
 訳し直しの手順:

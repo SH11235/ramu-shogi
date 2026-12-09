@@ -61,7 +61,7 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
         for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
             const text = (el.textContent ?? "").trim();
             // 読み上げだけの文 (sr-only) は 1px の箱に収めて隠しているので数えない
-            if (!text || el.offsetParent === null || el.clientWidth <= 1) continue;
+            if (!text || el.getClientRects().length === 0 || el.clientWidth <= 1) continue;
             const style = getComputedStyle(el);
             const hidesOverflow = ["hidden", "clip"].includes(style.overflowX);
             if (!hidesOverflow) continue;
