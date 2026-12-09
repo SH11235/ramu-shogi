@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import {
+    localizePath,
+    matchLocale,
+    negotiateLocale,
+    parseAcceptLanguage,
+    readLocaleCookie,
+    splitLocalePrefix,
+} from "./locales";
+
+describe("matchLocale", () => {
+    it.each([
+        ["ja-JP", "ja"],
+        ["en-GB", "en"],
+        ["zh-TW", "zh-TW"],
+        ["zh-HK", "zh-TW"],
+        ["zh-Hant", "zh-TW"],
+        ["zh-Hant-CN", "zh-TW"],
+        ["zh-CN", "zh-CN"],
+        ["zh-Hans-TW", "zh-TW"],
+        ["zh", "zh-CN"],
+        ["zh-SG", "zh-CN"],
+        ["fr-FR", null],
+    ])("%s は %s", (tag, expected) => {
+        expect(matchLocale(tag)).toBe(expected);
+    });
+});
+
+describe("negotiateLocale", () => {
+    it("最初に当たった言語を選ぶ", () => {
+        expect(negotiateLocale(["fr", "zh-TW", "en"])).toBe("zh-TW");
+    });
+    it("どれにも当たらなければ英語、空なら日本語", () => {
+        expect(negotiateLocale(["fr", "de"])).toBe("en");
+        expect(negotiateLocale([])).toBe("ja");
+    });
+});
+
+describe("parseAcceptLanguage", () => {
+    it("q 値の高い順に並べ、0 と * を外す", () => {
+        expect(parseAcceptLanguage("en;q=0.5, zh-TW, ja;q=0.8, fr;q=0, *")).toEqual([
+            "zh-TW",
+            "ja",
+            "en",
+        ]);
+        expect(parseAcceptLanguage(null)).toEqual([]);
+    });
+});
+
+describe("readLocaleCookie", () => {
+    it("保存した言語を読み、知らない値は無視する", () => {
+        expect(readLocaleCookie("a=1; ramu_locale=zh-CN; b=2")).toBe("zh-CN");
+        expect(readLocaleCookie("ramu_locale=fr")).toBeNull();
+        expect(readLocaleCookie("")).toBeNull();
+    });
+});
+
+describe("splitLocalePrefix と localizePath", () => {
+    it("接頭辞を外し、付け直すと元に戻る", () => {
+        expect(splitLocalePrefix("/en/play")).toEqual({ locale: "en", path: "/play" });
+        expect(splitLocalePrefix("/zh-TW")).toEqual({ locale: "zh-TW", path: "/" });
+        expect(splitLocalePrefix("/english")).toEqual({ locale: null, path: "/english" });
+        expect(localizePath("/play", "en")).toBe("/en/play");
+        expect(localizePath("/", "zh-CN")).toBe("/zh-CN");
+        expect(localizePath("/play", "ja")).toBe("/play");
+    });
+});

@@ -21,6 +21,7 @@ import { HeaderNav } from "./components/HeaderNav";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
+import { startupLocale } from "./platform/locale";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
 
@@ -464,6 +465,8 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
     routeTree,
+    // 言語の接頭辞つきの URL (`/en/...`) で開いたら、画面の中の移動もその接頭辞の下で行う
+    basepath: startupLocale().basepath || undefined,
     // 検索パラメータは文字列のまま往復させる (`?event=2026` を数値にしない)。
     parseSearch,
     stringifySearch,

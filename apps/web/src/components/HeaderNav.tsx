@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
@@ -30,10 +31,18 @@ const PRIMARY_LINK_CLASS =
 function PrimaryLinks(): ReactElement {
     const { pathname } = useLocation();
     const items = [
-        { to: "/play", label: "AI対局", active: pathname.startsWith("/play") },
-        { to: "/studies", label: "研究ノート", active: pathname.startsWith("/studies") },
-        { to: "/rshogi-viewer", label: "観戦", active: pathname.startsWith("/rshogi-viewer") },
-        { to: "/nnue", label: "AI（評価関数）", active: pathname === "/nnue" },
+        { to: "/play", label: t("seo.feature.play.label"), active: pathname.startsWith("/play") },
+        {
+            to: "/studies",
+            label: t("seo.feature.studies.label"),
+            active: pathname.startsWith("/studies"),
+        },
+        {
+            to: "/rshogi-viewer",
+            label: t("seo.record.viewer.label"),
+            active: pathname.startsWith("/rshogi-viewer"),
+        },
+        { to: "/nnue", label: t("seo.feature.nnue.label"), active: pathname === "/nnue" },
     ] as const;
     return (
         <div className="hidden items-center gap-1 md:flex">
@@ -57,10 +66,10 @@ function PrimaryLinks(): ReactElement {
 export function HeaderNav({ login }: HeaderNavProps = {}): ReactElement {
     const { session } = useAuthSession();
     const isAuthenticated = session?.authenticated === true;
-    const authLabel = session?.authenticated ? session.user.displayName : "ログイン";
+    const authLabel = session?.authenticated ? session.user.displayName : t("nav.login");
 
     return (
-        <nav aria-label="ヘッダーアクション" className="flex items-center gap-2">
+        <nav aria-label={t("nav.headerActions")} className="flex items-center gap-2">
             <PrimaryLinks />
             {login && !isAuthenticated ? (
                 <a

@@ -1,10 +1,19 @@
+import { createTranslator, type Locale, type Translator } from "@shogi/i18n";
+import { seoCatalog } from "@shogi/i18n/seo";
 import { describe, expect, it } from "vitest";
 import SHELL from "../../index.html?raw";
 import { renderPublicPageHtml } from "./prerender-html";
-import { PUBLIC_ROUTES, type PublicRouteMeta, resolvePublicRouteMeta } from "./route-meta";
+import { PUBLIC_PATHS, type PublicRouteMeta, resolvePublicRouteMeta } from "./route-meta";
 
-function metaFor(path: string): PublicRouteMeta {
-    const meta = resolvePublicRouteMeta(path);
+function translator(locale: Locale): Translator {
+    return createTranslator(locale, seoCatalog(locale));
+}
+
+const ja = translator("ja");
+const en = translator("en");
+
+function metaFor(path: string, tr: Translator = ja): PublicRouteMeta {
+    const meta = resolvePublicRouteMeta(path, tr);
     if (!meta) throw new Error(`not a public route: ${path}`);
     return meta;
 }
@@ -14,13 +23,14 @@ function count(html: string, needle: string): number {
 }
 
 describe("renderPublicPageHtml", () => {
-    it.each(PUBLIC_ROUTES.map((route) => route.path))("%s の head と本文を書き込む", (path) => {
+    it.each(PUBLIC_PATHS)("%s の head と本文を書き込む", (path) => {
         const meta = metaFor(path);
-        const html = renderPublicPageHtml(SHELL, meta);
+        const html = renderPublicPageHtml(SHELL, meta, ja);
         expect(html).not.toBeNull();
         expect(count(html ?? "", '<link rel="canonical"')).toBe(1);
         expect(count(html ?? "", 'property="og:url"')).toBe(1);
         expect(count(html ?? "", "<title>")).toBe(1);
+        expect(count(html ?? "", 'rel="alternate" hreflang=')).toBe(5);
         expect(html).toContain(
             `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${meta.heading}</h1>`,
         );
@@ -28,31 +38,54 @@ describe("renderPublicPageHtml", () => {
     });
 
     it("ページの title・説明・正規 URL を入れる", () => {
-        const html = renderPublicPageHtml(SHELL, metaFor("/play")) ?? "";
+        const html = renderPublicPageHtml(SHELL, metaFor("/play"), ja) ?? "";
         expect(html).toContain("<title>AI対局 | ラム将棋</title>");
         expect(html).toContain('<meta property="og:title" content="AI対局 | ラム将棋" />');
         expect(html).toContain(
             '<link rel="canonical" href="https://ramu-shogi.sh11235.com/play" />',
         );
         expect(html).toContain('<meta name="description" content="ブラウザ内で動く NNUE エンジン');
+        expect(html).toContain('<html lang="ja">');
     });
 
-    it("WebApplication の構造化データはトップにだけ残す", () => {
-        expect(renderPublicPageHtml(SHELL, metaFor("/"))).toContain("application/ld+json");
-        expect(renderPublicPageHtml(SHELL, metaFor("/play"))).not.toContain("application/ld+json");
+    it("言語別のページは、その言語の文・lang・正規 URL と、各言語への hreflang を持つ", () => {
+        const html = renderPublicPageHtml(SHELL, metaFor("/play", en), en) ?? "";
+        expect(html).toContain('<html lang="en">');
+        expect(html).toContain('<meta property="og:locale" content="en_US" />');
+        expect(html).toContain(
+            '<link rel="canonical" href="https://ramu-shogi.sh11235.com/en/play" />',
+        );
+        expect(html).toContain(
+            '<link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/play" />',
+        );
+        expect(html).toContain(
+            '<link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/play" />',
+        );
+        expect(html).toContain('href="/en"');
+        expect(html).not.toContain("ブラウザ内で動く");
+    });
+
+    it("WebApplication の構造化データは日本語のトップにだけ残す", () => {
+        expect(renderPublicPageHtml(SHELL, metaFor("/"), ja)).toContain("application/ld+json");
+        expect(renderPublicPageHtml(SHELL, metaFor("/play"), ja)).not.toContain(
+            "application/ld+json",
+        );
+        expect(renderPublicPageHtml(SHELL, metaFor("/", en), en)).not.toContain(
+            "application/ld+json",
+        );
     });
 
     it("文言の HTML の特殊文字をエスケープする", () => {
         const meta = { ...metaFor("/play"), heading: '<b>"&</b>' };
-        expect(renderPublicPageHtml(SHELL, meta)).toContain("&lt;b&gt;&quot;&amp;&lt;/b&gt;");
+        expect(renderPublicPageHtml(SHELL, meta, ja)).toContain("&lt;b&gt;&quot;&amp;&lt;/b&gt;");
     });
 
     it("目印が欠けていれば null を返す", () => {
         expect(
-            renderPublicPageHtml(SHELL.replace('<div id="root"></div>', ""), metaFor("/")),
+            renderPublicPageHtml(SHELL.replace('<div id="root"></div>', ""), metaFor("/"), ja),
         ).toBeNull();
         expect(
-            renderPublicPageHtml(SHELL.replace(/<title>.*<\/title>/, ""), metaFor("/")),
+            renderPublicPageHtml(SHELL.replace(/<title>.*<\/title>/, ""), metaFor("/"), ja),
         ).toBeNull();
     });
 });

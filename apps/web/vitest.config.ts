@@ -5,6 +5,7 @@ export default defineConfig({
     test: {
         environment: "happy-dom",
         globals: true,
+        setupFiles: ["../../tooling/vitest-i18n-setup.ts"],
         env: {
             VITE_NNUE_MANIFEST_URL: "https://example.test/nnue/manifest.json",
             VITE_WASM_THREADS: "false",

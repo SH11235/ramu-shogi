@@ -1,0 +1,261 @@
+// 訳文の生成と検査。
+//   gen            messages/<locale>/<ns>.json から src/generated/ の型と言語ごとの辞書を作る
+//   check          生成物が最新か、全言語のキー・引数・タグが日本語と揃っているか、訳が古くないかを確かめる
+//   stale [locale] 訳し直しが要る文 (訳が無い・日本語が訳した後に変わった) を JSON で出す
+//   mark <locale> [id...]  訳した時点の日本語を記録する (id を省くと、その言語で訳のある全部)
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse, TYPE } from "@formatjs/icu-messageformat-parser";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const MESSAGES_DIR = join(ROOT, "messages");
+const GENERATED_DIR = join(ROOT, "src", "generated");
+const STATE_PATH = join(ROOT, "translation-state.json");
+const SOURCE = "ja";
+const LOCALES = ["ja", "en", "zh-CN", "zh-TW"];
+const ID_RE = /^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+$/;
+
+function readNamespaces(locale) {
+    const dir = join(MESSAGES_DIR, locale);
+    if (!existsSync(dir)) return new Map();
+    const result = new Map();
+    for (const file of readdirSync(dir).sort()) {
+        if (!file.endsWith(".json")) continue;
+        const ns = file.slice(0, -".json".length);
+        const data = JSON.parse(readFileSync(join(dir, file), "utf8"));
+        result.set(ns, data);
+    }
+    return result;
+}
+
+function flatten(namespaces) {
+    const flat = {};
+    for (const [ns, data] of namespaces) {
+        for (const [key, value] of Object.entries(data)) flat[`${ns}.${key}`] = value;
+    }
+    return flat;
+}
+
+/** ICU の文から引数とタグを集める。kind は TypeScript の型を決める */
+function collectArgs(message) {
+    const args = new Map();
+    const tags = new Set();
+    const visit = (elements) => {
+        for (const el of elements) {
+            switch (el.type) {
+                case TYPE.argument:
+                    if (!args.has(el.value)) args.set(el.value, "string | number");
+                    break;
+                case TYPE.number:
+                    args.set(el.value, "number");
+                    break;
+                case TYPE.date:
+                case TYPE.time:
+                    args.set(el.value, "Date | number");
+                    break;
+                case TYPE.select:
+                    args.set(el.value, "string");
+                    for (const option of Object.values(el.options)) visit(option.value);
+                    break;
+                case TYPE.plural:
+                    args.set(el.value, "number");
+                    for (const option of Object.values(el.options)) visit(option.value);
+                    break;
+                case TYPE.tag:
+                    tags.add(el.value);
+                    visit(el.children);
+                    break;
+                default:
+                    break;
+            }
+        }
+    };
+    visit(parse(message));
+    return { args, tags };
+}
+
+function signature(message) {
+    const { args, tags } = collectArgs(message);
+    return JSON.stringify({ args: [...args].sort(), tags: [...tags].sort() });
+}
+
+export function hashSource(text) {
+    return createHash("sha256").update(text).digest("hex").slice(0, 12);
+}
+
+function generate() {
+    const source = flatten(readNamespaces(SOURCE));
+    const lines = [
+        "// このファイルは scripts/i18n.mjs gen が messages/ja から作る。手で書き換えない。",
+        "",
+        "export interface MessageArgs {",
+    ];
+    const rich = [];
+    for (const id of Object.keys(source).sort()) {
+        const { args, tags } = collectArgs(source[id]);
+        const fields = [...args].sort(([a], [b]) => a.localeCompare(b));
+        const body = fields.map(([name, type]) => `${JSON.stringify(name)}: ${type}`).join("; ");
+        lines.push(`    ${JSON.stringify(id)}: ${body ? `{ ${body} }` : "undefined"};`);
+        if (tags.size > 0)
+            rich.push(
+                `    ${JSON.stringify(id)}: ${[...tags]
+                    .sort()
+                    .map((t) => JSON.stringify(t))
+                    .join(" | ")};`,
+            );
+    }
+    lines.push(
+        "}",
+        "",
+        "/** 文中にタグ (リンク・強調など) を持つ文と、そのタグの名前 */",
+        "export interface MessageTags {",
+    );
+    lines.push(...rich, "}", "");
+    const files = new Map([[join(GENERATED_DIR, "message-types.ts"), lines.join("\n")]]);
+    for (const locale of LOCALES) {
+        const flat = flatten(readNamespaces(locale));
+        const sorted = Object.fromEntries(
+            Object.keys(flat)
+                .sort()
+                .map((id) => [id, flat[id]]),
+        );
+        files.set(
+            join(GENERATED_DIR, `catalog.${locale}.json`),
+            `${JSON.stringify(sorted, null, 4)}\n`,
+        );
+    }
+    return files;
+}
+
+function readState() {
+    return existsSync(STATE_PATH) ? JSON.parse(readFileSync(STATE_PATH, "utf8")) : {};
+}
+
+function writeState(state) {
+    const sorted = {};
+    for (const locale of Object.keys(state).sort()) {
+        sorted[locale] = Object.fromEntries(
+            Object.keys(state[locale])
+                .sort()
+                .map((id) => [id, state[locale][id]]),
+        );
+    }
+    writeFileSync(STATE_PATH, `${JSON.stringify(sorted, null, 4)}\n`);
+}
+
+function staleEntries(locale) {
+    const source = flatten(readNamespaces(SOURCE));
+    const target = flatten(readNamespaces(locale));
+    const state = readState()[locale] ?? {};
+    const stale = [];
+    for (const id of Object.keys(source).sort()) {
+        const reason = !(id in target)
+            ? "missing"
+            : state[id] !== hashSource(source[id])
+              ? "changed"
+              : null;
+        if (reason) stale.push({ id, reason, ja: source[id], current: target[id] ?? null });
+    }
+    return stale;
+}
+
+function check() {
+    const errors = [];
+    for (const [path, content] of generate()) {
+        const current = existsSync(path) ? readFileSync(path, "utf8") : null;
+        if (current !== content)
+            errors.push(`生成物が古い: ${path} (pnpm --filter @shogi/i18n gen)`);
+    }
+    const source = flatten(readNamespaces(SOURCE));
+    for (const [id, message] of Object.entries(source)) {
+        if (!ID_RE.test(id)) errors.push(`キーの形が不正: ${id}`);
+        if (typeof message !== "string") errors.push(`文字列でない: ja ${id}`);
+    }
+    const sourceSigs = new Map();
+    for (const [id, message] of Object.entries(source)) {
+        try {
+            sourceSigs.set(id, signature(message));
+        } catch (error) {
+            errors.push(`ICU の構文の誤り: ja ${id}: ${error.message}`);
+        }
+    }
+    for (const locale of LOCALES) {
+        if (locale === SOURCE) continue;
+        const target = flatten(readNamespaces(locale));
+        for (const id of Object.keys(target)) {
+            if (!(id in source)) errors.push(`日本語に無いキー: ${locale} ${id}`);
+        }
+        for (const [id, message] of Object.entries(target)) {
+            if (!(id in source)) continue;
+            try {
+                if (sourceSigs.has(id) && signature(message) !== sourceSigs.get(id)) {
+                    errors.push(`引数・タグが日本語と違う: ${locale} ${id}`);
+                }
+            } catch (error) {
+                errors.push(`ICU の構文の誤り: ${locale} ${id}: ${error.message}`);
+            }
+        }
+        for (const entry of staleEntries(locale)) {
+            errors.push(
+                entry.reason === "missing"
+                    ? `訳が無い: ${locale} ${entry.id}`
+                    : `日本語が訳の後に変わった: ${locale} ${entry.id}`,
+            );
+        }
+    }
+    const state = readState();
+    for (const locale of Object.keys(state)) {
+        for (const id of Object.keys(state[locale])) {
+            if (!(id in source))
+                errors.push(`translation-state.json に消えたキー: ${locale} ${id}`);
+        }
+    }
+    if (errors.length > 0) {
+        console.error(errors.join("\n"));
+        console.error(
+            `\n${errors.length} 件。訳し直しの対象は node packages/i18n/scripts/i18n.mjs stale で出せる。`,
+        );
+        process.exitCode = 1;
+        return;
+    }
+    console.log(`i18n: ${Object.keys(source).length} 文、${LOCALES.length} 言語とも揃っている`);
+}
+
+function mark(locale, ids) {
+    if (!LOCALES.includes(locale) || locale === SOURCE) throw new Error(`言語が不正: ${locale}`);
+    const source = flatten(readNamespaces(SOURCE));
+    const target = flatten(readNamespaces(locale));
+    const state = readState();
+    state[locale] ??= {};
+    const targets = ids.length > 0 ? ids : Object.keys(target);
+    for (const id of targets) {
+        if (!(id in source) || !(id in target))
+            throw new Error(`訳か日本語が無い: ${locale} ${id}`);
+        state[locale][id] = hashSource(source[id]);
+    }
+    for (const id of Object.keys(state[locale])) {
+        if (!(id in source)) delete state[locale][id];
+    }
+    writeState(state);
+    console.log(`${locale}: ${targets.length} 文を記録`);
+}
+
+const [command, ...rest] = process.argv.slice(2);
+if (command === "gen") {
+    mkdirSync(GENERATED_DIR, { recursive: true });
+    for (const [path, content] of generate()) writeFileSync(path, content);
+} else if (command === "check") {
+    check();
+} else if (command === "stale") {
+    const locales = rest.length > 0 ? rest : LOCALES.filter((l) => l !== SOURCE);
+    console.log(
+        JSON.stringify(Object.fromEntries(locales.map((l) => [l, staleEntries(l)])), null, 2),
+    );
+} else if (command === "mark") {
+    mark(rest[0], rest.slice(1));
+} else {
+    console.error("使い方: i18n.mjs gen | check | stale [locale...] | mark <locale> [id...]");
+    process.exitCode = 2;
+}

@@ -2,6 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { initLocale } from "./platform/locale";
 import { initializePositionService } from "./platform/position-service-bootstrap";
 import { installStaleDeployReloadHandlers } from "./platform/stale-deploy-reload";
 import { applyThemeColor } from "./platform/theme-color";
@@ -22,8 +23,11 @@ if (!rootElement) {
     throw new Error("Root element not found");
 }
 
-createRoot(rootElement).render(
-    <StrictMode>
-        <RouterProvider router={router} />
-    </StrictMode>,
-);
+// 表示言語の辞書を読んでから描く (公開ページは Worker が書いた本文を、それまで出しておく)
+void initLocale().then(() => {
+    createRoot(rootElement).render(
+        <StrictMode>
+            <RouterProvider router={router} />
+        </StrictMode>,
+    );
+});
