@@ -22,6 +22,7 @@ import { HeaderNav } from "./components/HeaderNav";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
+import { PageLoading } from "./components/PageLoading";
 import { startupLocale } from "./platform/locale";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
@@ -101,6 +102,12 @@ const gamesRoute = createRoute({
     path: "/games",
     component: lazyRouteComponent(() => import("./pages/games/GamesPage")),
     loader: fetchGamesLoaderData,
+    pendingComponent: () => (
+        <PageLoading
+            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.record.games.label") }]}
+            heading={t("seo.record.games.label")}
+        />
+    ),
 });
 
 // UUID 形式 = auth 必須の `/api/games/<id>` (online_room / local_app / import)。
@@ -113,6 +120,15 @@ const gameDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/games/$gameId",
     component: lazyRouteComponent(() => import("./pages/games/GameDetailPage")),
+    pendingComponent: () => (
+        <PageLoading
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.record.games.label"), to: "/games" },
+                { label: t("games.detail.breadcrumbLabel") },
+            ]}
+        />
+    ),
     notFoundComponent: () => (
         <NotFoundPage
             title={t("app.router.gameNotFoundHeading")}
@@ -156,6 +172,12 @@ const publicGamesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/public/games",
     component: lazyRouteComponent(() => import("./pages/games/PublicGamesPage")),
+    pendingComponent: () => (
+        <PageLoading
+            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
+            heading={t("seo.publicGames.label")}
+        />
+    ),
     loader: async () => {
         const response = await fetch("/api/public/games");
 
@@ -175,6 +197,11 @@ const publicGameRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/public/games/$publicId",
     component: lazyRouteComponent(() => import("./pages/games/PublicGamePage")),
+    pendingComponent: () => (
+        <PageLoading
+            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
+        />
+    ),
     notFoundComponent: () => (
         <NotFoundPage
             title={t("app.router.gameNotFoundHeading")}
@@ -287,6 +314,15 @@ const studiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies",
     component: lazyRouteComponent(() => import("./pages/studies/StudiesPage")),
+    pendingComponent: () => (
+        <PageLoading
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.feature.studies.label") },
+            ]}
+            heading={t("seo.feature.studies.label")}
+        />
+    ),
 });
 
 // `/studies/$studyId` より前に登録する（"new" をノートの ID と取り違えないように）。
@@ -308,6 +344,18 @@ const studyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies/$studyId",
     component: lazyRouteComponent(() => import("./pages/studies/StudyPage")),
+    // 開いたあとの画面 (StudyPage) の読み込み中の表示と同じにして、切り替わりで何も動かないようにする
+    pendingComponent: () => (
+        <PageLoading
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.feature.studies.label"), to: "/studies" },
+                { label: t("studiesPage.detail.fallbackTitle") },
+            ]}
+            width="narrow"
+            message={t("studiesPage.detail.loadingMessage")}
+        />
+    ),
 });
 
 const createRoomRoute = createRoute({
@@ -318,12 +366,9 @@ const createRoomRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/online/CreateRoomPage")),
 });
 
+// 待ちの長い経路は、開いたあとの画面と同じパンくずを個別に渡し、どの画面を待っているかを示す。
 function DefaultPendingComponent() {
-    return (
-        <div aria-live="polite" className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 py-10">
-            <p className="text-wafuu-sumi-light">{t("common.loadingMessage")}</p>
-        </div>
-    );
+    return <PageLoading items={[{ label: t("seo.siteName"), to: "/" }]} />;
 }
 
 // lazy route の chunk fetch が恒久的に失敗した場合 (stale deploy の reload を
