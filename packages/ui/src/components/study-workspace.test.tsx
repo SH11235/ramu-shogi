@@ -4581,6 +4581,33 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(heading.textContent).toContain("7.6 億局面");
     });
 
+    it("今の読みが記録に届く前は、候補手の欄の見出しの頭に、並べているのが記録の候補手だと出す", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc } = createTestStudy([cp(120), cp(0), cp(0), cp(0), cp(0)]);
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: doc.tree.rootId,
+                depth: 5,
+                startedAt: null,
+                preview: {
+                    runId: "preview",
+                    completion: "aborted",
+                    depth: 5,
+                    nodes: 1_000,
+                    timeMs: 1_000,
+                    execution: { threads: null, hashMb: null, parallelWorkers: null },
+                    candidates: [
+                        { rank: 1, score: cp(-300), depth: 5, seldepth: null, pv: ["7g7f"] },
+                    ],
+                },
+            },
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const heading = screen.getByRole("region", { name: "今の読み" });
+        expect(heading.textContent).toMatch(/^今の読み記録（深さ 15）・/);
+    });
+
     it("最初は候補手を開き、画面の上のタブで棋譜・グラフに切り替える", () => {
         render(<Harness initialDoc={createTestStudy().doc} />);
         const tab = (name: string) => screen.getByRole("tab", { name });

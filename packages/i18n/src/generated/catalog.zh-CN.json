@@ -2112,6 +2112,7 @@
     "study.candidates.readingDepthLabel": "正在计算深度 {depth}",
     "study.candidates.readingGroupLabel": "计算",
     "study.candidates.readingLabel": "正在计算",
+    "study.candidates.recordedListLabel": "记录（深度 {depth}）",
     "study.candidates.resultSourceLabel": "{source}（深度 {depth}）",
     "study.candidates.showArrowsButton": "显示箭头",
     "study.candidates.stopButton": "停止",

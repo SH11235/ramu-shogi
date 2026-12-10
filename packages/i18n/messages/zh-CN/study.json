@@ -125,6 +125,7 @@
     "candidates.readingDepthLabel": "正在计算深度 {depth}",
     "candidates.readingGroupLabel": "计算",
     "candidates.readingLabel": "正在计算",
+    "candidates.recordedListLabel": "记录（深度 {depth}）",
     "candidates.resultSourceLabel": "{source}（深度 {depth}）",
     "candidates.showArrowsButton": "显示箭头",
     "candidates.stopButton": "停止",

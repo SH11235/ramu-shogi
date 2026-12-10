@@ -125,6 +125,7 @@
     "candidates.readingDepthLabel": "正在搜尋深度 {depth}",
     "candidates.readingGroupLabel": "搜尋",
     "candidates.readingLabel": "搜尋中",
+    "candidates.recordedListLabel": "已記錄（深度 {depth}）",
     "candidates.resultSourceLabel": "{source}（深度 {depth}）",
     "candidates.showArrowsButton": "顯示箭頭",
     "candidates.stopButton": "停止",

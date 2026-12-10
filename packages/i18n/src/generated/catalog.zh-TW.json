@@ -2112,6 +2112,7 @@
     "study.candidates.readingDepthLabel": "正在搜尋深度 {depth}",
     "study.candidates.readingGroupLabel": "搜尋",
     "study.candidates.readingLabel": "搜尋中",
+    "study.candidates.recordedListLabel": "已記錄（深度 {depth}）",
     "study.candidates.resultSourceLabel": "{source}（深度 {depth}）",
     "study.candidates.showArrowsButton": "顯示箭頭",
     "study.candidates.stopButton": "停止",

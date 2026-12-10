@@ -2114,6 +2114,7 @@ export interface MessageArgs {
     "study.candidates.readingDepthLabel": { "depth": string | number };
     "study.candidates.readingGroupLabel": undefined;
     "study.candidates.readingLabel": undefined;
+    "study.candidates.recordedListLabel": { "depth": string | number };
     "study.candidates.resultSourceLabel": { "depth": string | number; "source": string | number };
     "study.candidates.showArrowsButton": undefined;
     "study.candidates.stopButton": undefined;

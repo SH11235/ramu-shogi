@@ -209,6 +209,7 @@ function ReadingHeader({
     elapsedMs,
     rootMoveCount,
     singleLine = false,
+    recordDepth = null,
 }: {
     /** 読み始める前（AI の準備中）は null。 */
     live: StudyLiveSearch | null;
@@ -217,6 +218,11 @@ function ReadingHeader({
     rootMoveCount: number | null;
     /** 何を読んでいるかと進み具合を 1 段に続けて出す（収まらない分は省き、全文はマウスを載せると出す）。 */
     singleLine?: boolean;
+    /**
+     * `singleLine` の見出しの下に、今の読みではなく記録の候補手を並べているときの、その記録の深さ。
+     * 見出しの頭に記録であることを出し、進み具合と別の読みの値だと分かるようにする。
+     */
+    recordDepth?: number | null;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
     const headingId = useId();
@@ -245,7 +251,14 @@ function ReadingHeader({
         </span>
     );
     if (singleLine) {
-        const text = stats === "" ? what : what + t("study.readingProgress.statSeparator") + stats;
+        const separator = t("study.readingProgress.statSeparator");
+        const text = [
+            ...(recordDepth !== null
+                ? [t("study.candidates.recordedListLabel", { depth: recordDepth })]
+                : []),
+            what,
+            ...(stats === "" ? [] : [stats]),
+        ].join(separator);
         return (
             <section aria-labelledby={headingId} className="flex min-w-0 text-xs tabular-nums">
                 <p className="h-5 truncate leading-5 text-wafuu-sumi" title={text}>
@@ -534,6 +547,14 @@ function CandidateRow({
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
     const firstLabel = studyFirstMoveLabel(node, pv);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
+    // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。
+    const depthEl = (
+        <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
+            {stale
+                ? t("study.candidates.previousDepthLabelWithDepth", { depth: candidate.depth })
+                : t("study.candidates.depthLabel", { depth: candidate.depth })}
+        </span>
+    );
     return (
         <li
             className={cn(
@@ -548,14 +569,17 @@ function CandidateRow({
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div
                     className={cn(
-                        "flex items-baseline gap-x-2 gap-y-0.5",
-                        compact ? "min-w-0" : "flex-wrap",
+                        "flex items-baseline gap-y-0.5",
+                        compact ? "min-w-0 gap-x-1.5" : "flex-wrap gap-x-2",
                     )}
                 >
                     {arrowEmphasis && (
                         <ArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
-                    <span className="truncate text-sm font-medium text-wafuu-sumi">
+                    <span
+                        className="truncate text-sm font-medium text-wafuu-sumi"
+                        title={firstLabel ?? undefined}
+                    >
                         {firstLabel ?? t("study.candidates.noPvLabel")}
                     </span>
                     <span
@@ -566,17 +590,13 @@ function CandidateRow({
                     >
                         {formatStudyScore(candidate.score)}
                     </span>
-                    {/* 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。 */}
-                    <span className="shrink-0 text-xs text-wafuu-sumi-light">
-                        {stale
-                            ? t("study.candidates.previousDepthLabelWithDepth", {
-                                  depth: candidate.depth,
-                              })
-                            : t("study.candidates.depthLabel", { depth: candidate.depth })}
-                    </span>
+                    {!compact && depthEl}
                 </div>
-                {rest.length > 0 && (
+                {/* 詰めた行では深さを読み筋の頭に置き、手と評価値の段を狭い画面でも切らさない。 */}
+                {(rest.length > 0 || compact) && (
                     <p className={cn("text-xs text-wafuu-sumi-light", "line-clamp-2")}>
+                        {compact && depthEl}
+                        {compact && rest.length > 0 && " "}
                         {rest.map((move) => move.displayText).join(" ")}
                     </p>
                 )}
@@ -756,6 +776,32 @@ export function StudyCandidatesPanel({
     // （詰めた欄で見出しを 2 段重ねない）。保存した結果の説明は読み終えると出る。
     const mergedHeader =
         compact && (!!shownLive || autoPreparing) && !showLiveCandidates && !!mainResult;
+    const treeRequestRow = treeRequest && (
+        <div
+            className={cn(
+                "flex items-center justify-between gap-2",
+                compact && "border-t border-border pt-1.5",
+            )}
+        >
+            <h2 className={SECTION_TITLE_CLASS}>{t("study.candidates.readingGroupLabel")}</h2>
+            <Button
+                data-usage-action="study.tree_read"
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-pressed={treeRequest.enabled}
+                aria-label={
+                    treeRequest.enabled
+                        ? t("study.candidates.markedForTreeButton")
+                        : t("study.candidates.markForTreeButton")
+                }
+                onClick={treeRequest.toggle}
+            >
+                <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
+                {t("study.candidates.markForTreeButton")}
+            </Button>
+        </div>
+    );
     if (
         !treeRequest &&
         !band &&
@@ -776,28 +822,8 @@ export function StudyCandidatesPanel({
                 className,
             )}
         >
-            {treeRequest ? (
-                <div className="flex items-center justify-between gap-2">
-                    <h2 className={SECTION_TITLE_CLASS}>
-                        {t("study.candidates.readingGroupLabel")}
-                    </h2>
-                    <Button
-                        data-usage-action="study.tree_read"
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-pressed={treeRequest.enabled}
-                        aria-label={
-                            treeRequest.enabled
-                                ? t("study.candidates.markedForTreeButton")
-                                : t("study.candidates.markForTreeButton")
-                        }
-                        onClick={treeRequest.toggle}
-                    >
-                        <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
-                        {t("study.candidates.markForTreeButton")}
-                    </Button>
-                </div>
+            {treeRequest && !compact ? (
+                treeRequestRow
             ) : (
                 <h2 className="sr-only">{t("study.candidates.groupLabel")}</h2>
             )}
@@ -820,6 +846,7 @@ export function StudyCandidatesPanel({
                             elapsedMs={shownLive ? elapsedMs : null}
                             rootMoveCount={rootMoveCount}
                             singleLine={compact}
+                            recordDepth={mergedHeader ? (mainResult?.result.depth ?? null) : null}
                         />,
                         showLiveCandidates || mergedHeader,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
@@ -895,6 +922,8 @@ export function StudyCandidatesPanel({
                 </div>
             )}
 
+            {/* 詰めた欄では、候補手の行を盤と同じ画面に残すため、定跡の木への印は一覧の後ろに置く。 */}
+            {compact && treeRequestRow}
             {hasSource && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-wafuu-sumi-light">
                     <span>{t("study.candidates.importedEvaluationLabel")}</span>

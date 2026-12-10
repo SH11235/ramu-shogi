@@ -2112,6 +2112,7 @@
     "study.candidates.readingDepthLabel": "Searching depth {depth}",
     "study.candidates.readingGroupLabel": "Search",
     "study.candidates.readingLabel": "Searching",
+    "study.candidates.recordedListLabel": "Saved (depth {depth})",
     "study.candidates.resultSourceLabel": "{source} (depth {depth})",
     "study.candidates.showArrowsButton": "Show arrows",
     "study.candidates.stopButton": "Stop",

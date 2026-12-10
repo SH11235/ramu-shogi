@@ -125,6 +125,7 @@
     "candidates.readingDepthLabel": "深さ {depth} を読んでいます",
     "candidates.readingGroupLabel": "読み",
     "candidates.readingLabel": "読んでいます",
+    "candidates.recordedListLabel": "記録（深さ {depth}）",
     "candidates.resultSourceLabel": "{source}（深さ {depth}）",
     "candidates.showArrowsButton": "矢印を表示",
     "candidates.stopButton": "止める",

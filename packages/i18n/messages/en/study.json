@@ -125,6 +125,7 @@
     "candidates.readingDepthLabel": "Searching depth {depth}",
     "candidates.readingGroupLabel": "Search",
     "candidates.readingLabel": "Searching",
+    "candidates.recordedListLabel": "Saved (depth {depth})",
     "candidates.resultSourceLabel": "{source} (depth {depth})",
     "candidates.showArrowsButton": "Show arrows",
     "candidates.stopButton": "Stop",
