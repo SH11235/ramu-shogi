@@ -7,9 +7,9 @@
 
 import { PAGE_TITLE_CLASS } from "../../heading-styles";
 
-/** 主ボタン（その画面で 1 つだけ）。 */
+/** 主ボタン（その画面で 1 つだけ）。ホバーで地を明るくすると白文字が 4.5:1 を割るので、暗くして示す。 */
 export const PLAY_PRIMARY_BUTTON =
-    "bg-wafuu-shu text-wafuu-shu-fg shadow-none hover:bg-wafuu-shu-light";
+    "bg-wafuu-shu text-wafuu-shu-fg shadow-none hover:bg-wafuu-shu hover:brightness-95";
 
 /** 副ボタン。 */
 export const PLAY_OUTLINE_BUTTON =
