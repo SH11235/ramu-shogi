@@ -801,10 +801,12 @@ fn apply_engine_option(
     Ok(())
 }
 
+// ロックを握った処理が panic してロックが壊れても、以後の操作をすべて失敗させずに続ける。
+// 呼び出し側が `?` でつないでいるので Result の形は残す。
 fn lock_engine<T>(mutex: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, String> {
-    mutex
+    Ok(mutex
         .lock()
-        .map_err(|e| format!("Failed to acquire engine state lock: {e}"))
+        .unwrap_or_else(std::sync::PoisonError::into_inner))
 }
 
 fn stop_active_search(state: &EngineState) -> Result<(), String> {
@@ -844,10 +846,7 @@ fn engine_init(
         None
     };
 
-    let mut inner = state
-        .inner
-        .lock()
-        .map_err(|e| format!("Failed to acquire engine state lock: {e}"))?;
+    let mut inner = lock_engine(&state.inner)?;
 
     inner.reclaim_finished();
     let previous_tt_size_mb = inner.options.tt_size_mb;
@@ -892,10 +891,7 @@ fn engine_position(
 
     eprintln!("engine_position: resulting SFEN = {}", position.to_sfen());
 
-    let mut inner = state
-        .inner
-        .lock()
-        .map_err(|e| format!("Failed to acquire engine state lock: {e}"))?;
+    let mut inner = lock_engine(&state.inner)?;
     inner.reclaim_finished();
     inner.position = position;
 
@@ -913,10 +909,7 @@ fn engine_option(
     lock_engine(&state.batch)?.require_idle()?;
     stop_active_search(&state)?;
 
-    let mut inner = state
-        .inner
-        .lock()
-        .map_err(|e| format!("Failed to acquire engine state lock: {e}"))?;
+    let mut inner = lock_engine(&state.inner)?;
     inner.reclaim_finished();
     apply_engine_option(&mut inner, &name, &value)
 }
@@ -1008,19 +1001,13 @@ fn engine_search(
                     message: err.clone(),
                 },
             );
-            let mut inner = state
-                .inner
-                .lock()
-                .map_err(|e| format!("Failed to acquire engine state lock: {e}"))?;
+            let mut inner = lock_engine(&state.inner)?;
             inner.search = Some(inner.create_search());
             return Err(err);
         }
     };
 
-    let mut inner = state
-        .inner
-        .lock()
-        .map_err(|e| format!("Failed to acquire engine state lock: {e}"))?;
+    let mut inner = lock_engine(&state.inner)?;
     inner.active_search = Some(active_search);
 
     Ok(())
@@ -1218,6 +1205,17 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn lock_engine_recovers_a_poisoned_lock() {
+        let mutex = std::sync::Mutex::new(1);
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = mutex.lock().unwrap();
+            panic!("poison");
+        });
+        assert!(mutex.is_poisoned());
+        assert_eq!(*super::lock_engine(&mutex).unwrap(), 1);
+    }
 
     #[test]
     fn search_updates_become_info_events() {
