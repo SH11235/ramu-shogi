@@ -4,7 +4,7 @@
  * 進み具合ごとに縦に並べる:
  * - 設定: 設定の欄だけ（盤は出さない。設定と対局開始を 1 画面に収める）
  * - 局面編集: 盤 → 編集の欄
- * - 対局中: 時計 → 盤 → 棋譜 1 行 → 操作 → ヒント
+ * - 対局中: 相手の帯 → 盤 → 自分の帯（入る画面だけ） → 操作
  * - 終局後: 盤 → 棋譜の送り → 結果の欄
  *
  * Context の前提: MatchSettings / Analysis / MatchState / Navigation を親で Provider 済み。
@@ -33,12 +33,15 @@ import {
 import { PlayEndStamp } from "./PlayEndStamp";
 import { PlayKifuSheetButton, PlayKifuStrip } from "./PlayEngineReading";
 import { PlayHintButton, PlayHintLine, usePlayHintMove } from "./PlayHintCard";
-import { PlayMyStatus, PlayPlayerBar } from "./PlayPlayerBar";
+import { PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
 import { PlaySetupPanel } from "./PlaySetupPanel";
 import { PLAY_HEADING } from "./playStyles";
 import { useStableBoardMaxWidth } from "./useStableBoardMaxWidth";
+
+// 盤の下の自分の帯の高さ（相手の帯と同じ 40px）と、盤との間（gap-1）。
+const MY_BAR_SPACE_PX = 44;
 
 interface PlayMobileLayoutProps {
     candidateNote: string | null;
@@ -88,7 +91,13 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     const showReading = hasEngine && displaySettings.showEngineReading;
 
-    const boardMaxWidth = useStableBoardMaxWidth();
+    const { maxWidth: boardMaxWidth, spareHeight } = useStableBoardMaxWidth();
+    // 自分の帯は、盤を縮めずに盤の下へ入る背の高い画面だけ出す。入らない画面では、時間を操作の帯の右に出す。
+    const hasMyStatus = useHasMyStatus(!isVsAi);
+    const showMyBar =
+        (phase === "playing" || phase === "paused") &&
+        spareHeight >= MY_BAR_SPACE_PX &&
+        hasMyStatus;
 
     const board = (
         // 設定中と終局後は盤を操作できない。フォーカスや読み上げの対象からも外す。
@@ -210,6 +219,11 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             )}
 
             {board}
+            {showMyBar && (
+                <div className="flex min-h-10 items-center">
+                    <PlayPlayerBar position="bottom" className="min-w-0 flex-1" />
+                </div>
+            )}
 
             {/* 盤の下: 段階ごとの内容。 */}
             {isEditing && (
@@ -264,7 +278,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                                 />
                             )}
                         </div>
-                        <PlayMyStatus withPlayer={!isVsAi} />
+                        {!showMyBar && <PlayMyStatus withPlayer={!isVsAi} />}
                     </div>
                     <PlayMatchActions
                         compact

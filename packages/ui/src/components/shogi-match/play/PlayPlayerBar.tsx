@@ -199,8 +199,20 @@ export function PlayPlayerBar({
 }
 
 /**
- * 自分（盤の下の側）のパス権の残りと時間を出す（スマホの操作の帯に置く。スマホの対局中は、
- * 自分の側の帯を出さないため）。盤の下が AI なら、その AI の読みも添える。どれも無ければ何も出さない。
+ * 盤の下の側について、`PlayMyStatus` が何かを出すか（時間・パス権・AI の読み、`withPlayer` なら対局者）。
+ */
+export function useHasMyStatus(withPlayer: boolean): boolean {
+    const { timeSettings } = useMatchSettings();
+    const { getHandInfo, sides, displaySettings } = useMatchState();
+    const owner = getHandInfo("bottom").owner;
+    const passText = usePassRightsText(owner);
+    const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
+    return withPlayer || timeSettings[owner].enabled || Boolean(passText) || showReading;
+}
+
+/**
+ * 自分（盤の下の側）のパス権の残りと時間を出す（スマホの操作の帯に置く。盤の下に自分の側の帯を出せない
+ * 背の低い画面で使う）。盤の下が AI なら、その AI の読みも添える。どれも無ければ何も出さない。
  */
 export function PlayMyStatus({
     withPlayer = false,
@@ -219,7 +231,8 @@ export function PlayMyStatus({
     const showTime = timeSettings[owner].enabled;
     // 盤を反転して AI が盤の下に来たときも、その AI の読みは出す。
     const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
-    if (!withPlayer && !showTime && !passText && !showReading) return null;
+    const hasStatus = useHasMyStatus(withPlayer);
+    if (!hasStatus) return null;
     const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
     const name = bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel);
