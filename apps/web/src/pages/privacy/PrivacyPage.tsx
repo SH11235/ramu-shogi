@@ -117,7 +117,9 @@ export default function PrivacyPage(): ReactElement {
                         <ul className="mt-2 list-inside list-disc space-y-1">
                             <li>{t("privacy.policy.pageTypeItem")}</li>
                             <li>{t("privacy.policy.featureUsageItem")}</li>
+                            <li>{t("privacy.policy.failureItem")}</li>
                             <li>{t("privacy.policy.deviceItem")}</li>
+                            <li>{t("privacy.policy.languageItem")}</li>
                             <li>{t("privacy.policy.referrerItem")}</li>
                             <li>{t("privacy.policy.signedInItem")}</li>
                             <li>{t("privacy.policy.deviceIdItem")}</li>

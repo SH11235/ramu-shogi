@@ -1,5 +1,5 @@
 {
-    "policy.updatedDate": "Last updated: November 6, 2026",
+    "policy.updatedDate": "Last updated: December 10, 2026",
     "policy.introductionHeading": "1. Introduction",
     "policy.introduction": "Ramu Shogi (https://ramu-shogi.sh11235.com/, hereafter \"the Service\") is a web service for playing shogi and managing game records. This policy explains what information the Service collects and how it is handled.",
     "policy.informationHeading": "2. Data Collected",
@@ -32,8 +32,10 @@
     "policy.turnstile": "When creating an online game room, Cloudflare Turnstile is used to prevent automated abuse. Browser information and your IP address are sent to Cloudflare for verification.",
     "policy.usageIntro": "To improve the usability of the service, we also collect aggregate statistics on how often pages and features are used. The following information is used for this purpose and does not include personally identifiable information.",
     "policy.pageTypeItem": "Type of page opened (such as \"Game\" or \"Game Record\"; does not include individual game record or note IDs)",
-    "policy.featureUsageItem": "Features used (game start/end, hints, analysis, etc.) along with game opponent, result, how the game ended, move count, and duration",
+    "policy.featureUsageItem": "Features used (game start/end, hints, analysis, study note creation, etc.) along with game opponent, strength, result, how the game ended, move count, and duration, and how study notes were created (importing a game record, starting from the standard position, from a game, etc.)",
+    "policy.failureItem": "The type of failure when a feature could not be used (engine setup, evaluation function download, game record loading, study note saving, or online game connection; does not include error messages or anything you entered)",
     "policy.deviceItem": "Country and device type (smartphone, tablet, or desktop)",
+    "policy.languageItem": "The display language and the first language set in your browser (only the language and region, such as \"en-US\")",
     "policy.referrerItem": "Referring site name when arriving via a link from another site (initial page only)",
     "policy.signedInItem": "Whether you are signed in (does not include which account)",
     "policy.deviceIdItem": "A random identifier generated on this device (used to group usage counts from the same device)",
