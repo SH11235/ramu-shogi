@@ -7,6 +7,7 @@ import type {
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { DialogClose } from "@shogi/ui/components/dialog";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/components/sheet";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -101,7 +102,7 @@ export function ActiveEngineSettingsPanel({
         } catch (e) {
             setApplyError(
                 t("desktop.activeEngineSettings.applyError", {
-                    detail: e instanceof Error ? e.message : String(e),
+                    detail: engineErrorText(e),
                 }),
             );
         }
@@ -131,7 +132,7 @@ export function ActiveEngineSettingsPanel({
         } catch (e) {
             setApplyError(
                 t("desktop.activeEngineSettings.commandError", {
-                    detail: e instanceof Error ? e.message : String(e),
+                    detail: engineErrorText(e),
                 }),
             );
         }

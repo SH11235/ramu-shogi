@@ -3,10 +3,12 @@
 //! ## エラー処理方針
 //!
 //! `CsaError` は Serialize を実装しない。フロントエンドへのエラー通知は
-//! `CsaSessionEvent::Error { message: String }` 経由で行い、
-//! `Display` trait で文字列化する。
+//! `CsaSessionEvent::Error` 経由で行い、画面は `code` と `detail` から表示言語の文を作る
+//! (`message` は `Display` による英語の診断)。
 
 use serde::{Deserialize, Serialize};
+
+use crate::command_error::ErrorCode;
 
 use rshogi_csa_client::events::{
     BestMoveEvent, DisconnectReason, GameEndEvent, GameEndReason, MoveEvent, MovePlayer,
@@ -18,34 +20,52 @@ use rshogi_csa_client::protocol::GameResult as OssGameResult;
 
 /// CSA対局で発生するエラー
 ///
-/// フロントエンドへの送信は `CsaSessionEvent::Error` 経由。
-/// `Display::to_string()` でメッセージを取得する。
+/// フロントエンドへの送信は `CsaSessionEvent::Error` 経由。各値の文字列はサーバー・エンジン・OS が
+/// 返した診断で、訳さずに画面の文へ添える。
 #[derive(Debug)]
 pub enum CsaError {
     ConfigInvalid(String),
-    EngineError(String),
+    EngineStartFailed(String),
+    ConnectFailed(String),
+    ReloginFailed(String),
     Session(String),
     Login(String),
     Io(std::io::Error),
 }
 
+impl CsaError {
+    /// 画面に示す理由のコードと、文に添える値。
+    pub fn issue(&self) -> (ErrorCode, Option<String>) {
+        match self {
+            Self::ConfigInvalid(s) => (ErrorCode::CsaConfigInvalid, Some(s.clone())),
+            Self::EngineStartFailed(s) => (ErrorCode::CsaEngineStartFailed, Some(s.clone())),
+            Self::ConnectFailed(s) => (ErrorCode::CsaConnectFailed, Some(s.clone())),
+            Self::ReloginFailed(s) => (ErrorCode::CsaReloginFailed, Some(s.clone())),
+            Self::Session(s) => (ErrorCode::CsaSessionFailed, Some(s.clone())),
+            Self::Login(s) => {
+                // rshogi_csa_client のログインの失敗は、この接頭辞を付けた文で届く。
+                let reason = s.strip_prefix("ログイン失敗: ").unwrap_or(s);
+                if reason == "LOGIN:incorrect" {
+                    (ErrorCode::CsaLoginIncorrect, None)
+                } else {
+                    (ErrorCode::CsaLoginFailed, Some(reason.to_owned()))
+                }
+            }
+            Self::Io(e) => (ErrorCode::CsaIoError, Some(e.to_string())),
+        }
+    }
+}
+
 impl std::fmt::Display for CsaError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ConfigInvalid(s) => write!(f, "設定不正: {s}"),
-            Self::EngineError(s) => write!(f, "エンジンエラー: {s}"),
-            Self::Session(s) => write!(f, "セッションエラー: {s}"),
-            Self::Login(s) => {
-                let reason = s.strip_prefix("ログイン失敗: ").unwrap_or(s);
-                if reason == "LOGIN:incorrect" {
-                    f.write_str(
-                        "ログインできませんでした。ユーザーIDとパスワードを確認してください。",
-                    )
-                } else {
-                    write!(f, "ログインできませんでした。{reason}")
-                }
-            }
-            Self::Io(e) => write!(f, "I/Oエラー: {e}"),
+            Self::ConfigInvalid(s) => write!(f, "invalid config: {s}"),
+            Self::EngineStartFailed(s) => write!(f, "failed to start engine: {s}"),
+            Self::ConnectFailed(s) => write!(f, "failed to connect: {s}"),
+            Self::ReloginFailed(s) => write!(f, "failed to log in again: {s}"),
+            Self::Session(s) => write!(f, "session error: {s}"),
+            Self::Login(s) => write!(f, "login failed: {s}"),
+            Self::Io(e) => write!(f, "I/O error: {e}"),
         }
     }
 }
@@ -253,6 +273,11 @@ pub enum CsaSessionEvent {
     Error {
         kind: &'static str,
         message: String,
+        /// 画面が表示言語の文を引くコード。上流のセッションの失敗には付かない。
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<ErrorCode>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
     },
 }
 
@@ -287,6 +312,8 @@ impl CsaSessionEvent {
         Self::Error {
             kind: session_error_kind(error),
             message: error.to_string(),
+            code: None,
+            detail: None,
         }
     }
 

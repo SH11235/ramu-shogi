@@ -7,10 +7,10 @@ import type {
     SearchHandle,
     SearchParams,
 } from "@shogi/engine-client";
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { normalizeEngineEvent } from "./engine-event";
+import { invokeCommand as tauriInvoke } from "./invoke-command";
 
 /**
  * SFEN の盤面に先手・後手の玉が 1 枚ずつあるか。玉を取る手は無いので、開始局面で決まる。

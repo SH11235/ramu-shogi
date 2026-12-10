@@ -17,6 +17,7 @@ import {
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
 import { Button } from "@shogi/ui/components/button";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import { Input } from "@shogi/ui/components/input";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ReactElement } from "react";
@@ -59,7 +60,9 @@ function PreviewStatusBadge({ status }: { status: PreviewSessionStatus }): React
         case "error":
             return (
                 <span className="text-xs text-destructive">
-                    {t("desktop.engineManager.errorStatus", { detail: status.error })}
+                    {t("desktop.engineManager.errorStatus", {
+                        detail: engineErrorText(status.error),
+                    })}
                 </span>
             );
     }
@@ -109,7 +112,7 @@ export function EngineManagerPanel({
                 onEnginesChange?.(list);
             })
             .catch((e: unknown) => {
-                setListError(e instanceof Error ? e.message : String(e));
+                setListError(engineErrorText(e));
             });
     }, [registryService, onEnginesChange]);
 
@@ -120,7 +123,7 @@ export function EngineManagerPanel({
             setEngines(list);
             onEnginesChange?.(list);
         } catch (e) {
-            setListError(e instanceof Error ? e.message : String(e));
+            setListError(engineErrorText(e));
         }
     };
 
@@ -139,7 +142,7 @@ export function EngineManagerPanel({
             setState("probing");
             const probeResult = await registryService.probe(path).catch((error: unknown) => {
                 if (!/\.bin$/i.test(path)) throw error;
-                const detail = error instanceof Error ? error.message : String(error);
+                const detail = engineErrorText(error);
                 throw new Error(t("desktop.engineManager.binFileError", { detail }));
             });
             const displayName = deriveDisplayName(path, probeResult.name);
@@ -157,7 +160,7 @@ export function EngineManagerPanel({
             setState("idle");
         } catch (e) {
             setState("error");
-            setErrorMessage(e instanceof Error ? e.message : String(e));
+            setErrorMessage(engineErrorText(e));
         }
     };
 
@@ -167,7 +170,7 @@ export function EngineManagerPanel({
             await registryService.delete(id);
         } catch (e) {
             setDeleteTarget(null);
-            setErrorMessage(e instanceof Error ? e.message : String(e));
+            setErrorMessage(engineErrorText(e));
             return;
         }
         if (selectedEngine?.id === id) {
@@ -201,7 +204,7 @@ export function EngineManagerPanel({
             if (selectedEngineIdRef.current === engineId) {
                 setErrorMessage(
                     t("desktop.engineManager.loadOptionsError", {
-                        detail: error instanceof Error ? error.message : String(error),
+                        detail: engineErrorText(error),
                     }),
                 );
             }
@@ -247,7 +250,7 @@ export function EngineManagerPanel({
         void registryService.saveOptions(selectedEngine.id, newValues).catch((error: unknown) => {
             setErrorMessage(
                 t("desktop.engineManager.saveOptionsError", {
-                    detail: error instanceof Error ? error.message : String(error),
+                    detail: engineErrorText(error),
                 }),
             );
         });
@@ -282,7 +285,7 @@ export function EngineManagerPanel({
         try {
             await registryService.save(updated);
         } catch (e) {
-            setErrorMessage(e instanceof Error ? e.message : String(e));
+            setErrorMessage(engineErrorText(e));
             return;
         }
         await refreshEngines();

@@ -96,4 +96,31 @@ describe("useCsaGame start", () => {
         expect(invoke).toHaveBeenCalledTimes(2);
         expect(result.current.state).toMatchObject({ status: "connecting", error: null });
     });
+    it("shows coded failures in the display language", async () => {
+        vi.mocked(invoke).mockRejectedValueOnce({
+            code: "csaSessionAlreadyRunning",
+            message: "CSA session is already running",
+        });
+        const { result } = renderHook(useCsaGame);
+
+        await act(() => result.current.start(config));
+        expect(result.current.state.error).toBe("CSA 対局セッションが既に実行中です");
+
+        act(() => result.current.reset());
+        const onSession = vi.mocked(listen).mock.calls[0]?.[1];
+        act(() => {
+            onSession?.({
+                event: "csa://session",
+                id: 2,
+                payload: {
+                    type: "error",
+                    kind: "session",
+                    message: "failed to connect: refused",
+                    code: "csaConnectFailed",
+                    detail: "refused",
+                },
+            });
+        });
+        expect(result.current.state.error).toBe("サーバーに接続できませんでした: refused");
+    });
 });

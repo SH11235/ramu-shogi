@@ -21,6 +21,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@shogi/ui/components/dialog";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import {
     createStudyFromKifuTree,
     openStudyFromViewerPosition,
@@ -209,7 +210,7 @@ function App() {
                 console.error("Failed to load engine registrations:", e);
                 setStoreError(
                     t("desktop.app.loadEngineError", {
-                        detail: e instanceof Error ? e.message : String(e),
+                        detail: engineErrorText(e),
                     }),
                 );
             });

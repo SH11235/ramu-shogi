@@ -1,21 +1,70 @@
 use rshogi_core::search::AnalysisError;
 use serde::Serialize;
 
-/// コマンドが返すエラー。画面側が分岐に使うものはコード付きのオブジェクト、それ以外は文字列で渡る。
+/// コマンドが返すエラー。画面に示す失敗はコード付きのオブジェクトで渡し、画面側がコードから表示言語の
+/// 文を作る (`message` は開発者向けの英語の診断)。コードの無い失敗は文字列で渡る。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub(crate) enum CommandError {
-    Coded { code: ErrorCode, message: String },
+    Coded {
+        code: ErrorCode,
+        message: String,
+        /// 訳さずに文へ添える値 (OS やエンジンの返した診断、オプション名など)。
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
     Message(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum ErrorCode {
+pub enum ErrorCode {
     /// 読み込み中の評価関数を別の探索が使っていて、替えられない。
     EvaluatorInUse,
     /// 再開しようとした解析の状態が、もう残っていない。
     AnalysisSessionUnavailable,
+    EvaluatorNotReady,
+    EvaluatorNotRegistered,
+    BatchAnalysisRunning,
+    BatchConcurrencyLimit,
+    BatchEvaluatorMismatch,
+    SearchInProgress,
+    CsaGameRunning,
+    EngineNotFound,
+    EngineListUnreadable,
+    FileOpenFailed,
+    FileReadFailed,
+    EvalFileUnresolved,
+    EvalDirUnresolved,
+    EngineDirUnresolved,
+    EvalFileAmbiguous,
+    LoadedPathUnresolved,
+    FileChangedAfterStart,
+    OptionNameContainsNewline,
+    OptionValueContainsNewline,
+    ProcessSpawnFailed,
+    ProcessExited,
+    UsiTimeout,
+    ReadyTimeout,
+    EngineStopped,
+    OptionValueUnknown,
+    EngineNameUnknown,
+    SessionNotFound,
+    CsaHostEmpty,
+    CsaPortInvalid,
+    CsaUserIdEmpty,
+    CsaEngineNotSelected,
+    CsaInternalError,
+    CsaSessionAlreadyRunning,
+    CsaConfigStoreFailed,
+    CsaConfigInvalid,
+    CsaConnectFailed,
+    CsaReloginFailed,
+    CsaLoginIncorrect,
+    CsaLoginFailed,
+    CsaEngineStartFailed,
+    CsaSessionFailed,
+    CsaIoError,
 }
 
 impl CommandError {
@@ -23,6 +72,17 @@ impl CommandError {
         Self::Coded {
             code,
             message: message.into(),
+            detail: None,
+        }
+    }
+
+    /// `detail` を診断の文にも含めて、コード付きのエラーを作る。
+    pub(crate) fn coded_with(code: ErrorCode, message: &str, detail: impl Into<String>) -> Self {
+        let detail = detail.into();
+        Self::Coded {
+            code,
+            message: format!("{message}: {detail}"),
+            detail: Some(detail),
         }
     }
 
@@ -93,6 +153,19 @@ mod tests {
                 serde_json::json!({ "code": name, "message": "any text" })
             );
         }
+        assert_eq!(
+            serde_json::to_value(CommandError::coded_with(
+                ErrorCode::ProcessSpawnFailed,
+                "Failed to spawn engine",
+                "not found",
+            ))
+            .unwrap(),
+            serde_json::json!({
+                "code": "processSpawnFailed",
+                "message": "Failed to spawn engine: not found",
+                "detail": "not found",
+            })
+        );
         assert_eq!(
             serde_json::to_value(CommandError::from("plain")).unwrap(),
             serde_json::json!("plain")

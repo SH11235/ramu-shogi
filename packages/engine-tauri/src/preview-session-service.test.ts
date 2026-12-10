@@ -43,7 +43,7 @@ describe("createPreviewSessionService", () => {
             expect(svc.getStatus()).toEqual({
                 state: "error",
                 registrationId: "reg-1",
-                error: "Engine not found",
+                error: new Error("Engine not found"),
             });
         });
 
@@ -178,7 +178,7 @@ describe("createPreviewSessionService", () => {
                 state: "error",
                 registrationId: "reg-1",
                 sessionId: "session-1",
-                error: "Session disconnected",
+                error: new Error("Session disconnected"),
             });
         });
 
@@ -194,7 +194,7 @@ describe("createPreviewSessionService", () => {
                 state: "error",
                 registrationId: "reg-1",
                 sessionId: "session-1",
-                error: "Session disconnected",
+                error: new Error("Session disconnected"),
             });
         });
     });

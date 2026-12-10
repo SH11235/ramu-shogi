@@ -1,10 +1,11 @@
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { invokeCommand as tauriInvoke } from "./invoke-command";
 
 export type PreviewSessionStatus =
     | { state: "idle" }
     | { state: "starting"; registrationId: string }
     | { state: "ready"; registrationId: string; sessionId: string }
-    | { state: "error"; registrationId: string; sessionId?: string; error: string };
+    /** `error` は投げられた値のまま持つ (画面がコード付きの失敗を表示言語の文にする)。 */
+    | { state: "error"; registrationId: string; sessionId?: string; error: unknown };
 
 export interface PreviewSessionService {
     /** preview sessionを起動。既存sessionがあれば先に終了 */
@@ -68,8 +69,7 @@ export function createPreviewSessionService(): PreviewSessionService {
             } catch (e) {
                 // requestIdが古い場合は状態を更新しない
                 if (requestId === startRequestId) {
-                    const error = e instanceof Error ? e.message : String(e);
-                    status = { state: "error", registrationId, error };
+                    status = { state: "error", registrationId, error: e };
                 }
                 throw e;
             }
@@ -86,12 +86,11 @@ export function createPreviewSessionService(): PreviewSessionService {
             } catch (e) {
                 // セッション切断等の場合はerrorに遷移（sessionIdを保持してdispose可能にする）
                 if (status.state === "ready" && status.sessionId === sessionId) {
-                    const error = e instanceof Error ? e.message : String(e);
                     status = {
                         state: "error",
                         registrationId: status.registrationId,
                         sessionId,
-                        error,
+                        error: e,
                     };
                 }
                 throw e;
@@ -108,12 +107,11 @@ export function createPreviewSessionService(): PreviewSessionService {
             } catch (e) {
                 // セッション切断等の場合はerrorに遷移（sessionIdを保持してdispose可能にする）
                 if (status.state === "ready" && status.sessionId === sessionId) {
-                    const error = e instanceof Error ? e.message : String(e);
                     status = {
                         state: "error",
                         registrationId: status.registrationId,
                         sessionId,
-                        error,
+                        error: e,
                     };
                 }
                 throw e;
