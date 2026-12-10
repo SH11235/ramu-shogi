@@ -268,6 +268,35 @@ for (const width of [375, 320]) {
     });
 }
 
+// 自分の帯は、盤を縮めずに盤の下へ入る画面だけ盤の下に出す。どちらの画面でも縦にはみ出さない。
+for (const { width, height, myBar } of [
+    { width: 375, height: 742, myBar: true },
+    { width: 390, height: 664, myBar: false },
+]) {
+    test(`${width}x${height} の対局中、自分の帯を${myBar ? "盤の下に出す" : "出さず時間を操作の帯に出す"}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto("/play");
+        await page.getByRole("button", { name: /対局開始$/ }).waitFor();
+        await page.getByLabel("相手", { exact: true }).selectOption("material");
+        await page.getByLabel("AI の考慮時間", { exact: true }).selectOption("1");
+        await page.getByRole("button", { name: "10分 秒読み30秒", exact: true }).click();
+        await page.getByRole("button", { name: "対局開始", exact: true }).click();
+        await page.locator('[data-square="7g"]').click();
+        await page.locator('[data-square="7f"]').click();
+        await expect(page.getByText("あなたの番です")).toBeVisible();
+        await expect(page.getByText("あなた", { exact: true })).toHaveCount(myBar ? 1 : 0);
+        // 自分の時間は帯か操作の帯のどちらか一方だけに出る。
+        const clock = page.getByText(/^残り \d+:\d{2}$/);
+        await expect(clock).toHaveCount(1);
+        await expect(clock).toBeInViewport();
+        await expect
+            .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+            .toBeLessThanOrEqual(height);
+    });
+}
+
 test("終局後に棋譜を確認し、次の対局の設定と同じ設定での再戦に進める", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/play");

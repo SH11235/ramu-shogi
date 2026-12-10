@@ -42,7 +42,7 @@ interface StaticBoardViewProps {
      * 上側の持ち駒は盤の左上、下側は右下）。
      */
     handPlacement?: "rows" | "sides";
-    /** 駒台の枠の見た目（対局画面・研究ノートは "outline"） */
+    /** 駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
     className?: string;
 }

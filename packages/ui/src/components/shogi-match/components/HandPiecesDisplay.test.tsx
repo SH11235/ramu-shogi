@@ -146,14 +146,13 @@ describe("HandPiecesDisplay", () => {
     });
 
     describe("プレイヤーマーカー", () => {
-        it("空の段は、印を出す指定のときだけ先後の印を出す", () => {
+        it("高さを取らない空の段は、印を出す指定のときだけ先後の印を出す", () => {
             const props = {
                 owner: "sente" as const,
                 hand: defaultHand,
                 size: "medium" as const,
                 hideEmptyPieces: true,
                 frame: "outline" as const,
-                reserveHeight: true,
             };
             const { rerender } = render(<HandPiecesDisplay {...props} />);
             expect(screen.queryByText("☗")).toBeNull();
@@ -334,7 +333,7 @@ describe("HandPiecesDisplay: 選択の枠", () => {
             ).toContain("0");
         });
 
-        it("縦の駒台は空でも枠を描き、下寄せの指定では先後の印を一番下に固定して駒をその上に積む", () => {
+        it("縦の駒台は空でも場所を取り、下寄せの指定では先後の印を一番下に固定して駒をその上に積む", () => {
             const { container } = render(
                 <HandPiecesDisplay
                     owner="sente"
@@ -375,36 +374,45 @@ describe("HandPiecesDisplay: 選択の枠", () => {
             expect(row?.querySelector("img")).toBeNull();
         });
 
-        it("outline の枠で空の段も、持ち駒があるときと同じ実線の枠にする", () => {
-            const { container } = render(
-                <HandPiecesDisplay
-                    owner="sente"
-                    hand={emptyHand}
-                    size="medium"
-                    hideEmptyPieces
-                    reserveHeight
-                    frame="outline"
-                />,
-            );
-            const className = container.firstElementChild?.className ?? "";
-            expect(className).toContain("border-border");
-            expect(className).not.toContain("border-dashed");
-        });
+        it.each(["muted", "outline"] as const)(
+            "空の段も先後の印を残し、%s の駒台に枠も面も付けない",
+            (frame) => {
+                const { container } = render(
+                    <HandPiecesDisplay
+                        owner="sente"
+                        hand={emptyHand}
+                        size="medium"
+                        hideEmptyPieces
+                        reserveHeight
+                        frame={frame}
+                    />,
+                );
+                const row = container.firstElementChild;
+                expect(row?.textContent).toContain("☗");
+                expect(row?.className).toContain("border-transparent");
+                expect(row?.className).not.toContain("border-border");
+                expect(row?.className).not.toContain("bg-");
+            },
+        );
 
-        it("outline の枠は地を付けず、和の配色の線にする", () => {
-            const { container } = render(
-                <HandPiecesDisplay
-                    owner="sente"
-                    hand={{ ...emptyHand, P: 1 }}
-                    size="medium"
-                    hideEmptyPieces
-                    frame="outline"
-                />,
-            );
-            const frame = container.firstElementChild;
-            expect(frame?.className).toContain("border-border");
-            expect(frame?.className).not.toContain("bg-muted");
-        });
+        it.each(["muted", "outline"] as const)(
+            "持ち駒のある %s の駒台にも枠も面も付けない",
+            (frame) => {
+                const { container } = render(
+                    <HandPiecesDisplay
+                        owner="sente"
+                        hand={{ ...emptyHand, P: 1 }}
+                        size="medium"
+                        hideEmptyPieces
+                        frame={frame}
+                    />,
+                );
+                const row = container.firstElementChild;
+                expect(row?.className).toContain("border-transparent");
+                expect(row?.className).not.toContain("border-border");
+                expect(row?.className).not.toContain("bg-");
+            },
+        );
 
         it("選ぶ手段を渡さなければ見るだけになる", () => {
             render(<HandPiecesDisplay owner="sente" hand={{ ...emptyHand, P: 2 }} />);

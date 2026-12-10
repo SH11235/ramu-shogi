@@ -72,7 +72,7 @@ interface PCBoardContentProps {
      * （上側の持ち駒は盤の左上、下側の持ち駒は盤の右下。実物の駒台と同じ向き）。
      */
     handPlacement?: "rows" | "sides";
-    /** 持ち駒の駒台の枠の見た目（対局画面・研究ノートは "outline"） */
+    /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
     /** 盤の上下の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で使う）。 */
     markEmptyHandRows?: boolean;
@@ -131,7 +131,7 @@ export function PCBoardContent({
     balanceBottomLabelSpace = true,
 }: PCBoardContentProps): ReactElement {
     const sides = handPlacement === "sides";
-    // 縦の駒台は盤と同じ高さの枠に固定する（駒の数で枠が伸び縮みしないように）。上側の駒は上に、
+    // 縦の駒台は盤と同じ高さの場所に固定する（駒の数で場所が伸び縮みしないように）。上側の駒は上に、
     // 下側の駒は下に（それぞれ持ち主の近くに）寄せる。幅も空のときから同じだけ取る（盤が横に動かないように）。
     // 駒（マスの 0.8 倍）に、駒の枠と欄の余白・枠線でおよそ 20px。編集中は横に並べる ± の 2 つ（24px × 2）と
     // 間を足して 72px。

@@ -227,8 +227,8 @@ interface HandPiecesDisplayProps {
     /** 縦の駒台で、駒を上（start）と下（end）のどちらに寄せるか。`vertical` のときだけ効く */
     verticalAlign?: "start" | "end";
     /**
-     * 駒台の枠の見た目。"muted" は薄い地の枠、"outline" は地を付けず和の配色の線だけの枠
-     * （対局画面・研究ノート）。"outline" で `reserveHeight` のときは、空の段を破線の枠で見せる。
+     * `reserveHeight` で空の段に取る高さの基準（"muted" は 34px を下限にする）。見た目はどちらも同じで、
+     * 駒台は面も枠も持たず、地に直接置く。
      */
     frame?: HandFrame;
     /**
@@ -238,6 +238,7 @@ interface HandPiecesDisplayProps {
     reserveHeight?: boolean | "compact";
     /**
      * 横長の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で、どちらの駒台かを示す）。
+     * `reserveHeight` で高さを取る段は、この指定が無くても印を出す。
      */
     markEmptyRow?: boolean;
 }
@@ -290,7 +291,7 @@ export function HandPiecesDisplay({
     const allPiecesEmpty = HAND_ORDER.every((p) => (hand[p] ?? 0) === 0);
 
     // compact/medium レイアウトでは全駒0なら行ごと非表示（モバイルはスペースが限られるため）
-    // 縦の駒台は枠を固定で見せるので、空でも外さない。
+    // 縦の駒台は盤の横の場所を固定で取るので、空でも外さない。
     const isRowHidden =
         shouldHideEmptyPieces && allPiecesEmpty && isCompactLayout && !vertical && !markEmptyRow;
     const reservesHeight = reserveHeight && !vertical;
@@ -301,24 +302,29 @@ export function HandPiecesDisplay({
     }
     if (isRowHidden) {
         return (
+            // 持ち駒が無くても先後の印は残し、どちらの駒台かを示す。
             <div
                 className={cn(
-                    "w-full",
+                    "flex w-full items-center border border-transparent px-1",
                     reservedRowHeight,
-                    // 持ち駒が無くても、持っているときと同じ枠のまま中を空にする。
-                    frame === "outline" && "rounded-md border border-border",
                 )}
-            />
+            >
+                <PlayerIcon
+                    side={owner}
+                    isAI={isAI}
+                    size={iconSize}
+                    className="shrink-0"
+                    enableZoom={isAI}
+                />
+            </div>
         );
     }
 
     const content = (
         <div
             className={cn(
-                "rounded-md border",
-                frame === "outline"
-                    ? "border-border bg-transparent"
-                    : "border-border/50 bg-muted/30",
+                // 駒台は面も枠も持たない（盤だけが色を持つ）。透明の線は、駒のある段と空の段の高さを揃えるため。
+                "border border-transparent",
                 vertical
                     ? cn(
                           "flex h-full w-full items-center gap-1 px-0.5 py-1",
@@ -558,7 +564,8 @@ export function HandPiecesDisplay({
         </div>
     );
     return reservesHeight ? (
-        <div className={cn("w-full", reservedRowHeight)}>{content}</div>
+        // 空の段と同じく縦の中央に置き、駒を取ったときに先後の印が上下に動かないようにする。
+        <div className={cn("flex w-full items-center", reservedRowHeight)}>{content}</div>
     ) : (
         content
     );
