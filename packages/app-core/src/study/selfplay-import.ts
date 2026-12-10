@@ -158,12 +158,12 @@ const parseSelfplayClock = (value: string): SelfplayClock | null => {
 const isSecondsText = (text: string): boolean => {
     const seconds = Number(text);
     if (!Number.isFinite(seconds)) return false;
-    return (Number.isInteger(seconds) && String(seconds) === text) || seconds.toFixed(1) === text;
+    return (Number.isInteger(seconds) && String(seconds) === text) || /^-?\d+\.\d$/.test(text);
 };
 
-/** 正の時間から書いた秒数の文か (加算・秒読みは正のときだけ書く) */
-const isPositiveSecondsText = (text: string): boolean =>
-    isSecondsText(text) && (text.includes(".") ? !text.startsWith("-") : Number(text) > 0);
+/** 正の時間から書きうる秒数の文か。ごく小さい正の時間は `0` や `0.0` と書かれる */
+const isNonNegativeSecondsText = (text: string): boolean =>
+    isSecondsText(text) && !text.startsWith("-");
 
 /** `timeControl` に保存した連続対局の持ち時間 (`timeControlLabel` の形)。ほかの文は null */
 export function parseSelfplayTimeControl(value: string): SelfplayTimeControl | null {
@@ -175,13 +175,15 @@ export function parseSelfplayTimeControl(value: string): SelfplayTimeControl | n
     const valid = clocks.every(
         (clock) =>
             isSecondsText(clock.main) &&
-            (clock.increment === null || isPositiveSecondsText(clock.increment)) &&
-            (clock.byoyomi === null || isPositiveSecondsText(clock.byoyomi)),
+            (clock.increment === null || isNonNegativeSecondsText(clock.increment)) &&
+            (clock.byoyomi === null || isNonNegativeSecondsText(clock.byoyomi)),
     );
     // 時計の値がすべて 0 なら取り込みは持ち時間を書かない。
     const anyPositive = clocks.some(
         (clock) =>
-            clock.increment !== null || clock.byoyomi !== null || isPositiveSecondsText(clock.main),
+            clock.increment !== null ||
+            clock.byoyomi !== null ||
+            (isNonNegativeSecondsText(clock.main) && clock.main !== "0"),
     );
     // 先後で同じ時計を 1 つにまとめる書き方も取り込みと同じ組み立てで確かめ、手で書いた文を除く。
     if (!valid || !anyPositive || timeControlText(black, white) !== value) return null;
@@ -208,7 +210,11 @@ const SELFPLAY_SEARCH_SETTINGS: ReadonlyArray<
         "nodes",
         (text) => {
             const nodes = Number(text.replaceAll(",", ""));
-            return Number.isFinite(nodes) && nodes >= 0 && nodes.toLocaleString("en-US") === text;
+            return (
+                Number.isFinite(nodes) &&
+                !text.startsWith("-") &&
+                nodes.toLocaleString("en-US") === text
+            );
         },
     ],
     [/^深さ (\S+)$/, "depth", (text) => isPlainNumberText(text) && Number(text) > 0],

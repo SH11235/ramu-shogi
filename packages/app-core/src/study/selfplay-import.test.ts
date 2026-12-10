@@ -311,6 +311,7 @@ describe("読み戻しは取り込みが書く文だけを認める", () => {
         "深さ 8・深さ 12",
         "8 スレッド・深さ 20",
         "0x10 スレッド",
+        "-0 ノード",
         "NaN スレッド",
         "ハッシュ NaN MB",
         "深さ 0",
@@ -323,6 +324,10 @@ describe("読み戻しは取り込みが書く文だけを認める", () => {
         [
             { btime: 1000, binc: 40 },
             { main: "1", increment: "0.0", byoyomi: null },
+        ],
+        [
+            { btime: 1000, binc: 5e-324 },
+            { main: "1", increment: "0", byoyomi: null },
         ],
     ])("丸めて書いた秒数も読み戻す (%o)", (settings, clock) => {
         expect(parseSelfplayTimeControl(metaWith(settings).timeControl ?? "")).toEqual({
@@ -339,7 +344,7 @@ describe("読み戻しは取り込みが書く文だけを認める", () => {
 
     it.each([
         "先手 10秒 / 後手 10秒",
-        "10秒+0秒",
+        "10秒+-1秒",
         "先手 10秒 秒読み1秒 / 後手 10秒 秒読み2秒",
         "0秒",
     ])("取り込みが書かない持ち時間は読み戻さない (%s)", (value) => {
@@ -352,4 +357,13 @@ describe("読み戻しは取り込みが書く文だけを認める", () => {
         ).toBeNull();
         expect(parseSelfplayOptionsDiff("test: A=1 / base: B=…", "test", "base")).toBeNull();
     });
+});
+
+it("負の持ち時間を丸めた「-0.0秒」も読み戻す", () => {
+    const timeControl = selfplayGameMeta(game, {
+        ...meta,
+        settings: { btime: -1, wtime: 1000 },
+    }).timeControl;
+    expect(timeControl).toBe("先手 -0.0秒 / 後手 1秒");
+    expect(parseSelfplayTimeControl(timeControl ?? "")?.kind).toBe("bySide");
 });
