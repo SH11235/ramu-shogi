@@ -1,7 +1,7 @@
 import type { EngineClient, EngineInitOptions, LayerStacksOptions } from "@shogi/engine-client";
 
 /** 評価関数を読み込まない内蔵エンジンに当てる、駒得の評価の段階。 */
-export const MATERIAL_FALLBACK_LEVEL = 9;
+const MATERIAL_FALLBACK_LEVEL = 9;
 
 export interface EngineNnueLoad {
     nnueId: string;

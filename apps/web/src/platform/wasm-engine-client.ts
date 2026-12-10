@@ -13,7 +13,7 @@ import { usageClient } from "./usage";
 
 export const getWebWasmMaxThreads = (): number => getWasmMaxThreads();
 
-export const getWebStudyReadingHashMb = (): number => getStudyReadingHashMb();
+const getWebStudyReadingHashMb = (): number => getStudyReadingHashMb();
 
 export const DEFAULT_WASM_THREADS = 4;
 
