@@ -549,7 +549,7 @@ export function StudyMoveList({
                                                         <button
                                                             type="button"
                                                             onClick={() => onSelect(siblingId)}
-                                                            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                         >
                                                             <BranchIcon className="h-3.5 w-3.5" />
                                                             <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-xs">
@@ -586,7 +586,8 @@ export function StudyMoveList({
                                                                 )}
                                                                 {siblingLabel}
                                                             </span>
-                                                            <span className="shrink-0">
+                                                            {/* 欄が狭いときは手数を省いて、右の削除のボタンに文字を重ねない。 */}
+                                                            <span className="min-w-0 truncate">
                                                                 {t(
                                                                     "study.moveList.variationLengthLabel",
                                                                     { count: length },

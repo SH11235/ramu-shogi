@@ -163,7 +163,8 @@ export function StudyMobileLayout({
                 <div
                     role="tablist"
                     aria-label={t("study.mobileLayout.viewTabsLabel")}
-                    className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
+                    // 等分では名前が収まらない言語では、長い名前のタブだけを文字の幅まで広げる。
+                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
@@ -177,7 +178,7 @@ export function StudyMobileLayout({
                             onClick={() => onTabChange(item.id)}
                             onKeyDown={handleTabKeyDown}
                             className={cn(
-                                "relative h-9 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "relative h-9 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab === item.id
                                     ? "bg-card text-wafuu-shu shadow-sm"
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
