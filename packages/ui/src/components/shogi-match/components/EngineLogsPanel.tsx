@@ -16,6 +16,7 @@ import {
     formatEngineOperationError,
 } from "../../engineOperationMessage";
 import { formatEngineEventLog } from "../hooks/formatEngineEvent";
+import { engineErrorGuidanceText } from "../utils/engineErrorGuidanceText";
 
 function formatErrorLog({ message, notice, code, event }: EngineControllerErrorLog): string {
     if (event) return formatEngineErrorEvent(event);
@@ -114,6 +115,7 @@ function ErrorDetailSection({
 }): ReactElement | null {
     const [showDetails, setShowDetails] = useState(false);
     const errorInfo = getEngineErrorInfo(error.errorCode);
+    const guidance = engineErrorGuidanceText(errorInfo.kind);
 
     return (
         <div className="mb-2 rounded-md bg-background p-3">
@@ -129,7 +131,7 @@ function ErrorDetailSection({
                 >
                     {side === "sente" ? t("common.senteLabel") : t("common.goteLabel")}
                 </span>
-                <span className="text-sm font-semibold">{errorInfo.userMessage}</span>
+                <span className="text-sm font-semibold">{guidance.message}</span>
             </div>
 
             {/* 考えられる原因 */}
@@ -138,7 +140,7 @@ function ErrorDetailSection({
                     {t("match.engineLogs.causesHeading")}
                 </div>
                 <ul className="list-disc pl-4 text-xs">
-                    {errorInfo.possibleCauses.map((cause) => (
+                    {guidance.causes.map((cause) => (
                         <li key={cause} className="mb-0.5">
                             {cause}
                         </li>
@@ -152,7 +154,7 @@ function ErrorDetailSection({
                     {t("match.engineLogs.solutionsHeading")}
                 </div>
                 <ul className="list-disc pl-4 text-xs">
-                    {errorInfo.solutions.map((solution) => (
+                    {guidance.solutions.map((solution) => (
                         <li key={solution} className="mb-0.5">
                             {solution}
                         </li>
