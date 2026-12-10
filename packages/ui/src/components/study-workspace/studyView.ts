@@ -533,8 +533,10 @@ const SELFPLAY_END_REASONS: Record<SelfplayEndReason, SimpleMessageId> = {
     watchdog: "study.gameInfo.noResponseReason",
 };
 
-/** 保存した終局理由を表示言語で出す。出さない値 (連続対局の投了など) は null */
-const formatTermination = (value: string): string | null => {
+type SelfplayEvent = NonNullable<ReturnType<typeof parseSelfplayEvent>>;
+
+/** 連続対局の終局理由を表示言語で出す。出さない値 (投了・結果の記録なし) は null */
+const formatSelfplayTermination = (value: string): string | null => {
     const reason = selfplayTerminationReason(value);
     if (reason === null) return null;
     const code = (Object.keys(SELFPLAY_END_REASON_LABELS) as SelfplayEndReason[]).find(
@@ -543,16 +545,13 @@ const formatTermination = (value: string): string | null => {
     return code ? t(SELFPLAY_END_REASONS[code]) : translateSavedGameEndReason(reason);
 };
 
-const formatEvent = (value: string): string => {
-    const selfplay = parseSelfplayEvent(value);
-    if (!selfplay) return value;
-    return selfplay.source === null
+const formatSelfplayEvent = (selfplay: SelfplayEvent): string =>
+    selfplay.source === null
         ? t("study.gameInfo.selfplayEventLabel", { game: selfplay.game })
         : t("study.gameInfo.selfplayEventWithSourceLabel", {
               game: selfplay.game,
               source: selfplay.source,
           });
-};
 
 const pad2 = (n: number): string => n.toString().padStart(2, "0");
 
@@ -567,6 +566,7 @@ const formatMetaValue = (
     key: string,
     value: string,
     originKind: StudyDocument["origin"]["kind"],
+    selfplay: SelfplayEvent | null,
 ): string | null => {
     if (key === "venue" && originKind === "rshogi_csa")
         return resolveRshogiVenue(value)?.label ?? value;
@@ -574,8 +574,10 @@ const formatMetaValue = (
         const id = STUDY_RESULT_LABELS[value];
         return id ? t(id) : value;
     }
-    if (key === "termination") return formatTermination(value);
-    if (key === "event") return formatEvent(value);
+    if (key === "termination") {
+        return selfplay ? formatSelfplayTermination(value) : translateSavedGameEndReason(value);
+    }
+    if (key === "event" && selfplay) return formatSelfplayEvent(selfplay);
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
     }
@@ -592,10 +594,12 @@ export function studyMetaEntries(
 ): Array<{ key: string; label: string; value: string }> {
     const entries: Array<{ key: string; label: string; value: string }> = [];
     const known = new Set(["blackName", "whiteName", "kifEndingNodeId", "kifEndingText"]);
+    // 連続対局の取り込みは棋戦を必ず決まった形で書くので、それで連続対局のノートと見分ける。
+    const selfplay = parseSelfplayEvent(meta.event?.trim() ?? "");
     for (const [key, label] of STUDY_META_LABELS) {
         known.add(key);
         const value = meta[key]?.trim();
-        const shown = value ? formatMetaValue(key, value, originKind) : null;
+        const shown = value ? formatMetaValue(key, value, originKind, selfplay) : null;
         if (!shown) continue;
         entries.push({ key, label: t(label), value: shown });
     }

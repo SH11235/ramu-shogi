@@ -301,12 +301,21 @@ describe("studyMetaEntries", () => {
             { key: "custom", label: "custom", value: "x" },
         ]);
     });
-    it("古い連続対局のノートの終局理由は、投了と記録なしを出さず、特殊な終わり方の語だけを出す", () => {
-        expect(studyMetaEntries({ termination: "2手で後手の勝ち（投了）" }, "paste")).toEqual([]);
-        expect(studyMetaEntries({ termination: "2手まで（結果の記録なし）" }, "paste")).toEqual([]);
-        expect(studyMetaEntries({ termination: "130手で先手の勝ち（入玉宣言）" }, "paste")).toEqual(
-            [{ key: "termination", label: "終局", value: "入玉宣言" }],
+    const selfplayTermination = (termination: string) =>
+        studyMetaEntries({ event: "連続対局 第4局", termination }, "paste").filter(
+            (entry) => entry.key === "termination",
         );
+    it("古い連続対局のノートの終局理由は、投了と記録なしを出さず、特殊な終わり方の語だけを出す", () => {
+        expect(selfplayTermination("2手で後手の勝ち（投了）")).toEqual([]);
+        expect(selfplayTermination("2手まで（結果の記録なし）")).toEqual([]);
+        expect(selfplayTermination("130手で先手の勝ち（入玉宣言）")).toEqual([
+            { key: "termination", label: "終局", value: "入玉宣言" },
+        ]);
+    });
+    it("連続対局でないノートの終局理由は読み替えない", () => {
+        expect(studyMetaEntries({ termination: "60手まで（封じ手）" }, "paste")).toEqual([
+            { key: "termination", label: "終局", value: "60手まで（封じ手）" },
+        ]);
     });
     describe("英語の表示", () => {
         beforeAll(async () => {
@@ -321,15 +330,25 @@ describe("studyMetaEntries", () => {
             ["120手で引き分け（千日手）", "Repetition"],
             ["投了", "Resigned"],
             ["MyReason", "MyReason"],
-        ])("保存した終局理由を表示言語で出す (%s)", (termination, value) => {
-            expect(studyMetaEntries({ termination }, "paste")).toEqual([
+        ])("連続対局の終局理由を表示言語で出す (%s)", (termination, value) => {
+            expect(selfplayTermination(termination)).toEqual([
                 { key: "termination", label: "Ending", value },
+            ]);
+        });
+
+        it("連続対局でないノートの終局理由は、対局で保存する語だけを訳す", () => {
+            expect(studyMetaEntries({ termination: "時間切れ" }, "paste")).toEqual([
+                { key: "termination", label: "Ending", value: "Loss on time" },
+            ]);
+            expect(studyMetaEntries({ termination: "最大手数" }, "paste")).toEqual([
+                { key: "termination", label: "Ending", value: "最大手数" },
             ]);
         });
 
         it.each([
             ["連続対局 第3局（pair.jsonl）", "Self-play game 3 (pair.jsonl)"],
             ["連続対局 第3局", "Self-play game 3"],
+            ["連続対局 第-1局", "Self-play game -1"],
             ["竜王戦", "竜王戦"],
         ])("連続対局の棋戦を表示言語で出す (%s)", (event, value) => {
             expect(studyMetaEntries({ event }, "paste")).toEqual([
