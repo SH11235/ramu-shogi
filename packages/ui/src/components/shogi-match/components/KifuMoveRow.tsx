@@ -90,7 +90,7 @@ export function KifuMoveRow({
         ply: move.ply,
         action: isDetailExpanded ? "close" : "open",
     });
-    const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm font-mono tabular-nums rounded ${
+    const rowClassName = `grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm rounded ${
         isCurrent
             ? "bg-wafuu-kin/30 font-semibold text-wafuu-sumi ring-1 ring-inset ring-wafuu-kin"
             : ""
@@ -115,7 +115,7 @@ export function KifuMoveRow({
             tabIndex={0}
         >
             <span
-                className={`text-right text-xs ${isPastCurrent ? "text-wafuu-sumi-light/50" : "text-wafuu-sumi-light"}`}
+                className={`text-right font-mono text-xs tabular-nums ${isPastCurrent ? "text-wafuu-sumi-light/50" : "text-wafuu-sumi-light"}`}
             >
                 {move.ply}
                 {hasBranch && (

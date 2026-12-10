@@ -94,6 +94,8 @@ interface KifuPanelProps {
     navigation?: NavigationProps;
     /** ナビゲーション無効化（対局中など） */
     navigationDisabled?: boolean;
+    /** 見出しの横の手数を出さない（手数を移動の欄だけで示す画面） */
+    hideMoveCount?: boolean;
     /** 分岐マーカー（ply -> 分岐数） */
     branchMarkers?: Map<number, number>;
     /** AI 解析使用マーカー（対局後の検討室で表示） */
@@ -174,6 +176,7 @@ export function KifuPanel({
     onCopyKif,
     navigation,
     navigationDisabled = false,
+    hideMoveCount = false,
     branchMarkers,
     positionHistory,
     onAddPvAsBranch,
@@ -284,11 +287,15 @@ export function KifuPanel({
                 <div className="mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-baseline gap-2">
                         <span className={SECTION_TITLE_CLASS}>{t("match.kifuPanel.heading")}</span>
-                        <span className="text-sm text-wafuu-sumi-light">
-                            {kifMoves.length === 0
-                                ? t("match.kifuPanel.initialPositionLabel")
-                                : t("match.kifuPanel.moveCountLabel", { count: kifMoves.length })}
-                        </span>
+                        {!hideMoveCount && (
+                            <span className="text-sm text-wafuu-sumi-light">
+                                {kifMoves.length === 0
+                                    ? t("match.kifuPanel.initialPositionLabel")
+                                    : t("match.kifuPanel.moveCountLabel", {
+                                          count: kifMoves.length,
+                                      })}
+                            </span>
+                        )}
                     </div>
                     <div className="flex items-center gap-2">
                         {onShowEvalChange && (

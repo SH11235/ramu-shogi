@@ -28,6 +28,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
+import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
 import {
@@ -74,14 +75,21 @@ function playerNames(game: GameRecordDetail): string {
 
 function GameInfoPanel({
     game,
+    asPageTitle = false,
     children,
 }: {
     game: GameRecordDetail;
+    /** 左の欄ではページの h1 として出す。スマホの対局情報のシートでは、シートの題の下の行として出す。 */
+    asPageTitle?: boolean;
     children?: ReactNode;
 }): ReactElement {
     return (
         <div className="flex flex-col gap-3">
-            <div className="text-sm font-semibold text-wafuu-sumi">{playerNames(game)}</div>
+            {asPageTitle ? (
+                <h1 className={PAGE_TITLE_CLASS}>{playerNames(game)}</h1>
+            ) : (
+                <div className="text-base font-medium text-wafuu-sumi">{playerNames(game)}</div>
+            )}
             <div className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
                 <span>{t("games.detail.startedAt", { date: formatGameDate(game.startedAt) })}</span>
@@ -243,7 +251,7 @@ function PublicGameReview({
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
                     reviewLeftContent={
-                        <GameInfoPanel game={game}>
+                        <GameInfoPanel game={game} asPageTitle>
                             {openStudy}
                             {hasReviewRecord && moves.length === 0 && <GameInfoKifCopy />}
                         </GameInfoPanel>
