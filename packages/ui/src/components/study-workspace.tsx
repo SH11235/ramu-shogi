@@ -263,6 +263,11 @@ interface StudyWorkspaceCommonProps {
     readOnly?: boolean;
     shareDialog?: { open: boolean; onOpen: () => void };
     /**
+     * スマートフォンで、表示の切り替えの行の左端に置くもの（アプリのメニューなど）。画面の見出しを
+     * 省いて盤と候補手に高さを回すときに、見出しの入口をここへ移す。
+     */
+    mobileLeading?: ReactNode;
+    /**
      * 「新しいノート」（いまのノートから写す・棋譜を読む）。渡さなければ出さない。
      * どちらも、作ったノートを開くところまで呼び出し側が行い、失敗時は例外を投げる。
      */
@@ -355,6 +360,7 @@ function StudyWorkspaceContent({
     waitForBookWrites,
     onSaveKifuFile,
     titleDialog,
+    mobileLeading,
     fetchLegalMoves,
     locked = false,
     readOnly = false,
@@ -1931,7 +1937,7 @@ function StudyWorkspaceContent({
         topHand: handInfo("top"),
         bottomHand: handInfo("bottom"),
     };
-    // 持ち駒は対局画面と同じく盤の左右に置く（盤の上下を詰めて 1 画面に収める）。
+    // 持ち駒を盤の左右に置いた盤（盤の上下を詰めて 1 画面に収める）。PC・タブレットと、低いスマートフォンの画面で使う。
     const sideHandBoard = (
         <PCBoardContent
             {...boardProps}
@@ -1984,6 +1990,7 @@ function StudyWorkspaceContent({
             }
             treeButtonRef={treeOpener}
             onOpenTree={() => setIsTreeOpen(true)}
+            compact={isMobile}
             // スマートフォンでは一覧の場所いっぱいに広げ、中で送る（手が少なくても下が空かないように）。
             className={isMobile ? "min-h-0 flex-1" : isWide ? "max-h-full" : "max-h-[26rem]"}
         />
@@ -2051,9 +2058,8 @@ function StudyWorkspaceContent({
             record={bandRecord}
             onPlayRecord={playRecordPv}
             reading={bandReading}
-            // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
-            readingProgress={isMobile ? (liveHere ?? null) : undefined}
-            rootMoveCount={rootMoveCount}
+            // 進み具合は候補手の欄の見出しに出す。スマートフォンは帯を読み方と同じ 1 行にまとめる。
+            singleRow={isMobile}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
             noticeShort={t("study.workspace.autoReadingFinishedShortNotice")}
@@ -2115,6 +2121,7 @@ function StudyWorkspaceContent({
             lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
             rootMoveCount={rootMoveCount}
             controlsLast={isMobile}
+            compact={isMobile}
             band={isMobile ? undefined : positionBand}
             onCancel={cancelAnalysis}
             onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
@@ -2181,6 +2188,11 @@ function StudyWorkspaceContent({
     // 出さない。元の棋譜へのリンクがあるときだけ置く。
     const mobileMenuInfo = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
+            {/* スマートフォンではページの見出しを省くので、開いているノートの表題はここで確かめる。 */}
+            {/* メニューを開いたときだけ出るので、省略せずに折り返して全文を見せる。 */}
+            <span className="w-full break-words text-sm font-medium text-wafuu-sumi">
+                {doc.title}
+            </span>
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
@@ -2416,14 +2428,19 @@ function StudyWorkspaceContent({
                         <StudyMobileLayout
                             tab={mobileTab}
                             onTabChange={setMobileTab}
+                            leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}
                             menu={mobileMenu}
                             // この局面の読みは帯にラムが出るので、タブには帯に出ない読み（全体の解析・
                             // 詰み探索・別の局面の読み）だけを知らせる。
                             isReading={isReading && !bandReading}
+                            // ログインしていないことはメニューの「ログイン」と操作のメニューの保存先で分かるので、
+                            // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す。
                             saveStrip={
-                                readOnly ? null : (
+                                readOnly ||
+                                saveStatus.state !== "local" ||
+                                saveStatus.reason !== "signed_out" ? null : (
                                     <StudySaveStrip
                                         status={saveStatus}
                                         onLogin={onLogin}
@@ -2431,7 +2448,20 @@ function StudyWorkspaceContent({
                                     />
                                 )
                             }
-                            board={sideHandBoard}
+                            renderBoard={(handPlacement) =>
+                                handPlacement === "sides" ? (
+                                    sideHandBoard
+                                ) : (
+                                    <PCBoardContent
+                                        {...boardProps}
+                                        handSize="medium"
+                                        handPlacement="rows"
+                                        handFrame="outline"
+                                        markEmptyHandRows
+                                        balanceBottomLabelSpace={false}
+                                    />
+                                )
+                            }
                             boardSectionRef={boardSectionRef}
                             nav={navProps}
                             copyMenu={mobileCopyMenu}

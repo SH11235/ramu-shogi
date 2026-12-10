@@ -4551,7 +4551,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         vi.restoreAllMocks();
     });
 
-    it("読んでいる間、帯の右端に読んだ時間を、記録の無い下の段に読んでいる段と局面数を出す", () => {
+    it("読んでいる間の段と局面数は、帯ではなく候補手の欄の見出しに 1 段で出す", () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
         const analysis = createAnalysis({
@@ -4575,8 +4575,37 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const band = screen.getByLabelText("この局面の最善手").parentElement;
-        expect(band?.textContent).toContain("深さ 13 を読み中・7.6 億局面");
-        expect(band?.textContent).toMatch(/読んだ時間 2:3\d/);
+        expect(band?.textContent).not.toContain("7.6 億局面");
+        const heading = screen.getByRole("region", { name: "今の読み" });
+        expect(heading.querySelectorAll("p")).toHaveLength(1);
+        expect(heading.textContent).toContain("7.6 億局面");
+    });
+
+    it("今の読みが記録に届く前は、候補手の欄の見出しの頭に、並べているのが記録の候補手だと出す", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc } = createTestStudy([cp(120), cp(0), cp(0), cp(0), cp(0)]);
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: doc.tree.rootId,
+                depth: 5,
+                startedAt: null,
+                preview: {
+                    runId: "preview",
+                    completion: "aborted",
+                    depth: 5,
+                    nodes: 1_000,
+                    timeMs: 1_000,
+                    execution: { threads: null, hashMb: null, parallelWorkers: null },
+                    candidates: [
+                        { rank: 1, score: cp(-300), depth: 5, seldepth: null, pv: ["7g7f"] },
+                    ],
+                },
+            },
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const heading = screen.getByRole("region", { name: "今の読み" });
+        expect(heading.textContent).toMatch(/^今の読み記録（深さ 15）・/);
     });
 
     it("最初は候補手を開き、画面の上のタブで棋譜・グラフに切り替える", () => {
@@ -4696,7 +4725,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(screen.getAllByRole("group", { name: "読み方" })).toHaveLength(1);
         expect(isSelected(readModeButton("読む", band().parentElement as HTMLElement))).toBe(true);
         expect(band().textContent).not.toContain("準備中…");
-        expect(band().textContent).toMatch(/^記録/);
+        expect(band().textContent).toContain("記録");
         expect(band().textContent).toContain("+120");
         expect(band().textContent).toContain("深さ 15");
 
@@ -4931,16 +4960,22 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(analysis.cancel).toHaveBeenCalledTimes(1);
     });
 
-    it("このブラウザだけに保存しているときは、タブの下の帯でログインへ案内する。クラウドに保存できていれば出さない", () => {
+    it("タブの下の保存の帯は、ログインが切れて保存が止まっているときだけ出す", () => {
         const onLogin = vi.fn();
         const view = render(<Harness initialDoc={createTestStudy().doc} onLogin={onLogin} />);
-        expect(screen.getByText("このブラウザだけに保存")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "ログインしてクラウドへ" }));
-        expect(onLogin).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("このブラウザだけに保存")).toBeNull();
         view.unmount();
 
-        render(<Harness initialDoc={createTestStudy().doc} saveStatus={SYNCED_STATUS} />);
-        expect(screen.queryByText("このブラウザだけに保存")).toBeNull();
+        render(
+            <Harness
+                initialDoc={createTestStudy().doc}
+                onLogin={onLogin}
+                saveStatus={{ ...SYNCED_STATUS, state: "local", reason: "signed_out" }}
+            />,
+        );
+        expect(screen.getByText("このブラウザだけに保存")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "ログインして再開" }));
+        expect(onLogin).toHaveBeenCalledTimes(1);
     });
 
     it("変化に入っている間だけ、手送りの行の手数の場所が「本譜へ」になり、どの表示からでも戻れる", async () => {

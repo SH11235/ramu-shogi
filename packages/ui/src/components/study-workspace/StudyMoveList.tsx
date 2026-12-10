@@ -56,6 +56,11 @@ interface StudyMoveListProps {
     currentMoveButtonRef?: Ref<HTMLButtonElement>;
     treeButtonRef?: Ref<HTMLButtonElement>;
     onOpenTree?: () => void;
+    /**
+     * 見出しの行を省き、「木で見る」を本譜・変化の行の右端に置く（スマートフォン。表示を切り替える
+     * タブが欄の名前を兼ね、盤の下の高さが足りないため）。本譜に戻る操作は局面の移動の行に任せる。
+     */
+    compact?: boolean;
     className?: string;
 }
 
@@ -123,6 +128,7 @@ export function StudyMoveList({
     currentMoveButtonRef,
     treeButtonRef,
     onOpenTree,
+    compact = false,
     className,
 }: StudyMoveListProps): ReactElement {
     const hasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
@@ -224,6 +230,23 @@ export function StudyMoveList({
         return () => observer.disconnect();
     }, [currentNodeId]);
 
+    const treeButton = onOpenTree && (
+        <button
+            data-usage-action="study.tree_view"
+            type="button"
+            ref={treeButtonRef}
+            onClick={onOpenTree}
+            title={t("study.moveList.openTreeButtonLabel")}
+            className={actionClass}
+        >
+            <BranchIcon className="h-3.5 w-3.5" />
+            {/* 狭い画面で変化の操作と並ぶときは絵だけにし、「変化を表示中」を切らさない。 */}
+            <span className={cn(compact && !onMainLine && "sr-only")}>
+                {t("study.moveList.openTreeButton")}
+            </span>
+        </button>
+    );
+
     return (
         <section
             ref={panelRef}
@@ -234,24 +257,16 @@ export function StudyMoveList({
                 className,
             )}
         >
-            <div className="flex shrink-0 items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-wafuu-sumi">
-                    {t("study.moveList.heading")}
-                </h2>
-                {onOpenTree && (
-                    <button
-                        data-usage-action="study.tree_view"
-                        type="button"
-                        ref={treeButtonRef}
-                        onClick={onOpenTree}
-                        title={t("study.moveList.openTreeButtonLabel")}
-                        className={actionClass}
-                    >
-                        <BranchIcon className="h-3.5 w-3.5" />
-                        {t("study.moveList.openTreeButton")}
-                    </button>
-                )}
-            </div>
+            {compact ? (
+                <h2 className="sr-only">{t("study.moveList.heading")}</h2>
+            ) : (
+                <div className="flex shrink-0 items-center justify-between gap-2">
+                    <h2 className="font-display text-base font-semibold text-wafuu-sumi">
+                        {t("study.moveList.heading")}
+                    </h2>
+                    {treeButton}
+                </div>
+            )}
             <div
                 className={cn(
                     "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
@@ -268,17 +283,20 @@ export function StudyMoveList({
                             : t("study.moveList.showingVariationLabel")}
                     </span>
                 </span>
-                {!onMainLine && (
+                {/* 変化の操作が出入りしても「木で見る」は右端から動かない。 */}
+                {(!onMainLine || compact) && (
                     <div className="flex shrink-0 items-center gap-1">
-                        <button
-                            data-usage-action="study.back_to_main"
-                            type="button"
-                            onClick={onBackToMainLine}
-                            className={actionClass}
-                        >
-                            {t("study.moveList.returnToMainLineButton")}
-                        </button>
-                        {onPromoteToMainLine && (
+                        {!onMainLine && !compact && (
+                            <button
+                                data-usage-action="study.back_to_main"
+                                type="button"
+                                onClick={onBackToMainLine}
+                                className={actionClass}
+                            >
+                                {t("study.moveList.returnToMainLineButton")}
+                            </button>
+                        )}
+                        {!onMainLine && onPromoteToMainLine && (
                             <button
                                 data-usage-action="study.promote_variation"
                                 type="button"
@@ -288,7 +306,7 @@ export function StudyMoveList({
                                 {t("study.moveList.promoteVariationButton")}
                             </button>
                         )}
-                        {deletableHeadId && onRequestDeleteVariation && (
+                        {!onMainLine && deletableHeadId && onRequestDeleteVariation && (
                             <StudyIconButton
                                 data-usage-action="study.delete_variation"
                                 className="border-border bg-background md:h-8 md:w-8"
@@ -300,6 +318,7 @@ export function StudyMoveList({
                                 <TrashIcon />
                             </StudyIconButton>
                         )}
+                        {compact && treeButton}
                     </div>
                 )}
             </div>

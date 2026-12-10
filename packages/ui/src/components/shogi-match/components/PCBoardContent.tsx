@@ -74,6 +74,10 @@ interface PCBoardContentProps {
     handPlacement?: "rows" | "sides";
     /** 持ち駒の駒台の枠の見た目（対局画面・研究ノートは "outline"） */
     handFrame?: HandFrame;
+    /** 盤の上下の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で使う）。 */
+    markEmptyHandRows?: boolean;
+    /** 盤の下に、上の筋のラベルと同じ高さの余白を空ける（省略時は空ける）。 */
+    balanceBottomLabelSpace?: boolean;
     /** ヒントとして盤に示す手（対局画面） */
     hintMove?: { from?: string | null; to: string; side?: Player } | null;
     /** マス目の上に重ねる矢印（研究ノートの候補手）。 */
@@ -123,6 +127,8 @@ export function PCBoardContent({
     handSize = "normal",
     handPlacement = "rows",
     handFrame = "muted",
+    markEmptyHandRows = false,
+    balanceBottomLabelSpace = true,
 }: PCBoardContentProps): ReactElement {
     const sides = handPlacement === "sides";
     // 縦の駒台は盤と同じ高さの枠に固定する（駒の数で枠が伸び縮みしないように）。上側の駒は上に、
@@ -161,6 +167,7 @@ export function PCBoardContent({
                 frame={handFrame}
                 // outline の画面（対局・研究ノート）では、駒を取ったときに盤や操作が動かないよう、空の段も高さを取る。
                 reserveHeight={handFrame === "outline"}
+                markEmptyRow={markEmptyHandRows}
             />
             {/* パス権表示（上側プレイヤー） */}
             {passRightsSettings?.enabled &&
@@ -207,6 +214,7 @@ export function PCBoardContent({
             onSelect={onSquareSelect}
             onPromotionChoice={onPromotionChoice}
             flipBoard={flipBoard}
+            balanceBottomLabelSpace={balanceBottomLabelSpace}
             onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
             onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
             isDraggable={isEditModeActive}
@@ -254,6 +262,7 @@ export function PCBoardContent({
                 verticalAlign="end"
                 frame={handFrame}
                 reserveHeight={handFrame === "outline"}
+                markEmptyRow={markEmptyHandRows}
             />
             {/* パス権表示（下側プレイヤー） */}
             {passRightsSettings?.enabled &&

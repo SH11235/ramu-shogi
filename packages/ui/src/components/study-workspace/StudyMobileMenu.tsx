@@ -117,7 +117,9 @@ function MobileSheet({
                         title={triggerLabel}
                         className={cn(
                             TRIGGER_CLASS,
-                            triggerTrailingIcon ? "pr-1.5 pl-2.5" : "min-w-10 px-1.5",
+                            triggerTrailingIcon
+                                ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5"
+                                : "min-w-10 px-1.5",
                         )}
                     >
                         {triggerContent}
@@ -204,7 +206,10 @@ export function StudyMobileCopyMenu({
             triggerId={triggerId}
             triggerLabel={title}
             triggerContent={<CopyIcon />}
-            triggerTrailingIcon={<ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />}
+            // 狭い画面では、表示の切り替えの名前に幅を譲るため、開く印を省いて幅を詰める（境目はタブの並べ方と同じ）。
+            triggerTrailingIcon={
+                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden" />
+            }
             onOpenChange={onOpenChange}
         >
             {(close) => {

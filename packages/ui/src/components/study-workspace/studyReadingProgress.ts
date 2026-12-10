@@ -138,15 +138,6 @@ export function formatStudyElapsed(ms: number): string {
     });
 }
 
-/** 帯の時計（2:30・1:02:05）。 */
-export function formatStudyClock(ms: number): string {
-    const seconds = Math.max(0, Math.floor(ms / 1000));
-    const ss = String(seconds % 60).padStart(2, "0");
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}:${ss}`;
-    const mm = String(Math.floor(seconds / 60) % 60).padStart(2, "0");
-    return `${Math.floor(seconds / 3600)}:${mm}:${ss}`;
-}
-
 /** 読んだ局面の数（1 万以上は「万」「億」で丸める）。 */
 export function formatStudyNodes(nodes: number): string {
     if (nodes >= 100_000_000)

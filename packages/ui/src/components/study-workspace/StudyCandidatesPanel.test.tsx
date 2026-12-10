@@ -58,3 +58,39 @@ it("パスを隠した読み筋の各操作はフォーカスとクリックで�
         act(() => trigger.blur());
     }
 });
+
+it("詰めた欄では、定跡の木への印を候補手の一覧の後ろに置く", () => {
+    const { doc, ids } = createTestStudy([cp(1)]);
+    const note = applyStudyOps(doc, [putScoreOp(ids[0], cp(2), { pv: ["7g7f"] })]);
+    const node = buildStudyViewTree(note, TEST_LAYER_ID).tree.nodes.get(ids[0]);
+    if (!node) throw Error("開始局面がありません");
+    const view = (compact: boolean) => (
+        <TooltipProvider>
+            <StudyCandidatesPanel
+                compact={compact}
+                node={node}
+                source={null}
+                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
+                visibleMainLine={new Set([ids[0]])}
+                analysisMode={null}
+                isPreparing={false}
+                live={undefined}
+                showLivePreview={false}
+                treeRequest={{ enabled: false, toggle: vi.fn() }}
+                onCancel={vi.fn()}
+                onDisabledReason={vi.fn()}
+                onPreviewPv={vi.fn()}
+                onAddPvAsVariation={vi.fn()}
+            />
+        </TooltipProvider>
+    );
+    const treeFollowsList = () => {
+        const tree = screen.getByRole("button", { name: "この先を木で読む" });
+        const list = screen.getByRole("list");
+        return Boolean(list.compareDocumentPosition(tree) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
+    const { rerender } = render(view(false));
+    expect(treeFollowsList()).toBe(false);
+    rerender(view(true));
+    expect(treeFollowsList()).toBe(true);
+});

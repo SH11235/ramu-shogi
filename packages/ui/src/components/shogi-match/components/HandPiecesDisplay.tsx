@@ -181,7 +181,8 @@ const CONTAINER_SIZE_CONFIG = {
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
         adjusterButton: "h-4 w-5",
-        rowMinHeight: "min-h-[34px]",
+        // 駒のある段（駒 0.8c と駒の枠・段の線で 10px）と同じ高さにし、空の段で枠が低くならないようにする。
+        rowMinHeight: "min-h-[max(34px,calc(var(--shogi-cell-size,48px)*0.8+10px))]",
     },
     normal: {
         piecesContainer: "flex-wrap gap-0.5",
@@ -235,6 +236,10 @@ interface HandPiecesDisplayProps {
      * 縦の駒台は盤の高さに合わせるので効かない。
      */
     reserveHeight?: boolean | "compact";
+    /**
+     * 横長の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で、どちらの駒台かを示す）。
+     */
+    markEmptyRow?: boolean;
 }
 
 export function HandPiecesDisplay({
@@ -256,6 +261,7 @@ export function HandPiecesDisplay({
     verticalAlign = "start",
     frame = "muted",
     reserveHeight = false,
+    markEmptyRow = false,
 }: HandPiecesDisplayProps): ReactElement | null {
     const containerConfig = CONTAINER_SIZE_CONFIG[size];
     const isCompactLayout = vertical || size === "compact" || size === "edit" || size === "medium";
@@ -285,7 +291,8 @@ export function HandPiecesDisplay({
 
     // compact/medium レイアウトでは全駒0なら行ごと非表示（モバイルはスペースが限られるため）
     // 縦の駒台は枠を固定で見せるので、空でも外さない。
-    const isRowHidden = shouldHideEmptyPieces && allPiecesEmpty && isCompactLayout && !vertical;
+    const isRowHidden =
+        shouldHideEmptyPieces && allPiecesEmpty && isCompactLayout && !vertical && !markEmptyRow;
     const reservesHeight = reserveHeight && !vertical;
     const reservedRowHeight =
         reserveHeight === "compact" ? "min-h-[34px]" : RESERVED_ROW_HEIGHT[frame];

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
-    formatStudyClock,
     formatStudyElapsed,
     nextStudyClock,
     type StudyReadingSnapshot,
@@ -43,13 +42,11 @@ const snapshot = (overrides: Partial<StudyReadingSnapshot> = {}): StudyReadingSn
     ...overrides,
 });
 
-describe("formatStudyElapsed / formatStudyClock", () => {
+describe("formatStudyElapsed", () => {
     it("60 秒からは分、60 分からは時間で書く", () => {
         expect(formatStudyElapsed(42_900)).toBe("42 秒");
         expect(formatStudyElapsed(83_000)).toBe("1 分 23 秒");
         expect(formatStudyElapsed(3_725_000)).toBe("1 時間 02 分");
-        expect(formatStudyClock(150_000)).toBe("2:30");
-        expect(formatStudyClock(3_725_000)).toBe("1:02:05");
     });
 });
 

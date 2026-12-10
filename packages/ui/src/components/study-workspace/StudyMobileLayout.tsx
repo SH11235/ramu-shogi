@@ -4,7 +4,11 @@ import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject }
 import { useLayoutEffect, useRef, useState } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { MobileNavigation } from "../shogi-match/components/MobileNavigation";
-import { fitMobileBoard, mobileCommentMaxHeight } from "./studyMobileBoardFit";
+import {
+    fitMobileBoard,
+    type MobileHandPlacement,
+    mobileCommentMaxHeight,
+} from "./studyMobileBoardFit";
 
 /**
  * スマートフォンの表示の切り替え。盤・局面の移動・局面の帯はどの表示でも同じ位置に置き、その下の
@@ -74,8 +78,8 @@ export function useStudyMobileMeasure(isMobile: boolean) {
 type StudyMobileMeasure = ReturnType<typeof useStudyMobileMeasure>;
 
 /**
- * スマートフォンの画面。盤（大きく見る）と一覧（盤を縮めて並べる）のどちらも、画面の高さに収める。
- * 欄の中身が変わっても高さは変わらず、形が変わるのは利用者が切り替えたときだけ。
+ * スマートフォンの画面。盤・局面の移動・局面の帯は画面の高さに収め、その下の欄に入らない分は表示の場所を
+ * 縦に送って見せる。欄の中身が変わっても盤の大きさと位置は変わらない。
  */
 export function StudyMobileLayout({
     tab,
@@ -83,9 +87,10 @@ export function StudyMobileLayout({
     measure,
     locked,
     menu,
+    leading,
     isReading,
     saveStrip,
-    board,
+    renderBoard,
     boardSectionRef,
     nav,
     copyMenu,
@@ -103,6 +108,8 @@ export function StudyMobileLayout({
     measure: StudyMobileMeasure;
     locked: boolean;
     menu: ReactNode;
+    /** 表示の切り替えの左に置くもの（アプリのメニューなど）。 */
+    leading?: ReactNode;
     /**
      * 読んでいる（CPU を使っている）か。読んでいる様子と止める操作は候補手の欄にあるので、ほかの表示を
      * 開いている間は「候補手」のタブに走るラムを出して知らせる。
@@ -110,7 +117,8 @@ export function StudyMobileLayout({
     isReading: boolean;
     /** 表示の切り替えの下に出す、保存の状態の帯（出さないときは null）。 */
     saveStrip: ReactNode;
-    board: ReactNode;
+    /** 持ち駒を `handPlacement` の置き方で添えた盤。置き方は表示の場所の大きさで決まる。 */
+    renderBoard: (handPlacement: MobileHandPlacement) => ReactNode;
     boardSectionRef: RefObject<HTMLDivElement | null>;
     nav: {
         index: number;
@@ -137,6 +145,11 @@ export function StudyMobileLayout({
     candidatesPanel: ReactNode;
 }): ReactElement {
     const { boardFit, panel } = measure;
+    const selectTab = (next: StudyMobileTab): void => {
+        // 棋譜・グラフの表示で送ったあとに切り替えても、どの表示も盤が同じ位置から始まるようにする。
+        document.getElementById("study-tabpanel")?.scrollTo({ top: 0 });
+        onTabChange(next);
+    };
     const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
         const index = MOBILE_TABS.findIndex((item) => item.id === tab);
         const next =
@@ -153,21 +166,23 @@ export function StudyMobileLayout({
         // タブの上の矢印キーはタブの切り替えに使う（棋譜の移動にしない）。
         event.preventDefault();
         event.stopPropagation();
-        onTabChange(MOBILE_TABS[next].id);
+        selectTab(MOBILE_TABS[next].id);
         document.getElementById(`study-tab-${MOBILE_TABS[next].id}`)?.focus();
     };
 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">
             <div className="flex shrink-0 items-center gap-1">
+                {leading}
                 <div
                     role="tablist"
                     aria-label={t("study.mobileLayout.viewTabsLabel")}
                     // 等分で名前が収まれば等分にし、収まらない言語では長い名前のタブだけを文字の幅まで
                     // 広げる。英語の名前が並びきらない狭さでは、名前の幅で余りを分け合い、入らない
                     // 名前だけを省略して隣のボタンに重ねない。境目を em で決めるのは、既定の文字の
-                    // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。
-                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[23.4375em]:grid-cols-[repeat(3,auto)]"
+                    // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
+                    // ボタンを置いた分だけ広い幅に取る。
+                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)]"
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
@@ -178,10 +193,10 @@ export function StudyMobileLayout({
                             aria-selected={tab === item.id}
                             aria-controls="study-tabpanel"
                             tabIndex={tab === item.id ? 0 : -1}
-                            onClick={() => onTabChange(item.id)}
+                            onClick={() => selectTab(item.id)}
                             onKeyDown={handleTabKeyDown}
                             className={cn(
-                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab === item.id
                                     ? "bg-card text-wafuu-shu shadow-sm"
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
@@ -211,8 +226,8 @@ export function StudyMobileLayout({
                 role="tabpanel"
                 aria-labelledby={`study-tab-${tab}`}
                 inert={locked}
-                // 普段は中身がちょうど収まる。盤が縮小の下限でも入らない低い画面と、コメント欄が
-                // 下の場所より高いときだけ、ここを縦に送る（切れて届かない操作を作らない）。
+                // 盤の下の欄（棋譜・グラフ）・コメント欄が下の場所より高いときと、盤が縮小の下限でも
+                // 入らない低い画面では、ここを縦に送る（切れて届かない操作を作らない）。
                 // スクロールバーが幅を取る環境でも、その幅を常に空けておき、送りが出入りしても
                 // 盤の大きさを行き来させない。
                 className={cn(
@@ -234,6 +249,7 @@ export function StudyMobileLayout({
                     >
                         <div
                             ref={boardSectionRef}
+                            className="flex flex-col gap-1"
                             style={
                                 boardFit === null
                                     ? undefined
@@ -242,7 +258,7 @@ export function StudyMobileLayout({
                                       } as CSSProperties)
                             }
                         >
-                            {board}
+                            {renderBoard(boardFit?.handPlacement ?? "rows")}
                         </div>
                     </div>
                 </div>
