@@ -39,7 +39,7 @@ const DEFAULT_TT_SIZE_MB: usize = 64;
 /// 2048 MB 以上はスレッド版の線形メモリ (2 GiB) に収まらず、4096 MB 以上は wasm32 で大きさの計算が桁あふれする。
 /// どちらも Worker ごと落ちるので、詰み探索の置換表と同じく半分までに抑える
 const MAX_TT_SIZE_MB: usize = 1024;
-/// 探索と詰み探索の置換表は同時に残るので、合わせても線形メモリに評価関数とスタックの分を残す
+/// 探索と詰み探索の置換表は同時に残るので、合わせて線形メモリ (2 GiB) の 4 分の 3 までにする
 const MAX_HASH_TOTAL_MB: usize = 1536;
 /// 1 年。対局の持ち時間としては十分に長い
 const MAX_TIME_MS: i64 = 365 * 24 * 60 * 60 * 1000;
@@ -246,7 +246,12 @@ fn get_optional_i64(object: &JsValue, key: &str) -> Result<Option<i64>, JsValue>
 }
 
 fn get_optional_usize(object: &JsValue, key: &str) -> Result<Option<usize>, JsValue> {
-    get_optional_i64(object, key).map(|value| value.and_then(|v| (v >= 0).then_some(v as usize)))
+    get_optional_i64(object, key).map(|value| value.and_then(non_negative_usize))
+}
+
+/// wasm32 の usize は 32 ビットなので、`as` で切り捨てず上限に寄せる (後で上限に抑える値が小さく化けない)
+fn non_negative_usize(value: i64) -> Option<usize> {
+    (value >= 0).then(|| usize::try_from(value).unwrap_or(usize::MAX))
 }
 
 fn get_optional_u64(object: &JsValue, key: &str) -> Result<Option<u64>, JsValue> {
@@ -710,6 +715,10 @@ pub fn configure_layer_stacks(options: JsValue) -> Result<(), JsValue> {
 fn load_model_bytes(bytes: &[u8]) -> Result<(), String> {
     ENGINE.with(|cell| {
         let mut engine = cell.try_borrow_mut().map_err(|_| ENGINE_BUSY.to_string())?;
+        // 読み込み中は新旧の評価関数が同時に載るので、作り直せる詰み探索の表は先に手放す
+        if let Some(engine) = engine.as_mut() {
+            engine.mate = None;
+        }
         if yo_sfnn::is_yo_sfnn(bytes) {
             LAYER_STACKS_OPTIONS
                 .with(|state| nnue_settings::require_yo_routing(bytes, state.borrow().as_ref()))?;
@@ -1256,19 +1265,10 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
     match option {
         EngineOption::HashMb(size_mb) => {
             let size_mb = tt_size_mb_for_wasm(size_mb);
-            let unchanged = size_mb == engine.tt_size_mb;
-            if !unchanged {
-                // 詰み探索の表は次に解くときに合計の上限の中で作り直す
-                engine.mate = None;
-            }
-            let search = engine.search_mut()?;
-            if unchanged {
-                search.clear_tt();
+            if size_mb == engine.tt_size_mb {
+                engine.search_mut()?.clear_tt();
             } else {
-                // resize_tt は古い表を持ったまま新しい表を確保するので、先に最小の表へ替えて手放す
-                search.resize_tt(1);
-                search.resize_tt(size_mb);
-                engine.tt_size_mb = size_mb;
+                rebuild_search_with_tt(engine, size_mb)?;
             }
         }
         // スレッド数はスレッドプールと一緒に init で決まるので、呼び出し側が次の init に回す。
@@ -1299,6 +1299,25 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
             clear_engine_tt(engine);
         }
     }
+    Ok(())
+}
+
+/// `resize_tt` は新しい表を確保してから古い表を手放し、スレッド版では補助スレッドが次の探索まで古い表を
+/// 持ち続ける。新旧が同時に線形メモリに載らないよう、探索器と詰み探索の表を先に手放して作り直す。
+fn rebuild_search_with_tt(engine: &mut EngineState, tt_size_mb: usize) -> Result<(), String> {
+    let old = engine.search.take().ok_or(NO_SEARCH)?;
+    let time = old.time_options();
+    let skill = old.skill_options();
+    let max_moves_to_draw = old.max_moves_to_draw();
+    drop(old);
+    engine.mate = None;
+
+    let mut search = new_search(tt_size_mb, engine.threads);
+    search.set_time_options(time);
+    search.set_skill_options(skill);
+    search.set_max_moves_to_draw(max_moves_to_draw);
+    engine.search = Some(search);
+    engine.tt_size_mb = tt_size_mb;
     Ok(())
 }
 
@@ -1541,11 +1560,39 @@ mod tests {
         );
         assert_eq!(mate_hash_mb_within_budget(0, usize::MAX), 1);
 
+        assert_eq!(non_negative_usize(-1), None);
+        assert_eq!(non_negative_usize(5), Some(5));
+    }
+
+    #[test]
+    fn changing_the_hash_size_rebuilds_the_searcher_with_its_settings() {
+        let with_mate = |engine: &mut EngineState| {
+            let mode = MateMode::default();
+            engine.mate = Some(MateSolverState {
+                hash_mb: 1,
+                mode,
+                solver: DfpnSolver::with_mode(1, mode),
+            });
+        };
         let mut engine = EngineState::new(1, 1);
-        for size_mb in [2, 2, 1] {
-            apply_engine_option(&mut engine, EngineOption::HashMb(size_mb)).unwrap();
-            assert_eq!(engine.tt_size_mb, size_mb);
+        for option in [
+            EngineOption::NetworkDelay(300),
+            EngineOption::SkillLevel(5),
+            EngineOption::MaxMovesToDraw(256),
+        ] {
+            apply_engine_option(&mut engine, option).unwrap();
         }
+        let before = settings(&engine);
+
+        with_mate(&mut engine);
+        apply_engine_option(&mut engine, EngineOption::HashMb(1)).unwrap();
+        assert!(engine.mate.is_some());
+
+        apply_engine_option(&mut engine, EngineOption::HashMb(2)).unwrap();
+        assert!(engine.mate.is_none());
+        assert_eq!(engine.tt_size_mb, 2);
+        engine.tt_size_mb = 1;
+        assert_eq!(settings(&engine), before);
     }
 
     #[test]
