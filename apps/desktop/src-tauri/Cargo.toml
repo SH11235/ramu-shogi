@@ -39,7 +39,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # rshogi-csa-client (git only, crates.io 未公開) と同一ソースに統一して
 # Cargo.lock 上の rshogi-core 重複 (registry 版 vs git 版) を解消する。
-# rev を更新する場合は必ず rshogi-csa-client の rev と同じ値に揃えること。
+# rev を更新する場合は rshogi-csa-client と packages/rust-core/Cargo.toml の rev も同じ値に揃える
+# (build.rs が両方の Cargo.lock を照合する)。
 rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "10e2292cb3d121086a20612bacf8ae5a29dd006c", default-features = false, features = ["search-pass-rules", "search-updates"] }
 rshogi-csa-client = { git = "https://github.com/SH11235/rshogi.git", rev = "10e2292cb3d121086a20612bacf8ae5a29dd006c", default-features = false, features = ["tcp", "websocket"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }

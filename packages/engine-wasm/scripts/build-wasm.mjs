@@ -248,14 +248,59 @@ function setRayonThreadStackSize(outputDir) {
     );
 }
 
-function ensureWasmBindgen() {
-    const check = spawnSync("wasm-bindgen", ["--version"], {
-        stdio: "pipe",
-    });
-    if (check.status !== 0) {
+function readLock(lockPath) {
+    return readFileSync(lockPath, "utf8").replace(/\r\n/g, "\n").split("[[package]]").slice(1);
+}
+
+function lockedVersion(lockPath, name) {
+    const block = readLock(lockPath).find((entry) => entry.includes(`\nname = "${name}"\n`));
+    const version = block?.match(/\nversion = "([^"]+)"/)?.[1];
+    if (!version) throw new Error(`${name} の版を ${lockPath} から読めません`);
+    return version;
+}
+
+const RSHOGI_GIT_URL = "https://github.com/SH11235/rshogi.git";
+
+/** Cargo.lock に載った rshogi の git の commit を、重複を除いて返す。 */
+function rshogiCommits(lockPath) {
+    const commits = readLock(lockPath)
+        .map((entry) => entry.match(/\nsource = "git\+([^"?#]+)[^"#]*#([^"]+)"/))
+        .filter((match) => match?.[1] === RSHOGI_GIT_URL)
+        .map((match) => match[2]);
+    return [...new Set(commits)];
+}
+
+// desktop (apps/desktop/src-tauri) は別の workspace で rshogi の rev を別に書くため、片方だけ上げると
+// Web と desktop で盤面のルールや棋譜の扱いが食い違う。両方の Cargo.lock が同じ 1 つの commit を指すことを確かめる
+function ensureRshogiRevMatchesDesktop() {
+    const locks = [
+        path.join(rustRoot, "Cargo.lock"),
+        path.resolve(rustRoot, "../../apps/desktop/src-tauri/Cargo.lock"),
+    ];
+    const commitsPerLock = locks.map(rshogiCommits);
+    const [first] = commitsPerLock;
+    const matches = commitsPerLock.every(
+        (commits) => commits.length === 1 && commits[0] === first[0],
+    );
+    if (!matches) {
+        const found = locks.map((lock, i) => `${lock}: ${commitsPerLock[i].join(", ") || "なし"}`);
         throw new Error(
-            "wasm-bindgen CLI is required. Install it with `cargo install wasm-bindgen-cli --version 0.2.106`.",
+            `packages/rust-core と apps/desktop/src-tauri の Cargo.lock で rshogi の rev が 1 つに揃っていません (${found.join(" / ")})。両方の Cargo.toml の rev を同じ値にしてください`,
         );
+    }
+}
+
+// glue と wasm 側の wasm-bindgen は版が一致しないと実行時に壊れるため、CLI の版を Cargo.lock に揃えさせる
+function ensureWasmBindgen() {
+    const expected = lockedVersion(path.join(rustRoot, "Cargo.lock"), "wasm-bindgen");
+    const install = `cargo install wasm-bindgen-cli --version ${expected}`;
+    const check = spawnSync("wasm-bindgen", ["--version"], { stdio: "pipe", encoding: "utf8" });
+    if (check.error || check.status !== 0) {
+        throw new Error(`wasm-bindgen CLI ${expected} が必要です。${install}`);
+    }
+    const actual = check.stdout.trim();
+    if (actual !== `wasm-bindgen ${expected}`) {
+        throw new Error(`wasm-bindgen CLI ${expected} が必要です (現在: ${actual})。${install}`);
     }
 }
 
@@ -293,6 +338,8 @@ function buildWasm({
         targetArg,
         "-p",
         crateName,
+        // 照合した Cargo.lock のままビルドする。Cargo.toml だけ変えて lock が古いときは止める
+        "--locked",
         ...cargoArgs,
         ...(cargoZArgs ?? []),
     ];
@@ -366,6 +413,7 @@ function verifyThreadedOutput(outputDir) {
 }
 
 try {
+    ensureRshogiRevMatchesDesktop();
     ensureWasmBindgen();
 
     buildWasm({
