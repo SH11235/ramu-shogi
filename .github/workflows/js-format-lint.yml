@@ -181,9 +181,10 @@ jobs:
       # pkg/ は typecheck の inputs に入らずキャッシュの一致判定に効かないので、キャッシュを使わない
       - run: pnpm turbo typecheck --filter="@shogi/engine-wasm" --force
       # ユニットテスト (vitest): build 済みの dist / wasm pkg を再利用するため build job 内に配置。
-      # tauri/wasm 前提や test 無しのパッケージは対象外。
+      # engine-tauri / engine-wasm のテストは Tauri の IPC と Wasm の生成物を mock に差し替えるので Node で動く。
+      # test の無いパッケージは対象外。
       - name: Test (unit)
-        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/i18n --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/study-client --filter=@shogi/ui -- --run
+        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/i18n --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/engine-tauri --filter=@shogi/engine-wasm --filter=@shogi/study-client --filter=@shogi/ui -- --run
       - name: Save threaded wasm target
         if: github.ref == 'refs/heads/main' && steps.threaded-target.outputs.cache-hit != 'true'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
