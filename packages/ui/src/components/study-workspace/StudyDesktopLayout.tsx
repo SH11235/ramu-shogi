@@ -85,6 +85,7 @@ export function StudyDesktopLayout({
     actionBar: ReactNode;
     isTablet: boolean;
     fitTablet: boolean;
+    /** xl 未満で、棋譜の欄を右の列の残りいっぱいに伸ばす（この局面の解析を出していない間）。 */
     browseLayout: boolean;
     isWide: boolean;
     boardStatus: ReactNode;
@@ -149,7 +150,8 @@ export function StudyDesktopLayout({
     // 幅（xl は 2 列で約 600px、lg は 1 列で約 330px）を残す分で抑える。盤と駒台の幅は
     // マスのおよそ 11.2 倍 + 56px。この分岐は PC だけで描くので、xl 未満の値は画面幅の
     // 条件を付けずに置く（lg の rem と isTablet の px が文字の大きさで食い違っても効くように）。
-    // xl では評価値グラフを右の 2 列にまたがる横長の行に出し、その下に 2 列を並べる。
+    // xl では評価値グラフを右の 2 列にまたがる横長の行に出し、その下に 2 列を並べる。2 列は解析の
+    // 有無によらず常に並べる（手を送るたびに棋譜の欄が跳ばないように）。
     // 2 列の高さは、画面の高さから表題の行・出典の行などの 9.75rem を引いた全体の残りで決める。
     return (
         <div
@@ -159,7 +161,6 @@ export function StudyDesktopLayout({
                     "min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
                 isWide &&
                     "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
-                isWide && browseLayout && "grid-rows-[auto_auto_minmax(0,1fr)]",
                 fitTablet &&
                     "h-[var(--study-grid-height)] grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
             )}
@@ -171,7 +172,7 @@ export function StudyDesktopLayout({
                     "flex w-fit flex-col items-center gap-2",
                     comparing && "w-full min-w-0",
                     fitTablet && "w-full min-w-0",
-                    isWide && (browseLayout ? "row-span-3" : "row-span-2"),
+                    isWide && "row-span-2",
                 )}
             >
                 {/* ホイールでの局面の移動は盤と局面の移動の上だけにする（書き出しの行の上で回して、
@@ -210,7 +211,6 @@ export function StudyDesktopLayout({
                         ? "min-h-0 self-stretch"
                         : "max-h-[var(--study-grid-height,calc(100dvh-9.5rem))]",
                     fitTablet && "min-h-0 self-stretch",
-                    isWide && browseLayout && "col-span-2 max-h-[35dvh]",
                     locked && "opacity-70",
                 )}
             >
@@ -225,13 +225,7 @@ export function StudyDesktopLayout({
                 )}
             </div>
             {isWide && (
-                <Lockable
-                    locked={locked}
-                    className={cn(
-                        "flex min-h-0 min-w-0 flex-col self-stretch",
-                        browseLayout && "col-span-2",
-                    )}
-                >
+                <Lockable locked={locked} className="flex min-h-0 min-w-0 flex-col self-stretch">
                     {moveList}
                 </Lockable>
             )}
