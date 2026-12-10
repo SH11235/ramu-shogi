@@ -74,6 +74,11 @@ interface ShogiBoardProps {
     showBoardLabels?: boolean;
     reserveBoardLabelSpace?: boolean;
     /**
+     * 上の筋のラベルと同じ高さを盤の下にも空け、盤を上下の中央に置く。下にすぐ駒台を置いて高さを
+     * 詰めたい画面では false にする。
+     */
+    balanceBottomLabelSpace?: boolean;
+    /**
      * 選んでいる駒の影。行き先のマスにマウスを乗せたときだけ、CSS の `:hover` で出す
      * （マウスの動きを JavaScript で追わないので、動かしても再描画は起きない）。
      * ホバーできない端末（タッチ）では出ない。
@@ -108,6 +113,7 @@ export function ShogiBoard({
     squareNotation = "none",
     showBoardLabels = false,
     reserveBoardLabelSpace = true,
+    balanceBottomLabelSpace = true,
     moveShadow = null,
     hintMove = null,
     arrows,
@@ -493,7 +499,7 @@ export function ShogiBoard({
             <div
                 className={cn(
                     "grid grid-cols-9 py-0.5 text-center text-[11px] ml-[1.25em] mr-[1.25em]",
-                    !hasLabelSpace && "hidden",
+                    (!hasLabelSpace || !balanceBottomLabelSpace) && "hidden",
                 )}
                 aria-hidden="true"
             >

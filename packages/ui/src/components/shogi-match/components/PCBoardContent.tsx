@@ -76,6 +76,8 @@ interface PCBoardContentProps {
     handFrame?: HandFrame;
     /** 盤の上下の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で使う）。 */
     markEmptyHandRows?: boolean;
+    /** 盤の下に、上の筋のラベルと同じ高さの余白を空ける（省略時は空ける）。 */
+    balanceBottomLabelSpace?: boolean;
     /** ヒントとして盤に示す手（対局画面） */
     hintMove?: { from?: string | null; to: string; side?: Player } | null;
     /** マス目の上に重ねる矢印（研究ノートの候補手）。 */
@@ -126,6 +128,7 @@ export function PCBoardContent({
     handPlacement = "rows",
     handFrame = "muted",
     markEmptyHandRows = false,
+    balanceBottomLabelSpace = true,
 }: PCBoardContentProps): ReactElement {
     const sides = handPlacement === "sides";
     // 縦の駒台は盤と同じ高さの枠に固定する（駒の数で枠が伸び縮みしないように）。上側の駒は上に、
@@ -210,6 +213,7 @@ export function PCBoardContent({
             onSelect={onSquareSelect}
             onPromotionChoice={onPromotionChoice}
             flipBoard={flipBoard}
+            balanceBottomLabelSpace={balanceBottomLabelSpace}
             onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
             onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
             isDraggable={isEditModeActive}

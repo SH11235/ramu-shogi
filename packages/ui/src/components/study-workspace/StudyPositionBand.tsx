@@ -148,7 +148,7 @@ export function StudyPositionBand({
     return (
         <div
             className={cn(
-                "flex flex-col gap-1.5",
+                "flex flex-col gap-1.5 max-md:gap-1",
                 !hasRecord &&
                     !reading &&
                     !shownNotice &&
@@ -157,7 +157,8 @@ export function StudyPositionBand({
         >
             <div
                 className={cn(
-                    "flex h-14 items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm",
+                    // スマートフォンでは、読んでいる間の 2 段（手と評価値・進み具合）がちょうど入る高さにする。
+                    "flex h-14 items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm max-md:h-12",
                     !hasRecord &&
                         !reading &&
                         !shownNotice &&
