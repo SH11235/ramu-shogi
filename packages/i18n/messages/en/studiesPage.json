@@ -57,7 +57,6 @@
     "import.senteTurnLabel": "Sente turn",
     "import.goteTurnLabel": "Gote turn",
     "import.startPositionLabel": "Start",
-    "import.standardStartLabel": "Standard start",
     "import.positionCountLabel": "Positions",
     "import.mainLineLabel": "Main line",
     "import.noMainLineStatus": "None",
@@ -116,5 +115,7 @@
     "import.startPositionOnMove": "Move <number>{count, number}</number> · {side}",
     "import.positionCount": "{count, plural, one {<number>#</number> position} other {<number>#</number> positions}}",
     "import.moveCount": "{count, plural, one {<number>#</number> move} other {<number>#</number> moves}}",
-    "import.scoreCount": "{count, plural, one {<number>#</number> move with score} other {<number>#</number> moves with score}}"
+    "import.scoreCount": "{count, plural, one {<number>#</number> move with score} other {<number>#</number> moves with score}}",
+    "import.shownMove": "Move <number>{count, number}</number> {move}",
+    "import.branchCount": "{count, plural, one {<number>#</number> branch from here} other {<number>#</number> branches from here}}"
 }

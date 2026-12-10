@@ -57,7 +57,6 @@
     "import.senteTurnLabel": "輪到先手",
     "import.goteTurnLabel": "輪到後手",
     "import.startPositionLabel": "起始局面",
-    "import.standardStartLabel": "無讓子的初始局面",
     "import.positionCountLabel": "局面數量",
     "import.mainLineLabel": "本譜",
     "import.noMainLineStatus": "無",
@@ -116,5 +115,7 @@
     "import.startPositionOnMove": "第 <number>{count, number}</number> 手・{side}",
     "import.positionCount": "{count, plural, other {<number>#</number> 個局面}}",
     "import.moveCount": "{count, plural, other {共 <number>#</number> 手}}",
-    "import.scoreCount": "{count, plural, other {<number>#</number> 手含有評估值}}"
+    "import.scoreCount": "{count, plural, other {<number>#</number> 手含有評估值}}",
+    "import.shownMove": "第<number>{count, number}</number>手 {move}",
+    "import.branchCount": "{count, plural, other {從此處分為<number>#</number>種變化}}"
 }

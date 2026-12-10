@@ -4,6 +4,7 @@ import {
     type Square,
     type StudyDocument,
     StudyLimitError,
+    type StudyScore,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { formatMoveSimple, parseToSquare } from "@shogi/ui/components/shogi-match/utils/kifFormat";
@@ -59,25 +60,56 @@ export function summarizeStudyHashImport(doc: StudyDocument) {
     let moveCount = 0;
     let current = position;
     let previousTo: Square | undefined;
+    // 盤に出す局面。本譜を、変化が分かれる手前 (分かれなければ最後) まで進める。
+    let shown: {
+        position: typeof position;
+        moveCount: number;
+        move: string | null;
+        lastMove: { from: string | null; to: string } | undefined;
+        score: StudyScore | null;
+    } = { position, moveCount: 0, move: null, lastMove: undefined, score: null };
+    let onStem = nodes[rootId].children.length === 1;
+    let branchCount = onStem ? 0 : nodes[rootId].children.length;
     let id = nodes[rootId].children[0];
     while (id !== undefined) {
         const node = nodes[id];
-        if (moves.length < 3 && node.usiMove !== null) {
-            moves.push(
-                formatMoveSimple(node.usiMove, current.turn, current.board, previousTo).replace(
-                    /\(\d{2}\)$/,
-                    "",
-                ),
-            );
-            const applied = applyStudyMoveWithState(current, node.usiMove);
+        const usiMove = node.usiMove;
+        if (usiMove !== null && (onStem || moves.length < 3)) {
+            const label = formatMoveSimple(
+                usiMove,
+                current.turn,
+                current.board,
+                previousTo,
+            ).replace(/\(\d{2}\)$/, "");
+            if (moves.length < 3) moves.push(label);
+            const applied = applyStudyMoveWithState(current, usiMove);
             if (applied.ok) current = applied.next;
-            previousTo = parseToSquare(node.usiMove);
+            else onStem = false;
+            previousTo = parseToSquare(usiMove);
+            if (onStem && previousTo) {
+                shown = {
+                    position: current,
+                    moveCount: moveCount + 1,
+                    move: label,
+                    lastMove: {
+                        from: usiMove[1] === "*" ? null : usiMove.slice(0, 2),
+                        to: previousTo,
+                    },
+                    score: node.source?.score ?? null,
+                };
+                if (node.children.length !== 1) {
+                    onStem = false;
+                    branchCount = node.children.length;
+                }
+            } else onStem = false;
         }
         moveCount += 1;
         id = node.children[0];
     }
     return {
         position,
+        shown,
+        branchCount,
         positionCount: positions.length,
         moveCount,
         moves,

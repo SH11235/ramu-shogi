@@ -2,7 +2,9 @@ import { STUDY_HIRATE_SFEN, STUDY_LIMITS, type StudyDocument } from "@shogi/app-
 import { t, tRich } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { Input } from "@shogi/ui/components/input";
+import { useIsMobile } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { StaticBoardView } from "@shogi/ui/components/static-board-view";
+import { formatStudyScore } from "@shogi/ui/components/study-workspace/studyView";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -59,7 +61,7 @@ export default function StudyHashImportPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="narrow" className="gap-4 py-4 sm:gap-6 sm:py-8">
+            <PageContainer width="standard" className="gap-4 py-4 sm:gap-6 sm:py-8">
                 <HashImport
                     key={JSON.stringify([href, owner])}
                     href={href}
@@ -283,7 +285,7 @@ function ImportForm({
         }
     };
 
-    const { position, positionCount, moves, moveCount, scoreCount } = summary;
+    const { position, shown, branchCount, positionCount, moves, moveCount, scoreCount } = summary;
     const side =
         position.turn === "sente"
             ? t("studiesPage.import.senteTurnLabel")
@@ -294,23 +296,30 @@ function ImportForm({
             {chunks}
         </span>
     );
+    const shownScore = formatStudyScore(shown.score);
+    // 盤と名前の欄を横に並べる幅 (md) では持ち駒を盤に見合う大きさにし、縦に積む幅では保存の操作まで
+    // 1 画面に収めるために小さくする。
+    const sideBySide = !useIsMobile();
     const rows = [
-        {
-            label: t("studiesPage.import.startPositionLabel"),
-            value:
-                doc.startSfen === STUDY_HIRATE_SFEN
-                    ? t("studiesPage.import.standardStartLabel")
-                    : startPly > 0
-                      ? tRich<"studiesPage.import.startPositionOnMove", ReactElement>(
-                            "studiesPage.import.startPositionOnMove",
-                            {
-                                count: startPly,
-                                side,
-                                number: renderSummaryCount,
-                            },
-                        )
-                      : side,
-        },
+        // 平手から始まる棋譜は、盤の下の手数で足りる。
+        ...(doc.startSfen === STUDY_HIRATE_SFEN
+            ? []
+            : [
+                  {
+                      label: t("studiesPage.import.startPositionLabel"),
+                      value:
+                          startPly > 0
+                              ? tRich<"studiesPage.import.startPositionOnMove", ReactElement>(
+                                    "studiesPage.import.startPositionOnMove",
+                                    {
+                                        count: startPly,
+                                        side,
+                                        number: renderSummaryCount,
+                                    },
+                                )
+                              : side,
+                  },
+              ]),
         {
             label: t("studiesPage.import.positionCountLabel"),
             value: tRich<"studiesPage.import.positionCount", ReactElement>(
@@ -354,16 +363,41 @@ function ImportForm({
     ];
 
     return (
-        <div className="grid items-start gap-3 sm:grid-cols-[16rem_minmax(0,1fr)] sm:gap-6">
-            <StaticBoardView
-                position={position}
-                fit={{ minCellSize: 20, maxCellSize: 40, viewportInset: 48 }}
-                reserveBoardLabelSpace={false}
-                handSize="compact"
-                hideEmptyHandPieces
-                reserveHandHeight="compact"
-                className="mx-auto w-full max-w-96"
-            />
+        <div className="grid items-start gap-3 md:grid-cols-[27.5rem_minmax(0,1fr)] md:gap-8">
+            <figure className="mx-auto flex w-full max-w-110 flex-col gap-1">
+                <StaticBoardView
+                    position={shown.position}
+                    lastMove={shown.lastMove}
+                    fit={{ minCellSize: 20, maxCellSize: 48, viewportInset: 32 }}
+                    reserveBoardLabelSpace={false}
+                    handSize={sideBySide ? "medium" : "compact"}
+                    hideEmptyHandPieces
+                    reserveHandHeight={sideBySide ? true : "compact"}
+                />
+                <figcaption className="flex flex-wrap items-baseline gap-x-3 text-sm text-wafuu-sumi">
+                    <span>
+                        {shown.move === null
+                            ? t("studiesPage.import.startPositionLabel")
+                            : tRich<"studiesPage.import.shownMove", ReactElement>(
+                                  "studiesPage.import.shownMove",
+                                  {
+                                      count: startPly + shown.moveCount,
+                                      move: shown.move,
+                                      number: renderSummaryCount,
+                                  },
+                              )}
+                    </span>
+                    {shownScore && <span className="font-mono">{shownScore}</span>}
+                    {branchCount > 1 && (
+                        <span className="text-xs text-wafuu-sumi-light">
+                            {tRich<"studiesPage.import.branchCount", ReactElement>(
+                                "studiesPage.import.branchCount",
+                                { count: branchCount, number: renderSummaryCount },
+                            )}
+                        </span>
+                    )}
+                </figcaption>
+            </figure>
             <form
                 className="flex min-w-0 flex-col gap-3 sm:gap-4"
                 onSubmit={(event) => {

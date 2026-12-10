@@ -111,6 +111,12 @@ const KIFU_WITH_VARIATION = [
     "5 ６八銀(79)",
 ].join("\n");
 
+// 取り込みリンクの中身。名前は言語によらない長い文で、棋譜は KIFU_WITH_VARIATION を deflate-raw にして
+// base64url で書いたもの (盤の下に手数・指し手と分岐の数が並ぶ)。
+const IMPORT_NAME = "角換わり 216手まで △8一飛 +124（221 回目の書き出しの末端の局面）";
+const IMPORT_KIF =
+    "M1R4v2f609a1z9au1DA31-QyUni_Z_LT2bNBfGNjTS5jhfd7JkHljcw1uUwU3u-ZAZW3MNbkMgXJP9k1BSxvpsnF9XRJ59Oeae_3zDJ-1tkN0f5kV8-L5ZOedUzQsLCAmAASetnVoGFsCDFh2tPW1SC-uaUmAA";
+
 /** 棋譜を貼って研究ノートを作り、棋譜の欄の変化の行を出す (スマホは棋譜のタブに切り替える) */
 async function openStudyWithVariations(page: Page): Promise<void> {
     await page.locator("main form textarea").first().fill(KIFU_WITH_VARIATION);
@@ -177,6 +183,13 @@ const SCREENS: readonly Screen[] = [
     { name: "publicGames", path: "/public/games", public: true, ready: mainReady },
     { name: "games", path: "/games", public: false, ready: mainReady },
     { name: "newStudy", path: "/studies/new", public: false, ready: mainReady },
+    {
+        name: "studyImport",
+        path: `/studies/import#v=1&name=${encodeURIComponent(IMPORT_NAME)}&kif=${IMPORT_KIF}`,
+        public: false,
+        // 棋譜を読み終えると、名前の欄と保存のボタンが出る
+        ready: (page) => page.locator("#import-study-title").waitFor(),
+    },
     {
         name: "createRoom",
         path: "/online/create",

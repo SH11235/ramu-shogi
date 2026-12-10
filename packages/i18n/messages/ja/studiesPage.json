@@ -57,7 +57,6 @@
     "import.senteTurnLabel": "先手番",
     "import.goteTurnLabel": "後手番",
     "import.startPositionLabel": "開始局面",
-    "import.standardStartLabel": "平手の初期局面",
     "import.positionCountLabel": "局面の数",
     "import.mainLineLabel": "本譜",
     "import.noMainLineStatus": "なし",
@@ -116,5 +115,7 @@
     "import.startPositionOnMove": "<number>{count, number}</number>手目・{side}",
     "import.positionCount": "{count, plural, other {<number>#</number>局面}}",
     "import.moveCount": "{count, plural, other {全<number>#</number>手}}",
-    "import.scoreCount": "{count, plural, other {<number>#</number>手に評価値あり}}"
+    "import.scoreCount": "{count, plural, other {<number>#</number>手に評価値あり}}",
+    "import.shownMove": "<number>{count, number}</number>手目 {move}",
+    "import.branchCount": "{count, plural, other {ここから<number>#</number>通りに分岐}}"
 }

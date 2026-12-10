@@ -1918,6 +1918,7 @@ export interface MessageArgs {
     "studiesPage.fromGame.tabsLabel": undefined;
     "studiesPage.fromGame.versusSeparator": undefined;
     "studiesPage.fromGame.viewerTab": undefined;
+    "studiesPage.import.branchCount": { "count": number };
     "studiesPage.import.breadcrumbLabel": undefined;
     "studiesPage.import.discardButton": undefined;
     "studiesPage.import.goteTurnLabel": undefined;
@@ -1941,7 +1942,7 @@ export interface MessageArgs {
     "studiesPage.import.scoreCount": { "count": number };
     "studiesPage.import.scoresLabel": undefined;
     "studiesPage.import.senteTurnLabel": undefined;
-    "studiesPage.import.standardStartLabel": undefined;
+    "studiesPage.import.shownMove": { "count": number; "move": string | number };
     "studiesPage.import.startPositionLabel": undefined;
     "studiesPage.import.startPositionOnMove": { "count": number; "side": string | number };
     "studiesPage.import.titleLabel": undefined;
@@ -2807,9 +2808,11 @@ export interface MessageTags {
     "privacy.policy.contact": "contactLink";
     "privacy.policy.google": "googleLink";
     "studiesPage.detail.openAccountNote": "loginLink";
+    "studiesPage.import.branchCount": "number";
     "studiesPage.import.moveCount": "number";
     "studiesPage.import.positionCount": "number";
     "studiesPage.import.scoreCount": "number";
+    "studiesPage.import.shownMove": "number";
     "studiesPage.import.startPositionOnMove": "number";
     "study.candidates.elsewhereFinishedNotice": "positionLabel" | "status";
     "study.candidates.elsewhereProgressLabel": "positionLabel" | "status";
