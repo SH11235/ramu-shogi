@@ -263,7 +263,7 @@ export function PositionPresetSelector({
                         setEditing(false);
                         if (value !== syncedValue) syncCustomSfen(value);
                     }}
-                    className={`font-mono text-xs ${shownError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                    className={`font-mono text-xs ${shownError ? "border-destructive" : ""}`}
                     aria-invalid={shownError !== null}
                 />
             )}

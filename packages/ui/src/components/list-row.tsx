@@ -31,7 +31,7 @@ export function ListRow({ children, trailing, className, ...props }: ListRowProp
 
 /** 行を押せるようにするリンク・ボタンの見た目。色で示さず、触れたときに薄い面を敷く。 */
 export const listRowTargetClassName =
-    "flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left transition-colors hover:bg-wafuu-washi-warm/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+    "flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left transition-colors hover:bg-wafuu-washi-warm/60 focus-visible:focus-ring-inset";
 
 interface ListRowTextProps {
     /** 主題（対局者名・ノート名）。 */

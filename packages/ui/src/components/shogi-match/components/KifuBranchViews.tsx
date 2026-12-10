@@ -44,7 +44,7 @@ export function KifuBranchListView({
                                 w-full text-left px-3 py-2 rounded-lg
                                 border border-border
                                 transition-all duration-150
-                                hover:bg-wafuu-washi hover:border-wafuu-shu/30
+                                hover:bg-wafuu-washi hover:border-wafuu-shu/30 focus-visible:focus-ring-inset
                                 ${selectedNodeId === branch.nodeId ? "bg-wafuu-kin/10 border-wafuu-kin/30" : "bg-card"}
                             `}
                             style={{
@@ -179,7 +179,7 @@ export function KifuSelectedBranchView({
                                     aria-selected={isCurrent}
                                     className={`
                                         grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm rounded
-                                        cursor-pointer hover:bg-accent/50
+                                        cursor-pointer hover:bg-accent/50 focus-visible:focus-ring-inset
                                         ${isCurrent ? "bg-accent" : ""}
                                         ${isBranchPart ? "border-l-2 border-wafuu-shu/50 ml-1" : ""}
                                     `}

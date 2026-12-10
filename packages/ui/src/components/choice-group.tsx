@@ -8,7 +8,7 @@ import { cva } from "class-variance-authority";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 export const choiceButtonVariants = cva(
-    "rounded-md border text-wafuu-sumi transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+    "rounded-md border text-wafuu-sumi transition-colors disabled:opacity-50",
     {
         // size より後に selected を置く（選んだ項目の太字を、size の font-medium で打ち消さないため）。
         variants: {
@@ -45,7 +45,7 @@ export function ChoiceInput({ children, checked, ...props }: ChoiceInputProps): 
             <span
                 className={cn(
                     choiceButtonVariants({ selected: checked, size: "md" }),
-                    "inline-flex items-center whitespace-nowrap peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50",
+                    "inline-flex items-center whitespace-nowrap peer-focus-visible:focus-ring peer-disabled:opacity-50",
                     !checked && "peer-enabled:peer-hover:bg-wafuu-washi-warm",
                 )}
             >

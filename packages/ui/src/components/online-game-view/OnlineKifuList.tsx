@@ -43,7 +43,7 @@ export function OnlineKifuList({
                             onClick={() =>
                                 onSelectPly(ply >= positionHistory.length - 1 ? null : ply)
                             }
-                            className={`flex gap-2 text-xs px-2 py-1 rounded text-left transition-colors ${
+                            className={`flex gap-2 text-xs px-2 py-1 rounded text-left transition-colors focus-visible:focus-ring-inset ${
                                 isCurrentPly
                                     ? "bg-wafuu-kincha/20 text-wafuu-kincha font-medium"
                                     : "hover:bg-muted disabled:cursor-default"
