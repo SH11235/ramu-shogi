@@ -134,3 +134,41 @@ it("keeps native analysis events and pause handles scoped to each run", async ()
     ]);
     await analysis.release();
 });
+
+it("tells a lost analysis session from its code, whatever the native text says", async () => {
+    const lost = { code: "analysisSessionUnavailable", message: "Renamed upstream reason" };
+    invoke.mockImplementation(async (command) => {
+        if (command === "engine_thread_info") return { activeThreads: 1, hardwareConcurrency: 4 };
+        if (command === "engine_batch_analysis_start") throw lost;
+    });
+    const worker = createTauriBatchEngineClient();
+    await worker.init();
+    const analysis = worker.analysis;
+    if (!analysis) throw new Error("Missing native analysis");
+    await expect(
+        analysis.resume("root", { type: "nodes", nodes: 512 }, vi.fn()),
+    ).rejects.toMatchObject({ name: "InvalidStateError" });
+    // 新しく読み始めるときは、再開の失敗ではないので元のエラーを返す。
+    await expect(
+        analysis.start("root", { type: "nodes", nodes: 512 }, vi.fn()),
+    ).rejects.toMatchObject({ name: "EngineCommandError", message: lost.message });
+    invoke.mockImplementation(async (command) => {
+        if (command === "engine_batch_analysis_start") throw "EvaluationChanged";
+    });
+    await expect(analysis.resume("root", { type: "nodes", nodes: 512 }, vi.fn())).rejects.toBe(
+        "EvaluationChanged",
+    );
+});
+
+it("turns coded search failures into errors that keep their code and text", async () => {
+    invoke.mockImplementation(async (command) => {
+        if (command === "engine_batch_search") {
+            throw { code: "evaluatorInUse", message: "busy" };
+        }
+    });
+    const client = createTauriBatchEngineClient();
+    await expect(client.search({ limits: { maxDepth: 2 } })).rejects.toMatchObject({
+        code: "evaluatorInUse",
+        message: "busy",
+    });
+});

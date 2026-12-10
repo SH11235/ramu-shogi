@@ -1,4 +1,5 @@
 mod batch_engine;
+mod command_error;
 mod csa_builtin_engine;
 mod csa_engine;
 mod csa_game;
@@ -52,6 +53,8 @@ use tauri_plugin_store::StoreExt;
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
 use yo_sfnn::detect_format;
+
+use command_error::{CommandError, ErrorCode};
 
 const ENGINE_EVENT: &str = "engine://event";
 const SEARCH_STACK_SIZE: usize = 64 * 1024 * 1024;
@@ -922,7 +925,7 @@ fn engine_search(
     window: Window,
     state: State<'_, Arc<EngineState>>,
     params: serde_json::Value,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let _admission = lock.available()?;
 
     eprintln!("engine_search: received params = {}", params);
@@ -938,7 +941,7 @@ fn engine_search(
                     message: message.clone(),
                 },
             );
-            return Err(message);
+            return Err(message.into());
         }
     };
 
@@ -961,7 +964,7 @@ fn engine_search(
                     message: message.clone(),
                 },
             );
-            return Err(message);
+            return Err(message.into());
         }
         let position = inner.position.clone();
         let options = inner.options.clone();
@@ -1004,7 +1007,7 @@ fn engine_search(
             );
             let mut inner = lock_engine(&state.inner)?;
             inner.search = Some(inner.create_search());
-            return Err(err);
+            return Err(err.into());
         }
     };
 
@@ -1365,7 +1368,10 @@ mod tests {
     fn nnue_load_requires_idle_only_for_a_new_key() {
         for loaded in [None, Some("a")] {
             assert_eq!(super::needs_nnue_load(loaded, "b", false), Ok(true));
-            assert!(super::needs_nnue_load(loaded, "b", true).is_err());
+            assert_eq!(
+                super::needs_nnue_load(loaded, "b", true).map_err(|error| error.code()),
+                Err(Some(super::ErrorCode::EvaluatorInUse))
+            );
         }
         for running in [false, true] {
             assert_eq!(super::needs_nnue_load(Some("a"), "a", running), Ok(false));
@@ -2072,7 +2078,7 @@ fn load_nnue_model(
     batch: &mut batch_engine::BatchEngines,
     model: &NnueModel,
     load: LoadNetwork,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     if !needs_nnue_load(
         batch.loaded_nnue.as_deref(),
         &model.key,
@@ -2106,7 +2112,7 @@ fn prepare_main_search(
     models: &NnueRegistry,
     request: Option<SearchEvaluator>,
     load: LoadNetwork,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     batch.require_idle()?;
     main.stop_and_reclaim();
     let evaluator = match request {
@@ -2119,7 +2125,7 @@ fn prepare_main_search(
         },
         Some(SearchEvaluator::Nnue { key, fv_scale }) => {
             if fv_scale > 100 {
-                return Err(format!("Invalid FV_SCALE value {fv_scale}"));
+                return Err(format!("Invalid FV_SCALE value {fv_scale}").into());
             }
             let model = models
                 .get(&key)?
@@ -2140,11 +2146,18 @@ fn prepare_main_search(
     Ok(())
 }
 
-fn needs_nnue_load(loaded: Option<&str>, requested: &str, running: bool) -> Result<bool, String> {
+fn needs_nnue_load(
+    loaded: Option<&str>,
+    requested: &str,
+    running: bool,
+) -> Result<bool, CommandError> {
     if loaded == Some(requested) {
         Ok(false)
     } else if running {
-        Err("内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません".to_string())
+        Err(CommandError::coded(
+            ErrorCode::EvaluatorInUse,
+            "内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません",
+        ))
     } else {
         Ok(true)
     }

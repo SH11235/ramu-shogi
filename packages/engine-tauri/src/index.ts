@@ -9,7 +9,7 @@ import type {
     SearchParams,
     ThreadInfo,
 } from "@shogi/engine-client";
-import { createMockEngineClient } from "@shogi/engine-client";
+import { createMockEngineClient, toEngineCommandError } from "@shogi/engine-client";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen as tauriListen } from "@tauri-apps/api/event";
@@ -107,13 +107,17 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         listen: ipcOverrides?.listen ?? tauriListen,
     };
 
-    const invoke = <T>(operation: string, args?: Record<string, unknown>) => {
-        if (workerId === undefined) {
-            return args === undefined
-                ? ipc.invoke<T>(`engine_${operation}`)
-                : ipc.invoke<T>(`engine_${operation}`, args);
+    const invoke = async <T>(operation: string, args?: Record<string, unknown>) => {
+        try {
+            if (workerId === undefined) {
+                return args === undefined
+                    ? await ipc.invoke<T>(`engine_${operation}`)
+                    : await ipc.invoke<T>(`engine_${operation}`, args);
+            }
+            return await ipc.invoke<T>(`engine_batch_${operation}`, { workerId, ...args });
+        } catch (reason) {
+            throw toEngineCommandError(reason);
         }
-        return ipc.invoke<T>(`engine_batch_${operation}`, { workerId, ...args });
     };
     let selection: { kind: "nnue"; key: string } | { kind: "material"; level: number } | null =
         null;

@@ -39,6 +39,7 @@ import {
     studyPassRightsForLine,
 } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { isEngineCommandError } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -815,8 +816,7 @@ export function useStudyAnalysis({
         onError: (ply, error) => {
             runFailedRef.current = true;
             console.error(`[study] 解析に失敗しました (ply=${ply}):`, error);
-            const reason = String(error.cause ?? error.message);
-            if (reason.includes("内蔵エンジンが別の評価関数で使用中")) {
+            if (isEngineCommandError(error, "evaluatorInUse")) {
                 setMessage({
                     text: t("study.analysis.builtInEngineBusyError"),
                     type: "error",

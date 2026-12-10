@@ -5,6 +5,7 @@ import type {
     EngineEvent,
     EngineInfoEvent,
 } from "@shogi/engine-client";
+import { isEngineCommandError, toEngineCommandError } from "@shogi/engine-client";
 import { Channel } from "@tauri-apps/api/core";
 import { normalizeEngineEvent } from "./engine-event";
 
@@ -47,13 +48,9 @@ export function createNativeAnalysis(
             resume,
             budget,
             events,
-        }).catch((error: unknown) => {
-            if (
-                resume &&
-                (error === "Analysis session is no longer available" ||
-                    error === "EvaluationChanged" ||
-                    error === "GenerationExhausted")
-            ) {
+        }).catch((reason: unknown) => {
+            const error = toEngineCommandError(reason);
+            if (resume && isEngineCommandError(error, "analysisSessionUnavailable")) {
                 throw new DOMException(
                     "解析に使っていた評価関数または探索状態が変わりました",
                     "InvalidStateError",
