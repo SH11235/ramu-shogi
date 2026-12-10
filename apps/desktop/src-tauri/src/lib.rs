@@ -8,6 +8,7 @@ mod csa_types;
 mod engine_lock;
 mod engine_store;
 mod native_analysis;
+mod nnue_file;
 #[path = "../../../../packages/rust-core/shared/nnue_settings.rs"]
 mod nnue_settings;
 mod usi_engine;
@@ -1746,6 +1747,19 @@ async fn save_nnue_chunk(app: AppHandle, args: SaveNnueChunkArgs) -> Result<(), 
     let temp_path = nnue_path_with_id(&app, &normalized_id, "tmp");
     let index_path = nnue_path_with_id(&app, &normalized_id, "idx");
 
+    let received_len = if chunk_index == 0 {
+        0
+    } else {
+        tokio::fs::metadata(&temp_path)
+            .await
+            .map(|metadata| metadata.len())
+            .unwrap_or(0)
+    };
+    if let Err(e) = nnue_file::check_upload_size(received_len, data.len()) {
+        nnue_file::discard_upload(&temp_path, &index_path).await;
+        return Err(e);
+    }
+
     // チャンク順序の検証
     if chunk_index == 0 {
         // 最初のチャンク: 一時ファイルを新規作成、インデックスファイルも作成
@@ -1819,24 +1833,14 @@ async fn finalize_nnue_save(app: AppHandle, id: String) -> Result<NnueImportResu
         let _ = tokio::fs::remove_file(&index_path).await;
         return Err("Temp file is empty".to_string());
     }
+    if let Err(e) = nnue_file::check_upload_size(metadata.len(), 0) {
+        nnue_file::discard_upload(&temp_path, &index_path).await;
+        return Err(e);
+    }
 
     let format = read_nnue_format(&temp_path).await?;
 
-    // Windows では既存ファイルを先に削除
-    #[cfg(target_os = "windows")]
-    if dest_path.exists() {
-        let _ = tokio::fs::remove_file(&dest_path).await;
-    }
-
-    // リネーム（原子的）
-    if let Err(e) = tokio::fs::rename(&temp_path, &dest_path).await {
-        let _ = tokio::fs::remove_file(&temp_path).await;
-        let _ = tokio::fs::remove_file(&index_path).await;
-        return Err(format!("Failed to finalize NNUE file: {e}"));
-    }
-
-    // インデックスファイルを削除
-    let _ = tokio::fs::remove_file(&index_path).await;
+    nnue_file::replace_with_upload(&temp_path, &index_path, &dest_path).await?;
 
     Ok(NnueImportResult {
         id: normalized_id,
