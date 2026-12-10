@@ -14,8 +14,13 @@ import {
     type PieceType,
     type Player,
     parseSelfplayEvent,
+    parseSelfplayOptionsDiff,
+    parseSelfplaySearchSettings,
+    parseSelfplayTimeControl,
     SELFPLAY_END_REASON_LABELS,
+    type SelfplayClock,
     type SelfplayEndReason,
+    type SelfplaySearchSetting,
     type Square,
     type StudyAnalysisResult,
     type StudyCandidate,
@@ -554,6 +559,80 @@ const formatSelfplayEvent = (selfplay: SelfplayEvent): string =>
               source: selfplay.source,
           });
 
+const formatSelfplaySeconds = (seconds: string): string =>
+    t("study.gameInfo.selfplaySeconds", { seconds });
+
+const formatSelfplayClock = (clock: SelfplayClock): string => {
+    const main = formatSelfplaySeconds(clock.main);
+    const withIncrement =
+        clock.increment === null
+            ? main
+            : t("study.gameInfo.selfplayIncrementClock", {
+                  main,
+                  increment: formatSelfplaySeconds(clock.increment),
+              });
+    if (clock.byoyomi === null) return withIncrement;
+    return t("study.gameInfo.selfplayByoyomiClock", {
+        clock: withIncrement,
+        byoyomi: formatSelfplaySeconds(clock.byoyomi),
+    });
+};
+
+const formatSelfplayTimeControl = (value: string): string => {
+    const timeControl = parseSelfplayTimeControl(value);
+    if (!timeControl) return value;
+    if (timeControl.kind === "same") return formatSelfplayClock(timeControl.clock);
+    return t("study.gameInfo.selfplayClockBySide", {
+        black: formatSelfplayClock(timeControl.black),
+        white: formatSelfplayClock(timeControl.white),
+    });
+};
+
+const formatSelfplaySearchSetting = ({ kind, value }: SelfplaySearchSetting): string => {
+    switch (kind) {
+        case "nodes":
+            return t("study.gameInfo.selfplayNodesSetting", {
+                count: Number(value.replaceAll(",", "")),
+                nodes: value,
+            });
+        case "depth":
+            return t("study.gameInfo.selfplayDepthSetting", { depth: value });
+        case "threads":
+            return t("study.gameInfo.selfplayThreadsSetting", {
+                count: Number(value),
+                threads: value,
+            });
+        case "hashMb":
+            return t("study.gameInfo.selfplayHashSetting", { megabytes: value });
+        case "maxMoves":
+            return t("study.gameInfo.selfplayMaxMovesSetting", {
+                count: Number(value),
+                moves: value,
+            });
+    }
+};
+
+const formatSelfplaySearchSettings = (value: string): string => {
+    const settings = parseSelfplaySearchSettings(value);
+    if (!settings) return value;
+    return settings
+        .map(formatSelfplaySearchSetting)
+        .join(t("study.gameInfo.selfplaySettingsSeparator"));
+};
+
+const formatSelfplayOptionsDiff = (value: string, meta: StudyDocument["meta"]): string => {
+    const diff = parseSelfplayOptionsDiff(value, meta.blackName, meta.whiteName);
+    if (!diff || !meta.blackName || !meta.whiteName) return value;
+    if (diff.kind === "none") return t("study.gameInfo.selfplayNoOptionsDiff");
+    const none = t("study.gameInfo.selfplayNoOptions");
+    return t("study.gameInfo.selfplayOptionsDiff", {
+        black: meta.blackName,
+        blackOptions: diff.black ?? none,
+        white: meta.whiteName,
+        whiteOptions: diff.white ?? none,
+    });
+};
+
 const pad2 = (n: number): string => n.toString().padStart(2, "0");
 
 /** 数字だけの日時 (言語によらず同じ書き方。一覧の幅を言語で変えない)。ローカル時刻 */
@@ -568,6 +647,7 @@ const formatMetaValue = (
     value: string,
     originKind: StudyDocument["origin"]["kind"],
     selfplay: SelfplayEvent | null,
+    meta: StudyDocument["meta"],
 ): string | null => {
     if (key === "venue" && originKind === "rshogi_csa")
         return resolveRshogiVenue(value)?.label ?? value;
@@ -578,7 +658,12 @@ const formatMetaValue = (
     if (key === "termination") {
         return selfplay ? formatSelfplayTermination(value) : translateSavedGameEndReason(value);
     }
-    if (key === "event" && selfplay) return formatSelfplayEvent(selfplay);
+    if (selfplay) {
+        if (key === "event") return formatSelfplayEvent(selfplay);
+        if (key === "timeControl") return formatSelfplayTimeControl(value);
+        if (key === "searchSettings") return formatSelfplaySearchSettings(value);
+        if (key === "engineOptionsDiff") return formatSelfplayOptionsDiff(value, meta);
+    }
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
     }
@@ -601,7 +686,7 @@ export function studyMetaEntries(
     for (const [key, label] of STUDY_META_LABELS) {
         known.add(key);
         const value = meta[key]?.trim();
-        const shown = value ? formatMetaValue(key, value, originKind, selfplay) : null;
+        const shown = value ? formatMetaValue(key, value, originKind, selfplay, meta) : null;
         if (!shown) continue;
         entries.push({ key, label: t(label), value: shown });
     }

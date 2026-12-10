@@ -3,6 +3,9 @@ import type { SelfplayJsonlGame, SelfplayJsonlMeta } from "../game/selfplay-json
 import {
     createStudyDocumentFromSelfplayGame,
     parseSelfplayEvent,
+    parseSelfplayOptionsDiff,
+    parseSelfplaySearchSettings,
+    parseSelfplayTimeControl,
     SELFPLAY_JSONL_SOURCE_KIND,
     selfplayGameMeta,
     selfplayMoveComment,
@@ -206,4 +209,161 @@ describe("selfplayGameMeta の持ち時間", () => {
                 .searchSettings,
         ).toBe("100,000 ノード・1 スレッド");
     });
+});
+
+describe("保存した連続対局の条件の読み戻し", () => {
+    const metaWith = (settings: SelfplayJsonlMeta["settings"]) =>
+        selfplayGameMeta(game, { ...meta, settings });
+
+    it("持ち時間を先後ごとの秒数に戻す", () => {
+        expect(parseSelfplayTimeControl(metaWith(meta.settings).timeControl ?? "")).toEqual({
+            kind: "bySide",
+            black: { main: "180", increment: "2", byoyomi: null },
+            white: { main: "600", increment: "2", byoyomi: null },
+        });
+        expect(
+            parseSelfplayTimeControl(
+                metaWith({ btime: 1500, byoyomi: 300, binc: 500 }).timeControl ?? "",
+            ),
+        ).toEqual({ kind: "same", clock: { main: "1.5", increment: "0.5", byoyomi: "0.3" } });
+        expect(parseSelfplayTimeControl("0秒 秒読み1秒")).toEqual({
+            kind: "same",
+            clock: { main: "0", increment: null, byoyomi: "1" },
+        });
+    });
+
+    it.each(["持ち時間 各10分", "10分", "先手 180秒 / 後手 10分", "180秒+"])(
+        "取り込みの形でない持ち時間は読み戻さない (%s)",
+        (value) => {
+            expect(parseSelfplayTimeControl(value)).toBeNull();
+        },
+    );
+
+    it("探索の条件を項目ごとに戻す", () => {
+        const settings = { nodes: 1234567, depth: 20, threads: 8, hash_mb: 256, max_moves: 320 };
+        expect(parseSelfplaySearchSettings(metaWith(settings).searchSettings ?? "")).toEqual([
+            { kind: "nodes", value: "1,234,567" },
+            { kind: "depth", value: "20" },
+            { kind: "threads", value: "8" },
+            { kind: "hashMb", value: "256" },
+            { kind: "maxMoves", value: "320" },
+        ]);
+        expect(parseSelfplaySearchSettings("8 スレッド・不明な項目")).toBeNull();
+        expect(parseSelfplaySearchSettings("")).toBeNull();
+    });
+
+    it("オプションの違いを対局者ごとに戻す", () => {
+        const out = selfplayGameMeta(game, meta);
+        expect(
+            parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", out.blackName, out.whiteName),
+        ).toEqual({ kind: "bySide", black: "EvalFile=b.bin", white: "EvalFile=a.bin" });
+        expect(parseSelfplayOptionsDiff("なし（両者同じ）", "a", "b")).toEqual({ kind: "none" });
+        const onlyBlack = selfplayGameMeta(game, {
+            ...meta,
+            black: { ...meta.black, options: ["Hash=16"] },
+            white: { ...meta.white, options: ["Hash=16", "Ponder=true"] },
+        });
+        expect(
+            parseSelfplayOptionsDiff(
+                onlyBlack.engineOptionsDiff ?? "",
+                onlyBlack.blackName,
+                onlyBlack.whiteName,
+            ),
+        ).toEqual({ kind: "bySide", black: "Ponder=true", white: null });
+    });
+
+    it("名前に「 / 」を含むエンジンでも対局者名で分ける", () => {
+        const named: SelfplayJsonlMeta = {
+            ...meta,
+            black: { label: "a / b", options: ["EvalFile=a.bin", "Hash=16"] },
+            white: { label: "c: d", options: ["EvalFile=b.bin", "Hash=16"] },
+        };
+        const out = selfplayGameMeta({ ...game, senteName: "a / b", goteName: "c: d" }, named);
+        expect(
+            parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", out.blackName, out.whiteName),
+        ).toEqual({ kind: "bySide", black: "EvalFile=a.bin", white: "EvalFile=b.bin" });
+        expect(parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", "x", "y")).toBeNull();
+        expect(parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", undefined, "c: d")).toBeNull();
+    });
+});
+
+describe("読み戻しは取り込みが書く文だけを認める", () => {
+    const metaWith = (settings: SelfplayJsonlMeta["settings"]) =>
+        selfplayGameMeta(game, { ...meta, settings });
+
+    it("取り込みが書く数の書き方はそのまま読み戻す", () => {
+        expect(
+            parseSelfplaySearchSettings(
+                metaWith({ nodes: 1234.5, depth: 1e-7, threads: 2 }).searchSettings ?? "",
+            ),
+        ).toEqual([
+            { kind: "nodes", value: "1,234.5" },
+            { kind: "depth", value: "1e-7" },
+            { kind: "threads", value: "2" },
+        ]);
+        expect(parseSelfplayTimeControl(metaWith({ btime: 1e24 }).timeControl ?? "")).toEqual({
+            kind: "same",
+            clock: { main: "1e+21", increment: null, byoyomi: null },
+        });
+    });
+
+    it.each([
+        "深さ 8・深さ 12",
+        "8 スレッド・深さ 20",
+        "0x10 スレッド",
+        "-0 ノード",
+        "NaN スレッド",
+        "ハッシュ NaN MB",
+        "深さ 0",
+    ])("取り込みが書かない探索の条件は読み戻さない (%s)", (value) => {
+        expect(parseSelfplaySearchSettings(value)).toBeNull();
+    });
+
+    it.each([
+        [{ btime: 999 }, { main: "1.0", increment: null, byoyomi: null }],
+        [
+            { btime: 1000, binc: 40 },
+            { main: "1", increment: "0.0", byoyomi: null },
+        ],
+        [
+            { btime: 1000, binc: 5e-324 },
+            { main: "1", increment: "0", byoyomi: null },
+        ],
+    ])("丸めて書いた秒数も読み戻す (%o)", (settings, clock) => {
+        expect(parseSelfplayTimeControl(metaWith(settings).timeControl ?? "")).toEqual({
+            kind: "same",
+            clock,
+        });
+    });
+
+    it("丸めて 0 と書いたノード数も読み戻す", () => {
+        expect(
+            parseSelfplaySearchSettings(metaWith({ nodes: 0.0001 }).searchSettings ?? ""),
+        ).toEqual([{ kind: "nodes", value: "0" }]);
+    });
+
+    it.each([
+        "先手 10秒 / 後手 10秒",
+        "10秒+-1秒",
+        "先手 10秒 秒読み1秒 / 後手 10秒 秒読み2秒",
+        "0秒",
+    ])("取り込みが書かない持ち時間は読み戻さない (%s)", (value) => {
+        expect(parseSelfplayTimeControl(value)).toBeNull();
+    });
+
+    it("後手の名前の区切りが 2 つ以上ある、または切り詰めたオプションの違いは読み戻さない", () => {
+        expect(
+            parseSelfplayOptionsDiff("test: Note=x / base: y / base: （なし）", "test", "base"),
+        ).toBeNull();
+        expect(parseSelfplayOptionsDiff("test: A=1 / base: B=…", "test", "base")).toBeNull();
+    });
+});
+
+it("負の持ち時間を丸めた「-0.0秒」も読み戻す", () => {
+    const timeControl = selfplayGameMeta(game, {
+        ...meta,
+        settings: { btime: -1, wtime: 1000 },
+    }).timeControl;
+    expect(timeControl).toBe("先手 -0.0秒 / 後手 1秒");
+    expect(parseSelfplayTimeControl(timeControl ?? "")?.kind).toBe("bySide");
 });

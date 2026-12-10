@@ -332,10 +332,19 @@ export {
     studyScoreToLegacyEval,
 } from "./study/score";
 // study/selfplay-import
-export type { SelfplayEndReason } from "./study/selfplay-import";
+export type {
+    SelfplayClock,
+    SelfplayEndReason,
+    SelfplayOptionsDiff,
+    SelfplaySearchSetting,
+    SelfplayTimeControl,
+} from "./study/selfplay-import";
 export {
     createStudyDocumentFromSelfplayGame,
     parseSelfplayEvent,
+    parseSelfplayOptionsDiff,
+    parseSelfplaySearchSettings,
+    parseSelfplayTimeControl,
     SELFPLAY_END_REASON_LABELS,
     selfplayTerminationReason,
 } from "./study/selfplay-import";
