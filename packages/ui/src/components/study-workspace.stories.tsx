@@ -321,6 +321,28 @@ export const 解析結果あり: Story = {
     args: { doc: analyzed.doc, initialPly: 3 },
 };
 
+/** PC（xl）で解析した局面と未解析の局面を送って行き来しても、棋譜の欄が動かない。 */
+export const 解析済みと未解析を行き来する: Story = {
+    args: {
+        doc: createTestStudy([cp(30), cp(-20), cp(45), null, null]).doc,
+        initialPly: 2,
+    },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const list = canvas.getByRole("region", { name: "棋譜と変化" });
+        const place = () => {
+            const { left, top } = list.getBoundingClientRect();
+            return { left, top };
+        };
+        const analyzedPlace = place();
+        await userEvent.click(canvas.getByRole("button", { name: "1 手進む（→）" }));
+        await expect(canvas.getByText("未解析")).toBeVisible();
+        await expect(place()).toEqual(analyzedPlace);
+        await userEvent.click(canvas.getByRole("button", { name: "1 手戻る（←）" }));
+        await expect(place()).toEqual(analyzedPlace);
+    },
+};
+
 export const 設定を変えたあと: Story = {
     args: {
         doc: analyzed.doc,
