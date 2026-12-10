@@ -191,7 +191,9 @@ export type EngineErrorCode =
     | "TIMEOUT"
     | "UNKNOWN"
     // Error state indicator (not a failure cause, but indicates engine is in error state)
-    | "ENGINE_ERROR_STATE";
+    | "ENGINE_ERROR_STATE"
+    // 外部エンジンのプロセスが予期せず終了した (デスクトップ版のネイティブ側が送る)
+    | "ENGINE_PROCESS_EXITED";
 
 /** 利用者に出す案内の種類。文は表示する側が表示言語で引く */
 export type EngineErrorGuidanceKind =
@@ -545,4 +547,9 @@ export interface MateClient {
     ): Promise<MateOutcome>;
 }
 
-export { isEngineCommandError, toEngineCommandError } from "./command-error";
+export type { EngineCommandErrorCode, EngineCommandErrorInfo } from "./command-error";
+export {
+    engineCommandErrorInfo,
+    isEngineCommandError,
+    toEngineCommandError,
+} from "./command-error";

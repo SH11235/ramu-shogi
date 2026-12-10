@@ -112,6 +112,7 @@ import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
 import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
 import { takeStudyImportNotice } from "./study-workspace/studyEntry";
+import { studyErrorText } from "./study-workspace/studyErrorText";
 import {
     exportStudyLineToCsa,
     exportStudyLineToKif,
@@ -383,7 +384,7 @@ function StudyWorkspaceContent({
     const bookError = (error: unknown) =>
         onMessageChange({
             type: "error",
-            text: error instanceof Error ? error.message : t("study.workspace.bookSaveError"),
+            text: studyErrorText(error, t("study.workspace.bookSaveError")),
         });
     const reportBookError = useEffectEvent(bookError);
     const markWrites = useRef(new Set<Promise<void>>());

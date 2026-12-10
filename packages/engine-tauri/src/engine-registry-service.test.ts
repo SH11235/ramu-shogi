@@ -65,3 +65,20 @@ it("他のエンジンの保存は待たず、登録解除は自身の保存を�
     await Promise.all([writing, deleting]);
     expect(invoke).toHaveBeenLastCalledWith("usi_engine_delete", { registrationId: "a" });
 });
+
+it("コード付きの失敗は、コードと診断を持つ Error にして返す", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce({
+        code: "processSpawnFailed",
+        message: "Failed to spawn engine: denied",
+        detail: "denied",
+    });
+    const failure = await createEngineRegistryService()
+        .probe("engine.exe")
+        .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toMatchObject({
+        code: "processSpawnFailed",
+        detail: "denied",
+        message: "Failed to spawn engine: denied",
+    });
+});

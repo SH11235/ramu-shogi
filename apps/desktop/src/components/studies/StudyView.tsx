@@ -22,6 +22,10 @@ import {
     createStudyFromDocument,
     createStudyFromKifuSource,
 } from "@shogi/ui/components/study-workspace/studyEntry";
+import {
+    studyApiErrorText,
+    studyErrorText,
+} from "@shogi/ui/components/study-workspace/studyErrorText";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -84,8 +88,7 @@ function describeOpError(error: unknown): string {
     if (typeof limit === "string" && Object.hasOwn(LIMIT_MESSAGE, limit)) {
         return t(LIMIT_MESSAGE[limit]);
     }
-    const detail = error instanceof Error ? error.message : String(error);
-    return t("desktop.study.saveError", { detail });
+    return t("desktop.study.saveError", { detail: studyErrorText(error) });
 }
 
 export function StudyView(props: Props): ReactElement {
@@ -159,10 +162,7 @@ function OpenStudyView({
                 // 読めなかっただけで、ノートが無いとは限らない。開くときは「読めない」と出す。
                 if (mode !== "open") return false;
                 if (!isCancelled()) {
-                    setState({
-                        status: "unavailable",
-                        message: error instanceof Error ? error.message : String(error),
-                    });
+                    setState({ status: "unavailable", message: studyErrorText(error) });
                 }
                 return true;
             }
@@ -207,16 +207,19 @@ function OpenStudyView({
             if (result.status === "ok" && (await presentFromStore("open", isCancelled))) return;
             if (cancelled) return;
             if (result.status === "unavailable") {
-                setState({ status: "unavailable", message: result.message });
+                setState({
+                    status: "unavailable",
+                    message: studyApiErrorText(
+                        { error: result.code, message: result.message },
+                        result.message,
+                    ),
+                });
             } else {
                 setState({ status: "not_found" });
             }
         })().catch((error: unknown) => {
             if (cancelled) return;
-            setState({
-                status: "unavailable",
-                message: error instanceof Error ? error.message : String(error),
-            });
+            setState({ status: "unavailable", message: studyErrorText(error) });
         });
 
         return () => {

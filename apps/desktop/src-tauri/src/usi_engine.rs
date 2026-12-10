@@ -11,6 +11,8 @@ use tokio::process::Command;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
+use crate::command_error::{CommandError, ErrorCode};
+
 // ── USI Option Definition ──────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -85,7 +87,29 @@ pub enum UsiEngineEvent {
         ponder: Option<String>,
     },
     #[serde(rename = "error")]
-    Error { message: String },
+    Error {
+        message: String,
+        /// 画面が表示言語の文を引くためのコード (engine-client の `EngineErrorCode`)。
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<&'static str>,
+    },
+}
+
+const ENGINE_PROCESS_EXITED: &str = "ENGINE_PROCESS_EXITED";
+
+fn process_exited() -> CommandError {
+    CommandError::coded(
+        ErrorCode::ProcessExited,
+        "Engine process exited unexpectedly",
+    )
+}
+
+fn usi_timeout() -> CommandError {
+    CommandError::coded(ErrorCode::UsiTimeout, "Engine did not answer usiok in time")
+}
+
+fn session_not_found() -> CommandError {
+    CommandError::coded(ErrorCode::SessionNotFound, "Engine session not found")
 }
 
 // ── Parsers ────────────────────────────────────────────────────────
@@ -328,26 +352,33 @@ struct EngineRecordSource {
 }
 
 impl EngineRecordSource {
-    fn eval_path(&self) -> Result<PathBuf, String> {
+    fn eval_path(&self) -> Result<PathBuf, CommandError> {
+        let unresolved =
+            || CommandError::coded(ErrorCode::EvalFileUnresolved, "Eval file is unresolved");
         if !self.defaults.contains_key("EvalFile") {
-            return Err("評価関数のファイルを特定できません".into());
+            return Err(unresolved());
         }
         let setting = |key: &str| self.options.get(key).or_else(|| self.defaults.get(key));
         let file = setting("EvalFile")
             .filter(|value| !value.is_empty() && value.as_str() != "<empty>")
-            .ok_or("評価関数のファイルを特定できません")?;
+            .ok_or_else(unresolved)?;
         let file = Path::new(file);
         if file.is_absolute() {
             return Ok(file.to_owned());
         }
         if self.options.contains_key("EvalDir") && !self.defaults.contains_key("EvalDir") {
-            return Err("評価関数のディレクトリを特定できません".into());
+            return Err(CommandError::coded(
+                ErrorCode::EvalDirUnresolved,
+                "Eval directory is unresolved",
+            ));
         }
         let cwd = std::env::current_dir().map_err(|err| err.to_string())?;
-        let engine = self
-            .path
-            .parent()
-            .ok_or("エンジンのディレクトリを特定できません")?;
+        let engine = self.path.parent().ok_or_else(|| {
+            CommandError::coded(
+                ErrorCode::EngineDirUnresolved,
+                "Engine directory is unresolved",
+            )
+        })?;
         let eval_dir = setting("EvalDir").filter(|value| value.as_str() != "<empty>");
         let mut matches = std::collections::HashSet::new();
         for base in [cwd.join(engine), cwd] {
@@ -362,14 +393,17 @@ impl EngineRecordSource {
                     }
                     Ok(_) => {}
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(err) => return Err(err.to_string()),
+                    Err(err) => return Err(err.to_string().into()),
                 }
             }
         }
         if matches.len() == 1 {
             return Ok(matches.into_iter().next().unwrap());
         }
-        Err("評価関数のファイルを一意に特定できません".into())
+        Err(CommandError::coded(
+            ErrorCode::EvalFileAmbiguous,
+            "Eval file is ambiguous",
+        ))
     }
 }
 
@@ -381,9 +415,12 @@ struct FileStamp {
 }
 
 impl FileStamp {
-    async fn read(path: &Path) -> Result<Self, String> {
+    async fn read(path: &Path) -> Result<Self, CommandError> {
         if !path.is_absolute() {
-            return Err("読み込んだファイルの絶対パスを確認できません".into());
+            return Err(CommandError::coded(
+                ErrorCode::LoadedPathUnresolved,
+                "Loaded file path is not absolute",
+            ));
         }
         let path = tokio::fs::canonicalize(path)
             .await
@@ -398,9 +435,12 @@ impl FileStamp {
         })
     }
 
-    async fn verify(&self, path: &Path) -> Result<(), String> {
+    async fn verify(&self, path: &Path) -> Result<(), CommandError> {
         if self != &Self::read(path).await? {
-            return Err("エンジン起動後にファイルが変更されました".into());
+            return Err(CommandError::coded(
+                ErrorCode::FileChangedAfterStart,
+                "File changed after the engine started",
+            ));
         }
         Ok(())
     }
@@ -408,8 +448,8 @@ impl FileStamp {
 
 struct UsiEngineSession {
     record_source: EngineRecordSource,
-    executable_stamp: Result<FileStamp, String>,
-    eval_stamp: Result<FileStamp, String>,
+    executable_stamp: Result<FileStamp, CommandError>,
+    eval_stamp: Result<FileStamp, CommandError>,
     registration_id: String,
     stdin: Arc<Mutex<tokio::process::ChildStdin>>,
     stdout_task: tauri::async_runtime::JoinHandle<()>,
@@ -531,9 +571,12 @@ pub(crate) fn create_engine_command(path: &str) -> Command {
 }
 
 /// Validate that a USI parameter does not contain newline characters.
-fn validate_usi_param(param: &str, label: &str) -> Result<(), String> {
+fn validate_usi_param(param: &str, code: ErrorCode) -> Result<(), CommandError> {
     if param.contains('\n') || param.contains('\r') {
-        return Err(format!("{label} に改行文字を含めることはできません"));
+        return Err(CommandError::coded(
+            code,
+            "USI parameter contains a newline",
+        ));
     }
     Ok(())
 }
@@ -605,13 +648,17 @@ impl Drop for ShutdownCount {
 
 impl UsiEngineManager {
     /// Probe an engine binary: spawn, perform USI handshake, collect info, then quit.
-    pub async fn probe(&self, path: &str) -> Result<ProbeResult, String> {
-        let mut child = create_engine_command(path)
-            .spawn()
-            .map_err(|e| format!("プロセスの起動に失敗しました: {e}"))?;
+    pub async fn probe(&self, path: &str) -> Result<ProbeResult, CommandError> {
+        let mut child = create_engine_command(path).spawn().map_err(|e| {
+            CommandError::coded_with(
+                ErrorCode::ProcessSpawnFailed,
+                "Failed to spawn engine",
+                e.to_string(),
+            )
+        })?;
 
-        let child_stdin = child.stdin.take().ok_or("stdin を取得できませんでした")?;
-        let child_stdout = child.stdout.take().ok_or("stdout を取得できませんでした")?;
+        let child_stdin = child.stdin.take().ok_or("Failed to take engine stdin")?;
+        let child_stdout = child.stdout.take().ok_or("Failed to take engine stdout")?;
 
         let stdin = Arc::new(Mutex::new(child_stdin));
         let mut reader = BufReader::new(child_stdout).lines();
@@ -629,7 +676,7 @@ impl UsiEngineManager {
                 while let Some(line) = reader
                     .next_line()
                     .await
-                    .map_err(|e| format!("stdout read error: {e}"))?
+                    .map_err(|e| CommandError::from(format!("stdout read error: {e}")))?
                 {
                     let trimmed = line.trim().to_string();
                     if trimmed == "usiok" {
@@ -643,7 +690,7 @@ impl UsiEngineManager {
                         options.push(opt);
                     }
                 }
-                Err("プロセスが予期せず終了しました".to_string())
+                Err(process_exited())
             })
             .await;
 
@@ -660,7 +707,7 @@ impl UsiEngineManager {
                 options,
             }),
             Ok(Err(e)) => Err(e),
-            Err(_) => Err("エンジンが応答しません（USIタイムアウト）".to_string()),
+            Err(_) => Err(usi_timeout()),
         }
     }
 
@@ -671,7 +718,7 @@ impl UsiEngineManager {
         path: &str,
         saved_options: &[OptionValue],
         app_handle: &tauri::AppHandle<R>,
-    ) -> Result<String, String> {
+    ) -> Result<String, CommandError> {
         let session_id = Uuid::new_v4().to_string();
 
         let mut record_name = String::new();
@@ -679,12 +726,16 @@ impl UsiEngineManager {
         let mut applied = HashMap::new();
         let mut ranges = HashMap::new();
         let executable_stamp = FileStamp::read(Path::new(path)).await;
-        let mut child = create_engine_command(path)
-            .spawn()
-            .map_err(|e| format!("プロセスの起動に失敗しました: {e}"))?;
+        let mut child = create_engine_command(path).spawn().map_err(|e| {
+            CommandError::coded_with(
+                ErrorCode::ProcessSpawnFailed,
+                "Failed to spawn engine",
+                e.to_string(),
+            )
+        })?;
 
-        let child_stdin = child.stdin.take().ok_or("stdin を取得できませんでした")?;
-        let child_stdout = child.stdout.take().ok_or("stdout を取得できませんでした")?;
+        let child_stdin = child.stdin.take().ok_or("Failed to take engine stdin")?;
+        let child_stdout = child.stdout.take().ok_or("Failed to take engine stdout")?;
 
         let stdin = Arc::new(Mutex::new(child_stdin));
 
@@ -697,7 +748,7 @@ impl UsiEngineManager {
                 while let Some(line) = reader
                     .next_line()
                     .await
-                    .map_err(|e| format!("stdout read error: {e}"))?
+                    .map_err(|e| CommandError::from(format!("stdout read error: {e}")))?
                 {
                     if let Some(name) = parse_id_name(line.trim()) {
                         record_name = name;
@@ -724,7 +775,7 @@ impl UsiEngineManager {
                         return Ok(());
                     }
                 }
-                Err("プロセスが予期せず終了しました".to_string())
+                Err(process_exited())
             })
             .await;
 
@@ -736,7 +787,7 @@ impl UsiEngineManager {
             }
             Err(_) => {
                 let _ = child.kill().await;
-                return Err("エンジンが応答しません（USIタイムアウト）".to_string());
+                return Err(usi_timeout());
             }
         }
 
@@ -784,13 +835,13 @@ impl UsiEngineManager {
                 while let Some(line) = reader
                     .next_line()
                     .await
-                    .map_err(|e| format!("stdout read error: {e}"))?
+                    .map_err(|e| CommandError::from(format!("stdout read error: {e}")))?
                 {
                     if line.trim() == "readyok" {
                         return Ok(());
                     }
                 }
-                Err("プロセスが予期せず終了しました".to_string())
+                Err(process_exited())
             })
             .await;
 
@@ -802,9 +853,10 @@ impl UsiEngineManager {
             }
             Err(_) => {
                 let _ = child.kill().await;
-                return Err(
-                    "エンジンの初期化に時間がかかっています（readyokタイムアウト）".to_string(),
-                );
+                return Err(CommandError::coded(
+                    ErrorCode::ReadyTimeout,
+                    "Engine did not answer readyok in time",
+                ));
             }
         }
 
@@ -840,7 +892,8 @@ impl UsiEngineManager {
             };
             if let Some((mut session, _count)) = removed {
                 let error_event = UsiEngineEvent::Error {
-                    message: "エンジンプロセスが予期せず終了しました".to_string(),
+                    message: "Engine process exited unexpectedly".to_string(),
+                    code: Some(ENGINE_PROCESS_EXITED),
                 };
                 let _ = app_handle_clone.emit(&channel, &error_event);
                 let _ = session.child.kill().await;
@@ -863,10 +916,12 @@ impl UsiEngineManager {
         Ok(session_id)
     }
 
-    pub async fn record_info(&self, session_id: &str) -> Result<EngineRecordInfo, String> {
+    pub async fn record_info(&self, session_id: &str) -> Result<EngineRecordInfo, CommandError> {
         let (source, executable_stamp, eval_stamp) = {
             let sessions = self.sessions.lock().await;
-            let session = sessions.get(session_id).ok_or("エンジンが終了しています")?;
+            let session = sessions.get(session_id).ok_or_else(|| {
+                CommandError::coded(ErrorCode::EngineStopped, "Engine session has ended")
+            })?;
             (
                 session.record_source.clone(),
                 session.executable_stamp.clone()?,
@@ -886,11 +941,18 @@ impl UsiEngineManager {
                 .zip(value)
                 .is_some_and(|((min, max), n)| (*min..=*max).contains(&n))
             {
-                return Err(format!("{key} の実効値を確認できません"));
+                return Err(CommandError::coded_with(
+                    ErrorCode::OptionValueUnknown,
+                    "Effective option value is unknown",
+                    key,
+                ));
             }
         }
         if source.name.is_empty() {
-            return Err("エンジンの id name を取得できません".into());
+            return Err(CommandError::coded(
+                ErrorCode::EngineNameUnknown,
+                "Engine id name is unknown",
+            ));
         }
         Ok(EngineRecordInfo {
             eval_sha256: self.cached_hash(&eval_file, &eval_stamp).await?,
@@ -902,7 +964,7 @@ impl UsiEngineManager {
         })
     }
 
-    async fn cached_hash(&self, path: &Path, loaded: &FileStamp) -> Result<String, String> {
+    async fn cached_hash(&self, path: &Path, loaded: &FileStamp) -> Result<String, CommandError> {
         let mut hashes = self.hashes.lock().await;
         loaded.verify(path).await?;
         if let Some((time, size, hash)) = hashes.get(&loaded.path)
@@ -924,10 +986,8 @@ impl UsiEngineManager {
     fn get_stdin(
         sessions: &HashMap<String, UsiEngineSession>,
         session_id: &str,
-    ) -> Result<Arc<Mutex<tokio::process::ChildStdin>>, String> {
-        let session = sessions
-            .get(session_id)
-            .ok_or("セッションが見つかりません")?;
+    ) -> Result<Arc<Mutex<tokio::process::ChildStdin>>, CommandError> {
+        let session = sessions.get(session_id).ok_or_else(session_not_found)?;
         Ok(Arc::clone(&session.stdin))
     }
 
@@ -937,7 +997,7 @@ impl UsiEngineManager {
         session_id: &str,
         sfen: &str,
         moves: &[String],
-    ) -> Result<(), String> {
+    ) -> Result<(), CommandError> {
         let stdin = {
             let sessions = self.sessions.lock().await;
             Self::get_stdin(&sessions, session_id)?
@@ -947,37 +1007,44 @@ impl UsiEngineManager {
         } else {
             format!("position sfen {sfen} moves {}", moves.join(" "))
         };
-        send_line(&stdin, &cmd).await
+        Ok(send_line(&stdin, &cmd).await?)
     }
 
     /// Send go command.
-    pub async fn go(&self, session_id: &str, params: &SearchParamsInput) -> Result<(), String> {
+    pub async fn go(
+        &self,
+        session_id: &str,
+        params: &SearchParamsInput,
+    ) -> Result<(), CommandError> {
         let (stdin, status) = {
             let sessions = self.sessions.lock().await;
-            let session = sessions
-                .get(session_id)
-                .ok_or("セッションが見つかりません")?;
+            let session = sessions.get(session_id).ok_or_else(session_not_found)?;
             (Arc::clone(&session.stdin), Arc::clone(&session.status))
         };
 
         let cmd = build_go_command(params);
         *lock_status(&status) = EngineStatus::Searching;
-        send_line(&stdin, &cmd).await
+        Ok(send_line(&stdin, &cmd).await?)
     }
 
     /// Send stop command.
-    pub async fn stop(&self, session_id: &str) -> Result<(), String> {
+    pub async fn stop(&self, session_id: &str) -> Result<(), CommandError> {
         let stdin = {
             let sessions = self.sessions.lock().await;
             Self::get_stdin(&sessions, session_id)?
         };
-        send_line(&stdin, "stop").await
+        Ok(send_line(&stdin, "stop").await?)
     }
 
     /// Send setoption command (for check/spin/combo/string/filename types).
-    pub async fn setoption(&self, session_id: &str, name: &str, value: &str) -> Result<(), String> {
-        validate_usi_param(name, "オプション名")?;
-        validate_usi_param(value, "オプション値")?;
+    pub async fn setoption(
+        &self,
+        session_id: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<(), CommandError> {
+        validate_usi_param(name, ErrorCode::OptionNameContainsNewline)?;
+        validate_usi_param(value, ErrorCode::OptionValueContainsNewline)?;
         let stdin = {
             let sessions = self.sessions.lock().await;
             Self::get_stdin(&sessions, session_id)?
@@ -1009,30 +1076,26 @@ impl UsiEngineManager {
     }
 
     /// Send button-type setoption command (no value).
-    pub async fn send_button(&self, session_id: &str, name: &str) -> Result<(), String> {
-        validate_usi_param(name, "オプション名")?;
+    pub async fn send_button(&self, session_id: &str, name: &str) -> Result<(), CommandError> {
+        validate_usi_param(name, ErrorCode::OptionNameContainsNewline)?;
         let stdin = {
             let sessions = self.sessions.lock().await;
             Self::get_stdin(&sessions, session_id)?
         };
-        send_line(&stdin, &format!("setoption name {name}")).await
+        Ok(send_line(&stdin, &format!("setoption name {name}")).await?)
     }
 
     /// Query session status.
-    pub async fn get_status(&self, session_id: &str) -> Result<EngineStatus, String> {
+    pub async fn get_status(&self, session_id: &str) -> Result<EngineStatus, CommandError> {
         let sessions = self.sessions.lock().await;
-        let session = sessions
-            .get(session_id)
-            .ok_or("セッションが見つかりません")?;
+        let session = sessions.get(session_id).ok_or_else(session_not_found)?;
         Ok(*lock_status(&session.status))
     }
 
     /// Get the registration ID for a session.
-    pub async fn get_registration_id(&self, session_id: &str) -> Result<String, String> {
+    pub async fn get_registration_id(&self, session_id: &str) -> Result<String, CommandError> {
         let sessions = self.sessions.lock().await;
-        let session = sessions
-            .get(session_id)
-            .ok_or("セッションが見つかりません")?;
+        let session = sessions.get(session_id).ok_or_else(session_not_found)?;
         Ok(session.registration_id.clone())
     }
 
@@ -1047,7 +1110,7 @@ impl UsiEngineManager {
     }
 
     /// Quit a session: remove it from the map, then let the engine exit or kill it.
-    pub async fn quit(&self, session_id: &str) -> Result<(), String> {
+    pub async fn quit(&self, session_id: &str) -> Result<(), CommandError> {
         let task = {
             let mut sessions = self.sessions.lock().await;
             sessions
@@ -1835,10 +1898,21 @@ mod tests {
     fn test_engine_event_error_json() {
         let event = UsiEngineEvent::Error {
             message: "process died".to_string(),
+            code: None,
         };
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["type"], "error");
         assert_eq!(json["message"], "process died");
+        assert!(json.get("code").is_none());
+
+        let exited = UsiEngineEvent::Error {
+            message: "exited".to_string(),
+            code: Some(ENGINE_PROCESS_EXITED),
+        };
+        assert_eq!(
+            serde_json::to_value(&exited).unwrap()["code"],
+            "ENGINE_PROCESS_EXITED"
+        );
     }
 
     // ── 追加テスト: option parsing edge cases ──────────────────────

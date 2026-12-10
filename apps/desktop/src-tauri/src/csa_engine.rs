@@ -12,8 +12,10 @@
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
 
+use crate::command_error::CommandError;
+
 /// `registration_id` から外部 USI エンジンの実行ファイルパスを解決する。
-pub fn resolve_engine_path(app: &AppHandle, registration_id: &str) -> Result<String, String> {
+pub fn resolve_engine_path(app: &AppHandle, registration_id: &str) -> Result<String, CommandError> {
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;

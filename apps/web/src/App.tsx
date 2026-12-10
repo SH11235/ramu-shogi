@@ -1,6 +1,7 @@
 import { t, tRich } from "@shogi/i18n";
 import type { EngineOption } from "@shogi/ui";
 import { EngineControlPanel, ShogiMatch, useDevMode } from "@shogi/ui";
+import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { alertDialog, confirmDialog, dismissDialog } from "./components/AppDialogs";
@@ -144,8 +145,7 @@ function App() {
                                 console.error("[study] 研究ノートを作れませんでした", error);
                                 void alertDialog({
                                     title: t("app.play.createStudyError"),
-                                    description:
-                                        error instanceof Error ? error.message : String(error),
+                                    description: studyErrorText(error),
                                 });
                             });
                     }}

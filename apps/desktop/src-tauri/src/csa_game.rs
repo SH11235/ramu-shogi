@@ -18,6 +18,7 @@ use tauri_plugin_store::StoreExt;
 use tokio::sync::mpsc;
 
 use crate::EngineState;
+use crate::command_error::{CommandError, ErrorCode};
 use crate::csa_engine::resolve_engine_path;
 use crate::csa_session::run_csa_session;
 use crate::csa_sink::TauriEventSink;
@@ -79,9 +80,12 @@ async fn run_csa_session_task(
     .await;
 
     if let Err(err) = result {
+        let (code, detail) = err.issue();
         let _ = tx.send(CsaSessionEvent::Error {
             kind: "session",
             message: err.to_string(),
+            code: Some(code),
+            detail,
         });
     }
 
@@ -106,16 +110,25 @@ pub async fn csa_start(
     manager: State<'_, Arc<CsaGameManager>>,
     engine_lock: State<'_, Arc<EngineLock>>,
     engine_state: State<'_, Arc<EngineState>>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     // 入力バリデーション
     if config.server.host.trim().is_empty() {
-        return Err("ホスト名が空です".to_string());
+        return Err(CommandError::coded(
+            ErrorCode::CsaHostEmpty,
+            "Host is empty",
+        ));
     }
     if config.server.port == 0 {
-        return Err("ポート番号が不正です（1-65535）".to_string());
+        return Err(CommandError::coded(
+            ErrorCode::CsaPortInvalid,
+            "Port is invalid",
+        ));
     }
     if config.server.user_id.trim().is_empty() {
-        return Err("ユーザーIDが空です".to_string());
+        return Err(CommandError::coded(
+            ErrorCode::CsaUserIdEmpty,
+            "User ID is empty",
+        ));
     }
 
     // engine_path: External は registration から解決、Builtin は使用しない sentinel
@@ -126,19 +139,30 @@ pub async fn csa_start(
                 .registration_id
                 .as_deref()
                 .filter(|s| !s.is_empty())
-                .ok_or_else(|| "外部エンジン未選択です".to_string())?;
+                .ok_or_else(|| {
+                    CommandError::coded(
+                        ErrorCode::CsaEngineNotSelected,
+                        "External engine is not selected",
+                    )
+                })?;
             let engine_path = resolve_engine_path(&app, registration_id)?;
             PathBuf::from(engine_path)
         }
         CsaEngineType::Builtin => PathBuf::from("<builtin>"),
     };
 
-    let mut handle_guard = manager
-        .session_handle
-        .lock()
-        .map_err(|e| format!("内部エラー: {e}"))?;
+    let mut handle_guard = manager.session_handle.lock().map_err(|e| {
+        CommandError::coded_with(
+            ErrorCode::CsaInternalError,
+            "CSA session handle is poisoned",
+            e.to_string(),
+        )
+    })?;
     if handle_guard.is_some() {
-        return Err("CSA 対局セッションが既に実行中です".to_string());
+        return Err(CommandError::coded(
+            ErrorCode::CsaSessionAlreadyRunning,
+            "CSA session is already running",
+        ));
     }
 
     let lock_guard = engine_lock.acquire()?;
@@ -188,21 +212,25 @@ pub async fn csa_stop(manager: State<'_, Arc<CsaGameManager>>) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn csa_save_config(app: AppHandle, config: CsaConfig) -> Result<(), String> {
-    let store = app
-        .store("csa-store.json")
-        .map_err(|e| format!("ストア初期化エラー: {e}"))?;
-    let value = serde_json::to_value(&config).map_err(|e| format!("シリアライズエラー: {e}"))?;
+pub async fn csa_save_config(app: AppHandle, config: CsaConfig) -> Result<(), CommandError> {
+    let store = app.store("csa-store.json").map_err(config_store_failed)?;
+    let value = serde_json::to_value(&config).map_err(config_store_failed)?;
     store.set("csa-config", value);
-    store.save().map_err(|e| format!("ストア保存エラー: {e}"))?;
+    store.save().map_err(config_store_failed)?;
     Ok(())
 }
 
+fn config_store_failed(error: impl std::fmt::Display) -> CommandError {
+    CommandError::coded_with(
+        ErrorCode::CsaConfigStoreFailed,
+        "Failed to store CSA config",
+        error.to_string(),
+    )
+}
+
 #[tauri::command]
-pub async fn csa_load_config(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
-    let store = app
-        .store("csa-store.json")
-        .map_err(|e| format!("ストア初期化エラー: {e}"))?;
+pub async fn csa_load_config(app: AppHandle) -> Result<Option<serde_json::Value>, CommandError> {
+    let store = app.store("csa-store.json").map_err(config_store_failed)?;
     Ok(store.get("csa-config"))
 }
 

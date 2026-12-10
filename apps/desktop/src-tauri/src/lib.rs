@@ -836,7 +836,7 @@ fn engine_init(
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
     opts: Option<serde_json::Value>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let _admission = lock.available()?;
     lock_engine(&state.batch)?.require_idle()?;
     stop_active_search(&state)?;
@@ -885,7 +885,7 @@ fn engine_position(
     sfen: String,
     moves: Option<Vec<String>>,
     pass_rights: Option<PassRightsInput>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let _admission = lock.available()?;
     eprintln!(
         "engine_position: sfen={}, moves={:?}, passRights={:?}",
@@ -908,14 +908,14 @@ fn engine_option(
     state: State<'_, Arc<EngineState>>,
     name: String,
     value: serde_json::Value,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let _admission = lock.available()?;
     lock_engine(&state.batch)?.require_idle()?;
     stop_active_search(&state)?;
 
     let mut inner = lock_engine(&state.inner)?;
     inner.reclaim_finished();
-    apply_engine_option(&mut inner, &name, &value)
+    Ok(apply_engine_option(&mut inner, &name, &value)?)
 }
 
 #[tauri::command]
@@ -1021,11 +1021,11 @@ fn engine_search(
 fn engine_stop(
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     // フロントエンドからの直接停止を禁止。CSA セッション内部は stop_active_search() を直接呼ぶ。
     let _admission = lock.available()?;
     eprintln!("engine_stop: requested");
-    stop_active_search(&state)
+    Ok(stop_active_search(&state)?)
 }
 
 #[tauri::command]
@@ -1628,29 +1628,36 @@ async fn read_nnue_progress(app: AppHandle, id: String) -> Result<Option<String>
 /// SHA-256 ハッシュを計算（検証用）
 /// ⚠️ ストリーム方式で計算（72MB 丸読みを避ける）
 #[tauri::command]
-async fn calculate_nnue_hash(app: AppHandle, id: String) -> Result<String, String> {
+async fn calculate_nnue_hash(app: AppHandle, id: String) -> Result<String, CommandError> {
     let normalized_id = validate_nnue_id(&id)?;
     let path = nnue_path_with_id(&app, &normalized_id, "nnue");
     if !path.exists() {
-        return Err(format!("NNUE not found: {normalized_id}"));
+        return Err(format!("NNUE not found: {normalized_id}").into());
     }
     ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
     hash_file(&path).await
 }
 
-async fn hash_file(path: &Path) -> Result<String, String> {
-    let mut file = tokio::fs::File::open(path)
-        .await
-        .map_err(|e| format!("ファイルを開けません: {e}"))?;
+async fn hash_file(path: &Path) -> Result<String, CommandError> {
+    let mut file = tokio::fs::File::open(path).await.map_err(|e| {
+        CommandError::coded_with(
+            ErrorCode::FileOpenFailed,
+            "Failed to open file",
+            e.to_string(),
+        )
+    })?;
 
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024]; // 64KB バッファ
 
     loop {
-        let n = file
-            .read(&mut buffer)
-            .await
-            .map_err(|e| format!("ファイルを読めません: {e}"))?;
+        let n = file.read(&mut buffer).await.map_err(|e| {
+            CommandError::coded_with(
+                ErrorCode::FileReadFailed,
+                "Failed to read file",
+                e.to_string(),
+            )
+        })?;
         if n == 0 {
             break;
         }
@@ -1662,7 +1669,7 @@ async fn hash_file(path: &Path) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn calculate_engine_hash() -> Result<String, String> {
+async fn calculate_engine_hash() -> Result<String, CommandError> {
     hash_file(&std::env::current_exe().map_err(|e| e.to_string())?).await
 }
 
@@ -1672,7 +1679,7 @@ async fn save_study_file(app: AppHandle, file_name: String, text: String) -> Res
     let name = Path::new(&file_name)
         .file_name()
         .and_then(|part| part.to_str())
-        .ok_or_else(|| "ファイル名を使えません".to_string())?
+        .ok_or_else(|| "File name is not usable".to_string())?
         .to_owned();
     let path = tauri::async_runtime::spawn_blocking(move || {
         app.dialog().file().set_file_name(name).blocking_save_file()
@@ -1967,7 +1974,7 @@ fn engine_load_nnue(
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
     args: EngineLoadNnueArgs,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     drop(lock.available()?);
     let model = state
         .models
@@ -2127,9 +2134,12 @@ fn prepare_main_search(
             if fv_scale > 100 {
                 return Err(format!("Invalid FV_SCALE value {fv_scale}").into());
             }
-            let model = models
-                .get(&key)?
-                .ok_or("評価関数が登録されていません。評価関数を読み直してください")?;
+            let model = models.get(&key)?.ok_or_else(|| {
+                CommandError::coded(
+                    ErrorCode::EvaluatorNotRegistered,
+                    "Evaluator is not registered",
+                )
+            })?;
             load_nnue_model(main, batch, &model, load)?;
             Evaluator {
                 material: None,
@@ -2156,7 +2166,7 @@ fn needs_nnue_load(
     } else if running {
         Err(CommandError::coded(
             ErrorCode::EvaluatorInUse,
-            "内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません",
+            "Built-in engine is using another evaluator",
         ))
     } else {
         Ok(true)
@@ -2185,7 +2195,7 @@ fn loaded_nnue_key(
 async fn usi_engine_probe(
     path: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<usi_engine::ProbeResult, String> {
+) -> Result<usi_engine::ProbeResult, CommandError> {
     manager.probe(&path).await
 }
 
@@ -2195,13 +2205,13 @@ async fn usi_engine_start(
     registration_id: String,
     threads: Option<u32>,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     // Look up registration from store
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
     let reg = engine_store::find_registration(&*store, &registration_id)?
-        .ok_or("エンジンが見つかりません")?;
+        .ok_or_else(|| CommandError::coded(ErrorCode::EngineNotFound, "Engine not found"))?;
 
     // Load saved options
     let options_key = format!("engine-options:{registration_id}");
@@ -2212,7 +2222,7 @@ async fn usi_engine_start(
 
     if let Some(threads) = threads {
         if threads == 0 {
-            return Err("Threads must be at least 1".to_string());
+            return Err("Threads must be at least 1".into());
         }
         saved_options.retain(|option| option.name != "Threads");
         saved_options.push(usi_engine::OptionValue {
@@ -2232,7 +2242,7 @@ async fn usi_engine_position(
     sfen: String,
     moves: Vec<String>,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     manager.position(&session_id, &sfen, &moves).await
 }
 
@@ -2241,7 +2251,7 @@ async fn usi_engine_go(
     session_id: String,
     params: usi_engine::SearchParamsInput,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     manager.go(&session_id, &params).await
 }
 
@@ -2249,7 +2259,7 @@ async fn usi_engine_go(
 async fn usi_engine_stop(
     session_id: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     manager.stop(&session_id).await
 }
 
@@ -2259,7 +2269,7 @@ async fn usi_engine_setoption(
     name: String,
     value: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     manager.setoption(&session_id, &name, &value).await
 }
 
@@ -2268,7 +2278,7 @@ async fn usi_engine_send_button(
     session_id: String,
     name: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     manager.send_button(&session_id, &name).await
 }
 
@@ -2276,7 +2286,7 @@ async fn usi_engine_send_button(
 async fn usi_engine_quit(
     session_id: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     manager.quit(&session_id).await
 }
 
@@ -2286,7 +2296,7 @@ async fn usi_engine_quit(
 async fn usi_engine_save(
     app: AppHandle,
     registration: usi_engine::EngineRegistration,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
@@ -2294,7 +2304,7 @@ async fn usi_engine_save(
 }
 
 #[tauri::command]
-async fn usi_engine_delete(app: AppHandle, registration_id: String) -> Result<(), String> {
+async fn usi_engine_delete(app: AppHandle, registration_id: String) -> Result<(), CommandError> {
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
@@ -2305,12 +2315,14 @@ async fn usi_engine_delete(app: AppHandle, registration_id: String) -> Result<()
 async fn usi_engine_record_info(
     session_id: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<usi_engine::EngineRecordInfo, String> {
+) -> Result<usi_engine::EngineRecordInfo, CommandError> {
     manager.record_info(&session_id).await
 }
 
 #[tauri::command]
-async fn usi_engine_list(app: AppHandle) -> Result<Vec<usi_engine::EngineRegistration>, String> {
+async fn usi_engine_list(
+    app: AppHandle,
+) -> Result<Vec<usi_engine::EngineRegistration>, CommandError> {
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
@@ -2322,7 +2334,7 @@ async fn usi_engine_save_options(
     app: AppHandle,
     registration_id: String,
     options: Vec<usi_engine::OptionValue>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
@@ -2339,7 +2351,7 @@ async fn usi_engine_save_options(
 async fn usi_engine_load_options(
     app: AppHandle,
     registration_id: String,
-) -> Result<Vec<usi_engine::OptionValue>, String> {
+) -> Result<Vec<usi_engine::OptionValue>, CommandError> {
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
@@ -2355,7 +2367,7 @@ async fn usi_engine_load_options(
 async fn usi_engine_status(
     session_id: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<usi_engine::EngineStatus, String> {
+) -> Result<usi_engine::EngineStatus, CommandError> {
     manager.get_status(&session_id).await
 }
 
@@ -2363,7 +2375,7 @@ async fn usi_engine_status(
 async fn usi_engine_registration_id(
     session_id: String,
     manager: State<'_, usi_engine::UsiEngineManager>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     manager.get_registration_id(&session_id).await
 }
 

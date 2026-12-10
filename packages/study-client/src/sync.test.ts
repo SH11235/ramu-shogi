@@ -1644,6 +1644,15 @@ describe("同期エンジン", () => {
             expect(await harness.sync.open("offline-study")).toMatchObject({
                 status: "unavailable",
             });
+
+            harness.server.interceptOnce("get", {
+                status: 429,
+                error: { error: "RATE_LIMITED", message: "Too many requests" },
+            });
+            expect(await harness.sync.open("limited-study")).toMatchObject({
+                status: "unavailable",
+                code: "RATE_LIMITED",
+            });
         });
 
         it("他人のノートは存在しないものとして扱う", async () => {
@@ -1773,18 +1782,21 @@ describe("同期エンジン", () => {
             const harness = createHarness({ store });
             await harness.sync.createStudy(doc);
 
-            failure = new StudyStorageError("quota_exceeded", "ブラウザの保存容量が足りません");
+            failure = new StudyStorageError({ code: "storageQuotaExceeded" }, "quota exceeded");
             await expect(harness.sync.applyOps(TEST_STUDY_ID, [comment("書けない")])).rejects.toBe(
                 failure,
             );
             expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject({
                 state: "error",
                 reason: "storage_quota",
-                message: "ブラウザの保存容量が足りません",
+                message: "quota exceeded",
             });
             expect((await localDoc(harness)).tree.nodes[firstId].comment).toBe("");
 
-            failure = new StudyStorageError("unavailable", "使えません");
+            failure = new StudyStorageError(
+                { code: "storageUnavailable", operation: "write" },
+                "unavailable",
+            );
             await expect(harness.sync.applyOps(TEST_STUDY_ID, [comment("書けない")])).rejects.toBe(
                 failure,
             );

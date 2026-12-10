@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     engineCommandErrorCode,
+    engineCommandErrorInfo,
     isEngineCommandError,
     toEngineCommandError,
 } from "./command-error";
@@ -11,6 +12,21 @@ describe("toEngineCommandError", () => {
         expect(error).toBeInstanceOf(Error);
         expect(String(error)).toBe("使用中");
         expect(engineCommandErrorCode(error)).toBe("evaluatorInUse");
+    });
+
+    it("文に添える値 detail を保つ", () => {
+        const error = toEngineCommandError({
+            code: "processSpawnFailed",
+            message: "Failed to spawn engine: not found",
+            detail: "not found",
+        });
+        expect(engineCommandErrorInfo(error)).toEqual({
+            code: "processSpawnFailed",
+            detail: "not found",
+        });
+        expect(engineCommandErrorInfo(toEngineCommandError({ code: "usiTimeout" }))).toEqual({
+            code: "usiTimeout",
+        });
     });
 
     it("文字列や Error はそのまま返す", () => {

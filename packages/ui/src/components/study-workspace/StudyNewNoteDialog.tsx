@@ -24,6 +24,7 @@ import {
 } from "../dialog";
 import { StudyImportForm, type StudyImportOperation } from "./StudyImportForm";
 import { StudyCreationCancelledError } from "./studyEntry";
+import { studyErrorText } from "./studyErrorText";
 import type { StudyKifuSource } from "./studyImport";
 
 type NewNoteTab = "note" | "import";
@@ -353,9 +354,7 @@ function FromNoteForm({
                               ? "core.studyCopy.positionMissingError"
                               : "core.studyCopy.positionUnplayableError",
                       )
-                    : failure instanceof Error
-                      ? failure.message
-                      : t("study.newNote.createError"),
+                    : studyErrorText(failure, t("study.newNote.createError")),
             );
         } finally {
             onBusyChange(false);

@@ -8,6 +8,7 @@
 
 import type { NnueMeta, NnueStorage } from "@shogi/app-core";
 import { generateNnueId } from "@shogi/app-core";
+import { toEngineCommandError } from "@shogi/engine-client";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 
 /**
@@ -281,7 +282,11 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
  */
 async function calculateNnueHash(id: string, options: { invoke?: InvokeFn } = {}): Promise<string> {
     const invoke = options.invoke ?? tauriInvoke;
-    return invoke<string>("calculate_nnue_hash", { id });
+    try {
+        return await invoke<string>("calculate_nnue_hash", { id });
+    } catch (reason) {
+        throw toEngineCommandError(reason);
+    }
 }
 
 /**

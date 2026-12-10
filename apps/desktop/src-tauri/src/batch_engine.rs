@@ -79,19 +79,25 @@ impl BatchEngines {
         running
     }
 
-    pub(super) fn check_current_evaluator(&self) -> Result<(), String> {
+    pub(super) fn check_current_evaluator(&self) -> Result<(), CommandError> {
         if self.loaded_nnue.is_none()
             && rshogi_core::nnue::is_nnue_initialized()
             && !eval::is_material_enabled()
         {
-            return Err("評価関数の設定が完了していません。評価関数を読み直してください".into());
+            return Err(CommandError::coded(
+                ErrorCode::EvaluatorNotReady,
+                "Evaluator setup is incomplete",
+            ));
         }
         Ok(())
     }
 
-    pub(crate) fn require_idle(&mut self) -> Result<(), String> {
+    pub(crate) fn require_idle(&mut self) -> Result<(), CommandError> {
         if self.restore_if_idle() != 0 {
-            return Err("一括解析中のため内蔵エンジンは使用できません".to_string());
+            return Err(CommandError::coded(
+                ErrorCode::BatchAnalysisRunning,
+                "Built-in engine is busy with batch analysis",
+            ));
         }
         Ok(())
     }
@@ -131,11 +137,17 @@ impl BatchEngines {
             self.restore_if_idle();
         }
         if running >= available_logical_cpus() {
-            return Err("一括解析の同時実行数が上限に達しました".into());
+            return Err(CommandError::coded(
+                ErrorCode::BatchConcurrencyLimit,
+                "Batch analysis concurrency limit reached",
+            ));
         }
         if let Some((current, _)) = self.evaluator {
             if current != evaluator {
-                return Err("異なる評価設定で一括解析を実行中です".into());
+                return Err(CommandError::coded(
+                    ErrorCode::BatchEvaluatorMismatch,
+                    "Batch analysis is running with another evaluator",
+                ));
             }
         } else {
             let previous = Evaluator::current();
@@ -220,11 +232,11 @@ pub(crate) fn engine_batch_init(
     opts: Option<InitOptions>,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let _admission = lock.available()?;
     let mut batch = lock_engine(&state.batch)?;
     if batch.workers.contains_key(&worker_id) {
-        return Err("Batch worker is already initialized".to_string());
+        return Err("Batch worker is already initialized".into());
     }
     batch.workers.insert(worker_id, BatchWorker::new(opts));
     Ok(())
@@ -277,12 +289,12 @@ pub(crate) fn engine_batch_load_nnue(
     args: EngineLoadNnueArgs,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let model = state
         .models
         .register(NnueModel::new(&app, args)?, NnueModel::load)?;
     let _admission = lock.available()?;
-    lock_engine(&state.batch)?.select_nnue(&worker_id, model)
+    Ok(lock_engine(&state.batch)?.select_nnue(&worker_id, model)?)
 }
 
 #[tauri::command]
@@ -298,7 +310,7 @@ pub(crate) fn engine_batch_search(
     let mut batch = lock_engine(&state.batch)?;
     let mut main = lock_engine(&state.inner)?;
     if main.running() {
-        return Err("内蔵エンジンで別の探索を実行中です".into());
+        return Err(search_in_progress());
     }
     main.stop_and_reclaim();
     batch.start(
@@ -353,7 +365,7 @@ pub(crate) fn engine_batch_analysis_start(
     let mut batch = lock_engine(&state.batch)?;
     let mut main = lock_engine(&state.inner)?;
     if main.running() {
-        return Err("内蔵エンジンで別の探索を実行中です".into());
+        return Err(search_in_progress());
     }
     if resume
         && batch
@@ -398,6 +410,13 @@ pub(crate) fn engine_batch_analysis_start(
         batch.restore_if_idle();
     }
     result
+}
+
+fn search_in_progress() -> CommandError {
+    CommandError::coded(
+        ErrorCode::SearchInProgress,
+        "Built-in engine is running another search",
+    )
 }
 
 fn analysis_session_unavailable() -> CommandError {
@@ -693,7 +712,7 @@ mod tests {
             mock_load,
         )
         .unwrap_err();
-        assert!(error.message().contains("登録されていません"));
+        assert_eq!(error.code(), Some(ErrorCode::EvaluatorNotRegistered));
         previous.apply();
     }
 
@@ -787,7 +806,7 @@ mod tests {
             )
             .unwrap_err();
         assert_eq!(error.code(), Some(ErrorCode::EvaluatorInUse));
-        assert!(
+        assert_eq!(
             prepare_main_search(
                 &mut main,
                 &mut batch,
@@ -796,8 +815,8 @@ mod tests {
                 mock_load
             )
             .unwrap_err()
-            .message()
-            .contains("一括解析中")
+            .code(),
+            Some(ErrorCode::BatchAnalysisRunning)
         );
         let active = batch
             .worker("b")

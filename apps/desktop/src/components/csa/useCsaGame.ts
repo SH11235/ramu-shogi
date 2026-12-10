@@ -5,6 +5,7 @@
  * start/stop/reset の操作関数を提供する。
  */
 
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen } from "@tauri-apps/api/event";
@@ -157,7 +158,8 @@ type CsaSessionEvent =
           raw_reason_line: string | null;
       }
     | { type: "disconnected"; reason: string }
-    | { type: "error"; kind: string; message: string };
+    /** `code` が付いた失敗は、画面が `code` と `detail` から表示言語の文を作る。 */
+    | { type: "error"; kind: string; message: string; code?: string; detail?: string };
 
 // ─── Reducer ───
 
@@ -275,7 +277,7 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
             return {
                 ...state,
                 status: "error",
-                error: event.message,
+                error: event.code === undefined ? event.message : engineErrorText(event),
             };
 
         default:
@@ -341,7 +343,7 @@ export function useCsaGame(): UseCsaGameReturn {
                 event: {
                     type: "error",
                     kind: "start",
-                    message: e instanceof Error ? e.message : String(e),
+                    message: engineErrorText(e),
                 },
             });
         } finally {
@@ -358,7 +360,7 @@ export function useCsaGame(): UseCsaGameReturn {
                 event: {
                     type: "error",
                     kind: "stop",
-                    message: e instanceof Error ? e.message : String(e),
+                    message: engineErrorText(e),
                 },
             });
         }

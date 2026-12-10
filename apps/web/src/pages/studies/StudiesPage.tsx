@@ -30,6 +30,10 @@ import {
     type StudyImportOperation,
     StudyStartFromHirateButton,
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
+import {
+    studyApiErrorText,
+    studyErrorText,
+} from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
     studyOriginLabel,
@@ -256,11 +260,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             } catch (failure) {
                 if (cancelled) return;
                 setLocal([]);
-                setError(
-                    t("studiesPage.list.loadLocalError", {
-                        detail: failure instanceof Error ? failure.message : String(failure),
-                    }),
-                );
+                setError(t("studiesPage.list.loadLocalError", { detail: studyErrorText(failure) }));
             }
         };
 
@@ -409,8 +409,10 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     // セッション切れなら、ログイン状態を取り直す（削除できなかったことは下で伝える）。
                     if (deleted.status === 401) dispatchAuthSessionSyncEvent();
                     throw new Error(
-                        deleted.error.message ??
+                        studyApiErrorText(
+                            deleted.error,
                             t("studiesPage.list.deleteStatusError", { status: deleted.status }),
+                        ),
                     );
                 }
                 if (!deleted.ok && deleted.status === 404) {
@@ -438,11 +440,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 removeStudyCommentDrafts(target.id);
             }
         } catch (failure) {
-            setError(
-                t("studiesPage.list.deleteError", {
-                    detail: failure instanceof Error ? failure.message : String(failure),
-                }),
-            );
+            setError(t("studiesPage.list.deleteError", { detail: studyErrorText(failure) }));
         }
     };
 

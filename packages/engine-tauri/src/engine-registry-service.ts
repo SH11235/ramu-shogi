@@ -1,4 +1,4 @@
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { invokeCommand as tauriInvoke } from "./invoke-command";
 
 /** USI オプション定義（discriminated union） */
 export type UsiOptionDef =

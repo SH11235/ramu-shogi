@@ -9,6 +9,7 @@ import type { EngineClient, EngineInfoEvent } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import { formatEngineOperationError } from "../engineOperationMessage";
 import { readStoredValue } from "../shogi-match/hooks/useLocalStorage";
+import { studyErrorText } from "./studyErrorText";
 
 export const STUDY_BOOK_ENABLED = "shogi:studyBookRecording";
 
@@ -172,7 +173,9 @@ export function studyBookRecorder(
                 pending = pending
                     .then(persist)
                     .catch((error) =>
-                        onError(t("study.bookRecording.saveError", { detail: String(error) })),
+                        onError(
+                            t("study.bookRecording.saveError", { detail: studyErrorText(error) }),
+                        ),
                     );
                 onWrite?.(pending);
             },

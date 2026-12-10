@@ -260,6 +260,13 @@ export type {
 export { copyStudyDocument, StudyCopyError, summarizeStudyCopy } from "./study/copy";
 // study/doc-diff
 export { diffStudyDocuments } from "./study/doc-diff";
+// study/errors
+export type { StudyErrorIssue, StudyIssueCarrier, StudyStorageOperation } from "./study/errors";
+export {
+    createStudyIssueError,
+    STUDY_API_RATE_LIMITED,
+    studyErrorIssue,
+} from "./study/errors";
 // study/highlights
 export type { StudyHighlight, StudyHighlightKind } from "./study/highlights";
 export {

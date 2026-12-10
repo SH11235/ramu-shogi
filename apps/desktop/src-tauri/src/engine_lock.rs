@@ -5,6 +5,8 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::command_error::{CommandError, ErrorCode};
+
 /// エンジン排他制御
 pub struct EngineLock {
     locked: Mutex<bool>,
@@ -24,7 +26,7 @@ impl EngineLock {
     }
 
     /// ロックを取得し、RAII ガードを返す。既にロック中ならエラー。
-    pub fn acquire(self: &Arc<Self>) -> Result<EngineLockGuard, String> {
+    pub fn acquire(self: &Arc<Self>) -> Result<EngineLockGuard, CommandError> {
         let mut guard = self.available()?;
         *guard = true;
         Ok(EngineLockGuard {
@@ -32,10 +34,13 @@ impl EngineLock {
         })
     }
 
-    pub(crate) fn available(&self) -> Result<MutexGuard<'_, bool>, String> {
+    pub(crate) fn available(&self) -> Result<MutexGuard<'_, bool>, CommandError> {
         let guard = recover_lock(&self.locked);
         if *guard {
-            return Err("CSA対局中のためエンジンは使用できません".to_string());
+            return Err(CommandError::coded(
+                ErrorCode::CsaGameRunning,
+                "Engine is reserved by a CSA game",
+            ));
         }
         Ok(guard)
     }

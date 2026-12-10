@@ -8,6 +8,7 @@ use serde_json::Value;
 use tauri::Runtime;
 use tauri_plugin_store::Store;
 
+use crate::command_error::{CommandError, ErrorCode};
 use crate::usi_engine::EngineRegistration;
 
 const ENGINES_KEY: &str = "engines";
@@ -42,18 +43,25 @@ impl<R: Runtime> EngineStore for Store<R> {
     }
 }
 
-pub fn load_registrations(store: &impl EngineStore) -> Result<Vec<EngineRegistration>, String> {
+pub fn load_registrations(
+    store: &impl EngineStore,
+) -> Result<Vec<EngineRegistration>, CommandError> {
     match store.get(ENGINES_KEY) {
         None => Ok(Vec::new()),
-        Some(value) => serde_json::from_value(value)
-            .map_err(|e| format!("登録済みエンジンの一覧を読み込めません: {e}")),
+        Some(value) => serde_json::from_value(value).map_err(|e| {
+            CommandError::coded_with(
+                ErrorCode::EngineListUnreadable,
+                "Engine registrations are unreadable",
+                e.to_string(),
+            )
+        }),
     }
 }
 
 pub fn find_registration(
     store: &impl EngineStore,
     registration_id: &str,
-) -> Result<Option<EngineRegistration>, String> {
+) -> Result<Option<EngineRegistration>, CommandError> {
     Ok(load_registrations(store)?
         .into_iter()
         .find(|r| r.id == registration_id))
@@ -71,7 +79,7 @@ fn write_registrations(
 pub fn upsert_registration(
     store: &impl EngineStore,
     registration: EngineRegistration,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let mut registrations = load_registrations(store)?;
     if let Some(existing) = registrations.iter_mut().find(|r| r.id == registration.id) {
         *existing = registration;
@@ -79,15 +87,18 @@ pub fn upsert_registration(
         registrations.push(registration);
     }
     write_registrations(store, &registrations)?;
-    store.save()
+    Ok(store.save()?)
 }
 
-pub fn delete_registration(store: &impl EngineStore, registration_id: &str) -> Result<(), String> {
+pub fn delete_registration(
+    store: &impl EngineStore,
+    registration_id: &str,
+) -> Result<(), CommandError> {
     let mut registrations = load_registrations(store)?;
     registrations.retain(|r| r.id != registration_id);
     write_registrations(store, &registrations)?;
     store.delete(&options_key(registration_id));
-    store.save()
+    Ok(store.save()?)
 }
 
 #[cfg(test)]

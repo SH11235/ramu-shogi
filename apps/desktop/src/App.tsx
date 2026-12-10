@@ -21,10 +21,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@shogi/ui/components/dialog";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import {
     createStudyFromKifuTree,
     openStudyFromViewerPosition,
 } from "@shogi/ui/components/study-workspace/studyEntry";
+import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { ActiveEngineSettingsPanel } from "./components/ActiveEngineSettingsPanel";
@@ -121,11 +123,7 @@ function App() {
             (created) => handleOpenStudy(created.studyId, created.viewerNodeId),
             (error: unknown) => {
                 console.error("[study] 研究ノートを作れませんでした", error);
-                setStudyError(
-                    t("desktop.app.createStudyError", {
-                        detail: error instanceof Error ? error.message : String(error),
-                    }),
-                );
+                setStudyError(t("desktop.app.createStudyError", { detail: studyErrorText(error) }));
             },
         );
     };
@@ -212,7 +210,7 @@ function App() {
                 console.error("Failed to load engine registrations:", e);
                 setStoreError(
                     t("desktop.app.loadEngineError", {
-                        detail: e instanceof Error ? e.message : String(e),
+                        detail: engineErrorText(e),
                     }),
                 );
             });

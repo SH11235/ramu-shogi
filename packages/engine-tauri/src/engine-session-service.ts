@@ -1,4 +1,4 @@
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { invokeCommand as tauriInvoke } from "./invoke-command";
 
 /**
  * 起動中エンジンセッションに対するオプション操作サービス。

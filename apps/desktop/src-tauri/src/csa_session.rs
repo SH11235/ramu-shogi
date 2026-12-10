@@ -68,7 +68,7 @@ fn run_csa_session_blocking(
 
     oss_config
         .validate()
-        .map_err(|e| CsaError::ConfigInvalid(format!("CsaClientConfig 検証失敗: {e}")))?;
+        .map_err(|e| CsaError::ConfigInvalid(e.to_string()))?;
 
     let game_count = config.game.max_games.max(1);
     let mut reconnect = config.reconnect.as_ref();
@@ -126,7 +126,7 @@ fn connect_for_game(
         oss_config.server.port,
         oss_config.server.keepalive.tcp,
     )
-    .map_err(|e| CsaError::Session(format!("接続失敗: {e}")))?;
+    .map_err(|e| CsaError::ConnectFailed(e.to_string()))?;
 
     // ログイン (新規 or resume)
     if let Some(reconnect) = reconnect {
@@ -136,7 +136,7 @@ fn connect_for_game(
             &reconnect.game_id,
             &reconnect.token,
         )
-        .map_err(|e| CsaError::Session(format!("再接続ログイン失敗: {e}")))?;
+        .map_err(|e| CsaError::ReloginFailed(e.to_string()))?;
     } else {
         conn.login(&oss_config.server.id, &oss_config.server.password)
             .map_err(|e| CsaError::Login(e.to_string()))?;
@@ -163,7 +163,7 @@ fn create_engine(
                     stderr_passthrough: false,
                 },
             )
-            .map_err(|e| CsaError::EngineError(format!("外部エンジン起動失敗: {e}")))?;
+            .map_err(|e| CsaError::EngineStartFailed(e.to_string()))?;
             Box::new(usi_engine)
         }
         CsaEngineType::Builtin => Box::new(BuiltinEngineDriver::new(Arc::clone(engine_state))),
@@ -270,19 +270,29 @@ pub(crate) fn convert_engine_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command_error::ErrorCode;
 
     #[test]
     fn login_error_explains_invalid_credentials_and_keeps_server_details() {
-        let login = |detail: &str| CsaError::Login(detail.to_owned()).to_string();
+        let login = |detail: &str| CsaError::Login(detail.to_owned()).issue();
         assert_eq!(
             login("ログイン失敗: LOGIN:incorrect"),
-            "ログインできませんでした。ユーザーIDとパスワードを確認してください。"
+            (ErrorCode::CsaLoginIncorrect, None)
         );
         assert_eq!(
             login("ログイン失敗: LOGIN:incorrect rate_limited retry_after=5"),
-            "ログインできませんでした。LOGIN:incorrect rate_limited retry_after=5"
+            (
+                ErrorCode::CsaLoginFailed,
+                Some("LOGIN:incorrect rate_limited retry_after=5".to_owned())
+            )
         );
-        assert!(login("connection reset").contains("connection reset"));
+        assert_eq!(
+            login("connection reset"),
+            (
+                ErrorCode::CsaLoginFailed,
+                Some("connection reset".to_owned())
+            )
+        );
     }
 
     #[test]

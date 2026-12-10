@@ -299,3 +299,26 @@ describe("棋譜の中身を理由に断った失敗の見分け", () => {
         expect(isStudyKifuRejection(failure)).toBe(false);
     });
 });
+
+it("連続対局の取り込みの保存に失敗し、作ったノートも消せないときは、失敗の理由を表示言語で示す", async () => {
+    const START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+    const line = (gameId: number) =>
+        JSON.stringify({
+            type: "move",
+            game_id: gameId,
+            ply: 1,
+            sfen_before: START,
+            move_usi: "7g7f",
+        });
+    const source = parseKifuTextForStudy([line(1), line(2)].join("\n"));
+    const { createStudy, deps } = setupImport();
+    createStudy.mockResolvedValueOnce(undefined).mockRejectedValueOnce(
+        Object.assign(new Error("IndexedDB quota exceeded"), {
+            studyIssue: { code: "storageQuotaExceeded" },
+        }),
+    );
+    const sync = { ...deps.sync, deleteStudy: vi.fn(async () => Promise.reject(new Error("x"))) };
+    await expect(createStudyFromKifuSource(source, { ...deps, sync })).rejects.toThrow(
+        "ブラウザの保存容量が足りません",
+    );
+});

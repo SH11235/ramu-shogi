@@ -1,6 +1,7 @@
 import type { NnueSelection } from "@shogi/app-core";
 import { detectParallelism } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
+import { engineErrorText } from "../../engineOperationMessage";
 import type { EngineOption, EngineThreadSettings, PassRightsSettings } from "../types";
 import { resolveBatchWorkerCount } from "../utils/threadOptions";
 import { useBatchAnalysis } from "./useBatchAnalysis";
@@ -105,7 +106,10 @@ export function useMatchAnalysis({
         },
         onError: (ply, error) => {
             if (analysisEngineOption?.batch) {
-                setMessage({ text: String(error.cause ?? error.message), type: "error" });
+                setMessage({
+                    text: engineErrorText(error, String(error.cause ?? error.message)),
+                    type: "error",
+                });
             }
             console.error(`解析エラー (ply=${ply}):`, error);
         },

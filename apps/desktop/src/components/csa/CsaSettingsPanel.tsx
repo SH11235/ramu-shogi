@@ -7,6 +7,7 @@ import { t } from "@shogi/i18n";
  */
 
 import { Button } from "@shogi/ui/components/button";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import { Input } from "@shogi/ui/components/input";
 import {
     Select,
@@ -143,7 +144,7 @@ export function CsaSettingsPanel({ onStart, lastConfig }: CsaSettingsPanelProps)
         } catch (e) {
             setSaveMessage(
                 t("desktop.csaSettings.saveError", {
-                    detail: e instanceof Error ? e.message : String(e),
+                    detail: engineErrorText(e),
                 }),
             );
         }
