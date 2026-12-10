@@ -101,10 +101,11 @@ mod tests {
         assert!(!index.exists());
     }
 
-    /// ウイルス対策ソフトなどが削除を許さずに開いている状態を再現する。
+    /// 書き上げた直後の一時ファイルを、ウイルス対策ソフトなどが削除を許さずに
+    /// 開いている状態を再現する。置き換え先は消せるが、改名は失敗する。
     #[cfg(windows)]
     #[tokio::test]
-    async fn locked_destination_keeps_existing_file_on_windows() {
+    async fn locked_upload_keeps_existing_file_on_windows() {
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_SHARE_READ: u32 = 0x1;
 
@@ -116,14 +117,13 @@ mod tests {
         let lock = fs::OpenOptions::new()
             .read(true)
             .share_mode(FILE_SHARE_READ)
-            .open(&dest)
+            .open(&temp)
             .unwrap();
 
         assert!(replace_with_upload(&temp, &index, &dest).await.is_err());
         drop(lock);
 
         assert_eq!(fs::read(&dest).unwrap(), b"old");
-        assert!(!temp.exists());
         assert!(!index.exists());
     }
 }

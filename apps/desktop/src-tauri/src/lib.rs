@@ -1752,8 +1752,8 @@ async fn save_nnue_chunk(app: AppHandle, args: SaveNnueChunkArgs) -> Result<(), 
     } else {
         tokio::fs::metadata(&temp_path)
             .await
-            .map(|metadata| metadata.len())
-            .unwrap_or(0)
+            .map_err(|e| format!("Failed to read temp file size: {e}"))?
+            .len()
     };
     if let Err(e) = nnue_file::check_upload_size(received_len, data.len()) {
         nnue_file::discard_upload(&temp_path, &index_path).await;
