@@ -94,8 +94,19 @@ function Labeled({ label, children }: { label: string; children: ReactNode }): R
     );
 }
 
-/** 研究ノートの評価値グラフの欄（PC の広い画面は 56px、スマホは盤の下の残り）。 */
-function StudyGraph({ game, isMobile }: { game: GameKey; isMobile: boolean }): ReactElement {
+/**
+ * 研究ノートの評価値グラフの欄。PC の広い画面は 56px、PC の狭い画面（右の列）は 72px、スマホは盤の下の
+ * 残り。PC は見出しの切り替えに破線の見本があるので、凡例に破線を出さない。
+ */
+function StudyGraph({
+    game,
+    isMobile,
+    height,
+}: {
+    game: GameKey;
+    isMobile: boolean;
+    height: number;
+}): ReactElement {
     const { values, markers, current } = GAMES[game];
     return (
         <section
@@ -106,10 +117,9 @@ function StudyGraph({ game, isMobile }: { game: GameKey; isMobile: boolean }): R
                 compact
                 evalHistory={toHistory(values)}
                 secondaryHistory={toHistory(importedOf(values))}
-                secondaryLabel={t("study.evalGraph.importedLabel")}
+                secondaryLabel={isMobile ? t("study.evalGraph.importedLabel") : undefined}
                 currentPly={current}
-                height={isMobile ? 132 : 56}
-                legendPlacement={isMobile ? "row" : "inline"}
+                height={height}
                 markers={markers}
                 onPlySelect={() => {}}
                 onMarkerSelect={() => {}}
@@ -141,7 +151,6 @@ function ViewerGraph({ game, isMobile }: { game: GameKey; isMobile: boolean }): 
             height={96}
             onPlySelect={() => {}}
             scrubbable
-            legendPlacement="row"
         />
     );
 }
@@ -168,11 +177,24 @@ function Screens({ game, isMobile }: { game: GameKey; isMobile: boolean }): Reac
             className="flex flex-col gap-6 bg-background p-4"
             style={{ width: isMobile ? 375 : 1280, boxSizing: "border-box" }}
         >
-            <Labeled label="研究ノート">
-                <div style={{ width: isMobile ? "100%" : 560 }}>
-                    <StudyGraph game={game} isMobile={isMobile} />
+            {isMobile ? (
+                <Labeled label="研究ノート">
+                    <StudyGraph game={game} isMobile height={150} />
+                </Labeled>
+            ) : (
+                <div className="flex items-start gap-6">
+                    <Labeled label="研究ノート（PC の広い画面）">
+                        <div style={{ width: 612 }}>
+                            <StudyGraph game={game} isMobile={false} height={56} />
+                        </div>
+                    </Labeled>
+                    <Labeled label="研究ノート（PC の狭い画面）">
+                        <div style={{ width: 333 }}>
+                            <StudyGraph game={game} isMobile={false} height={72} />
+                        </div>
+                    </Labeled>
                 </div>
-            </Labeled>
+            )}
             <Labeled label="観戦の単局">
                 <ViewerGraph game={game} isMobile={isMobile} />
             </Labeled>

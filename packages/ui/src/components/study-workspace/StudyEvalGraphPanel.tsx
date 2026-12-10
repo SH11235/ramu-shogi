@@ -24,9 +24,6 @@ import {
     studyScoreSide,
 } from "./studyView";
 
-/** スマートフォンで凡例に使う 1 行の高さ（px、text-xs の行と上の余白）。 */
-const LEGEND_ROW_HEIGHT = 18;
-
 export type StudyGraphSeries = "source" | "analysis";
 
 /** 見出しに出す、いまの局面の値（局面の帯と同じ値）。 */
@@ -417,21 +414,19 @@ export function StudyEvalGraphPanel({
                     }))}
                     evalHistory={graph.history}
                     secondaryHistory={graph.secondaryHistory}
+                    // PC は見出しの切り替えに破線の見本があるので、凡例には破線を出さない。
                     secondaryLabel={
-                        graph.primary === "analysis"
-                            ? t("study.evalGraph.importedLabel")
-                            : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
+                        !isMobile
+                            ? undefined
+                            : graph.primary === "analysis"
+                              ? t("study.evalGraph.importedLabel")
+                              : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
                     }
                     currentPly={currentPly}
                     // PC の広い画面では右の 2 列にまたがって横長に置くので、低くして列の高さを空ける。
-                    // スマートフォンは凡例を手数の下の行に置くので、その行の分だけグラフを低くする（欄の高さは変えない）。
-                    legendPlacement={isMobile ? "row" : "inline"}
                     height={
                         isMobile
-                            ? Math.max(
-                                  40,
-                                  Math.floor((mobileSlotHeight ?? 102) - 62 - LEGEND_ROW_HEIGHT),
-                              )
+                            ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62))
                             : isWide
                               ? 56
                               : 72

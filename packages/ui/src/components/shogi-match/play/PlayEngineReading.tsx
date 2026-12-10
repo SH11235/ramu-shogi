@@ -549,16 +549,17 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
     if (points.length === 0) return null;
 
     // AI が指した手の評価値だけを、手数の位置に置く（人が指した手と、始めた局面より前は空ける）。
-    const evalByPly = new Map(points.map((move) => [move.ply, move]));
-    const evalHistory: EvalHistory[] = Array.from({ length: kifMoves.length + 1 }, (_, ply) => {
-        const move = evalByPly.get(ply);
-        return {
-            ply,
-            mover: move ? moverOf(move) : undefined,
-            evalCp: move?.engineSearch?.scoreCp ?? null,
-            evalMate: move?.engineSearch?.scoreMate ?? null,
-        };
-    });
+    // 指した側は空けた手にも入れる（後手番から始まる棋譜で、手数の偶奇と食い違わないように）。
+    const evaluated = new Set(points);
+    const evalHistory: EvalHistory[] = [
+        { ply: 0, evalCp: null, evalMate: null },
+        ...kifMoves.map((move) => ({
+            ply: move.ply,
+            mover: moverOf(move),
+            evalCp: evaluated.has(move) ? (move.engineSearch?.scoreCp ?? null) : null,
+            evalMate: evaluated.has(move) ? (move.engineSearch?.scoreMate ?? null) : null,
+        })),
+    ];
     const last = points[points.length - 1];
     const lastSearch = last.engineSearch;
     const engineSides = (["sente", "gote"] as const).filter(

@@ -77,3 +77,27 @@ it("追加の色付きの実線を同じ縦軸で描き、欠測で区切る", (
         container.querySelector('[data-series="secondary"]')?.getAttribute("stroke-dasharray"),
     ).toBe("4,3");
 });
+
+it("凡例には描いている線と印だけを出す", () => {
+    const { getByRole, rerender } = render(
+        createElement(EvalGraph, {
+            compact: true,
+            currentPly: 0,
+            evalHistory: history([0, 30, 60, 45]),
+        }),
+    );
+    const legendText = () => getByRole("list", { name: "グラフの凡例" }).textContent;
+    expect(legendText()).toBe("先手の手後手の手");
+
+    rerender(
+        createElement(EvalGraph, {
+            compact: true,
+            currentPly: 0,
+            evalHistory: history([0, 30, 60, 45]),
+            secondaryHistory: history([0, 20, 50, 40]),
+            secondaryLabel: "取込値",
+            markers: [{ ply: 2, tone: "dubious", label: "2手目（疑問手）" }],
+        }),
+    );
+    expect(legendText()).toBe("先手の手後手の手取込値疑問手");
+});

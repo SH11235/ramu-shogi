@@ -235,7 +235,6 @@ export function MobileAnalysisSheet({
                     height={96}
                     onPlySelect={onPlySelect}
                     scrubbable
-                    legendPlacement="row"
                 />
 
                 {/* いま見ている手。グラフでは 1 手単位に合わせにくいので、ここで前後に送る。 */}

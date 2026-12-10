@@ -8,7 +8,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { MouseEvent, PointerEvent, ReactElement } from "react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Card } from "../../card";
 import { type EvalHistory, mateScoreSide } from "../utils/kifFormat";
 
@@ -49,11 +49,6 @@ interface EvalGraphProps {
     onMarkerSelect?: (marker: EvalGraphMarker) => void;
     /** 凡例で `secondaryHistory` の破線に付ける名前。省略時は破線を凡例に出さない。 */
     secondaryLabel?: string;
-    /**
-     * 凡例の置き場所。`inline` は手数の行の始めと終わりの間（行を増やさない）、`row` は手数の行の下に
-     * 1 行足す（狭い画面で、手数の行に入りきらないとき）。
-     */
-    legendPlacement?: "inline" | "row";
 }
 
 /** 評価値グラフに重ねる印。 */
@@ -143,6 +138,95 @@ function evalToY(
     return center - position * (center - margin);
 }
 
+interface LegendItem {
+    key: string;
+    swatch: ReactElement;
+    label: string;
+}
+
+/** 凡例の項目の間と、凡例と手数の間（px、gap-2）。 */
+const LEGEND_GAP = 8;
+
+/**
+ * 手数の行。凡例は始めと終わりの手数の間に置き、並べきれない幅では手数を消して行を凡例に譲る
+ * （どちらでも 1 行で、グラフの欄の高さは変えない）。
+ */
+function PlyLegendRow({
+    startLabel,
+    endLabel,
+    items,
+    indent,
+}: {
+    startLabel: string;
+    endLabel: string;
+    items: readonly LegendItem[];
+    /** 手数をグラフの左端に揃えるための字下げ（px、縦軸の目盛りの幅）。 */
+    indent: number;
+}): ReactElement {
+    const rowRef = useRef<HTMLDivElement>(null);
+    const [legendOnly, setLegendOnly] = useState(false);
+    const itemsKey = items.map((item) => `${item.key}:${item.label}`).join("|");
+    useLayoutEffect(() => {
+        const row = rowRef.current;
+        const container = row?.parentElement;
+        if (!row || !container) return;
+        // 手数を消すと行の幅が変わるので、外側の幅から、手数と並べたときに使える幅を求めて比べる。
+        const update = () => {
+            const legendWidth = Array.from(
+                row.querySelectorAll<HTMLElement>("[data-legend-item]"),
+                (element) => element.offsetWidth + LEGEND_GAP,
+            ).reduce((sum, width) => sum + width, -LEGEND_GAP);
+            const endsWidth = Array.from(
+                row.querySelectorAll<HTMLElement>("[data-ply-end]"),
+                (element) => element.offsetWidth + LEGEND_GAP,
+            ).reduce((sum, width) => sum + width, 0);
+            setLegendOnly(legendWidth + endsWidth > container.clientWidth - indent);
+        };
+        update();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(update);
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [itemsKey, startLabel, endLabel, indent]);
+    const endClass = cn("shrink-0 font-mono tabular-nums", legendOnly && "invisible absolute");
+    return (
+        <div
+            ref={rowRef}
+            className="relative mt-0.5 flex items-center justify-between gap-2 text-xs text-wafuu-sumi-light"
+            style={{ marginLeft: legendOnly ? 0 : indent }}
+        >
+            <span data-ply-end className={endClass}>
+                {startLabel}
+            </span>
+            {items.length > 0 && (
+                <ul
+                    aria-label={t("match.evalGraph.legendLabel")}
+                    className={cn(
+                        "m-0 flex min-w-0 list-none items-center gap-x-2 overflow-hidden p-0",
+                        legendOnly ? "w-full justify-center" : "justify-center",
+                    )}
+                >
+                    {items.map((item) => (
+                        <li
+                            key={item.key}
+                            data-legend-item
+                            className="flex shrink-0 items-center gap-1 whitespace-nowrap"
+                        >
+                            <span aria-hidden="true" className="flex h-2.5 items-center">
+                                {item.swatch}
+                            </span>
+                            {item.label}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <span data-ply-end className={endClass}>
+                {endLabel}
+            </span>
+        </div>
+    );
+}
+
 /**
  * 評価値グラフ
  */
@@ -160,7 +244,6 @@ export function EvalGraph({
     additionalHistories = [],
     primaryColor,
     secondaryLabel,
-    legendPlacement = "inline",
 }: EvalGraphProps): ReactElement {
     const height = customHeight ?? (compact ? 60 : 80);
     const padding = { top: 4, bottom: 4, left: 0, right: 0 };
@@ -415,7 +498,7 @@ export function EvalGraph({
             .filter((marker) => marker.ply >= 0 && marker.ply < evalHistory.length)
             .map((marker) => marker.tone),
     );
-    const legendItems: { key: string; swatch: ReactElement; label: string }[] = [
+    const legendItems: LegendItem[] = [
         ...(primaryColor === undefined && senteSegments.length > 0
             ? [
                   {
@@ -458,21 +541,9 @@ export function EvalGraph({
                         : t("match.evalGraph.legendDubious"),
             })),
     ];
-    const legend = (
-        <ul
-            aria-label={t("match.evalGraph.legendLabel")}
-            className="m-0 flex min-w-0 list-none items-center justify-center gap-x-2 overflow-hidden p-0"
-        >
-            {legendItems.map((item) => (
-                <li key={item.key} className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-                    <span aria-hidden="true" className="flex h-2.5 items-center">
-                        {item.swatch}
-                    </span>
-                    {item.label}
-                </li>
-            ))}
-        </ul>
-    );
+    const endPlyLabel = t("match.evalGraph.plyLabel", {
+        count: Math.max(evalHistory.length - 1, 0),
+    });
 
     if (compact) {
         // コンパクト表示用のSVGコンテンツ
@@ -649,28 +720,20 @@ export function EvalGraph({
                     </div>
                 )}
 
-                {/* X軸ラベル（手数）。凡例は、始めと終わりの手数の間か、その下の行に置く。 */}
-                {legendItems.length > 0 && legendPlacement === "inline" ? (
-                    <div className="ml-8 mt-0.5 flex items-center justify-between gap-2 text-xs text-wafuu-sumi-light">
-                        <span className="shrink-0 font-mono tabular-nums">
-                            {t("match.evalGraph.plyLabel", { count: 0 })}
-                        </span>
-                        {legend}
-                        <span className="shrink-0 font-mono tabular-nums">
-                            {t("match.evalGraph.plyLabel", {
-                                count: Math.max(evalHistory.length - 1, 0),
-                            })}
-                        </span>
-                    </div>
+                {/* X軸ラベル（手数）。凡例があれば、始めと終わりの手数の間に置く。 */}
+                {legendItems.length > 0 ? (
+                    <PlyLegendRow
+                        startLabel={t("match.evalGraph.plyLabel", { count: 0 })}
+                        endLabel={endPlyLabel}
+                        items={legendItems}
+                        indent={32}
+                    />
                 ) : (
                     <div className="flex justify-between ml-8 mt-0.5 font-mono text-xs text-wafuu-sumi-light tabular-nums">
                         {xAxisLabels.map((ply) => (
                             <span key={ply}>{t("match.evalGraph.plyLabel", { count: ply })}</span>
                         ))}
                     </div>
-                )}
-                {legendItems.length > 0 && legendPlacement === "row" && (
-                    <div className="mt-0.5 text-xs text-wafuu-sumi-light">{legend}</div>
                 )}
             </>
         );
@@ -913,13 +976,7 @@ export function EvalGraph({
             </div>
 
             {/* 手数表示と凡例 */}
-            <div className="flex items-center justify-between gap-2 mt-1 ml-5 text-xs text-wafuu-sumi-light">
-                <span className="shrink-0 font-mono tabular-nums">0</span>
-                {legendItems.length > 0 && legend}
-                <span className="shrink-0 font-mono tabular-nums">
-                    {t("match.evalGraph.plyLabel", { count: Math.max(evalHistory.length - 1, 0) })}
-                </span>
-            </div>
+            <PlyLegendRow startLabel="0" endLabel={endPlyLabel} items={legendItems} indent={20} />
         </>
     );
 
