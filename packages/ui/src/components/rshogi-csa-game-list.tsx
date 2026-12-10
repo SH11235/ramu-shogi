@@ -124,10 +124,9 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
             </span>
         );
     }
-    // 名前の無い対局者は「☗勝」のように手番の印だけで示す。名前があるときは、同じ行の主題の
-    // 名前の隣に手番の印があるので、ここでは印を繰り返さない。
+    const mark = result.winner === "sente" ? "☗" : "☖";
+    // 名前の無い対局者は「☗勝」のように手番の印だけで示す。
     if (winnerName.trim() === "") {
-        const mark = result.winner === "sente" ? "☗" : "☖";
         return (
             <span className="font-medium text-wafuu-sumi">
                 {t("viewer.recordList.anonymousWinnerLabel", { mark, reason })}
@@ -135,12 +134,14 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
         );
     }
     // CSS の省略だと切れ目と「の勝ち」の間に隙間が残るので、文字数で縮める。
+    const name = shortenName(winnerName, WINNER_NAME_BUDGET);
+    // 同じ行の主題の名前の隣に手番の印があるので、勝者は名前だけで示す。両者が同じ名前の
+    // 対局 (自己対局など) は名前で区別できないので、手番の印を添える。
     return (
         <span className="font-medium text-wafuu-sumi">
-            {t("viewer.recordList.namedWinnerLabel", {
-                name: shortenName(winnerName, WINNER_NAME_BUDGET),
-                reason,
-            })}
+            {game.senteName === game.goteName
+                ? t("viewer.recordList.sameNameWinnerLabel", { mark, name, reason })
+                : t("viewer.recordList.namedWinnerLabel", { name, reason })}
         </span>
     );
 }

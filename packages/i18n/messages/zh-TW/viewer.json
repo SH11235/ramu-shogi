@@ -148,6 +148,7 @@
     "recordList.filterEventHintLabel": "依此賽事篩選（{event}）",
     "recordList.eventTagLabel": "<prefix>賽事：</prefix><name>{event}</name>",
     "recordList.moveCountLabel": "{count, plural, other {#手}}",
+    "recordList.sameNameWinnerLabel": "{mark}{name} 勝（{reason}）",
     "live.senteWinnerLabel": "先手勝利",
     "live.goteWinnerLabel": "後手勝利",
     "live.resultLabel": "{winnerLabel} ({reason})",

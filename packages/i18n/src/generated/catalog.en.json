@@ -2661,6 +2661,7 @@
     "viewer.recordList.noWinnerLabel": "No winner",
     "viewer.recordList.pendingResultLabel": "Result: Pending",
     "viewer.recordList.resultLabel": "{result} ({reason})",
+    "viewer.recordList.sameNameWinnerLabel": "{mark} {name} wins ({reason})",
     "viewer.result.abnormalLabel": "Abnormal end",
     "viewer.result.abortLabel": "Aborted",
     "viewer.result.checkmateLabel": "Checkmate",

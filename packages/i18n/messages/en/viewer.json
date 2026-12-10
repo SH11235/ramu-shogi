@@ -148,6 +148,7 @@
     "recordList.filterEventHintLabel": "Filter by this event ({event})",
     "recordList.eventTagLabel": "<prefix>Event: </prefix><name>{event}</name>",
     "recordList.moveCountLabel": "{count, plural, one {# move} other {# moves}}",
+    "recordList.sameNameWinnerLabel": "{mark} {name} wins ({reason})",
     "live.senteWinnerLabel": "Sente wins",
     "live.goteWinnerLabel": "Gote wins",
     "live.resultLabel": "{winnerLabel} ({reason})",

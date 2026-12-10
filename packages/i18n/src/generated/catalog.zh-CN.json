@@ -2661,6 +2661,7 @@
     "viewer.recordList.noWinnerLabel": "无胜负",
     "viewer.recordList.pendingResultLabel": "结果: 未确定",
     "viewer.recordList.resultLabel": "{result} ({reason})",
+    "viewer.recordList.sameNameWinnerLabel": "{mark}{name} 胜 ({reason})",
     "viewer.result.abnormalLabel": "异常结束",
     "viewer.result.abortLabel": "中断",
     "viewer.result.checkmateLabel": "将死",

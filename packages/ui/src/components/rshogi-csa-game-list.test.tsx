@@ -255,6 +255,23 @@ describe("RshogiCsaGameList", () => {
         expect(container.textContent).not.toContain("の勝ち");
     });
 
+    it("両者が同じ名前なら、勝者の名前に手番の印を添える", () => {
+        render(
+            <RshogiCsaGameList
+                games={[
+                    {
+                        ...SAMPLE_GAMES[0],
+                        senteName: "RAMU",
+                        goteName: "RAMU",
+                        result: { kind: "resignation", winner: "gote", endReason: "RESIGN" },
+                    },
+                ]}
+                onSelect={vi.fn()}
+            />,
+        );
+        expect(screen.getByText("☖RAMUの勝ち (投了)")).toBeDefined();
+    });
+
     it("見出しの長いエンジン名は「_」の直後を折り返し位置にする", () => {
         const { container } = render(
             <RshogiCsaGameList
