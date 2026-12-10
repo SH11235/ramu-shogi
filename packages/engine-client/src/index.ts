@@ -602,9 +602,4 @@ export interface MateClient {
     ): Promise<MateOutcome>;
 }
 
-export type { EngineCommandError, EngineCommandErrorCode } from "./command-error";
-export {
-    engineCommandErrorCode,
-    isEngineCommandError,
-    toEngineCommandError,
-} from "./command-error";
+export { isEngineCommandError, toEngineCommandError } from "./command-error";
