@@ -216,6 +216,28 @@ function ImportForm({
     const [saveError, setSaveError] = useState<string | null>(null);
     const attempt = useRef<AbortController | null>(null);
     useEffect(() => () => attempt.current?.abort(), []);
+    // 名前の欄の高さを、折り返した名前の行数に合わせる (欄の中でスクロールさせず、全文を見せる)。
+    const [titleField, setTitleField] = useState<HTMLTextAreaElement | null>(null);
+    useEffect(() => {
+        if (!titleField) return;
+        const fit = () => {
+            const border = titleField.offsetHeight - titleField.clientHeight;
+            titleField.style.height = "auto";
+            titleField.style.height = `${titleField.scrollHeight + border}px`;
+        };
+        fit();
+        // 幅が変わると折り返す位置も変わる。
+        if (typeof ResizeObserver === "undefined") return;
+        let width = titleField.clientWidth;
+        const observer = new ResizeObserver(() => {
+            if (titleField.clientWidth === width) return;
+            width = titleField.clientWidth;
+            fit();
+        });
+        observer.observe(titleField);
+        return () => observer.disconnect();
+        // title は処理の中で読まないが、名前が変わるたびに高さを合わせ直す。
+    }, [titleField, title]);
     const trimmedTitle = title.trim();
     const titleError = !trimmedTitle
         ? t("studiesPage.import.titleRequiredError")
@@ -403,12 +425,13 @@ function ImportForm({
                         <textarea
                             id="import-study-title"
                             value={title}
+                            ref={setTitleField}
                             rows={1}
                             disabled={isSaving || isOpening}
                             aria-invalid={titleError !== null}
                             aria-describedby={titleError ? "import-study-title-error" : undefined}
                             // 長い名前も全部見えるよう折り返す。名前は 1 行なので、改行は入れずに保存する。
-                            className="field-sizing-content min-h-10 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                            className="min-h-10 w-full resize-none overflow-hidden rounded-md border border-input bg-transparent px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
                             onChange={(event) =>
                                 setTitle(event.target.value.replace(/[\r\n]+/g, " "))
                             }
