@@ -41,10 +41,14 @@ export function useLegalMovePrefetch({
     useEffect(() => {
         if (!isMatchRunning || !positionReady) return;
         if (sides[positionTurn].role !== "human") return;
-        const ply = moves.length;
         const passRightsOption = passRights.getPassRightsOption();
         const movesKey = buildLegalCacheKey(startSfen, moves, passRightsOption);
-        if (legalCache.isCached(movesKey)) return;
+        if (legalCache.isCached(movesKey)) {
+            // 同じ局面で再実行されると先の取得は中断扱いになるので、キャッシュに入った結果をここで反映する
+            const cached = legalCache.getCached();
+            if (cached) passRights.setCanPassLegal(cached.has("pass"));
+            return;
+        }
 
         const resolver = async () => {
             if (fetchLegalMoves) {
@@ -53,15 +57,20 @@ export function useLegalMovePrefetch({
             return getPositionService().getLegalMoves(startSfen, moves, passRightsOption);
         };
 
+        // 局面が変わるか対局が終わるとエフェクトが片付けられるので、その後に届いた結果は捨てる
+        let cancelled = false;
         // エラーはパスボタンクリック時の再解決に委ねる
         void legalCache
             .getOrResolve(movesKey, resolver)
             .then((result) => {
-                if (moves.length === ply) {
+                if (!cancelled) {
                     passRights.setCanPassLegal(result.has("pass"));
                 }
             })
             .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
     }, [
         fetchLegalMoves,
         isMatchRunning,
