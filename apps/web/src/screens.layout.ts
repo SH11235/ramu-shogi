@@ -63,13 +63,13 @@ function gameListFixture(publicOnly: boolean) {
 
 /**
  * API は開発サーバーとは別のプロセスで動くので、どの機械でも同じ画面になるよう試験の中で答える。
- * 一覧を描く画面は一覧を返し、ほかは API に届かないときの表示で測る
+ * 一覧を描く画面は一覧を返し、ほかは 404 (アプリはバックエンドの無い未ログインとして扱う) にする
  */
 async function routeApi(page: Page): Promise<void> {
     // 後から足した route が先に当たる
     await page.route(
         (url) => url.pathname.startsWith("/api/"),
-        (route) => route.abort("connectionrefused"),
+        (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
     );
     await page.route(/\/api\/(public\/)?games(\?.*)?$/, (route) =>
         route.fulfill({ json: gameListFixture(route.request().url().includes("/api/public/")) }),
@@ -156,7 +156,18 @@ const SCREENS: readonly Screen[] = [
         },
     },
     // 公開ページも言語の接頭辞つきの URL で開く (本文が訳し終わっていなくても画面は使える)
-    { name: "play", path: "/play", public: true, ready: mainReady },
+    {
+        name: "play",
+        path: "/play",
+        public: true,
+        // 相手の選択欄の文は配布 AI の一覧 (manifest) を読んでから決まるので、読み終えてから測る
+        ready: (page) =>
+            page.waitForFunction(() =>
+                document
+                    .querySelector<HTMLSelectElement>("#play-setup-opponent")
+                    ?.selectedOptions[0]?.textContent?.includes("RAMU"),
+            ),
+    },
     {
         name: "nnue",
         path: "/nnue",
@@ -177,7 +188,12 @@ const SCREENS: readonly Screen[] = [
     { name: "publicGames", path: "/public/games", public: true, ready: mainReady },
     { name: "games", path: "/games", public: false, ready: mainReady },
     { name: "newStudy", path: "/studies/new", public: false, ready: mainReady },
-    { name: "createRoom", path: "/online/create", public: false, ready: mainReady },
+    {
+        name: "createRoom",
+        path: "/online/create",
+        public: false,
+        ready: (page) => page.locator("#player-name").waitFor(),
+    },
     {
         name: "study",
         path: "/studies",
