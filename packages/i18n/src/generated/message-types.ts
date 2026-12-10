@@ -816,7 +816,6 @@ export interface MessageArgs {
     "match.kifuEval.tooltipDepth": { "depth": number };
     "match.kifuEval.unavailableLabel": undefined;
     "match.kifuImport.applyMoveError": { "move": string | number; "ply": number };
-    "match.kifuImport.applyPlyError": { "ply": number };
     "match.kifuImport.applySfenError": { "error": string | number };
     "match.kifuImport.csaCapabilities": undefined;
     "match.kifuImport.emptyInputError": undefined;

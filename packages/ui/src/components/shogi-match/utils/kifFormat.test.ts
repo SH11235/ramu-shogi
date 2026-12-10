@@ -839,6 +839,7 @@ describe("formatRejectedMove", () => {
 
     it("移動元に駒が無ければ、移動先と移動元だけを示す", () => {
         expect(formatRejectedMove("5e5d+", position)).toBe("☖5四成(55)");
+        expect(formatRejectedMove("5e7f", position, "7f" as Square)).toBe("☖同　(55)");
         expect(formatRejectedMove("P*5e", { ...position, turn: "sente" })).toBe("☗5五歩");
     });
 });

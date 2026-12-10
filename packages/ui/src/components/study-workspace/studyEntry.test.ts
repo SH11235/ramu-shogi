@@ -217,3 +217,25 @@ describe("指せない手を含む棋譜", () => {
         );
     });
 });
+
+it("定跡 JSON の指せない手も、棋譜の表記で示す", () => {
+    const zero = "0".repeat(64);
+    const key = STUDY_HIRATE_SFEN.split(" ").slice(0, 3).join(" ");
+    const text = JSON.stringify({
+        content_sha256: zero,
+        format: "rshogi-book-slice",
+        version: 1,
+        header: {
+            master: { name: "book-v1" },
+            start_sfen: STUDY_HIRATE_SFEN,
+            root_moves: [],
+            root_key: key,
+        },
+        positions: {
+            [key]: { moves: { "5e5d": { origin: "tree", line_rank: 0, value_black: null } } },
+        },
+        errors: [],
+    });
+    const signed = text.replace(zero, sha256Hex(utf8Encode(text)));
+    expect(() => parseKifuTextForStudy(signed)).toThrow("定跡に指せない手があります: ☗5四(55)");
+});

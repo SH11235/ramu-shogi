@@ -28,7 +28,8 @@ type BookSliceIssue =
               | "duplicatePosition"
               | "invalidScore";
       }
-    | { code: "illegalMove"; move: string };
+    /** `position` はその手を指す直前の局面、`previousMove` はそこへ来た手 (根なら null)。 */
+    | { code: "illegalMove"; move: string; position: PositionState; previousMove: string | null };
 
 export class BookSliceError extends Error {
     constructor(
@@ -175,7 +176,12 @@ export function parseBookSlice(input: string | ArrayBuffer) {
                 throw new BookSliceError({ code: "invalidScore" });
             const next = isStudyUsiMove(move) ? applyUsiMoveStrict(position, move) : null;
             if (!next?.ok || (move.startsWith("P*") && isCheckmate(next.next)))
-                throw new BookSliceError({ code: "illegalMove", move });
+                throw new BookSliceError({
+                    code: "illegalMove",
+                    move,
+                    position,
+                    previousMove: tree.nodes[id].usiMove,
+                });
             const childId = studyChildNodeId(id, move);
             tree.nodes[id].children.push(childId);
             tree.nodes[childId] = {

@@ -257,7 +257,7 @@ describe("棋譜の貼り付け", () => {
         expect(replay).toHaveBeenCalledWith(expect.any(String), ["7g7f", "7g7f"], {});
         expect(harness.mutate).not.toHaveBeenCalled();
         expect(harness.addMoveCalls).toEqual([]);
-        expect(result.current.error).toContain("2 手目は不正です");
+        expect(result.current.error).toContain("2 手目（☖同　(77)）を適用できません");
         expect(result.current.success).toBe(false);
         expect(result.current.inputValue).toBe(text);
     });
@@ -349,7 +349,7 @@ describe("変化つき KIF の棋譜読込", () => {
                 onImportKif: harness.importKif,
                 onImportSfen: harness.importSfen,
             }),
-        ).rejects.toThrow("指せない手です");
+        ).rejects.toThrow("2 手目（☖8四歩(83)）を適用できません");
         expect(harness.loadTree).not.toHaveBeenCalled();
         expect(harness.mutate).not.toHaveBeenCalled();
     });

@@ -814,7 +814,6 @@
     "match.kifuEval.tooltipDepth": "深さ{depth, number}",
     "match.kifuEval.unavailableLabel": "評価なし",
     "match.kifuImport.applyMoveError": "{ply, plural, other {# 手目}}（{move}）を適用できません",
-    "match.kifuImport.applyPlyError": "{ply, plural, other {# 手目}}を適用できません",
     "match.kifuImport.applySfenError": "SFENの適用に失敗しました: {error}",
     "match.kifuImport.csaCapabilities": "（CSA は評価値・読み筋・消費時間も読み込みます）",
     "match.kifuImport.emptyInputError": "入力が空です",

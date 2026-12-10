@@ -9,7 +9,6 @@
  */
 
 import {
-    applyMoveAllowingStudyPass,
     createStudyDocumentFromCsa,
     createStudyDocumentFromKifuTree,
     createStudyDocumentFromMoves,
@@ -39,11 +38,7 @@ import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state"
 import { savedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { formatKifEnding } from "../shogi-match/utils/kifEnding";
-import {
-    formatKifEndingLines,
-    formatRejectedMove,
-    parseToSquare,
-} from "../shogi-match/utils/kifFormat";
+import { formatKifEndingLines, formatRejectedMoveInLine } from "../shogi-match/utils/kifFormat";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import { explainImportError, type StudyKifuSource, studyStartPositionError } from "./studyImport";
 
@@ -262,21 +257,13 @@ async function assertLegalLine(
     throw new Error(
         t("study.entry.illegalMoveError", {
             ply: index + 1,
-            move: rejectedMoveText(startSfen, moves, index),
+            move: formatRejectedMoveInLine(
+                parseStudySfen(normalizeStudyStartSfen(startSfen)),
+                moves,
+                index,
+            ),
         }),
     );
-}
-
-/** 手順の `index` 番目（0 始まり）の手を、その手の直前の局面での棋譜の表記にする。 */
-function rejectedMoveText(startSfen: string, moves: readonly string[], index: number): string {
-    let position = parseStudySfen(normalizeStudyStartSfen(startSfen));
-    for (const move of moves.slice(0, index)) {
-        const applied = applyMoveAllowingStudyPass(position, move, { validateTurn: false });
-        if (!applied.ok) break;
-        position = applied.next;
-    }
-    const previous = index > 0 ? parseToSquare(moves[index - 1]) : undefined;
-    return formatRejectedMove(moves[index], position, previous);
 }
 
 const RESULT_BY_WINNER = { sente: "WIN_BLACK", gote: "WIN_WHITE" } as const;

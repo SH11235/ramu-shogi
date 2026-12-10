@@ -32,6 +32,7 @@ import {
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import { csaParseErrorText } from "../shogi-match/utils/csaParseErrorText";
+import { formatRejectedMove, parseToSquare } from "../shogi-match/utils/kifFormat";
 import {
     KIF_SUMMARY,
     type KifMoveData,
@@ -461,7 +462,13 @@ export function explainImportError(error: unknown) {
         const issue = error.issue;
         return new Error(
             issue.code === "illegalMove"
-                ? t("core.bookImport.illegalMoveError", { move: issue.move })
+                ? t("core.bookImport.illegalMoveError", {
+                      move: formatRejectedMove(
+                          issue.move,
+                          issue.position,
+                          issue.previousMove ? parseToSquare(issue.previousMove) : undefined,
+                      ),
+                  })
                 : t(BOOK_SLICE_ERRORS[issue.code]),
             { cause: error },
         );
