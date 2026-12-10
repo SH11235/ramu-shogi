@@ -58,8 +58,8 @@ impl Analysis {
         mut session: AnalysisSession,
         budget: Budget,
         emit: impl Fn(Message) + Send + Sync + 'static,
-    ) -> Result<Self, String> {
-        let handle = session.prepare(budget.into()).map_err(|e| e.to_string())?;
+    ) -> Result<Self, CommandError> {
+        let handle = session.prepare(budget.into())?;
         let control = handle.clone();
         let result_id = session_id.clone();
         let finished = Arc::new(AtomicBool::new(false));

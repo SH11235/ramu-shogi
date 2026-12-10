@@ -601,3 +601,5 @@ export interface MateClient {
         onLine?: (line: MateLine) => void,
     ): Promise<MateOutcome>;
 }
+
+export { isEngineCommandError, toEngineCommandError } from "./command-error";

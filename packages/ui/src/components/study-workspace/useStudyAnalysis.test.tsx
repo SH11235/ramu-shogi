@@ -19,7 +19,8 @@ import type {
     EngineInfoEvent,
     SearchLimits,
 } from "@shogi/engine-client";
-import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { toEngineCommandError } from "@shogi/engine-client";
+import { createTranslator, loadCatalog, setActiveTranslator, t } from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -1837,6 +1838,70 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.flushCount).toBe(1));
         expect(engine.searches()).toBe(4);
         expect(result.current.controller.completedRuns).toBe(0);
+    });
+
+    it.each([
+        ["内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません"],
+        ["The built-in engine is busy with another evaluation function"],
+    ])(
+        "評価関数を使用中のコードで探索を断られたら、文言 (%s) によらず使用中の案内を出す",
+        async (message) => {
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            const { doc } = createTestStudy();
+            const engine = createEngineOption();
+            const busy: EngineOption = {
+                ...engine.option,
+                createClient: () => ({
+                    ...engine.option.createClient(),
+                    search: () =>
+                        Promise.reject(toEngineCommandError({ code: "evaluatorInUse", message })),
+                }),
+            };
+            const onMessage = vi.fn();
+            const { result } = renderHook(() => useHarness(doc, [busy], { onMessage }));
+            await act(async () => {
+                await result.current.controller.startFull();
+            });
+            await waitFor(() =>
+                expect(onMessage).toHaveBeenCalledWith({
+                    text: t("study.analysis.builtInEngineBusyError"),
+                    type: "error",
+                }),
+            );
+        },
+    );
+
+    it("コードの無い失敗は、文言に使用中と書かれていても、使用中の案内にしない", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const failing: EngineOption = {
+            ...engine.option,
+            createClient: () => ({
+                ...engine.option.createClient(),
+                search: () =>
+                    Promise.reject(
+                        new Error(
+                            "内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません",
+                        ),
+                    ),
+            }),
+        };
+        const onMessage = vi.fn();
+        const { result } = renderHook(() => useHarness(doc, [failing], { onMessage }));
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() =>
+            expect(onMessage).toHaveBeenCalledWith({
+                text: t("study.analysis.somePositionsFailedError"),
+                type: "error",
+            }),
+        );
+        expect(onMessage).not.toHaveBeenCalledWith({
+            text: t("study.analysis.builtInEngineBusyError"),
+            type: "error",
+        });
     });
 
     it("解析する局面が無くて全体の解析を始めなかったときは、始めるときの通知を消し、始めなかったと知らせる", async () => {

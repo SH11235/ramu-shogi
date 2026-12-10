@@ -112,10 +112,10 @@ impl BatchEngines {
         worker_id: &str,
         load: LoadNetwork,
         resuming: bool,
-    ) -> Result<&mut BatchWorker, String> {
+    ) -> Result<&mut BatchWorker, CommandError> {
         let worker = self.worker(worker_id)?;
         if worker.running() {
-            return Err("Batch worker is already searching".to_string());
+            return Err("Batch worker is already searching".into());
         }
         if !resuming {
             worker.release_analysis();
@@ -131,11 +131,11 @@ impl BatchEngines {
             self.restore_if_idle();
         }
         if running >= available_logical_cpus() {
-            return Err("一括解析の同時実行数が上限に達しました".to_string());
+            return Err("一括解析の同時実行数が上限に達しました".into());
         }
         if let Some((current, _)) = self.evaluator {
             if current != evaluator {
-                return Err("異なる評価設定で一括解析を実行中です".to_string());
+                return Err("異なる評価設定で一括解析を実行中です".into());
             }
         } else {
             let previous = Evaluator::current();
@@ -156,7 +156,7 @@ impl BatchEngines {
         params: &SearchParamsInput,
         load: LoadNetwork,
         emit: impl Fn(EngineEvent) + Send + 'static,
-    ) -> Result<(), String> {
+    ) -> Result<(), CommandError> {
         let worker = self.prepare_worker(main, worker_id, load, false)?;
         let position = worker.inner.position.clone();
         let search = worker
@@ -174,7 +174,7 @@ impl BatchEngines {
             }
             Err(error) => {
                 self.restore_if_idle();
-                Err(error)
+                Err(error.into())
             }
         }
     }
@@ -293,12 +293,12 @@ pub(crate) fn engine_batch_search(
     events: Channel<EngineEvent>,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let _admission = lock.available()?;
     let mut batch = lock_engine(&state.batch)?;
     let mut main = lock_engine(&state.inner)?;
     if main.running() {
-        return Err("内蔵エンジンで別の探索を実行中です".to_string());
+        return Err("内蔵エンジンで別の探索を実行中です".into());
     }
     main.stop_and_reclaim();
     batch.start(
@@ -348,7 +348,7 @@ pub(crate) fn engine_batch_analysis_start(
     events: Channel<native_analysis::Message>,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
     state: State<'_, Arc<EngineState>>,
-) -> Result<u32, String> {
+) -> Result<u32, CommandError> {
     let _admission = lock.available()?;
     let mut batch = lock_engine(&state.batch)?;
     let mut main = lock_engine(&state.inner)?;
@@ -362,15 +362,15 @@ pub(crate) fn engine_batch_analysis_start(
             .as_ref()
             .is_none_or(|a| a.session_id != session_id)
     {
-        return Err("Analysis session is no longer available".into());
+        return Err(analysis_session_unavailable());
     }
-    let result = (|| {
+    let result = (|| -> Result<u32, CommandError> {
         let worker = batch.prepare_worker(&mut main, &worker_id, NnueModel::load, resume)?;
         let session = if resume {
             worker
                 .analysis
                 .take()
-                .ok_or("Analysis session is no longer available")?
+                .ok_or_else(analysis_session_unavailable)?
                 .reclaim()?
         } else {
             let search = worker
@@ -384,8 +384,7 @@ pub(crate) fn engine_batch_analysis_start(
                 search,
                 position,
                 worker.inner.options.multi_pv,
-            )
-            .map_err(|e| e.to_string())?
+            )?
         };
         let active =
             native_analysis::Analysis::spawn(session_id, session, budget, move |message| {
@@ -399,6 +398,13 @@ pub(crate) fn engine_batch_analysis_start(
         batch.restore_if_idle();
     }
     result
+}
+
+fn analysis_session_unavailable() -> CommandError {
+    CommandError::coded(
+        ErrorCode::AnalysisSessionUnavailable,
+        "Analysis session is no longer available",
+    )
 }
 
 #[tauri::command]
@@ -687,7 +693,7 @@ mod tests {
             mock_load,
         )
         .unwrap_err();
-        assert!(error.contains("登録されていません"));
+        assert!(error.message().contains("登録されていません"));
         previous.apply();
     }
 
@@ -780,7 +786,7 @@ mod tests {
                 |_| {},
             )
             .unwrap_err();
-        assert!(error.contains("別の評価関数で使用中"));
+        assert_eq!(error.code(), Some(ErrorCode::EvaluatorInUse));
         assert!(
             prepare_main_search(
                 &mut main,
@@ -790,6 +796,7 @@ mod tests {
                 mock_load
             )
             .unwrap_err()
+            .message()
             .contains("一括解析中")
         );
         let active = batch
