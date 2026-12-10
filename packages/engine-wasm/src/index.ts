@@ -441,9 +441,6 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     /** 送った通常探索のうち終わっていない数 (探索は 1 回ごとに bestmove か searchFailed を 1 回返す) */
     let normalSearches = 0;
     let initialized = false;
-    /** setOption のたびに進める番号と、初期化の中で設定を適用し終えたときの番号 */
-    let optionsVersion = 0;
-    let appliedOptionsVersion = 0;
     let initInFlight: Promise<void> | null = null;
     let lastInitOpts: WasmEngineInitOptions | undefined = rememberInitOpts(
         options.defaultInitOptions,
@@ -460,7 +457,15 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     let threadedDisabled = false;
     let activeThreads: number | null = null;
 
-    const pendingOptions = new Map<string, string | number | boolean>();
+    /**
+     * エンジンが受け付けた設定。Worker を作り直すたびに、受け付けた順に送り直す。
+     * 断られた値を入れると、作り直しのたびに初期化が失敗するので、受け付けた後にだけ書く。
+     */
+    const acceptedOptions = new Map<string, string | number | boolean>();
+    const rememberAcceptedOption = (name: string, value: string | number | boolean) => {
+        acceptedOptions.delete(name);
+        acceptedOptions.set(name, value);
+    };
     const warnedReasons = new Set<string>();
 
     const emitNnueLoad = (event: NnueLoadEvent) => {
@@ -594,6 +599,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
     const normalizeOptionName = (name: string) => {
         if (name.toLowerCase() === "threads") return "Threads";
+        // エンジンは Hash を USI_Hash の別名として扱うので、送り直すときに古い方が勝たないよう 1 つにまとめる
+        if (name === "Hash") return "USI_Hash";
         return name;
     };
 
@@ -606,6 +613,20 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             next.wasmModule = lastInitOpts.wasmModule;
         }
         lastInitOpts = next;
+    };
+
+    /** エンジンの解釈 (packages/rust-core/shared/engine_options.rs) と同じく、負の数・整数でない値は断る */
+    const parseThreadsOption = (value: string | number | boolean): number => {
+        const parsed =
+            typeof value === "number"
+                ? value
+                : typeof value === "string" && /^\+?\d+$/.test(value)
+                  ? Number(value)
+                  : Number.NaN;
+        if (!Number.isSafeInteger(parsed) || parsed < 0) {
+            throw new RangeError(`Threads expects a non-negative integer, got ${String(value)}`);
+        }
+        return Math.max(1, parsed);
     };
 
     const parseThreadsValue = (value: unknown): number | undefined => {
@@ -854,13 +875,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         return lastInitOpts?.wasmModule;
     };
 
-    const applyPendingOptions = async () => {
+    const applyAcceptedOptions = async () => {
         if (!worker) return;
-        const version = optionsVersion;
-        for (const [name, value] of pendingOptions.entries()) {
+        for (const [name, value] of acceptedOptions.entries()) {
             await postToWorkerAwait({ type: "setOption", name, value });
         }
-        appliedOptionsVersion = version;
     };
 
     const restoreLastPosition = async () => {
@@ -894,7 +913,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         }
         await postToWorkerAwait({ type: "init", opts, wasmModule });
         initialized = true;
-        await applyPendingOptions();
+        await applyAcceptedOptions();
         await restoreNnue();
         await restoreLastPosition();
         activeThreads = opts.threads ?? 1;
@@ -1274,49 +1293,32 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             analysisBridge.invalidate("新しい局面・設定・探索が指定されました");
             const normalized = normalizeOptionName(name);
             if (normalized === "Threads") {
-                const parsed = parseThreadsValue(value);
-                if (parsed !== undefined) {
-                    lastInitOpts = { ...lastInitOpts, threads: parsed };
-                    if (initialized) {
-                        emitWarn(
-                            "WASM_THREADS_DEFERRED",
-                            "Threads option is applied on the next init.",
-                        );
-                    }
+                const threads = parseThreadsOption(value);
+                lastInitOpts = { ...lastInitOpts, threads };
+                if (initialized) {
+                    emitWarn(
+                        "WASM_THREADS_DEFERRED",
+                        "Threads option is applied on the next init.",
+                    );
                 }
                 return;
             }
 
-            const hadPrevious = pendingOptions.has(normalized);
-            const previous = pendingOptions.get(normalized);
-            pendingOptions.set(normalized, value);
-            optionsVersion += 1;
-            const version = optionsVersion;
-
             if (backend === "mock") {
-                return mock.setOption(name, value);
+                await mock.setOption(name, value);
+                rememberAcceptedOption(normalized, value);
+                return;
             }
 
+            // 初期化 (作り直しを含む) が進行中なら終わるのを待ってから送る。初期化の中では受け付け済みの設定だけを送り直す
             await ensureReady();
             if (!worker) {
-                return mock.setOption(name, value);
+                await mock.setOption(name, value);
+                rememberAcceptedOption(normalized, value);
+                return;
             }
-            // 初期化 (作り直しを含む) の中で設定を適用し終えた後に変えた分は、ここで送る
-            if (appliedOptionsVersion < version) {
-                try {
-                    await postToWorkerAwait({ type: "setOption", name: normalized, value });
-                } catch (error) {
-                    // エンジンが断った値を残すと、Worker を作り直すたびに送り直して初期化が失敗する
-                    if (pendingOptions.get(normalized) === value) {
-                        if (hadPrevious && previous !== undefined) {
-                            pendingOptions.set(normalized, previous);
-                        } else {
-                            pendingOptions.delete(normalized);
-                        }
-                    }
-                    throw error;
-                }
-            }
+            await postToWorkerAwait({ type: "setOption", name: normalized, value });
+            rememberAcceptedOption(normalized, value);
         },
         subscribe(handler: EngineEventHandler) {
             listeners.add(handler);
@@ -1351,7 +1353,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             lastNnueSource = null;
             lastLayerStacks = undefined;
             lastInitOpts = undefined;
-            pendingOptions.clear();
+            acceptedOptions.clear();
             warnedReasons.clear();
             threadedDisabled = false;
             initInFlight = null;

@@ -275,7 +275,7 @@ describe("createWasmEngineClient", () => {
             await setting;
         });
 
-        it("init 中の setOption は applyPendingOptions のみに反映する", async () => {
+        it("初期化中の setOption は、初期化を終えてから 1 回だけ送る", async () => {
             const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
 
             const initPromise = client.init();
@@ -294,6 +294,7 @@ describe("createWasmEngineClient", () => {
             await vi.waitFor(() => expect(mockWorker.postMessage).toHaveBeenCalledTimes(2));
 
             const optionCall = mockWorker.postMessage.mock.calls[1][0];
+            expect(optionCall).toMatchObject({ type: "setOption", name: "USI_Hash", value: 256 });
             mockWorker.onmessage?.({
                 data: { type: "ack", requestId: optionCall.requestId },
             } as MessageEvent);
@@ -301,34 +302,91 @@ describe("createWasmEngineClient", () => {
             await Promise.all([initPromise, setPromise]);
             expect(mockWorker.postMessage).toHaveBeenCalledTimes(2);
         });
+    });
 
-        it("エンジンが断った値は次の初期化で送り直さず、直前の値を送る", async () => {
-            const sent: Array<{ type: string; name?: string; value?: unknown }> = [];
-            mockWorker.postMessage.mockImplementation(
-                (command: { type: string; requestId?: string; value?: unknown }) => {
-                    sent.push(command);
-                    if (!command.requestId) return;
-                    const error =
-                        command.type === "setOption" && command.value === 0
-                            ? "FV_SCALE must be between 1 and 100, got 0"
-                            : undefined;
-                    queueMicrotask(() =>
-                        mockWorker.onmessage?.({
-                            data: { type: "ack", requestId: command.requestId, error },
-                        } as MessageEvent),
-                    );
-                },
-            );
+    describe("エンジンが断った設定", () => {
+        type SentCommand = { type: string; requestId?: string; name?: string; value?: unknown };
+        let sent: SentCommand[];
+
+        /** FV_SCALE の 1〜100 以外を断るエンジン。ack は少し遅らせ、並行した呼び出しを重ねられるようにする */
+        const answerLikeTheEngine = () => {
+            sent = [];
+            mockWorker.postMessage.mockImplementation((command: SentCommand) => {
+                sent.push(command);
+                if (!command.requestId) return;
+                const scale = command.name === "FV_SCALE" ? Number(command.value) : 1;
+                const error =
+                    command.type === "setOption" && !(scale >= 1 && scale <= 100)
+                        ? `FV_SCALE must be between 1 and 100, got ${String(command.value)}`
+                        : undefined;
+                setTimeout(() =>
+                    mockWorker.onmessage?.({
+                        data: { type: "ack", requestId: command.requestId, error },
+                    } as MessageEvent),
+                );
+            });
+        };
+
+        const resentOptions = async (client: ReturnType<typeof createWasmEngineClient>) => {
+            sent = [];
+            await client.init();
+            return sent
+                .filter((command) => command.type === "setOption")
+                .map(({ name, value }) => ({ name, value }));
+        };
+
+        it("断られた値は送り直さず、受け付けた値を送り直す", async () => {
+            answerLikeTheEngine();
             const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
             await client.init();
             await client.setOption("FV_SCALE", 16);
             await expect(client.setOption("FV_SCALE", 0)).rejects.toThrow("FV_SCALE");
+            await expect(client.setOption("FV_SCALE", Number.NaN)).rejects.toThrow("FV_SCALE");
 
-            sent.length = 0;
+            expect(await resentOptions(client)).toEqual([{ name: "FV_SCALE", value: 16 }]);
+        });
+
+        it("並行して断られても、受け付けた値だけが残る", async () => {
+            answerLikeTheEngine();
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
             await client.init();
-            expect(sent.filter((command) => command.type === "setOption")).toEqual([
-                expect.objectContaining({ name: "FV_SCALE", value: 16 }),
+            await client.setOption("FV_SCALE", 16);
+            const results = await Promise.allSettled([
+                client.setOption("FV_SCALE", 0),
+                client.setOption("FV_SCALE", 101),
             ]);
+
+            expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+            expect(await resentOptions(client)).toEqual([{ name: "FV_SCALE", value: 16 }]);
+        });
+
+        it("初期化前に断られても、エラー状態にならず次の設定を受け付ける", async () => {
+            answerLikeTheEngine();
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await expect(client.setOption("FV_SCALE", 0)).rejects.toThrow("FV_SCALE");
+            await client.setOption("FV_SCALE", 24);
+
+            expect(client.getBackendStatus()).not.toBe("error");
+            expect(await resentOptions(client)).toEqual([{ name: "FV_SCALE", value: 24 }]);
+        });
+
+        it("Hash と USI_Hash は同じ設定として、最後に受け付けた値を送り直す", async () => {
+            answerLikeTheEngine();
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await client.init();
+            await client.setOption("Hash", 16);
+            await client.setOption("USI_Hash", 32);
+            await client.setOption("Hash", 64);
+
+            expect(await resentOptions(client)).toEqual([{ name: "USI_Hash", value: 64 }]);
+        });
+
+        it("Threads は整数でない値を断る", async () => {
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await expect(client.setOption("Threads", "abc")).rejects.toThrow("Threads");
+            await expect(client.setOption("Threads", 1.5)).rejects.toThrow("Threads");
+            await expect(client.setOption("Threads", -1)).rejects.toThrow("Threads");
+            await expect(client.setOption("Threads", "2")).resolves.toBeUndefined();
         });
     });
 

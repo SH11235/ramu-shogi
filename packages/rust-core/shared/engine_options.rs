@@ -3,7 +3,6 @@
 use rshogi_core::eval::MaterialLevel;
 use serde_json::Value;
 
-/// 置換表・探索スレッド数の上限は、それぞれのエンジンの状態に合わせて呼び出し側で決める。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EngineOption {
     HashMb(usize),
@@ -106,7 +105,7 @@ pub(crate) enum Expected {
     Rejected,
 }
 
-/// 評価関数の設定 (FV_SCALE・MaterialLevel) はプロセス全体の状態を書き換えるので、拒否される値だけを載せる。
+/// 評価関数の設定 (FV_SCALE・MaterialLevel) はプロセス全体の状態を書き換えるので、使う側のテストは終わりに元へ戻す。
 #[cfg(test)]
 pub(crate) fn parity_cases() -> Vec<(&'static str, Value, Expected)> {
     use EngineOption::*;
@@ -115,6 +114,7 @@ pub(crate) fn parity_cases() -> Vec<(&'static str, Value, Expected)> {
 
     vec![
         ("USI_Hash", json!(2), Applied(HashMb(2))),
+        ("USI_Hash", json!(0), Applied(HashMb(1))),
         ("Hash", json!("3"), Applied(HashMb(3))),
         ("Threads", json!(2), Applied(Threads(2))),
         ("MultiPV", json!("4"), Applied(MultiPv(4))),
@@ -140,6 +140,12 @@ pub(crate) fn parity_cases() -> Vec<(&'static str, Value, Expected)> {
         ),
         ("UCI_Elo", json!(1800), Applied(UciElo(1800))),
         ("MaxMovesToDraw", json!(256), Applied(MaxMovesToDraw(256))),
+        ("FV_SCALE", json!(24), Applied(FvScale(24))),
+        (
+            "MaterialLevel",
+            json!("1"),
+            Applied(MaterialLevel(rshogi_core::eval::MaterialLevel::Lv1)),
+        ),
         ("NoSuchOption", json!("x"), Ignored),
         ("NoSuchOption", Value::Null, Ignored),
         ("usi_hash", json!(16), Ignored),

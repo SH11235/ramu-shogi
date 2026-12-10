@@ -721,24 +721,23 @@ mod engine_option_tests {
     use super::*;
     use engine_options::{Expected, parity_cases};
 
-    fn engine_without_search() -> EngineStateInner {
-        EngineStateInner {
-            options: EngineOptions::default(),
-            eval_hash_size_mb: 0,
-            cached_evaluator: None,
-            position: Position::new(),
-            search: None,
-            active_search: None,
-        }
+    fn small_engine() -> EngineStateInner {
+        let options = EngineOptions {
+            tt_size_mb: 1,
+            ..EngineOptions::default()
+        };
+        EngineStateInner::with_options(options, 0)
     }
 
-    fn read_back(options: &EngineOptions, option: EngineOption) -> EngineOption {
-        let time = &options.time_options;
-        let skill = &options.skill_options;
+    /// 探索器に渡った値を読む。置換表の大きさと MultiPV は探索器が持たないので、設定から読む。
+    fn read_back(inner: &EngineStateInner, option: EngineOption) -> EngineOption {
+        let search = inner.search.as_ref().unwrap();
+        let time = search.time_options();
+        let skill = search.skill_options();
         match option {
-            EngineOption::HashMb(_) => EngineOption::HashMb(options.tt_size_mb),
-            EngineOption::Threads(_) => EngineOption::Threads(options.num_threads),
-            EngineOption::MultiPv(_) => EngineOption::MultiPv(options.multi_pv),
+            EngineOption::HashMb(_) => EngineOption::HashMb(inner.options.tt_size_mb),
+            EngineOption::Threads(_) => EngineOption::Threads(search.num_threads()),
+            EngineOption::MultiPv(_) => EngineOption::MultiPv(inner.options.multi_pv),
             EngineOption::NetworkDelay(_) => EngineOption::NetworkDelay(time.network_delay),
             EngineOption::NetworkDelay2(_) => EngineOption::NetworkDelay2(time.network_delay2),
             EngineOption::MinimumThinkingTime(_) => {
@@ -755,30 +754,59 @@ mod engine_option_tests {
             }
             EngineOption::UciElo(_) => EngineOption::UciElo(skill.uci_elo),
             EngineOption::MaxMovesToDraw(_) => {
-                EngineOption::MaxMovesToDraw(options.max_moves_to_draw)
+                EngineOption::MaxMovesToDraw(search.max_moves_to_draw())
             }
-            EngineOption::FvScale(_) | EngineOption::MaterialLevel(_) => option,
+            EngineOption::FvScale(_) => EngineOption::FvScale(get_fv_scale_override().unwrap_or(0)),
+            EngineOption::MaterialLevel(_) => {
+                assert!(eval::is_material_enabled());
+                EngineOption::MaterialLevel(eval::get_material_level())
+            }
+        }
+    }
+
+    fn settings(inner: &EngineStateInner) -> String {
+        let search = inner.search.as_ref().unwrap();
+        format!(
+            "{:?} {} {:?} {:?} {} {:?}",
+            inner.options,
+            search.num_threads(),
+            search.time_options(),
+            search.skill_options(),
+            search.max_moves_to_draw(),
+            Evaluator::current()
+        )
+    }
+
+    struct RestoreEvaluator(Evaluator);
+
+    impl Drop for RestoreEvaluator {
+        fn drop(&mut self) {
+            self.0.apply();
         }
     }
 
     #[test]
     fn options_give_the_same_result_as_the_wasm_engine() {
+        let _guard = crate::batch_engine::tests::EVALUATOR_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _restore = RestoreEvaluator(Evaluator::current());
         for (name, value, expected) in parity_cases() {
-            let mut inner = engine_without_search();
-            let before = format!("{:?}", inner.options);
+            let mut inner = small_engine();
+            let before = settings(&inner);
             let result = apply_engine_option(&mut inner, name, &value);
             match expected {
                 Expected::Applied(option) => {
                     assert_eq!(result, Ok(()), "{name}={value}");
-                    assert_eq!(read_back(&inner.options, option), option, "{name}={value}");
+                    assert_eq!(read_back(&inner, option), option, "{name}={value}");
                 }
                 Expected::Ignored => {
                     assert_eq!(result, Ok(()), "{name}={value}");
-                    assert_eq!(format!("{:?}", inner.options), before, "{name}={value}");
+                    assert_eq!(settings(&inner), before, "{name}={value}");
                 }
                 Expected::Rejected => {
                     assert!(result.is_err(), "{name}={value} should be rejected");
-                    assert_eq!(format!("{:?}", inner.options), before, "{name}={value}");
+                    assert_eq!(settings(&inner), before, "{name}={value}");
                 }
             }
         }

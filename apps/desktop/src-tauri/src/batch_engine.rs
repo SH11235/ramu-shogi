@@ -14,6 +14,24 @@ struct BatchWorker {
 }
 
 impl BatchWorker {
+    fn apply_option(&mut self, name: &str, value: &serde_json::Value) -> Result<(), String> {
+        // 評価関数の設定は全体の状態ではなく、この worker の評価に持たせる
+        match parse_engine_option(name, value)? {
+            Some(EngineOption::MaterialLevel(level)) => {
+                self.evaluator.material = Some(level);
+                self.selected_nnue = None;
+            }
+            Some(EngineOption::FvScale(scale)) => self.evaluator.fv_scale = scale,
+            option => {
+                self.inner.stop_and_reclaim();
+                if let Some(option) = option {
+                    apply_parsed_engine_option(&mut self.inner, option);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn new(opts: Option<InitOptions>) -> Self {
         let mut options = EngineOptions {
             tt_size_mb: 16,
@@ -268,21 +286,7 @@ pub(crate) fn engine_batch_option(
     let mut batch = lock_engine(&state.batch)?;
     let worker = batch.worker(&worker_id)?;
     worker.release_analysis();
-    // 評価関数の設定は全体の状態ではなく、この worker の評価に持たせる
-    match parse_engine_option(&name, &value)? {
-        Some(EngineOption::MaterialLevel(level)) => {
-            worker.evaluator.material = Some(level);
-            worker.selected_nnue = None;
-        }
-        Some(EngineOption::FvScale(scale)) => worker.evaluator.fv_scale = scale,
-        option => {
-            worker.inner.stop_and_reclaim();
-            if let Some(option) = option {
-                apply_parsed_engine_option(&mut worker.inner, option);
-            }
-        }
-    }
-    Ok(())
+    worker.apply_option(&name, &value)
 }
 
 #[tauri::command]
@@ -454,7 +458,7 @@ pub(crate) fn engine_batch_analysis_release(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::Cell;
     use std::sync::mpsc;
     use std::time::Duration;
@@ -463,7 +467,43 @@ mod tests {
 
     use super::*;
 
-    static EVALUATOR_LOCK: Mutex<()> = Mutex::new(());
+    /// 評価関数の設定はプロセス全体で 1 つなので、読み書きするテストはこれで順に走らせる
+    pub(crate) static EVALUATOR_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn evaluation_options_stay_on_the_worker() {
+        let _guard = EVALUATOR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = Evaluator::current();
+        let mut worker = BatchWorker::new(None);
+        let before = worker.evaluator;
+
+        assert!(
+            worker
+                .apply_option("FV_SCALE", &serde_json::json!(0))
+                .is_err()
+        );
+        assert!(
+            worker
+                .apply_option("MaterialLevel", &serde_json::json!(5))
+                .is_err()
+        );
+        assert_eq!(worker.evaluator, before);
+
+        worker
+            .apply_option("FV_SCALE", &serde_json::json!(24))
+            .unwrap();
+        worker
+            .apply_option("MaterialLevel", &serde_json::json!("1"))
+            .unwrap();
+        assert_eq!(
+            worker.evaluator,
+            Evaluator {
+                material: Some(eval::MaterialLevel::Lv1),
+                fv_scale: 24,
+            }
+        );
+        assert_eq!(Evaluator::current(), previous);
+    }
 
     fn shallow_search() -> SearchParamsInput {
         SearchParamsInput {

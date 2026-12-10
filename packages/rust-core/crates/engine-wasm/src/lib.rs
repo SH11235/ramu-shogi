@@ -1266,19 +1266,48 @@ pub fn dispose() {
 mod tests {
     use super::*;
     use engine_options::{Expected, parity_cases};
+    use rshogi_core::eval::{MaterialLevel, get_material_level, is_material_enabled};
+    use rshogi_core::nnue::get_fv_scale_override;
 
     /// 設定の書き込み先をまとめて読む。読めた値は `EngineOption` と同じ形で比べる。
     fn settings(engine: &EngineState) -> String {
         let search = engine.search.as_ref().unwrap();
         format!(
-            "{} {} {} {:?} {:?} {}",
+            "{} {} {} {:?} {:?} {} {:?} {:?}",
             engine.tt_size_mb,
             engine.threads,
             engine.default_multi_pv,
             search.time_options(),
             search.skill_options(),
-            search.max_moves_to_draw()
+            search.max_moves_to_draw(),
+            get_fv_scale_override(),
+            is_material_enabled().then(get_material_level)
         )
+    }
+
+    /// 評価関数の設定はプロセス全体で 1 つなので、テストの終わりに元へ戻す
+    struct RestoreEvaluator {
+        fv_scale: Option<i32>,
+        material: Option<MaterialLevel>,
+    }
+
+    impl RestoreEvaluator {
+        fn capture() -> Self {
+            Self {
+                fv_scale: get_fv_scale_override(),
+                material: is_material_enabled().then(get_material_level),
+            }
+        }
+    }
+
+    impl Drop for RestoreEvaluator {
+        fn drop(&mut self) {
+            set_fv_scale_override(self.fv_scale.unwrap_or(0));
+            match self.material {
+                Some(level) => set_material_level(level),
+                None => disable_material(),
+            }
+        }
     }
 
     fn read_back(engine: &EngineState, option: EngineOption) -> EngineOption {
@@ -1307,12 +1336,17 @@ mod tests {
             EngineOption::MaxMovesToDraw(_) => {
                 EngineOption::MaxMovesToDraw(search.max_moves_to_draw())
             }
-            EngineOption::FvScale(_) | EngineOption::MaterialLevel(_) => option,
+            EngineOption::FvScale(_) => EngineOption::FvScale(get_fv_scale_override().unwrap_or(0)),
+            EngineOption::MaterialLevel(_) => {
+                assert!(is_material_enabled());
+                EngineOption::MaterialLevel(get_material_level())
+            }
         }
     }
 
     #[test]
     fn options_give_the_same_result_as_the_desktop_engine() {
+        let _restore = RestoreEvaluator::capture();
         for (name, value, expected) in parity_cases() {
             let mut engine = EngineState::new(1);
             let before = settings(&engine);
