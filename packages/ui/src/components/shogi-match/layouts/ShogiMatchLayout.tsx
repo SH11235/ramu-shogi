@@ -671,11 +671,9 @@ export function ShogiMatchLayout({
                 <button
                     type="button"
                     onClick={() => setIsAboutOpen(true)}
-                    className="fixed bottom-2 right-2 z-40 px-2 py-1 text-xs text-wafuu-sumi-light/60 hover:text-wafuu-sumi-light hover:underline transition-colors"
-                    aria-label={t("match.matchLayout.aboutButton")}
-                    title={t("match.matchLayout.aboutButton")}
+                    className="fixed bottom-2 right-2 z-40 px-2 py-1 text-xs text-wafuu-sumi-light hover:text-wafuu-sumi hover:underline transition-colors"
                 >
-                    About
+                    {t("match.matchLayout.aboutButton")}
                 </button>
             )}
 
