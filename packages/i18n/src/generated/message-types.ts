@@ -2659,10 +2659,11 @@ export interface MessageArgs {
     "viewer.recordList.filterEventHint": undefined;
     "viewer.recordList.filterEventHintLabel": { "event": string | number };
     "viewer.recordList.moveCountLabel": { "count": number };
-    "viewer.recordList.namedWinnerLabel": { "mark": string | number; "name": string | number; "reason": string | number };
+    "viewer.recordList.namedWinnerLabel": { "name": string | number; "reason": string | number };
     "viewer.recordList.noWinnerLabel": undefined;
     "viewer.recordList.pendingResultLabel": undefined;
     "viewer.recordList.resultLabel": { "reason": string | number; "result": string | number };
+    "viewer.recordList.sameNameWinnerLabel": { "mark": string | number; "name": string | number; "reason": string | number };
     "viewer.result.abnormalLabel": undefined;
     "viewer.result.abortLabel": undefined;
     "viewer.result.checkmateLabel": undefined;
