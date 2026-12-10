@@ -81,11 +81,18 @@ mod tests {
 
     #[test]
     fn coded_errors_serialize_with_code_and_plain_ones_as_text() {
-        let coded = CommandError::coded(ErrorCode::EvaluatorInUse, "any text");
-        assert_eq!(
-            serde_json::to_value(&coded).unwrap(),
-            serde_json::json!({ "code": "evaluatorInUse", "message": "any text" })
-        );
+        for (code, name) in [
+            (ErrorCode::EvaluatorInUse, "evaluatorInUse"),
+            (
+                ErrorCode::AnalysisSessionUnavailable,
+                "analysisSessionUnavailable",
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_value(CommandError::coded(code, "any text")).unwrap(),
+                serde_json::json!({ "code": name, "message": "any text" })
+            );
+        }
         assert_eq!(
             serde_json::to_value(CommandError::from("plain")).unwrap(),
             serde_json::json!("plain")
