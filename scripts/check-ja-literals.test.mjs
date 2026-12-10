@@ -5,6 +5,7 @@ import {
     findJapaneseLiterals,
     isAllowed,
     toBaseline,
+    unusedAllowEntries,
 } from "./check-ja-literals.mjs";
 
 const texts = (source) => findJapaneseLiterals(source).map((literal) => literal.text);
@@ -27,6 +28,27 @@ test("JSX の文字・属性の文字列・{…} に置いた文字列を拾う"
         "手目",
         "待つ",
         "名無し",
+    ]);
+});
+
+test("配列の要素・オブジェクトの値・属性の展開に置いた文字列も拾う", () => {
+    const source = `
+        const D = () => (
+            <div>
+                <Select options={[{ id: "b", label: "先手" }, { id: "w", label: t("a.gote") }]} />
+                <p>{["保存", count]}</p>
+                <input {...{ placeholder: "検索" }} />
+            </div>
+        );`;
+    assert.deepEqual(texts(source), ["先手", "保存", "検索"]);
+});
+
+test("複数行の式は、文字列の書かれた行を返す", () => {
+    const source =
+        'const E = () => (\n    <p>\n        {ok\n            ? "保存"\n            : "取消"}\n    </p>\n);';
+    assert.deepEqual(findJapaneseLiterals(source), [
+        { line: 4, text: "保存" },
+        { line: 5, text: "取消" },
     ]);
 });
 
@@ -58,6 +80,8 @@ test("許可の一覧は文ごと、または text を省いたファイル全�
     assert.equal(isAllowed(allow, "a.tsx", "別の文"), false);
     assert.equal(isAllowed(allow, "b.tsx", "何でも"), true);
     assert.equal(isAllowed(allow, "c.tsx", "棋譜"), false);
+    const found = { "a.tsx": [{ line: 1, text: "別の文" }], "b.tsx": [{ line: 1, text: "何か" }] };
+    assert.deepEqual(unusedAllowEntries(allow, found), [allow[0]]);
 });
 
 test("既存の一覧に無い文と、同じ文の増えた分だけを新しい文にする", () => {
