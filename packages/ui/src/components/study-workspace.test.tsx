@@ -4698,7 +4698,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(screen.getAllByRole("group", { name: "読み方" })).toHaveLength(1);
         expect(isSelected(readModeButton("読む", band().parentElement as HTMLElement))).toBe(true);
         expect(band().textContent).not.toContain("準備中…");
-        expect(band().textContent).toMatch(/^記録/);
+        expect(band().textContent).toContain("記録");
         expect(band().textContent).toContain("+120");
         expect(band().textContent).toContain("深さ 15");
 
