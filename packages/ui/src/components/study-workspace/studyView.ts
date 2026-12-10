@@ -594,8 +594,9 @@ export function studyMetaEntries(
 ): Array<{ key: string; label: string; value: string }> {
     const entries: Array<{ key: string; label: string; value: string }> = [];
     const known = new Set(["blackName", "whiteName", "kifEndingNodeId", "kifEndingText"]);
-    // 連続対局の取り込みは棋戦を必ず決まった形で書くので、それで連続対局のノートと見分ける。
-    const selfplay = parseSelfplayEvent(meta.event?.trim() ?? "");
+    // 連続対局のノートは出どころを別に記録していない。取り込みは「入力・取り込み」の種別で
+    // 棋戦を必ず決まった形で書くので、その組み合わせで見分ける。
+    const selfplay = originKind === "paste" ? parseSelfplayEvent(meta.event?.trim() ?? "") : null;
     for (const [key, label] of STUDY_META_LABELS) {
         known.add(key);
         const value = meta[key]?.trim();

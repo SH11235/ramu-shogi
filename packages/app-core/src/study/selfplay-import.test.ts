@@ -165,6 +165,7 @@ describe("保存した連続対局の文の読み戻し", () => {
         const negative = selfplayGameMeta({ ...game, gameId: -1 }, meta).event ?? "";
         expect(parseSelfplayEvent(negative)).toEqual({ game: "-1", source: null });
         expect(parseSelfplayEvent("竜王戦")).toBeNull();
+        expect(parseSelfplayEvent("連続対局 第決勝局")).toBeNull();
     });
 
     it.each([

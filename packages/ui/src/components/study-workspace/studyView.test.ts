@@ -316,6 +316,11 @@ describe("studyMetaEntries", () => {
         expect(studyMetaEntries({ termination: "60手まで（封じ手）" }, "paste")).toEqual([
             { key: "termination", label: "終局", value: "60手まで（封じ手）" },
         ]);
+        const csa = { event: "連続対局 第3局", termination: "60手まで（封じ手）" };
+        expect(studyMetaEntries(csa, "rshogi_csa")).toEqual([
+            { key: "event", label: "棋戦", value: "連続対局 第3局" },
+            { key: "termination", label: "終局", value: "60手まで（封じ手）" },
+        ]);
     });
     describe("英語の表示", () => {
         beforeAll(async () => {

@@ -42,7 +42,7 @@ const selfplayEvent = (gameId: number, sourceName: string | undefined): string =
 
 /** `event` に保存した連続対局の局番号と取り込んだファイルの名前。ほかの文は null */
 export function parseSelfplayEvent(value: string): { game: string; source: string | null } | null {
-    const match = /^連続対局 第(.+?)局(?:（(.+)）)?$/.exec(value);
+    const match = /^連続対局 第(-?\d+(?:\.\d+)?)局(?:（(.+)）)?$/.exec(value);
     return match ? { game: match[1], source: match[2] ?? null } : null;
 }
 
