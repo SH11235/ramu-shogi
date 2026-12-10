@@ -4551,7 +4551,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         vi.restoreAllMocks();
     });
 
-    it("読んでいる間、帯の右端に読んだ時間を、記録の無い下の段に読んでいる段と局面数を出す", () => {
+    it("読んでいる間の段と局面数は、帯ではなく候補手の欄の見出しに 1 段で出す", () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
         const analysis = createAnalysis({
@@ -4575,8 +4575,10 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const band = screen.getByLabelText("この局面の最善手").parentElement;
-        expect(band?.textContent).toContain("深さ 13 を読み中・7.6 億局面");
-        expect(band?.textContent).toMatch(/読んだ時間 2:3\d/);
+        expect(band?.textContent).not.toContain("7.6 億局面");
+        const heading = screen.getByRole("region", { name: "今の読み" });
+        expect(heading.querySelectorAll("p")).toHaveLength(1);
+        expect(heading.textContent).toContain("7.6 億局面");
     });
 
     it("最初は候補手を開き、画面の上のタブで棋譜・グラフに切り替える", () => {

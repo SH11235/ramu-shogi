@@ -166,6 +166,11 @@ interface StudyCandidatesPanelProps {
      * 欄の上に出すため。
      */
     controlsLast?: boolean;
+    /**
+     * 盤と同じ画面に候補手を何行も見せるため、欄の余白を詰め、読みの見出しを 1 段に、候補手の読み筋を
+     * 1 段にする（スマートフォン）。
+     */
+    compact?: boolean;
     className?: string;
 }
 
@@ -203,12 +208,15 @@ function ReadingHeader({
     stopped,
     elapsedMs,
     rootMoveCount,
+    singleLine = false,
 }: {
     /** 読み始める前（AI の準備中）は null。 */
     live: StudyLiveSearch | null;
     stopped: boolean;
     elapsedMs: number | null;
     rootMoveCount: number | null;
+    /** 何を読んでいるかと進み具合を 1 段に続けて出す（収まらない分は省き、全文はマウスを載せると出す）。 */
+    singleLine?: boolean;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
     const headingId = useId();
@@ -231,12 +239,26 @@ function ReadingHeader({
             : t("study.candidates.readingDepthLabel", { depth });
     // 毎秒変わるので、読み上げの領域にはしない（読み続ける間ずっと読み上げられてしまう）。今の読みで
     // あることは、帯で走るラムで分かる。
+    const heading = (
+        <span id={headingId} className="sr-only">
+            {t("study.candidates.liveReadingLabel")}
+        </span>
+    );
+    if (singleLine) {
+        const text = stats === "" ? what : what + t("study.readingProgress.statSeparator") + stats;
+        return (
+            <section aria-labelledby={headingId} className="flex min-w-0 text-xs tabular-nums">
+                <p className="h-5 truncate leading-5 text-wafuu-sumi" title={text}>
+                    {heading}
+                    {text}
+                </p>
+            </section>
+        );
+    }
     return (
         <section aria-labelledby={headingId} className="flex min-w-0 flex-col text-xs tabular-nums">
             <p className="h-5 truncate leading-5 text-wafuu-sumi">
-                <span id={headingId} className="sr-only">
-                    {t("study.candidates.liveReadingLabel")}
-                </span>
+                {heading}
                 {what}
             </p>
             <p className="h-5 truncate leading-5 text-wafuu-sumi-light">{stats}</p>
@@ -487,6 +509,7 @@ function CandidateRow({
     onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
+    compact = false,
 }: {
     node: KifuNode;
     candidate: StudyCandidate;
@@ -500,6 +523,8 @@ function CandidateRow({
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
+    /** 手・評価値・深さを 1 段に、読み筋を 1 段に収める（行の高さをそろえて行数を見積もれるように）。 */
+    compact?: boolean;
 }): ReactElement {
     const pv = visibleStudyPv(node.id, candidate.pv, visibleMainLine);
     const hiddenPass = candidate.pv.length > 0 && pv.length === 0;
@@ -512,7 +537,8 @@ function CandidateRow({
     return (
         <li
             className={cn(
-                "flex items-baseline gap-2 rounded-md px-1 py-1 transition-opacity motion-reduce:transition-none",
+                "flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
+                compact ? "py-0.5" : "py-1",
                 stale && "opacity-55",
             )}
         >
@@ -520,7 +546,12 @@ function CandidateRow({
                 {candidate.rank}
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <div
+                    className={cn(
+                        "flex items-baseline gap-x-2 gap-y-0.5",
+                        compact ? "min-w-0" : "flex-wrap",
+                    )}
+                >
                     {arrowEmphasis && (
                         <ArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
@@ -545,7 +576,12 @@ function CandidateRow({
                     </span>
                 </div>
                 {rest.length > 0 && (
-                    <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
+                    <p
+                        className={cn(
+                            "text-xs text-wafuu-sumi-light",
+                            compact ? "truncate" : "line-clamp-2",
+                        )}
+                    >
                         {rest.map((move) => move.displayText).join(" ")}
                     </p>
                 )}
@@ -604,6 +640,7 @@ export function StudyCandidatesPanel({
     mate,
     elsewhere,
     controlsLast = false,
+    compact = false,
     className,
 }: StudyCandidatesPanelProps): ReactElement | null {
     const arrowSwitchId = useId();
@@ -720,6 +757,10 @@ export function StudyCandidatesPanel({
     );
 
     const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
+    // 読んでいる途中の候補をまだ出さず、保存した結果を出している間は、見出しを今の読みの 1 段にまとめる
+    // （詰めた欄で見出しを 2 段重ねない）。保存した結果の説明は読み終えると出る。
+    const mergedHeader =
+        compact && (!!shownLive || autoPreparing) && !showLiveCandidates && !!mainResult;
     if (
         !treeRequest &&
         !band &&
@@ -736,7 +777,7 @@ export function StudyCandidatesPanel({
             aria-label={t("study.candidates.groupLabel")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-3 p-3",
+                compact ? "flex flex-col gap-1 px-2 py-1.5" : "flex flex-col gap-3 p-3",
                 className,
             )}
         >
@@ -770,15 +811,22 @@ export function StudyCandidatesPanel({
             {/* 読んでいる途中の候補。満足したら「止める」で、その時点の結果を残せる。止めたあとは、止めた
                 時点の見出しと行を、局面を移るまで残す。読み始める前（AI の準備中）も同じ高さの枠を先に出す。 */}
             {(shownLive || autoPreparing) && (
-                <div className="flex flex-col gap-1 rounded-lg bg-wafuu-washi px-2 py-2">
+                <div
+                    className={
+                        compact
+                            ? "flex flex-col"
+                            : "flex flex-col gap-1 rounded-lg bg-wafuu-washi px-2 py-2"
+                    }
+                >
                     {resultHeader(
                         <ReadingHeader
                             live={shownLive ?? null}
                             stopped={shownLive !== undefined && live === undefined}
                             elapsedMs={shownLive ? elapsedMs : null}
                             rootMoveCount={rootMoveCount}
+                            singleLine={compact}
                         />,
-                        showLiveCandidates,
+                        showLiveCandidates || mergedHeader,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
                         live && !autoOn && (
                             <Button
@@ -802,6 +850,7 @@ export function StudyCandidatesPanel({
                         <ol className="flex flex-col">
                             {shownLive.preview.candidates.map((candidate) => (
                                 <CandidateRow
+                                    compact={compact}
                                     key={candidate.rank}
                                     node={node}
                                     candidate={candidate}
@@ -824,16 +873,18 @@ export function StudyCandidatesPanel({
 
             {mainResult && ((!shownLive && !autoPreparing) || !showLiveCandidates) && (
                 <div className="flex flex-col gap-1">
-                    {resultHeader(
-                        // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
-                        <p className="truncate" title={mainNote ?? undefined}>
-                            {mainNote}
-                        </p>,
-                        true,
-                    )}
+                    {!mergedHeader &&
+                        resultHeader(
+                            // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
+                            <p className="truncate" title={mainNote ?? undefined}>
+                                {mainNote}
+                            </p>,
+                            true,
+                        )}
                     <ol className="flex flex-col">
                         {mainResult.result.candidates.map((candidate) => (
                             <CandidateRow
+                                compact={compact}
                                 key={candidate.rank}
                                 node={node}
                                 candidate={candidate}

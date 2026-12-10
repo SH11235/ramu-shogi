@@ -2052,8 +2052,8 @@ function StudyWorkspaceContent({
             record={bandRecord}
             onPlayRecord={playRecordPv}
             reading={bandReading}
-            // PC は候補手の欄の見出しに進み具合を出すので、帯には出さない。
-            readingProgress={isMobile ? (liveHere ?? null) : undefined}
+            // 進み具合は候補手の欄の見出しに出す。スマートフォンは帯を読み方と同じ 1 行にまとめる。
+            singleRow={isMobile}
             rootMoveCount={rootMoveCount}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
@@ -2116,6 +2116,7 @@ function StudyWorkspaceContent({
             lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
             rootMoveCount={rootMoveCount}
             controlsLast={isMobile}
+            compact={isMobile}
             band={isMobile ? undefined : positionBand}
             onCancel={cancelAnalysis}
             onDisabledReason={(text) => onMessageChange({ type: "warning", text })}

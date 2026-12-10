@@ -50,6 +50,7 @@ export function StudyPositionBand({
     onPlayRecord,
     readingProgress,
     rootMoveCount = null,
+    singleRow = false,
 }: {
     /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
     live: StudyBandLine | null;
@@ -84,9 +85,14 @@ export function StudyPositionBand({
     readingProgress?: StudyReadingSnapshot | null;
     /** この局面の合法手の数（読んでいる段の本が揃ったかに使う）。分からなければ null。 */
     rootMoveCount?: number | null;
+    /**
+     * 帯を 1 段にして、読み方のグループと同じ行に並べる（スマートフォン。盤と候補手の一覧を送らずに
+     * 1 画面に収めるため）。深さ・進み具合・知らせは出さず、候補手の欄の見出しに任せる。
+     */
+    singleRow?: boolean;
 }): ReactElement {
     const statusId = useId();
-    const showsProgress = reading && readingProgress !== undefined;
+    const showsProgress = !singleRow && reading && readingProgress !== undefined;
     const elapsedMs = useStudyReadingClock(readingProgress, showsProgress);
     const progressDepth = readingProgress
         ? studyReadingDepth(readingProgress, rootMoveCount)
@@ -114,6 +120,7 @@ export function StudyPositionBand({
             primary
             playSlot={playSlot}
             onPlay={onPlayRecord}
+            hideDepth={singleRow}
         />
     ) : reading ? (
         <BandRow
@@ -132,6 +139,7 @@ export function StudyPositionBand({
             }
             primary
             playSlot={playSlot}
+            hideDepth={singleRow}
         />
     ) : (
         <BandRow
@@ -141,6 +149,7 @@ export function StudyPositionBand({
             primary
             playSlot={playSlot}
             onPlay={hasRecord ? onPlayRecord : undefined}
+            hideDepth={singleRow}
         />
     );
     // 読んでいる間は走るラム、読み終えた知らせには止まったラム。読んでいないときは出さない。
@@ -148,8 +157,9 @@ export function StudyPositionBand({
     return (
         <div
             className={cn(
-                "flex flex-col gap-1.5 max-md:gap-1",
-                !hasRecord &&
+                singleRow ? "flex items-stretch gap-1.5" : "flex flex-col gap-1.5",
+                !singleRow &&
+                    !hasRecord &&
                     !reading &&
                     !shownNotice &&
                     "md:flex-row md:flex-wrap md:items-center md:justify-between",
@@ -157,9 +167,10 @@ export function StudyPositionBand({
         >
             <div
                 className={cn(
-                    // スマートフォンでは、読んでいる間の 2 段（手と評価値・進み具合）がちょうど入る高さにする。
-                    "flex h-14 items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm max-md:h-12",
-                    !hasRecord &&
+                    "flex items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm",
+                    singleRow ? "min-w-0 flex-1" : "h-14",
+                    !singleRow &&
+                        !hasRecord &&
                         !reading &&
                         !shownNotice &&
                         "md:h-auto md:border-0 md:bg-transparent",
@@ -168,7 +179,7 @@ export function StudyPositionBand({
                 {ram && (
                     <RamRunningIcon
                         running={ram === "running"}
-                        className="ml-2.5 max-[359px]:ml-2"
+                        className={singleRow ? "ml-2" : "ml-2.5 max-[359px]:ml-2"}
                     />
                 )}
                 {/* 読んでいる間に何度も変わるので、読み上げの領域にはしない（帯全体が繰り返し読み上げられて
@@ -176,10 +187,26 @@ export function StudyPositionBand({
                 <output
                     aria-label={t("study.positionBand.bestMoveLabel")}
                     aria-live="off"
-                    className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 pl-2.5 pr-2 max-[359px]:pl-2 max-[359px]:pr-1.5"
+                    className={cn(
+                        "flex min-w-0 flex-1 flex-col justify-center gap-0.5",
+                        singleRow
+                            ? "pl-1.5 pr-1.5"
+                            : "pl-2.5 pr-2 max-[359px]:pl-2 max-[359px]:pr-1.5",
+                    )}
                 >
-                    {upper}
-                    {shownNotice !== null ? (
+                    {/* 1 段の帯では、読み終えた知らせを手の代わりに出す（同じ手と評価値は候補手の 1 行目にある）。 */}
+                    {singleRow && shownNotice !== null ? (
+                        <span
+                            aria-hidden="true"
+                            className="truncate text-xs text-wafuu-sumi"
+                            title={shownNotice}
+                        >
+                            {noticeShort ?? shownNotice}
+                        </span>
+                    ) : (
+                        upper
+                    )}
+                    {singleRow ? null : shownNotice !== null ? (
                         <span
                             aria-hidden="true"
                             className="truncate text-xs text-wafuu-sumi max-[359px]:text-xs"
@@ -208,8 +235,10 @@ export function StudyPositionBand({
                 </span>
             </div>
             {readMode && (
-                <div>
+                <div className={singleRow ? "shrink-0" : undefined}>
                     <StudyReadModeGroup
+                        // 帯と同じ行に並べるときは、帯の手の表記を削らないよう横の余白を詰める。
+                        className={singleRow ? "[&>button]:px-1.5" : undefined}
                         describedBy={statusId}
                         passEnabled={readMode.passEnabled}
                         mode={readMode.mode}
@@ -232,6 +261,7 @@ function BandRow({
     primary,
     playSlot,
     onPlay,
+    hideDepth = false,
 }: {
     label: ReactNode;
     line: StudyBandLine | null;
@@ -243,6 +273,7 @@ function BandRow({
     playSlot: boolean;
     /** 渡すと段全体を押せるようにし、読み筋を盤で見せる。 */
     onPlay?: () => void;
+    hideDepth?: boolean;
 }): ReactElement {
     const scoreText = formatStudyScore(line?.score ?? null);
     const bestMove = line?.bestMove ?? null;
@@ -290,7 +321,10 @@ function BandRow({
                         {scoreText}
                     </span>
                     {/* 読み始めの浅い値は振れるので、どれだけ読んだ値かを添える。 */}
-                    <span className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light max-[359px]:min-w-0">
+                    <span
+                        hidden={hideDepth}
+                        className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light max-[359px]:min-w-0"
+                    >
                         {line.depth !== null &&
                             t("study.positionBand.depthLabel", { depth: line.depth })}
                     </span>

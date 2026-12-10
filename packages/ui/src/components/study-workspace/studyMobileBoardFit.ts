@@ -10,12 +10,13 @@
 // どちらの駒台も、持ち駒が増えても移動の行が動かないよう、高さを常に確保する。
 const MOBILE_MAX_CELL_SIZE = 52;
 const MOBILE_MIN_CELL_SIZE = 20;
-// 盤の下に残す高さ。局面の帯・解析の操作（約 90px）と、その下に欄が続くと分かる上端。下の欄（候補手・
-// 棋譜・グラフ）は 1 行を見せるにも見出しと余白で 100px 近く要り、その分を盤から削っても 1 行しか
-// 増えないので、表示の場所を縦に送って見せる（盤の大きさと位置は表示で変えない）。
-const MOBILE_LOWER_HEIGHT = 104;
-// 低い画面で残す下限は、局面の帯（2 段で 48px）と間の分。解析の操作は表示の場所を縦に送って見せる。
-const MOBILE_LOWER_SHORT_HEIGHT = 56;
+// 盤の下に残す高さ。解析中に盤と候補手を送らずに同じ画面で見られるよう、局面の帯と読み方の 1 行
+// （42px）・間・候補手の欄の上端から 1 行目まで（35px）と、候補手 MOBILE_CANDIDATE_ROWS 行（1 行 44px）を
+// 残してから盤の大きさを決める。
+const MOBILE_CANDIDATE_ROWS = 2;
+const MOBILE_LOWER_HEIGHT = 42 + 6 + 35 + 44 * MOBILE_CANDIDATE_ROWS + 2;
+// 低い画面で残す下限は、局面の帯と読み方の 1 行と間の分。候補手は表示の場所を縦に送って見せる。
+const MOBILE_LOWER_SHORT_HEIGHT = 48;
 // コメント欄の高さの下限（入力欄と、別の画面の変更との突き合わせの操作が収まる高さ）。
 const MOBILE_COMMENT_MIN_HEIGHT = 200;
 // 局面の移動の行の高さと、行どうしの間。
