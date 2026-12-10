@@ -67,9 +67,9 @@ describe("prepareStudyHashImport", () => {
             // 最初の手で変化が分かれるので、盤には開始局面を出す
             shown: { moveCount: 0, move: null, lastMove: undefined, score: null },
             branchCount: 2,
+            branchMoves: ["☖3四歩", "☖4二玉"],
             positionCount: 6,
             moveCount: 4,
-            moves: ["☖3四歩", "☗7六歩", "☖5二玉"],
             scoreCount: 2,
         });
     });
@@ -102,7 +102,21 @@ describe("prepareStudyHashImport", () => {
                 score: { kind: "cp", value: 31 },
             },
             branchCount: 2,
+            branchMoves: ["☗2二角成", "☗2六歩"],
             moveCount: 5,
+        });
+    });
+
+    it("本譜にパスがあっても、その先まで盤を進める", async () => {
+        const doc = await prepareStudyHashImport(hashFor("1 ７六歩(77)\n2 パス\n3 ２六歩(27)"), {
+            replayMovesStrict: replay(),
+        });
+        expect(doc.tree.nodes[doc.tree.nodes[doc.tree.rootId].children[0]].children).toHaveLength(
+            1,
+        );
+        expect(summarizeStudyHashImport(doc)).toMatchObject({
+            shown: { moveCount: 3, move: "☗2六歩", lastMove: { from: "2g", to: "2f" } },
+            moveCount: 3,
         });
     });
 

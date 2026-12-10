@@ -52,14 +52,21 @@ export async function prepareStudyHashImport(
     }
 }
 
+/** 盤の下に並べる分岐の手の数。これより多い分岐は数だけを書く。 */
+const SHOWN_BRANCH_MOVES = 4;
+
 export function summarizeStudyHashImport(doc: StudyDocument) {
     const position = parseStudySfen(doc.startSfen);
     const { nodes, rootId } = doc.tree;
     const positions = Object.values(nodes);
-    const moves: string[] = [];
     let moveCount = 0;
     let current = position;
     let previousTo: Square | undefined;
+    const label = (usiMove: string) =>
+        formatMoveSimple(usiMove, current.turn, current.board, previousTo).replace(
+            /\(\d{2}\)$/,
+            "",
+        );
     // 盤に出す局面。本譜を、変化が分かれる手前 (分かれなければ最後) まで進める。
     let shown: {
         position: typeof position;
@@ -68,41 +75,44 @@ export function summarizeStudyHashImport(doc: StudyDocument) {
         lastMove: { from: string | null; to: string } | undefined;
         score: StudyScore | null;
     } = { position, moveCount: 0, move: null, lastMove: undefined, score: null };
-    let onStem = nodes[rootId].children.length === 1;
-    let branchCount = onStem ? 0 : nodes[rootId].children.length;
+    let onStem = true;
+    let branchCount = 0;
+    let branchMoves: string[] = [];
+    const stopAtBranch = (children: string[]) => {
+        if (children.length === 1) return;
+        onStem = false;
+        if (children.length < 2) return;
+        branchCount = children.length;
+        branchMoves = children.slice(0, SHOWN_BRANCH_MOVES).flatMap((child) => {
+            const usiMove = nodes[child].usiMove;
+            return usiMove === null ? [] : [label(usiMove)];
+        });
+    };
+    stopAtBranch(nodes[rootId].children);
     let id = nodes[rootId].children[0];
     while (id !== undefined) {
         const node = nodes[id];
         const usiMove = node.usiMove;
-        if (usiMove !== null && (onStem || moves.length < 3)) {
-            const label = formatMoveSimple(
-                usiMove,
-                current.turn,
-                current.board,
-                previousTo,
-            ).replace(/\(\d{2}\)$/, "");
-            if (moves.length < 3) moves.push(label);
+        if (onStem && usiMove !== null) {
+            const move = label(usiMove);
             const applied = applyStudyMoveWithState(current, usiMove);
-            if (applied.ok) current = applied.next;
-            else onStem = false;
-            previousTo = parseToSquare(usiMove);
-            if (onStem && previousTo) {
+            if (applied.ok) {
+                current = applied.next;
+                previousTo = parseToSquare(usiMove);
                 shown = {
                     position: current,
                     moveCount: moveCount + 1,
-                    move: label,
-                    lastMove: {
+                    move,
+                    // パスには移動先が無い
+                    lastMove: previousTo && {
                         from: usiMove[1] === "*" ? null : usiMove.slice(0, 2),
                         to: previousTo,
                     },
                     score: node.source?.score ?? null,
                 };
-                if (node.children.length !== 1) {
-                    onStem = false;
-                    branchCount = node.children.length;
-                }
+                stopAtBranch(node.children);
             } else onStem = false;
-        }
+        } else onStem = false;
         moveCount += 1;
         id = node.children[0];
     }
@@ -110,9 +120,9 @@ export function summarizeStudyHashImport(doc: StudyDocument) {
         position,
         shown,
         branchCount,
+        branchMoves,
         positionCount: positions.length,
         moveCount,
-        moves,
         scoreCount: positions.filter((node) => node.source?.score != null).length,
     };
 }

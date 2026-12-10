@@ -148,7 +148,8 @@ describe("StudyHashImportPage", () => {
     it("開くだけでは保存せず、ハッシュのエンコードを保つ", async () => {
         await show();
         await ready();
-        expect(document.querySelector("figcaption")?.textContent).toBe("1手目 ☗7六歩");
+        expect(screen.getByText("手目 ☗7六歩").textContent).toBe("1手目 ☗7六歩");
+        expect(screen.getByText("評価値なし")).toBeTruthy();
         expect(prepare).toHaveBeenCalledWith(hash, { signal: expect.any(AbortSignal) });
         expect(create).not.toHaveBeenCalled();
         expect(sessionStorage.length).toBe(0);
