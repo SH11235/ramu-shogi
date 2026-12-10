@@ -1,23 +1,11 @@
 import { t } from "@shogi/i18n";
-import type { EngineOption } from "@shogi/ui";
 import { RshogiCsaLiveViewer } from "@shogi/ui";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
-import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-
-function createEngineOptions(): EngineOption[] {
-    return [
-        {
-            id: "wasm",
-            label: t("common.internalEngineLabel"),
-            createClient: createWebWasmEngineClient,
-            kind: "internal",
-        },
-    ];
-}
+import { createWebEngineOptions } from "../../platform/wasm-engine-client";
 
 const routeApi = getRouteApi("/rshogi-viewer/live/$gameId");
 
@@ -29,7 +17,7 @@ const routeApi = getRouteApi("/rshogi-viewer/live/$gameId");
  * し、snapshot replay → broadcast move を逐次表示する。
  */
 export default function RshogiViewerLivePage(): ReactElement {
-    const [engineOptions] = useState(createEngineOptions);
+    const [engineOptions] = useState(createWebEngineOptions);
     const { gameId } = routeApi.useParams();
     const playFromPosition = usePlayFromPosition();
     const apiBaseUrl =

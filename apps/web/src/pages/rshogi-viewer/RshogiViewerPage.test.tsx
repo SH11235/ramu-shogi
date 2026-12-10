@@ -26,7 +26,11 @@ vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/OpenStudyButton", () => ({ OpenStudyButton: () => null }));
 vi.mock("../../hooks/usePlayFromPosition", () => ({ usePlayFromPosition: () => vi.fn() }));
 vi.mock("../../lib/studyEntry", () => ({ openStudyFromRshogiGame: vi.fn() }));
-vi.mock("../../platform/wasm-engine-client", () => ({ createWebWasmEngineClient: vi.fn() }));
+vi.mock("../../platform/wasm-engine-client", () => ({
+    createWebEngineOptions: () => [
+        { id: "wasm", label: "内蔵", createClient: vi.fn(), kind: "internal", maxThreads: 8 },
+    ],
+}));
 
 const { default: RshogiViewerPage } = await import("./RshogiViewerPage");
 

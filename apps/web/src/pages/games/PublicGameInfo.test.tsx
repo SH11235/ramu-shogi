@@ -51,7 +51,11 @@ vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("../../components/OpenStudyButton", () => ({
     OpenStudyButton: () => <button type="button">研究ノートで開く</button>,
 }));
-vi.mock("../../platform/wasm-engine-client", () => ({ createWebWasmEngineClient: vi.fn() }));
+vi.mock("../../platform/wasm-engine-client", () => ({
+    createWebEngineOptions: () => [
+        { id: "wasm", label: "内蔵", createClient: vi.fn(), kind: "internal", maxThreads: 8 },
+    ],
+}));
 
 const { default: PublicGamePage } = await import("./PublicGamePage");
 

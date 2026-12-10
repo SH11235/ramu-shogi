@@ -1,3 +1,4 @@
+import { prepareEngine, setEngineMultiPv } from "@shogi/app-controller";
 import {
     createStudyAnalysisCollector,
     isStudyPassMove,
@@ -17,9 +18,6 @@ import type {
 import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { BookRun, StartBookRun } from "../../study-workspace/studyBookRecording";
-
-/** 評価関数を使わないときの、駒得の評価の強さ（Wasm のエンジンが自分で選ぶ値と同じ）。 */
-export const MATERIAL_FALLBACK_LEVEL = 9;
 
 /**
  * 解析ジョブ
@@ -600,30 +598,21 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
             let client: EngineClient | undefined;
             try {
                 client = params.createClient();
-                // 一括解析は局面単位で並列化する。1 局面の中でも並列に読むかは呼び出し側が決める。
-                await client.init({
-                    threads: params.threadsPerWorker,
-                    usiThreads: params.threadsPerWorker,
+                await prepareEngine(client, {
+                    // 一括解析は局面単位で並列化する。1 局面の中でも並列に読むかは呼び出し側が決める。
+                    init: {
+                        threads: params.threadsPerWorker,
+                        usiThreads: params.threadsPerWorker,
+                    },
+                    nnue: params.nnueId
+                        ? {
+                              nnueId: params.nnueId,
+                              layerStacks: params.layerStacks,
+                              fvScale: params.fvScale,
+                          }
+                        : null,
+                    materialFallback: params.materialFallback,
                 });
-
-                // NNUE をロード（指定されている場合）
-                if (params.nnueId && client.loadNnue) {
-                    try {
-                        await client.loadNnue(params.nnueId, params.layerStacks);
-                        // FV_SCALE を設定（指定されている場合）
-                        if (params.fvScale !== undefined) {
-                            await client.setOption("FV_SCALE", params.fvScale);
-                        }
-                    } catch (error) {
-                        console.warn(
-                            `Failed to load NNUE for pool worker ${i} (${params.nnueId}):`,
-                            error,
-                        );
-                        throw error;
-                    }
-                } else if (params.materialFallback) {
-                    await client.setOption("MaterialLevel", MATERIAL_FALLBACK_LEVEL);
-                }
 
                 workers.push({
                     client,
@@ -770,13 +759,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
 
             // 候補手数（MultiPV）を毎回設定する（前回の一括解析の設定を残さない）
             await Promise.all(
-                state.workers.map(async (worker) => {
-                    try {
-                        await worker.client.setOption("MultiPV", String(multiPv));
-                    } catch {
-                        // MultiPV 非対応のエンジンは既定（1）のまま解析する
-                    }
-                }),
+                state.workers.map((worker) => setEngineMultiPv(worker.client, multiPv)),
             );
         };
         state.initChain = state.initChain.then(prepare, prepare);

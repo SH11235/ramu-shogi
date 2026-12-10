@@ -1,5 +1,4 @@
 import { t } from "@shogi/i18n";
-import type { EngineOption } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
@@ -8,18 +7,7 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { openStudyFromViewerPosition } from "../../lib/studyEntry";
-import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
-
-function createEngineOptions(): EngineOption[] {
-    return [
-        {
-            id: "wasm",
-            label: t("common.internalEngineLabel"),
-            createClient: createWebWasmEngineClient,
-            kind: "internal",
-        },
-    ];
-}
+import { createWebEngineOptions } from "../../platform/wasm-engine-client";
 
 const routeApi = getRouteApi("/rshogi-viewer/$gameId");
 
@@ -29,7 +17,7 @@ export default function RshogiViewerPage(): ReactElement {
 }
 
 function GamePage({ gameId }: { gameId: string }): ReactElement {
-    const [engineOptions] = useState(createEngineOptions);
+    const [engineOptions] = useState(createWebEngineOptions);
     const playFromPosition = usePlayFromPosition();
     const [title, setTitle] = useState(t("viewerPage.record.recordTitle"));
     const apiBaseUrl =

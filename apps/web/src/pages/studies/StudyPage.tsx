@@ -14,12 +14,7 @@ import {
     StudySyncError,
     toStudyDocument,
 } from "@shogi/study-client";
-import type {
-    EngineOption,
-    StudyApplyOpsOptions,
-    StudyCommentDraft,
-    StudyWorkspaceViewState,
-} from "@shogi/ui";
+import type { StudyApplyOpsOptions, StudyCommentDraft, StudyWorkspaceViewState } from "@shogi/ui";
 import { downloadTextFile, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
 import {
@@ -47,26 +42,8 @@ import {
 } from "../../lib/studyDrafts";
 import { createStudyFromDocument, createStudyFromKifuSource } from "../../lib/studyEntry";
 import { ensureStudySession, getStudySync } from "../../lib/studySync";
-import {
-    createWebWasmEngineClient,
-    getWebStudyReadingHashMb,
-    getWebWasmMaxThreads,
-} from "../../platform/wasm-engine-client";
+import { createWebEngineOptions } from "../../platform/wasm-engine-client";
 import { StudyShareDialog } from "./StudyShareDialog";
-
-function createEngineOptions(): EngineOption[] {
-    return [
-        {
-            id: "wasm",
-            label: t("common.internalEngineLabel"),
-            createClient: createWebWasmEngineClient,
-            kind: "internal",
-            supportsMate: true,
-            maxThreads: getWebWasmMaxThreads(),
-            deepReadHashMb: getWebStudyReadingHashMb(),
-        },
-    ];
-}
 
 const builtinEngine = resolveBuiltinEngineIdentity();
 
@@ -244,7 +221,7 @@ export default function StudyPage(): ReactElement {
           : "known";
     const userId = session?.authenticated ? session.user.id : null;
     const sync = getStudySync();
-    const [engineOptions] = useState(createEngineOptions);
+    const [engineOptions] = useState(createWebEngineOptions);
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [reloadCount, setReloadCount] = useState(0);
     const [shareStudyId, setShareStudyId] = useState<string | null>(null);

@@ -9,7 +9,7 @@
  */
 
 import type { InteractiveAnalysisState } from "@shogi/app-controller";
-import { createAnalysisController } from "@shogi/app-controller";
+import { createAnalysisController, prepareEngine } from "@shogi/app-controller";
 import {
     createStudyAnalysisCollector,
     type Player,
@@ -25,7 +25,6 @@ import type {
 } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { MATERIAL_FALLBACK_LEVEL } from "../shogi-match/hooks/useEnginePool";
 import type { BookRun, StartBookRun } from "./studyBookRecording";
 import {
     createStudyLiveThrottle,
@@ -428,19 +427,19 @@ export function useStudyDeepSearch(options: Options): {
             onBeforeStart: (client, target, sessionId) =>
                 startBook(client, target.nodeId, sessionId),
             prepare: async (client) => {
-                await client.init({ threads: setup.threads });
-                if (setup.nnueId && client.loadNnue) {
-                    await client.loadNnue(setup.nnueId, setup.layerStacks);
-                    if (setup.fvScale !== undefined) {
-                        await client.setOption("FV_SCALE", setup.fvScale);
-                    }
-                } else if (setup.materialFallback) {
-                    await client.setOption("MaterialLevel", MATERIAL_FALLBACK_LEVEL);
-                }
-                await client.setOption("MultiPV", String(setup.multiPv));
-                if (setup.hashMb !== undefined) {
-                    await client.setOption("USI_Hash", setup.hashMb);
-                }
+                await prepareEngine(client, {
+                    init: { threads: setup.threads },
+                    nnue: setup.nnueId
+                        ? {
+                              nnueId: setup.nnueId,
+                              layerStacks: setup.layerStacks,
+                              fvScale: setup.fvScale,
+                          }
+                        : null,
+                    materialFallback: setup.materialFallback,
+                    multiPv: setup.multiPv,
+                    hashMb: setup.hashMb,
+                });
             },
             onState: (controllerState) => {
                 if (controllerRef.current?.controller === controller) {

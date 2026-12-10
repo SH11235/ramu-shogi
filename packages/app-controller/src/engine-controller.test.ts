@@ -473,6 +473,22 @@ describe("createEngineController", () => {
             expect(controller.getClientForSide(side)).toBeNull();
         });
 
+        it("起動を待つ間に変えた評価関数を読み込む", async () => {
+            const fixture = createGameLifecycleFixture(side);
+            const { controller, mock, resolveNnue } = fixture;
+            const { entered, gate } = blockGameStage(fixture, "init");
+            const preparing = controller.command.prepare(side);
+            await entered.promise;
+            const next = { nnueId: "network-b", presetKey: null };
+            controller.command.syncContext({ nnueSelections: { [side]: next } });
+            gate.resolve();
+            await expect(preparing).resolves.toBe(true);
+            expect(resolveNnue).toHaveBeenCalledWith(next);
+            expect(mock.init.mock.invocationCallOrder[0]).toBeLessThan(
+                resolveNnue.mock.invocationCallOrder[0],
+            );
+        });
+
         it("キュー待ちのprepareはdisposeでclientを生成せず終了する", async () => {
             const { controller, createClient } = createGameLifecycleFixture(side);
             const preparing = controller.command.prepare(side);
@@ -1983,6 +1999,7 @@ describe("createEngineController", () => {
         });
 
         await controller.command.startTurn("sente");
+        await vi.waitFor(() => expect(mockClient.search).toHaveBeenCalled());
         await flushPromises();
 
         const initCallCount = mockClient.init.mock.calls.length;

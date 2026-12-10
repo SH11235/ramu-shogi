@@ -1,5 +1,4 @@
 import { t, tRich } from "@shogi/i18n";
-import type { EngineOption } from "@shogi/ui";
 import { EngineControlPanel, ShogiMatch, useDevMode } from "@shogi/ui";
 import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
@@ -9,19 +8,7 @@ import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
-import { createWebWasmEngineClient, getWebWasmMaxThreads } from "./platform/wasm-engine-client";
-
-function createEngineOptions(): EngineOption[] {
-    return [
-        {
-            id: "wasm",
-            label: t("common.internalEngineLabel"),
-            createClient: createWebWasmEngineClient,
-            kind: "internal",
-            maxThreads: getWebWasmMaxThreads(),
-        },
-    ];
-}
+import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
 const panelEngine = createWebWasmEngineClient();
 
@@ -31,7 +18,7 @@ const LEAVE_MATCH_DIALOG_KEY = "leave-match";
 const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;
 
 function App() {
-    const [engineOptions] = useState(createEngineOptions);
+    const [engineOptions] = useState(createWebEngineOptions);
     const isDevMode = useDevMode();
     const navigate = useNavigate();
     const nnueAccount = useAccountNnue();
