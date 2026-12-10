@@ -31,6 +31,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
+import { NavDrawer } from "../../components/NavDrawer";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { LoadingIndicator } from "../../components/PageLoading";
@@ -800,6 +801,9 @@ export default function StudyPage(): ReactElement {
                 ]}
                 // 見出しの「ログイン」も、保存状態の案内と同じく、ログイン後にこのノートへ戻る。
                 right={<HeaderNav login={{ href: loginHref(studyId), onNavigate: goToLogin }} />}
+                // ノートを開いたスマートフォンでは、盤と候補手に高さを回すため見出しを省き、アプリの
+                // メニューを表示の切り替えの行に置く（表題とログインは操作のメニューから）。
+                hideOnMobile={state.status === "ready" && state.studyId === studyId}
             />
             {state.status === "loading" && (
                 <PageContainer width="narrow">
@@ -892,6 +896,7 @@ export default function StudyPage(): ReactElement {
                         onPlayFromPosition={playFromPosition}
                         bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
+                        mobileLeading={<NavDrawer />}
                         titleDialog={{
                             open: isTitleDialogOpen,
                             onOpenChange: setIsTitleDialogOpen,

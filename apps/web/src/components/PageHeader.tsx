@@ -19,6 +19,8 @@ export interface BreadcrumbItem {
 interface PageHeaderProps {
     items: BreadcrumbItem[];
     right?: ReactNode;
+    /** スマホの幅では出さない（画面の中に入口を置き直し、見出しの高さを中身に回す画面で使う）。 */
+    hideOnMobile?: boolean;
 }
 
 /**
@@ -36,7 +38,7 @@ function useDocumentTitle(current: string | undefined): void {
     }, [current]);
 }
 
-export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
+export function PageHeader({ items, right, hideOnMobile = false }: PageHeaderProps): ReactElement {
     useDocumentTitle(items.at(-1)?.label);
     // スマホの幅では 3 段以上を並べると全部が「ラ…」のように切れるので、
     // 出せる段のうち最後の 2 つだけを出す（それより上へはメニューから行ける）。
@@ -46,7 +48,12 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
         .slice(-2);
     return (
         // 横向きの iPhone では本文（#root）が左右のノッチを避けているので、帯の背景だけは画面の端まで伸ばす。
-        <header className="-ml-[env(safe-area-inset-left)] -mr-[env(safe-area-inset-right)] border-b border-border bg-wafuu-washi-warm pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))]">
+        <header
+            className={cn(
+                "-ml-[env(safe-area-inset-left)] -mr-[env(safe-area-inset-right)] border-b border-border bg-wafuu-washi-warm pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))]",
+                hideOnMobile && "max-md:hidden",
+            )}
+        >
             <div className="flex h-10 items-center justify-between gap-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                     <NavDrawer />

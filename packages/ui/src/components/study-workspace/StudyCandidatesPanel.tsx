@@ -167,8 +167,8 @@ interface StudyCandidatesPanelProps {
      */
     controlsLast?: boolean;
     /**
-     * 盤と同じ画面に候補手を何行も見せるため、欄の余白を詰め、読みの見出しを 1 段に、候補手の読み筋を
-     * 1 段にする（スマートフォン）。
+     * 盤と同じ画面に候補手を何行も見せるため、欄の余白を詰め、読みの見出しと、候補手の手・評価値・深さを
+     * それぞれ 1 段にする（スマートフォン）。
      */
     compact?: boolean;
     className?: string;
@@ -523,7 +523,7 @@ function CandidateRow({
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
-    /** 手・評価値・深さを 1 段に、読み筋を 1 段に収める（行の高さをそろえて行数を見積もれるように）。 */
+    /** 手・評価値・深さを 1 段に収める（読み筋は 2 段まで。行の高さの上限をそろえて行数を見積もれるように）。 */
     compact?: boolean;
 }): ReactElement {
     const pv = visibleStudyPv(node.id, candidate.pv, visibleMainLine);
@@ -576,12 +576,7 @@ function CandidateRow({
                     </span>
                 </div>
                 {rest.length > 0 && (
-                    <p
-                        className={cn(
-                            "text-xs text-wafuu-sumi-light",
-                            compact ? "truncate" : "line-clamp-2",
-                        )}
-                    >
+                    <p className={cn("text-xs text-wafuu-sumi-light", "line-clamp-2")}>
                         {rest.map((move) => move.displayText).join(" ")}
                     </p>
                 )}

@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { fitMobileBoard } from "./studyMobileBoardFit";
 
-// 盤の下に残す高さ（局面の帯と読み方の 1 行・候補手の欄の見出し・候補手 3 行）。
-const LOWER = 217;
+// 盤の下に残す高さ（局面の帯と読み方の 1 行・候補手の欄の見出し・読み筋 2 段の候補手 3 行）。
+const LOWER = 260;
 
 describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
     it("縦に長い画面では、持ち駒を盤の上下に置いて盤を横幅いっぱいに描く", () => {
         // 375×812 の画面の表示の場所。
-        const fit = fitMobileBoard(351, 707);
+        const fit = fitMobileBoard(351, 748);
         expect(fit.handPlacement).toBe("rows");
         expect(fit.scale).toBe(1);
         expect(fit.cellSize).toBe(Math.floor((351 - 33) / 9));
-        expect(707 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
+        expect(748 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
     });
 
     it("幅の広い縦画面で、盤の下に局面の帯と解析の操作を残す", () => {
@@ -20,21 +20,21 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
     });
 
     it("ブラウザの操作の帯が出ている低い画面では、候補手を残せる左右の置き方で幅いっぱいのマスにする", () => {
-        // ブラウザの操作の帯が出ている 390×664 の画面の表示の場所。上下に置くと 21px までしか入らない。
-        const fit = fitMobileBoard(366, 559);
+        // ブラウザの操作の帯が出ている 390×664 の画面の表示の場所。上下に置くと 20px までしか入らない。
+        const fit = fitMobileBoard(366, 600);
         expect(fit.handPlacement).toBe("sides");
         expect(fit.cellSize).toBe(Math.floor((366 - 89) / 10.6));
-        expect(559 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
+        expect(600 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
     });
 
     it("上下に置くとマスが小さくなる低い画面では、持ち駒を盤の左右に置く", () => {
-        const fit = fitMobileBoard(375, 520);
+        const fit = fitMobileBoard(375, 577);
         expect(fit.handPlacement).toBe("sides");
-        expect(520 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
+        expect(577 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
     });
 
     it("小さいマスでは、持ち駒 7 種類の駒台の高さを盤の高さとして確保する", () => {
-        const fit = fitMobileBoard(320, 515);
+        const fit = fitMobileBoard(320, 562);
         expect(fit.scale).toBe(1);
         // 駒台は 5.6c + 126px、盤は 9c + 44px。マスが 24px 未満では駒台の方が高い。
         expect(fit.boardHeight).toBe(
@@ -52,11 +52,11 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
 
     it("下限のマスで数 px 足りないだけなら、下の欄を削らずに盤を少しだけ縮める", () => {
         // 候補手の分を残すと下限のマス（高さ 238px）に 8px 足りない高さ。
-        const fit = fitMobileBoard(375, 499);
+        const fit = fitMobileBoard(375, 542);
         expect(fit.cellSize).toBe(20);
         expect(fit.scale).toBeGreaterThanOrEqual(0.9);
         expect(fit.scale).toBeLessThan(1);
-        expect(499 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
+        expect(542 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(LOWER);
     });
 
     it("下の欄を削っても入らないときは縮めるが、駒が読めないほどには縮めない", () => {

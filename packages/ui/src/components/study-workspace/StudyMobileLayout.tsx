@@ -87,6 +87,7 @@ export function StudyMobileLayout({
     measure,
     locked,
     menu,
+    leading,
     isReading,
     saveStrip,
     renderBoard,
@@ -107,6 +108,8 @@ export function StudyMobileLayout({
     measure: StudyMobileMeasure;
     locked: boolean;
     menu: ReactNode;
+    /** 表示の切り替えの左に置くもの（アプリのメニューなど）。 */
+    leading?: ReactNode;
     /**
      * 読んでいる（CPU を使っている）か。読んでいる様子と止める操作は候補手の欄にあるので、ほかの表示を
      * 開いている間は「候補手」のタブに走るラムを出して知らせる。
@@ -170,6 +173,7 @@ export function StudyMobileLayout({
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">
             <div className="flex shrink-0 items-center gap-1">
+                {leading}
                 <div
                     role="tablist"
                     aria-label={t("study.mobileLayout.viewTabsLabel")}

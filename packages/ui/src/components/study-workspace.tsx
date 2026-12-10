@@ -266,6 +266,11 @@ interface StudyWorkspaceCommonProps {
      * 「新しいノート」（いまのノートから写す・棋譜を読む）。渡さなければ出さない。
      * どちらも、作ったノートを開くところまで呼び出し側が行い、失敗時は例外を投げる。
      */
+    /**
+     * スマートフォンで、表示の切り替えの行の左端に置くもの（アプリのメニューなど）。画面の見出しを
+     * 省いて盤と候補手に高さを回すときに、見出しの入口をここへ移す。
+     */
+    mobileLeading?: ReactNode;
     newNote?: {
         onCreateFromNote: (doc: StudyDocument, options: StudyNewNoteOptions) => Promise<void>;
         onImport: (source: StudyKifuSource, options: StudyNewNoteOptions) => Promise<void>;
@@ -355,6 +360,7 @@ function StudyWorkspaceContent({
     waitForBookWrites,
     onSaveKifuFile,
     titleDialog,
+    mobileLeading,
     fetchLegalMoves,
     locked = false,
     readOnly = false,
@@ -2418,6 +2424,7 @@ function StudyWorkspaceContent({
                         <StudyMobileLayout
                             tab={mobileTab}
                             onTabChange={setMobileTab}
+                            leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}
                             menu={mobileMenu}
