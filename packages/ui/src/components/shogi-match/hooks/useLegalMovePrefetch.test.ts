@@ -76,6 +76,20 @@ describe("useLegalMovePrefetch", () => {
         expect(setCanPassLegal).toHaveBeenCalledExactlyOnceWith(false);
     });
 
+    it("同じ局面で取得中に再実行されても、キャッシュに入った結果を反映する", async () => {
+        const { view, base, pending, setCanPassLegal } = setup();
+        const first = pending.get("");
+
+        view.rerender({ ...base, sides: { ...humanSides } });
+        await act(async () => {
+            first?.resolve(["pass"]);
+        });
+        expect(setCanPassLegal).not.toHaveBeenCalled();
+
+        view.rerender({ ...base, sides: { ...humanSides } });
+        expect(setCanPassLegal).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
     it("対局を終えた後に届いた結果は反映しない", async () => {
         const { view, base, pending, setCanPassLegal } = setup();
 
