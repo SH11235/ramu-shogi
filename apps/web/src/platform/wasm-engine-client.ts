@@ -47,6 +47,11 @@ const ENGINE_INIT_FAILURE_CODES: ReadonlySet<EngineErrorCode> = new Set([
     "WASM_WORKER_SPAWN_ERROR",
 ]);
 
+const isWasmPanic = (error: unknown): boolean => {
+    const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+    return message.includes("runtimeerror") && message.includes("unreachable");
+};
+
 /**
  * `init` が初期化の失敗で終わったら、`report` へ 1 回知らせる（どの画面でエンジンを作っても数えるため、
  * 作る所で付ける）。1 回の初期化の中で失敗の通知が何度出ても、取り消して終わったときは数えない
@@ -72,6 +77,10 @@ export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe
         initializing += 1;
         try {
             await client.init(...args);
+        } catch (error) {
+            // 初期化中の wasm の panic は、Worker を作り直すだけで失敗の通知を出さずに init を reject する
+            if (isWasmPanic(error)) failed = true;
+            throw error;
         } finally {
             initializing -= 1;
             if (initializing === 0 && failed) {

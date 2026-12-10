@@ -46,6 +46,16 @@ describe("reportEngineInitFailures", () => {
         expect(reported).toBe(1);
     });
 
+    it("初期化中の wasm の panic は、失敗の通知が無くても数える", async () => {
+        let reported = 0;
+        const { client } = fakeClient(async () => {
+            throw new Error("RuntimeError: unreachable");
+        });
+        const wrapped = reportEngineInitFailures(client, () => reported++);
+        await expect(wrapped.init()).rejects.toThrow("unreachable");
+        expect(reported).toBe(1);
+    });
+
     it("初期化の外の障害・警告・取り消しは数えない", async () => {
         let reported = 0;
         const { client, emit } = fakeClient(async (inner) => {
