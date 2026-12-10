@@ -59,7 +59,10 @@ function MobileSheet({
     title: string;
     /** ボタンの名前。短い表示を渡したときは、読み上げとツールチップに使う。 */
     triggerLabel: string;
-    /** アイコンや短いラベルを渡すと、ボタンを正方形にする（表示の切り替えのタブに幅を残すため）。 */
+    /**
+     * アイコンや短いラベルを渡すと、ボタンを正方形にする（表示の切り替えのタブに幅を残すため）。
+     * 言語によってはラベルが正方形に収まらないので、そのときは文字の幅まで広げる。
+     */
     triggerContent?: ReactNode;
     /** ラベルの右に置く印。幅の狭い画面でも外さない。 */
     triggerTrailingIcon?: ReactNode;
@@ -114,7 +117,7 @@ function MobileSheet({
                         title={triggerLabel}
                         className={cn(
                             TRIGGER_CLASS,
-                            triggerTrailingIcon ? "pr-1.5 pl-2.5" : "w-10",
+                            triggerTrailingIcon ? "pr-1.5 pl-2.5" : "min-w-10 px-1.5",
                         )}
                     >
                         {triggerContent}

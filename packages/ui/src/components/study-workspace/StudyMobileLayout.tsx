@@ -163,7 +163,11 @@ export function StudyMobileLayout({
                 <div
                     role="tablist"
                     aria-label={t("study.mobileLayout.viewTabsLabel")}
-                    className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
+                    // 等分で名前が収まれば等分にし、収まらない言語では長い名前のタブだけを文字の幅まで
+                    // 広げる。英語の名前が並びきらない狭さでは、名前の幅で余りを分け合い、入らない
+                    // 名前だけを省略して隣のボタンに重ねない。境目を em で決めるのは、既定の文字の
+                    // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。
+                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[23.4375em]:grid-cols-[repeat(3,auto)]"
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
@@ -177,13 +181,14 @@ export function StudyMobileLayout({
                             onClick={() => onTabChange(item.id)}
                             onKeyDown={handleTabKeyDown}
                             className={cn(
-                                "relative h-9 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab === item.id
                                     ? "bg-card text-wafuu-shu shadow-sm"
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
                             )}
                         >
-                            {t(item.label)}
+                            {/* 右上の印をはみ出させて置くので、省略はボタンではなく名前だけで行う。 */}
+                            <span className="block truncate">{t(item.label)}</span>
                             {/* 文字を動かさず、被らないよう、通知の印と同じく右上の角に置く。 */}
                             {item.id === "candidates" && isReading && tab !== "candidates" && (
                                 <>
