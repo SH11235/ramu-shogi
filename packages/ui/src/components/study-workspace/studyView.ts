@@ -13,6 +13,9 @@ import {
     legacyStudyMode,
     type PieceType,
     type Player,
+    parseSelfplayEvent,
+    SELFPLAY_END_REASON_LABELS,
+    type SelfplayEndReason,
     type Square,
     type StudyAnalysisResult,
     type StudyCandidate,
@@ -21,6 +24,7 @@ import {
     type StudyLayer,
     type StudyLayerRef,
     type StudyScore,
+    selfplayTerminationReason,
     studyAiKey,
     studyDocumentToKifuTree,
     studyLegacyRequest,
@@ -514,7 +518,41 @@ const STUDY_META_LABELS: ReadonlyArray<readonly [string, SimpleMessageId]> = [
 const STUDY_RESULT_LABELS: Readonly<Partial<Record<string, SimpleMessageId>>> = {
     WIN_BLACK: "study.gameInfo.senteWonLabel",
     WIN_WHITE: "study.gameInfo.goteWonLabel",
+    引き分け: "study.gameInfo.drawLabel",
 };
+
+const SELFPLAY_END_REASONS: Record<SelfplayEndReason, SimpleMessageId> = {
+    win: "study.gameInfo.declarationReason",
+    timeout: "onlineGame.result.timeoutReason",
+    sennichite: "onlineGame.result.repetitionReason",
+    illegal_move: "onlineGame.result.illegalMoveReason",
+    no_bestmove: "study.gameInfo.noBestmoveReason",
+    max_moves: "study.gameInfo.moveLimitReason",
+    adjudication_draw: "study.gameInfo.adjudicationDrawReason",
+    game_time_limit: "study.gameInfo.gameTimeLimitReason",
+    cancelled: "study.gameInfo.cancelledReason",
+    watchdog: "study.gameInfo.noResponseReason",
+};
+
+type SelfplayEvent = NonNullable<ReturnType<typeof parseSelfplayEvent>>;
+
+/** 連続対局の終局理由を表示言語で出す。出さない値 (投了・結果の記録なし) は null */
+const formatSelfplayTermination = (value: string): string | null => {
+    const reason = selfplayTerminationReason(value);
+    if (reason === null) return null;
+    const code = (Object.keys(SELFPLAY_END_REASON_LABELS) as SelfplayEndReason[]).find(
+        (key) => SELFPLAY_END_REASON_LABELS[key] === reason,
+    );
+    return code ? t(SELFPLAY_END_REASONS[code]) : translateSavedGameEndReason(reason);
+};
+
+const formatSelfplayEvent = (selfplay: SelfplayEvent): string =>
+    selfplay.source === null
+        ? t("study.gameInfo.selfplayEventLabel", { game: selfplay.game })
+        : t("study.gameInfo.selfplayEventWithSourceLabel", {
+              game: selfplay.game,
+              source: selfplay.source,
+          });
 
 const pad2 = (n: number): string => n.toString().padStart(2, "0");
 
@@ -529,14 +567,18 @@ const formatMetaValue = (
     key: string,
     value: string,
     originKind: StudyDocument["origin"]["kind"],
-): string => {
+    selfplay: SelfplayEvent | null,
+): string | null => {
     if (key === "venue" && originKind === "rshogi_csa")
         return resolveRshogiVenue(value)?.label ?? value;
     if (key === "result" && Object.hasOwn(STUDY_RESULT_LABELS, value)) {
         const id = STUDY_RESULT_LABELS[value];
         return id ? t(id) : value;
     }
-    if (key === "termination") return translateSavedGameEndReason(value);
+    if (key === "termination") {
+        return selfplay ? formatSelfplayTermination(value) : translateSavedGameEndReason(value);
+    }
+    if (key === "event" && selfplay) return formatSelfplayEvent(selfplay);
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
     }
@@ -553,11 +595,15 @@ export function studyMetaEntries(
 ): Array<{ key: string; label: string; value: string }> {
     const entries: Array<{ key: string; label: string; value: string }> = [];
     const known = new Set(["blackName", "whiteName", "kifEndingNodeId", "kifEndingText"]);
+    // 連続対局のノートは出どころを別に記録していない。取り込みは「入力・取り込み」の種別で
+    // 棋戦を必ず決まった形で書くので、その組み合わせで見分ける。
+    const selfplay = originKind === "paste" ? parseSelfplayEvent(meta.event?.trim() ?? "") : null;
     for (const [key, label] of STUDY_META_LABELS) {
         known.add(key);
         const value = meta[key]?.trim();
-        if (!value) continue;
-        entries.push({ key, label: t(label), value: formatMetaValue(key, value, originKind) });
+        const shown = value ? formatMetaValue(key, value, originKind, selfplay) : null;
+        if (!shown) continue;
+        entries.push({ key, label: t(label), value: shown });
     }
     for (const [key, raw] of Object.entries(meta)) {
         const value = raw.trim();

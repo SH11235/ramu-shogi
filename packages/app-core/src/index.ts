@@ -332,7 +332,13 @@ export {
     studyScoreToLegacyEval,
 } from "./study/score";
 // study/selfplay-import
-export { createStudyDocumentFromSelfplayGame } from "./study/selfplay-import";
+export type { SelfplayEndReason } from "./study/selfplay-import";
+export {
+    createStudyDocumentFromSelfplayGame,
+    parseSelfplayEvent,
+    SELFPLAY_END_REASON_LABELS,
+    selfplayTerminationReason,
+} from "./study/selfplay-import";
 // study/sfen
 export { parseStudySfen } from "./study/sfen";
 // study/sha256
