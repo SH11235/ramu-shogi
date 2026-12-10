@@ -13,6 +13,9 @@ import {
     legacyStudyMode,
     type PieceType,
     type Player,
+    parseSelfplayEvent,
+    SELFPLAY_END_REASON_LABELS,
+    type SelfplayEndReason,
     type Square,
     type StudyAnalysisResult,
     type StudyCandidate,
@@ -21,6 +24,7 @@ import {
     type StudyLayer,
     type StudyLayerRef,
     type StudyScore,
+    selfplayTerminationReason,
     studyAiKey,
     studyDocumentToKifuTree,
     studyLegacyRequest,
@@ -516,6 +520,40 @@ const STUDY_RESULT_LABELS: Readonly<Partial<Record<string, SimpleMessageId>>> = 
     WIN_WHITE: "study.gameInfo.goteWonLabel",
 };
 
+const SELFPLAY_END_REASONS: Record<SelfplayEndReason, SimpleMessageId> = {
+    win: "study.gameInfo.declarationReason",
+    timeout: "onlineGame.result.timeoutReason",
+    sennichite: "onlineGame.result.repetitionReason",
+    illegal_move: "onlineGame.result.illegalMoveReason",
+    no_bestmove: "study.gameInfo.noBestmoveReason",
+    max_moves: "study.gameInfo.moveLimitReason",
+    adjudication_draw: "study.gameInfo.adjudicationDrawReason",
+    game_time_limit: "study.gameInfo.gameTimeLimitReason",
+    cancelled: "study.gameInfo.cancelledReason",
+    watchdog: "study.gameInfo.noResponseReason",
+};
+
+/** 保存した終局理由を表示言語で出す。出さない値 (連続対局の投了など) は null */
+const formatTermination = (value: string): string | null => {
+    const reason = selfplayTerminationReason(value);
+    if (reason === null) return null;
+    const code = (Object.keys(SELFPLAY_END_REASON_LABELS) as SelfplayEndReason[]).find(
+        (key) => SELFPLAY_END_REASON_LABELS[key] === reason,
+    );
+    return code ? t(SELFPLAY_END_REASONS[code]) : translateSavedGameEndReason(reason);
+};
+
+const formatEvent = (value: string): string => {
+    const selfplay = parseSelfplayEvent(value);
+    if (!selfplay) return value;
+    return selfplay.source === null
+        ? t("study.gameInfo.selfplayEventLabel", { game: selfplay.game })
+        : t("study.gameInfo.selfplayEventWithSourceLabel", {
+              game: selfplay.game,
+              source: selfplay.source,
+          });
+};
+
 const pad2 = (n: number): string => n.toString().padStart(2, "0");
 
 /** 数字だけの日時 (言語によらず同じ書き方。一覧の幅を言語で変えない)。ローカル時刻 */
@@ -529,14 +567,15 @@ const formatMetaValue = (
     key: string,
     value: string,
     originKind: StudyDocument["origin"]["kind"],
-): string => {
+): string | null => {
     if (key === "venue" && originKind === "rshogi_csa")
         return resolveRshogiVenue(value)?.label ?? value;
     if (key === "result" && Object.hasOwn(STUDY_RESULT_LABELS, value)) {
         const id = STUDY_RESULT_LABELS[value];
         return id ? t(id) : value;
     }
-    if (key === "termination") return translateSavedGameEndReason(value);
+    if (key === "termination") return formatTermination(value);
+    if (key === "event") return formatEvent(value);
     if (key === "playedAt" || key === "finishedAt") {
         return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatPlayedAt(value) : value;
     }
@@ -556,8 +595,9 @@ export function studyMetaEntries(
     for (const [key, label] of STUDY_META_LABELS) {
         known.add(key);
         const value = meta[key]?.trim();
-        if (!value) continue;
-        entries.push({ key, label: t(label), value: formatMetaValue(key, value, originKind) });
+        const shown = value ? formatMetaValue(key, value, originKind) : null;
+        if (!shown) continue;
+        entries.push({ key, label: t(label), value: shown });
     }
     for (const [key, raw] of Object.entries(meta)) {
         const value = raw.trim();
