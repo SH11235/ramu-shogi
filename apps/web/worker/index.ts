@@ -2,8 +2,7 @@ import {
     createTranslator,
     type Locale,
     localizePath,
-    negotiateLocale,
-    parseAcceptLanguage,
+    negotiateAcceptLanguage,
     readLocaleCookie,
     SOURCE_LOCALE,
     splitLocalePrefix,
@@ -14,7 +13,6 @@ import { renderPublicPageHtml } from "../src/seo/prerender-html";
 import {
     isLocalizedPublicPath,
     isPrivatePath,
-    isPublicPath,
     resolvePublicRouteMeta,
 } from "../src/seo/route-meta";
 import { handleUsageRequest, type UsageEnv } from "./usage";
@@ -88,17 +86,25 @@ function seoTranslator(locale: Locale): Translator {
     return translator;
 }
 
+/** 画面の URL か (ファイル・API・Cloudflare の予約パスは除く)。言語別の URL へ移してよいものだけ */
+function isScreenPath(pathname: string): boolean {
+    if (pathname.startsWith(API_PREFIX) || pathname.startsWith("/cdn-cgi/")) return false;
+    const last = pathname.slice(pathname.lastIndexOf("/") + 1);
+    return !last.includes(".") && !pathname.includes("/.");
+}
+
 /**
- * 日本語の公開ページの URL を、日本語以外で読む人が開いたら、その言語の URL へ移す。
+ * 接頭辞なし (日本語) の画面の URL を、日本語以外で読む人が開いたら、その言語の URL へ移す。
  * 選んで覚えた言語を先に見て、無ければブラウザの言語 (Accept-Language、対応していない言語は英語)。
+ * 公開ページに限らず全画面で移す (移らずに開いた画面から、アプリの中の移動で日本語のまま進まないように)。
  * Accept-Language を送らない検索のクローラーは日本語のまま読む
  */
 function localeRedirect(request: Request, url: URL): Response | null {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
-    if (splitLocalePrefix(url.pathname).locale || !isPublicPath(url.pathname)) return null;
+    if (splitLocalePrefix(url.pathname).locale || !isScreenPath(url.pathname)) return null;
     const locale =
         readLocaleCookie(request.headers.get("cookie")) ??
-        negotiateLocale(parseAcceptLanguage(request.headers.get("accept-language")), SOURCE_LOCALE);
+        negotiateAcceptLanguage(request.headers.get("accept-language"), SOURCE_LOCALE);
     if (locale === SOURCE_LOCALE) return null;
     const location = new URL(`${localizePath(url.pathname, locale)}${url.search}`, url.origin);
     return new Response(null, {

@@ -1,5 +1,6 @@
 import {
     createTranslator,
+    getLocale,
     type Locale,
     loadCatalog,
     localeCookie,
@@ -60,4 +61,13 @@ export function switchLocale(locale: Locale): void {
     const { path } = splitLocalePrefix(window.location.pathname);
     const { search, hash } = window.location;
     window.location.assign(`${localizePath(path, locale)}${search}${hash}`);
+}
+
+/**
+ * 言語の切り替えで言語を選んだ。今の言語を選んだときも、ブラウザの言語より優先するよう覚える
+ * (ページは開き直さない)。違う言語ならその言語で開き直す
+ */
+export function chooseLocale(locale: Locale): void {
+    if (locale === getLocale()) saveLocaleChoice(locale);
+    else switchLocale(locale);
 }

@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { switchLocale } from "../platform/locale";
+import { chooseLocale } from "../platform/locale";
 
 /**
  * 表示言語の切り替え。言語の名前はその言語自身の書き方で出し、見出しには英語の "Language" も添える
@@ -24,9 +24,7 @@ export function LanguageSwitcher({ className }: { className?: string }): ReactEl
                         type="button"
                         lang={locale}
                         aria-pressed={locale === current}
-                        onClick={() => {
-                            if (locale !== current) switchLocale(locale);
-                        }}
+                        onClick={() => chooseLocale(locale)}
                         className={cn(
                             "min-h-9 rounded-md px-3 py-1.5 text-left text-sm transition-colors",
                             locale === current

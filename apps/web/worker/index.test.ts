@@ -668,6 +668,20 @@ describe("公開ページの初期 HTML", () => {
         }
     });
 
+    it("公開ページ以外の画面も、ブラウザの言語の URL へ移す。ファイル・API は移さない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const headers = { "accept-language": "en-US" };
+        for (const path of ["/dog-sounds", "/public/games/abc", "/studies/xyz", "/online/room1"]) {
+            const response = await worker.fetch(new Request(`${ORIGIN}${path}`, { headers }), env);
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}/en${path}`);
+        }
+        for (const path of ["/assets/app.js", "/robots.txt", "/.well-known/x", "/cdn-cgi/x"]) {
+            const response = await worker.fetch(new Request(`${ORIGIN}${path}`, { headers }), env);
+            expect(response.status).not.toBe(302);
+        }
+    });
+
     it("日本語を覚えている人・ブラウザの言語を送らない人 (クローラー) は日本語の公開ページのまま", async () => {
         const { env } = createShellEnv(htmlShell);
         const cases: Record<string, string>[] = [

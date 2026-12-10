@@ -46,8 +46,13 @@ export function negotiateLocale(tags: readonly string[], whenEmpty: Locale): Loc
     return tags.length > 0 ? "en" : whenEmpty;
 }
 
-/** Accept-Language を q 値の高い順の言語タグに並べる */
-export function parseAcceptLanguage(header: string | null | undefined): string[] {
+interface AcceptLanguageEntry {
+    tag: string;
+    quality: number;
+}
+
+/** Accept-Language の各項目を、q 値の高い順 (同じ値は書かれた順) に並べる。q=0 も残す */
+function acceptLanguageEntries(header: string | null | undefined): AcceptLanguageEntry[] {
     if (!header) return [];
     return header
         .split(",")
@@ -57,9 +62,42 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
             const quality = q ? Number(q.slice(2)) : 1;
             return { tag: tag.trim(), quality: Number.isFinite(quality) ? quality : 0, index };
         })
-        .filter((entry) => entry.tag !== "" && entry.tag !== "*" && entry.quality > 0)
+        .filter((entry) => entry.tag !== "")
         .sort((a, b) => b.quality - a.quality || a.index - b.index)
+        .map(({ tag, quality }) => ({ tag, quality }));
+}
+
+/** Accept-Language を q 値の高い順の言語タグに並べる */
+export function parseAcceptLanguage(header: string | null | undefined): string[] {
+    return acceptLanguageEntries(header)
+        .filter((entry) => entry.tag !== "*" && entry.quality > 0)
         .map((entry) => entry.tag);
+}
+
+/**
+ * Accept-Language から表示言語を選ぶ。q=0 で断った言語は、`*` や英語への読み替えでも選ばない。
+ * `*` は断っていない言語を英語から順に当てる。ヘッダーが無いか空なら `whenEmpty`
+ */
+export function negotiateAcceptLanguage(
+    header: string | null | undefined,
+    whenEmpty: Locale,
+): Locale {
+    const entries = acceptLanguageEntries(header);
+    if (entries.length === 0) return whenEmpty;
+    const refused = new Set(
+        entries
+            .filter((entry) => entry.quality <= 0)
+            .flatMap((entry) => matchLocale(entry.tag) ?? []),
+    );
+    const accepts = (locale: Locale) => !refused.has(locale);
+    const fallback = (["en", ...LOCALES] as const).find(accepts) ?? whenEmpty;
+    for (const { tag, quality } of entries) {
+        if (quality <= 0) continue;
+        if (tag === "*") return fallback;
+        const locale = matchLocale(tag);
+        if (locale && accepts(locale)) return locale;
+    }
+    return fallback;
 }
 
 /** cookie ヘッダー (`document.cookie` と同じ形) から保存した表示言語を読む */

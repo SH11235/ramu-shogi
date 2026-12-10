@@ -3,7 +3,8 @@ import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
 import { GlobeIcon } from "@shogi/ui/components/line-icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/components/popover";
 import type { ReactElement } from "react";
-import { switchLocale } from "../platform/locale";
+import { useState } from "react";
+import { chooseLocale } from "../platform/locale";
 
 /**
  * ヘッダーに常に出す言語の切り替え。読めない言語で表示されていても見つけられるよう、地球の印と
@@ -13,20 +14,22 @@ import { switchLocale } from "../platform/locale";
 export function LanguageMenu(): ReactElement {
     const current = getLocale();
     const label = current === "en" ? t("nav.language") : t("nav.languageWithEnglish");
+    const [open, setOpen] = useState(false);
     return (
-        <Popover>
+        <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
-                aria-label={label}
+                // 読み上げの名前は見えている言語の名前から始める (見えている文字で指定する音声操作に合わせる)
+                aria-label={`${LOCALE_NAMES[current]} (${label})`}
                 title={label}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:focus-ring"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm md:px-2 text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:focus-ring"
             >
-                <GlobeIcon className="h-[18px] w-[18px]" />
+                <GlobeIcon />
                 <span lang={current} className="hidden whitespace-nowrap md:inline">
                     {LOCALE_NAMES[current]}
                 </span>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-44 p-1">
-                <ul aria-label={label} className="flex flex-col">
+            <PopoverContent align="end" aria-label={label} className="w-44 p-1">
+                <ul className="flex flex-col">
                     {LOCALES.map((locale) => (
                         <li key={locale}>
                             <button
@@ -34,7 +37,8 @@ export function LanguageMenu(): ReactElement {
                                 lang={locale}
                                 aria-pressed={locale === current}
                                 onClick={() => {
-                                    if (locale !== current) switchLocale(locale);
+                                    setOpen(false);
+                                    chooseLocale(locale);
                                 }}
                                 className={cn(
                                     "flex min-h-9 w-full items-center rounded-md px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:focus-ring",

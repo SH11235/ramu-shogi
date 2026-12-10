@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     localizePath,
     matchLocale,
+    negotiateAcceptLanguage,
     negotiateLocale,
     parseAcceptLanguage,
     readLocaleCookie,
@@ -66,5 +67,24 @@ describe("splitLocalePrefix と localizePath", () => {
         expect(localizePath("/play", "en")).toBe("/en/play");
         expect(localizePath("/", "zh-CN")).toBe("/zh-CN");
         expect(localizePath("/play", "ja")).toBe("/play");
+    });
+});
+
+describe("negotiateAcceptLanguage", () => {
+    it("q 値の順に対応する言語を選び、どれにも当たらなければ英語", () => {
+        expect(negotiateAcceptLanguage("fr, zh-TW;q=0.8, en;q=0.9", "ja")).toBe("en");
+        expect(negotiateAcceptLanguage("fr-FR, de;q=0.9", "ja")).toBe("en");
+        expect(negotiateAcceptLanguage("ja-JP, en;q=0.8", "ja")).toBe("ja");
+    });
+
+    it("q=0 で断った言語は、* や英語への読み替えでも選ばない", () => {
+        expect(negotiateAcceptLanguage("ja;q=0, *", "ja")).toBe("en");
+        expect(negotiateAcceptLanguage("fr, en;q=0", "ja")).toBe("ja");
+        expect(negotiateAcceptLanguage("en;q=0, ja;q=0, *", "ja")).toBe("zh-CN");
+    });
+
+    it("ヘッダーが無いか空なら whenEmpty", () => {
+        expect(negotiateAcceptLanguage(null, "ja")).toBe("ja");
+        expect(negotiateAcceptLanguage(" ", "ja")).toBe("ja");
     });
 });
