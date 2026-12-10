@@ -271,12 +271,14 @@ export function useMatchNnueDownload({
                     },
                     () => {},
                 );
-            } else
+            } else {
+                track("failure", { kind: "nnue_download" });
                 setError(
                     failure instanceof Error
                         ? failure.message
                         : t("match.nnueDownload.downloadError"),
                 );
+            }
         } finally {
             if (abortRef.current === controller) abortRef.current = null;
             busyRef.current = false;

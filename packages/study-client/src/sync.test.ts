@@ -57,6 +57,8 @@ interface Harness {
     scheduler: ManualScheduler;
     sync: StudySync;
     events: StudySyncEvent[];
+    /** `onServerFailure` が呼ばれた回数 */
+    serverFailureReports(): number;
     /** ブラウザのセッション Cookie の持ち主（サーバーから見えるユーザー）。 */
     login(userId: string | null): void;
     /** 別のタブでのログアウト・アカウントの切り替え（Cookie だけが変わり、このタブには伝わらない）。 */
@@ -84,6 +86,7 @@ const createHarness = (
     );
     const { verifySession } = overrides;
     let batch = 0;
+    let serverFailureReports = 0;
     const sync = createStudySync({
         store,
         api,
@@ -91,6 +94,7 @@ const createHarness = (
         now: scheduler.now,
         randomId: () => batchUuid(++batch),
         verifySession: verifySession && (() => track(verifySession())),
+        onServerFailure: () => serverFailureReports++,
     });
     const events: StudySyncEvent[] = [];
     sync.subscribeEvents((event) => events.push(event));
@@ -100,6 +104,7 @@ const createHarness = (
         scheduler,
         sync,
         events,
+        serverFailureReports: () => serverFailureReports,
         login(userId) {
             cookieUser = userId;
             sync.setSession(userId === null ? null : { userId });
@@ -620,6 +625,25 @@ describe("同期エンジン", () => {
                 stalled: false,
                 retrying: false,
             });
+        });
+
+        it("サーバーの失敗は、成功するまでの連続した失敗の最初の 1 回だけ知らせる", async () => {
+            const harness = await createSyncedHarness();
+            const recover = harness.server.intercept("postOps", { status: 503 });
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("送信待ち")]);
+            await harness.sync.flush(TEST_STUDY_ID);
+            await harness.advance(2000);
+            await harness.advance(4000);
+            expect(harness.postOpsCalls()).toHaveLength(3);
+            expect(harness.serverFailureReports()).toBe(1);
+
+            recover();
+            await harness.advance(8000);
+            expect(harness.sync.getStatus(TEST_STUDY_ID).state).toBe("synced");
+            harness.server.interceptOnce("postOps", { status: 500 });
+            await harness.sync.applyOps(TEST_STUDY_ID, [comment("次の失敗")]);
+            await harness.sync.flush(TEST_STUDY_ID);
+            expect(harness.serverFailureReports()).toBe(2);
         });
 
         it.each([408, 429])("HTTP %i が続いても通常の間隔で再送する", async (status) => {

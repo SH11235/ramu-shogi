@@ -114,7 +114,11 @@ function OpenAsStudy({
                     );
                     const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
                     return {
-                        ...(await createStudyFromKifuSource(publicGameStudySource(game, moves))),
+                        ...(await createStudyFromKifuSource(
+                            publicGameStudySource(game, moves),
+                            {},
+                            "game",
+                        )),
                         viewerNodeId,
                     };
                 }}

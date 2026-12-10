@@ -1,7 +1,8 @@
 import type { RoomSettings, ServerMessage } from "@shogi/match-client";
 import { renderHook } from "@testing-library/react";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UsageTrackingProvider } from "../providers/UsageContext";
 import { useRoomConnection } from "./useRoomConnection";
 
 const mockCreateRoomClient = vi.fn();
@@ -166,6 +167,62 @@ describe("useRoomConnection", () => {
         expect(connection.client.join).toHaveBeenCalledWith({
             seat: "b",
             name: "Alice",
+        });
+    });
+
+    describe("接続の失敗の計測", () => {
+        const renderTracked = (roomId: string) => {
+            const track = vi.fn();
+            const wrapper = ({ children }: { children: ReactNode }) => (
+                <UsageTrackingProvider track={track}>{children}</UsageTrackingProvider>
+            );
+            const rendered = renderHook(() => useRoomConnection({ roomId, initialName: "A" }), {
+                wrapper,
+            });
+            return { ...rendered, track };
+        };
+
+        it("5 秒で開かなければ online_connect を送る", () => {
+            const connection = createMockClient();
+            mockCreateRoomClient.mockReturnValue(connection.client);
+            const { result, track } = renderTracked("room-timeout");
+            act(() => result.current.handleJoin("b"));
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(track).toHaveBeenCalledWith("failure", { kind: "online_connect" });
+        });
+
+        it("再接続を諦めたら online_connect を送る", () => {
+            const connection = createMockClient();
+            let options: {
+                onOpen?: (e: { reconnect: boolean }) => void;
+                onReconnect?: () => void;
+            } = {};
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result, track } = renderTracked("room-gave-up");
+            act(() => result.current.handleJoin("b"));
+            act(() => options.onOpen?.({ reconnect: false }));
+            connection.client.getStatus.mockReturnValue("disconnected");
+            act(() => options.onReconnect?.());
+            expect(track).toHaveBeenCalledWith("failure", { kind: "online_connect" });
+        });
+
+        it("サーバーが参加を断ったときは接続の失敗として数えない", () => {
+            const connection = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result, track } = renderTracked("room-full");
+            act(() => result.current.handleJoin("b"));
+            act(() => options.onOpen?.({ reconnect: false }));
+            act(() =>
+                connection.emit({ v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } }),
+            );
+            expect(track).not.toHaveBeenCalled();
         });
     });
 

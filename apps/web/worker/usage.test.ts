@@ -52,9 +52,40 @@ describe("POST /usage", () => {
         expect(points).toEqual([
             {
                 indexes: [DEVICE_ID],
-                blobs: ["match_end", "XX", "mobile", "0", "0", "loss", "checkmate", "", "", "v1"],
+                blobs: [
+                    "match_end",
+                    "XX",
+                    "mobile",
+                    "0",
+                    "0",
+                    "loss",
+                    "checkmate",
+                    "",
+                    "",
+                    "v1",
+                    "",
+                ],
                 doubles: [120, 1500],
             },
+        ]);
+    });
+
+    it("5 つ目の項目は版の列の後ろに書き、項目 1〜4 と版の列の位置を変えない", async () => {
+        const { env, points } = createEnv();
+        const matchStart = JSON.stringify({
+            v: 1,
+            deviceId: DEVICE_ID,
+            event: "match_start",
+            props: { players: "human_ai", ai: "material", time: "none", start: "even", level: "5" },
+        });
+        await handleUsageRequest(usageRequest(matchStart), env);
+        expect(points[0]?.blobs?.slice(5)).toEqual([
+            "human_ai",
+            "material",
+            "none",
+            "even",
+            "v1",
+            "5",
         ]);
     });
 

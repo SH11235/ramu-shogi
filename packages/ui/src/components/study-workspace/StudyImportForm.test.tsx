@@ -1,6 +1,7 @@
 import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { UsageTrackingProvider } from "../../providers/UsageContext";
 import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
 
 describe("StudyImportForm", () => {
@@ -25,6 +26,22 @@ describe("StudyImportForm", () => {
         expect(screen.getByText("棋譜を貼り付けると押せます").classList.contains("invisible")).toBe(
             true,
         );
+    });
+
+    it("読めない棋譜は、失敗の種類だけを計測に送る", async () => {
+        const track = vi.fn();
+        const onImport = vi.fn();
+        render(
+            <UsageTrackingProvider track={track}>
+                <StudyImportForm onImport={onImport} />
+            </UsageTrackingProvider>,
+        );
+        fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
+            target: { value: "これは棋譜ではありません" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
+        await waitFor(() => expect(track).toHaveBeenCalledWith("failure", { kind: "kifu_load" }));
+        expect(onImport).not.toHaveBeenCalled();
     });
 
     it("ファイルを貼り付けの欄に落とすと、その時点で読み込む", async () => {

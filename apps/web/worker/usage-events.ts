@@ -1,6 +1,8 @@
 // 利用状況のイベントの送信形式と検証。画面側（送信）と Worker（受信）の両方から使うので、
 // 実行環境の API に依存しない純粋な関数だけを置く。
 
+import { isLocale } from "@shogi/i18n";
+
 export const USAGE_EVENTS_PATH = "/usage";
 export const USAGE_SCHEMA_VERSION = 1;
 export const USAGE_MAX_BODY_BYTES = 2048;
@@ -102,6 +104,38 @@ const isAi = (value: string, context: UsageContext) => context.aiNames.has(value
 const isHost = (value: string) => value.length <= 253 && HOST.test(value);
 const isRoute = (value: string) => USAGE_ROUTES.includes(value);
 const isUiAction = (value: string) => USAGE_UI_ACTIONS.includes(value);
+const isLanguageTag = (value: string) =>
+    /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/.test(value);
+const isSkillLevel = (value: string) => /^(1?\d|20)$/.test(value);
+
+/**
+ * ブラウザの言語タグを、言語・文字・地域だけの形（`en-US`・`zh-Hant-TW`）に揃える。暦や数字の指定などの
+ * 残りの部分は、端末を見分ける手掛かりを増やすだけなので落とす。形が読めなければ undefined
+ */
+export function normalizeLanguageTag(tag: string | undefined): string | undefined {
+    const [primary = "", ...rest] = (tag ?? "").trim().split(/[-_]/);
+    if (!/^[a-zA-Z]{2,3}$/.test(primary)) return undefined;
+    let normalized = primary.toLowerCase();
+    let next = rest[0] ?? "";
+    if (/^[a-zA-Z]{4}$/.test(next)) {
+        normalized += `-${next.charAt(0).toUpperCase()}${next.slice(1).toLowerCase()}`;
+        next = rest[1] ?? "";
+    }
+    if (/^([a-zA-Z]{2}|\d{3})$/.test(next)) normalized += `-${next.toUpperCase()}`;
+    return normalized;
+}
+
+/** 失敗のイベントで数える失敗の種類。文面や利用者の入力は送らない */
+export const USAGE_FAILURE_KINDS = [
+    "engine_init",
+    "nnue_download",
+    "kifu_load",
+    "study_save",
+    "online_connect",
+] as const;
+
+/** 研究ノートの作成元。`import` は貼り付け・ファイル・URL の棋譜、`manual` は平手から作ったノート */
+export const USAGE_STUDY_SOURCES = ["import", "manual", "note", "game", "viewer", "play"] as const;
 const oneOf =
     (...values: readonly string[]) =>
     (value: string) =>
@@ -125,6 +159,8 @@ const EVENT_SPECS = {
         text: [
             { key: "route", valid: isRoute, required: true },
             { key: "referrer", valid: isHost },
+            { key: "lang", valid: isLocale, fallback: "other" },
+            { key: "browser_lang", valid: isLanguageTag, fallback: "other" },
         ],
         numbers: [],
     },
@@ -134,6 +170,8 @@ const EVENT_SPECS = {
             { key: "ai", valid: isAi, fallback: "other" },
             { key: "time", valid: oneOf("none", "byoyomi", "fischer", "sudden") },
             { key: "start", valid: oneOf("even", "handicap", "position") },
+            // AI の強さ（0〜20）。数値の列にしないのは、強さを送る前の行の 0 と区別できなくなるため
+            { key: "level", valid: isSkillLevel },
         ],
         numbers: [],
     },
@@ -172,6 +210,7 @@ const EVENT_SPECS = {
         text: [
             { key: "where", valid: oneOf("local", "server"), required: true },
             { key: "import_source", valid: oneOf("hash") },
+            { key: "source", valid: oneOf(...USAGE_STUDY_SOURCES) },
         ],
         numbers: [],
     },
@@ -190,6 +229,10 @@ const EVENT_SPECS = {
             { key: "route", valid: isRoute, required: true },
             { key: "action", valid: isUiAction, required: true },
         ],
+        numbers: [],
+    },
+    failure: {
+        text: [{ key: "kind", valid: oneOf(...USAGE_FAILURE_KINDS), required: true }],
         numbers: [],
     },
 } as const satisfies Record<string, EventSpec>;

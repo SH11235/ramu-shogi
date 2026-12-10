@@ -10,6 +10,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { DragEvent, ReactElement } from "react";
 import { useId, useRef, useState } from "react";
+import { useUsageTracker } from "../../providers/UsageContext";
 import { Button } from "../button";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
@@ -66,6 +67,7 @@ export function StudyImportForm({
     className,
 }: StudyImportFormProps): ReactElement {
     const [text, setText] = useState("");
+    const track = useUsageTracker();
     const [ownError, setOwnError] = useState<string | null>(null);
     const error = errorProp !== undefined ? errorProp : ownError;
     const setError = (next: string | null): void => {
@@ -92,6 +94,9 @@ export function StudyImportForm({
         try {
             await task();
         } catch (failure) {
+            // 読めない棋譜・指せない手・大きすぎるファイルなど。取り込みのフォームの失敗はほぼ棋譜の問題なので、
+            // 保存の失敗と分けずに数える
+            track("failure", { kind: "kifu_load" });
             setError(
                 failure instanceof Error ? failure.message : t("study.importForm.importError"),
             );

@@ -35,6 +35,8 @@ function setup() {
         hostname: "ramu-shogi.sh11235.com",
         search: "",
         referrer: "",
+        locale: () => undefined,
+        browserLanguage: undefined,
         automated: false,
         storage: {
             getItem: (key) => storage.get(key) ?? null,

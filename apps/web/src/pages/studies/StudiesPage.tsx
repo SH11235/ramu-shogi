@@ -48,7 +48,7 @@ import { StatusBanner } from "../../components/StatusBanner";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
 import { buildLoginHref } from "../../lib/loginReturn";
 import { removeStudyCommentDrafts } from "../../lib/studyDrafts";
-import { createStudyFromKifuSource } from "../../lib/studyEntry";
+import { createStudyFromKifuSource, type StudyCreateSource } from "../../lib/studyEntry";
 import { ensureStudySession, getStudySync } from "../../lib/studySync";
 
 /** 一覧の 1 件。ブラウザ内のノートとクラウドのノートを、同じ形にして並べる。 */
@@ -366,8 +366,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     const startFromHirate = (source: StudyKifuSource): Promise<void> =>
         readingFileRef.current
             ? Promise.reject(new Error(t("studiesPage.list.importInProgressError")))
-            : handleImport(source);
-    const handleImport = async (source: StudyKifuSource): Promise<void> => {
+            : handleImport(source, "manual");
+    const handleImport = async (
+        source: StudyKifuSource,
+        usageSource: StudyCreateSource = "import",
+    ): Promise<void> => {
         if (importingRef.current) return;
         importingRef.current = true;
         // 移らないのは、この作成を始めたあとに離れたときだけ（ファイルは読み始めた時点から数える）。
@@ -375,7 +378,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         setIsImporting(true);
         try {
             if (sessionKnown) await ensureStudySession(userId, { confirmed: sessionConfirmed });
-            const { studyId } = await createStudyFromKifuSource(source, { sync, api: client });
+            const { studyId } = await createStudyFromKifuSource(
+                source,
+                { sync, api: client },
+                usageSource,
+            );
             if (!leftRef.current) await navigate({ to: "/studies/$studyId", params: { studyId } });
         } finally {
             importingRef.current = false;

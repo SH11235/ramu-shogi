@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { parseUsageEvent } from "./usage-events";
+import { normalizeLanguageTag, parseUsageEvent } from "./usage-events";
 
 const parse = (body: unknown) =>
     parseUsageEvent(body, { aiNames: new Set(["material", "custom", "coco"]) });
@@ -16,7 +16,7 @@ describe("parseUsageEvent", () => {
             event: "page_view",
             internal: false,
             loggedIn: false,
-            texts: ["/games/$gameId", ""],
+            texts: ["/games/$gameId", "", "", ""],
             numbers: [],
         });
     });
@@ -29,8 +29,59 @@ describe("parseUsageEvent", () => {
         const event = { ...base, event: "study_create" };
         expect(
             parse({ ...event, props: { where: "local", import_source: "hash" } })?.texts,
-        ).toEqual(["local", "hash"]);
-        expect(parse({ ...event, props: { where: "server" } })?.texts).toEqual(["server", ""]);
+        ).toEqual(["local", "hash", ""]);
+        expect(parse({ ...event, props: { where: "server" } })?.texts).toEqual(["server", "", ""]);
+    });
+
+    it("研究ノートの作成元を受け付ける", () => {
+        const event = { ...base, event: "study_create" };
+        expect(
+            parse({ ...event, props: { where: "local", import_source: "hash", source: "import" } })
+                ?.texts,
+        ).toEqual(["local", "hash", "import"]);
+        expect(parse({ ...event, props: { where: "server", source: "manual" } })?.texts).toEqual([
+            "server",
+            "",
+            "manual",
+        ]);
+        expect(parse({ ...event, props: { where: "local", source: "paste" } })).toBeNull();
+    });
+
+    it("表示言語とブラウザの言語を受け付け、形の違う値は other に置き換える", () => {
+        const pageView = (props: Record<string, string>) =>
+            parse({ ...base, event: "page_view", props: { route: "/", ...props } })?.texts;
+        expect(pageView({ lang: "en", browser_lang: "es-419" })).toEqual(["/", "", "en", "es-419"]);
+        expect(pageView({ lang: "fr", browser_lang: "en-us; DROP TABLE" })).toEqual([
+            "/",
+            "",
+            "other",
+            "other",
+        ]);
+    });
+
+    it("失敗の種類だけを受け付ける", () => {
+        expect(parse({ ...base, event: "failure", props: { kind: "study_save" } })?.texts).toEqual([
+            "study_save",
+        ]);
+        expect(parse({ ...base, event: "failure", props: { kind: "boom" } })).toBeNull();
+        expect(
+            parse({ ...base, event: "failure", props: { kind: "kifu_load", message: "x" } }),
+        ).toBeNull();
+    });
+
+    it.each([
+        ["0", true],
+        ["20", true],
+        ["21", false],
+        ["-1", false],
+        ["05", false],
+    ])("AI の強さ %s は 0〜20 の整数だけ受け付ける", (level, ok) => {
+        const parsed = parse({
+            ...base,
+            event: "match_start",
+            props: { players: "human_ai", level },
+        });
+        expect(parsed?.texts[4] ?? null).toBe(ok ? level : null);
     });
 
     it("終局の項目を順に並べる", () => {
@@ -99,7 +150,7 @@ describe("parseUsageEvent", () => {
             event: "match_start",
             props: { players: "human_ai", ai: "coco", time: "byoyomi", start: "even" },
         });
-        expect(parsed?.texts).toEqual(["human_ai", "coco", "byoyomi", "even"]);
+        expect(parsed?.texts).toEqual(["human_ai", "coco", "byoyomi", "even", ""]);
     });
 
     it.each([
@@ -109,7 +160,24 @@ describe("parseUsageEvent", () => {
         expect(parse({ ...base, event: "nnue_download", props: { ai } })?.texts).toEqual(["other"]);
         expect(
             parse({ ...base, event: "match_start", props: { players: "human_ai", ai } })?.texts,
-        ).toEqual(["human_ai", "other", "", ""]);
+        ).toEqual(["human_ai", "other", "", "", ""]);
+    });
+});
+
+describe("normalizeLanguageTag", () => {
+    it.each([
+        ["ja", "ja"],
+        ["en-us", "en-US"],
+        ["zh_hant_tw", "zh-Hant-TW"],
+        ["es-419", "es-419"],
+        ["de-DE-u-co-phonebk", "de-DE"],
+        ["sr-Latn", "sr-Latn"],
+    ])("%s を %s にする", (tag, expected) => {
+        expect(normalizeLanguageTag(tag)).toBe(expected);
+    });
+
+    it.each([undefined, "", "*", "x-klingon", "english"])("読めない %s は undefined", (tag) => {
+        expect(normalizeLanguageTag(tag)).toBeUndefined();
     });
 });
 

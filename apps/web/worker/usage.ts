@@ -45,7 +45,9 @@ async function loadAiNames(env: UsageEnv): Promise<ReadonlySet<string>> {
     return names;
 }
 
-const MAX_TEXT_FIELDS = 4;
+// 項目 1〜4 は版の列の前、5 は後ろに置く。版の列の位置を動かすと、過去の行の集計が読めなくなるため
+const TEXT_FIELDS_BEFORE_VERSION = 4;
+const MAX_TEXT_FIELDS = 5;
 const MAX_NUMBER_FIELDS = 2;
 
 // 送り手は sendBeacon で、応答を読まない。受け付けなかった理由を返すと、不正な送信を試す側に
@@ -92,7 +94,7 @@ async function readBody(request: Request): Promise<string | null> {
  * POST /usage を受けて Analytics Engine に 1 行書く。集計の SQL は列の位置で読むので、並びを変えるときは
  * USAGE_SCHEMA_VERSION を上げる。
  * - indexes: [端末 ID]（サンプリングが端末単位になり、人数が崩れない）
- * - blobs: [イベント, 国, 端末の種類, internal, loggedIn, 項目 1〜4, スキーマの版]
+ * - blobs: [イベント, 国, 端末の種類, internal, loggedIn, 項目 1〜4, スキーマの版, 項目 5]
  * - doubles: [数値の項目 1〜2]（数値の項目を持たないイベントは 0）
  * IP と User-Agent の文字列は書かない。
  */
@@ -154,8 +156,9 @@ async function recordUsageEvent(request: Request, env: UsageEnv, url: URL): Prom
             deviceType(userAgent),
             parsed.internal || isAgentBrowser(userAgent) ? "1" : "0",
             parsed.loggedIn ? "1" : "0",
-            ...texts,
+            ...texts.slice(0, TEXT_FIELDS_BEFORE_VERSION),
             `v${USAGE_SCHEMA_VERSION}`,
+            ...texts.slice(TEXT_FIELDS_BEFORE_VERSION),
         ],
         doubles: numbers,
     });

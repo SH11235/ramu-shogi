@@ -1,5 +1,6 @@
 import type { EngineSpeedEnvironment } from "@shogi/app-controller";
 import { withNpsRecording } from "@shogi/app-controller";
+import type { EngineClient, EngineErrorCode } from "@shogi/engine-client";
 import {
     createWasmEngineClient,
     getStudyReadingHashMb,
@@ -7,6 +8,7 @@ import {
 } from "@shogi/engine-wasm";
 import { resolveBuiltinEngineIdentity } from "../lib/builtinEngine";
 import { nnueStorage } from "./nnue-storage";
+import { usageClient } from "./usage";
 
 export const getWebWasmMaxThreads = (): number => getWasmMaxThreads();
 
@@ -36,12 +38,42 @@ export const webEngineSpeedEnvironment: EngineSpeedEnvironment = {
 const resolveContentHash = async (nnueId: string) =>
     (await nnueStorage.getMeta(nnueId))?.contentHashSha256 ?? null;
 
-const createRawClient = () =>
-    createWasmEngineClient({
-        stopMode: "terminate",
-        defaultInitOptions: { threads: wasmThreads },
-        logWarningsToConsole: true,
+// engine-wasm が初期化の失敗を分類した種類。探索中の失敗や警告は数えない
+const ENGINE_INIT_FAILURE_CODES: ReadonlySet<EngineErrorCode> = new Set([
+    "WASM_INIT_FAILED",
+    "WASM_INIT_TIMEOUT",
+    "WASM_NETWORK_ERROR",
+    "WASM_MEMORY_ERROR",
+    "WASM_WORKER_SPAWN_ERROR",
+]);
+
+/** エンジンが初期化に失敗したことを `report` へ知らせる（どの画面でエンジンを作っても数えるため、作る所で付ける） */
+export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe">>(
+    client: C,
+    report: () => void,
+): C {
+    client.subscribe((event) => {
+        if (
+            event.type === "error" &&
+            event.severity !== "warning" &&
+            event.code !== undefined &&
+            ENGINE_INIT_FAILURE_CODES.has(event.code)
+        ) {
+            report();
+        }
     });
+    return client;
+}
+
+const createRawClient = () =>
+    reportEngineInitFailures(
+        createWasmEngineClient({
+            stopMode: "terminate",
+            defaultInitOptions: { threads: wasmThreads },
+            logWarningsToConsole: true,
+        }),
+        () => usageClient.track("failure", { kind: "engine_init" }),
+    );
 
 export const createWebWasmEngineClient = () =>
     withNpsRecording(createRawClient(), {
