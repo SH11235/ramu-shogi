@@ -151,6 +151,14 @@ describe("selfplayGameMeta の終局理由", () => {
         const ended = { ...game, result: { outcome, reason } };
         expect(selfplayGameMeta(ended, meta).termination).toBe(termination);
     });
+
+    it("引き分けは結果の欄に書く", () => {
+        const ended = { ...game, result: { outcome: "draw", reason: "max_moves" } };
+        expect(selfplayGameMeta(ended, meta)).toMatchObject({
+            result: "引き分け",
+            termination: "最大手数",
+        });
+    });
 });
 
 describe("保存した連続対局の文の読み戻し", () => {

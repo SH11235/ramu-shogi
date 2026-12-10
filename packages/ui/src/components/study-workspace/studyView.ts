@@ -518,6 +518,7 @@ const STUDY_META_LABELS: ReadonlyArray<readonly [string, SimpleMessageId]> = [
 const STUDY_RESULT_LABELS: Readonly<Partial<Record<string, SimpleMessageId>>> = {
     WIN_BLACK: "study.gameInfo.senteWonLabel",
     WIN_WHITE: "study.gameInfo.goteWonLabel",
+    引き分け: "study.gameInfo.drawLabel",
 };
 
 const SELFPLAY_END_REASONS: Record<SelfplayEndReason, SimpleMessageId> = {

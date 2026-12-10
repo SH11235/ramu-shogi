@@ -341,6 +341,12 @@ describe("studyMetaEntries", () => {
             ]);
         });
 
+        it("保存した引き分けを表示言語で出す", () => {
+            expect(studyMetaEntries({ result: "引き分け" }, "paste")).toEqual([
+                { key: "result", label: "Result", value: "Draw" },
+            ]);
+        });
+
         it("連続対局でないノートの終局理由は、対局で保存する語だけを訳す", () => {
             expect(studyMetaEntries({ termination: "時間切れ" }, "paste")).toEqual([
                 { key: "termination", label: "Ending", value: "Loss on time" },

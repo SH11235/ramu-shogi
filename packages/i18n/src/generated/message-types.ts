@@ -2184,6 +2184,7 @@ export interface MessageArgs {
     "study.gameInfo.declarationReason": undefined;
     "study.gameInfo.detailsHeading": undefined;
     "study.gameInfo.detailsLabel": undefined;
+    "study.gameInfo.drawLabel": undefined;
     "study.gameInfo.eventLabel": undefined;
     "study.gameInfo.factsLabel": undefined;
     "study.gameInfo.finishedAtLabel": undefined;

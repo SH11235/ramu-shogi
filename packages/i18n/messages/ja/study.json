@@ -195,6 +195,7 @@
     "gameInfo.declarationReason": "入玉宣言",
     "gameInfo.detailsHeading": "対局の詳細",
     "gameInfo.detailsLabel": "対局の詳細項目",
+    "gameInfo.drawLabel": "引き分け",
     "gameInfo.eventLabel": "棋戦",
     "gameInfo.factsLabel": "対局情報",
     "gameInfo.finishedAtLabel": "終了日時",

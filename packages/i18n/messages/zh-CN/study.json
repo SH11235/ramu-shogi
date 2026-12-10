@@ -195,6 +195,7 @@
     "gameInfo.declarationReason": "入玉宣言",
     "gameInfo.detailsHeading": "对局详情",
     "gameInfo.detailsLabel": "对局详细信息",
+    "gameInfo.drawLabel": "和棋",
     "gameInfo.eventLabel": "赛事",
     "gameInfo.factsLabel": "对局信息",
     "gameInfo.finishedAtLabel": "结束时间",

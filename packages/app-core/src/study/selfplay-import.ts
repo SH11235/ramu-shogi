@@ -61,9 +61,11 @@ export function selfplayTerminationReason(value: string): string | null {
     return reason === "投了" || reason === "結果の記録なし" ? null : reason;
 }
 
+/** `result` に保存する値。引き分けは、ほかの取り込みと同じく「引き分け」と書く。 */
 const RESULT_BY_OUTCOME: Record<string, string> = {
     black_win: "WIN_BLACK",
     white_win: "WIN_WHITE",
+    draw: "引き分け",
 };
 
 const formatInt = (value: number): string => Math.round(value).toLocaleString("en-US");

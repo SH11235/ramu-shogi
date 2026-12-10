@@ -2182,6 +2182,7 @@
     "study.gameInfo.declarationReason": "Declaration",
     "study.gameInfo.detailsHeading": "Game details",
     "study.gameInfo.detailsLabel": "Game details",
+    "study.gameInfo.drawLabel": "Draw",
     "study.gameInfo.eventLabel": "Event",
     "study.gameInfo.factsLabel": "Game info",
     "study.gameInfo.finishedAtLabel": "Finished",

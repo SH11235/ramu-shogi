@@ -2182,6 +2182,7 @@
     "study.gameInfo.declarationReason": "入玉宣言",
     "study.gameInfo.detailsHeading": "對局詳情",
     "study.gameInfo.detailsLabel": "對局詳細項目",
+    "study.gameInfo.drawLabel": "和局",
     "study.gameInfo.eventLabel": "賽事",
     "study.gameInfo.factsLabel": "對局資訊",
     "study.gameInfo.finishedAtLabel": "結束時間",
