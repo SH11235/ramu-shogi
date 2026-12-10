@@ -240,7 +240,10 @@ export function StudyMoveList({
             className={actionClass}
         >
             <BranchIcon className="h-3.5 w-3.5" />
-            {t("study.moveList.openTreeButton")}
+            {/* 狭い画面で変化の操作と並ぶときは絵だけにし、「変化を表示中」を切らさない。 */}
+            <span className={cn(compact && !onMainLine && "sr-only")}>
+                {t("study.moveList.openTreeButton")}
+            </span>
         </button>
     );
 
