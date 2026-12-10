@@ -183,7 +183,10 @@ test("an advisory that matches several installed versions counts once", () => {
 
     const countedPerVersion = reportFor([advisory]);
     countedPerVersion.metadata.vulnerabilities.high = 2;
-    assert.throws(() => evaluateAudit(countedPerVersion, 1, "frontend-all", exceptions, now));
+    assert.throws(
+        () => evaluateAudit(countedPerVersion, 1, "frontend-all", exceptions, now),
+        /do not agree/,
+    );
 });
 
 test("registry errors and incomplete reports fail closed", () => {
