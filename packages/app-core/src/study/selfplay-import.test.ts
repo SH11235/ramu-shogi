@@ -307,12 +307,35 @@ describe("読み戻しは取り込みが書く文だけを認める", () => {
         });
     });
 
-    it.each(["深さ 8・深さ 12", "8 スレッド・深さ 20", "0 ノード", "0x10 スレッド"])(
-        "取り込みが書かない探索の条件は読み戻さない (%s)",
-        (value) => {
-            expect(parseSelfplaySearchSettings(value)).toBeNull();
-        },
-    );
+    it.each([
+        "深さ 8・深さ 12",
+        "8 スレッド・深さ 20",
+        "0x10 スレッド",
+        "NaN スレッド",
+        "ハッシュ NaN MB",
+        "深さ 0",
+    ])("取り込みが書かない探索の条件は読み戻さない (%s)", (value) => {
+        expect(parseSelfplaySearchSettings(value)).toBeNull();
+    });
+
+    it.each([
+        [{ btime: 999 }, { main: "1.0", increment: null, byoyomi: null }],
+        [
+            { btime: 1000, binc: 40 },
+            { main: "1", increment: "0.0", byoyomi: null },
+        ],
+    ])("丸めて書いた秒数も読み戻す (%o)", (settings, clock) => {
+        expect(parseSelfplayTimeControl(metaWith(settings).timeControl ?? "")).toEqual({
+            kind: "same",
+            clock,
+        });
+    });
+
+    it("丸めて 0 と書いたノード数も読み戻す", () => {
+        expect(
+            parseSelfplaySearchSettings(metaWith({ nodes: 0.0001 }).searchSettings ?? ""),
+        ).toEqual([{ kind: "nodes", value: "0" }]);
+    });
 
     it.each([
         "先手 10秒 / 後手 10秒",

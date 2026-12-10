@@ -70,10 +70,12 @@ const RESULT_BY_OUTCOME: Record<string, string> = {
 
 const formatInt = (value: number): string => Math.round(value).toLocaleString("en-US");
 
-const formatSeconds = (ms: number): string => {
+const secondsText = (ms: number): string => {
     const seconds = ms / 1000;
-    return Number.isInteger(seconds) ? `${seconds}秒` : `${seconds.toFixed(1)}秒`;
+    return Number.isInteger(seconds) ? `${seconds}` : seconds.toFixed(1);
 };
+
+const formatSeconds = (ms: number): string => `${secondsText(ms)}秒`;
 
 /** 1 手の探索の情報を、コメントの 1 行にする（例: `▲base 深さ 31/62・ノード 545,354,529・…`）。 */
 export function selfplayMoveComment(info: SelfplayJsonlMoveInfo, turn: "b" | "w"): string {
@@ -89,6 +91,27 @@ export function selfplayMoveComment(info: SelfplayJsonlMoveInfo, turn: "b" | "w"
     return `${mark}${info.engine ?? ""} ${parts.join("・")}`;
 }
 
+/** 片方の持ち時間。値は保存した文の秒数 (`180`、`2.5`) のまま */
+export interface SelfplayClock {
+    main: string;
+    increment: string | null;
+    byoyomi: string | null;
+}
+
+export type SelfplayTimeControl =
+    | { kind: "same"; clock: SelfplayClock }
+    | { kind: "bySide"; black: SelfplayClock; white: SelfplayClock };
+
+const clockText = ({ main, increment, byoyomi }: SelfplayClock): string =>
+    `${main}秒${increment === null ? "" : `+${increment}秒`}${byoyomi === null ? "" : ` 秒読み${byoyomi}秒`}`;
+
+/** 持ち時間の文の組み立て。取り込みと読み戻しで同じ形にするために共有する */
+const timeControlText = (black: SelfplayClock, white: SelfplayClock): string => {
+    const blackText = clockText(black);
+    const whiteText = clockText(white);
+    return blackText === whiteText ? blackText : `先手 ${blackText} / 後手 ${whiteText}`;
+};
+
 const timeControlLabel = (settings: SelfplayJsonlMeta["settings"]): string | undefined => {
     // rshogi は 0 の持ち時間を省いて書くので、時計の項目がどれかあれば、無い項目は 0 とみなす。
     // 時計の値がすべて 0（ノード数・深さを固定した対局など）なら、持ち時間は書かない。
@@ -101,11 +124,12 @@ const timeControlLabel = (settings: SelfplayJsonlMeta["settings"]): string | und
     const binc = typeof settings.binc === "number" ? settings.binc : 0;
     const winc = typeof settings.winc === "number" ? settings.winc : binc;
     const byoyomi = typeof settings.byoyomi === "number" ? settings.byoyomi : 0;
-    const side = (time: number, inc: number): string =>
-        `${formatSeconds(time)}${inc > 0 ? `+${formatSeconds(inc)}` : ""}${byoyomi > 0 ? ` 秒読み${formatSeconds(byoyomi)}` : ""}`;
-    const black = side(btime, binc);
-    const white = side(wtime, winc);
-    return black === white ? black : `先手 ${black} / 後手 ${white}`;
+    const side = (time: number, inc: number): SelfplayClock => ({
+        main: secondsText(time),
+        increment: inc > 0 ? secondsText(inc) : null,
+        byoyomi: byoyomi > 0 ? secondsText(byoyomi) : null,
+    });
+    return timeControlText(side(btime, binc), side(wtime, winc));
 };
 
 const searchSettingsLabel = (settings: SelfplayJsonlMeta["settings"]): string | undefined => {
@@ -122,17 +146,6 @@ const searchSettingsLabel = (settings: SelfplayJsonlMeta["settings"]): string | 
     return parts.length > 0 ? parts.join("・") : undefined;
 };
 
-/** 片方の持ち時間。値は保存した文の秒数 (`180`、`2.5`) のまま */
-export interface SelfplayClock {
-    main: string;
-    increment: string | null;
-    byoyomi: string | null;
-}
-
-export type SelfplayTimeControl =
-    | { kind: "same"; clock: SelfplayClock }
-    | { kind: "bySide"; black: SelfplayClock; white: SelfplayClock };
-
 const SELFPLAY_CLOCK = /^(\S+?)秒(?:\+(\S+?)秒)?(?: 秒読み(\S+?)秒)?$/;
 
 const parseSelfplayClock = (value: string): SelfplayClock | null => {
@@ -141,8 +154,16 @@ const parseSelfplayClock = (value: string): SelfplayClock | null => {
     return { main: match[1], increment: match[2] ?? null, byoyomi: match[3] ?? null };
 };
 
-const secondsToMs = (seconds: string | null): number =>
-    seconds === null ? 0 : Number(seconds) * 1000;
+/** `secondsText` が書きうる秒数の文か。丸めた `1.0` (999 ms) のように数へ戻すと別の文になるものも認める */
+const isSecondsText = (text: string): boolean => {
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds)) return false;
+    return (Number.isInteger(seconds) && String(seconds) === text) || seconds.toFixed(1) === text;
+};
+
+/** 正の時間から書いた秒数の文か (加算・秒読みは正のときだけ書く) */
+const isPositiveSecondsText = (text: string): boolean =>
+    isSecondsText(text) && (text.includes(".") ? !text.startsWith("-") : Number(text) > 0);
 
 /** `timeControl` に保存した連続対局の持ち時間 (`timeControlLabel` の形)。ほかの文は null */
 export function parseSelfplayTimeControl(value: string): SelfplayTimeControl | null {
@@ -150,16 +171,20 @@ export function parseSelfplayTimeControl(value: string): SelfplayTimeControl | n
     const black = parseSelfplayClock(bySide?.[1] ?? value);
     const white = bySide?.[2] ? parseSelfplayClock(bySide[2]) : black;
     if (!black || !white || black.byoyomi !== white.byoyomi) return null;
-    const settings = {
-        btime: secondsToMs(black.main),
-        wtime: secondsToMs(white.main),
-        binc: secondsToMs(black.increment),
-        winc: secondsToMs(white.increment),
-        byoyomi: secondsToMs(black.byoyomi),
-    };
-    // 書き直して同じ文になるものだけを認める。数の書き方 (`1e+21` など) を取り込みと揃え、
-    // 先後で同じ時計を 1 つにまとめる・0 の加算を省くといった書き方の決まりから外れた手書きの文を除く。
-    if (timeControlLabel(settings) !== value) return null;
+    const clocks = [black, white];
+    const valid = clocks.every(
+        (clock) =>
+            isSecondsText(clock.main) &&
+            (clock.increment === null || isPositiveSecondsText(clock.increment)) &&
+            (clock.byoyomi === null || isPositiveSecondsText(clock.byoyomi)),
+    );
+    // 時計の値がすべて 0 なら取り込みは持ち時間を書かない。
+    const anyPositive = clocks.some(
+        (clock) =>
+            clock.increment !== null || clock.byoyomi !== null || isPositiveSecondsText(clock.main),
+    );
+    // 先後で同じ時計を 1 つにまとめる書き方も取り込みと同じ組み立てで確かめ、手で書いた文を除く。
+    if (!valid || !anyPositive || timeControlText(black, white) !== value) return null;
     return bySide ? { kind: "bySide", black, white } : { kind: "same", clock: black };
 }
 
@@ -169,31 +194,47 @@ export type SelfplaySearchSetting = {
     value: string;
 };
 
+const isPlainNumberText = (text: string): boolean => {
+    const value = Number(text);
+    return Number.isFinite(value) && String(value) === text;
+};
+
+/** 取り込みが書く順の項目と、その値として書きうる文か */
 const SELFPLAY_SEARCH_SETTINGS: ReadonlyArray<
-    readonly [RegExp, SelfplaySearchSetting["kind"], string]
+    readonly [RegExp, SelfplaySearchSetting["kind"], (text: string) => boolean]
 > = [
-    [/^(\S+) ノード$/, "nodes", "nodes"],
-    [/^深さ (\S+)$/, "depth", "depth"],
-    [/^(\S+) スレッド$/, "threads", "threads"],
-    [/^ハッシュ (\S+) MB$/, "hashMb", "hash_mb"],
-    [/^最大 (\S+) 手$/, "maxMoves", "max_moves"],
+    [
+        /^(\S+) ノード$/,
+        "nodes",
+        (text) => {
+            const nodes = Number(text.replaceAll(",", ""));
+            return Number.isFinite(nodes) && nodes >= 0 && nodes.toLocaleString("en-US") === text;
+        },
+    ],
+    [/^深さ (\S+)$/, "depth", (text) => isPlainNumberText(text) && Number(text) > 0],
+    [/^(\S+) スレッド$/, "threads", isPlainNumberText],
+    [/^ハッシュ (\S+) MB$/, "hashMb", isPlainNumberText],
+    [/^最大 (\S+) 手$/, "maxMoves", isPlainNumberText],
 ];
 
 /** `searchSettings` に保存した連続対局の探索の条件 (`searchSettingsLabel` の形)。ほかの文は null */
 export function parseSelfplaySearchSettings(value: string): SelfplaySearchSetting[] | null {
     const found: SelfplaySearchSetting[] = [];
-    const settings: Record<string, number> = {};
+    let previous = -1;
     for (const part of value.split("・")) {
-        const setting = SELFPLAY_SEARCH_SETTINGS.map(([pattern, kind, key]) => {
-            const match = pattern.exec(part);
-            return match?.[1] ? { kind, key, value: match[1] } : null;
-        }).find((candidate) => candidate !== null);
-        if (!setting) return null;
-        found.push({ kind: setting.kind, value: setting.value });
-        settings[setting.key] = Number(setting.value.replaceAll(",", ""));
+        const index = SELFPLAY_SEARCH_SETTINGS.findIndex(([pattern, , valid]) => {
+            const text = pattern.exec(part)?.[1];
+            return text !== undefined && valid(text);
+        });
+        // 取り込みは各項目を決まった順に 1 度だけ書く。
+        if (index <= previous) return null;
+        previous = index;
+        const [pattern, kind] = SELFPLAY_SEARCH_SETTINGS[index] ?? [];
+        const text = pattern?.exec(part)?.[1];
+        if (!kind || text === undefined) return null;
+        found.push({ kind, value: text });
     }
-    // 持ち時間と同じく、書き直して同じ文になるもの (項目の順と重複も取り込みと同じ) だけを認める。
-    return searchSettingsLabel(settings) === value ? found : null;
+    return found;
 }
 
 const baseName = (path: string | undefined): string | undefined =>
