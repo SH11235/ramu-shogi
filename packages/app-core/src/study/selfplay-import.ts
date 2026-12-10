@@ -18,8 +18,11 @@ import { STUDY_LIMITS } from "./types";
 /** `source.kind` に入れる出どころ。 */
 export const SELFPLAY_JSONL_SOURCE_KIND = "selfplay_jsonl";
 
-const REASON_LABEL: Record<string, string> = {
-    resign: "投了",
+/**
+ * 投了以外の終わり方を `termination` に保存する語。保存する文は表示言語によらず日本語に決め、
+ * 画面に出すときに訳す。投了は勝ち負け (`result`) と手数で足りるので書かない。
+ */
+export const SELFPLAY_END_REASON_LABELS = {
     win: "入玉宣言",
     timeout: "時間切れ",
     sennichite: "千日手",
@@ -30,18 +33,39 @@ const REASON_LABEL: Record<string, string> = {
     game_time_limit: "対局時間の上限",
     cancelled: "中止",
     watchdog: "応答なし",
-};
+} as const;
 
-const OUTCOME_LABEL: Record<string, string> = {
-    black_win: "先手の勝ち",
-    white_win: "後手の勝ち",
-    draw: "引き分け",
-    in_progress: "中断",
-};
+export type SelfplayEndReason = keyof typeof SELFPLAY_END_REASON_LABELS;
 
+const selfplayEvent = (gameId: number, sourceName: string | undefined): string =>
+    `連続対局 第${gameId}局${sourceName ? `（${sourceName}）` : ""}`;
+
+/** `event` に保存した連続対局の局番号と取り込んだファイルの名前。ほかの文は null */
+export function parseSelfplayEvent(value: string): { game: string; source: string | null } | null {
+    const match = /^連続対局 第(\S+?)局(?:（(.+)）)?$/.exec(value);
+    // 局番号は数を文字にしたもの (`selfplayEvent`) なので、数に戻して同じ文字になるものだけを認める。
+    const gameId = match ? Number(match[1]) : Number.NaN;
+    if (!match || !Number.isFinite(gameId) || String(gameId) !== match[1]) return null;
+    return { game: match[1], source: match[2] ?? null };
+}
+
+/**
+ * 保存した `termination` のうち画面に出す終局の語。古い取り込みのノートには
+ * 「N手で先手の勝ち（投了）」「N手まで（結果の記録なし）」の形で残っているので、括弧の中の語だけにし、
+ * 投了と記録なしは出さない (null)。
+ */
+export function selfplayTerminationReason(value: string): string | null {
+    const legacy = /^\d+手(?:で.+?|まで)（(.+)）$/.exec(value);
+    if (!legacy) return value;
+    const reason = legacy[1];
+    return reason === "投了" || reason === "結果の記録なし" ? null : reason;
+}
+
+/** `result` に保存する値。引き分けは、ほかの取り込みと同じく「引き分け」と書く。 */
 const RESULT_BY_OUTCOME: Record<string, string> = {
     black_win: "WIN_BLACK",
     white_win: "WIN_WHITE",
+    draw: "引き分け",
 };
 
 const formatInt = (value: number): string => Math.round(value).toLocaleString("en-US");
@@ -154,16 +178,16 @@ export function selfplayGameMeta(
     if (game.senteName) out.blackName = game.senteName;
     if (game.goteName) out.whiteName = game.goteName;
     if (meta?.timestamp) out.playedAt = meta.timestamp;
-    out.event = `連続対局 第${game.gameId}局${sourceName ? `（${sourceName}）` : ""}`;
-    if (!game.result) {
-        // 対局中に書き出したログなど、結果の行が無い局。
-        out.termination = `${game.moves.length}手まで（結果の記録なし）`;
-    } else {
+    out.event = selfplayEvent(game.gameId, sourceName);
+    if (game.result) {
         const result = RESULT_BY_OUTCOME[game.result.outcome];
         if (result) out.result = result;
-        const outcome = OUTCOME_LABEL[game.result.outcome] ?? game.result.outcome;
-        const reason = REASON_LABEL[game.result.reason] ?? game.result.reason;
-        out.termination = `${game.moves.length}手で${outcome}（${reason}）`;
+        const { reason } = game.result;
+        if (reason !== "resign") {
+            out.termination = Object.hasOwn(SELFPLAY_END_REASON_LABELS, reason)
+                ? SELFPLAY_END_REASON_LABELS[reason as SelfplayEndReason]
+                : reason;
+        }
     }
     if (meta) {
         const timeControl = timeControlLabel(meta.settings);

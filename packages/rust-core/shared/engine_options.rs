@@ -34,10 +34,13 @@ pub(crate) fn parse_engine_option(
         "USI_Hash" | "Hash" => EngineOption::HashMb(expect_usize(name, value)?.max(1)),
         "Threads" => EngineOption::Threads(expect_usize(name, value)?.max(1)),
         "MultiPV" => EngineOption::MultiPv(expect_usize(name, value)?.max(1)),
-        "NetworkDelay" => EngineOption::NetworkDelay(expect_i64(name, value)?),
-        "NetworkDelay2" => EngineOption::NetworkDelay2(expect_i64(name, value)?),
-        "MinimumThinkingTime" => EngineOption::MinimumThinkingTime(expect_i64(name, value)?),
-        "SlowMover" => EngineOption::SlowMover(expect_i32(name, value)?),
+        // 時間の計算は持ち時間との和や差を取り、極端な値では桁あふれするので、rshogi の USI エンジンが宣言する範囲に抑える
+        "NetworkDelay" => EngineOption::NetworkDelay(expect_i64(name, value)?.clamp(0, 10_000)),
+        "NetworkDelay2" => EngineOption::NetworkDelay2(expect_i64(name, value)?.clamp(0, 10_000)),
+        "MinimumThinkingTime" => {
+            EngineOption::MinimumThinkingTime(expect_i64(name, value)?.clamp(0, 100_000))
+        }
+        "SlowMover" => EngineOption::SlowMover(expect_i32(name, value)?.clamp(1, 1_000)),
         "USI_Ponder" => EngineOption::UsiPonder(expect_bool(name, value)?),
         "Stochastic_Ponder" => EngineOption::StochasticPonder(expect_bool(name, value)?),
         "Skill Level" => EngineOption::SkillLevel(expect_i32(name, value)?.clamp(0, 20)),
@@ -203,13 +206,35 @@ mod tests {
             Ok(Some(EngineOption::Threads(4)))
         );
         assert_eq!(
-            parse("NetworkDelay", json!("-5")),
-            Ok(Some(EngineOption::NetworkDelay(-5)))
+            parse("NetworkDelay", json!("5")),
+            Ok(Some(EngineOption::NetworkDelay(5)))
         );
         assert_eq!(
             parse("SlowMover", json!(90)),
             Ok(Some(EngineOption::SlowMover(90)))
         );
+    }
+
+    #[test]
+    fn time_options_are_clamped_to_the_usi_range() {
+        let cases = [
+            ("NetworkDelay", json!(-5), EngineOption::NetworkDelay(0)),
+            (
+                "NetworkDelay2",
+                json!(i64::MAX),
+                EngineOption::NetworkDelay2(10_000),
+            ),
+            (
+                "MinimumThinkingTime",
+                json!(i64::MIN),
+                EngineOption::MinimumThinkingTime(0),
+            ),
+            ("SlowMover", json!(0), EngineOption::SlowMover(1)),
+            ("SlowMover", json!(i32::MAX), EngineOption::SlowMover(1_000)),
+        ];
+        for (name, value, expected) in cases {
+            assert_eq!(parse(name, value), Ok(Some(expected)), "{name}");
+        }
     }
 
     #[test]

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { SelfplayJsonlGame, SelfplayJsonlMeta } from "../game/selfplay-jsonl";
 import {
     createStudyDocumentFromSelfplayGame,
+    parseSelfplayEvent,
     SELFPLAY_JSONL_SOURCE_KIND,
     selfplayGameMeta,
     selfplayMoveComment,
+    selfplayTerminationReason,
 } from "./selfplay-import";
 import { STUDY_LIMITS } from "./types";
 
@@ -67,7 +69,6 @@ describe("selfplayGameMeta", () => {
             playedAt: "2026-11-06T18:53:43+00:00",
             event: "連続対局 第2局（pair.jsonl）",
             result: "WIN_WHITE",
-            termination: "2手で後手の勝ち（投了）",
             timeControl: "先手 180秒+2秒 / 後手 600秒+2秒",
             searchSettings: "184 スレッド・ハッシュ 32768 MB",
             blackEngine: "engine-test.sh",
@@ -130,14 +131,65 @@ describe("selfplayGameMeta の上限", () => {
         expect(new TextEncoder().encode(JSON.stringify(out)).length).toBeLessThanOrEqual(
             STUDY_LIMITS.metaBytes,
         );
-        expect(out.termination).toBe("2手で後手の勝ち（投了）");
+        expect(out.result).toBe("WIN_WHITE");
     });
 });
 
-describe("selfplayGameMeta の結果の無い局", () => {
-    it("結果の行が無い局は、そう分かるように書く", () => {
+describe("selfplayGameMeta の終局理由", () => {
+    it("投了と結果の行が無い局は書かない", () => {
         const { result: _omit, ...unfinished } = game;
-        expect(selfplayGameMeta(unfinished, meta).termination).toBe("2手まで（結果の記録なし）");
+        expect(selfplayGameMeta(unfinished, meta)).not.toHaveProperty("termination");
+        expect(selfplayGameMeta(game, meta)).not.toHaveProperty("termination");
+    });
+
+    it.each([
+        ["win", "black_win", "入玉宣言"],
+        ["timeout", "white_win", "時間切れ"],
+        ["max_moves", "draw", "最大手数"],
+        ["unknown_reason", "draw", "unknown_reason"],
+    ])("投了以外の終わり方は理由の語だけを書く (%s)", (reason, outcome, termination) => {
+        const ended = { ...game, result: { outcome, reason } };
+        expect(selfplayGameMeta(ended, meta).termination).toBe(termination);
+    });
+
+    it("引き分けは結果の欄に書く", () => {
+        const ended = { ...game, result: { outcome: "draw", reason: "max_moves" } };
+        expect(selfplayGameMeta(ended, meta)).toMatchObject({
+            result: "引き分け",
+            termination: "最大手数",
+        });
+    });
+});
+
+describe("保存した連続対局の文の読み戻し", () => {
+    it("棋戦から局番号とファイルの名前を取り出す", () => {
+        expect(
+            parseSelfplayEvent(selfplayGameMeta(game, meta, "pair（2）.jsonl").event ?? ""),
+        ).toEqual({
+            game: "2",
+            source: "pair（2）.jsonl",
+        });
+        expect(parseSelfplayEvent("連続対局 第12局")).toEqual({ game: "12", source: null });
+        const negative = selfplayGameMeta({ ...game, gameId: -1 }, meta).event ?? "";
+        expect(parseSelfplayEvent(negative)).toEqual({ game: "-1", source: null });
+        expect(parseSelfplayEvent("竜王戦")).toBeNull();
+        expect(parseSelfplayEvent("連続対局 第決勝局")).toBeNull();
+        expect(parseSelfplayEvent("連続対局 第NaN局")).toBeNull();
+        for (const gameId of [1e21, 1e-7, 2.5]) {
+            const event = selfplayGameMeta({ ...game, gameId }, meta).event ?? "";
+            expect(parseSelfplayEvent(event)?.game).toBe(String(gameId));
+        }
+    });
+
+    it.each([
+        ["2手で後手の勝ち（投了）", null],
+        ["2手まで（結果の記録なし）", null],
+        ["130手で先手の勝ち（入玉宣言）", "入玉宣言"],
+        ["300手で引き分け（最大手数）", "最大手数"],
+        ["入玉宣言", "入玉宣言"],
+        ["投了", "投了"],
+    ])("古い書き方の終局理由は括弧の中の語にし、投了と記録なしは出さない (%s)", (value, reason) => {
+        expect(selfplayTerminationReason(value)).toBe(reason);
     });
 });
 

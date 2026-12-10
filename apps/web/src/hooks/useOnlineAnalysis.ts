@@ -1,3 +1,5 @@
+import type { EngineNnueLoad } from "@shogi/app-controller";
+import { loadEngineNnue, prepareEngine as prepareEngineClient } from "@shogi/app-controller";
 import type { LayerStacksOptions } from "@shogi/engine-client";
 import type { AnalysisMoveResult, OnlineAnalysis } from "@shogi/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -13,9 +15,7 @@ export function useOnlineAnalysis(
     const unsubscribeRef = useRef<(() => void) | null>(null);
     const mountedRef = useRef(false);
     const initializedRef = useRef(false);
-    const selectedNnueRef = useRef<{ nnueId: string; layerStacks?: LayerStacksOptions } | null>(
-        null,
-    );
+    const selectedNnueRef = useRef<EngineNnueLoad | null>(null);
     const loadedNnueRef = useRef<typeof selectedNnueRef.current>(null);
     const generationRef = useRef(0);
     const operationsRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -59,16 +59,12 @@ export function useOnlineAnalysis(
         const engine = engineRef.current ?? createWebWasmEngineClient();
         engineRef.current = engine;
         if (!initializedRef.current) {
-            await engine.init();
-            if (!isCurrent()) return null;
-            await engine.setOption("MultiPV", 3);
-            if (!isCurrent()) return null;
+            if (!(await prepareEngineClient(engine, { multiPv: 3, isCurrent }))) return null;
             initializedRef.current = true;
         }
         const selected = selectedNnueRef.current;
         if (selected && loadedNnueRef.current !== selected) {
-            await engine.loadNnue?.(selected.nnueId, selected.layerStacks);
-            if (!isCurrent()) return null;
+            if ((await loadEngineNnue(engine, selected, isCurrent)) === "superseded") return null;
             loadedNnueRef.current = selected;
         }
         return engine;
@@ -167,9 +163,10 @@ export function useOnlineAnalysis(
     const loadNnue = async (
         nnueId: string | null,
         layerStacks?: LayerStacksOptions,
+        fvScale?: number,
     ): Promise<void> => {
         if (!mountedRef.current || !nnueId) return;
-        selectedNnueRef.current = { nnueId, layerStacks };
+        selectedNnueRef.current = { nnueId, layerStacks, fvScale };
         const generation = invalidateAnalysis();
         const isCurrent = () => mountedRef.current && generationRef.current === generation;
         await withEngineOperation(async () => {

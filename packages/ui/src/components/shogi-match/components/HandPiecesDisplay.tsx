@@ -24,11 +24,10 @@ const SIZE_CONFIG = {
         badgePosRotated: "-left-0.5 -top-0.5 rotate-180",
     },
     edit: {
-        // 7 種の駒と ± を 1 行に並べる。盤のマスに合わせつつ、欄の幅（cqw）から 1 駒ぶんを割って上限にする
-        // （欄が狭いときに、駒の画像だけが押しつぶされないように）。狭い欄では ± を駒の下に置く。
-        // ± を横に置く広い欄では、± の幅（約 17px）も 1 駒ぶんから引く。
+        // 7 種の駒を 1 行に並べる（± は駒の上下に置く）。盤のマスに合わせつつ、欄の幅（cqw）から 1 駒ぶんを
+        // 割って上限にする（欄が狭いときに、駒の画像だけが押しつぶされないように）。
         imageSize:
-            "h-[min(calc(var(--shogi-cell-size,48px)*0.8),calc((100cqw-32px)/7-8px))] w-[min(calc(var(--shogi-cell-size,48px)*0.8),calc((100cqw-32px)/7-8px))] @min-[27rem]:h-[min(calc(var(--shogi-cell-size,48px)*0.8),calc((100cqw-32px)/7-25px))] @min-[27rem]:w-[min(calc(var(--shogi-cell-size,48px)*0.8),calc((100cqw-32px)/7-25px))] shrink-0",
+            "h-[min(calc(var(--shogi-cell-size,48px)*0.8),calc((100cqw-32px)/7-8px))] w-[min(calc(var(--shogi-cell-size,48px)*0.8),calc((100cqw-32px)/7-8px))] shrink-0",
         // 狭い欄では駒が 25px 前後まで小さくなるので、札は小さめにして駒を隠しすぎない。
         badgeSize: "text-[10px]",
         badgePos: "-top-1 -right-1.5",
@@ -173,7 +172,8 @@ const CONTAINER_SIZE_CONFIG = {
         piecesContainer: "min-w-0 flex-1 flex-nowrap justify-around gap-0",
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
-        adjusterButton: "h-4 w-4",
+        // 局面編集の横長の駒台（スマホ）で指で押す ±。1 種の列の幅いっぱいに広がる。
+        adjusterButton: "h-8 min-w-8",
         rowMinHeight: "min-h-[32px]",
     },
     medium: {
@@ -265,9 +265,13 @@ export function HandPiecesDisplay({
 }: HandPiecesDisplayProps): ReactElement | null {
     const containerConfig = CONTAINER_SIZE_CONFIG[size];
     const isCompactLayout = vertical || size === "compact" || size === "edit" || size === "medium";
-    // 局面編集の横長の駒台は、欄が狭いときだけ ± を駒の下に置く（横に置くと 7 種が 1 行に入らず、駒が小さくなる）。
+    // 局面編集の横長の駒台は、+ を駒の上、− を駒の下に置く（指で押せる幅の ± を横に置くと 7 種が 1 行に入らない）。
     // 縦の駒台は幅に余裕があるので、± は駒の横に置き、駒は盤のマスに合わせる。
     const isEditLayout = size === "edit" && !vertical;
+    // 局面編集の縦の駒台は PC の盤の横にあり、マウスで押すので 24px にとどめる。32px にすると駒台が広がり、
+    // 盤の右の編集の欄が画面の外へ押し出される。
+    const adjusterButtonSize =
+        size === "edit" && vertical ? "h-6 min-w-6" : containerConfig.adjusterButton;
     // 縦の駒台は、マスに合わせた大きさ（medium）で描く。normal の横並び用の幅確保は縦では使えない。
     const tokenSize = vertical && (size === "edit" || size === "normal") ? "medium" : size;
     // スマホの盤の上下の段（横並びの小さい駒）では、個数を駒の右に添える（札を重ねると駒が隠れる）。
@@ -406,19 +410,61 @@ export function HandPiecesDisplay({
                             return null;
                         }
 
+                        const adjusterClass = (enabled: boolean, shape: string) =>
+                            cn(
+                                "flex items-center justify-center border border-border font-bold leading-none",
+                                isEditMode ? "rounded-md text-sm" : cn(shape, "text-xs"),
+                                adjusterButtonSize,
+                                enabled
+                                    ? cn(
+                                          "cursor-pointer text-wafuu-sumi opacity-100",
+                                          // 編集中は ± が駒より目立たないよう、地を塗らずに枠だけにする。
+                                          isEditMode
+                                              ? "bg-transparent hover:bg-wafuu-kin/10"
+                                              : "bg-wafuu-washi",
+                                      )
+                                    : "cursor-not-allowed bg-muted text-muted-foreground opacity-40",
+                            );
+                        const plusButton = (
+                            <button
+                                type="button"
+                                onClick={() => onIncrement?.(piece)}
+                                disabled={!isEditMode || count >= maxCount}
+                                aria-label={t("match.handPieces.increasePieceButton", {
+                                    piece: PIECE_LABELS[piece],
+                                })}
+                                className={adjusterClass(count < maxCount, "rounded-t border-b-0")}
+                            >
+                                +
+                            </button>
+                        );
+                        const minusButton = (
+                            <button
+                                type="button"
+                                onClick={() => onDecrement?.(piece)}
+                                disabled={!isEditMode || count <= 0}
+                                aria-label={t("match.handPieces.decreasePieceButton", {
+                                    piece: PIECE_LABELS[piece],
+                                })}
+                                className={adjusterClass(count > 0, "rounded-b")}
+                            >
+                                −
+                            </button>
+                        );
+
                         return (
                             <div
                                 key={`${owner}-${piece}`}
                                 className={cn(
                                     "flex items-center",
                                     isEditLayout
-                                        ? // 欄が広い（駒台が盤と同じく広い）ときは、± を駒の横に戻して駒台を低く保つ。
-                                          "flex-col gap-0.5 py-0.5 @min-[27rem]:flex-row @min-[27rem]:gap-px @min-[27rem]:py-0"
+                                        ? "flex-col items-stretch gap-0.5 py-0.5"
                                         : vertical
                                           ? "gap-0.5"
                                           : "gap-px",
                                 )}
                             >
+                                {isEditLayout && plusButton}
                                 {/* 駒ボタン */}
                                 <button
                                     type="button"
@@ -479,65 +525,31 @@ export function HandPiecesDisplay({
                                     />
                                 </button>
 
-                                {/* ±ボタン（縦並び）- 編集モードでなくてもスペースを確保、compact/mediumモード時は編集モードのみ表示 */}
-                                {(!isCompactLayout || isEditMode) && (
-                                    <div
-                                        className={cn(
-                                            // 編集の駒台では横に「− +」の順で並べる（減らすを左に置く）。
-                                            isEditLayout
-                                                ? "flex flex-row-reverse @min-[27rem]:flex-col @min-[27rem]:gap-px"
-                                                : vertical
-                                                  ? "flex flex-row-reverse"
-                                                  : "flex flex-col gap-px",
-                                            isEditMode ? "visible" : "invisible",
-                                        )}
-                                    >
-                                        <button
-                                            type="button"
-                                            onClick={() => onIncrement?.(piece)}
-                                            disabled={!isEditMode || count >= maxCount}
-                                            aria-label={t("match.handPieces.increasePieceButton", {
-                                                piece: PIECE_LABELS[piece],
-                                            })}
-                                            className={cn(
-                                                "flex items-center justify-center border border-border text-xs font-bold leading-none",
-                                                isEditLayout
-                                                    ? "rounded-r @min-[27rem]:rounded-none @min-[27rem]:rounded-t @min-[27rem]:border-b-0"
-                                                    : vertical
-                                                      ? "rounded-r"
-                                                      : "rounded-t border-b-0",
-                                                containerConfig.adjusterButton,
-                                                count < maxCount
-                                                    ? "cursor-pointer bg-wafuu-washi text-wafuu-sumi opacity-100"
-                                                    : "cursor-not-allowed bg-muted text-muted-foreground opacity-40",
-                                            )}
-                                        >
-                                            +
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onDecrement?.(piece)}
-                                            disabled={!isEditMode || count <= 0}
-                                            aria-label={t("match.handPieces.decreasePieceButton", {
-                                                piece: PIECE_LABELS[piece],
-                                            })}
-                                            className={cn(
-                                                "flex items-center justify-center border border-border text-xs font-bold leading-none",
-                                                isEditLayout
-                                                    ? "rounded-l border-r-0 @min-[27rem]:rounded-none @min-[27rem]:rounded-b @min-[27rem]:border-r"
-                                                    : vertical
-                                                      ? "rounded-l border-r-0"
-                                                      : "rounded-b",
-                                                containerConfig.adjusterButton,
-                                                count > 0
-                                                    ? "cursor-pointer bg-wafuu-washi text-wafuu-sumi opacity-100"
-                                                    : "cursor-not-allowed bg-muted text-muted-foreground opacity-40",
-                                            )}
-                                        >
-                                            −
-                                        </button>
-                                    </div>
-                                )}
+                                {isEditLayout
+                                    ? minusButton
+                                    : // ±ボタン - 編集モードでなくてもスペースを確保、compact/mediumモード時は編集モードのみ表示
+                                      (!isCompactLayout || isEditMode) && (
+                                          <div
+                                              className={cn(
+                                                  vertical
+                                                      ? "flex gap-0.5"
+                                                      : "flex flex-col gap-px",
+                                                  isEditMode ? "visible" : "invisible",
+                                              )}
+                                          >
+                                              {vertical ? (
+                                                  <>
+                                                      {minusButton}
+                                                      {plusButton}
+                                                  </>
+                                              ) : (
+                                                  <>
+                                                      {plusButton}
+                                                      {minusButton}
+                                                  </>
+                                              )}
+                                          </div>
+                                      )}
                             </div>
                         );
                     })}

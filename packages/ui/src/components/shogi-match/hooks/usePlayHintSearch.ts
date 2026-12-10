@@ -7,7 +7,11 @@
  */
 
 import type { InteractiveAnalysisState, PassRightsSettings } from "@shogi/app-controller";
-import { buildPassRightsOption, createAnalysisController } from "@shogi/app-controller";
+import {
+    buildPassRightsOption,
+    createAnalysisController,
+    prepareEngine,
+} from "@shogi/app-controller";
 import type { NnueSelection, ResolvedNnue } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -189,16 +193,15 @@ export function usePlayHintSearch(options: UsePlayHintSearchOptions): PlayHintSe
         const controller = createAnalysisController({
             createClient: () => engineOption.createClient(),
             prepare: async (client) => {
-                await client.init({ threads: options.threads });
                 const selection = options.nnueSelection;
-                if ((selection.presetKey || selection.nnueId) && client.loadNnue) {
-                    const resolved = await options.resolveNnue(selection);
-                    if (resolved) {
-                        await client.loadNnue(resolved.nnueId, resolved.layerStacks);
-                        await client.setOption("FV_SCALE", resolved.fvScale);
-                    }
-                }
-                await client.setOption("MultiPV", String(options.multiPv));
+                await prepareEngine(client, {
+                    init: { threads: options.threads },
+                    nnue:
+                        selection.presetKey || selection.nnueId
+                            ? () => options.resolveNnue(selection)
+                            : null,
+                    multiPv: options.multiPv,
+                });
             },
             onState: (state) => {
                 if (controllerRef.current !== controller) return;

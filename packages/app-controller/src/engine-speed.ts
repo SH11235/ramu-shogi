@@ -16,6 +16,7 @@ import type {
     MateClient,
     SearchHandle,
 } from "@shogi/engine-client";
+import { prepareEngine } from "./engine-prepare";
 
 /** NPS を比べるための、このアプリのエンジンの素性。 */
 export interface EngineSpeedEnvironment {
@@ -460,10 +461,16 @@ export async function runNnueSpeedBenchmark(
     const client = params.createClient();
     try {
         throwIfAborted();
-        await client.init({ threads: params.threads });
+        await prepareEngine(client, {
+            init: { threads: params.threads },
+            nnue: {
+                nnueId: params.nnueId,
+                layerStacks: params.layerStacks,
+                fvScale: params.fvScale,
+            },
+            isCurrent: () => !signal.aborted,
+        });
         throwIfAborted();
-        await client.loadNnue?.(params.nnueId, params.layerStacks);
-        if (params.fvScale !== undefined) await client.setOption("FV_SCALE", params.fvScale);
         const threadInfo = client.getThreadInfo?.();
         const threads = threadInfo?.activeThreads || params.threads;
         let totalNodes = 0;

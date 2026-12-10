@@ -12,5 +12,9 @@ export interface OnlineAnalysis {
     topMoves: AnalysisMoveResult[];
     startAnalysis: (sfen: string, moves: string[]) => Promise<void>;
     cancelAnalysis: () => Promise<void>;
-    loadNnue?: (nnueId: string | null, layerStacks?: LayerStacksConfig) => Promise<void>;
+    loadNnue?: (
+        nnueId: string | null,
+        layerStacks?: LayerStacksConfig,
+        fvScale?: number,
+    ) => Promise<void>;
 }

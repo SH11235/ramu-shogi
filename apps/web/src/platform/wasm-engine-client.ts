@@ -1,4 +1,4 @@
-import type { EngineSpeedEnvironment } from "@shogi/app-controller";
+import type { EngineOption, EngineSpeedEnvironment } from "@shogi/app-controller";
 import { withNpsRecording } from "@shogi/app-controller";
 import type { EngineClient, EngineErrorCode } from "@shogi/engine-client";
 import {
@@ -6,13 +6,14 @@ import {
     getStudyReadingHashMb,
     getWasmMaxThreads,
 } from "@shogi/engine-wasm";
+import { t } from "@shogi/i18n";
 import { resolveBuiltinEngineIdentity } from "../lib/builtinEngine";
 import { nnueStorage } from "./nnue-storage";
 import { usageClient } from "./usage";
 
 export const getWebWasmMaxThreads = (): number => getWasmMaxThreads();
 
-export const getWebStudyReadingHashMb = (): number => getStudyReadingHashMb();
+const getWebStudyReadingHashMb = (): number => getStudyReadingHashMb();
 
 export const DEFAULT_WASM_THREADS = 4;
 
@@ -116,3 +117,18 @@ export const createWebSpeedBenchmarkClient = () =>
         resolveContentHash,
         record: false,
     });
+
+/** 画面に渡すエンジンの選択肢。`supportsMate`・`deepReadHashMb` は研究ノートの画面だけが読む。 */
+export function createWebEngineOptions(): EngineOption[] {
+    return [
+        {
+            id: "wasm",
+            label: t("common.internalEngineLabel"),
+            createClient: createWebWasmEngineClient,
+            kind: "internal",
+            supportsMate: true,
+            maxThreads: getWebWasmMaxThreads(),
+            deepReadHashMb: getWebStudyReadingHashMb(),
+        },
+    ];
+}
