@@ -36,11 +36,19 @@ use wasm_bindgen::prelude::*;
 use yo_sfnn::detect_format;
 
 const DEFAULT_TT_SIZE_MB: usize = 64;
+/// 2048 MB 以上はスレッド版の線形メモリ (2 GiB) に収まらず、4096 MB 以上は wasm32 で大きさの計算が桁あふれする。
+/// どちらも Worker ごと落ちるので、詰み探索の置換表と同じく半分までに抑える
+const MAX_TT_SIZE_MB: usize = 1024;
+const DEFAULT_THREADS: usize = 1;
+const ENGINE_BUSY: &str = "the engine is busy with another call";
+const NO_SEARCH: &str = "the engine has no search";
 /// 評価値は `use-lazy-evaluate` で置換表から再利用するので、EvalHash は確保しない
 const EVAL_HASH_SIZE_MB: usize = 0;
 const DEFAULT_MATE_HASH_MB: usize = 64;
 /// スレッド版の線形メモリは 2 GiB までで、探索の置換表や評価関数もそこに置くので、詰み探索の置換表はその半分まで
 const MAX_MATE_HASH_MB: usize = 1024;
+/// スレッドごとの作業領域をこの数だけ確保するので、通常の探索のスレッド数と同じ上限で抑える
+const MAX_MATE_THREADS: usize = 512;
 
 thread_local! {
     static NNUE_BUFFERS: RefCell<nnue_buffer::NnueBuffers> = RefCell::default();
@@ -155,23 +163,51 @@ struct MateSolverState {
 }
 
 impl EngineState {
-    fn new(tt_size_mb: usize) -> Self {
+    fn new(tt_size_mb: usize, threads: usize) -> Self {
+        let tt_size_mb = tt_size_mb_for_wasm(tt_size_mb);
+        let search = new_search(tt_size_mb, threads);
         let mut position = Position::new();
-        position.set_sfen(SFEN_HIRATE).unwrap();
+        position.set_hirate();
 
         Self {
-            search: Some(Search::new_with_eval_hash(tt_size_mb, EVAL_HASH_SIZE_MB)),
+            threads: search.num_threads(),
+            search: Some(search),
             analysis: None,
             analysis_stale: false,
             analysis_run: None,
             tt_size_mb,
-            threads: 1,
             position,
             default_multi_pv: 1,
             update_min_nodes: SearchUpdateOptions::default().min_nodes,
             mate: None,
         }
     }
+
+    fn search_mut(&mut self) -> Result<&mut Search, String> {
+        Ok(self.search.as_mut().ok_or(NO_SEARCH)?)
+    }
+
+    /// 解析のセッションが持っている探索器を、通常の探索と設定のために取り戻す。
+    fn reclaim_search(&mut self) {
+        if let Some(session) = self.analysis.take() {
+            self.search = Some(session.into_search());
+        }
+        self.analysis_run = None;
+    }
+}
+
+fn tt_size_mb_for_wasm(size_mb: usize) -> usize {
+    size_mb.clamp(1, MAX_TT_SIZE_MB)
+}
+
+fn new_search(tt_size_mb: usize, threads: usize) -> Search {
+    let mut search = Search::new_with_eval_hash(tt_size_mb, EVAL_HASH_SIZE_MB);
+    search.set_num_threads(threads);
+    search
+}
+
+fn js_error(message: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&message.to_string())
 }
 
 fn get_optional_i64(object: &JsValue, key: &str) -> Result<Option<i64>, JsValue> {
@@ -378,7 +414,7 @@ fn build_position(
     position.clear_checkers_without_king();
 
     for mv in moves {
-        apply_move_to_position(&mut position, mv)?;
+        apply_move_to_position(&mut position, mv).map_err(js_error)?;
     }
 
     Ok(position)
@@ -386,32 +422,38 @@ fn build_position(
 
 /// 通常の探索は両方の玉がある局面だけを扱う (玉の無い側の既定の升を玉とみなした指し手で panic する)。
 /// 詰将棋など玉の無い側がある局面は `solve_mate` で解く。
-fn ensure_searchable(position: &Position) -> Result<(), JsValue> {
+fn ensure_searchable(position: &Position) -> Result<(), String> {
     let has_king = |color| !position.pieces(color, PieceType::King).is_empty();
     if has_king(Color::Black) && has_king(Color::White) {
         Ok(())
     } else {
-        Err(JsValue::from_str(
-            "cannot search a position without both kings",
-        ))
+        Err("cannot search a position without both kings".to_string())
     }
 }
 
-fn apply_move_to_position(position: &mut Position, mv: &str) -> Result<(), JsValue> {
-    let parsed =
-        Move::from_usi(mv).ok_or_else(|| JsValue::from_str(&format!("invalid move: {mv}")))?;
+/// `do_move` は合法手だけを前提にしているので、局面の合法手にある手だけを指す。
+fn apply_move_to_position(position: &mut Position, mv: &str) -> Result<(), String> {
+    let parsed = Move::from_usi(mv).ok_or_else(|| format!("invalid move: {mv}"))?;
+    let mut legal = MoveList::new();
+    generate_legal_allowing_missing_kings(position, &mut legal);
+    if !legal
+        .iter()
+        .any(|candidate| candidate.raw() == parsed.raw())
+    {
+        return Err(format!("illegal move: {mv}"));
+    }
     position.do_move_allowing_missing_kings(parsed);
     Ok(())
 }
 
 fn emit_event(event: EventPayload) {
-    EVENT_CALLBACK.with(|callback| {
-        if let Some(cb) = callback.borrow().as_ref()
-            && let Ok(value) = swb::to_value(&event)
-        {
-            let _ = cb.call1(&JsValue::NULL, &value);
-        }
-    });
+    // 借用を手放してから呼ぶ (コールバックの中から set_event_handler を呼べるように)
+    let callback = EVENT_CALLBACK.with(|callback| callback.borrow().clone());
+    if let Some(cb) = callback
+        && let Ok(value) = swb::to_value(&event)
+    {
+        let _ = cb.call1(&JsValue::NULL, &value);
+    }
 }
 
 fn emit_info(info: &SearchInfo) {
@@ -509,30 +551,26 @@ fn score_fields(value: Value) -> (Option<i32>, Option<i32>) {
     }
 }
 
-fn with_engine_mut<R, F>(f: F) -> Result<R, JsValue>
+fn with_engine_mut<R, F>(f: F) -> Result<R, String>
 where
-    F: FnOnce(&mut EngineState) -> Result<R, JsValue>,
+    F: FnOnce(&mut EngineState) -> Result<R, String>,
 {
     with_analysis_engine(|engine| {
-        if let Some(session) = engine.analysis.take() {
-            engine.search = Some(session.into_search());
-        }
-        engine.analysis_run = None;
+        engine.reclaim_search();
         f(engine)
     })
 }
 
-fn with_analysis_engine<R, F>(f: F) -> Result<R, JsValue>
+/// 探索中に呼ばれる JS のコールバックから入れ子でエンジンを触る呼び出しは、借用を重ねずにエラーにする。
+fn with_analysis_engine<R, F>(f: F) -> Result<R, String>
 where
-    F: FnOnce(&mut EngineState) -> Result<R, JsValue>,
+    F: FnOnce(&mut EngineState) -> Result<R, String>,
 {
     install_panic_hook();
     ENGINE.with(|cell| {
-        let mut guard = cell.borrow_mut();
-        if guard.is_none() {
-            *guard = Some(EngineState::new(DEFAULT_TT_SIZE_MB));
-        }
-        let engine = guard.as_mut().unwrap();
+        let mut guard = cell.try_borrow_mut().map_err(|_| ENGINE_BUSY.to_string())?;
+        let engine =
+            guard.get_or_insert_with(|| EngineState::new(DEFAULT_TT_SIZE_MB, DEFAULT_THREADS));
         f(engine)
     })
 }
@@ -607,25 +645,26 @@ pub fn init(opts: Option<JsValue>) -> Result<(), JsValue> {
     install_panic_hook();
 
     ENGINE.with(|state| {
-        let mut engine = EngineState::new(opts.tt_size_mb.unwrap_or(DEFAULT_TT_SIZE_MB));
-        if let Some(mpv) = opts.multi_pv {
-            engine.default_multi_pv = mpv.max(1);
-        }
-        if let Some(min_nodes) = opts.update_min_nodes {
-            engine.update_min_nodes = min_nodes;
-        }
-        if let Some(threads) = opts.threads {
-            engine
-                .search
-                .as_mut()
-                .expect("normal engine owns search")
-                .set_num_threads(threads);
-            engine.threads = threads;
-        }
-        *state.borrow_mut() = Some(engine);
-    });
+        let mut slot = state.try_borrow_mut().map_err(|_| js_error(ENGINE_BUSY))?;
+        // 古い置換表を先に手放してから新しい表を確保する (線形メモリは縮まないので、両方を同時に持たない)
+        slot.take();
+        *slot = Some(engine_from_init_options(&opts));
+        Ok(())
+    })
+}
 
-    Ok(())
+fn engine_from_init_options(opts: &InitOptions) -> EngineState {
+    let mut engine = EngineState::new(
+        opts.tt_size_mb.unwrap_or(DEFAULT_TT_SIZE_MB),
+        opts.threads.unwrap_or(DEFAULT_THREADS),
+    );
+    if let Some(mpv) = opts.multi_pv {
+        engine.default_multi_pv = mpv.max(1);
+    }
+    if let Some(min_nodes) = opts.update_min_nodes {
+        engine.update_min_nodes = min_nodes;
+    }
+    engine
 }
 
 // Re-export wasm-bindgen-rayon's init_thread_pool for async Worker initialization.
@@ -647,35 +686,34 @@ pub fn configure_layer_stacks(options: JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
+/// 探索中のコールバックから入れ子で呼ばれたら、評価関数を差し替える前に断る。
 fn load_model_bytes(bytes: &[u8]) -> Result<(), String> {
-    if yo_sfnn::is_yo_sfnn(bytes) {
-        LAYER_STACKS_OPTIONS
-            .with(|state| nnue_settings::require_yo_routing(bytes, state.borrow().as_ref()))?;
-    }
-    let normalized = yo_sfnn::normalize_model(bytes)?;
-    let bytes = normalized.as_ref();
-    let routing = LAYER_STACKS_OPTIONS.with(|state| {
-        nnue_settings::prepare_routing(&mut Cursor::new(bytes), state.borrow().as_ref())
-    })?;
-    init_nnue_from_bytes(bytes).map_err(|e| e.to_string())?;
-    nnue_settings::apply_routing(routing)?;
-    disable_material();
-    clear_tt_after_eval_change();
-    Ok(())
+    ENGINE.with(|cell| {
+        let mut engine = cell.try_borrow_mut().map_err(|_| ENGINE_BUSY.to_string())?;
+        if yo_sfnn::is_yo_sfnn(bytes) {
+            LAYER_STACKS_OPTIONS
+                .with(|state| nnue_settings::require_yo_routing(bytes, state.borrow().as_ref()))?;
+        }
+        let normalized = yo_sfnn::normalize_model(bytes)?;
+        let bytes = normalized.as_ref();
+        let routing = LAYER_STACKS_OPTIONS.with(|state| {
+            nnue_settings::prepare_routing(&mut Cursor::new(bytes), state.borrow().as_ref())
+        })?;
+        init_nnue_from_bytes(bytes).map_err(|e| e.to_string())?;
+        nnue_settings::apply_routing(routing)?;
+        disable_material();
+        if let Some(engine) = engine.as_mut() {
+            clear_tt_after_eval_change(engine);
+        }
+        Ok(())
+    })
 }
 
 /// `use-lazy-evaluate` は置換表の評価値を静的評価として再利用するので、評価関数や評価の設定を
 /// 替えたら置換表を空にする。残すと前の評価関数の値で枝刈りする。
-fn clear_tt_after_eval_change() {
-    ENGINE.with(|cell| {
-        if let Some(engine) = cell.borrow_mut().as_mut() {
-            if let Some(session) = engine.analysis.take() {
-                engine.search = Some(session.into_search());
-            }
-            engine.analysis_run = None;
-            clear_engine_tt(engine);
-        }
-    });
+fn clear_tt_after_eval_change(engine: &mut EngineState) {
+    engine.reclaim_search();
+    clear_engine_tt(engine);
 }
 
 fn clear_engine_tt(engine: &mut EngineState) {
@@ -779,30 +817,34 @@ pub fn load_position(
         .map_err(|e| JsValue::from_str(&format!("invalid passRights: {e}")))?;
     let position = build_position(sfen, &moves, pass_rights)?;
 
-    // 解析のセッションは壊さずに残す（次の解析の準備で、置換表・履歴を残したまま局面を替える）。
     with_analysis_engine(|engine| {
-        engine.position = position;
-        engine.analysis_stale = true;
-        engine.analysis_run = None;
+        replace_position(engine, position);
         Ok(())
     })
+    .map_err(js_error)
+}
+
+/// 解析のセッションは壊さずに残す（次の解析の準備で、置換表・履歴を残したまま局面を替える）。
+fn replace_position(engine: &mut EngineState, position: Position) {
+    engine.position = position;
+    engine.analysis_stale = true;
+    engine.analysis_run = None;
 }
 
 #[wasm_bindgen]
 pub fn apply_moves(moves: JsValue) -> Result<(), JsValue> {
     let parsed_moves = parse_moves(Some(moves))?;
+    with_analysis_engine(|engine| apply_moves_to_engine(engine, &parsed_moves)).map_err(js_error)
+}
 
-    with_analysis_engine(|engine| {
-        // 途中の手で失敗しても、局面と解析の状態がずれないよう、全部の手を適用できてから反映する。
-        let mut position = engine.position.clone();
-        for mv in &parsed_moves {
-            apply_move_to_position(&mut position, mv)?;
-        }
-        engine.position = position;
-        engine.analysis_stale = true;
-        engine.analysis_run = None;
-        Ok(())
-    })
+/// 途中の手で失敗しても、局面と解析の状態がずれないよう、全部の手を適用できてから反映する。
+fn apply_moves_to_engine(engine: &mut EngineState, moves: &[String]) -> Result<(), String> {
+    let mut position = engine.position.clone();
+    for mv in moves {
+        apply_move_to_position(&mut position, mv)?;
+    }
+    replace_position(engine, position);
+    Ok(())
 }
 
 /// 同期探索の開始前に停止ハンドルを公開する。
@@ -821,85 +863,95 @@ pub fn prepare_analysis(resume: bool, budget: JsValue) -> Result<JsValue, JsValu
             Budget::Time { milliseconds } => AnalysisBudget::Time(milliseconds),
             Budget::Nodes { nodes } => AnalysisBudget::Nodes(nodes),
         };
-    with_analysis_engine(|engine| {
-        if resume {
-            if engine.analysis_stale {
-                return Err(JsValue::from_str("analysis session missing"));
-            }
-        } else {
-            ensure_searchable(&engine.position)?;
-            start_analysis_session(engine)?;
+    let (run_id, address) =
+        with_analysis_engine(|engine| prepare_analysis_run(engine, resume, budget))
+            .map_err(js_error)?;
+    serde_json::json!({ "runId": run_id, "address": address })
+        .serialize(&swb::Serializer::json_compatible())
+        .map_err(js_error)
+}
+
+/// 実行 ID と、JS が停止を書き込む番地を返す。
+fn prepare_analysis_run(
+    engine: &mut EngineState,
+    resume: bool,
+    budget: AnalysisBudget,
+) -> Result<(u32, usize), String> {
+    const SESSION_MISSING: &str = "analysis session missing";
+    if resume {
+        if engine.analysis_stale {
+            return Err(SESSION_MISSING.to_string());
         }
-        let session = engine
-            .analysis
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("analysis session missing"))?;
-        let handle = match session.prepare(budget) {
-            Ok(handle) => handle,
-            // 実行 ID を使い切ったら、新しく読み始めるときだけ、同じ探索器で新しいセッションを作り直す。
-            Err(AnalysisError::GenerationExhausted) if !resume => {
-                if let Some(old) = engine.analysis.take() {
-                    engine.search = Some(old.into_search());
-                }
-                start_analysis_session(engine)?;
-                engine
-                    .analysis
-                    .as_mut()
-                    .ok_or_else(|| JsValue::from_str("analysis session missing"))?
-                    .prepare(budget)
-                    .map_err(|e| JsValue::from_str(&e.to_string()))?
-            }
-            Err(error) => return Err(JsValue::from_str(&error.to_string())),
-        };
-        #[cfg(target_arch = "wasm32")]
-        let address = handle.control_address();
-        #[cfg(not(target_arch = "wasm32"))]
-        let address = 0usize;
-        let descriptor = serde_json::json!({ "runId": handle.run_id(), "address": address });
-        engine.analysis_run = Some(handle);
-        descriptor
-            .serialize(&swb::Serializer::json_compatible())
-            .map_err(|e| JsValue::from_str(&e.to_string()))
-    })
+    } else {
+        ensure_searchable(&engine.position)?;
+        start_analysis_session(engine)?;
+    }
+    let session = engine.analysis.as_mut().ok_or(SESSION_MISSING)?;
+    let handle = match session.prepare(budget) {
+        Ok(handle) => handle,
+        // 実行 ID を使い切ったら、新しく読み始めるときだけ、同じ探索器で新しいセッションを作り直す。
+        Err(AnalysisError::GenerationExhausted) if !resume => {
+            engine.reclaim_search();
+            start_analysis_session(engine)?;
+            engine
+                .analysis
+                .as_mut()
+                .ok_or(SESSION_MISSING)?
+                .prepare(budget)
+                .map_err(|e| e.to_string())?
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    #[cfg(target_arch = "wasm32")]
+    let address = handle.control_address();
+    #[cfg(not(target_arch = "wasm32"))]
+    let address = 0usize;
+    let run_id = handle.run_id();
+    engine.analysis_run = Some(handle);
+    Ok((run_id, address))
 }
 
 /// 準備済みの解析を実行し、全 worker 停止後に完了情報を返す。
 #[wasm_bindgen]
 pub fn run_analysis(run_id: u32) -> Result<JsValue, JsValue> {
-    with_analysis_engine(|engine| {
-        let min_nodes = engine.update_min_nodes;
-        let handle = engine
-            .analysis_run
-            .as_ref()
-            .filter(|handle| handle.run_id() == run_id)
-            .ok_or_else(|| JsValue::from_str("invalid analysis run"))?;
-        let session = engine
-            .analysis
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("analysis session missing"))?;
-        let finished = session
-            .run_with_updates(
-                handle,
-                Some(|info: &SearchInfo| emit_info(info)),
-                search_update_options(min_nodes),
-                |update: &SearchUpdate<'_>| emit_update(update),
-            )
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let reason = match finished.reason {
-            rshogi_core::search::AnalysisEndReason::Paused => "paused",
-            rshogi_core::search::AnalysisEndReason::BudgetReached => "budgetReached",
-            rshogi_core::search::AnalysisEndReason::DepthReached => "depthReached",
-            rshogi_core::search::AnalysisEndReason::Terminal => "terminal",
-        };
-        let value = serde_json::json!({ "runId": run_id, "reason": reason, "resumable": finished.resumable,
-            "completedDepth": finished.result.depth, "nodes": finished.result.nodes,
-            "bestmove": (!finished.result.best_move.is_none()).then(||finished.result.best_move.to_usi()),
-            "timeMs": finished.time_ms, "totalNodes": finished.total_nodes, "totalTimeMs": finished.total_time_ms,
-            "workerDepths": finished.worker_depths });
-        value
-            .serialize(&swb::Serializer::json_compatible())
-            .map_err(|e| JsValue::from_str(&e.to_string()))
-    })
+    with_analysis_engine(|engine| run_prepared_analysis(engine, run_id))
+        .map_err(js_error)?
+        .serialize(&swb::Serializer::json_compatible())
+        .map_err(js_error)
+}
+
+fn run_prepared_analysis(
+    engine: &mut EngineState,
+    run_id: u32,
+) -> Result<serde_json::Value, String> {
+    let min_nodes = engine.update_min_nodes;
+    let handle = engine
+        .analysis_run
+        .as_ref()
+        .filter(|handle| handle.run_id() == run_id)
+        .ok_or("invalid analysis run")?;
+    let session = engine.analysis.as_mut().ok_or("analysis session missing")?;
+    let finished = session
+        .run_with_updates(
+            handle,
+            Some(|info: &SearchInfo| emit_info(info)),
+            search_update_options(min_nodes),
+            |update: &SearchUpdate<'_>| emit_update(update),
+        )
+        .map_err(|e| e.to_string())?;
+    let reason = match finished.reason {
+        rshogi_core::search::AnalysisEndReason::Paused => "paused",
+        rshogi_core::search::AnalysisEndReason::BudgetReached => "budgetReached",
+        rshogi_core::search::AnalysisEndReason::DepthReached => "depthReached",
+        rshogi_core::search::AnalysisEndReason::Terminal => "terminal",
+    };
+    Ok(
+        serde_json::json!({ "runId": run_id, "reason": reason, "resumable": finished.resumable,
+        "completedDepth": finished.result.depth, "nodes": finished.result.nodes,
+        "bestmove": (!finished.result.best_move.is_none()).then(||finished.result.best_move.to_usi()),
+        "timeMs": finished.time_ms, "totalNodes": finished.total_nodes, "totalTimeMs": finished.total_time_ms,
+        "workerDepths": finished.worker_depths }),
+    )
 }
 
 /// 停止済み解析を、続きから読めない状態にする。置換表・履歴は次の局面のために残す。
@@ -910,11 +962,12 @@ pub fn release_analysis() -> Result<(), JsValue> {
         engine.analysis_run = None;
         Ok(())
     })
+    .map_err(js_error)
 }
 
 /// いまの局面で新しく解析を始められるようにする。前のセッションがあれば、置換表・履歴を残したまま局面を替える
 /// （評価関数が替わっていれば、rshogi 側で空にする）。
-fn start_analysis_session(engine: &mut EngineState) -> Result<(), JsValue> {
+fn start_analysis_session(engine: &mut EngineState) -> Result<(), String> {
     let position = engine.position.clone();
     let multi_pv = engine.default_multi_pv;
     if let Some(session) = engine.analysis.as_mut() {
@@ -926,23 +979,24 @@ fn start_analysis_session(engine: &mut EngineState) -> Result<(), JsValue> {
             // 前の実行が panic で失敗した探索器は引き継がず、新しい探索器から作り直す。
             Err(AnalysisError::RunFailed) => {
                 engine.analysis = None;
-                let mut search = Search::new_with_eval_hash(engine.tt_size_mb, EVAL_HASH_SIZE_MB);
-                search.set_num_threads(engine.threads);
-                engine.search = Some(search);
+                engine.search = Some(new_search(engine.tt_size_mb, engine.threads));
             }
-            Err(error) => return Err(JsValue::from_str(&error.to_string())),
+            Err(error) => return Err(error.to_string()),
         }
     }
-    let search = engine
-        .search
-        .take()
-        .ok_or_else(|| JsValue::from_str("search state missing"))?;
-    engine.analysis = Some(
-        AnalysisSession::new(search, position, multi_pv)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?,
-    );
-    engine.analysis_stale = false;
-    Ok(())
+    let search = engine.search.take().ok_or(NO_SEARCH)?;
+    match AnalysisSession::new(search, position, multi_pv) {
+        Ok(session) => {
+            engine.analysis = Some(session);
+            engine.analysis_stale = false;
+            Ok(())
+        }
+        // 断られた探索器は戻ってこないので、通常の探索と設定を続けられるよう作り直しておく
+        Err(error) => {
+            engine.search = Some(new_search(engine.tt_size_mb, engine.threads));
+            Err(error.to_string())
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -952,12 +1006,9 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
     with_engine_mut(|engine| {
         ensure_searchable(&engine.position)?;
         let min_nodes = engine.update_min_nodes;
+        let search = engine.search.as_mut().ok_or(NO_SEARCH)?;
         // stop/ponderhitフラグをリセット（go()呼び出し前に必須）
-        engine
-            .search
-            .as_mut()
-            .expect("normal engine owns search")
-            .reset_flags();
+        search.reset_flags();
 
         let mut limits = LimitsType::new();
         limits.set_start_time();
@@ -991,30 +1042,23 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
             }
         }
 
-        let result = engine
-            .search
-            .as_mut()
-            .expect("normal engine owns search")
-            .go_with_updates(
-                &mut engine.position,
-                limits,
-                Some(|info: &SearchInfo| emit_info(info)),
-                search_update_options(min_nodes),
-                |update: &SearchUpdate<'_>| emit_update(update),
-            );
+        let result = search.go_with_updates(
+            &mut engine.position,
+            limits,
+            Some(|info: &SearchInfo| emit_info(info)),
+            search_update_options(min_nodes),
+            |update: &SearchUpdate<'_>| emit_update(update),
+        );
         emit_bestmove(result);
         Ok(())
     })
+    .map_err(js_error)
 }
 
 #[wasm_bindgen]
 pub fn stop() {
     let _ = with_engine_mut(|engine| {
-        engine
-            .search
-            .as_mut()
-            .expect("normal engine owns search")
-            .stop();
+        engine.search_mut()?.stop();
         Ok(())
     });
 }
@@ -1109,7 +1153,7 @@ pub fn solve_mate(
         time_ms: params.time_ms.unwrap_or(0),
     };
 
-    with_engine_mut(|engine| {
+    let outcome = with_engine_mut(|engine| {
         // 使い回せない古い置換表は、新しい表を確保する前に解放する (線形メモリは縮まないので、
         // 両方を同時に持つとその分だけ上限に近づく)
         let reusable = engine
@@ -1121,7 +1165,9 @@ pub fn solve_mate(
             mode,
             solver: DfpnSolver::with_mode(hash_mb, mode),
         });
-        state.solver.set_threads(params.threads.unwrap_or(1));
+        state
+            .solver
+            .set_threads(params.threads.unwrap_or(1).min(MAX_MATE_THREADS));
         state.solver.set_shortest(shortest);
         let stop = std::sync::atomic::AtomicBool::new(false);
         let started = js_sys::Date::now();
@@ -1166,8 +1212,10 @@ pub fn solve_mate(
             elapsed_ms: (js_sys::Date::now() - started).max(0.0) as u64,
         };
         engine.mate = Some(state);
-        swb::to_value(&outcome).map_err(|e| JsValue::from_str(&format!("{e}")))
+        Ok(outcome)
     })
+    .map_err(js_error)?;
+    swb::to_value(&outcome).map_err(js_error)
 }
 
 #[wasm_bindgen]
@@ -1175,18 +1223,19 @@ pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
     let value = parse_set_option_value(value);
 
     with_engine_mut(|engine| {
-        let Some(option) = parse_engine_option(name, &value).map_err(|e| JsValue::from_str(&e))?
-        else {
+        let Some(option) = parse_engine_option(name, &value)? else {
             return Ok(());
         };
-        apply_engine_option(engine, option).map_err(|e| JsValue::from_str(&e))
+        apply_engine_option(engine, option)
     })
+    .map_err(js_error)
 }
 
 fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result<(), String> {
     match option {
         EngineOption::HashMb(size_mb) => {
-            search_to_configure(engine)?.resize_tt(size_mb);
+            let size_mb = tt_size_mb_for_wasm(size_mb);
+            engine.search_mut()?.resize_tt(size_mb);
             engine.tt_size_mb = size_mb;
         }
         // スレッド数はスレッドプールと一緒に init で決まるので、呼び出し側が次の init に回す。
@@ -1207,7 +1256,7 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
             update_skill_options(engine, |o| o.uci_limit_strength = v)?;
         }
         EngineOption::UciElo(v) => update_skill_options(engine, |o| o.uci_elo = v)?,
-        EngineOption::MaxMovesToDraw(v) => search_to_configure(engine)?.set_max_moves_to_draw(v),
+        EngineOption::MaxMovesToDraw(v) => engine.search_mut()?.set_max_moves_to_draw(v),
         EngineOption::FvScale(scale) => {
             set_fv_scale_override(scale);
             clear_engine_tt(engine);
@@ -1220,18 +1269,11 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
     Ok(())
 }
 
-fn search_to_configure(engine: &mut EngineState) -> Result<&mut Search, String> {
-    engine
-        .search
-        .as_mut()
-        .ok_or_else(|| "the engine has no search to configure".to_string())
-}
-
 fn update_time_options(
     engine: &mut EngineState,
     update: impl FnOnce(&mut TimeOptions),
 ) -> Result<(), String> {
-    let search = search_to_configure(engine)?;
+    let search = engine.search_mut()?;
     let mut options = search.time_options();
     update(&mut options);
     search.set_time_options(options);
@@ -1242,7 +1284,7 @@ fn update_skill_options(
     engine: &mut EngineState,
     update: impl FnOnce(&mut SkillOptions),
 ) -> Result<(), String> {
-    let search = search_to_configure(engine)?;
+    let search = engine.search_mut()?;
     let mut options = search.skill_options();
     update(&mut options);
     search.set_skill_options(options);
@@ -1250,11 +1292,14 @@ fn update_skill_options(
 }
 
 #[wasm_bindgen]
-pub fn dispose() {
-    NNUE_BUFFERS.with(|buffers| buffers.borrow_mut().clear());
+pub fn dispose() -> Result<(), JsValue> {
     ENGINE.with(|state| {
-        state.borrow_mut().take();
-    });
+        let mut slot = state.try_borrow_mut().map_err(|_| js_error(ENGINE_BUSY))?;
+        slot.take();
+        Ok::<(), JsValue>(())
+    })?;
+    NNUE_BUFFERS.with(|buffers| buffers.borrow_mut().clear());
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1280,19 +1325,40 @@ mod tests {
         )
     }
 
-    /// 評価関数の設定はプロセス全体で 1 つなので、テストの終わりに元へ戻す
+    static EVALUATOR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// 評価関数の設定はプロセス全体で 1 つなので、変えるテストは順に走らせ、終わりに元へ戻す
     struct RestoreEvaluator {
         fv_scale: Option<i32>,
         material: Option<MaterialLevel>,
+        _lock: std::sync::MutexGuard<'static, ()>,
     }
 
     impl RestoreEvaluator {
         fn capture() -> Self {
+            let lock = EVALUATOR_LOCK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             Self {
                 fv_scale: get_fv_scale_override(),
                 material: is_material_enabled().then(get_material_level),
+                _lock: lock,
             }
         }
+    }
+
+    /// 探索は既定のテストスレッドのスタックでは足りないので、大きなスタックのスレッドで走らせる
+    fn on_large_stack(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn engine_state<R>(read: impl FnOnce(&EngineState) -> R) -> R {
+        with_analysis_engine(|engine| Ok(read(engine))).unwrap()
     }
 
     impl Drop for RestoreEvaluator {
@@ -1343,7 +1409,7 @@ mod tests {
     fn options_give_the_same_result_as_the_desktop_engine() {
         let _restore = RestoreEvaluator::capture();
         for (name, value, expected) in parity_cases() {
-            let mut engine = EngineState::new(1);
+            let mut engine = EngineState::new(1, 1);
             let before = settings(&engine);
             let result = parse_engine_option(name, &value).and_then(|option| {
                 option
@@ -1388,5 +1454,158 @@ mod tests {
     #[test]
     fn unknown_options_are_ignored_without_touching_js() {
         assert!(set_option("NoSuchOption", None).is_ok());
+    }
+
+    #[test]
+    fn calls_before_init_use_a_default_engine() {
+        stop();
+        release_analysis().unwrap();
+        engine_state(|engine| {
+            assert_eq!(engine.tt_size_mb, DEFAULT_TT_SIZE_MB);
+            assert_eq!(engine.threads, DEFAULT_THREADS);
+            assert!(engine.search.is_some());
+        });
+    }
+
+    #[test]
+    fn init_replaces_the_engine_with_the_requested_settings() {
+        let opts = InitOptions {
+            tt_size_mb: Some(0),
+            multi_pv: Some(0),
+            threads: Some(0),
+            update_min_nodes: Some(7),
+        };
+        let engine = engine_from_init_options(&opts);
+        assert_eq!(engine.tt_size_mb, 1);
+        assert_eq!(engine.default_multi_pv, 1);
+        assert_eq!(engine.threads, 1);
+        assert_eq!(engine.update_min_nodes, 7);
+        init(None).unwrap();
+        engine_state(|engine| assert_eq!(engine.tt_size_mb, DEFAULT_TT_SIZE_MB));
+    }
+
+    #[test]
+    fn hash_sizes_stay_within_what_wasm_memory_can_hold() {
+        assert_eq!(tt_size_mb_for_wasm(0), 1);
+        assert_eq!(tt_size_mb_for_wasm(64), 64);
+        assert_eq!(tt_size_mb_for_wasm(4096), MAX_TT_SIZE_MB);
+        assert_eq!(tt_size_mb_for_wasm(usize::MAX), MAX_TT_SIZE_MB);
+    }
+
+    #[test]
+    fn moves_that_are_not_legal_leave_the_position_unchanged() {
+        let mut engine = EngineState::new(1, 1);
+        let start = engine.position.to_sfen();
+        for moves in [
+            ["7g7f", "zz"],
+            ["7g7f", "5e5d"],
+            ["7g7f", "7f7e"],
+            ["7g7f", "pass"],
+            ["7g7f", "B*5e"],
+        ] {
+            let moves = moves.map(String::from);
+            assert!(
+                apply_moves_to_engine(&mut engine, &moves).is_err(),
+                "{moves:?}"
+            );
+            assert_eq!(engine.position.to_sfen(), start, "{moves:?}");
+        }
+        apply_moves_to_engine(&mut engine, &["7g7f".into(), "3c3d".into()]).unwrap();
+        assert_ne!(engine.position.to_sfen(), start);
+    }
+
+    #[test]
+    fn legal_drops_and_passes_are_accepted() {
+        let mut tsume =
+            build_position("4k4/9/4P4/9/9/9/9/9/9 b G2r2b3g4s4n4l17p 1", &[], None).unwrap();
+        apply_move_to_position(&mut tsume, "G*5b").unwrap();
+
+        let rights = Some(PassRightsInput { sente: 1, gote: 1 });
+        let mut with_rights = build_position("startpos", &[], rights).unwrap();
+        apply_move_to_position(&mut with_rights, "pass").unwrap();
+    }
+
+    #[test]
+    fn a_refused_analysis_session_leaves_a_searcher_for_normal_search() {
+        let mut engine = EngineState::new(1, 1);
+        engine.default_multi_pv = 0;
+        assert!(prepare_analysis_run(&mut engine, false, AnalysisBudget::Nodes(1)).is_err());
+        assert!(engine.search_mut().is_ok());
+
+        engine.default_multi_pv = 1;
+        assert!(prepare_analysis_run(&mut engine, false, AnalysisBudget::Nodes(1)).is_ok());
+    }
+
+    #[test]
+    fn analysis_resumes_only_until_released_or_a_position_is_loaded() {
+        let _restore = RestoreEvaluator::capture();
+        set_material_level(MaterialLevel::Lv1);
+        on_large_stack(|| {
+            let budget = AnalysisBudget::Nodes(2_000);
+            let prepare =
+                |resume| with_analysis_engine(|e| prepare_analysis_run(e, resume, budget));
+            let run = |run_id| with_analysis_engine(|e| run_prepared_analysis(e, run_id));
+
+            assert!(prepare(true).is_err());
+            let (first, _) = prepare(false).unwrap();
+            assert!(run(first + 1).is_err());
+            assert_eq!(run(first).unwrap()["runId"], first);
+
+            let (resumed, _) = prepare(true).unwrap();
+            run(resumed).unwrap();
+
+            release_analysis().unwrap();
+            assert!(prepare(true).is_err());
+            let (again, _) = prepare(false).unwrap();
+            run(again).unwrap();
+
+            load_position("startpos", None, None).unwrap();
+            assert!(prepare(true).is_err());
+            let (moved, _) = prepare(false).unwrap();
+            run(moved).unwrap();
+        });
+    }
+
+    #[test]
+    fn stopping_takes_the_searcher_back_from_the_analysis() {
+        let _restore = RestoreEvaluator::capture();
+        set_material_level(MaterialLevel::Lv1);
+        on_large_stack(|| {
+            let budget = AnalysisBudget::Nodes(500);
+            let (run_id, _) =
+                with_analysis_engine(|e| prepare_analysis_run(e, false, budget)).unwrap();
+            with_analysis_engine(|e| run_prepared_analysis(e, run_id)).unwrap();
+            assert!(engine_state(|engine| engine.search.is_none()));
+
+            stop();
+            engine_state(|engine| {
+                assert!(engine.search.is_some());
+                assert!(engine.analysis.is_none());
+                assert!(engine.analysis_run.is_none());
+            });
+            assert!(with_analysis_engine(|e| run_prepared_analysis(e, run_id)).is_err());
+        });
+    }
+
+    #[test]
+    fn calls_made_while_the_engine_is_in_use_are_refused() {
+        let _restore = RestoreEvaluator::capture();
+        set_material_level(MaterialLevel::Lv1);
+        with_analysis_engine(|_| {
+            assert_eq!(with_engine_mut(|_| Ok(())), Err(ENGINE_BUSY.to_string()));
+            assert_eq!(load_model_bytes(&[]), Err(ENGINE_BUSY.to_string()));
+            Ok(())
+        })
+        .unwrap();
+        assert!(is_material_enabled());
+    }
+
+    #[test]
+    fn a_model_that_fails_to_load_keeps_the_current_evaluator() {
+        let _restore = RestoreEvaluator::capture();
+        set_material_level(MaterialLevel::Lv1);
+        assert!(load_model_bytes(&[0; 64]).is_err());
+        assert!(is_material_enabled());
+        assert!(engine_state(|engine| engine.search.is_some()));
     }
 }
