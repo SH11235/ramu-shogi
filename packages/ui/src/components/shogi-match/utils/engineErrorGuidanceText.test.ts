@@ -4,6 +4,18 @@ import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { engineErrorGuidanceText } from "./engineErrorGuidanceText";
 
+const CODES = [
+    undefined,
+    "WASM_NETWORK_ERROR",
+    "WASM_MEMORY_ERROR",
+    "WASM_WORKER_SPAWN_ERROR",
+    "WASM_INIT_TIMEOUT",
+    "WASM_INIT_FAILED",
+    "WASM_THREADS_UNAVAILABLE",
+    "WASM_THREADS_INIT_FAILED",
+    "ENGINE_ERROR_STATE",
+] as const;
+
 describe("engineErrorGuidanceText", () => {
     afterEach(() => installSourceTranslatorForTests());
 
@@ -24,7 +36,7 @@ describe("engineErrorGuidanceText", () => {
 
     it.each(["zh-CN", "zh-TW", "en"] as const)("%s では案内に仮名を含まない", async (locale) => {
         setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
-        for (const code of [undefined, "WASM_MEMORY_ERROR", "ENGINE_ERROR_STATE"] as const) {
+        for (const code of CODES) {
             const text = engineErrorGuidanceText(getEngineErrorInfo(code).kind);
             expect([text.message, ...text.causes, ...text.solutions].join()).not.toMatch(
                 /[ぁ-んァ-ン]/,
