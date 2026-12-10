@@ -177,11 +177,31 @@ export function StudyMoveList({
                 0,
                 Math.min(rowRect.height, (visibleHeight - rowRect.height) / 2),
             );
+            let delta = 0;
             if (rowRect.top < visibleTop + margin) {
-                list.scrollTop -= visibleTop + margin - rowRect.top;
+                delta = rowRect.top - visibleTop - margin;
             } else if (rowRect.bottom > listRect.bottom - margin) {
-                list.scrollTop += rowRect.bottom - listRect.bottom + margin;
+                delta = rowRect.bottom - listRect.bottom + margin;
             }
+            const minDelta = -list.scrollTop;
+            const maxDelta = list.scrollHeight - list.clientHeight - list.scrollTop;
+            delta = Math.min(maxDelta, Math.max(minDelta, delta));
+            if (Math.abs(delta) < 0.5) return;
+            // 送った先で見出しの下に行が半分隠れるなら、いまの手が見える範囲で行の境目に揃える。
+            const edge = visibleTop + delta;
+            const fits = (d: number) =>
+                d >= minDelta - 0.5 &&
+                d <= maxDelta + 0.5 &&
+                rowRect.top - d >= visibleTop - 0.5 &&
+                rowRect.bottom - d <= listRect.bottom + 0.5;
+            for (const line of list.querySelectorAll("ol > li > button, ol ul > li")) {
+                const { top, bottom } = line.getBoundingClientRect();
+                if (top < edge - 0.5 && edge + 0.5 < bottom) {
+                    delta = [top - visibleTop, bottom - visibleTop].find(fits) ?? delta;
+                    break;
+                }
+            }
+            list.scrollTop += delta;
         };
         reveal();
         const observer = new ResizeObserver(reveal);
