@@ -133,10 +133,7 @@ export type SelfplayTimeControl =
     | { kind: "same"; clock: SelfplayClock }
     | { kind: "bySide"; black: SelfplayClock; white: SelfplayClock };
 
-const SELFPLAY_SECONDS = String.raw`(\d+(?:\.\d)?)秒`;
-const SELFPLAY_CLOCK = new RegExp(
-    `^${SELFPLAY_SECONDS}(?:\\+${SELFPLAY_SECONDS})?(?: 秒読み${SELFPLAY_SECONDS})?$`,
-);
+const SELFPLAY_CLOCK = /^(\S+?)秒(?:\+(\S+?)秒)?(?: 秒読み(\S+?)秒)?$/;
 
 const parseSelfplayClock = (value: string): SelfplayClock | null => {
     const match = SELFPLAY_CLOCK.exec(value);
@@ -144,44 +141,59 @@ const parseSelfplayClock = (value: string): SelfplayClock | null => {
     return { main: match[1], increment: match[2] ?? null, byoyomi: match[3] ?? null };
 };
 
+const secondsToMs = (seconds: string | null): number =>
+    seconds === null ? 0 : Number(seconds) * 1000;
+
 /** `timeControl` に保存した連続対局の持ち時間 (`timeControlLabel` の形)。ほかの文は null */
 export function parseSelfplayTimeControl(value: string): SelfplayTimeControl | null {
     const bySide = /^先手 (.+) \/ 後手 (.+)$/.exec(value);
-    if (bySide?.[1] && bySide[2]) {
-        const black = parseSelfplayClock(bySide[1]);
-        const white = parseSelfplayClock(bySide[2]);
-        return black && white ? { kind: "bySide", black, white } : null;
-    }
-    const clock = parseSelfplayClock(value);
-    return clock ? { kind: "same", clock } : null;
+    const black = parseSelfplayClock(bySide?.[1] ?? value);
+    const white = bySide?.[2] ? parseSelfplayClock(bySide[2]) : black;
+    if (!black || !white || black.byoyomi !== white.byoyomi) return null;
+    const settings = {
+        btime: secondsToMs(black.main),
+        wtime: secondsToMs(white.main),
+        binc: secondsToMs(black.increment),
+        winc: secondsToMs(white.increment),
+        byoyomi: secondsToMs(black.byoyomi),
+    };
+    // 書き直して同じ文になるものだけを認める。数の書き方 (`1e+21` など) を取り込みと揃え、
+    // 先後で同じ時計を 1 つにまとめる・0 の加算を省くといった書き方の決まりから外れた手書きの文を除く。
+    if (timeControlLabel(settings) !== value) return null;
+    return bySide ? { kind: "bySide", black, white } : { kind: "same", clock: black };
 }
 
 export type SelfplaySearchSetting = {
     kind: "nodes" | "depth" | "threads" | "hashMb" | "maxMoves";
-    /** 保存した文の数 (ノード数は `1,000` のように桁区切りつき) */
+    /** 保存した文の数の書き方のまま (ノード数は `1,000` のように桁区切りつき) */
     value: string;
 };
 
-const SELFPLAY_SEARCH_SETTINGS: ReadonlyArray<readonly [RegExp, SelfplaySearchSetting["kind"]]> = [
-    [/^(\d{1,3}(?:,\d{3})*) ノード$/, "nodes"],
-    [/^深さ (\d+(?:\.\d+)?)$/, "depth"],
-    [/^(\d+(?:\.\d+)?) スレッド$/, "threads"],
-    [/^ハッシュ (\d+(?:\.\d+)?) MB$/, "hashMb"],
-    [/^最大 (\d+(?:\.\d+)?) 手$/, "maxMoves"],
+const SELFPLAY_SEARCH_SETTINGS: ReadonlyArray<
+    readonly [RegExp, SelfplaySearchSetting["kind"], string]
+> = [
+    [/^(\S+) ノード$/, "nodes", "nodes"],
+    [/^深さ (\S+)$/, "depth", "depth"],
+    [/^(\S+) スレッド$/, "threads", "threads"],
+    [/^ハッシュ (\S+) MB$/, "hashMb", "hash_mb"],
+    [/^最大 (\S+) 手$/, "maxMoves", "max_moves"],
 ];
 
 /** `searchSettings` に保存した連続対局の探索の条件 (`searchSettingsLabel` の形)。ほかの文は null */
 export function parseSelfplaySearchSettings(value: string): SelfplaySearchSetting[] | null {
-    const settings: SelfplaySearchSetting[] = [];
+    const found: SelfplaySearchSetting[] = [];
+    const settings: Record<string, number> = {};
     for (const part of value.split("・")) {
-        const found = SELFPLAY_SEARCH_SETTINGS.map(([pattern, kind]) => {
+        const setting = SELFPLAY_SEARCH_SETTINGS.map(([pattern, kind, key]) => {
             const match = pattern.exec(part);
-            return match?.[1] ? { kind, value: match[1] } : null;
-        }).find((setting) => setting !== null);
-        if (!found) return null;
-        settings.push(found);
+            return match?.[1] ? { kind, key, value: match[1] } : null;
+        }).find((candidate) => candidate !== null);
+        if (!setting) return null;
+        found.push({ kind: setting.kind, value: setting.value });
+        settings[setting.key] = Number(setting.value.replaceAll(",", ""));
     }
-    return settings;
+    // 持ち時間と同じく、書き直して同じ文になるもの (項目の順と重複も取り込みと同じ) だけを認める。
+    return searchSettingsLabel(settings) === value ? found : null;
 }
 
 const baseName = (path: string | undefined): string | undefined =>
@@ -248,10 +260,12 @@ export function parseSelfplayOptionsDiff(
     if (!blackName || !whiteName) return null;
     const blackPrefix = `${blackName}: `;
     const whitePrefix = ` / ${whiteName}: `;
-    if (!value.startsWith(blackPrefix)) return null;
+    // 切り詰めた文は本当の区切りが残っているか分からず、区切りの候補が 2 つ以上あるとオプションの値と
+    // 見分けられないので、どちらも保存した文のまま出す。
+    if (!value.startsWith(blackPrefix) || value.endsWith("…")) return null;
     const rest = value.slice(blackPrefix.length);
     const split = rest.indexOf(whitePrefix);
-    if (split < 0) return null;
+    if (split < 0 || split !== rest.lastIndexOf(whitePrefix)) return null;
     const black = rest.slice(0, split);
     const white = rest.slice(split + whitePrefix.length);
     return {

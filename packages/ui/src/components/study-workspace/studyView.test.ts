@@ -392,6 +392,7 @@ describe("studyMetaEntries", () => {
                 "1,000 nodes, depth 20, 8 threads, 256 MB hash, max 320 moves",
             ],
             ["1 スレッド", "1 thread"],
+            ["1 ノード・最大 1 手", "1 node, max 1 move"],
             ["8 スレッド・不明", "8 スレッド・不明"],
         ])("連続対局の探索の条件を表示言語で出す (%s)", (searchSettings, value) => {
             expect(selfplayValue("searchSettings", searchSettings)).toBe(value);

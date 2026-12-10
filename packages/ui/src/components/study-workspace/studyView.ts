@@ -578,7 +578,6 @@ const formatSelfplayClock = (clock: SelfplayClock): string => {
     });
 };
 
-/** 連続対局の持ち時間を表示言語で出す。取り込みの形でない文はそのまま */
 const formatSelfplayTimeControl = (value: string): string => {
     const timeControl = parseSelfplayTimeControl(value);
     if (!timeControl) return value;
@@ -592,19 +591,27 @@ const formatSelfplayTimeControl = (value: string): string => {
 const formatSelfplaySearchSetting = ({ kind, value }: SelfplaySearchSetting): string => {
     switch (kind) {
         case "nodes":
-            return t("study.gameInfo.selfplayNodesSetting", { nodes: value });
+            return t("study.gameInfo.selfplayNodesSetting", {
+                count: Number(value.replaceAll(",", "")),
+                nodes: value,
+            });
         case "depth":
             return t("study.gameInfo.selfplayDepthSetting", { depth: value });
         case "threads":
-            return t("study.gameInfo.selfplayThreadsSetting", { threads: Number(value) });
+            return t("study.gameInfo.selfplayThreadsSetting", {
+                count: Number(value),
+                threads: value,
+            });
         case "hashMb":
             return t("study.gameInfo.selfplayHashSetting", { megabytes: value });
         case "maxMoves":
-            return t("study.gameInfo.selfplayMaxMovesSetting", { moves: value });
+            return t("study.gameInfo.selfplayMaxMovesSetting", {
+                count: Number(value),
+                moves: value,
+            });
     }
 };
 
-/** 連続対局の探索の条件を表示言語で出す。取り込みの形でない文はそのまま */
 const formatSelfplaySearchSettings = (value: string): string => {
     const settings = parseSelfplaySearchSettings(value);
     if (!settings) return value;
@@ -613,7 +620,6 @@ const formatSelfplaySearchSettings = (value: string): string => {
         .join(t("study.gameInfo.selfplaySettingsSeparator"));
 };
 
-/** 連続対局のオプションの違いを表示言語で出す。取り込みの形でない文はそのまま */
 const formatSelfplayOptionsDiff = (value: string, meta: StudyDocument["meta"]): string => {
     const diff = parseSelfplayOptionsDiff(value, meta.blackName, meta.whiteName);
     if (!diff || !meta.blackName || !meta.whiteName) return value;

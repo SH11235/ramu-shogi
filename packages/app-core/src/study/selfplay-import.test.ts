@@ -286,3 +286,47 @@ describe("保存した連続対局の条件の読み戻し", () => {
         expect(parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", undefined, "c: d")).toBeNull();
     });
 });
+
+describe("読み戻しは取り込みが書く文だけを認める", () => {
+    const metaWith = (settings: SelfplayJsonlMeta["settings"]) =>
+        selfplayGameMeta(game, { ...meta, settings });
+
+    it("取り込みが書く数の書き方はそのまま読み戻す", () => {
+        expect(
+            parseSelfplaySearchSettings(
+                metaWith({ nodes: 1234.5, depth: 1e-7, threads: 2 }).searchSettings ?? "",
+            ),
+        ).toEqual([
+            { kind: "nodes", value: "1,234.5" },
+            { kind: "depth", value: "1e-7" },
+            { kind: "threads", value: "2" },
+        ]);
+        expect(parseSelfplayTimeControl(metaWith({ btime: 1e24 }).timeControl ?? "")).toEqual({
+            kind: "same",
+            clock: { main: "1e+21", increment: null, byoyomi: null },
+        });
+    });
+
+    it.each(["深さ 8・深さ 12", "8 スレッド・深さ 20", "0 ノード", "0x10 スレッド"])(
+        "取り込みが書かない探索の条件は読み戻さない (%s)",
+        (value) => {
+            expect(parseSelfplaySearchSettings(value)).toBeNull();
+        },
+    );
+
+    it.each([
+        "先手 10秒 / 後手 10秒",
+        "10秒+0秒",
+        "先手 10秒 秒読み1秒 / 後手 10秒 秒読み2秒",
+        "0秒",
+    ])("取り込みが書かない持ち時間は読み戻さない (%s)", (value) => {
+        expect(parseSelfplayTimeControl(value)).toBeNull();
+    });
+
+    it("後手の名前の区切りが 2 つ以上ある、または切り詰めたオプションの違いは読み戻さない", () => {
+        expect(
+            parseSelfplayOptionsDiff("test: Note=x / base: y / base: （なし）", "test", "base"),
+        ).toBeNull();
+        expect(parseSelfplayOptionsDiff("test: A=1 / base: B=…", "test", "base")).toBeNull();
+    });
+});

@@ -2209,14 +2209,14 @@ export interface MessageArgs {
     "study.gameInfo.selfplayEventWithSourceLabel": { "game": string | number; "source": string | number };
     "study.gameInfo.selfplayHashSetting": { "megabytes": string | number };
     "study.gameInfo.selfplayIncrementClock": { "increment": string | number; "main": string | number };
-    "study.gameInfo.selfplayMaxMovesSetting": { "moves": string | number };
+    "study.gameInfo.selfplayMaxMovesSetting": { "count": number; "moves": string | number };
     "study.gameInfo.selfplayNoOptions": undefined;
     "study.gameInfo.selfplayNoOptionsDiff": undefined;
-    "study.gameInfo.selfplayNodesSetting": { "nodes": string | number };
+    "study.gameInfo.selfplayNodesSetting": { "count": number; "nodes": string | number };
     "study.gameInfo.selfplayOptionsDiff": { "black": string | number; "blackOptions": string | number; "white": string | number; "whiteOptions": string | number };
     "study.gameInfo.selfplaySeconds": { "seconds": string | number };
     "study.gameInfo.selfplaySettingsSeparator": undefined;
-    "study.gameInfo.selfplayThreadsSetting": { "threads": number };
+    "study.gameInfo.selfplayThreadsSetting": { "count": number; "threads": string | number };
     "study.gameInfo.senteEngineLabel": undefined;
     "study.gameInfo.senteWonLabel": undefined;
     "study.gameInfo.spectatedGameLabel": undefined;
