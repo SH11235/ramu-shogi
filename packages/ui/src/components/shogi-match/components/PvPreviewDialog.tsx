@@ -312,11 +312,11 @@ export function PvPreviewDialog({
                     </div>
 
                     {/* 読み筋リスト。長い読み筋でも縦を取らないよう 1 行にし、見ている手を見える位置へ送る。
-                        スクロール欄の縁で焦点の印が切れないよう、配置を変えずに内側へ印の幅だけ余白を取る
+                        スクロール欄の縁や送った先で焦点の印が切れないよう、配置を変えずに内側と送りの位置に印の幅だけ余白を取る
                         (選択中の地は濃く、内側に描く印は見分けにくい)。 */}
                     <div
                         ref={setPvList}
-                        className="-m-1 flex gap-0.5 overflow-x-auto p-1 overscroll-contain whitespace-nowrap scrollbar-hide text-xs font-mono tabular-nums [scrollbar-width:none] [-ms-overflow-style:none]"
+                        className="-m-1 flex scroll-px-1 gap-0.5 overflow-x-auto p-1 overscroll-contain whitespace-nowrap scrollbar-hide text-xs font-mono tabular-nums [scrollbar-width:none] [-ms-overflow-style:none]"
                     >
                         {pvDisplay.map((move, index) => {
                             const moveNumber = index + 1;
