@@ -22,7 +22,11 @@ interface Screen {
     extraWidths?: readonly { name: string; width: number; height: number }[];
 }
 
-const mainReady = (page: Page) => page.locator("main").first().waitFor();
+const mainReady = async (page: Page) => {
+    await page.locator("main").first().waitFor();
+    // 経路の読み込み中も main の中に見出しと読み込み中の印 (Spinner) が出るので、消えるまで待つ
+    await page.locator('main [role="status"]:has(.animate-spin)').waitFor({ state: "detached" });
+};
 
 /** 対局の記録の一覧 (API の応答)。公開の一覧には公開の記録だけを返す */
 function gameListFixture(publicOnly: boolean) {
@@ -90,24 +94,7 @@ interface KnownProblem {
  * 既知の崩れ。画面・幅・要素が当たる崩れだけを外し、同じ画面のほかの崩れは数える。
  * 直して起きなくなったら試験が失敗するので、そのときに一覧から消す。
  */
-const KNOWN_PROBLEMS: readonly KnownProblem[] = [
-    {
-        screen: "play",
-        width: "390",
-        kind: "clipped",
-        element: "select#play-setup-opponent",
-        maxOverflow: 160,
-        reason: "相手の選択欄の説明つきの文が、時間の選択欄と横に並ぶ幅に収まらない (日本語でも起きる)",
-    },
-    {
-        screen: "play",
-        width: "1180",
-        kind: "page-overflow",
-        element: "document",
-        maxOverflow: 16,
-        reason: "PC の配置の盤・欄・間隔の合計が 1180 幅を超える (日本語でも起きる)",
-    },
-];
+const KNOWN_PROBLEMS: readonly KnownProblem[] = [];
 
 // 3 手目から分かれる 3 手の変化を持つ棋譜。棋譜の欄に変化の行 (手数と削除のボタン) が出る。
 const KIFU_WITH_VARIATION = [
