@@ -896,7 +896,13 @@ export default function StudyPage(): ReactElement {
                         onPlayFromPosition={playFromPosition}
                         bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
-                        mobileLeading={<NavDrawer />}
+                        // 見出しを省くスマートフォンでも、ログインは見出しの「ログイン」と同じく、
+                        // 書き込みを済ませてからこのノートへ戻る形で進む。
+                        mobileLeading={
+                            <NavDrawer
+                                login={{ href: loginHref(studyId), onNavigate: goToLogin }}
+                            />
+                        }
                         titleDialog={{
                             open: isTitleDialogOpen,
                             onOpenChange: setIsTitleDialogOpen,

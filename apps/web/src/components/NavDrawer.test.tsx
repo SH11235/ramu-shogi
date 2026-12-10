@@ -90,4 +90,19 @@ describe("NavDrawer", () => {
             expect(trigger.getAttribute("aria-expanded")).toBe("false");
         });
     });
+
+    it("進み先を渡すと、未ログインの「ログイン」はその進み先になり、押すとメニューを閉じて渡した処理を呼ぶ", async () => {
+        const onNavigate = vi.fn();
+        render(<NavDrawer login={{ href: "/auth?next=%2Fstudies%2Fabc", onNavigate }} />);
+        const trigger = screen.getByRole("button", { name: "メニュー" });
+        fireEvent.click(trigger);
+
+        const link = screen.getByRole("link", { name: "ログイン" });
+        expect(link.getAttribute("href")).toBe("/auth?next=%2Fstudies%2Fabc");
+        fireEvent.click(link);
+        expect(onNavigate).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(trigger.getAttribute("aria-expanded")).toBe("false");
+        });
+    });
 });

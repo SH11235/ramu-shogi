@@ -109,10 +109,29 @@ function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => voi
 function DrawerLoginLink({
     active,
     onNavigate,
+    login,
 }: {
     active: boolean;
     onNavigate: () => void;
+    login?: NavDrawerLogin;
 }): ReactElement {
+    if (login) {
+        return (
+            <a
+                href={login.href}
+                onClick={(event) => {
+                    // 修飾キーつき（別のタブで開く、など）は、ブラウザに任せる。
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    onNavigate();
+                    login.onNavigate();
+                }}
+                className={drawerLinkClass(active)}
+            >
+                {t("nav.login")}
+            </a>
+        );
+    }
     return (
         <Link
             to="/auth"
@@ -126,7 +145,16 @@ function DrawerLoginLink({
     );
 }
 
-export function NavDrawer(): ReactElement {
+/**
+ * 未ログインのときの「ログイン」の進み先と、押したときの処理（見出しの `HeaderNav` の `login` と同じ）。
+ * 見出しを省いてメニューだけを置く画面が、見出しの「ログイン」と同じ戻り先・同じ処理にするために渡す。
+ */
+export type NavDrawerLogin = {
+    href: string;
+    onNavigate: () => void;
+};
+
+export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElement {
     const { session } = useAuthSession();
     const { pathname } = useLocation();
     const [open, setOpen] = useState(false);
@@ -187,6 +215,7 @@ export function NavDrawer(): ReactElement {
                             <DrawerLoginLink
                                 active={isAuthActive}
                                 onNavigate={() => setOpen(false)}
+                                login={login}
                             />
                         )}
                         <LanguageSwitcher className="mt-5" />
