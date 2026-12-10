@@ -19,8 +19,11 @@ export interface BreadcrumbItem {
 interface PageHeaderProps {
     items: BreadcrumbItem[];
     right?: ReactNode;
-    /** スマホの幅では出さない（画面の中に入口を置き直し、見出しの高さを中身に回す画面で使う）。 */
-    hideOnMobile?: boolean;
+    /**
+     * 出さない（画面の中にメニューの入口を置き直し、見出しの高さを中身に回す画面が、その配置にした
+     * ときだけ渡す。画面側の切り替えと同じ判定で渡し、メニューの入口が無くなる幅を作らない）。
+     */
+    hidden?: boolean;
 }
 
 /**
@@ -38,7 +41,7 @@ function useDocumentTitle(current: string | undefined): void {
     }, [current]);
 }
 
-export function PageHeader({ items, right, hideOnMobile = false }: PageHeaderProps): ReactElement {
+export function PageHeader({ items, right, hidden = false }: PageHeaderProps): ReactElement {
     useDocumentTitle(items.at(-1)?.label);
     // スマホの幅では 3 段以上を並べると全部が「ラ…」のように切れるので、
     // 出せる段のうち最後の 2 つだけを出す（それより上へはメニューから行ける）。
@@ -51,7 +54,7 @@ export function PageHeader({ items, right, hideOnMobile = false }: PageHeaderPro
         <header
             className={cn(
                 "-ml-[env(safe-area-inset-left)] -mr-[env(safe-area-inset-right)] border-b border-border bg-wafuu-washi-warm pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))]",
-                hideOnMobile && "max-md:hidden",
+                hidden && "hidden",
             )}
         >
             <div className="flex h-10 items-center justify-between gap-2 text-sm">

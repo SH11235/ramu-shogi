@@ -20,7 +20,7 @@ import type {
     StudyCommentDraft,
     StudyWorkspaceViewState,
 } from "@shogi/ui";
-import { downloadTextFile, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
+import { downloadTextFile, NnueLibraryDialog, StudyWorkspace, useIsMobile } from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
 import {
     studyApiErrorText,
@@ -181,6 +181,7 @@ function StudyStateCard({ title, children }: { title: string; children: ReactNod
 export default function StudyPage(): ReactElement {
     const { studyId } = routeApi.useParams();
     const navigate = useNavigate();
+    const isMobile = useIsMobile();
     const playFromPosition = usePlayFromPosition();
     // 作り終えたときに、作り始めたノートをまだ開いていれば、新しいノートへ移る（保存を待つ間に
     // 別の画面へ移っていたら、そこから勝手に動かさない）。
@@ -781,6 +782,11 @@ export default function StudyPage(): ReactElement {
                 saveStatus.reason === "deleted_remotely"
               ? t("studiesPage.detail.saveToShareHint")
               : null;
+    const showsWorkspace =
+        (state.status === "ready" || state.status === "public") && state.studyId === studyId;
+    // 見出しを省くスマートフォンでも、ログインは見出しの「ログイン」と同じく、書き込みを済ませてから
+    // このノートへ戻る形で進む。
+    const studyMenu = <NavDrawer login={{ href: loginHref(studyId), onNavigate: goToLogin }} />;
 
     return (
         <div className="flex flex-col min-[1024px]:h-dvh [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
@@ -802,8 +808,9 @@ export default function StudyPage(): ReactElement {
                 // 見出しの「ログイン」も、保存状態の案内と同じく、ログイン後にこのノートへ戻る。
                 right={<HeaderNav login={{ href: loginHref(studyId), onNavigate: goToLogin }} />}
                 // ノートを開いたスマートフォンでは、盤と候補手に高さを回すため見出しを省き、アプリの
-                // メニューを表示の切り替えの行に置く（表題とログインは操作のメニューから）。
-                hideOnMobile={state.status === "ready" && state.studyId === studyId}
+                // メニューを表示の切り替えの行に置く（ログインはそのメニューから）。研究ノートの画面が
+                // スマートフォンの配置に切り替わるのと同じ判定で省く。
+                hidden={isMobile && showsWorkspace}
             />
             {state.status === "loading" && (
                 <PageContainer width="narrow">
@@ -860,6 +867,7 @@ export default function StudyPage(): ReactElement {
                         key={studyId}
                         doc={state.doc}
                         readOnly
+                        mobileLeading={studyMenu}
                         fillDesktopHeight="wide-or-short-tablet"
                         newNote={newNote}
                         onApplyOps={() => Promise.resolve(false)}
@@ -896,13 +904,7 @@ export default function StudyPage(): ReactElement {
                         onPlayFromPosition={playFromPosition}
                         bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
-                        // 見出しを省くスマートフォンでも、ログインは見出しの「ログイン」と同じく、
-                        // 書き込みを済ませてからこのノートへ戻る形で進む。
-                        mobileLeading={
-                            <NavDrawer
-                                login={{ href: loginHref(studyId), onNavigate: goToLogin }}
-                            />
-                        }
+                        mobileLeading={studyMenu}
                         titleDialog={{
                             open: isTitleDialogOpen,
                             onOpenChange: setIsTitleDialogOpen,

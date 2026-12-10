@@ -9,7 +9,7 @@ import {
 } from "@shogi/study-client";
 import type { StudyWorkspaceProps } from "@shogi/ui";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     AUTH_LOADING,
@@ -38,6 +38,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 const refreshSession = vi.fn(async () => {});
 let headerLogin: { href: string; onNavigate: () => void } | undefined;
+let headerHidden: boolean | undefined;
+let mobile = false;
 
 const dispatchAuthSessionSyncEvent = vi.fn();
 vi.mock("../../hooks/useAuthSession", () => ({
@@ -51,7 +53,10 @@ vi.mock("../../components/HeaderNav", () => ({
     },
 }));
 vi.mock("../../components/PageHeader", () => ({
-    PageHeader: ({ right }: { right?: ReactNode }) => <>{right}</>,
+    PageHeader: ({ right, hidden }: { right?: ReactNode; hidden?: boolean }) => {
+        headerHidden = hidden;
+        return <>{right}</>;
+    },
 }));
 vi.mock("../../platform/wasm-engine-client", () => ({
     createWebWasmEngineClient: vi.fn(),
@@ -76,6 +81,7 @@ vi.mock("@shogi/ui", () => ({
     },
     NnueLibraryDialog: () => null,
     downloadTextFile: () => {},
+    useIsMobile: () => mobile,
 }));
 vi.mock("../../hooks/useAccountNnue", () => ({ useAccountNnue: () => undefined }));
 
@@ -186,6 +192,8 @@ describe("StudyPage", () => {
         refreshSession.mockClear();
         dispatchAuthSessionSyncEvent.mockClear();
         headerLogin = undefined;
+        headerHidden = undefined;
+        mobile = false;
         workspaceProps = null;
         currentStudyId = STUDY_ID;
         auth = AUTH_SIGNED_OUT;
@@ -1246,6 +1254,40 @@ describe("StudyPage", () => {
             expect(assign).toHaveBeenCalledWith(`/auth?next=%2Fstudies%2F${STUDY_ID}`),
         );
         expect(settled).toHaveBeenCalled();
+    });
+
+    it.each([
+        ["自分のノート", false],
+        ["公開ノート", true],
+    ])(
+        "スマートフォンで%sを開くと見出しを省き、タブの行のメニューのログインはこのノートへ戻る",
+        async (_name, shared) => {
+            if (shared) {
+                currentSync = createTestSync(
+                    createOfflineApi({ get: async () => ({ ok: false, status: 404, error: {} }) }),
+                );
+                mockSharedStudy();
+            } else {
+                await currentSync.createStudy(createTestDoc(STUDY_ID, "開くノート"));
+            }
+            mobile = true;
+            render(<StudyPage />);
+            await screen.findByTestId("workspace");
+
+            expect(headerHidden).toBe(true);
+            const menu = workspaceProps?.mobileLeading as ReactElement<{
+                login?: { href: string };
+            }>;
+            expect(menu.props.login?.href).toBe(`/auth?next=%2Fstudies%2F${STUDY_ID}`);
+        },
+    );
+
+    it("PC の幅では、ノートを開いても見出しを省かない", async () => {
+        await currentSync.createStudy(createTestDoc(STUDY_ID, "開くノート"));
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+
+        expect(headerHidden).toBe(false);
     });
 
     it("ログイン状態を確認できなかったあとの「もう一度読み込む」は、確認からやり直す", async () => {
