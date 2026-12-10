@@ -307,6 +307,7 @@ function BandRow({
                 {/* 知らせに替えても、どの値の段か（記録・深さ）は読み上げで伝える。 */}
                 <span className="sr-only">
                     {label}
+                    {label !== null && depthText !== null && " "}
                     {depthText}
                 </span>
             </>

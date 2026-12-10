@@ -2189,7 +2189,8 @@ function StudyWorkspaceContent({
     const mobileMenuInfo = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
             {/* スマートフォンではページの見出しを省くので、開いているノートの表題はここで確かめる。 */}
-            <span className="w-full truncate text-sm font-medium text-wafuu-sumi" title={doc.title}>
+            {/* メニューを開いたときだけ出るので、省略せずに折り返して全文を見せる。 */}
+            <span className="w-full break-words text-sm font-medium text-wafuu-sumi">
                 {doc.title}
             </span>
             {playersLabel && <span className="truncate">{playersLabel}</span>}
