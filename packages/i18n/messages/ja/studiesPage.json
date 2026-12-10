@@ -57,12 +57,6 @@
     "import.senteTurnLabel": "先手番",
     "import.goteTurnLabel": "後手番",
     "import.startPositionLabel": "開始局面",
-    "import.standardStartLabel": "平手の初期局面",
-    "import.positionCountLabel": "局面の数",
-    "import.mainLineLabel": "本譜",
-    "import.noMainLineStatus": "なし",
-    "import.scoresLabel": "評価値",
-    "import.noScoresStatus": "なし",
     "import.titleLabel": "ノートの名前",
     "import.savingMessage": "保存中…",
     "import.openSavedButton": "保存したノートを開く",
@@ -115,6 +109,9 @@
     "list.deleteDescription": "「{title}」の解析結果・変化・コメントをすべて削除します。元に戻せません。",
     "import.startPositionOnMove": "<number>{count, number}</number>手目・{side}",
     "import.positionCount": "{count, plural, other {<number>#</number>局面}}",
-    "import.moveCount": "{count, plural, other {全<number>#</number>手}}",
-    "import.scoreCount": "{count, plural, other {<number>#</number>手に評価値あり}}"
+    "import.shownMove": "<number>{count, number}</number>手目 {move}",
+    "import.branchCount": "{count, plural, other {ここから<number>#</number>通り}}",
+    "import.mainLineCount": "{count, plural, other {本譜<number>#</number>手}}",
+    "import.scoresIncludedStatus": "評価値あり",
+    "import.scoresMissingStatus": "評価値なし"
 }

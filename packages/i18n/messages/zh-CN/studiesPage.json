@@ -57,12 +57,6 @@
     "import.senteTurnLabel": "轮到先手",
     "import.goteTurnLabel": "轮到后手",
     "import.startPositionLabel": "起始局面",
-    "import.standardStartLabel": "无让子的初始局面",
-    "import.positionCountLabel": "局面数",
-    "import.mainLineLabel": "本谱",
-    "import.noMainLineStatus": "无",
-    "import.scoresLabel": "评估值",
-    "import.noScoresStatus": "无",
     "import.titleLabel": "笔记名称",
     "import.savingMessage": "正在保存…",
     "import.openSavedButton": "打开已保存的笔记",
@@ -115,6 +109,9 @@
     "list.deleteDescription": "将删除“{title}”的所有分析结果、变化和注释。此操作无法撤销。",
     "import.startPositionOnMove": "第 <number>{count, number}</number> 手 · {side}",
     "import.positionCount": "{count, plural, other {<number>#</number> 个局面}}",
-    "import.moveCount": "{count, plural, other {共 <number>#</number> 手}}",
-    "import.scoreCount": "{count, plural, other {<number>#</number> 手包含评估值}}"
+    "import.shownMove": "第<number>{count, number}</number>手 {move}",
+    "import.branchCount": "{count, plural, other {此后<number>#</number>种变化}}",
+    "import.mainLineCount": "{count, plural, other {本谱<number>#</number>手}}",
+    "import.scoresIncludedStatus": "含评估值",
+    "import.scoresMissingStatus": "无评估值"
 }

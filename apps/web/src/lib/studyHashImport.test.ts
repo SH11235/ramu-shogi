@@ -64,10 +64,59 @@ describe("prepareStudyHashImport", () => {
         ]);
         expect(summarizeStudyHashImport(doc)).toMatchObject({
             position: { turn: "gote", ply: 42, hands: { sente: { G: 1 }, gote: { S: 1 } } },
+            // 最初の手で変化が分かれるので、盤には開始局面を出す
+            shown: { moveCount: 0, move: null, lastMove: undefined, score: null },
+            branchCount: 2,
+            branchMoves: ["☖3四歩", "☖4二玉"],
             positionCount: 6,
             moveCount: 4,
-            moves: ["☖3四歩", "☗7六歩", "☖5二玉"],
             scoreCount: 2,
+        });
+    });
+
+    it("盤に出す局面は、本譜を変化が分かれる手前まで進めた局面にする", async () => {
+        const deps = { replayMovesStrict: replay() };
+        const line =
+            "1 ７六歩(77)\n2 ３四歩(33)\n**評価値=+31\n3 ２二角成(88)\n4 同　銀(31)\n5 ４五角打";
+        const single = summarizeStudyHashImport(await prepareStudyHashImport(hashFor(line), deps));
+        expect(single).toMatchObject({
+            shown: {
+                position: { turn: "gote", hands: { sente: {}, gote: { B: 1 } } },
+                moveCount: 5,
+                move: "☗4五角",
+                lastMove: { from: null, to: "4e" },
+                score: null,
+            },
+            branchCount: 0,
+            moveCount: 5,
+        });
+        const branched = summarizeStudyHashImport(
+            await prepareStudyHashImport(hashFor(`${line}\n\n変化：3手\n3 ２六歩(27)`), deps),
+        );
+        expect(branched).toMatchObject({
+            shown: {
+                position: { turn: "sente" },
+                moveCount: 2,
+                move: "☖3四歩",
+                lastMove: { from: "3c", to: "3d" },
+                score: { kind: "cp", value: 31 },
+            },
+            branchCount: 2,
+            branchMoves: ["☗2二角成", "☗2六歩"],
+            moveCount: 5,
+        });
+    });
+
+    it("本譜にパスがあっても、その先まで盤を進める", async () => {
+        const doc = await prepareStudyHashImport(hashFor("1 ７六歩(77)\n2 パス\n3 ２六歩(27)"), {
+            replayMovesStrict: replay(),
+        });
+        expect(doc.tree.nodes[doc.tree.nodes[doc.tree.rootId].children[0]].children).toHaveLength(
+            1,
+        );
+        expect(summarizeStudyHashImport(doc)).toMatchObject({
+            shown: { moveCount: 3, move: "☗2六歩", lastMove: { from: "2g", to: "2f" } },
+            moveCount: 3,
         });
     });
 

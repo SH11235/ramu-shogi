@@ -1,8 +1,8 @@
 import { STUDY_HIRATE_SFEN, STUDY_LIMITS, type StudyDocument } from "@shogi/app-core";
 import { t, tRich } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
-import { Input } from "@shogi/ui/components/input";
 import { StaticBoardView } from "@shogi/ui/components/static-board-view";
+import { formatStudyScore } from "@shogi/ui/components/study-workspace/studyView";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -59,7 +59,7 @@ export default function StudyHashImportPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="narrow" className="gap-4 py-4 sm:gap-6 sm:py-8">
+            <PageContainer width="standard" className="gap-4 py-4 sm:gap-6 sm:py-8">
                 <HashImport
                     key={JSON.stringify([href, owner])}
                     href={href}
@@ -207,7 +207,7 @@ function ImportForm({
 }): ReactElement {
     const router = useRouter();
     const importKey = JSON.stringify([digest, owner]);
-    const [title, setTitle] = useState(doc.title);
+    const [title, setTitle] = useState(() => doc.title.replace(/[\r\n]+/g, " "));
     const [isOpening, setIsOpening] = useState(false);
     const isSaving = useSyncExternalStore(
         subscribePendingImports,
@@ -283,7 +283,8 @@ function ImportForm({
         }
     };
 
-    const { position, positionCount, moves, moveCount, scoreCount } = summary;
+    const { position, shown, branchCount, branchMoves, positionCount, moveCount, scoreCount } =
+        summary;
     const side =
         position.turn === "sente"
             ? t("studiesPage.import.senteTurnLabel")
@@ -294,75 +295,37 @@ function ImportForm({
             {chunks}
         </span>
     );
-    const rows = [
-        {
-            label: t("studiesPage.import.startPositionLabel"),
-            value:
-                doc.startSfen === STUDY_HIRATE_SFEN
-                    ? t("studiesPage.import.standardStartLabel")
-                    : startPly > 0
-                      ? tRich<"studiesPage.import.startPositionOnMove", ReactElement>(
-                            "studiesPage.import.startPositionOnMove",
-                            {
-                                count: startPly,
-                                side,
-                                number: renderSummaryCount,
-                            },
-                        )
-                      : side,
-        },
-        {
-            label: t("studiesPage.import.positionCountLabel"),
-            value: tRich<"studiesPage.import.positionCount", ReactElement>(
+    const shownScore = formatStudyScore(shown.score);
+    // 盤の局面から読み取れる数 (一本道の手数・局面の数) は繰り返さない。
+    const totals = [
+        // 途中の局面から始まる棋譜は、盤の手数から本譜の長さが分からない。
+        (moveCount > shown.moveCount || (startPly > 0 && moveCount > 0)) &&
+            tRich<"studiesPage.import.mainLineCount", ReactElement>(
+                "studiesPage.import.mainLineCount",
+                { count: moveCount, number: renderSummaryCount },
+            ),
+        positionCount !== moveCount + 1 &&
+            tRich<"studiesPage.import.positionCount", ReactElement>(
                 "studiesPage.import.positionCount",
-                {
-                    count: positionCount,
-                    number: renderSummaryCount,
-                },
+                { count: positionCount, number: renderSummaryCount },
             ),
-        },
-        {
-            label: t("studiesPage.import.mainLineLabel"),
-            value: moveCount ? (
-                <>
-                    {moves.join(" ")}
-                    {moveCount > moves.length ? " …" : ""}{" "}
-                    {tRich<"studiesPage.import.moveCount", ReactElement>(
-                        "studiesPage.import.moveCount",
-                        {
-                            count: moveCount,
-                            number: renderSummaryCount,
-                        },
-                    )}
-                </>
-            ) : (
-                t("studiesPage.import.noMainLineStatus")
-            ),
-        },
-        {
-            label: t("studiesPage.import.scoresLabel"),
-            value: scoreCount
-                ? tRich<"studiesPage.import.scoreCount", ReactElement>(
-                      "studiesPage.import.scoreCount",
-                      {
-                          count: scoreCount,
-                          number: renderSummaryCount,
-                      },
-                  )
-                : t("studiesPage.import.noScoresStatus"),
-        },
-    ];
+        // 盤の局面の評価値を隣に書いているときは、評価値があることを重ねて書かない。
+        scoreCount
+            ? shownScore === "" && t("studiesPage.import.scoresIncludedStatus")
+            : t("studiesPage.import.scoresMissingStatus"),
+    ].filter((part) => part !== false);
 
     return (
-        <div className="grid items-start gap-3 sm:grid-cols-[16rem_minmax(0,1fr)] sm:gap-6">
+        <div className="grid items-start gap-3 lg:grid-cols-[27.5rem_minmax(0,1fr)] lg:gap-8">
             <StaticBoardView
-                position={position}
-                fit={{ minCellSize: 20, maxCellSize: 40, viewportInset: 48 }}
+                position={shown.position}
+                lastMove={shown.lastMove}
+                fit={{ minCellSize: 20, maxCellSize: 48, viewportInset: 32 }}
                 reserveBoardLabelSpace={false}
-                handSize="compact"
+                handSize="auto"
                 hideEmptyHandPieces
-                reserveHandHeight="compact"
-                className="mx-auto w-full max-w-96"
+                reserveHandHeight
+                className="w-full max-w-110"
             />
             <form
                 className="flex min-w-0 flex-col gap-3 sm:gap-4"
@@ -371,6 +334,58 @@ function ImportForm({
                     void save();
                 }}
             >
+                <div className="flex flex-col gap-1">
+                    <p className="flex flex-wrap items-baseline gap-x-3 text-base font-medium text-wafuu-sumi">
+                        <span>
+                            {shown.move !== null
+                                ? tRich<"studiesPage.import.shownMove", ReactElement>(
+                                      "studiesPage.import.shownMove",
+                                      {
+                                          count: startPly + shown.moveCount,
+                                          move: shown.move,
+                                          number: renderSummaryCount,
+                                      },
+                                  )
+                                : doc.startSfen === STUDY_HIRATE_SFEN
+                                  ? t("studiesPage.import.startPositionLabel")
+                                  : startPly > 0
+                                    ? tRich<"studiesPage.import.startPositionOnMove", ReactElement>(
+                                          "studiesPage.import.startPositionOnMove",
+                                          {
+                                              count: startPly,
+                                              side,
+                                              number: renderSummaryCount,
+                                          },
+                                      )
+                                    : side}
+                        </span>
+                        {shownScore && <span className="font-mono text-sm">{shownScore}</span>}
+                    </p>
+                    {branchCount > 1 && (
+                        <p className="flex flex-wrap gap-x-2 text-sm text-wafuu-sumi">
+                            <span>
+                                {tRich<"studiesPage.import.branchCount", ReactElement>(
+                                    "studiesPage.import.branchCount",
+                                    { count: branchCount, number: renderSummaryCount },
+                                )}
+                            </span>
+                            {branchMoves.map((move) => (
+                                <span key={move}>{move}</span>
+                            ))}
+                            {branchCount > branchMoves.length && <span>…</span>}
+                        </p>
+                    )}
+                    {totals.length > 0 && (
+                        <p className="text-xs text-wafuu-sumi-light">
+                            {totals.map((part, index) => (
+                                <span key={index}>
+                                    {index > 0 && "・"}
+                                    {part}
+                                </span>
+                            ))}
+                        </p>
+                    )}
+                </div>
                 {saved ? (
                     <dl className="flex flex-col gap-1">
                         <dt className="text-xs text-wafuu-sumi-light">
@@ -385,13 +400,29 @@ function ImportForm({
                         <label htmlFor="import-study-title" className="text-sm font-medium">
                             {t("studiesPage.import.titleLabel")}
                         </label>
-                        <Input
+                        <textarea
                             id="import-study-title"
                             value={title}
+                            rows={1}
                             disabled={isSaving || isOpening}
                             aria-invalid={titleError !== null}
                             aria-describedby={titleError ? "import-study-title-error" : undefined}
-                            onChange={(event) => setTitle(event.target.value)}
+                            // 長い名前も全部見えるよう折り返す。名前は 1 行なので、改行は入れずに保存する。
+                            className="field-sizing-content min-h-10 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                            onChange={(event) =>
+                                setTitle(event.target.value.replace(/[\r\n]+/g, " "))
+                            }
+                            onKeyDown={(event) => {
+                                // 変換を確定する Enter を isComposing で知らせないブラウザーは、keyCode 229 で見分ける。
+                                if (
+                                    event.key !== "Enter" ||
+                                    event.nativeEvent.isComposing ||
+                                    event.keyCode === 229
+                                )
+                                    return;
+                                event.preventDefault();
+                                event.currentTarget.form?.requestSubmit();
+                            }}
                         />
                         {titleError && (
                             <p id="import-study-title-error" className="text-xs text-destructive">
@@ -400,17 +431,6 @@ function ImportForm({
                         )}
                     </div>
                 )}
-                <dl className="divide-y divide-border border-y border-border text-sm">
-                    {rows.map(({ label, value }) => (
-                        <div
-                            key={label}
-                            className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 py-1.5 sm:py-2.5"
-                        >
-                            <dt className="text-wafuu-sumi-light">{label}</dt>
-                            <dd className="text-wafuu-sumi">{value}</dd>
-                        </div>
-                    ))}
-                </dl>
                 <div className="flex flex-wrap gap-2">
                     <Button
                         type="submit"
