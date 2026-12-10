@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueProvider } from "../providers/NnueContext";
+import { UsageTrackingProvider } from "../providers/UsageContext";
 import { getDownloadedMeta, usePresetManager } from "./usePresetManager";
 
 // モック fetch（各テスト後に復元）
@@ -316,6 +317,36 @@ describe("usePresetManager", () => {
     });
 
     describe("取り消し", () => {
+        it("ダウンロードに失敗したら、失敗の種類だけを計測に送る", async () => {
+            const manifest = createTestManifest();
+            const storage = createMockStorage();
+            mockFetch
+                .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(manifest) })
+                .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+            const track = vi.fn();
+            const { result } = renderHook(
+                () =>
+                    usePresetManager({
+                        manifestUrl: "https://example.com/manifest.json",
+                        autoFetch: false,
+                    }),
+                {
+                    wrapper: ({ children }: { children: ReactNode }) => (
+                        <UsageTrackingProvider track={track}>
+                            <NnueProvider storage={storage}>{children}</NnueProvider>
+                        </UsageTrackingProvider>
+                    ),
+                },
+            );
+
+            await act(async () => {
+                expect(await result.current.download("test-nnue")).toBeUndefined();
+            });
+
+            expect(result.current.failedKey).toBe("test-nnue");
+            expect(track).toHaveBeenCalledWith("failure", { kind: "nnue_download" });
+        });
+
         it("ダウンロード中に取り消すと、失敗を出さずに待ちを解く", async () => {
             const manifest = createTestManifest();
             const storage = createMockStorage();

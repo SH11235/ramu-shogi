@@ -10,8 +10,10 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { DragEvent, ReactElement } from "react";
 import { useId, useRef, useState } from "react";
+import { useUsageTracker } from "../../providers/UsageContext";
 import { Button } from "../button";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
+import { isStudyKifuRejection } from "./studyEntry";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
 
 /** 研究ノートの取り込みで受け付ける拡張子（棋譜、定跡の JSON、連続対局の JSONL）。 */
@@ -66,6 +68,7 @@ export function StudyImportForm({
     className,
 }: StudyImportFormProps): ReactElement {
     const [text, setText] = useState("");
+    const track = useUsageTracker();
     const [ownError, setOwnError] = useState<string | null>(null);
     const error = errorProp !== undefined ? errorProp : ownError;
     const setError = (next: string | null): void => {
@@ -92,6 +95,7 @@ export function StudyImportForm({
         try {
             await task();
         } catch (failure) {
+            if (isStudyKifuRejection(failure)) track("failure", { kind: "kifu_load" });
             setError(
                 failure instanceof Error ? failure.message : t("study.importForm.importError"),
             );
@@ -102,8 +106,20 @@ export function StudyImportForm({
         }
     };
 
+    // 棋譜を読めなかったとき・中身を断られたときだけ数える（保存や画面の移動の失敗は、棋譜の読み込みの失敗ではない）
+    const readKifu = <T,>(read: () => T): T => {
+        try {
+            return read();
+        } catch (failure) {
+            track("failure", { kind: "kifu_load" });
+            throw failure;
+        }
+    };
+
     const submit = (input: string, sourceName?: string): Promise<void> =>
-        runExclusive("paste", () => onImport(parseKifuTextForStudy(input, sourceName)));
+        runExclusive("paste", () =>
+            onImport(readKifu(() => parseKifuTextForStudy(input, sourceName))),
+        );
 
     const readFile = (file: File, source: "pick" | "drop"): Promise<void> =>
         runExclusive(source, async () => {
@@ -111,6 +127,7 @@ export function StudyImportForm({
                 ? MAX_JSON_FILE_BYTES
                 : MAX_KIFU_FILE_BYTES;
             if (file.size > maxBytes) {
+                track("failure", { kind: "kifu_load" });
                 throw new Error(
                     t("study.importForm.fileTooLargeError", {
                         maxMegabytes: maxBytes / (1024 * 1024),
@@ -121,9 +138,10 @@ export function StudyImportForm({
             try {
                 bytes = await file.arrayBuffer();
             } catch {
+                track("failure", { kind: "kifu_load" });
                 throw new Error(t("study.importForm.fileReadError"));
             }
-            await onImport(parseKifuTextForStudy(bytes, file.name));
+            await onImport(readKifu(() => parseKifuTextForStudy(bytes, file.name)));
         });
 
     const dropFile = (event: DragEvent<HTMLFieldSetElement>): void => {

@@ -11,12 +11,16 @@ function setup({
     storage = new Map<string, string>(),
     noStorage = false,
     automated = false,
+    locale = undefined as string | undefined,
+    browserLanguage = undefined as string | undefined,
 } = {}) {
     const sent: { path: string; body: Record<string, unknown> }[] = [];
     const client = createUsageClient({
         hostname,
         search,
         referrer,
+        locale: () => locale,
+        browserLanguage,
         automated,
         storage: noStorage
             ? null
@@ -132,6 +136,26 @@ describe("createUsageClient", () => {
             expect(sent[0]?.body.props).toEqual({ route: "/" });
         });
 
+        it("表示言語と、ブラウザの第一言語を言語・文字・地域だけにして付ける", () => {
+            const { client, sent } = setup({
+                locale: "zh-TW",
+                browserLanguage: "zh-hant-tw-u-nu-hanidec",
+            });
+            client.trackPageView("/", "/");
+            expect(sent[0]?.body.props).toEqual({
+                route: "/",
+                lang: "zh-TW",
+                browser_lang: "zh-Hant-TW",
+            });
+            expect(accepted(sent[0]?.body)?.texts).toEqual(["/", "", "zh-TW", "zh-Hant-TW"]);
+        });
+
+        it("読めない言語タグは付けない", () => {
+            const { client, sent } = setup({ locale: "ja", browserLanguage: "*" });
+            client.trackPageView("/", "/");
+            expect(sent[0]?.body.props).toEqual({ route: "/", lang: "ja" });
+        });
+
         it("知らないルートは送らない", () => {
             const { client, sent } = setup();
             client.trackPageView("__root__", "/no-such-page");
@@ -167,6 +191,8 @@ describe("createUsageClient", () => {
             hostname: "ramu-shogi.sh11235.com",
             search: "",
             referrer: "",
+            locale: () => "ja",
+            browserLanguage: "ja-JP",
             automated: false,
             storage: {
                 getItem: (key) => storage.get(key) ?? null,
@@ -181,5 +207,22 @@ describe("createUsageClient", () => {
         });
         expect(() => client.track("hint_request")).not.toThrow();
         expect(attempts).toBe(1);
+    });
+
+    it("端末 ID を作れなくても例外を外に出さない", () => {
+        const client = createUsageClient({
+            hostname: "ramu-shogi.sh11235.com",
+            search: "",
+            referrer: "",
+            locale: () => "ja",
+            browserLanguage: "ja",
+            automated: false,
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            randomUUID: () => {
+                throw new Error("randomUUID is not available");
+            },
+            send: () => {},
+        });
+        expect(() => client.track("failure", { kind: "online_connect" })).not.toThrow();
     });
 });

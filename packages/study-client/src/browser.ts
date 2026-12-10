@@ -126,7 +126,10 @@ async function fetchSession(
 
 interface BrowserStudySyncOptions
     extends Partial<
-        Pick<StudySyncOptions, "flushDelayMs" | "retryBaseMs" | "retryMaxMs" | "verifySession">
+        Pick<
+            StudySyncOptions,
+            "flushDelayMs" | "retryBaseMs" | "retryMaxMs" | "verifySession" | "onServerFailure"
+        >
     > {
     /** 既定は IndexedDB の保存層。 */
     store?: StudyStore;
@@ -160,6 +163,7 @@ export function createBrowserStudySync(options: BrowserStudySyncOptions = {}): B
         flushDelayMs: options.flushDelayMs,
         retryBaseMs: options.retryBaseMs,
         retryMaxMs: options.retryMaxMs,
+        onServerFailure: options.onServerFailure,
     });
 
     const onVisibilityChange = (): void => {

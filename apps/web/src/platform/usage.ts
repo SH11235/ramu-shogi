@@ -1,4 +1,6 @@
+import { getLocale } from "@shogi/i18n";
 import {
+    normalizeLanguageTag,
     USAGE_EVENTS_PATH,
     USAGE_ROUTES,
     USAGE_SCHEMA_VERSION,
@@ -15,6 +17,10 @@ type UsageDeps = {
     hostname: string;
     search: string;
     referrer: string;
+    /** 画面の表示言語。辞書はこのモジュールを読んだあとに用意されるので、送るときに読む */
+    locale: () => string | undefined;
+    /** ブラウザの設定の第一言語（`navigator.languages` の先頭） */
+    browserLanguage: string | undefined;
     storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
     automated: boolean;
     randomUUID: () => string;
@@ -56,6 +62,7 @@ export function createUsageClient(deps: UsageDeps) {
     let lastPathname: string | null = null;
     let lastRoute: string | null = null;
     let referrer = externalReferrerHost(deps.referrer, deps.hostname);
+    const browserLanguage = normalizeLanguageTag(deps.browserLanguage);
 
     // 運営者の端末は `?internal=1` で印を付け、集計で除く。送らない形にしないのは、本番で送信を確かめるため
     const internalParam = new URLSearchParams(deps.search).get("internal");
@@ -74,23 +81,23 @@ export function createUsageClient(deps: UsageDeps) {
 
     function track<E extends UsageEventName>(event: E, props?: UsageEventProps<E>): void {
         if (!enabled) return;
-        const id = deviceId();
-        if (!id) return;
-        const payload = {
-            v: USAGE_SCHEMA_VERSION,
-            deviceId: id,
-            event,
-            // 動作確認で本番を開く自動操作のブラウザは、各環境の設定に頼らず集計から除けるよう印を付ける
-            ...(deps.automated || readStorage(deps, INTERNAL_KEY) === "1"
-                ? { internal: true }
-                : {}),
-            ...(loggedIn ? { loggedIn: true } : {}),
-            ...(props ? { props } : {}),
-        };
         try {
+            const id = deviceId();
+            if (!id) return;
+            const payload = {
+                v: USAGE_SCHEMA_VERSION,
+                deviceId: id,
+                event,
+                // 動作確認で本番を開く自動操作のブラウザは、各環境の設定に頼らず集計から除けるよう印を付ける
+                ...(deps.automated || readStorage(deps, INTERNAL_KEY) === "1"
+                    ? { internal: true }
+                    : {}),
+                ...(loggedIn ? { loggedIn: true } : {}),
+                ...(props ? { props } : {}),
+            };
             deps.send(USAGE_EVENTS_PATH, JSON.stringify(payload));
         } catch {
-            // 計測の失敗で画面の操作を止めない
+            // 計測の失敗で画面の操作を止めない（失敗を数える呼び出し元は、このあとに後始末や表示を続ける）
         }
     }
 
@@ -103,13 +110,19 @@ export function createUsageClient(deps: UsageDeps) {
         /**
          * 表示したパスが変わったときだけ page_view を送る（同じパスの通知が重なっても、絞り込みなどで
          * クエリだけが変わっても 1 回）。送るのはルートの型だけで、パスは重複の判定にしか使わない。
-         * 参照元は最初の 1 回だけ付ける
+         * 参照元は最初の 1 回だけ付ける。表示言語とブラウザの第一言語は毎回付ける
          */
         trackPageView(route: string, pathname: string): void {
             if (pathname === lastPathname || !USAGE_ROUTES.includes(route)) return;
             lastPathname = pathname;
             lastRoute = route;
-            track("page_view", referrer ? { route, referrer } : { route });
+            const lang = deps.locale();
+            track("page_view", {
+                route,
+                ...(referrer ? { referrer } : {}),
+                ...(lang ? { lang } : {}),
+                ...(browserLanguage ? { browser_lang: browserLanguage } : {}),
+            });
             referrer = undefined;
         },
         /** 画面の操作を、いま表示しているルートの型と一緒に送る。一覧に無い ID は送らない */
@@ -133,6 +146,14 @@ function browserDeps(): UsageDeps {
         hostname: window.location.hostname,
         search: window.location.search,
         referrer: document.referrer,
+        locale: () => {
+            try {
+                return getLocale();
+            } catch {
+                return undefined;
+            }
+        },
+        browserLanguage: navigator.languages?.[0] ?? navigator.language,
         storage,
         automated: navigator.webdriver === true,
         randomUUID: () => crypto.randomUUID(),

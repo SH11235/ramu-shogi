@@ -91,6 +91,22 @@ export class StudyCreationCancelledError extends Error {
     }
 }
 
+// 棋譜の中身を理由に断った失敗。保存の失敗と分けて数えられるよう、エラーの型と文面は変えずに印だけ付ける。
+// 手順を確かめる処理そのものが動かなかった失敗（局面の WASM を読めないなど）が原因なら、棋譜の問題ではないので付けない
+const rejectedKifuErrors = new WeakSet<object>();
+const replayFailures = new WeakSet<object>();
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+const rejectKifu = (error: unknown, cause: unknown = error): unknown => {
+    if (isObject(error) && !(isObject(cause) && replayFailures.has(cause))) {
+        rejectedKifuErrors.add(error);
+    }
+    return error;
+};
+
+/** 指せない手・成り立たない局面・上限超えなど、棋譜の中身を理由にノートを作らなかった失敗か。 */
+export const isStudyKifuRejection = (error: unknown): boolean =>
+    isObject(error) && rejectedKifuErrors.has(error);
+
 const assertShouldCreate = (deps: Pick<StudyEntryDeps, "shouldCreate">): void => {
     if (deps.shouldCreate && !deps.shouldCreate()) throw new StudyCreationCancelledError();
 };
@@ -183,10 +199,10 @@ export async function openOrCreateStudy({
     let doc: StudyDocument;
     try {
         doc = build(generateStudyId());
+        explainLimits(doc);
     } catch (error) {
-        throw explainImportError(error);
+        throw rejectKifu(explainImportError(error), error);
     }
-    explainLimits(doc);
     return saveNewStudy(doc, { sync, requiredOwner, shouldCreate });
 }
 
@@ -236,9 +252,18 @@ async function assertLegalLine(
     moves: readonly string[],
     replay: ReplayMovesStrict | undefined,
 ): Promise<void> {
-    const run: ReplayMovesStrict =
+    const replayLine: ReplayMovesStrict =
         replay ??
         ((sfen, line, options) => getPositionService().replayMovesStrict(sfen, line, options));
+    const run: ReplayMovesStrict = async (...args) => {
+        try {
+            return await replayLine(...args);
+        } catch (error) {
+            const failure = isObject(error) ? error : new Error(String(error));
+            replayFailures.add(failure);
+            throw failure;
+        }
+    };
     const reason = studyStartPositionError(startSfen);
     if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
     if (moves.length === 0) {
@@ -448,7 +473,7 @@ export async function createStudyFromKifuSource(
     if (source.kind === "book") {
         const { startSfen, tree, meta, errorCount } = source.slice;
         const reason = studyStartPositionError(startSfen);
-        if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
+        if (reason) throw rejectKifu(new Error(t("study.import.invalidPositionError", { reason })));
         const result = await openOrCreateStudy({
             ...deps,
             origin,
@@ -548,8 +573,9 @@ async function createStudiesFromSelfplayLog(
             docs.push(doc);
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            throw new Error(
-                t("study.entry.gameImportError", { game: game.gameId, error: message }),
+            throw rejectKifu(
+                new Error(t("study.entry.gameImportError", { game: game.gameId, error: message })),
+                error,
             );
         }
     }
@@ -611,7 +637,7 @@ async function savePreparedKifuStudy(
     deps: StudyEntryDeps,
 ): Promise<OpenOrCreateStudyResult> {
     const doc = await preparing.catch((error: unknown) => {
-        throw explainImportError(error);
+        throw rejectKifu(explainImportError(error), error);
     });
     return saveNewStudy(doc, deps);
 }

@@ -32,9 +32,19 @@ describe("matchStartEvent", () => {
         expect(start()).toEqual({
             players: "human_ai",
             ai: "coco",
+            level: "20",
             time: "byoyomi",
             start: "even",
         });
+    });
+
+    it("相手の AI の強さを送る（未設定は全力）", () => {
+        expect(
+            start({
+                sides: { sente: human, gote: { ...engine, skillLevel: { skillLevel: 3 } } },
+            }).level,
+        ).toBe("3");
+        expect(start({ sides: { sente: engine, gote: human } }).level).toBe("20");
     });
 
     it("人が後手なら先手の AI を送る", () => {
@@ -53,7 +63,9 @@ describe("matchStartEvent", () => {
                 selections: { sente: none, gote: none },
             }),
         ).toMatchObject({ players: "ai_ai", ai: "material" });
-        expect(start({ sides: { sente: human, gote: human } })).not.toHaveProperty("ai");
+        const humans = start({ sides: { sente: human, gote: human } });
+        expect(humans).not.toHaveProperty("ai");
+        expect(humans).not.toHaveProperty("level");
     });
 
     it.each([

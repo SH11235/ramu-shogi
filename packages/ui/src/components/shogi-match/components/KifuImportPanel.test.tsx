@@ -1,18 +1,24 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type UsageTracker, UsageTrackingProvider } from "../../../providers/UsageContext";
 import { KifuImportPanel } from "./KifuImportPanel";
 
 const onImportSfen = vi.fn(async (..._args: unknown[]) => {});
 const onImportKif = vi.fn(async (..._args: unknown[]) => {});
 
-const renderPanel = (positionReady = true) =>
+const renderPanel = (positionReady = true, track: UsageTracker = () => {}) =>
     render(
-        <KifuImportPanel
-            onImportSfen={onImportSfen}
-            onImportKif={onImportKif}
-            positionReady={positionReady}
-        />,
+        <UsageTrackingProvider track={track}>
+            <KifuImportPanel
+                onImportSfen={onImportSfen}
+                onImportKif={onImportKif}
+                positionReady={positionReady}
+            />
+        </UsageTrackingProvider>,
     );
+
+const failuresOf = (track: ReturnType<typeof vi.fn>) =>
+    track.mock.calls.filter(([event]) => event === "failure");
 
 const HIRATE_SFEN = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
 
@@ -161,6 +167,43 @@ describe("KifuImportPanel", () => {
         });
         expect(onImportSfen).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/失敗/)).toBeNull();
+    });
+
+    it("新しいファイルを選んだ後に古いファイルの読み込みが失敗しても、失敗に数えない", async () => {
+        const track = vi.fn();
+        renderPanel(true, track);
+        let rejectA: (error: Error) => void = () => {};
+        const readA = new Promise<ArrayBuffer>((_resolve, reject) => {
+            rejectA = reject;
+        });
+        selectFile({ name: "a.csa", size: 10, arrayBuffer: () => readA } as unknown as File);
+        selectFile({
+            name: "b.csa",
+            size: 10,
+            arrayBuffer: async () => new TextEncoder().encode("PI\n+\n+2726FU").buffer,
+        } as unknown as File);
+        await waitFor(() => expect(onImportSfen).toHaveBeenCalledTimes(1));
+
+        await act(async () => {
+            rejectA(new Error("read failed"));
+            await readA.catch(() => {});
+        });
+        expect(failuresOf(track)).toHaveLength(0);
+    });
+
+    it("最新のファイルを読めなかったときは失敗に数える", async () => {
+        const track = vi.fn();
+        renderPanel(true, track);
+        selectFile({
+            name: "a.csa",
+            size: 10,
+            arrayBuffer: async () => {
+                throw new Error("read failed");
+            },
+        } as unknown as File);
+        await waitFor(() =>
+            expect(failuresOf(track)).toEqual([["failure", { kind: "kifu_load" }]]),
+        );
     });
 
     it("先に始めた取り込みの反映が終わってから次を反映する (入り混じらない)", async () => {

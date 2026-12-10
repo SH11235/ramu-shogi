@@ -7,6 +7,7 @@
 
 import { type BrowserStudySync, createBrowserStudySync, type StudySync } from "@shogi/study-client";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
+import { usageClient } from "../platform/usage";
 import { adoptStudyCommentDrafts, listAnonymousStudyCommentDraftIds } from "./studyDrafts";
 
 let instance: BrowserStudySync | null = null;
@@ -15,7 +16,9 @@ let unsubscribeUnauthorized: (() => void) | null = null;
 /** 研究ノートの同期エンジンを返す。 */
 export const getStudySync = (): StudySync => {
     if (instance === null) {
-        instance = createBrowserStudySync();
+        instance = createBrowserStudySync({
+            onServerFailure: () => usageClient.track("failure", { kind: "study_save" }),
+        });
         // 同期エンジンがセッション切れや別のアカウントへの切り替えに気づいたら、どのページに
         // いても画面のログイン状態を取り直す（研究ノートのページの外でノートを作ったときも、
         // 画面に古いアカウントが残ったまま、そのアカウントを同期エンジンに伝え直さないため）。

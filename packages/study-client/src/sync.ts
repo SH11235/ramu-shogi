@@ -179,6 +179,8 @@ export interface StudySyncOptions {
     stalledAfterFailures?: number;
     /** 失敗が続いている間の再送間隔（ミリ秒）。既定 600000。 */
     stalledRetryMs?: number;
+    /** 書き込みがサーバーの失敗（5xx）で通らなかった。ノートごとに、成功するまでの連続した失敗の最初だけ呼ぶ */
+    onServerFailure?: () => void;
 }
 
 export interface StudySync {
@@ -879,6 +881,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             channel?.post({ type: "write-accepted", studyId });
         } else if (isRetryableServerFailure(response.status)) {
             entry.serverFailures += 1;
+            if (entry.serverFailures === 1) options.onServerFailure?.();
         }
     };
 

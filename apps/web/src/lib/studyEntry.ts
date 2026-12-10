@@ -23,11 +23,15 @@ import {
     type StudyImportDeps,
 } from "@shogi/ui/components/study-workspace/studyEntry";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
+import type { USAGE_STUDY_SOURCES } from "../../worker/usage-events";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
 import { usageClient } from "../platform/usage";
 import { getStudySync } from "./studySync";
 
 export { canOpenGameRecordAsStudy };
+
+/** 利用状況に送る、研究ノートの作成元 */
+export type StudyCreateSource = (typeof USAGE_STUDY_SOURCES)[number];
 
 /** 渡されなかったものを、Web の既定（同期エンジン・API・セッション切れの通知）で補う。 */
 const withDefaults = <T extends Partial<StudyEntryDeps>>(deps: T): T & StudyEntryDeps => ({
@@ -48,28 +52,37 @@ export function openStudyFromRshogiGame(
     game: RshogiGame,
     deps: Partial<StudyEntryDeps> = {},
 ): Promise<OpenOrCreateStudyResult> {
-    return openFromRshogiGame(game, withDefaults(deps)).then(reportStudyCreated);
+    return openFromRshogiGame(game, withDefaults(deps)).then((result) =>
+        reportStudyCreated(result, "viewer"),
+    );
 }
 
 export function openStudyFromViewerPosition(
     game: RshogiGame,
     position: Parameters<typeof openFromViewerPosition>[1],
 ) {
-    return openFromViewerPosition(game, position, withDefaults({})).then(reportStudyCreated);
+    return openFromViewerPosition(game, position, withDefaults({})).then((result) =>
+        reportStudyCreated(result, "viewer"),
+    );
 }
 
 export function openStudyFromGameRecord(
     game: GameRecordForStudy,
     deps: Partial<StudyEntryDeps> = {},
 ): Promise<OpenOrCreateStudyResult> {
-    return openFromGameRecord(game, withDefaults(deps)).then(reportStudyCreated);
+    return openFromGameRecord(game, withDefaults(deps)).then((result) =>
+        reportStudyCreated(result, "game"),
+    );
 }
 
 export function createStudyFromKifuSource(
     source: StudyKifuSource,
     deps: Partial<StudyImportDeps> = {},
+    usageSource: StudyCreateSource = "import",
 ): Promise<OpenOrCreateStudyResult> {
-    return createFromKifuSource(source, withDefaults(deps)).then(reportStudyCreated);
+    return createFromKifuSource(source, withDefaults(deps)).then((result) =>
+        reportStudyCreated(result, usageSource),
+    );
 }
 
 export function createStudyFromKifuTree(
@@ -77,7 +90,9 @@ export function createStudyFromKifuTree(
     info: { players?: { sente?: string; gote?: string } } = {},
     deps: Partial<StudyImportDeps> = {},
 ): Promise<OpenOrCreateStudyResult> {
-    return createFromKifuTree(tree, info, withDefaults(deps)).then(reportStudyCreated);
+    return createFromKifuTree(tree, info, withDefaults(deps)).then((result) =>
+        reportStudyCreated(result, "play"),
+    );
 }
 
 export function createStudyFromDocument(
@@ -86,7 +101,9 @@ export function createStudyFromDocument(
         requiredOwner?: string;
     } = {},
 ): Promise<OpenOrCreateStudyResult> {
-    return createFromDocument(doc, withDefaults(deps)).then(reportStudyCreated);
+    return createFromDocument(doc, withDefaults(deps)).then((result) =>
+        reportStudyCreated(result, "note"),
+    );
 }
 
 export interface SavedHashImport {
@@ -113,19 +130,21 @@ export async function saveHashImport(
         { digest, owner },
         shouldCreate,
     );
-    reportStudyCreated({ studyId: study.id, existing }, "hash");
+    reportStudyCreated({ studyId: study.id, existing }, "import", "hash");
     return { studyId: study.id, title: study.doc.title };
 }
 
 // ログイン中に作ったノートはサーバーへ同期される。ログインしていなければ端末内だけ
 function reportStudyCreated<T extends OpenOrCreateStudyResult>(
     result: T,
+    source?: StudyCreateSource,
     importSource?: "hash",
 ): T {
     if (result.existing) return result;
     usageClient.track("study_create", {
         where: usageClient.isLoggedIn() ? "server" : "local",
         ...(importSource ? { import_source: importSource } : {}),
+        ...(source ? { source } : {}),
     });
     return result;
 }

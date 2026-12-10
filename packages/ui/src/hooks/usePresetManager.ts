@@ -236,6 +236,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             return controller.signal.aborted ? undefined : meta;
         } catch (e) {
             if (controller.signal.aborted) return undefined;
+            track("failure", { kind: "nnue_download" });
             const err =
                 e instanceof NnueError
                     ? e

@@ -12,6 +12,7 @@ import {
 import { useEffect, useEffectEvent, useReducer, useRef } from "react";
 import { type GameStartSnapshot, snapshotAtGameStart } from "../components/online-game-state";
 import { onlineStartSfenProblem } from "../components/PositionPresetSelector";
+import { useUsageTracker } from "../providers/UsageContext";
 
 function errorCodeToMessage(code: ErrorCode): string {
     switch (code) {
@@ -327,6 +328,7 @@ export function useRoomConnection({
         error: null,
     });
     const [roomState, dispatchRoom] = useReducer(roomReducer, INITIAL_ROOM_STATE);
+    const track = useUsageTracker();
 
     const clientRef = useRef<RoomClient | null>(null);
     const disposeConnectionRef = useRef<(() => void) | null>(null);
@@ -356,6 +358,7 @@ export function useRoomConnection({
             // 表示を続けると、対局が始まっても画面は気づけない
             onReconnect: () => {
                 if (isListening && newClient.getStatus() === "disconnected") {
+                    track("failure", { kind: "online_connect" });
                     fail(timeoutMessage);
                 }
             },
@@ -439,6 +442,7 @@ export function useRoomConnection({
         };
 
         timeoutId = setTimeout(() => {
+            track("failure", { kind: "online_connect" });
             dispatchJoin({ type: "error", message: timeoutMessage });
             cleanup();
         }, 5_000);

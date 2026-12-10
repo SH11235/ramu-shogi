@@ -1,4 +1,5 @@
 import type { GameResult, NnueSelection, Player } from "@shogi/app-core";
+import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import type { UsageEvents } from "../../providers/UsageContext";
 import type { ClockSettings } from "./hooks/useClockManager";
 import { findStartPosition, isHirateStart } from "./play/startPositions";
@@ -56,7 +57,12 @@ export function matchStartEvent({
         players === "human_human" ? null : humanSide === "sente" ? "gote" : "sente";
     return {
         players,
-        ...(aiSide ? { ai: aiNameOf(selections[aiSide]) } : {}),
+        ...(aiSide
+            ? {
+                  ai: aiNameOf(selections[aiSide]),
+                  level: String(sides[aiSide].skillLevel?.skillLevel ?? SKILL_LEVEL_MAX),
+              }
+            : {}),
         time: timeKindOf(timeSettings[humanSide ?? "sente"]),
         start: startKindOf(startSfen, movesBeforeStart),
     };

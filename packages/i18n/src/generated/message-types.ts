@@ -1714,6 +1714,7 @@ export interface MessageArgs {
     "privacy.policy.emailUse": undefined;
     "privacy.policy.emailVerifiedItem": undefined;
     "privacy.policy.excludedData": undefined;
+    "privacy.policy.failureItem": undefined;
     "privacy.policy.featureUsageItem": undefined;
     "privacy.policy.google": undefined;
     "privacy.policy.googleHeading": undefined;
@@ -1722,6 +1723,7 @@ export interface MessageArgs {
     "privacy.policy.informationHeading": undefined;
     "privacy.policy.introduction": undefined;
     "privacy.policy.introductionHeading": undefined;
+    "privacy.policy.languageItem": undefined;
     "privacy.policy.linkRecordsPurpose": undefined;
     "privacy.policy.localStorage": undefined;
     "privacy.policy.loginDataItem": undefined;

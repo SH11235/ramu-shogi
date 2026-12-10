@@ -1,5 +1,6 @@
 import type { EngineSpeedEnvironment } from "@shogi/app-controller";
 import { withNpsRecording } from "@shogi/app-controller";
+import type { EngineClient, EngineErrorCode } from "@shogi/engine-client";
 import {
     createWasmEngineClient,
     getStudyReadingHashMb,
@@ -7,6 +8,7 @@ import {
 } from "@shogi/engine-wasm";
 import { resolveBuiltinEngineIdentity } from "../lib/builtinEngine";
 import { nnueStorage } from "./nnue-storage";
+import { usageClient } from "./usage";
 
 export const getWebWasmMaxThreads = (): number => getWasmMaxThreads();
 
@@ -36,12 +38,70 @@ export const webEngineSpeedEnvironment: EngineSpeedEnvironment = {
 const resolveContentHash = async (nnueId: string) =>
     (await nnueStorage.getMeta(nnueId))?.contentHashSha256 ?? null;
 
-const createRawClient = () =>
-    createWasmEngineClient({
-        stopMode: "terminate",
-        defaultInitOptions: { threads: wasmThreads },
-        logWarningsToConsole: true,
+// engine-wasm が初期化の失敗に付ける種類。探索中の worker の障害にも同じ種類が付くので、init の間に出たものだけを見る
+const ENGINE_INIT_FAILURE_CODES: ReadonlySet<EngineErrorCode> = new Set([
+    "WASM_INIT_FAILED",
+    "WASM_INIT_TIMEOUT",
+    "WASM_NETWORK_ERROR",
+    "WASM_MEMORY_ERROR",
+    "WASM_WORKER_SPAWN_ERROR",
+]);
+
+const isWasmPanic = (error: unknown): boolean => {
+    const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+    return message.includes("runtimeerror") && message.includes("unreachable");
+};
+
+/**
+ * `init` の実行中に初期化の失敗が通知されるか、wasm の panic で `init` が reject されたら、その `init` 1 回につき
+ * `report` へ 1 回知らせる（どの画面でエンジンを作っても数えるため、作る所で付ける）。取り消しは失敗を通知しない
+ * ので数えない。停止のたびの作り直しなど、`init` の外で始まって終わる初期化の失敗は数えない
+ */
+export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe" | "init">>(
+    client: C,
+    report: () => void,
+): C {
+    let initializing = 0;
+    let failed = false;
+    client.subscribe((event) => {
+        if (
+            initializing > 0 &&
+            event.type === "error" &&
+            event.severity !== "warning" &&
+            event.code !== undefined &&
+            ENGINE_INIT_FAILURE_CODES.has(event.code)
+        ) {
+            failed = true;
+        }
     });
+    const init = async (...args: Parameters<C["init"]>): Promise<void> => {
+        initializing += 1;
+        try {
+            await client.init(...args);
+        } catch (error) {
+            // 初期化中の wasm の panic は、Worker を作り直すだけで失敗の通知を出さずに init を reject する
+            if (isWasmPanic(error)) failed = true;
+            throw error;
+        } finally {
+            initializing -= 1;
+            if (initializing === 0 && failed) {
+                failed = false;
+                report();
+            }
+        }
+    };
+    return { ...client, init };
+}
+
+const createRawClient = () =>
+    reportEngineInitFailures(
+        createWasmEngineClient({
+            stopMode: "terminate",
+            defaultInitOptions: { threads: wasmThreads },
+            logWarningsToConsole: true,
+        }),
+        () => usageClient.track("failure", { kind: "engine_init" }),
+    );
 
 export const createWebWasmEngineClient = () =>
     withNpsRecording(createRawClient(), {

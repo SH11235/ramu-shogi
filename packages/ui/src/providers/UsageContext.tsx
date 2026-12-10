@@ -14,6 +14,8 @@ export type UsageEvents = {
         ai?: string;
         time?: "none" | "byoyomi" | "fischer" | "sudden";
         start?: "even" | "handicap" | "position";
+        /** AI の強さ（"0"〜"20"）。AI どうしなら先手の AI */
+        level?: string;
     };
     match_end: {
         /** 人と AI の対局では人から見た結果、それ以外は勝った側 */
@@ -34,6 +36,10 @@ export type UsageEvents = {
     kifu_import: { format: KifuFormat };
     kifu_export: { format: KifuFormat };
     nnue_download: { ai: string };
+    /** 失敗の種類だけを送る（文面や利用者の入力は送らない） */
+    failure: {
+        kind: "engine_init" | "nnue_download" | "kifu_load" | "study_save" | "online_connect";
+    };
 };
 
 export type UsageTracker = <E extends keyof UsageEvents>(event: E, props: UsageEvents[E]) => void;

@@ -1,6 +1,10 @@
 import type { UsageEvents } from "@shogi/ui/providers/UsageContext";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { parseUsageEvent, type UsageEventProps } from "../../worker/usage-events";
+import {
+    parseUsageEvent,
+    USAGE_FAILURE_KINDS,
+    type UsageEventProps,
+} from "../../worker/usage-events";
 import { createUsageClient } from "./usage";
 import { createUsageTracker } from "./usageTracker";
 
@@ -12,6 +16,8 @@ function setup() {
         hostname: "ramu-shogi.sh11235.com",
         search: "",
         referrer: "",
+        locale: () => "ja",
+        browserLanguage: "ja-JP",
         automated: false,
         storage: {
             getItem: (key) => storage.get(key) ?? null,
@@ -48,14 +54,24 @@ describe("createUsageTracker", () => {
 
     it("画面の部品から来るどのイベントも、Worker の検証に通る形で送る", () => {
         const { track, sent } = setup();
-        track("match_start", { players: "ai_ai", ai: "material", time: "none", start: "handicap" });
+        track("match_start", {
+            players: "ai_ai",
+            ai: "material",
+            time: "none",
+            start: "handicap",
+            level: "7",
+        });
         track("match_end", { result: "sente_win", reason: "time_expired", plies: 64 });
         track("hint_request", {});
         track("analysis_start", { kind: "batch" });
         track("kifu_import", { format: "csa" });
         track("kifu_export", { format: "usi" });
         track("nnue_download", { ai: "coco" });
-        expect(sent).toHaveLength(7);
+        for (const kind of USAGE_FAILURE_KINDS) track("failure", { kind });
+        for (let level = 0; level <= 20; level++) {
+            track("match_start", { players: "human_ai", level: String(level) });
+        }
+        expect(sent).toHaveLength(33);
         expect(sent.filter((body) => accepted(body) === null)).toEqual([]);
     });
 
@@ -71,6 +87,9 @@ describe("createUsageTracker", () => {
         expectTypeOf<UsageEvents["kifu_export"]>().toMatchTypeOf<UsageEventProps<"kifu_export">>();
         expectTypeOf<UsageEvents["nnue_download"]>().toMatchTypeOf<
             UsageEventProps<"nnue_download">
+        >();
+        expectTypeOf<UsageEvents["failure"]["kind"]>().toEqualTypeOf<
+            (typeof USAGE_FAILURE_KINDS)[number]
         >();
     });
 
