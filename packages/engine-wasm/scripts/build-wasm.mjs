@@ -259,28 +259,33 @@ function lockedVersion(lockPath, name) {
     return version;
 }
 
+const RSHOGI_GIT_URL = "https://github.com/SH11235/rshogi.git";
+
+/** Cargo.lock に載った rshogi の git の commit を、重複を除いて返す。 */
 function rshogiCommits(lockPath) {
-    return readLock(lockPath)
-        .map(
-            (entry) =>
-                entry.match(
-                    /\nsource = "git\+https:\/\/github\.com\/SH11235\/rshogi\.git[^"#]*#([^"]+)"/,
-                )?.[1],
-        )
-        .filter(Boolean);
+    const commits = readLock(lockPath)
+        .map((entry) => entry.match(/\nsource = "git\+([^"?#]+)[^"#]*#([^"]+)"/))
+        .filter((match) => match?.[1] === RSHOGI_GIT_URL)
+        .map((match) => match[2]);
+    return [...new Set(commits)];
 }
 
 // desktop (apps/desktop/src-tauri) は別の workspace で rshogi の rev を別に書くため、片方だけ上げると
-// Web と desktop で盤面のルールや棋譜の扱いが食い違う。両方の Cargo.lock が同じ commit を指すことを確かめる
+// Web と desktop で盤面のルールや棋譜の扱いが食い違う。両方の Cargo.lock が同じ 1 つの commit を指すことを確かめる
 function ensureRshogiRevMatchesDesktop() {
     const locks = [
         path.join(rustRoot, "Cargo.lock"),
         path.resolve(rustRoot, "../../apps/desktop/src-tauri/Cargo.lock"),
     ];
-    const commits = new Set(locks.flatMap(rshogiCommits));
-    if (commits.size !== 1) {
+    const commitsPerLock = locks.map(rshogiCommits);
+    const [first] = commitsPerLock;
+    const matches = commitsPerLock.every(
+        (commits) => commits.length === 1 && commits[0] === first[0],
+    );
+    if (!matches) {
+        const found = locks.map((lock, i) => `${lock}: ${commitsPerLock[i].join(", ") || "なし"}`);
         throw new Error(
-            `packages/rust-core と apps/desktop/src-tauri の Cargo.lock で rshogi の rev が揃っていません: ${[...commits].join(", ")}。両方の Cargo.toml の rev を同じ値にしてください`,
+            `packages/rust-core と apps/desktop/src-tauri の Cargo.lock で rshogi の rev が 1 つに揃っていません (${found.join(" / ")})。両方の Cargo.toml の rev を同じ値にしてください`,
         );
     }
 }
@@ -333,6 +338,8 @@ function buildWasm({
         targetArg,
         "-p",
         crateName,
+        // 照合した Cargo.lock のままビルドする。Cargo.toml だけ変えて lock が古いときは止める
+        "--locked",
         ...cargoArgs,
         ...(cargoZArgs ?? []),
     ];
