@@ -53,8 +53,9 @@ const isWasmPanic = (error: unknown): boolean => {
 };
 
 /**
- * `init` が初期化の失敗で終わったら、`report` へ 1 回知らせる（どの画面でエンジンを作っても数えるため、
- * 作る所で付ける）。1 回の初期化の中で失敗の通知が何度出ても、取り消して終わったときは数えない
+ * `init` の実行中に初期化の失敗が通知されるか、wasm の panic で `init` が reject されたら、その `init` 1 回につき
+ * `report` へ 1 回知らせる（どの画面でエンジンを作っても数えるため、作る所で付ける）。取り消しは失敗を通知しない
+ * ので数えない。停止のたびの作り直しなど `init` の外で始まる初期化の失敗は、次の `init` で数える
  */
 export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe" | "init">>(
     client: C,

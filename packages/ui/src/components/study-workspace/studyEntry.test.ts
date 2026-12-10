@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
     createStudyFromKifuSource,
+    isStudyKifuRejection,
     openStudyFromRshogiGame,
     type StudyImportDeps,
     takeStudyImportNotice,
@@ -16,7 +17,11 @@ import { parseKifuTextForStudy } from "./studyImport";
 
 const setupImport = () => {
     const createStudy = vi.fn(async (_doc: StudyDocument) => {});
-    const replayMovesStrict = vi.fn(async (_sfen: string, moves: string[]) => ({ applied: moves }));
+    const replayMovesStrict = vi.fn(
+        async (_sfen: string, moves: string[]): Promise<{ applied: string[]; error?: string }> => ({
+            applied: moves,
+        }),
+    );
     const deps: StudyImportDeps = {
         replayMovesStrict,
         sync: { createStudy, findLocalByOrigin: async () => null, getSession: () => null },
@@ -241,4 +246,25 @@ it.each([
     });
     const signed = text.replace(zero, sha256Hex(utf8Encode(text)));
     expect(() => parseKifuTextForStudy(signed)).toThrow(message);
+});
+
+describe("棋譜の中身を理由に断った失敗の見分け", () => {
+    it("指せない手で断った失敗には印が付き、保存の失敗には付かない", async () => {
+        const illegal = setupImport();
+        illegal.replayMovesStrict.mockResolvedValue({ applied: [], error: "illegal" });
+        const rejected = await createStudyFromKifuSource(
+            parseKifuTextForStudy("1 ７六歩(77)"),
+            illegal.deps,
+        ).catch((error: unknown) => error);
+        expect(isStudyKifuRejection(rejected)).toBe(true);
+
+        const saving = setupImport();
+        saving.createStudy.mockRejectedValue(new Error("QuotaExceededError"));
+        const saveFailure = await createStudyFromKifuSource(
+            parseKifuTextForStudy("1 ７六歩(77)"),
+            saving.deps,
+        ).catch((error: unknown) => error);
+        expect(saveFailure).toBeInstanceOf(Error);
+        expect(isStudyKifuRejection(saveFailure)).toBe(false);
+    });
 });

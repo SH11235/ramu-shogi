@@ -13,6 +13,7 @@ import { useId, useRef, useState } from "react";
 import { useUsageTracker } from "../../providers/UsageContext";
 import { Button } from "../button";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
+import { isStudyKifuRejection } from "./studyEntry";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
 
 /** 研究ノートの取り込みで受け付ける拡張子（棋譜、定跡の JSON、連続対局の JSONL）。 */
@@ -94,6 +95,7 @@ export function StudyImportForm({
         try {
             await task();
         } catch (failure) {
+            if (isStudyKifuRejection(failure)) track("failure", { kind: "kifu_load" });
             setError(
                 failure instanceof Error ? failure.message : t("study.importForm.importError"),
             );
@@ -104,7 +106,7 @@ export function StudyImportForm({
         }
     };
 
-    // 棋譜を読めなかったときだけ数える（読めた棋譜の保存や画面の移動の失敗は、棋譜の読み込みの失敗ではない）
+    // 棋譜を読めなかったとき・中身を断られたときだけ数える（保存や画面の移動の失敗は、棋譜の読み込みの失敗ではない）
     const readKifu = <T,>(read: () => T): T => {
         try {
             return read();

@@ -46,6 +46,22 @@ describe("reportEngineInitFailures", () => {
         expect(reported).toBe(1);
     });
 
+    it("初期化が続けて失敗すれば失敗ごとに数え、成功した初期化は数えない", async () => {
+        let reported = 0;
+        let fail = true;
+        const { client } = fakeClient(async (emit) => {
+            if (!fail) return;
+            emit({ ...initFailed, code: "WASM_INIT_TIMEOUT" });
+            throw new Error("init failed");
+        });
+        const wrapped = reportEngineInitFailures(client, () => reported++);
+        await expect(wrapped.init()).rejects.toThrow();
+        await expect(wrapped.init()).rejects.toThrow();
+        fail = false;
+        await wrapped.init();
+        expect(reported).toBe(2);
+    });
+
     it("初期化中の wasm の panic は、失敗の通知が無くても数える", async () => {
         let reported = 0;
         const { client } = fakeClient(async () => {

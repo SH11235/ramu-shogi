@@ -91,6 +91,17 @@ export class StudyCreationCancelledError extends Error {
     }
 }
 
+// 棋譜の中身を理由に断った失敗。保存の失敗と分けて数えられるよう、エラーの型と文面は変えずに印だけ付ける
+const rejectedKifuErrors = new WeakSet<object>();
+const rejectKifu = (error: unknown): unknown => {
+    if (typeof error === "object" && error !== null) rejectedKifuErrors.add(error);
+    return error;
+};
+
+/** 指せない手・成り立たない局面・上限超えなど、棋譜の中身を理由にノートを作らなかった失敗か。 */
+export const isStudyKifuRejection = (error: unknown): boolean =>
+    typeof error === "object" && error !== null && rejectedKifuErrors.has(error);
+
 const assertShouldCreate = (deps: Pick<StudyEntryDeps, "shouldCreate">): void => {
     if (deps.shouldCreate && !deps.shouldCreate()) throw new StudyCreationCancelledError();
 };
@@ -183,10 +194,10 @@ export async function openOrCreateStudy({
     let doc: StudyDocument;
     try {
         doc = build(generateStudyId());
+        explainLimits(doc);
     } catch (error) {
-        throw explainImportError(error);
+        throw rejectKifu(explainImportError(error), error);
     }
-    explainLimits(doc);
     return saveNewStudy(doc, { sync, requiredOwner, shouldCreate });
 }
 
@@ -448,7 +459,7 @@ export async function createStudyFromKifuSource(
     if (source.kind === "book") {
         const { startSfen, tree, meta, errorCount } = source.slice;
         const reason = studyStartPositionError(startSfen);
-        if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
+        if (reason) throw rejectKifu(new Error(t("study.import.invalidPositionError", { reason })));
         const result = await openOrCreateStudy({
             ...deps,
             origin,
@@ -548,8 +559,8 @@ async function createStudiesFromSelfplayLog(
             docs.push(doc);
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            throw new Error(
-                t("study.entry.gameImportError", { game: game.gameId, error: message }),
+            throw rejectKifu(
+                new Error(t("study.entry.gameImportError", { game: game.gameId, error: message })),
             );
         }
     }
@@ -611,7 +622,7 @@ async function savePreparedKifuStudy(
     deps: StudyEntryDeps,
 ): Promise<OpenOrCreateStudyResult> {
     const doc = await preparing.catch((error: unknown) => {
-        throw explainImportError(error);
+        throw rejectKifu(explainImportError(error));
     });
     return saveNewStudy(doc, deps);
 }

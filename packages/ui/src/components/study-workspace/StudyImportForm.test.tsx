@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { UsageTrackingProvider } from "../../providers/UsageContext";
 import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
+import { createStudyFromKifuSource } from "./studyEntry";
 
 describe("StudyImportForm", () => {
     const dropFile = (file: File): void => {
@@ -42,6 +43,30 @@ describe("StudyImportForm", () => {
         fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
         await waitFor(() => expect(track).toHaveBeenCalledWith("failure", { kind: "kifu_load" }));
         expect(onImport).not.toHaveBeenCalled();
+    });
+
+    it("指せない手を含む棋譜で断られたら、棋譜の読み込みの失敗に数える", async () => {
+        const track = vi.fn();
+        const onImport = async (source: Parameters<typeof createStudyFromKifuSource>[0]) => {
+            await createStudyFromKifuSource(source, {
+                replayMovesStrict: async () => ({ applied: [], error: "illegal" }),
+                sync: {
+                    createStudy: async () => {},
+                    findLocalByOrigin: async () => null,
+                    getSession: () => null,
+                },
+            });
+        };
+        render(
+            <UsageTrackingProvider track={track}>
+                <StudyImportForm onImport={onImport} />
+            </UsageTrackingProvider>,
+        );
+        fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
+            target: { value: "1 ７六歩(77)" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
+        await waitFor(() => expect(track.mock.calls).toEqual([["failure", { kind: "kifu_load" }]]));
     });
 
     it("読めた棋譜の保存に失敗しても、棋譜の読み込みの失敗としては数えない", async () => {
@@ -180,6 +205,31 @@ describe("StudyImportForm", () => {
         render(<StudyImportForm onImport={onImport} />);
         dropFile(new File(["これは棋譜ではありません"], "memo.txt"));
         expect(await screen.findByRole("alert")).toBeTruthy();
+        expect(onImport).not.toHaveBeenCalled();
+    });
+
+    it("大きすぎるファイル・読めないファイルは、読み込みの失敗に 1 回ずつ数える", async () => {
+        const track = vi.fn();
+        const onImport = vi.fn();
+        render(
+            <UsageTrackingProvider track={track}>
+                <StudyImportForm onImport={onImport} />
+            </UsageTrackingProvider>,
+        );
+        dropFile({ name: "huge.csa", size: 64 * 1024 * 1024 } as unknown as File);
+        await screen.findByRole("alert");
+        dropFile({
+            name: "broken.csa",
+            size: 10,
+            arrayBuffer: async () => {
+                throw new Error("read failed");
+            },
+        } as unknown as File);
+        await waitFor(() => expect(track).toHaveBeenCalledTimes(2));
+        expect(track.mock.calls).toEqual([
+            ["failure", { kind: "kifu_load" }],
+            ["failure", { kind: "kifu_load" }],
+        ]);
         expect(onImport).not.toHaveBeenCalled();
     });
 
