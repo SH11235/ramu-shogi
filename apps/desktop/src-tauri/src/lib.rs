@@ -801,7 +801,7 @@ fn apply_engine_option(
     Ok(())
 }
 
-// 探索スレッドなどの panic でロックが壊れても、以後の操作をすべて失敗させずに続ける。
+// ロックを握った処理が panic してロックが壊れても、以後の操作をすべて失敗させずに続ける。
 // 呼び出し側が `?` でつないでいるので Result の形は残す。
 fn lock_engine<T>(mutex: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, String> {
     Ok(mutex

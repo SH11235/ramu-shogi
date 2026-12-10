@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
 // ── USI Option Definition ──────────────────────────────────────────
@@ -421,6 +421,8 @@ struct UsiEngineSession {
 pub struct UsiEngineManager {
     hashes: Mutex<HashMap<PathBuf, (SystemTime, u64, String)>>,
     sessions: Arc<Mutex<HashMap<String, UsiEngineSession>>>,
+    /// map から取り除いたあと、まだ終了を待っているセッションの数。
+    shutting_down: Arc<watch::Sender<usize>>,
     quit_grace: Duration,
 }
 
@@ -429,6 +431,7 @@ impl Default for UsiEngineManager {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             hashes: Mutex::default(),
+            shutting_down: Arc::new(watch::Sender::new(0)),
             quit_grace: QUIT_GRACE,
         }
     }
@@ -583,6 +586,14 @@ async fn shutdown(mut session: UsiEngineSession, grace: Duration) {
     session.stdout_task.abort();
 }
 
+struct ShutdownCount(Arc<watch::Sender<usize>>);
+
+impl Drop for ShutdownCount {
+    fn drop(&mut self) {
+        self.0.send_modify(|n| *n -= 1);
+    }
+}
+
 impl UsiEngineManager {
     /// Probe an engine binary: spawn, perform USI handshake, collect info, then quit.
     pub async fn probe(&self, path: &str) -> Result<ProbeResult, String> {
@@ -627,7 +638,11 @@ impl UsiEngineManager {
             })
             .await;
 
+        let drain = tauri::async_runtime::spawn(async move {
+            while let Ok(Some(_)) = reader.next_line().await {}
+        });
         let _ = terminate(&mut child, stdin, self.quit_grace).await;
+        drain.abort();
 
         match result {
             Ok(Ok(())) => Ok(ProbeResult {
@@ -1006,27 +1021,42 @@ impl UsiEngineManager {
         Ok(session.registration_id.clone())
     }
 
+    /// 取り除いたセッションを、`sessions` を握ったまま渡す。ロックを放してから数えると、
+    /// その間に走った `quit_all` が終了待ちのエンジンを待たずに戻り、アプリが先に終わる。
+    fn spawn_shutdown(&self, session: UsiEngineSession) -> tauri::async_runtime::JoinHandle<()> {
+        self.shutting_down.send_modify(|n| *n += 1);
+        let count = ShutdownCount(Arc::clone(&self.shutting_down));
+        let grace = self.quit_grace;
+        tauri::async_runtime::spawn(async move {
+            let _count = count;
+            shutdown(session, grace).await;
+        })
+    }
+
     /// Quit a session: remove it from the map, then let the engine exit or kill it.
     pub async fn quit(&self, session_id: &str) -> Result<(), String> {
-        let removed = self.sessions.lock().await.remove(session_id);
-        if let Some(session) = removed {
-            shutdown(session, self.quit_grace).await;
+        let task = {
+            let mut sessions = self.sessions.lock().await;
+            sessions
+                .remove(session_id)
+                .map(|session| self.spawn_shutdown(session))
+        };
+        if let Some(task) = task {
+            let _ = task.await;
         }
         Ok(())
     }
 
     /// Clean up all sessions (for app shutdown).
+    /// 各セッションを並行に終わらせ、先に `quit` で終了を待っているものも含めて待つ。
     pub async fn quit_all(&self) {
-        let drained: Vec<_> = self.sessions.lock().await.drain().collect();
-        // 1 つずつ待つと、応答しないエンジンの数だけアプリの終了が遅れる。
-        let grace = self.quit_grace;
-        let tasks: Vec<_> = drained
-            .into_iter()
-            .map(|(_, session)| tauri::async_runtime::spawn(shutdown(session, grace)))
-            .collect();
-        for task in tasks {
-            let _ = task.await;
+        {
+            let mut sessions = self.sessions.lock().await;
+            for (_, session) in sessions.drain() {
+                self.spawn_shutdown(session);
+            }
         }
+        let _ = self.shutting_down.subscribe().wait_for(|n| *n == 0).await;
     }
 }
 
@@ -1096,6 +1126,8 @@ mod tests {
 
     const FAKE_ENGINE_ENV: &str = "RAMU_FAKE_USI_ENGINE";
 
+    const FAKE_ENGINE_READY: &str = "fake-usi-engine ready";
+
     /// テストのバイナリを子プロセスとして起動したときだけ、偽のエンジンとして振る舞う。
     /// `stuck` は stdin を読まない。`polite` は quit を受けてから少し後に正常終了する。
     #[test]
@@ -1103,6 +1135,7 @@ mod tests {
         let Ok(mode) = std::env::var(FAKE_ENGINE_ENV) else {
             return;
         };
+        println!("{FAKE_ENGINE_READY}");
         match mode.as_str() {
             "stuck" => std::thread::sleep(Duration::from_secs(60)),
             "polite" => {
@@ -1118,7 +1151,9 @@ mod tests {
         std::process::exit(3);
     }
 
-    fn spawn_fake_engine(mode: &str) -> UsiEngineSession {
+    /// 偽のエンジンが動き出したことを確かめてから返す。テスト名の絞り込みが外れて
+    /// 何も動かないまま子プロセスが終わると、終了を確かめるテストが空振りで通るため。
+    async fn spawn_fake_engine(mode: &str) -> UsiEngineSession {
         let exe = std::env::current_exe().unwrap();
         let mut command = create_engine_command(exe.to_str().unwrap());
         command
@@ -1132,6 +1167,16 @@ mod tests {
         let mut child = command.spawn().unwrap();
         let stdin = Arc::new(Mutex::new(child.stdin.take().unwrap()));
         let mut reader = BufReader::new(child.stdout.take().unwrap()).lines();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while let Some(line) = reader.next_line().await.unwrap() {
+                if line.contains(FAKE_ENGINE_READY) {
+                    return;
+                }
+            }
+            panic!("偽のエンジンが動かないまま終了した");
+        })
+        .await
+        .expect("偽のエンジンが動き出さない");
         let stdout_task = tauri::async_runtime::spawn(async move {
             while let Ok(Some(_)) = reader.next_line().await {}
         });
@@ -1153,16 +1198,22 @@ mod tests {
         }
     }
 
+    /// ロックの扱いが壊れたときに、テストが止まらず失敗するよう待ち時間を区切る。
+    async fn sessions(
+        manager: &UsiEngineManager,
+    ) -> tokio::sync::MutexGuard<'_, HashMap<String, UsiEngineSession>> {
+        tokio::time::timeout(Duration::from_secs(5), manager.sessions.lock())
+            .await
+            .expect("sessions のロックが空かない")
+    }
+
     async fn insert(manager: &UsiEngineManager, id: &str, session: UsiEngineSession) {
-        manager.sessions.lock().await.insert(id.to_owned(), session);
+        sessions(manager).await.insert(id.to_owned(), session);
     }
 
     /// stdin のパイプが満ちて書き込みが止まるまで、読まないエンジンに長い値を送り続ける。
     async fn block_writes(manager: &Arc<UsiEngineManager>, id: &str) {
-        let stdin = {
-            let sessions = manager.sessions.lock().await;
-            UsiEngineManager::get_stdin(&sessions, id).unwrap()
-        };
+        let stdin = UsiEngineManager::get_stdin(&*sessions(manager).await, id).unwrap();
         let writer = Arc::clone(manager);
         let target = id.to_owned();
         tokio::spawn(async move {
@@ -1186,8 +1237,8 @@ mod tests {
             quit_grace: Duration::from_millis(500),
             ..UsiEngineManager::default()
         });
-        insert(&manager, "stuck", spawn_fake_engine("stuck")).await;
-        insert(&manager, "polite", spawn_fake_engine("polite")).await;
+        insert(&manager, "stuck", spawn_fake_engine("stuck").await).await;
+        insert(&manager, "polite", spawn_fake_engine("polite").await).await;
         block_writes(&manager, "stuck").await;
 
         let others = async {
@@ -1200,7 +1251,7 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), others)
             .await
             .expect("詰まったエンジンが他のセッションの操作を止めた");
-        assert!(manager.sessions.lock().await.is_empty());
+        assert!(sessions(&manager).await.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1210,18 +1261,43 @@ mod tests {
             ..UsiEngineManager::default()
         });
         for id in ["a", "b"] {
-            insert(&manager, id, spawn_fake_engine("stuck")).await;
+            insert(&manager, id, spawn_fake_engine("stuck").await).await;
             block_writes(&manager, id).await;
         }
         tokio::time::timeout(Duration::from_secs(5), manager.quit_all())
             .await
             .expect("応答しないエンジンでアプリの終了が止まった");
-        assert!(manager.sessions.lock().await.is_empty());
+        assert!(sessions(&manager).await.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn quit_lets_the_engine_exit_by_itself() {
-        let mut session = spawn_fake_engine("polite");
+    async fn quit_all_waits_for_a_quit_in_progress() {
+        let grace = Duration::from_secs(1);
+        let manager = Arc::new(UsiEngineManager {
+            quit_grace: grace,
+            ..UsiEngineManager::default()
+        });
+        insert(&manager, "stuck", spawn_fake_engine("stuck").await).await;
+        block_writes(&manager, "stuck").await;
+
+        let started = tokio::time::Instant::now();
+        let quitter = Arc::clone(&manager);
+        tokio::spawn(async move { quitter.quit("stuck").await });
+        while sessions(&manager).await.contains_key("stuck") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::timeout(Duration::from_secs(5), manager.quit_all())
+            .await
+            .expect("応答しないエンジンでアプリの終了が止まった");
+        assert!(
+            started.elapsed() >= grace,
+            "quit が終了を待っているエンジンを残してアプリの終了に進んだ"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn terminate_lets_the_engine_exit_by_itself() {
+        let mut session = spawn_fake_engine("polite").await;
         let status = terminate(&mut session.child, session.stdin, QUIT_GRACE)
             .await
             .unwrap();
