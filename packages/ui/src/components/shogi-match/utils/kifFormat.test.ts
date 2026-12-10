@@ -12,6 +12,7 @@ import {
     formatEval,
     formatMoveSimple,
     formatMoveToKif,
+    formatRejectedMove,
     getEvalTooltipInfo,
     getPieceName,
     MATE_WITHOUT_PLY,
@@ -826,5 +827,18 @@ describe("convertMovesToKif: 後手番から始まる棋譜", () => {
         const board = createInitialBoard();
         const result = convertMovesToKif(["7g7f"], [board]);
         expect(result[0]?.displayText).toBe("☗7六歩(77)");
+    });
+});
+
+describe("formatRejectedMove", () => {
+    const position = { board: createInitialBoard(), turn: "gote" as const };
+
+    it("移動元の駒で棋譜の表記にする", () => {
+        expect(formatRejectedMove("1a9i", position)).toBe("☖9九香不成(11)");
+    });
+
+    it("移動元に駒が無ければ、移動先と移動元だけを示す", () => {
+        expect(formatRejectedMove("5e5d+", position)).toBe("☖5四成(55)");
+        expect(formatRejectedMove("P*5e", { ...position, turn: "sente" })).toBe("☗5五歩");
     });
 });

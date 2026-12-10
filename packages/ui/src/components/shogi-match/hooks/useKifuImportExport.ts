@@ -9,7 +9,7 @@ import { t } from "@shogi/i18n";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { formatKifEnding } from "../utils/kifEnding";
 import type { KifEnding, KifMove } from "../utils/kifFormat";
-import { exportToKifString } from "../utils/kifFormat";
+import { exportToKifString, formatRejectedMove, parseToSquare } from "../utils/kifFormat";
 import { parseSfen } from "../utils/kifParser";
 import { buildKifTree, getKifuLeafLines } from "../utils/kifTree";
 import type { ImportKifHandler } from "../utils/kifuImport";
@@ -190,7 +190,14 @@ export function useKifuImportExport({
             if (!result.ok) {
                 if (strict) {
                     throw new Error(
-                        t("match.kifuImport.applyMoveError", { ply: prepared.length + 1, move }),
+                        t("match.kifuImport.applyMoveError", {
+                            ply: prepared.length + 1,
+                            move: formatRejectedMove(
+                                move,
+                                current,
+                                parseToSquare(prepared.at(-1)?.move ?? ""),
+                            ),
+                        }),
                     );
                 }
                 break;
