@@ -10,6 +10,7 @@
 
 import {
     BookSliceError,
+    CsaParseError,
     isKingInCheck,
     isStudyUsiMove,
     kifuEvalToStudyScore,
@@ -451,6 +452,11 @@ const BOOK_SLICE_ERRORS = {
 } satisfies Record<Exclude<BookSliceError["issue"]["code"], "illegalMove">, SimpleMessageId>;
 
 export function explainImportError(error: unknown) {
+    if (error instanceof CsaParseError) {
+        return new Error(t("study.import.csaParseError", { detail: csaParseErrorText(error) }), {
+            cause: error,
+        });
+    }
     if (error instanceof BookSliceError) {
         const issue = error.issue;
         return new Error(

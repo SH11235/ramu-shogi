@@ -180,7 +180,12 @@ export async function openOrCreateStudy({
             if (found) return { studyId: found.id, existing: true };
         }
     }
-    const doc = build(generateStudyId());
+    let doc: StudyDocument;
+    try {
+        doc = build(generateStudyId());
+    } catch (error) {
+        throw explainImportError(error);
+    }
     explainLimits(doc);
     return saveNewStudy(doc, { sync, requiredOwner, shouldCreate });
 }

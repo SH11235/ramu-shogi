@@ -69,7 +69,7 @@ const FULL_SET: Readonly<Record<Exclude<PieceType, "K">, number>> = {
 function fail(line: string | undefined, reason: CsaStartPositionIssue, diagnostic: string): never {
     throw new CsaParseError(
         { code: "invalidStartPosition", ...(line !== undefined && { line }), reason },
-        `CSA の開始局面を解釈できません: ${line === undefined ? "" : `${line} `}(${diagnostic})`,
+        `CSA の開始局面を解釈できません: ${line === undefined ? diagnostic : `${line} (${diagnostic})`}`,
     );
 }
 

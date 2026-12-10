@@ -41,6 +41,13 @@ describe("csaParseErrorText", () => {
         );
     });
 
+    it("診断の文で包み直した例外も、元の理由で示す", () => {
+        const wrapped = new Error("invalid start position in snapshot", {
+            cause: errorOf(TOO_MANY_PAWNS),
+        });
+        expect(csaParseErrorText(wrapped)).toMatch(/^CSA の開始局面を解釈できません（駒の枚数/);
+    });
+
     it("CSA の読み込み以外の例外は、その文のまま返す", () => {
         expect(csaParseErrorText(new Error("別の理由"))).toBe("別の理由");
         expect(csaParseErrorText("文字列")).toBe("文字列");

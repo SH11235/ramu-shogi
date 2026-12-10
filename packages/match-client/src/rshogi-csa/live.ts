@@ -492,6 +492,7 @@ const decodeSnapshotBlock = (
         warnings.push(
             new Error(
                 `invalid start position in snapshot: ${error instanceof Error ? error.message : String(error)}`,
+                { cause: error },
             ),
         );
         start = buildCsaStartPosition([], initialTurn);

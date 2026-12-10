@@ -1219,7 +1219,7 @@ function LiveViewerSession({
                                             detail:
                                                 err instanceof RshogiLiveReconnectLimitError
                                                     ? t("core.live.reconnectLimitError")
-                                                    : err.message,
+                                                    : csaParseErrorText(err),
                                         }),
                           }),
                 }));
