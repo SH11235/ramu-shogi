@@ -443,14 +443,14 @@ describe("貼り付けた棋譜の検証", () => {
                 { kind: "moves", startSfen: HIRATE, moves: ["7g7e"] },
                 { sync, api, replayMovesStrict: replayStoppingAt("7g7e") },
             ),
-        ).rejects.toThrow("1 手目（7g7e）は指せない手です");
+        ).rejects.toThrow("1 手目（☗7五歩(77)）は指せない手です");
         // 歩を飛び越える角（KIF から読んだ手順）も同じ。
         await expect(
             createStudyFromKifuSource(
                 { kind: "moves", startSfen: HIRATE, moves: ["7g7f", "3c3d", "8h3c"] },
                 { sync, api, replayMovesStrict: replayStoppingAt("8h3c") },
             ),
-        ).rejects.toThrow("3 手目（8h3c）は指せない手です");
+        ).rejects.toThrow("3 手目（☗3三角不成(88)）は指せない手です");
         expect(await sync.listLocal()).toEqual([]);
     });
 

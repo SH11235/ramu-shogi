@@ -9,6 +9,7 @@ import {
     type PositionState,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
+import { formatRejectedMove, parseToSquare } from "./kifFormat";
 import type { KifMoveData, KifVariation } from "./kifParser";
 
 export function buildKifTree(
@@ -38,7 +39,11 @@ export function buildKifTree(
                     throw new Error(
                         t("match.kifuImport.applyMoveError", {
                             ply: parent.ply + 1,
-                            move: data.usiMove,
+                            move: formatRejectedMove(
+                                data.usiMove,
+                                parent.positionAfter,
+                                parent.usiMove ? parseToSquare(parent.usiMove) : undefined,
+                            ),
                         }),
                     );
                 }

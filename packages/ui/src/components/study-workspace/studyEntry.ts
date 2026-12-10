@@ -38,7 +38,7 @@ import { matchingMoveElapsedMs, savedMoveElapsedMs } from "../online-game-state"
 import { savedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { formatKifEnding } from "../shogi-match/utils/kifEnding";
-import { formatKifEndingLines } from "../shogi-match/utils/kifFormat";
+import { formatKifEndingLines, formatRejectedMoveInLine } from "../shogi-match/utils/kifFormat";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
 import { explainImportError, type StudyKifuSource, studyStartPositionError } from "./studyImport";
 
@@ -254,7 +254,16 @@ async function assertLegalLine(
     const result = await run(startSfen, [...moves], passRights ? { passRights } : undefined);
     if (result.applied.length >= moves.length && !result.error) return;
     const index = Math.min(result.applied.length, moves.length - 1);
-    throw new Error(t("study.entry.illegalMoveError", { ply: index + 1, move: moves[index] }));
+    throw new Error(
+        t("study.entry.illegalMoveError", {
+            ply: index + 1,
+            move: formatRejectedMoveInLine(
+                parseStudySfen(normalizeStudyStartSfen(startSfen)),
+                moves,
+                index,
+            ),
+        }),
+    );
 }
 
 const RESULT_BY_WINNER = { sente: "WIN_BLACK", gote: "WIN_WHITE" } as const;

@@ -227,7 +227,6 @@
     "kifuEval.tooltipDepth": "深度 {depth, number}",
     "kifuEval.unavailableLabel": "无评估值",
     "kifuImport.applyMoveError": "无法应用{ply, plural, other {第#手}}（{move}）",
-    "kifuImport.applyPlyError": "无法应用{ply, plural, other {第#手}}",
     "kifuImport.applySfenError": "应用 SFEN 失败: {error}",
     "kifuImport.csaCapabilities": "（CSA 也会导入评估值、主要变例和用时）",
     "kifuImport.emptyInputError": "输入为空",

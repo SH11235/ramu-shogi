@@ -417,6 +417,42 @@ export function formatMoveSimple(
 }
 
 /**
+ * 指せなかった手を、利用者に見せる棋譜の表記にする（例: "☖9九香(11)"）。
+ * 移動元に駒が無い手でも USI は出さず、移動先と移動元だけを示す（"☖9九(11)"）。
+ * `position` はその手を指す直前の局面。
+ */
+export function formatRejectedMove(
+    usiMove: string,
+    position: Pick<PositionState, "board" | "turn">,
+    prevTo?: Square,
+): string {
+    const boardMove = /^([1-9][a-i])([1-9][a-i])(\+?)$/.exec(usiMove);
+    if (!boardMove || position.board[boardMove[1] as Square]) {
+        return formatMoveSimple(usiMove, position.turn, position.board, prevTo);
+    }
+    const mark = position.turn === "sente" ? "☗" : "☖";
+    const toText = prevTo === boardMove[2] ? SAME_SQUARE_TEXT : squareToSimple(boardMove[2]);
+    const promoteText = boardMove[3] ? "成" : "";
+    return `${mark}${toText}${promoteText}(${squareToDigits(boardMove[1])})`;
+}
+
+/** 手順 `moves` の `index` 番目（0 始まり）の手を、`start` から並べた直前の局面で `formatRejectedMove` にする。 */
+export function formatRejectedMoveInLine(
+    start: PositionState,
+    moves: readonly string[],
+    index: number,
+): string {
+    let position = start;
+    for (const move of moves.slice(0, index)) {
+        const applied = applyMoveAllowingStudyPass(position, move, { validateTurn: false });
+        if (!applied.ok) break;
+        position = applied.next;
+    }
+    const previous = index > 0 ? parseToSquare(moves[index - 1]) : undefined;
+    return formatRejectedMove(moves[index], position, previous);
+}
+
+/**
  * USI形式のマス座標を簡易表示形式に変換
  * @param sq "5e" のようなUSI形式マス座標
  * @returns "5五" のような半角数字+漢数字表記

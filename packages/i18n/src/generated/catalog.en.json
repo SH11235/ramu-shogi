@@ -814,7 +814,6 @@
     "match.kifuEval.tooltipDepth": "Depth {depth, number}",
     "match.kifuEval.unavailableLabel": "No eval",
     "match.kifuImport.applyMoveError": "Could not apply {ply, plural, one {move #} other {move #}} ({move})",
-    "match.kifuImport.applyPlyError": "Could not apply {ply, plural, one {move #} other {move #}}",
     "match.kifuImport.applySfenError": "Failed to apply SFEN: {error}",
     "match.kifuImport.csaCapabilities": "(CSA also imports evaluation scores, principal variations, and time spent)",
     "match.kifuImport.emptyInputError": "Input is empty",

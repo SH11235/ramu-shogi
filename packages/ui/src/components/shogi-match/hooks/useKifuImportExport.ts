@@ -9,7 +9,7 @@ import { t } from "@shogi/i18n";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { formatKifEnding } from "../utils/kifEnding";
 import type { KifEnding, KifMove } from "../utils/kifFormat";
-import { exportToKifString } from "../utils/kifFormat";
+import { exportToKifString, formatRejectedMoveInLine } from "../utils/kifFormat";
 import { parseSfen } from "../utils/kifParser";
 import { buildKifTree, getKifuLeafLines } from "../utils/kifTree";
 import type { ImportKifHandler } from "../utils/kifuImport";
@@ -158,7 +158,7 @@ export function useKifuImportExport({
     setIsEditMode,
     setIsMatchRunning,
 }: UseKifuImportExportProps): UseKifuImportExportReturn {
-    const assertLegalMoves = async (sfen: string, moves: string[]) => {
+    const assertLegalMoves = async (start: PositionState, sfen: string, moves: string[]) => {
         if (moves.length === 0) return;
         const passRightsOption = buildPassRightsOptionForLegalMoves(
             passRightsSettings,
@@ -167,9 +167,12 @@ export function useKifuImportExport({
         );
         const result = await getPositionService().replayMovesStrict(sfen, moves, passRightsOption);
         if (result.error || result.applied.length !== moves.length) {
+            const index = Math.min(result.applied.length, moves.length - 1);
             throw new Error(
-                result.error ??
-                    t("match.kifuImport.applyPlyError", { ply: result.applied.length + 1 }),
+                t("match.kifuImport.applyMoveError", {
+                    ply: index + 1,
+                    move: formatRejectedMoveInLine(start, moves, index),
+                }),
             );
         }
     };
@@ -180,7 +183,7 @@ export function useKifuImportExport({
         moves: string[],
         strict: boolean,
     ) => {
-        if (strict) await assertLegalMoves(sfen, moves);
+        if (strict) await assertLegalMoves(startPosition, sfen, moves);
 
         const prepared: { move: string; next: PositionState }[] = [];
         let current = startPosition;
@@ -190,7 +193,10 @@ export function useKifuImportExport({
             if (!result.ok) {
                 if (strict) {
                     throw new Error(
-                        t("match.kifuImport.applyMoveError", { ply: prepared.length + 1, move }),
+                        t("match.kifuImport.applyMoveError", {
+                            ply: prepared.length + 1,
+                            move: formatRejectedMoveInLine(startPosition, moves, prepared.length),
+                        }),
                     );
                 }
                 break;
@@ -359,7 +365,7 @@ export function useKifuImportExport({
         }
 
         const moves = movesToLoad.filter(Boolean);
-        await assertLegalMoves(startSfenToLoad, moves);
+        await assertLegalMoves(startPosition, startSfenToLoad, moves);
         const mainLine = moves.map((usiMove, index) => ({ ...moveData[index], usiMove }));
         const tree = buildKifTree(startPosition, startSfenToLoad, mainLine, variations);
         if (variations?.length) {
@@ -367,7 +373,7 @@ export function useKifuImportExport({
                 if (line.length === moves.length && line.every((move, i) => move === moves[i])) {
                     continue;
                 }
-                await assertLegalMoves(startSfenToLoad, line);
+                await assertLegalMoves(startPosition, startSfenToLoad, line);
             }
         }
 

@@ -187,3 +187,58 @@ it("rshogi の棋譜を読めなければ、読めない理由を表示言語の
     );
     expect(createStudy).not.toHaveBeenCalled();
 });
+
+describe("指せない手を含む棋譜", () => {
+    const rejectSecondMove = (deps: StudyImportDeps) => {
+        deps.replayMovesStrict = vi.fn(async (_sfen: string, moves: string[]) => ({
+            applied: moves.slice(0, 1),
+            error: "illegal",
+        }));
+    };
+
+    it("何手目かと、その手を棋譜の表記で示す", async () => {
+        const { createStudy, deps } = setupImport();
+        rejectSecondMove(deps);
+        const source = parseKifuTextForStudy("1 ７六歩(77)\n2 ９九玉(11)");
+
+        await expect(createStudyFromKifuSource(source, deps)).rejects.toThrow(
+            "2 手目（☖9九香不成(11)）は指せない手です。棋譜を確かめてください。",
+        );
+        expect(createStudy).not.toHaveBeenCalled();
+    });
+
+    it("移動元に駒が無い手も、内部の記法を出さずに示す", async () => {
+        const { deps } = setupImport();
+        rejectSecondMove(deps);
+        const source = parseKifuTextForStudy("startpos moves 7g7f 5e5d");
+
+        await expect(createStudyFromKifuSource(source, deps)).rejects.toThrow(
+            "2 手目（☖5四(55)）は指せない手です。棋譜を確かめてください。",
+        );
+    });
+});
+
+it.each([
+    ["5e5d", "定跡に指せない手があります: ☗5四(55)"],
+    ["7g7f?", "定跡の手の形式が正しくありません"],
+])("定跡 JSON の手 %s は、棋譜の表記か形式の誤りとして示す", (move, message) => {
+    const zero = "0".repeat(64);
+    const key = STUDY_HIRATE_SFEN.split(" ").slice(0, 3).join(" ");
+    const text = JSON.stringify({
+        content_sha256: zero,
+        format: "rshogi-book-slice",
+        version: 1,
+        header: {
+            master: { name: "book-v1" },
+            start_sfen: STUDY_HIRATE_SFEN,
+            root_moves: [],
+            root_key: key,
+        },
+        positions: {
+            [key]: { moves: { [move]: { origin: "tree", line_rank: 0, value_black: null } } },
+        },
+        errors: [],
+    });
+    const signed = text.replace(zero, sha256Hex(utf8Encode(text)));
+    expect(() => parseKifuTextForStudy(signed)).toThrow(message);
+});
