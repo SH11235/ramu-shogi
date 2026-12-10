@@ -490,7 +490,9 @@ pub struct EngineRegistration {
     pub path: String,
     #[serde(rename = "displayName")]
     pub display_name: String,
+    #[serde(default)]
     pub author: String,
+    #[serde(default)]
     pub options: Vec<UsiOptionDef>,
 }
 

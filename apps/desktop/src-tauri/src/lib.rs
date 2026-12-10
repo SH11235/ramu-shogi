@@ -6,6 +6,7 @@ mod csa_session;
 mod csa_sink;
 mod csa_types;
 mod engine_lock;
+mod engine_store;
 mod native_analysis;
 #[path = "../../../../packages/rust-core/shared/nnue_settings.rs"]
 mod nnue_settings;
@@ -2179,14 +2180,7 @@ async fn usi_engine_start(
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
-    let registrations: Vec<usi_engine::EngineRegistration> = store
-        .get("engines")
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
-
-    let reg = registrations
-        .iter()
-        .find(|r| r.id == registration_id)
+    let reg = engine_store::find_registration(&*store, &registration_id)?
         .ok_or("エンジンが見つかりません")?;
 
     // Load saved options
@@ -2276,24 +2270,7 @@ async fn usi_engine_save(
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
-    let mut registrations: Vec<usi_engine::EngineRegistration> = store
-        .get("engines")
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
-
-    // Upsert
-    if let Some(existing) = registrations.iter_mut().find(|r| r.id == registration.id) {
-        *existing = registration;
-    } else {
-        registrations.push(registration);
-    }
-
-    store.set(
-        "engines",
-        serde_json::to_value(&registrations).map_err(|e| format!("serialize error: {e}"))?,
-    );
-    store.save().map_err(|e| format!("store save error: {e}"))?;
-    Ok(())
+    engine_store::upsert_registration(&*store, registration)
 }
 
 #[tauri::command]
@@ -2301,24 +2278,7 @@ async fn usi_engine_delete(app: AppHandle, registration_id: String) -> Result<()
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
-    let mut registrations: Vec<usi_engine::EngineRegistration> = store
-        .get("engines")
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
-
-    registrations.retain(|r| r.id != registration_id);
-
-    store.set(
-        "engines",
-        serde_json::to_value(&registrations).map_err(|e| format!("serialize error: {e}"))?,
-    );
-
-    // Also remove saved options
-    let options_key = format!("engine-options:{registration_id}");
-    store.delete(&options_key);
-
-    store.save().map_err(|e| format!("store save error: {e}"))?;
-    Ok(())
+    engine_store::delete_registration(&*store, &registration_id)
 }
 
 #[tauri::command]
@@ -2334,11 +2294,7 @@ async fn usi_engine_list(app: AppHandle) -> Result<Vec<usi_engine::EngineRegistr
     let store = app
         .store("store.json")
         .map_err(|e| format!("store error: {e}"))?;
-    let registrations: Vec<usi_engine::EngineRegistration> = store
-        .get("engines")
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
-    Ok(registrations)
+    engine_store::load_registrations(&*store)
 }
 
 #[tauri::command]
