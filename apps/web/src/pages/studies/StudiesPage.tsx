@@ -43,6 +43,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
+import { LoadingIndicator } from "../../components/PageLoading";
 import { Section } from "../../components/Section";
 import { StatusBanner } from "../../components/StatusBanner";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
@@ -476,11 +477,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 {error && <StatusBanner variant="error">{error}</StatusBanner>}
                 {remoteError && <StatusBanner variant="error">{remoteError}</StatusBanner>}
 
-                {isLoading && (
-                    <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
-                        {t("common.loadingMessage")}
-                    </p>
-                )}
+                {isLoading && <LoadingIndicator />}
 
                 {!isLoading && items.length === 0 && (
                     <>

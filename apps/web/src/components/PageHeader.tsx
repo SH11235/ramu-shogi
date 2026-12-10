@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { formatDocumentTitle } from "../seo/route-meta";
 import { NavDrawer } from "./NavDrawer";
 
-interface BreadcrumbItem {
+export interface BreadcrumbItem {
     label: string;
     to?: string;
     search?: Record<string, string | number>;

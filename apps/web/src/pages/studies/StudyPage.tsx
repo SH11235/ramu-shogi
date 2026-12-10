@@ -29,6 +29,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
+import { LoadingIndicator } from "../../components/PageLoading";
 import { Section } from "../../components/Section";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
@@ -797,9 +798,7 @@ export default function StudyPage(): ReactElement {
             />
             {state.status === "loading" && (
                 <PageContainer width="narrow">
-                    <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
-                        {t("studiesPage.detail.loadingMessage")}
-                    </p>
+                    <LoadingIndicator message={t("studiesPage.detail.loadingMessage")} />
                 </PageContainer>
             )}
             {state.status === "not_found" && (

@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
 
-type PageContainerWidth = "form" | "narrow" | "standard" | "wide";
+export type PageContainerWidth = "form" | "narrow" | "standard" | "wide";
 
 // 幅はページ種別ごとの意図でまとめる。form=入力フォーム, narrow=長文,
 // standard=一覧/詳細, wide=盤面など横に広い内容。
