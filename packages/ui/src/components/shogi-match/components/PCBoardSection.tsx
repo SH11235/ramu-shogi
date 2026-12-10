@@ -116,8 +116,15 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
 
                     {/* ステータス行: [手数] [手番] [反転ボタン] */}
                     <div className="flex items-center justify-end w-full gap-4">
-                        {/* 手数表示 */}
-                        <output className={`${TEXT_CLASSES.moveCount} !m-0 whitespace-nowrap`}>
+                        {/* 棋譜を見るだけの画面では、手数は棋譜の欄の移動の欄で見せる。移動の欄の手数は
+                            読み上げられないので、観戦で手が届いたときの通知のためにここは隠して残す。 */}
+                        <output
+                            className={
+                                viewerMode
+                                    ? "sr-only"
+                                    : `${TEXT_CLASSES.moveCount} !m-0 whitespace-nowrap`
+                            }
+                        >
                             {moves.length === 0
                                 ? t("match.kifuPanel.initialPositionLabel")
                                 : t("match.pcBoard.moveNumberLabel", { count: moves.length })}

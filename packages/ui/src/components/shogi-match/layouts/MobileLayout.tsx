@@ -224,11 +224,14 @@ export function MobileLayout({
     // ヘッダー中央の「手数・反転・サウンド」。
     const headerControls = (
         <>
-            <span className="hidden min-[360px]:inline shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light tabular-nums">
-                {moves.length === 0
-                    ? t("match.mobileLayout.initialPositionLabel")
-                    : t("match.mobileLayout.moveCountLabel", { count: moves.length })}
-            </span>
+            {/* 棋譜を見るだけの画面では、手数は手送りの行の「現在/全体」だけで示す。 */}
+            {!viewerMode && (
+                <span className="hidden min-[360px]:inline shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light tabular-nums">
+                    {moves.length === 0
+                        ? t("match.mobileLayout.initialPositionLabel")
+                        : t("match.mobileLayout.moveCountLabel", { count: moves.length })}
+                </span>
+            )}
             <button
                 type="button"
                 onClick={handleFlipBoard}

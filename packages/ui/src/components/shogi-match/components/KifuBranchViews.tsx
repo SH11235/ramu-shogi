@@ -178,7 +178,7 @@ export function KifuSelectedBranchView({
                                     role="option"
                                     aria-selected={isCurrent}
                                     className={`
-                                        grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm font-mono tabular-nums rounded
+                                        grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm rounded
                                         cursor-pointer hover:bg-accent/50
                                         ${isCurrent ? "bg-accent" : ""}
                                         ${isBranchPart ? "border-l-2 border-wafuu-shu/50 ml-1" : ""}
@@ -192,7 +192,7 @@ export function KifuSelectedBranchView({
                                     }}
                                     tabIndex={0}
                                 >
-                                    <span className="text-right text-xs text-wafuu-sumi-light">
+                                    <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
                                         {node.ply}
                                     </span>
                                     <span className="font-medium">{node.displayText}</span>
