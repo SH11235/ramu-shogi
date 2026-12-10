@@ -2401,12 +2401,10 @@ export interface MessageArgs {
     "study.position.startLabel": undefined;
     "study.positionBand.bestMoveLabel": undefined;
     "study.positionBand.depthLabel": { "depth": string | number };
-    "study.positionBand.elapsedLabel": undefined;
     "study.positionBand.liveAccessibleLabel": undefined;
     "study.positionBand.liveLabel": undefined;
     "study.positionBand.preparingLabel": undefined;
     "study.positionBand.previewPvLabel": undefined;
-    "study.positionBand.readingDepthStatus": { "depth": string | number };
     "study.positionBand.readingLabel": undefined;
     "study.positionBand.recordedLabel": undefined;
     "study.positionBand.unanalyzedLabel": undefined;

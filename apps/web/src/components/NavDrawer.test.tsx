@@ -105,4 +105,16 @@ describe("NavDrawer", () => {
             expect(trigger.getAttribute("aria-expanded")).toBe("false");
         });
     });
+
+    it("修飾キーを押したままの「ログイン」は、渡した処理を呼ばずにブラウザに任せる", () => {
+        const onNavigate = vi.fn();
+        render(<NavDrawer login={{ href: "/auth?next=%2Fstudies%2Fabc", onNavigate }} />);
+        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+
+        const link = screen.getByRole("link", { name: "ログイン" });
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+        link.dispatchEvent(event);
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+    });
 });

@@ -6,14 +6,6 @@ import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
 import { type StudyReadMode, StudyReadModeGroup } from "./StudyReadModeGroup";
-import {
-    formatStudyClock,
-    formatStudyNodes,
-    type StudyReadingSnapshot,
-    studyReadingDepth,
-    studyReadingNodes,
-    useStudyReadingClock,
-} from "./studyReadingProgress";
 import { formatStudyScore, studyScoreSide } from "./studyView";
 
 /** 帯の 1 段に出す読み（最善手・評価値・深さ）。 */
@@ -48,8 +40,6 @@ export function StudyPositionBand({
     awaitingFirstReading = false,
     readMode,
     onPlayRecord,
-    readingProgress,
-    rootMoveCount = null,
     singleRow = false,
 }: {
     /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
@@ -78,14 +68,6 @@ export function StudyPositionBand({
      */
     onPlayRecord?: () => void;
     /**
-     * 読みの進み具合（読んだ時間・読んでいる段・局面数）を帯に出す（スマートフォン。PC は候補手の欄の
-     * 見出しに出す）。時計は右端でいつも同じ所に置き、下の段に進み具合を出す。
-     * 読み始める前は null。渡さなければ出さない。
-     */
-    readingProgress?: StudyReadingSnapshot | null;
-    /** この局面の合法手の数（読んでいる段の本が揃ったかに使う）。分からなければ null。 */
-    rootMoveCount?: number | null;
-    /**
      * 帯を 1 段にして、読み方のグループと同じ行に並べる（スマートフォン。盤と候補手の一覧を送らずに
      * 1 画面に収めるため）。手と評価値の下に、記録か今の読みかと深さ（読み終えたら知らせ）を小さく出し、
      * 進み具合は候補手の欄の見出しに任せる。
@@ -93,18 +75,6 @@ export function StudyPositionBand({
     singleRow?: boolean;
 }): ReactElement {
     const statusId = useId();
-    const showsProgress = !singleRow && reading && readingProgress !== undefined;
-    const elapsedMs = useStudyReadingClock(readingProgress, showsProgress);
-    const progressDepth = readingProgress
-        ? studyReadingDepth(readingProgress, rootMoveCount)
-        : null;
-    const progressNodes = readingProgress ? studyReadingNodes(readingProgress) : null;
-    const progressText = [
-        ...(progressDepth !== null
-            ? [t("study.positionBand.readingDepthStatus", { depth: progressDepth })]
-            : []),
-        ...(progressNodes !== null ? [formatStudyNodes(progressNodes)] : []),
-    ].join(t("study.readingProgress.statSeparator"));
     // 評価値の無い結果でも、最善手があれば記録として出す。
     const hasRecord = record !== null && (record.score !== null || record.bestMove !== null);
     const shownNotice = reading ? null : notice;
@@ -207,20 +177,8 @@ export function StudyPositionBand({
                         >
                             {noticeShort ?? shownNotice}
                         </span>
-                    ) : showsProgress ? (
-                        <span className="flex h-[1.1rem] min-w-0 items-baseline gap-1.5 text-xs tabular-nums text-wafuu-sumi-light max-[359px]:gap-1">
-                            {/* 上の段の手の表記と左端をそろえる。 */}
-                            <span className="w-[2.5em] shrink-0 max-[359px]:w-[2.2em]" />
-                            <span className="min-w-0 truncate">{progressText}</span>
-                        </span>
                     ) : null}
                 </output>
-                {showsProgress && (
-                    <span className="flex h-full w-14 shrink-0 items-center justify-end border-l border-border pr-2.5 text-xs tabular-nums text-wafuu-sumi-light max-[359px]:w-12 max-[359px]:pr-2">
-                        <span className="sr-only">{t("study.positionBand.elapsedLabel")} </span>
-                        {elapsedMs !== null ? formatStudyClock(elapsedMs) : ""}
-                    </span>
-                )}
                 {/* 帯のほかの値は読み上げないが、読み終えたことは知らせる。読み上げの領域は先に置いておき、
                     文だけを入れ替える（領域と文を同時に足すと読み上げられないことがある）。 */}
                 <span role="status" className="sr-only">
@@ -342,9 +300,16 @@ function BandRow({
     );
     const sub =
         note !== undefined ? (
-            <span aria-hidden="true" className="truncate" title={note}>
-                {note}
-            </span>
+            <>
+                <span aria-hidden="true" className="truncate" title={note}>
+                    {note}
+                </span>
+                {/* 知らせに替えても、どの値の段か（記録・深さ）は読み上げで伝える。 */}
+                <span className="sr-only">
+                    {label}
+                    {depthText}
+                </span>
+            </>
         ) : label !== null || depthText !== null ? (
             <>
                 {label}
@@ -362,7 +327,7 @@ function BandRow({
                     {scoreEl}
                 </span>
                 {sub !== null && (
-                    <span className="flex h-4 min-w-0 items-baseline whitespace-nowrap text-xs leading-4 text-wafuu-sumi-light">
+                    <span className="flex h-4 min-w-0 items-baseline overflow-hidden whitespace-nowrap text-xs leading-4 text-wafuu-sumi-light">
                         {sub}
                     </span>
                 )}

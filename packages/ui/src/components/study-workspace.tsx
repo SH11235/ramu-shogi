@@ -263,14 +263,14 @@ interface StudyWorkspaceCommonProps {
     readOnly?: boolean;
     shareDialog?: { open: boolean; onOpen: () => void };
     /**
-     * 「新しいノート」（いまのノートから写す・棋譜を読む）。渡さなければ出さない。
-     * どちらも、作ったノートを開くところまで呼び出し側が行い、失敗時は例外を投げる。
-     */
-    /**
      * スマートフォンで、表示の切り替えの行の左端に置くもの（アプリのメニューなど）。画面の見出しを
      * 省いて盤と候補手に高さを回すときに、見出しの入口をここへ移す。
      */
     mobileLeading?: ReactNode;
+    /**
+     * 「新しいノート」（いまのノートから写す・棋譜を読む）。渡さなければ出さない。
+     * どちらも、作ったノートを開くところまで呼び出し側が行い、失敗時は例外を投げる。
+     */
     newNote?: {
         onCreateFromNote: (doc: StudyDocument, options: StudyNewNoteOptions) => Promise<void>;
         onImport: (source: StudyKifuSource, options: StudyNewNoteOptions) => Promise<void>;
@@ -2060,7 +2060,6 @@ function StudyWorkspaceContent({
             reading={bandReading}
             // 進み具合は候補手の欄の見出しに出す。スマートフォンは帯を読み方と同じ 1 行にまとめる。
             singleRow={isMobile}
-            rootMoveCount={rootMoveCount}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
             noticeShort={t("study.workspace.autoReadingFinishedShortNotice")}
@@ -2189,6 +2188,10 @@ function StudyWorkspaceContent({
     // 出さない。元の棋譜へのリンクがあるときだけ置く。
     const mobileMenuInfo = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
+            {/* スマートフォンではページの見出しを省くので、開いているノートの表題はここで確かめる。 */}
+            <span className="w-full truncate text-sm font-medium text-wafuu-sumi" title={doc.title}>
+                {doc.title}
+            </span>
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             {originLink && <span className="truncate">{originLink}</span>}
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
@@ -2431,7 +2434,7 @@ function StudyWorkspaceContent({
                             // この局面の読みは帯にラムが出るので、タブには帯に出ない読み（全体の解析・
                             // 詰み探索・別の局面の読み）だけを知らせる。
                             isReading={isReading && !bandReading}
-                            // ログインしていないことは見出しの「ログイン」と操作のメニューの保存先で分かるので、
+                            // ログインしていないことはメニューの「ログイン」と操作のメニューの保存先で分かるので、
                             // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す。
                             saveStrip={
                                 readOnly ||

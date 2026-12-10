@@ -594,7 +594,7 @@ function CandidateRow({
                 </div>
                 {/* 詰めた行では深さを読み筋の頭に置き、手と評価値の段を狭い画面でも切らさない。 */}
                 {(rest.length > 0 || compact) && (
-                    <p className={cn("text-xs text-wafuu-sumi-light", "line-clamp-2")}>
+                    <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
                         {compact && depthEl}
                         {compact && rest.length > 0 && " "}
                         {rest.map((move) => move.displayText).join(" ")}
@@ -772,8 +772,9 @@ export function StudyCandidatesPanel({
     );
 
     const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
-    // 読んでいる途中の候補をまだ出さず、保存した結果を出している間は、見出しを今の読みの 1 段にまとめる
-    // （詰めた欄で見出しを 2 段重ねない）。保存した結果の説明は読み終えると出る。
+    // 読んでいる途中の候補をまだ出さず、保存した結果を出している間は、見出しを今の読みの 1 段にまとめ、
+    // 頭に記録の深さを出す（詰めた欄で見出しを 2 段重ねない）。保存した結果の説明は、今の読みの見出しが
+    // 消えると出る。
     const mergedHeader =
         compact && (!!shownLive || autoPreparing) && !showLiveCandidates && !!mainResult;
     const treeRequestRow = treeRequest && (
