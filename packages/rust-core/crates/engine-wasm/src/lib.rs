@@ -349,7 +349,8 @@ fn parse_moves(value: Option<JsValue>) -> Result<Vec<String>, JsValue> {
     let array: js_sys::Array = value
         .dyn_into()
         .map_err(|_| JsValue::from_str("moves must be an array"))?;
-    let mut moves = Vec::with_capacity(array.length() as usize);
+    // 長さだけ大きい疎な配列もあるので、長さから先に確保しない
+    let mut moves = Vec::new();
     for mv in array.iter() {
         let mv = mv
             .as_string()
@@ -394,16 +395,18 @@ fn build_position(
     sfen: &str,
     moves: &[String],
     pass_rights: Option<PassRightsInput>,
-) -> Result<Position, JsValue> {
+) -> Result<Position, String> {
     let mut position = Position::new();
     if sfen.trim() == "startpos" {
-        position
-            .set_sfen(SFEN_HIRATE)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        position.set_hirate();
     } else {
-        position
-            .set_sfen(sfen)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        position.set_sfen(sfen).map_err(|e| e.to_string())?;
+    }
+    // set_sfen は玉の総数だけを見るが、合法手の生成は各色の玉が 1 枚までを前提にする
+    for color in [Color::Black, Color::White] {
+        if position.pieces(color, PieceType::King).count() > 1 {
+            return Err(format!("{color:?} has more than one king"));
+        }
     }
 
     // パス権を有効化（movesを適用する前に設定）
@@ -414,7 +417,7 @@ fn build_position(
     position.clear_checkers_without_king();
 
     for mv in moves {
-        apply_move_to_position(&mut position, mv).map_err(js_error)?;
+        apply_move_to_position(&mut position, mv)?;
     }
 
     Ok(position)
@@ -614,7 +617,7 @@ pub fn wasm_get_legal_moves(
         .transpose()
         .map_err(|e| JsValue::from_str(&format!("invalid passRights: {e}")))?;
 
-    let position = build_position(&sfen, &parsed_moves, pass_rights)?;
+    let position = build_position(&sfen, &parsed_moves, pass_rights).map_err(js_error)?;
     let mut list = MoveList::new();
     generate_legal_allowing_missing_kings(&position, &mut list);
     let legal_moves: Vec<String> = list.as_slice().iter().map(|mv| mv.to_usi()).collect();
@@ -815,7 +818,7 @@ pub fn load_position(
         .map(swb::from_value)
         .transpose()
         .map_err(|e| JsValue::from_str(&format!("invalid passRights: {e}")))?;
-    let position = build_position(sfen, &moves, pass_rights)?;
+    let position = build_position(sfen, &moves, pass_rights).map_err(js_error)?;
 
     with_analysis_engine(|engine| {
         replace_position(engine, position);
@@ -1235,8 +1238,16 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
     match option {
         EngineOption::HashMb(size_mb) => {
             let size_mb = tt_size_mb_for_wasm(size_mb);
-            engine.search_mut()?.resize_tt(size_mb);
-            engine.tt_size_mb = size_mb;
+            let unchanged = size_mb == engine.tt_size_mb;
+            let search = engine.search_mut()?;
+            if unchanged {
+                search.clear_tt();
+            } else {
+                // resize_tt は古い表を持ったまま新しい表を確保するので、先に最小の表へ替えて手放す
+                search.resize_tt(1);
+                search.resize_tt(size_mb);
+                engine.tt_size_mb = size_mb;
+            }
         }
         // スレッド数はスレッドプールと一緒に init で決まるので、呼び出し側が次の init に回す。
         EngineOption::Threads(_) => {}
@@ -1480,8 +1491,17 @@ mod tests {
         assert_eq!(engine.default_multi_pv, 1);
         assert_eq!(engine.threads, 1);
         assert_eq!(engine.update_min_nodes, 7);
+
+        with_analysis_engine(|engine| {
+            engine.default_multi_pv = 5;
+            apply_moves_to_engine(engine, &["7g7f".into()])
+        })
+        .unwrap();
         init(None).unwrap();
-        engine_state(|engine| assert_eq!(engine.tt_size_mb, DEFAULT_TT_SIZE_MB));
+        engine_state(|engine| {
+            assert_eq!(engine.default_multi_pv, 1);
+            assert_eq!(engine.position.to_sfen(), SFEN_HIRATE);
+        });
     }
 
     #[test]
@@ -1490,6 +1510,18 @@ mod tests {
         assert_eq!(tt_size_mb_for_wasm(64), 64);
         assert_eq!(tt_size_mb_for_wasm(4096), MAX_TT_SIZE_MB);
         assert_eq!(tt_size_mb_for_wasm(usize::MAX), MAX_TT_SIZE_MB);
+
+        let mut engine = EngineState::new(1, 1);
+        for size_mb in [2, 2, 1] {
+            apply_engine_option(&mut engine, EngineOption::HashMb(size_mb)).unwrap();
+            assert_eq!(engine.tt_size_mb, size_mb);
+        }
+    }
+
+    #[test]
+    fn positions_with_two_kings_on_one_side_are_refused() {
+        assert!(build_position("9/9/9/9/9/9/9/9/4KK3 b - 1", &[], None).is_err());
+        assert!(build_position("4k4/9/9/9/9/9/9/9/4KK3 b - 1", &[], None).is_err());
     }
 
     #[test]
@@ -1604,8 +1636,16 @@ mod tests {
     fn a_model_that_fails_to_load_keeps_the_current_evaluator() {
         let _restore = RestoreEvaluator::capture();
         set_material_level(MaterialLevel::Lv1);
+        with_analysis_engine(|engine| {
+            engine.default_multi_pv = 5;
+            Ok(())
+        })
+        .unwrap();
         assert!(load_model_bytes(&[0; 64]).is_err());
         assert!(is_material_enabled());
-        assert!(engine_state(|engine| engine.search.is_some()));
+        engine_state(|engine| {
+            assert_eq!(engine.default_multi_pv, 5);
+            assert!(engine.search.is_some());
+        });
     }
 }
