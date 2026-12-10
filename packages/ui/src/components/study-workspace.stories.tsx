@@ -1139,3 +1139,59 @@ export const 読む_別のAIの途中の値では印が付かない: Story = {
         ).not.toBeInTheDocument();
     },
 };
+
+// 局面の帯に、この局面へ来た手・1 手前の局面の最善手・判定を並べる。1 手目は判定なし（最善と違うが落差が
+// 小さい）、2 手目は疑問手、3 手目は最善手、4 手目は悪手。
+const reviewed = (() => {
+    const base = createTestStudy();
+    const scores = [cp(30), cp(20), cp(300), cp(310), cp(1000)];
+    const pvs = [
+        ["2g2f", "8c8d"],
+        ["8c8d", "2g2f"],
+        ["2g2f", "4a3b"],
+        ["4a3b", "2f2e"],
+        ["2f2e", "8d8e"],
+    ];
+    const ops: StudyOp[] = [
+        {
+            type: "ensureLayer",
+            spec: TEST_LAYER_SPEC,
+            display: { label: "RAMU・1 秒", nnueName: "RAMU" },
+        },
+        ...base.ids.map((id, index) =>
+            putScoreOp(id, scores[index], { pv: pvs[index], depth: 14 + index }),
+        ),
+    ];
+    return { doc: applyStudyOps(base.doc, ops), ids: base.ids };
+})();
+const bandStory = (initialPly: number, viewport: "phone" | "desktop"): Story => ({
+    args: { doc: reviewed.doc, initialPly },
+    globals: { viewport: { value: viewport, isRotated: false } },
+});
+
+export const 帯_判定なし_スマホ = bandStory(1, "phone");
+export const 帯_疑問手_スマホ = bandStory(2, "phone");
+export const 帯_最善手_スマホ = bandStory(3, "phone");
+export const 帯_悪手_スマホ = bandStory(4, "phone");
+export const 帯_開始局面_スマホ = bandStory(0, "phone");
+export const 帯_判定なし_PC = bandStory(1, "desktop");
+export const 帯_疑問手_PC = bandStory(2, "desktop");
+export const 帯_最善手_PC = bandStory(3, "desktop");
+export const 帯_悪手_PC = bandStory(4, "desktop");
+export const 帯_開始局面_PC = bandStory(0, "desktop");
+export const 帯_悪手を読んでいる_スマホ: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: reviewed.doc,
+        initialPly: 4,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(reviewed.ids[4], { preview: preview(cp(980), 22, ["2f2e", "8d8e"]) }),
+        }),
+    },
+    globals: { viewport: { value: "phone", isRotated: false } },
+};
+export const 帯_悪手を読んでいる_PC: Story = {
+    ...帯_悪手を読んでいる_スマホ,
+    globals: { viewport: { value: "desktop", isRotated: false } },
+};

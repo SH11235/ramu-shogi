@@ -2415,10 +2415,15 @@ export interface MessageArgs {
     "study.position.otherLabel": undefined;
     "study.position.senteLabel": undefined;
     "study.position.startLabel": undefined;
+    "study.positionBand.bestLabel": undefined;
     "study.positionBand.bestMoveLabel": undefined;
+    "study.positionBand.bestVerdict": undefined;
+    "study.positionBand.blunderShortBadge": undefined;
     "study.positionBand.depthLabel": { "depth": string | number };
     "study.positionBand.liveAccessibleLabel": undefined;
     "study.positionBand.liveLabel": undefined;
+    "study.positionBand.mistakeShortBadge": undefined;
+    "study.positionBand.playedLabel": undefined;
     "study.positionBand.preparingLabel": undefined;
     "study.positionBand.previewPvLabel": undefined;
     "study.positionBand.readingLabel": undefined;

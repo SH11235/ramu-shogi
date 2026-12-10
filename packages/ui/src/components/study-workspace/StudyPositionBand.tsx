@@ -1,6 +1,6 @@
 import type { StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { t } from "@shogi/i18n";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -15,6 +15,44 @@ export interface StudyBandLine {
     score: StudyScore | null;
     depth: number | null;
 }
+
+/** 指した手の判定。悪手・疑問手は評価値の落差、最善手は 1 手前の局面の最善手と同じ手。 */
+export type StudyBandVerdict = "blunder" | "dubious" | "best";
+
+/** 解析済みの局面で、この局面へ来た手と 1 手前の局面の最善手を並べる値。 */
+export interface StudyBandPlayed {
+    /** この局面へ来た手の表記。 */
+    move: string;
+    /** 指した後の局面（この局面）の評価値と深さ。 */
+    score: StudyScore | null;
+    depth: number | null;
+    verdict: StudyBandVerdict | null;
+    /** 1 手前の局面の最善手。`verdict` が最善手のときは null。 */
+    best: StudyBandLine | null;
+    /** 1 手前の局面から最善手の読み筋を盤で見せる。 */
+    onPlayBest?: () => void;
+}
+
+const VERDICT_BADGE: Record<
+    StudyBandVerdict,
+    { label: SimpleMessageId; shortLabel: SimpleMessageId; className: string }
+> = {
+    blunder: {
+        label: "study.reviewList.blunderBadge",
+        shortLabel: "study.positionBand.blunderShortBadge",
+        className: "border-study-blunder-border bg-study-blunder-bg text-study-blunder",
+    },
+    dubious: {
+        label: "study.reviewList.mistakeBadge",
+        shortLabel: "study.positionBand.mistakeShortBadge",
+        className: "border-study-dubious-border bg-study-dubious-bg text-study-dubious",
+    },
+    best: {
+        label: "study.positionBand.bestVerdict",
+        shortLabel: "study.positionBand.bestVerdict",
+        className: "border-border text-wafuu-sumi-light",
+    },
+};
 
 export function studyBandScoreColor(line?: StudyBandLine | null): string {
     const side = studyScoreSide(line?.score ?? null);
@@ -41,6 +79,7 @@ export function StudyPositionBand({
     readMode,
     onPlayRecord,
     singleRow = false,
+    played = null,
 }: {
     /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
     live: StudyBandLine | null;
@@ -73,6 +112,11 @@ export function StudyPositionBand({
      * 進み具合は候補手の欄の見出しに任せる。
      */
     singleRow?: boolean;
+    /**
+     * 解析済みの局面で、この局面へ来た手・1 手前の局面の最善手・判定。読んでいない間は、この局面の記録の
+     * 代わりにこれを出す（この局面の最善手は候補手の欄に任せる）。
+     */
+    played?: StudyBandPlayed | null;
 }): ReactElement {
     const statusId = useId();
     // 評価値の無い結果でも、最善手があれば記録として出す。
@@ -83,7 +127,10 @@ export function StudyPositionBand({
     // 今の読みが記録に届くまでは記録を 1 段で出し、届いたら同じ段を今の読みに替える（段の数を変えず、
     // 手と評価値をいつも帯の上下の中央に置く）。
     const showsRecordWhileReading = reading && hasRecord && live === null;
-    const upper = showsRecordWhileReading ? (
+    const showsPlayed = !reading && played !== null;
+    const upper = showsPlayed ? (
+        <PlayedRows played={played} stacked={singleRow} />
+    ) : showsRecordWhileReading ? (
         <BandRow
             label={t("study.positionBand.recordedLabel")}
             line={record}
@@ -171,7 +218,7 @@ export function StudyPositionBand({
                     )}
                 >
                     {upper}
-                    {singleRow ? null : shownNotice !== null ? (
+                    {singleRow || showsPlayed ? null : shownNotice !== null ? (
                         <span
                             aria-hidden="true"
                             className="truncate text-xs text-wafuu-sumi max-[359px]:text-xs"
@@ -210,6 +257,158 @@ export function StudyPositionBand({
         </div>
     );
 }
+
+/**
+ * この局面へ来た手と、1 手前の局面の最善手を同じ形の 2 段で並べる（PC）。スマートフォンは指した手と判定を
+ * 上の段に、最善手を下の小さな段に出す。最善手を指したときは 1 段だけにする。
+ */
+function PlayedRows({
+    played,
+    stacked,
+}: {
+    played: StudyBandPlayed;
+    stacked: boolean;
+}): ReactElement {
+    // 行頭には判定の札を置き、判定が無ければ「この手」と書く（最善の段の「最善」と同じ列）。
+    const lead = played.verdict ? (
+        <span
+            className={cn(
+                "shrink-0 rounded border px-1 text-xs font-medium",
+                VERDICT_BADGE[played.verdict].className,
+            )}
+        >
+            {/* 幅の狭い画面では短い札にして、指した手の表記を切らさない（日本語は同じ札）。 */}
+            <span className="max-[359px]:sr-only">{t(VERDICT_BADGE[played.verdict].label)}</span>
+            <span aria-hidden="true" className="hidden max-[359px]:inline">
+                {t(VERDICT_BADGE[played.verdict].shortLabel)}
+            </span>
+            <span className="sr-only">{t("study.positionBand.playedLabel")}</span>
+        </span>
+    ) : (
+        <span className="shrink-0 text-xs text-wafuu-sumi-light">
+            {t("study.positionBand.playedLabel")}
+        </span>
+    );
+    const scoreEl = (score: StudyScore | null, primary: boolean) => (
+        <span
+            className={cn(
+                "whitespace-nowrap text-right font-mono tabular-nums",
+                primary
+                    ? cn("min-w-[5ch] max-[399px]:min-w-0 max-[399px]:text-xs", scoreColor(score))
+                    : "text-xs",
+            )}
+        >
+            {formatStudyScore(score)}
+        </span>
+    );
+    const depthEl = (depth: number | null) => (
+        <span className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light">
+            {depth !== null ? t("study.positionBand.depthLabel", { depth }) : null}
+        </span>
+    );
+    const leadSlot = (content: ReactNode) => (
+        <span
+            className={cn("flex shrink-0", stacked ? "min-w-10 max-[359px]:min-w-0" : "min-w-12")}
+        >
+            {content}
+        </span>
+    );
+    const moveText = (move: string | null) => (move ?? "—").replace(/\(\d\d\)$/, "");
+    const best = played.best;
+    const onPlayBest = best?.bestMove ? played.onPlayBest : undefined;
+    const playIcon = onPlayBest && (
+        <PlayIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-wafuu-sumi-light" />
+    );
+    const wrapPlay = (className: string, content: ReactNode) =>
+        onPlayBest ? (
+            <button
+                type="button"
+                onClick={onPlayBest}
+                className={cn(
+                    className,
+                    "-mx-1 rounded-sm px-1 text-left hover:bg-wafuu-washi active:bg-wafuu-washi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                )}
+            >
+                {content}
+                <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>
+            </button>
+        ) : (
+            <span className={className}>{content}</span>
+        );
+    if (stacked) {
+        return (
+            <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 items-center gap-1">
+                    {leadSlot(lead)}
+                    <span className="min-w-0 truncate text-wafuu-sumi" title={played.move}>
+                        {moveText(played.move)}
+                    </span>
+                    <span className="ml-auto flex shrink-0">{scoreEl(played.score, true)}</span>
+                </span>
+                {best !== null &&
+                    wrapPlay(
+                        "flex h-4 min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-xs leading-4 text-wafuu-sumi-light",
+                        <>
+                            {leadSlot(t("study.positionBand.bestLabel"))}
+                            <span
+                                className={cn(
+                                    "min-w-0 truncate text-wafuu-sumi",
+                                    // 押せる段は、手に薄い下線を引いて示す（記録の段と同じ）。
+                                    onPlayBest &&
+                                        "underline decoration-wafuu-sumi-light decoration-dotted underline-offset-2",
+                                )}
+                                title={best.bestMove ?? undefined}
+                            >
+                                {moveText(best.bestMove)}
+                            </span>
+                            <span className="ml-auto shrink-0">{scoreEl(best.score, false)}</span>
+                        </>,
+                    )}
+            </span>
+        );
+    }
+    const rowClass = "flex min-w-0 items-baseline gap-1.5";
+    return (
+        <>
+            <span className={rowClass}>
+                {leadSlot(lead)}
+                <span className="min-w-0 truncate text-wafuu-sumi" title={played.move}>
+                    {moveText(played.move)}
+                </span>
+                <span className="ml-auto flex shrink-0 items-baseline gap-1.5">
+                    {scoreEl(played.score, true)}
+                    {depthEl(played.depth)}
+                </span>
+                <span aria-hidden="true" className="flex w-4 shrink-0" />
+            </span>
+            {best !== null &&
+                wrapPlay(
+                    rowClass,
+                    <>
+                        {leadSlot(
+                            <span className="text-xs text-wafuu-sumi-light">
+                                {t("study.positionBand.bestLabel")}
+                            </span>,
+                        )}
+                        <span
+                            className="min-w-0 truncate text-wafuu-sumi"
+                            title={best.bestMove ?? undefined}
+                        >
+                            {moveText(best.bestMove)}
+                        </span>
+                        <span className="ml-auto flex shrink-0 items-baseline gap-1.5">
+                            {scoreEl(best.score, true)}
+                            {depthEl(best.depth)}
+                        </span>
+                        <span className="flex w-4 shrink-0 self-center">{playIcon}</span>
+                    </>,
+                )}
+        </>
+    );
+}
+
+const scoreColor = (score: StudyScore | null): string =>
+    studyBandScoreColor({ bestMove: null, score, depth: null });
 
 function BandRow({
     label,
