@@ -287,7 +287,10 @@ for (const { width, height, myBar } of [
         await page.locator('[data-square="7f"]').click();
         await expect(page.getByText("あなたの番です")).toBeVisible();
         await expect(page.getByText("あなた", { exact: true })).toHaveCount(myBar ? 1 : 0);
-        await expect(page.getByText(/^残り \d+:\d{2}$/).last()).toBeInViewport();
+        // 自分の時間は帯か操作の帯のどちらか一方だけに出る。
+        const clock = page.getByText(/^残り \d+:\d{2}$/);
+        await expect(clock).toHaveCount(1);
+        await expect(clock).toBeInViewport();
         await expect
             .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
             .toBeLessThanOrEqual(height);
