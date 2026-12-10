@@ -81,6 +81,8 @@ describe("negotiateAcceptLanguage", () => {
         expect(negotiateAcceptLanguage("ja;q=0, *", "ja")).toBe("en");
         expect(negotiateAcceptLanguage("fr, en;q=0", "ja")).toBe("ja");
         expect(negotiateAcceptLanguage("en;q=0, ja;q=0, *", "ja")).toBe("zh-CN");
+        expect(negotiateAcceptLanguage("*;q=0", "ja")).toBe("ja");
+        expect(negotiateAcceptLanguage("fr, *;q=0", "ja")).toBe("ja");
     });
 
     it("ヘッダーが無いか空なら whenEmpty", () => {

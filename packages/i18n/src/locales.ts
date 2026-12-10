@@ -89,7 +89,15 @@ export function negotiateAcceptLanguage(
             .filter((entry) => entry.quality <= 0)
             .flatMap((entry) => matchLocale(entry.tag) ?? []),
     );
-    const accepts = (locale: Locale) => !refused.has(locale);
+    // `*;q=0` は、名指しで受け付けた言語のほかは全部断る
+    const refusesOthers = entries.some((entry) => entry.tag === "*" && entry.quality <= 0);
+    const named = new Set(
+        entries
+            .filter((entry) => entry.quality > 0)
+            .flatMap((entry) => matchLocale(entry.tag) ?? []),
+    );
+    const accepts = (locale: Locale) =>
+        !refused.has(locale) && (!refusesOthers || named.has(locale));
     const fallback = (["en", ...LOCALES] as const).find(accepts) ?? whenEmpty;
     for (const { tag, quality } of entries) {
         if (quality <= 0) continue;

@@ -23,7 +23,6 @@ export function startupLocale(): StartupLocale {
         startup = resolveStartupLocale({
             pathname: window.location.pathname,
             cookie: document.cookie,
-            languages: navigator.languages ?? [],
             isPersonalPath: isPrivatePath,
         });
         if (startup.replacePath) {
@@ -55,9 +54,24 @@ export async function initLocale(): Promise<void> {
     setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
 }
 
-/** 表示言語を切り替える。選んだ言語を覚え、同じ画面のその言語の URL を開き直す */
-export function switchLocale(locale: Locale): void {
+const beforeReloads = new Set<() => Promise<unknown>>();
+
+/**
+ * 言語を切り替えてページを開き直す前に済ませる処理を登録する (ブラウザ内への書き込みを終えるなど)。
+ * 登録を外す関数を返す
+ */
+export function addBeforeLocaleReload(task: () => Promise<unknown>): () => void {
+    beforeReloads.add(task);
+    return () => beforeReloads.delete(task);
+}
+
+/**
+ * 表示言語を切り替える。選んだ言語を覚え、登録された処理が済んでから、同じ画面のその言語の URL を
+ * 開き直す (処理が失敗しても開き直す)
+ */
+export async function switchLocale(locale: Locale): Promise<void> {
     saveLocaleChoice(locale);
+    await Promise.allSettled([...beforeReloads].map((task) => task()));
     const { path } = splitLocalePrefix(window.location.pathname);
     const { search, hash } = window.location;
     window.location.assign(`${localizePath(path, locale)}${search}${hash}`);
@@ -69,5 +83,5 @@ export function switchLocale(locale: Locale): void {
  */
 export function chooseLocale(locale: Locale): void {
     if (locale === getLocale()) saveLocaleChoice(locale);
-    else switchLocale(locale);
+    else void switchLocale(locale);
 }
