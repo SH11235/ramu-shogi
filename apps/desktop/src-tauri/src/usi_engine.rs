@@ -1296,9 +1296,13 @@ mod tests {
         let started = tokio::time::Instant::now();
         let quitter = Arc::clone(&manager);
         tokio::spawn(async move { quitter.quit("stuck").await });
-        while sessions(&manager).await.contains_key("stuck") {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while sessions(&manager).await.contains_key("stuck") {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("quit がセッションを取り除かない");
         tokio::time::timeout(Duration::from_secs(5), manager.quit_all())
             .await
             .expect("応答しないエンジンでアプリの終了が止まった");
