@@ -107,19 +107,22 @@ function localeRedirect(request: Request, url: URL): Response | null {
     if (!isScreenPath(url.pathname)) return null;
     const chosen = url.searchParams.get(LOCALE_CHOICE_PARAM);
     if (isLocale(chosen)) {
-        // 言語の切り替えで開き直した。選んだ言語を覚え、印を外したその言語の URL へ移す
+        // 言語の切り替えで開き直した。印を外した URL へ移し、このサイトの中からの移動 (言語の
+        // 切り替え) のときだけ選んだ言語として覚える (共有されたリンクで受け手の言語を変えない)。
+        // Sec-Fetch-Site を送らない古いブラウザでは、切り替えを覚えられるよう中からの移動とみなす
+        const site = request.headers.get("sec-fetch-site");
+        const fromSite = request.method === "GET" && (site === null || site === "same-origin");
         const target = new URL(url);
         target.searchParams.delete(LOCALE_CHOICE_PARAM);
         target.hash = "";
-        target.pathname = localizePath(splitLocalePrefix(url.pathname).path, chosen);
-        return new Response(null, {
-            status: 302,
-            headers: {
-                location: target.toString(),
-                "set-cookie": localeCookie(chosen),
-                "cache-control": "no-store",
-            },
-        });
+        if (fromSite) target.pathname = localizePath(splitLocalePrefix(url.pathname).path, chosen);
+        const headers: Record<string, string> = {
+            location: target.toString(),
+            "cache-control": "no-store",
+            "x-robots-tag": "noindex",
+        };
+        if (fromSite) headers["set-cookie"] = localeCookie(chosen);
+        return new Response(null, { status: 302, headers });
     }
     if (splitLocalePrefix(url.pathname).locale) return null;
     const locale =

@@ -690,12 +690,29 @@ describe("公開ページの初期 HTML", () => {
         ];
         for (const [path, locale, location] of cases) {
             const response = await worker.fetch(
-                new Request(`${ORIGIN}${path}`, { headers: { "accept-language": "en-US" } }),
+                new Request(`${ORIGIN}${path}`, {
+                    headers: { "accept-language": "en-US", "sec-fetch-site": "same-origin" },
+                }),
                 env,
             );
             expect(response.status).toBe(302);
             expect(response.headers.get("location")).toBe(`${ORIGIN}${location}`);
             expect(response.headers.get("set-cookie")).toContain(`ramu_locale=${locale}`);
+            expect(response.headers.get("x-robots-tag")).toBe("noindex");
+        }
+    });
+
+    it("ほかのサイト・アドレス欄から印つきの URL を開いたときは、印を外すだけで覚えない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        for (const site of ["cross-site", "same-site", "none"]) {
+            const headers = { "sec-fetch-site": site };
+            const response = await worker.fetch(
+                new Request(`${ORIGIN}/en?set-locale=zh-TW`, { headers }),
+                env,
+            );
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}/en`);
+            expect(response.headers.get("set-cookie")).toBeNull();
         }
     });
 
