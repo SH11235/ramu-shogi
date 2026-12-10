@@ -206,7 +206,7 @@ export function StudyMobileCopyMenu({
             triggerId={triggerId}
             triggerLabel={title}
             triggerContent={<CopyIcon />}
-            // 420px より狭い画面では、表示の切り替えの名前を省略させないよう、開く印を省いて幅を詰める。
+            // 狭い画面では、表示の切り替えの名前に幅を譲るため、開く印を省いて幅を詰める（境目はタブの並べ方と同じ）。
             triggerTrailingIcon={
                 <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden" />
             }
