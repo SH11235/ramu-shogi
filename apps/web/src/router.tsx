@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-router";
 import { AppProviders } from "./AppProviders";
 import { HeaderNav } from "./components/HeaderNav";
+import { LanguageMenu } from "./components/LanguageMenu";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
@@ -407,8 +408,12 @@ function ErrorContent({
 
 // root のエラーは AppProviders の外で描かれるので、provider に依存するヘッダーを出さない。
 function RootErrorComponent({ error }: { error: unknown }) {
+    // 共通の枠 (ヘッダー・メニュー) を描けないときも、読める言語に切り替えられるようにする
     return (
         <div className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 py-10">
+            <div className="flex justify-end">
+                <LanguageMenu />
+            </div>
             <ErrorContent error={error} />
         </div>
     );

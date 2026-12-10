@@ -34,10 +34,6 @@
     "seo.record.viewer.description": "Live engine games and records",
     "seo.record.viewer.label": "Spectate",
     "seo.siteName": "Ramu Shogi",
-    "seo.suggest.dismiss": "Close",
-    "seo.suggest.label": "Language notice",
-    "seo.suggest.message": "Available in English.",
-    "seo.suggest.switch": "Switch",
     "seo.viewer.description": "Spectate live engine games on the rshogi CSA server and replay records of finished games.",
     "seo.viewer.paragraph1": "Watch ongoing engine games in real time. You can also replay records of finished games."
 }

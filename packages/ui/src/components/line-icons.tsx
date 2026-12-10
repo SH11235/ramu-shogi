@@ -56,3 +56,15 @@ export function EvalChartIcon({ className }: { className?: string }): ReactEleme
         </LineIcon>
     );
 }
+
+/** 表示言語。ヘッダーの言語の切り替えに使う。 */
+export function GlobeIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18" />
+            <path d="M12 3a14 14 0 0 1 0 18" />
+            <path d="M12 3a14 14 0 0 0 0 18" />
+        </LineIcon>
+    );
+}

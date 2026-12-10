@@ -9,7 +9,6 @@ describe("resolveStartupLocale", () => {
             resolveStartupLocale({
                 pathname: "/en/play",
                 cookie: "",
-                languages: ["ja"],
                 isPersonalPath,
             }),
         ).toEqual({ locale: "en", basepath: "/en", replacePath: null });
@@ -20,7 +19,6 @@ describe("resolveStartupLocale", () => {
             resolveStartupLocale({
                 pathname: "/public/games/abc",
                 cookie: "ramu_locale=en",
-                languages: ["en-US"],
                 isPersonalPath,
             }),
         ).toEqual({ locale: "ja", basepath: "", replacePath: null });
@@ -31,21 +29,25 @@ describe("resolveStartupLocale", () => {
             resolveStartupLocale({
                 pathname: "/play",
                 cookie: "",
-                languages: ["en-US"],
                 isPersonalPath,
             }).locale,
         ).toBe("ja");
     });
 
-    it("ほかの画面は、覚えた言語、なければブラウザの言語で、その言語の接頭辞つきのパスに置き換える", () => {
-        const base = { pathname: "/online/abc", isPersonalPath };
+    it("接頭辞なしの個人の画面は、覚えた言語の接頭辞つきのパスに置き換える", () => {
         expect(
-            resolveStartupLocale({ ...base, cookie: "ramu_locale=zh-CN", languages: ["en"] }),
+            resolveStartupLocale({
+                pathname: "/online/abc",
+                cookie: "ramu_locale=zh-CN",
+                isPersonalPath,
+            }),
         ).toEqual({ locale: "zh-CN", basepath: "/zh-CN", replacePath: "/zh-CN/online/abc" });
-        expect(resolveStartupLocale({ ...base, cookie: "", languages: ["zh-HK"] }).locale).toBe(
-            "zh-TW",
-        );
-        expect(resolveStartupLocale({ ...base, cookie: "", languages: [] }).locale).toBe("en");
+    });
+
+    it("覚えた言語が無ければ、ブラウザの言語を見直さず日本語 (日本語以外は Worker が移している)", () => {
+        expect(
+            resolveStartupLocale({ pathname: "/online/abc", cookie: "", isPersonalPath }),
+        ).toEqual({ locale: "ja", basepath: "", replacePath: null });
     });
 
     it("ほかの画面でも日本語なら接頭辞なしのまま", () => {
@@ -53,7 +55,6 @@ describe("resolveStartupLocale", () => {
             resolveStartupLocale({
                 pathname: "/online/abc",
                 cookie: "",
-                languages: ["ja-JP"],
                 isPersonalPath,
             }),
         ).toEqual({ locale: "ja", basepath: "", replacePath: null });
@@ -64,7 +65,6 @@ describe("resolveStartupLocale", () => {
             resolveStartupLocale({
                 pathname: "/online/abc",
                 cookie: "ramu_locale=%E0%A4%A",
-                languages: ["ja"],
                 isPersonalPath,
             }).locale,
         ).toBe("ja");

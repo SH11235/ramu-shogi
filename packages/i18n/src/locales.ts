@@ -46,8 +46,13 @@ export function negotiateLocale(tags: readonly string[], whenEmpty: Locale): Loc
     return tags.length > 0 ? "en" : whenEmpty;
 }
 
-/** Accept-Language を q 値の高い順の言語タグに並べる */
-export function parseAcceptLanguage(header: string | null | undefined): string[] {
+interface AcceptLanguageEntry {
+    tag: string;
+    quality: number;
+}
+
+/** Accept-Language の各項目を、q 値の高い順 (同じ値は書かれた順) に並べる。q=0 も残す */
+function acceptLanguageEntries(header: string | null | undefined): AcceptLanguageEntry[] {
     if (!header) return [];
     return header
         .split(",")
@@ -57,9 +62,57 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
             const quality = q ? Number(q.slice(2)) : 1;
             return { tag: tag.trim(), quality: Number.isFinite(quality) ? quality : 0, index };
         })
-        .filter((entry) => entry.tag !== "" && entry.tag !== "*" && entry.quality > 0)
+        .filter((entry) => entry.tag !== "")
         .sort((a, b) => b.quality - a.quality || a.index - b.index)
+        .map(({ tag, quality }) => ({ tag, quality }));
+}
+
+/** Accept-Language を q 値の高い順の言語タグに並べる */
+export function parseAcceptLanguage(header: string | null | undefined): string[] {
+    return acceptLanguageEntries(header)
+        .filter((entry) => entry.tag !== "*" && entry.quality > 0)
         .map((entry) => entry.tag);
+}
+
+/**
+ * Accept-Language から表示言語を選ぶ。q=0 で断った言語は、`*` や英語への読み替えでも選ばない。
+ * `*` は断っていない言語を英語から順に当てる。ヘッダーが無いか空なら `whenEmpty`
+ */
+export function negotiateAcceptLanguage(
+    header: string | null | undefined,
+    whenEmpty: Locale,
+): Locale {
+    const entries = acceptLanguageEntries(header);
+    if (entries.length === 0) return whenEmpty;
+    const refused = new Set(
+        entries
+            .filter((entry) => entry.quality <= 0)
+            .flatMap((entry) => matchLocale(entry.tag) ?? []),
+    );
+    // `*;q=0` は、名指しで受け付けた言語のほかは全部断る
+    const refusesOthers = entries.some((entry) => entry.tag === "*" && entry.quality <= 0);
+    const named = new Set(
+        entries
+            .filter((entry) => entry.quality > 0)
+            .flatMap((entry) => matchLocale(entry.tag) ?? []),
+    );
+    const accepts = (locale: Locale) =>
+        !refused.has(locale) && (!refusesOthers || named.has(locale));
+    const candidates = ["en", ...LOCALES] as const;
+    const fallback = candidates.find(accepts) ?? whenEmpty;
+    // `*` は名指ししていない言語に当たる (名指しした言語はその重みの順で選ぶ)
+    const mentioned = new Set(entries.flatMap((entry) => matchLocale(entry.tag) ?? []));
+    const unnamed = candidates.find((locale) => accepts(locale) && !mentioned.has(locale));
+    for (const { tag, quality } of entries) {
+        if (quality <= 0) continue;
+        if (tag === "*") {
+            if (unnamed) return unnamed;
+            continue;
+        }
+        const locale = matchLocale(tag);
+        if (locale && accepts(locale)) return locale;
+    }
+    return fallback;
 }
 
 /** cookie ヘッダー (`document.cookie` と同じ形) から保存した表示言語を読む */
@@ -82,6 +135,12 @@ export function readLocaleCookie(cookieHeader: string | null | undefined): Local
 }
 
 /** 表示言語を 1 年覚える cookie の文字列。Worker も読めるよう path は `/` */
+/**
+ * 言語の切り替えで開き直す URL に付ける、選んだ言語。開き直しの要求が実際に送られたときだけ
+ * 選んだ言語として覚える (対局中などでページを離れるのを取りやめたときに覚えないように)
+ */
+export const LOCALE_CHOICE_PARAM = "set-locale";
+
 export function localeCookie(locale: Locale): string {
     return `${LOCALE_COOKIE}=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }

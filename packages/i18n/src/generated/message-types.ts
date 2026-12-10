@@ -1864,10 +1864,6 @@ export interface MessageArgs {
     "seo.record.viewer.description": undefined;
     "seo.record.viewer.label": undefined;
     "seo.siteName": undefined;
-    "seo.suggest.dismiss": undefined;
-    "seo.suggest.label": undefined;
-    "seo.suggest.message": undefined;
-    "seo.suggest.switch": undefined;
     "seo.viewer.description": undefined;
     "seo.viewer.paragraph1": undefined;
     "studiesPage.detail.analysisResultsLimitError": undefined;

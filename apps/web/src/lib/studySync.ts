@@ -7,11 +7,13 @@
 
 import { type BrowserStudySync, createBrowserStudySync, type StudySync } from "@shogi/study-client";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
+import { addBeforeLocaleReload } from "../platform/locale";
 import { usageClient } from "../platform/usage";
 import { adoptStudyCommentDrafts, listAnonymousStudyCommentDraftIds } from "./studyDrafts";
 
 let instance: BrowserStudySync | null = null;
 let unsubscribeUnauthorized: (() => void) | null = null;
+let removeBeforeLocaleReload: (() => void) | null = null;
 
 /** 研究ノートの同期エンジンを返す。 */
 export const getStudySync = (): StudySync => {
@@ -25,6 +27,9 @@ export const getStudySync = (): StudySync => {
         unsubscribeUnauthorized = instance.sync.subscribeEvents((event) => {
             if (event.type === "unauthorized") dispatchAuthSessionSyncEvent();
         });
+        // 言語の切り替えはページを開き直すので、画面に先に出した編集をブラウザ内に書き終えてから進む
+        const sync = instance.sync;
+        removeBeforeLocaleReload = addBeforeLocaleReload(() => sync.whenLocalWritesSettled());
     }
     return instance.sync;
 };
@@ -123,6 +128,8 @@ export const ensureStudySession = (
 export const resetStudySyncForTest = (): void => {
     unsubscribeUnauthorized?.();
     unsubscribeUnauthorized = null;
+    removeBeforeLocaleReload?.();
+    removeBeforeLocaleReload = null;
     instance?.dispose();
     instance = null;
     adoption = null;

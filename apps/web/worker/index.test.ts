@@ -642,15 +642,86 @@ describe("公開ページの初期 HTML", () => {
         );
         expect(response.status).toBe(302);
         expect(response.headers.get("location")).toBe(`${ORIGIN}/zh-CN/play?x=1`);
-        expect(response.headers.get("vary")).toBe("Cookie");
+        expect(response.headers.get("vary")).toBe("Cookie, Accept-Language");
     });
 
-    it("日本語を覚えている人・覚えていない人は日本語の公開ページのまま", async () => {
+    it("言語を覚えていない人は、ブラウザの言語の URL へ移す (対応していない言語は英語)", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const cases: [string, string][] = [
+            ["en-US,en;q=0.9", "en"],
+            ["zh-TW,zh;q=0.9", "zh-TW"],
+            ["fr-FR,fr;q=0.9", "en"],
+            ["ko,ja;q=0.8", "ja"],
+        ];
+        for (const [acceptLanguage, locale] of cases) {
+            const response = await worker.fetch(
+                new Request(`${ORIGIN}/play`, { headers: { "accept-language": acceptLanguage } }),
+                env,
+            );
+            if (locale === "ja") {
+                expect(response.status).toBe(200);
+                continue;
+            }
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}/${locale}/play`);
+            expect(response.headers.get("vary")).toBe("Cookie, Accept-Language");
+        }
+    });
+
+    it("公開ページ以外の画面も、ブラウザの言語の URL へ移す。ファイル・API は移さない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const headers = { "accept-language": "en-US" };
+        for (const path of ["/dog-sounds", "/public/games/abc", "/studies/xyz", "/online/room1"]) {
+            const response = await worker.fetch(new Request(`${ORIGIN}${path}`, { headers }), env);
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}/en${path}`);
+        }
+        for (const path of ["/assets/app.js", "/robots.txt", "/.well-known/x", "/cdn-cgi/x"]) {
+            const response = await worker.fetch(new Request(`${ORIGIN}${path}`, { headers }), env);
+            expect(response.status).not.toBe(302);
+        }
+    });
+
+    it("言語の切り替えの印つきで開いたら、選んだ言語を覚え、印を外したその言語の URL へ移す", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const cases: [string, string, string][] = [
+            ["/en/studies/abc?x=1&set-locale=ja", "ja", "/studies/abc?x=1"],
+            ["/studies/abc?set-locale=zh-TW#h", "zh-TW", "/zh-TW/studies/abc"],
+        ];
+        for (const [path, locale, location] of cases) {
+            const response = await worker.fetch(
+                new Request(`${ORIGIN}${path}`, {
+                    headers: { "accept-language": "en-US", "sec-fetch-site": "same-origin" },
+                }),
+                env,
+            );
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}${location}`);
+            expect(response.headers.get("set-cookie")).toContain(`ramu_locale=${locale}`);
+            expect(response.headers.get("x-robots-tag")).toBe("noindex");
+        }
+    });
+
+    it("ほかのサイト・アドレス欄から印つきの URL を開いたときは、印を外すだけで覚えない", async () => {
+        const { env } = createShellEnv(htmlShell);
+        for (const site of ["cross-site", "same-site", "none"]) {
+            const headers = { "sec-fetch-site": site };
+            const response = await worker.fetch(
+                new Request(`${ORIGIN}/en?set-locale=zh-TW`, { headers }),
+                env,
+            );
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}/en`);
+            expect(response.headers.get("set-cookie")).toBeNull();
+        }
+    });
+
+    it("日本語を覚えている人・ブラウザの言語を送らない人 (クローラー) は日本語の公開ページのまま", async () => {
         const { env } = createShellEnv(htmlShell);
         const cases: Record<string, string>[] = [
-            { cookie: "ramu_locale=ja" },
+            { cookie: "ramu_locale=ja", "accept-language": "en-US" },
             {},
-            { "accept-language": "en-US" },
+            { "accept-language": "ja-JP,ja;q=0.9,en;q=0.8" },
         ];
         for (const headers of cases) {
             const response = await worker.fetch(new Request(`${ORIGIN}/play`, { headers }), env);

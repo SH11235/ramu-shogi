@@ -1,7 +1,11 @@
 import {
     createTranslator,
+    isLocale,
+    LOCALE_CHOICE_PARAM,
     type Locale,
+    localeCookie,
     localizePath,
+    negotiateAcceptLanguage,
     readLocaleCookie,
     SOURCE_LOCALE,
     splitLocalePrefix,
@@ -12,7 +16,6 @@ import { renderPublicPageHtml } from "../src/seo/prerender-html";
 import {
     isLocalizedPublicPath,
     isPrivatePath,
-    isPublicPath,
     resolvePublicRouteMeta,
 } from "../src/seo/route-meta";
 import { handleUsageRequest, type UsageEnv } from "./usage";
@@ -86,19 +89,54 @@ function seoTranslator(locale: Locale): Translator {
     return translator;
 }
 
+/** 画面の URL か (ファイル・API・Cloudflare の予約パスは除く)。言語別の URL へ移してよいものだけ */
+function isScreenPath(pathname: string): boolean {
+    if (pathname.startsWith(API_PREFIX) || pathname.startsWith("/cdn-cgi/")) return false;
+    const last = pathname.slice(pathname.lastIndexOf("/") + 1);
+    return !last.includes(".") && !pathname.includes("/.");
+}
+
 /**
- * 日本語の公開ページの URL を、別の言語を選んで覚えている人が開いたら、その言語の URL へ移す。
- * 覚えていない人 (クローラーを含む) は日本語のまま。ブラウザの言語だけでは移さない
+ * 接頭辞なし (日本語) の画面の URL を、日本語以外で読む人が開いたら、その言語の URL へ移す。
+ * 選んで覚えた言語を先に見て、無ければブラウザの言語 (Accept-Language、対応していない言語は英語)。
+ * 公開ページに限らず全画面で移す (移らずに開いた画面から、アプリの中の移動で日本語のまま進まないように)。
+ * Accept-Language を送らない検索のクローラーは日本語のまま読む
  */
-function savedLocaleRedirect(request: Request, url: URL): Response | null {
+function localeRedirect(request: Request, url: URL): Response | null {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
-    if (splitLocalePrefix(url.pathname).locale || !isPublicPath(url.pathname)) return null;
-    const saved = readLocaleCookie(request.headers.get("cookie"));
-    if (!saved || saved === SOURCE_LOCALE) return null;
-    const location = new URL(`${localizePath(url.pathname, saved)}${url.search}`, url.origin);
+    if (!isScreenPath(url.pathname)) return null;
+    const chosen = url.searchParams.get(LOCALE_CHOICE_PARAM);
+    if (isLocale(chosen)) {
+        // 言語の切り替えで開き直した。印を外した URL へ移し、このサイトの中からの移動 (言語の
+        // 切り替え) のときだけ選んだ言語として覚える (共有されたリンクで受け手の言語を変えない)。
+        // Sec-Fetch-Site を送らない古いブラウザでは、切り替えを覚えられるよう中からの移動とみなす
+        const site = request.headers.get("sec-fetch-site");
+        const fromSite = request.method === "GET" && (site === null || site === "same-origin");
+        const target = new URL(url);
+        target.searchParams.delete(LOCALE_CHOICE_PARAM);
+        target.hash = "";
+        if (fromSite) target.pathname = localizePath(splitLocalePrefix(url.pathname).path, chosen);
+        const headers: Record<string, string> = {
+            location: target.toString(),
+            "cache-control": "no-store",
+            "x-robots-tag": "noindex",
+        };
+        if (fromSite) headers["set-cookie"] = localeCookie(chosen);
+        return new Response(null, { status: 302, headers });
+    }
+    if (splitLocalePrefix(url.pathname).locale) return null;
+    const locale =
+        readLocaleCookie(request.headers.get("cookie")) ??
+        negotiateAcceptLanguage(request.headers.get("accept-language"), SOURCE_LOCALE);
+    if (locale === SOURCE_LOCALE) return null;
+    const location = new URL(`${localizePath(url.pathname, locale)}${url.search}`, url.origin);
     return new Response(null, {
         status: 302,
-        headers: { location: location.toString(), "cache-control": "no-store", vary: "Cookie" },
+        headers: {
+            location: location.toString(),
+            "cache-control": "no-store",
+            vary: "Cookie, Accept-Language",
+        },
     });
 }
 
@@ -470,8 +508,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const legacyRedirect = legacyPublicGameRedirect(url);
     if (legacyRedirect) return legacyRedirect;
 
-    const localeRedirect = savedLocaleRedirect(request, url);
-    if (localeRedirect) return localeRedirect;
+    const redirect = localeRedirect(request, url);
+    if (redirect) return redirect;
 
     const publicPage = await servePublicPage(request, env, url);
     if (publicPage) {

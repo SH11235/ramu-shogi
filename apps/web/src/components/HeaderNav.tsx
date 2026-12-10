@@ -3,6 +3,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
 import { loginSearch } from "../lib/loginReturn";
+import { LanguageMenu } from "./LanguageMenu";
 
 interface HeaderNavProps {
     /**
@@ -18,8 +19,9 @@ interface HeaderNavProps {
     };
 }
 
+// スマホの幅では、言語のボタンと並んでもパンくずが読めるよう、表示名を短めに切る
 const LINK_CLASS =
-    "inline-flex h-8 min-w-0 max-w-32 items-center truncate rounded-md px-2 text-sm text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi";
+    "inline-flex h-8 min-w-0 max-w-24 items-center sm:max-w-32 truncate rounded-md px-2 text-sm text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi";
 
 const PRIMARY_LINK_CLASS =
     "inline-flex h-8 items-center whitespace-nowrap rounded-md px-2.5 text-sm transition-colors hover:bg-muted/50 hover:text-wafuu-sumi";
@@ -71,6 +73,7 @@ export function HeaderNav({ login }: HeaderNavProps = {}): ReactElement {
     return (
         <nav aria-label={t("nav.headerActions")} className="flex items-center gap-2">
             <PrimaryLinks />
+            <LanguageMenu />
             {login && !isAuthenticated ? (
                 <a
                     href={login.href}

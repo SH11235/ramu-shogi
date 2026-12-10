@@ -2,10 +2,12 @@ export { loadCatalog } from "./catalog";
 export type { Locale } from "./locales";
 export {
     isLocale,
+    LOCALE_CHOICE_PARAM,
     LOCALE_NAMES,
     LOCALES,
     localeCookie,
     localizePath,
+    negotiateAcceptLanguage,
     negotiateLocale,
     readLocaleCookie,
     SOURCE_LOCALE,
