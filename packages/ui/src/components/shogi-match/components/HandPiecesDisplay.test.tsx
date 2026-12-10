@@ -146,6 +146,21 @@ describe("HandPiecesDisplay", () => {
     });
 
     describe("プレイヤーマーカー", () => {
+        it("空の段は、印を出す指定のときだけ先後の印を出す", () => {
+            const props = {
+                owner: "sente" as const,
+                hand: defaultHand,
+                size: "medium" as const,
+                hideEmptyPieces: true,
+                frame: "outline" as const,
+                reserveHeight: true,
+            };
+            const { rerender } = render(<HandPiecesDisplay {...props} />);
+            expect(screen.queryByText("☗")).toBeNull();
+            rerender(<HandPiecesDisplay {...props} markEmptyRow />);
+            expect(screen.getByText("☗")).toBeDefined();
+        });
+
         it("先手の場合は ☗ マーカーを表示", () => {
             render(
                 <HandPiecesDisplay

@@ -1,17 +1,18 @@
 // スマートフォンの盤の寸法（マスを c px とする）。盤は幅 9c + 33px・高さ 9c + 44px（枠と筋・段のラベル）。
-// 持ち駒の置き方は 2 通りあり、盤の下に同じ高さを残したときにマスが大きくなる方を選ぶ。
-// - 上下: 対局画面と同じく、盤の上下に横長の駒台（1 段 0.8c + 16px、盤との間 4px）。盤を横幅いっぱいに
-//   描ける（全体の高さ 10.6c + 84px）。
+// 持ち駒の置き方は 2 通りあり、盤の下に同じ高さを残したときにマスが大きくなる方を選ぶ（同じなら、盤の
+// 下が広く残る左右）。
+// - 上下: 対局画面と同じく、盤の上下に横長の駒台（1 段 0.8c + 16px で下限 34px、盤との間 4px）。盤を
+//   横幅いっぱいに描ける（全体の高さはマスが 23px 以上で 10.6c + 84px）。
 // - 左右: 盤の左右に縦長の駒台（幅 0.8c + 20px、間 8px。全体の幅 10.6c + 89px）。縦長の駒台は 7 種類の駒
 //   （1 つ 0.8c + 8px、間 4px）と先後の印・余白（70px）で 5.6c + 126px あり、小さいマスでは盤より高い。
 //   盤の上下が詰まるので、低い画面ではこちらの方がマスを大きくできる。
 // どちらの駒台も、持ち駒が増えても移動の行が動かないよう、高さを常に確保する。
 const MOBILE_MAX_CELL_SIZE = 52;
 const MOBILE_MIN_CELL_SIZE = 20;
-// 盤の下に残す高さ。局面の帯と解析の操作（約 104px）に、候補手の 1 行分。棋譜・グラフの表示で
+// 盤の下に残す高さ。局面の帯・解析の操作（約 104px）と、候補手の 1 行分。棋譜・グラフの表示で
 // 足りない分は表示の場所を縦に送って見せる（盤の大きさと位置は表示で変えない）。
 const MOBILE_LOWER_HEIGHT = 150;
-// 低い画面で残す下限は、局面の帯（2 段で 56px）と間の分。
+// 低い画面で残す下限は、局面の帯（2 段で 56px）と間の分。解析の操作は表示の場所を縦に送って見せる。
 const MOBILE_LOWER_SHORT_HEIGHT = 64;
 // コメント欄の高さの下限（入力欄と、別の画面の変更との突き合わせの操作が収まる高さ）。
 const MOBILE_COMMENT_MIN_HEIGHT = 200;
@@ -39,7 +40,7 @@ const LAYOUTS: Record<
 > = {
     rows: {
         widthCell: (width) => Math.floor((width - 33) / 9),
-        blockHeight: (cell) => Math.ceil(cell * 10.6 + 84),
+        blockHeight: (cell) => cell * 9 + 52 + 2 * Math.max(34, Math.ceil(cell * 0.8 + 16)),
     },
     sides: {
         widthCell: (width) => Math.floor((width - 89) / 10.6),
@@ -78,7 +79,7 @@ export const fitMobileBoard = (width: number, height: number): MobileBoardFit =>
         const space = height - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP - lower;
         const rows = largestCell("rows", width, space);
         const sides = largestCell("sides", width, space);
-        if (rows !== null && (sides === null || rows.cellSize >= sides.cellSize)) return rows;
+        if (rows !== null && (sides === null || rows.cellSize > sides.cellSize)) return rows;
         if (sides !== null) return sides;
         const slightScale = Math.min(1, space / sidesMinHeight, width / sidesMinWidth);
         if (lower === MOBILE_LOWER_HEIGHT && slightScale >= MOBILE_SLIGHT_MIN_SCALE) {

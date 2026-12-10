@@ -181,7 +181,8 @@ const CONTAINER_SIZE_CONFIG = {
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
         adjusterButton: "h-4 w-5",
-        rowMinHeight: "min-h-[34px]",
+        // 駒のある段（駒 0.8c と駒の枠・段の線で 10px）と同じ高さにし、空の段で枠が低くならないようにする。
+        rowMinHeight: "min-h-[max(34px,calc(var(--shogi-cell-size,48px)*0.8+10px))]",
     },
     normal: {
         piecesContainer: "flex-wrap gap-0.5",

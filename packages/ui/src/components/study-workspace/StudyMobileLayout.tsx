@@ -78,8 +78,8 @@ export function useStudyMobileMeasure(isMobile: boolean) {
 type StudyMobileMeasure = ReturnType<typeof useStudyMobileMeasure>;
 
 /**
- * スマートフォンの画面。盤（大きく見る）と一覧（盤を縮めて並べる）のどちらも、画面の高さに収める。
- * 欄の中身が変わっても高さは変わらず、形が変わるのは利用者が切り替えたときだけ。
+ * スマートフォンの画面。盤・局面の移動・局面の帯は画面の高さに収め、その下の欄に入らない分は表示の場所を
+ * 縦に送って見せる。欄の中身が変わっても盤の大きさと位置は変わらない。
  */
 export function StudyMobileLayout({
     tab,
@@ -142,6 +142,11 @@ export function StudyMobileLayout({
     candidatesPanel: ReactNode;
 }): ReactElement {
     const { boardFit, panel } = measure;
+    const selectTab = (next: StudyMobileTab): void => {
+        // 棋譜・グラフの表示で送ったあとに切り替えても、どの表示も盤が同じ位置から始まるようにする。
+        document.getElementById("study-tabpanel")?.scrollTo({ top: 0 });
+        onTabChange(next);
+    };
     const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
         const index = MOBILE_TABS.findIndex((item) => item.id === tab);
         const next =
@@ -158,7 +163,7 @@ export function StudyMobileLayout({
         // タブの上の矢印キーはタブの切り替えに使う（棋譜の移動にしない）。
         event.preventDefault();
         event.stopPropagation();
-        onTabChange(MOBILE_TABS[next].id);
+        selectTab(MOBILE_TABS[next].id);
         document.getElementById(`study-tab-${MOBILE_TABS[next].id}`)?.focus();
     };
 
@@ -183,7 +188,7 @@ export function StudyMobileLayout({
                             aria-selected={tab === item.id}
                             aria-controls="study-tabpanel"
                             tabIndex={tab === item.id ? 0 : -1}
-                            onClick={() => onTabChange(item.id)}
+                            onClick={() => selectTab(item.id)}
                             onKeyDown={handleTabKeyDown}
                             className={cn(
                                 "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -216,8 +221,8 @@ export function StudyMobileLayout({
                 role="tabpanel"
                 aria-labelledby={`study-tab-${tab}`}
                 inert={locked}
-                // 普段は中身がちょうど収まる。盤が縮小の下限でも入らない低い画面と、コメント欄が
-                // 下の場所より高いときだけ、ここを縦に送る（切れて届かない操作を作らない）。
+                // 盤の下の欄（棋譜・グラフ）・コメント欄が下の場所より高いときと、盤が縮小の下限でも
+                // 入らない低い画面では、ここを縦に送る（切れて届かない操作を作らない）。
                 // スクロールバーが幅を取る環境でも、その幅を常に空けておき、送りが出入りしても
                 // 盤の大きさを行き来させない。
                 className={cn(
