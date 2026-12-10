@@ -79,27 +79,36 @@ function Group({ title, children }: { title: string; children: ReactNode }): Rea
     );
 }
 
-/** 格子の 1 行。左の列にラベル、右の列に入力欄 (と単位) を置く。入力欄には `id` を渡してラベルと結ぶ。 */
+/**
+ * 格子の 1 行。左の列にラベル、右の列に入力欄と単位を置く。入力欄には `id` を渡してラベルと結び、
+ * 単位はラベルの外に出るので `unitId` を aria-describedby に入れて読み上げに残す。
+ */
 function FieldRow({
     label,
+    unit,
     title,
     children,
 }: {
     label: string;
+    unit?: string;
     title?: string;
-    children: (id: string) => ReactNode;
+    children: (id: string, unitId: string | undefined) => ReactNode;
 }): ReactElement {
     const id = useId();
+    const unitId = `${id}-unit`;
     return (
         <div className={cn(SUBGRID_ROW_CLASS, "items-center text-sm")} title={title}>
             <label htmlFor={id}>{label}</label>
-            <div className="flex min-w-0 items-center gap-1.5">{children(id)}</div>
+            <div className="flex min-w-0 items-center gap-1.5">
+                {children(id, unit ? unitId : undefined)}
+                {unit && <span id={unitId}>{unit}</span>}
+            </div>
         </div>
     );
 }
 
 /** 選択欄は右の列の幅まで広げ、英語などの長い選択肢を切らない。 */
-const SELECT_WRAPPER_CLASS = "w-full max-w-60";
+const SELECT_WRAPPER_CLASS = "w-full";
 
 const NUMBER_INPUT_CLASS =
     "h-10 w-20 rounded-md border border-border bg-background px-2 text-right text-sm tabular-nums text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
@@ -152,30 +161,28 @@ function SearchLimitInput({
                         ? t("match.advancedSettings.nodeLimitLabel")
                         : t("match.advancedSettings.depthLimitLabel")
                 }
+                unit={kind === "nodes" ? t("match.advancedSettings.nodeUnit") : undefined}
             >
-                {(id) => (
-                    <>
-                        <input
-                            id={id}
-                            type="text"
-                            inputMode="numeric"
-                            value={text}
-                            disabled={disabled}
-                            aria-invalid={error !== null}
-                            aria-describedby={hintId}
-                            onChange={(event) => {
-                                const parsed = parseSearchLimitInput(event.target.value, kind);
-                                setDraft({
-                                    text: event.target.value,
-                                    base: parsed.limit ? searchValueOf(parsed.limit) : saved,
-                                });
-                                if (parsed.limit) onChange(parsed.limit);
-                            }}
-                            onBlur={() => setDraft(null)}
-                            className={cn(NUMBER_INPUT_CLASS, kind === "nodes" && "w-32")}
-                        />
-                        {kind === "nodes" && t("match.advancedSettings.nodeUnit")}
-                    </>
+                {(id, unitId) => (
+                    <input
+                        id={id}
+                        type="text"
+                        inputMode="numeric"
+                        value={text}
+                        disabled={disabled}
+                        aria-invalid={error !== null}
+                        aria-describedby={unitId ? `${unitId} ${hintId}` : hintId}
+                        onChange={(event) => {
+                            const parsed = parseSearchLimitInput(event.target.value, kind);
+                            setDraft({
+                                text: event.target.value,
+                                base: parsed.limit ? searchValueOf(parsed.limit) : saved,
+                            });
+                            if (parsed.limit) onChange(parsed.limit);
+                        }}
+                        onBlur={() => setDraft(null)}
+                        className={cn(NUMBER_INPUT_CLASS, kind === "nodes" && "w-32")}
+                    />
                 )}
             </FieldRow>
             <p
@@ -229,7 +236,7 @@ export function PlayAdvancedSettings({
     // 対局中に加えて、対局を始める準備の間・前の対局を片付けている間も、設定を変えさせない。
     const settingsLocked = matchLocked || play?.busy === true;
     // スマホ幅では右の列に「Auto (recommended: 8)」が入らないので、設定の欄と同じ短い書き方にする。
-    const compactThreadOptions = useMediaQuery("(width < 440px)");
+    const compactThreadOptions = useMediaQuery("(max-width: 439px)");
     const passRightsButtonRef = useRef<HTMLButtonElement>(null);
     const [isPassRightsOpen, setIsPassRightsOpen] = useState(false);
 
@@ -309,7 +316,13 @@ export function PlayAdvancedSettings({
                                           side: sideName(side),
                                       })}
                             </legend>
-                            <div className="col-span-full flex min-h-8 items-center justify-between gap-3 pt-1">
+                            <div
+                                className={cn(
+                                    "col-span-full flex min-h-8 items-center justify-between gap-3",
+                                    // 先手と後手は同じラベルの行が続くので、後手の前を広く空けて別の欄に見せる。
+                                    side === "gote" ? "pt-3" : "pt-1",
+                                )}
+                            >
                                 <span aria-hidden className="text-sm font-medium">
                                     {sideName(side)}
                                 </span>
@@ -338,27 +351,25 @@ export function PlayAdvancedSettings({
                             {isAi && (
                                 <FieldRow label={t("match.advancedSettings.searchModeLabel")}>
                                     {(id) => (
-                                        <>
-                                            <NativeSelect
-                                                id={id}
-                                                value={searchLimit.kind}
-                                                disabled={settingsLocked}
-                                                onChange={(event) =>
-                                                    setSearchKind(
-                                                        side,
-                                                        event.target.value as SearchKind,
-                                                    )
-                                                }
-                                                wrapperClassName={SELECT_WRAPPER_CLASS}
-                                                className="min-h-10 text-sm"
-                                            >
-                                                {SEARCH_KIND_OPTIONS.map((option) => (
-                                                    <option key={option.id} value={option.id}>
-                                                        {t(option.label)}
-                                                    </option>
-                                                ))}
-                                            </NativeSelect>
-                                        </>
+                                        <NativeSelect
+                                            id={id}
+                                            value={searchLimit.kind}
+                                            disabled={settingsLocked}
+                                            onChange={(event) =>
+                                                setSearchKind(
+                                                    side,
+                                                    event.target.value as SearchKind,
+                                                )
+                                            }
+                                            wrapperClassName={SELECT_WRAPPER_CLASS}
+                                            className="min-h-10 text-sm"
+                                        >
+                                            {SEARCH_KIND_OPTIONS.map((option) => (
+                                                <option key={option.id} value={option.id}>
+                                                    {t(option.label)}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
                                     )}
                                 </FieldRow>
                             )}
@@ -376,76 +387,75 @@ export function PlayAdvancedSettings({
                                 />
                             ) : (
                                 <>
-                                    <FieldRow label={t("match.advancedSettings.mainTimeLabel")}>
-                                        {(id) => (
-                                            <>
-                                                <input
-                                                    id={id}
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    max={MAX_SECONDS}
-                                                    value={Math.floor(clock.mainMs / 1000)}
-                                                    disabled={inputsDisabled}
-                                                    onChange={(event) =>
-                                                        setSeconds(
-                                                            side,
-                                                            "mainMs",
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    className={NUMBER_INPUT_CLASS}
-                                                />
-                                                {t("match.advancedSettings.secondUnit")}
-                                            </>
+                                    <FieldRow
+                                        label={t("match.advancedSettings.mainTimeLabel")}
+                                        unit={t("match.advancedSettings.secondUnit")}
+                                    >
+                                        {(id, unitId) => (
+                                            <input
+                                                id={id}
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={0}
+                                                max={MAX_SECONDS}
+                                                value={Math.floor(clock.mainMs / 1000)}
+                                                disabled={inputsDisabled}
+                                                onChange={(event) =>
+                                                    setSeconds(side, "mainMs", event.target.value)
+                                                }
+                                                aria-describedby={unitId}
+                                                className={NUMBER_INPUT_CLASS}
+                                            />
                                         )}
                                     </FieldRow>
-                                    <FieldRow label={t("match.advancedSettings.byoyomiLabel")}>
-                                        {(id) => (
-                                            <>
-                                                <input
-                                                    id={id}
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    max={MAX_SECONDS}
-                                                    value={Math.floor(clock.byoyomiMs / 1000)}
-                                                    disabled={inputsDisabled}
-                                                    onChange={(event) =>
-                                                        setSeconds(
-                                                            side,
-                                                            "byoyomiMs",
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    className={NUMBER_INPUT_CLASS}
-                                                />
-                                                {t("match.advancedSettings.secondUnit")}
-                                            </>
+                                    <FieldRow
+                                        label={t("match.advancedSettings.byoyomiLabel")}
+                                        unit={t("match.advancedSettings.secondUnit")}
+                                    >
+                                        {(id, unitId) => (
+                                            <input
+                                                id={id}
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={0}
+                                                max={MAX_SECONDS}
+                                                value={Math.floor(clock.byoyomiMs / 1000)}
+                                                disabled={inputsDisabled}
+                                                onChange={(event) =>
+                                                    setSeconds(
+                                                        side,
+                                                        "byoyomiMs",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                                aria-describedby={unitId}
+                                                className={NUMBER_INPUT_CLASS}
+                                            />
                                         )}
                                     </FieldRow>
-                                    <FieldRow label={t("match.advancedSettings.incrementLabel")}>
-                                        {(id) => (
-                                            <>
-                                                <input
-                                                    id={id}
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    max={MAX_SECONDS}
-                                                    value={Math.floor(clock.incrementMs / 1000)}
-                                                    disabled={inputsDisabled}
-                                                    onChange={(event) =>
-                                                        setSeconds(
-                                                            side,
-                                                            "incrementMs",
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    className={NUMBER_INPUT_CLASS}
-                                                />
-                                                {t("match.advancedSettings.secondUnit")}
-                                            </>
+                                    <FieldRow
+                                        label={t("match.advancedSettings.incrementLabel")}
+                                        unit={t("match.advancedSettings.secondUnit")}
+                                    >
+                                        {(id, unitId) => (
+                                            <input
+                                                id={id}
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={0}
+                                                max={MAX_SECONDS}
+                                                value={Math.floor(clock.incrementMs / 1000)}
+                                                disabled={inputsDisabled}
+                                                onChange={(event) =>
+                                                    setSeconds(
+                                                        side,
+                                                        "incrementMs",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                                aria-describedby={unitId}
+                                                className={NUMBER_INPUT_CLASS}
+                                            />
                                         )}
                                     </FieldRow>
                                 </>
@@ -469,39 +479,35 @@ export function PlayAdvancedSettings({
                                 }
                             >
                                 {(id) => (
-                                    <>
-                                        <NativeSelect
-                                            id={id}
-                                            value={String(
-                                                clampThreads(
-                                                    engineThreads[side],
-                                                    threadCapOf(engineOptions, [
-                                                        sides[side].engineId,
-                                                    ]),
-                                                ),
-                                            )}
-                                            disabled={settingsLocked}
-                                            onChange={(event) =>
-                                                onEngineThreadsChange({
-                                                    ...engineThreads,
-                                                    [side]: Number(event.target.value),
-                                                })
-                                            }
-                                            wrapperClassName={SELECT_WRAPPER_CLASS}
-                                            className="min-h-10 text-sm"
-                                        >
-                                            {buildThreadOptions({
-                                                compact: compactThreadOptions,
-                                                maxThreads: threadCapOf(engineOptions, [
-                                                    sides[side].engineId,
-                                                ]),
-                                            }).map((option) => (
-                                                <option key={option.value} value={option.value}>
-                                                    {option.label}
-                                                </option>
-                                            ))}
-                                        </NativeSelect>
-                                    </>
+                                    <NativeSelect
+                                        id={id}
+                                        value={String(
+                                            clampThreads(
+                                                engineThreads[side],
+                                                threadCapOf(engineOptions, [sides[side].engineId]),
+                                            ),
+                                        )}
+                                        disabled={settingsLocked}
+                                        onChange={(event) =>
+                                            onEngineThreadsChange({
+                                                ...engineThreads,
+                                                [side]: Number(event.target.value),
+                                            })
+                                        }
+                                        wrapperClassName={SELECT_WRAPPER_CLASS}
+                                        className="min-h-10 text-sm"
+                                    >
+                                        {buildThreadOptions({
+                                            compact: compactThreadOptions,
+                                            maxThreads: threadCapOf(engineOptions, [
+                                                sides[side].engineId,
+                                            ]),
+                                        }).map((option) => (
+                                            <option key={option.value} value={option.value}>
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
                                 )}
                             </FieldRow>
                         ))}
@@ -576,23 +582,21 @@ export function PlayAdvancedSettings({
                 <Group title={t("match.advancedSettings.hintHeading")}>
                     <FieldRow label={t("match.advancedSettings.hintCandidateCountLabel")}>
                         {(id) => (
-                            <>
-                                <NativeSelect
-                                    id={id}
-                                    value={String(play.hintMultiPv)}
-                                    onChange={(event) =>
-                                        play.setHintMultiPv(Number(event.target.value))
-                                    }
-                                    wrapperClassName={SELECT_WRAPPER_CLASS}
-                                    className="min-h-10 text-sm"
-                                >
-                                    {HINT_MULTI_PV_CHOICES.map((count) => (
-                                        <option key={count} value={count}>
-                                            {count}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </>
+                            <NativeSelect
+                                id={id}
+                                value={String(play.hintMultiPv)}
+                                onChange={(event) =>
+                                    play.setHintMultiPv(Number(event.target.value))
+                                }
+                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                className="min-h-10 text-sm"
+                            >
+                                {HINT_MULTI_PV_CHOICES.map((count) => (
+                                    <option key={count} value={count}>
+                                        {count}
+                                    </option>
+                                ))}
+                            </NativeSelect>
                         )}
                     </FieldRow>
                 </Group>
@@ -601,74 +605,65 @@ export function PlayAdvancedSettings({
             <Group title={t("match.advancedSettings.boardHeading")}>
                 <FieldRow label={t(SQUARE_NOTATION_LABEL)}>
                     {(id) => (
-                        <>
-                            <NativeSelect
-                                id={id}
-                                value={displaySettings.squareNotation}
-                                onChange={(event) =>
-                                    onDisplaySettingsChange({
-                                        ...displaySettings,
-                                        squareNotation: event.target
-                                            .value as DisplaySettings["squareNotation"],
-                                    })
-                                }
-                                wrapperClassName={SELECT_WRAPPER_CLASS}
-                                className="min-h-10 text-sm"
-                            >
-                                {SQUARE_NOTATION_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {t(opt.label)}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </>
+                        <NativeSelect
+                            id={id}
+                            value={displaySettings.squareNotation}
+                            onChange={(event) =>
+                                onDisplaySettingsChange({
+                                    ...displaySettings,
+                                    squareNotation: event.target
+                                        .value as DisplaySettings["squareNotation"],
+                                })
+                            }
+                            wrapperClassName={SELECT_WRAPPER_CLASS}
+                            className="min-h-10 text-sm"
+                        >
+                            {SQUARE_NOTATION_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {t(opt.label)}
+                                </option>
+                            ))}
+                        </NativeSelect>
                     )}
                 </FieldRow>
                 <FieldRow label={t(BOARD_PATTERN_LABEL)}>
                     {(id) => (
-                        <>
-                            <NativeSelect
-                                id={id}
-                                value={boardPattern}
-                                onChange={(event) =>
-                                    setBoardPattern(event.target.value as BoardPattern)
-                                }
-                                wrapperClassName={SELECT_WRAPPER_CLASS}
-                                className="min-h-10 text-sm"
-                            >
-                                {BOARD_PATTERN_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </>
+                        <NativeSelect
+                            id={id}
+                            value={boardPattern}
+                            onChange={(event) =>
+                                setBoardPattern(event.target.value as BoardPattern)
+                            }
+                            wrapperClassName={SELECT_WRAPPER_CLASS}
+                            className="min-h-10 text-sm"
+                        >
+                            {BOARD_PATTERN_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </option>
+                            ))}
+                        </NativeSelect>
                     )}
                 </FieldRow>
                 <FieldRow label={t(CANDIDATE_ARROW_LABEL)} title={t(CANDIDATE_ARROW_HINT)}>
                     {(id) => (
-                        <>
-                            <NativeSelect
-                                id={id}
-                                value={candidateArrowOption(displaySettings)}
-                                onChange={(event) =>
-                                    onDisplaySettingsChange(
-                                        withCandidateArrowOption(
-                                            displaySettings,
-                                            event.target.value,
-                                        ),
-                                    )
-                                }
-                                wrapperClassName={SELECT_WRAPPER_CLASS}
-                                className="min-h-10 text-sm"
-                            >
-                                {CANDIDATE_ARROW_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {t(opt.label)}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </>
+                        <NativeSelect
+                            id={id}
+                            value={candidateArrowOption(displaySettings)}
+                            onChange={(event) =>
+                                onDisplaySettingsChange(
+                                    withCandidateArrowOption(displaySettings, event.target.value),
+                                )
+                            }
+                            wrapperClassName={SELECT_WRAPPER_CLASS}
+                            className="min-h-10 text-sm"
+                        >
+                            {CANDIDATE_ARROW_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {t(opt.label)}
+                                </option>
+                            ))}
+                        </NativeSelect>
                     )}
                 </FieldRow>
                 {DISPLAY_TOGGLES.map(({ key, labelId }) => (
