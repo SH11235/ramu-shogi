@@ -166,25 +166,60 @@ export function StudyMoveList({
         // 行の下に分岐が並ぶと <li> は一覧より高くなるので、手そのもののボタンを見える範囲に入れる。
         const row = currentRowRef.current?.querySelector(":scope > button");
         if (!list || !row) return;
-        const reveal = () => {
+        const reveal = (onlyIfHidden: boolean) => {
             const listRect = list.getBoundingClientRect();
             const rowRect = row.getBoundingClientRect();
             // 列見出しは一覧の上端に貼り付くので、見えている範囲はその下から。
             const visibleTop = headerRef.current?.getBoundingClientRect().bottom ?? listRect.top;
             const visibleHeight = listRect.bottom - visibleTop;
             if (visibleHeight <= 0 || !rowRect.height) return;
+            // 行の境目に揃えた位置は狙いから 1 行未満ずれるので、大きさが変わっただけで送り直すと
+            // 前後へ行き来する。いまの手が見えている限り、そのままにする。
+            if (
+                onlyIfHidden &&
+                rowRect.top >= visibleTop - 0.5 &&
+                rowRect.bottom <= listRect.bottom + 0.5
+            ) {
+                return;
+            }
             const margin = Math.max(
                 0,
                 Math.min(rowRect.height, (visibleHeight - rowRect.height) / 2),
             );
-            if (rowRect.top < visibleTop + margin) {
-                list.scrollTop -= visibleTop + margin - rowRect.top;
+            let delta = 0;
+            // 見える範囲が行より低いときは、行の頭 (手の番号と指し手) を見出しのすぐ下に出す。
+            if (rowRect.height > visibleHeight) {
+                delta = rowRect.top - visibleTop;
+            } else if (rowRect.top < visibleTop + margin) {
+                delta = rowRect.top - visibleTop - margin;
             } else if (rowRect.bottom > listRect.bottom - margin) {
-                list.scrollTop += rowRect.bottom - listRect.bottom + margin;
+                delta = rowRect.bottom - listRect.bottom + margin;
             }
+            const minDelta = -list.scrollTop;
+            const maxDelta = list.scrollHeight - list.clientHeight - list.scrollTop;
+            delta = Math.min(maxDelta, Math.max(minDelta, delta));
+            if (Math.abs(delta) < 0.5) return;
+            // 送った先で見出しの下に行が半分隠れるなら、いまの手が見える範囲で行の境目に揃える。
+            const edge = visibleTop + delta;
+            const fits = (d: number) =>
+                d >= minDelta - 0.5 &&
+                d <= maxDelta + 0.5 &&
+                rowRect.top - d >= visibleTop - 0.5 &&
+                rowRect.bottom - d <= listRect.bottom + 0.5;
+            for (const line of list.querySelectorAll("ol > li > button, ol ul > li")) {
+                const { top, bottom } = line.getBoundingClientRect();
+                if (top < edge - 0.5 && edge + 0.5 < bottom) {
+                    // 送る向きの先の境目を先に試し、いまの手の前後の行を切らずに残す。
+                    const bounds = [top - visibleTop, bottom - visibleTop];
+                    if (delta > 0) bounds.reverse();
+                    delta = bounds.find(fits) ?? delta;
+                    break;
+                }
+            }
+            list.scrollTop += delta;
         };
-        reveal();
-        const observer = new ResizeObserver(reveal);
+        reveal(false);
+        const observer = new ResizeObserver(() => reveal(true));
         observer.observe(list);
         return () => observer.disconnect();
     }, [currentNodeId]);
