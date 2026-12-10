@@ -41,7 +41,7 @@ t("seo.documentTitle", { label, siteName }); // 引数の過不足は型で検�
 訳し直しの手順:
 
 1. `node packages/i18n/scripts/i18n.mjs stale` で、訳が無い・古い文を出す
-2. 各言語の `messages/<言語>/<名前空間>.json` に訳を書く (用語は rshogi の `docs/i18n/glossary.md` に従う)
+2. 各言語の `messages/<言語>/<名前空間>.json` に訳を書く
 3. `node packages/i18n/scripts/i18n.mjs mark <言語> <キー...>` で、訳した時点の日本語を記録する
 4. `pnpm --filter @shogi/i18n gen` で生成物を作り直す
 
