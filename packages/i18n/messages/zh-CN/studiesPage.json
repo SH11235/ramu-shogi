@@ -5,7 +5,7 @@
     "fromGame.loadRecordError": "无法加载棋谱",
     "fromGame.emptyRecordError": "此棋谱中没有可导入研究笔记的走法或终局局面。",
     "fromGame.breadcrumbLabel": "选择棋谱",
-    "fromGame.heading": "选择要在研究笔记中打开的棋谱",
+    "fromGame.heading": "选择要研究的棋谱",
     "fromGame.description": "如果该棋谱已有对应的研究笔记，将直接打开该笔记。",
     "fromGame.tabsLabel": "棋谱类型",
     "fromGame.preparingMessage": "正在准备研究笔记…",

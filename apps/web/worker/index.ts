@@ -2,6 +2,8 @@ import {
     createTranslator,
     type Locale,
     localizePath,
+    negotiateLocale,
+    parseAcceptLanguage,
     readLocaleCookie,
     SOURCE_LOCALE,
     splitLocalePrefix,
@@ -87,18 +89,25 @@ function seoTranslator(locale: Locale): Translator {
 }
 
 /**
- * 日本語の公開ページの URL を、別の言語を選んで覚えている人が開いたら、その言語の URL へ移す。
- * 覚えていない人 (クローラーを含む) は日本語のまま。ブラウザの言語だけでは移さない
+ * 日本語の公開ページの URL を、日本語以外で読む人が開いたら、その言語の URL へ移す。
+ * 選んで覚えた言語を先に見て、無ければブラウザの言語 (Accept-Language、対応していない言語は英語)。
+ * Accept-Language を送らない検索のクローラーは日本語のまま読む
  */
-function savedLocaleRedirect(request: Request, url: URL): Response | null {
+function localeRedirect(request: Request, url: URL): Response | null {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
     if (splitLocalePrefix(url.pathname).locale || !isPublicPath(url.pathname)) return null;
-    const saved = readLocaleCookie(request.headers.get("cookie"));
-    if (!saved || saved === SOURCE_LOCALE) return null;
-    const location = new URL(`${localizePath(url.pathname, saved)}${url.search}`, url.origin);
+    const locale =
+        readLocaleCookie(request.headers.get("cookie")) ??
+        negotiateLocale(parseAcceptLanguage(request.headers.get("accept-language")), SOURCE_LOCALE);
+    if (locale === SOURCE_LOCALE) return null;
+    const location = new URL(`${localizePath(url.pathname, locale)}${url.search}`, url.origin);
     return new Response(null, {
         status: 302,
-        headers: { location: location.toString(), "cache-control": "no-store", vary: "Cookie" },
+        headers: {
+            location: location.toString(),
+            "cache-control": "no-store",
+            vary: "Cookie, Accept-Language",
+        },
     });
 }
 
@@ -470,8 +479,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const legacyRedirect = legacyPublicGameRedirect(url);
     if (legacyRedirect) return legacyRedirect;
 
-    const localeRedirect = savedLocaleRedirect(request, url);
-    if (localeRedirect) return localeRedirect;
+    const redirect = localeRedirect(request, url);
+    if (redirect) return redirect;
 
     const publicPage = await servePublicPage(request, env, url);
     if (publicPage) {

@@ -35,9 +35,5 @@
     "nnue.paragraph1": "可在此準備作為對局對手或用於研究分析的 AI。",
     "privacy.label": "隱私權政策",
     "privacy.description": "Ramu Shogi 蒐集的資料與其使用目的。",
-    "privacy.paragraph1": "說明使用 Google 帳號登入時所蒐集的資料與其使用目的。",
-    "suggest.message": "也可以用繁體中文顯示。",
-    "suggest.switch": "切換",
-    "suggest.dismiss": "關閉",
-    "suggest.label": "顯示語言提示"
+    "privacy.paragraph1": "說明使用 Google 帳號登入時所蒐集的資料與其使用目的。"
 }

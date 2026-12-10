@@ -35,9 +35,5 @@
     "nnue.paragraph1": "対局の相手や研究の解析に使う AI を、ここでそろえます。",
     "privacy.label": "プライバシーポリシー",
     "privacy.description": "ラム将棋が取得する情報と、その利用目的。",
-    "privacy.paragraph1": "Google アカウントでログインする際に取得する情報と、その利用目的を定めています。",
-    "suggest.message": "日本語でも表示できます。",
-    "suggest.switch": "切り替える",
-    "suggest.dismiss": "閉じる",
-    "suggest.label": "表示言語の案内"
+    "privacy.paragraph1": "Google アカウントでログインする際に取得する情報と、その利用目的を定めています。"
 }

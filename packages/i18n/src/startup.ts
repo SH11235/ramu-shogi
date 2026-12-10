@@ -33,7 +33,8 @@ export interface StartupLocale {
  * - 接頭辞つきの URL (`/en/...`) はその言語。選んだ言語としては覚えない (検索・共有のリンクから来ただけかもしれない)
  * - 接頭辞なしの個人の画面 (対局室・招待のリンク・研究ノートなど) は、覚えた言語 → ブラウザの言語。
  *   日本語以外になったら、その言語の接頭辞つきのパスに置き換える
- * - ほかの接頭辞なしの URL は日本語 (検索に載るページ。別の言語を覚えた人は Worker が公開ページを移している)
+ * - ほかの接頭辞なしの URL は日本語 (検索に載るページ。覚えた言語・ブラウザの言語が日本語以外の人は、
+ *   Worker が言語別の URL へ移している)
  */
 export function resolveStartupLocale(input: StartupLocaleInput): StartupLocale {
     const { locale: prefixed, path } = splitLocalePrefix(input.pathname);

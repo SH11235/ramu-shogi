@@ -3,6 +3,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
 import { loginSearch } from "../lib/loginReturn";
+import { LanguageMenu } from "./LanguageMenu";
 
 interface HeaderNavProps {
     /**
@@ -71,6 +72,7 @@ export function HeaderNav({ login }: HeaderNavProps = {}): ReactElement {
     return (
         <nav aria-label={t("nav.headerActions")} className="flex items-center gap-2">
             <PrimaryLinks />
+            <LanguageMenu />
             {login && !isAuthenticated ? (
                 <a
                     href={login.href}

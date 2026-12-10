@@ -7,6 +7,7 @@ export {
     localeCookie,
     localizePath,
     negotiateLocale,
+    parseAcceptLanguage,
     readLocaleCookie,
     SOURCE_LOCALE,
     splitLocalePrefix,

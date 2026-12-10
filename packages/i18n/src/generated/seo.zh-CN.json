@@ -34,10 +34,6 @@
     "seo.record.viewer.description": "引擎对局直播与棋谱",
     "seo.record.viewer.label": "观战",
     "seo.siteName": "Ramu Shogi",
-    "seo.suggest.dismiss": "关闭",
-    "seo.suggest.label": "显示语言提示",
-    "seo.suggest.message": "也可以用简体中文显示。",
-    "seo.suggest.switch": "切换",
     "seo.viewer.description": "实时观战在 rshogi 的 CSA 服务器上进行的引擎对局，并回放已结束对局的棋谱。",
     "seo.viewer.paragraph1": "可实时观看进行中的引擎对局，也可回放已结束对局的棋谱。"
 }

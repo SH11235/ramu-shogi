@@ -35,9 +35,5 @@
     "nnue.paragraph1": "Here you can set up the AI used for playing games and analyzing studies.",
     "privacy.label": "Privacy policy",
     "privacy.description": "What data Ramu Shogi collects and why.",
-    "privacy.paragraph1": "Explains what information is collected when you log in with a Google account and how it is used.",
-    "suggest.message": "Available in English.",
-    "suggest.switch": "Switch",
-    "suggest.dismiss": "Close",
-    "suggest.label": "Language notice"
+    "privacy.paragraph1": "Explains what information is collected when you log in with a Google account and how it is used."
 }
