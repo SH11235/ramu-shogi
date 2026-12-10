@@ -1800,6 +1800,11 @@ async fn save_nnue_chunk(app: AppHandle, args: SaveNnueChunkArgs) -> Result<(), 
         file.write_all(&data)
             .await
             .map_err(|e| format!("Failed to append chunk: {e}"))?;
+        // tokio の File は write_all の後も書き込みを裏で続け得る。次のチャンクで
+        // 受信済みサイズを読む前に書き終えておく。
+        file.flush()
+            .await
+            .map_err(|e| format!("Failed to append chunk: {e}"))?;
 
         // インデックスを更新
         tokio::fs::write(&index_path, (chunk_index + 1).to_string())
