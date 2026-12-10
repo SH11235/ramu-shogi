@@ -64,6 +64,7 @@ import {
 import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import type { EngineOption } from "./shogi-match/types";
+import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
 
@@ -1012,7 +1013,7 @@ function LiveViewerSession({
                                   status: "error",
                                   reason,
                                   errorMessage: t("viewer.live.recordParseError", {
-                                      detail: String(parseError),
+                                      detail: csaParseErrorText(parseError),
                                   }),
                               },
                 }));
@@ -1218,7 +1219,7 @@ function LiveViewerSession({
                                             detail:
                                                 err instanceof RshogiLiveReconnectLimitError
                                                     ? t("core.live.reconnectLimitError")
-                                                    : err.message,
+                                                    : csaParseErrorText(err),
                                         }),
                           }),
                 }));

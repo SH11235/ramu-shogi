@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
     createStudyFromKifuSource,
+    openStudyFromRshogiGame,
     type StudyImportDeps,
     takeStudyImportNotice,
 } from "./studyEntry";
@@ -172,4 +173,17 @@ it("定跡 JSON を研究ノートとして保存し、指せない手の件数�
         "定跡の切り出しを作るときに除いた指せない手が 1 件あります",
     );
     expect(takeStudyImportNotice(result.studyId)).toBeNull();
+});
+
+it("rshogi の棋譜を読めなければ、読めない理由を表示言語の文で断る", async () => {
+    const { createStudy, deps } = setupImport();
+    const game = {
+        meta: { gameId: "broken", senteName: "alice", goteName: "bob" },
+        csa: "PI\n+\n+7776FU\n-3334FU\n+7771FU",
+    };
+
+    await expect(openStudyFromRshogiGame(game, deps)).rejects.toThrow(
+        "CSA の解析に失敗しました: 5 行目の指し手を適用できません: +7771FU（移動元に駒がありません）",
+    );
+    expect(createStudy).not.toHaveBeenCalled();
 });

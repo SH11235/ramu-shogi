@@ -21,6 +21,7 @@
  */
 
 import type { Player, PositionState } from "./board";
+import { CsaParseError } from "./csa-error";
 import { applyCsaMoveStrict, isCheckmate } from "./csa-move";
 import { buildCsaStartPosition } from "./csa-position";
 
@@ -310,11 +311,13 @@ export function parseCsaGameRecord(contents: string): CsaGameRecord {
                 try {
                     applied = applyCsaMoveStrict(statement, state);
                 } catch (error) {
-                    throw new Error(
-                        `${lineIndex + 1} 行目の指し手を適用できません: ${statement} (${
-                            error instanceof Error ? error.message : String(error)
-                        })`,
-                    );
+                    const diagnostic = `${lineIndex + 1} 行目の指し手を適用できません: ${statement} (${
+                        error instanceof Error ? error.message : String(error)
+                    })`;
+                    if (!(error instanceof CsaParseError) || error.issue.code !== "illegalMove") {
+                        throw new Error(diagnostic, { cause: error });
+                    }
+                    throw new CsaParseError({ ...error.issue, line: lineIndex + 1 }, diagnostic);
                 }
                 state = applied.nextState;
                 pendingMoves.push({

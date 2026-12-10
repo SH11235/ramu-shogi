@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCsaMoves } from "./csa";
+import { CsaParseError, type CsaParseIssue } from "./csa-error";
 import { REAL_GAME_CSA_MOVES } from "./csa-real-game.fixture";
 import { parseCsaEvalComment, parseCsaGameRecord } from "./csa-record";
 
@@ -672,5 +673,47 @@ describe("parseCsaGameRecord: 指せない手を取り込まない", () => {
         const record = parseCsaGameRecord(`PI\n${REAL_GAME_CSA_MOVES}`);
         expect(record.moves).toHaveLength(180);
         expect(record.moves).toEqual(parseCsaMoves(REAL_GAME_CSA_MOVES));
+    });
+});
+
+describe("parseCsaGameRecord: 読めない理由をコードで返す", () => {
+    const issueOf = (contents: string): CsaParseIssue | undefined => {
+        try {
+            parseCsaGameRecord(contents);
+        } catch (error) {
+            return error instanceof CsaParseError ? error.issue : undefined;
+        }
+        throw new Error("例外になりませんでした");
+    };
+
+    it("指せない手は、行番号・指し手・理由のコードを持つ", () => {
+        expect(issueOf("PI\n+\n+7776FU\n-3334FU\n+2726FU\n-0055FU")).toEqual({
+            code: "illegalMove",
+            line: 6,
+            move: "-0055FU",
+            reason: { code: "pieceNotInHand" },
+        });
+        expect(issueOf("PI\n+\n-3334FU")).toEqual({
+            code: "illegalMove",
+            line: 3,
+            move: "-3334FU",
+            reason: { code: "wrongTurn", turn: "sente" },
+        });
+    });
+
+    it("開始局面の誤りは、読めなかった行と理由のコードを持つ", () => {
+        expect(issueOf("PI55HI\n+")).toEqual({
+            code: "invalidStartPosition",
+            line: "PI55HI",
+            reason: { code: "handicapPieceNotFound", item: "55HI" },
+        });
+        expect(
+            issueOf(
+                "P+00FU00FU00FU00FU00FU00FU00FU00FU00FU00FU\nP-00FU00FU00FU00FU00FU00FU00FU00FU00FU\nPI\n+",
+            ),
+        ).toEqual({
+            code: "invalidStartPosition",
+            reason: { code: "tooManyPieces", piece: "P", count: 37, max: 18 },
+        });
     });
 });

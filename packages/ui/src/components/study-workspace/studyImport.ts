@@ -10,6 +10,7 @@
 
 import {
     BookSliceError,
+    CsaParseError,
     isKingInCheck,
     isStudyUsiMove,
     kifuEvalToStudyScore,
@@ -30,6 +31,7 @@ import {
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
+import { csaParseErrorText } from "../shogi-match/utils/csaParseErrorText";
 import {
     KIF_SUMMARY,
     type KifMoveData,
@@ -450,6 +452,11 @@ const BOOK_SLICE_ERRORS = {
 } satisfies Record<Exclude<BookSliceError["issue"]["code"], "illegalMove">, SimpleMessageId>;
 
 export function explainImportError(error: unknown) {
+    if (error instanceof CsaParseError) {
+        return new Error(t("study.import.csaParseError", { detail: csaParseErrorText(error) }), {
+            cause: error,
+        });
+    }
     if (error instanceof BookSliceError) {
         const issue = error.issue;
         return new Error(
@@ -539,11 +546,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             record = parseCsaGameRecord(text);
             assertStandardMoves(record.moves);
         } catch (error) {
-            throw new Error(
-                t("study.import.csaParseError", {
-                    detail: error instanceof Error ? error.message : String(error),
-                }),
-            );
+            throw new Error(t("study.import.csaParseError", { detail: csaParseErrorText(error) }));
         }
         if (record.moves.length === 0) {
             // 見出しだけのもの、指し手らしい行を読めなかったものは、棋譜として読めていない。

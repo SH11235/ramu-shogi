@@ -8,6 +8,7 @@
 import { type CsaMoveAnnotation, parseCsaGameRecord } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReviewMoveEval } from "../hooks/useKifuImportExport";
+import { csaParseErrorText } from "./csaParseErrorText";
 import { MATE_WITHOUT_PLY } from "./kifFormat";
 import { type KifMoveData, type KifVariation, parseKif, parseSfen } from "./kifParser";
 
@@ -110,9 +111,7 @@ export async function importKifuText(
             record = parseCsaGameRecord(text);
         } catch (error) {
             throw new Error(
-                t("match.kifuImport.parseCsaError", {
-                    error: error instanceof Error ? error.message : String(error),
-                }),
+                t("match.kifuImport.parseCsaError", { error: csaParseErrorText(error) }),
             );
         }
         // 開始局面は平手なら "startpos"、駒落ち・途中局面ならその SFEN。

@@ -54,6 +54,9 @@ export {
     parseCsaMovesWithState,
     parseSingleCsaMove,
 } from "./game/csa";
+// game/csa-error
+export type { CsaMoveIssue, CsaParseIssue, CsaStartPositionIssue } from "./game/csa-error";
+export { CsaParseError } from "./game/csa-error";
 // game/csa-move
 export { applyCsaMoveStrict, isCheckmate, isKingInCheck } from "./game/csa-move";
 // game/csa-position

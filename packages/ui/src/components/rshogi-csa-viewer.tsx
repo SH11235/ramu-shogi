@@ -45,6 +45,7 @@ import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
+import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
 
 interface RshogiCsaViewerProps {
@@ -379,10 +380,7 @@ export function RshogiCsaViewer({
                     setState({
                         status: "parse-error",
                         errorMessage: t("viewer.record.parseError", {
-                            detail:
-                                parseError instanceof Error
-                                    ? parseError.message
-                                    : String(parseError),
+                            detail: csaParseErrorText(parseError),
                         }),
                     });
                     return;
