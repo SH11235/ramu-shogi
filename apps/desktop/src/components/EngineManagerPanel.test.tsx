@@ -114,3 +114,12 @@ it("削除に失敗したときは理由を示し、登録を残す", async () =
     expect((await screen.findByRole("alert")).textContent).toContain("読み込めません");
     expect(screen.getByRole("button", { name: /YaneuraOu/ })).toBeTruthy();
 });
+
+it("一覧のエラーは、登録の操作を取り消しても表示し続ける", async () => {
+    vi.mocked(open).mockResolvedValueOnce(null);
+    renderManager([], new Error("登録済みエンジンの一覧を読み込めません"));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "実行ファイルを登録…" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert").textContent).toContain("読み込めません");
+});

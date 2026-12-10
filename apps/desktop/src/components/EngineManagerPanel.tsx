@@ -74,7 +74,7 @@ export function EngineManagerPanel({
     const [engines, setEngines] = useState<EngineRegistration[]>([]);
     const [state, setState] = useState<RegistrationState>("idle");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    const [listFailed, setListFailed] = useState(false);
+    const [listError, setListError] = useState<string | null>(null);
     const [selectedEngine, setSelectedEngine] = useState<EngineRegistration | null>(null);
     const [optionValues, setOptionValues] = useState<OptionValue[] | null>(null);
     const [previewStatus, setPreviewStatus] = useState<PreviewSessionStatus>({ state: "idle" });
@@ -104,21 +104,24 @@ export function EngineManagerPanel({
         registryService
             .list()
             .then((list) => {
-                setListFailed(false);
+                setListError(null);
                 setEngines(list);
                 onEnginesChange?.(list);
             })
             .catch((e: unknown) => {
-                setListFailed(true);
-                setErrorMessage(e instanceof Error ? e.message : String(e));
+                setListError(e instanceof Error ? e.message : String(e));
             });
     }, [registryService, onEnginesChange]);
 
     const refreshEngines = async () => {
-        const list = await registryService.list();
-        setListFailed(false);
-        setEngines(list);
-        onEnginesChange?.(list);
+        try {
+            const list = await registryService.list();
+            setListError(null);
+            setEngines(list);
+            onEnginesChange?.(list);
+        } catch (e) {
+            setListError(e instanceof Error ? e.message : String(e));
+        }
     };
 
     const handleRegister = async () => {
@@ -275,6 +278,7 @@ export function EngineManagerPanel({
 
     const handleRename = async (engine: EngineRegistration, newName: string) => {
         const updated = { ...engine, displayName: newName };
+        setErrorMessage(null);
         try {
             await registryService.save(updated);
         } catch (e) {
@@ -331,10 +335,18 @@ export function EngineManagerPanel({
                     {errorMessage}
                 </div>
             )}
+            {listError && (
+                <div
+                    role="alert"
+                    className="text-xs text-destructive bg-destructive/10 p-2 rounded"
+                >
+                    {listError}
+                </div>
+            )}
 
             {/* Engine list */}
             <div className="flex flex-col gap-1">
-                {listFailed ? null : engines.length === 0 ? (
+                {listError ? null : engines.length === 0 ? (
                     <div className="text-xs text-wafuu-sumi-light py-2">
                         {t("desktop.engineManager.noEnginesMessage")}
                     </div>
