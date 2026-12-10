@@ -59,7 +59,7 @@ function writeCookie(cookie: string): void {
 }
 
 /** 自分で選んだ表示言語を覚える (案内を閉じて日本語のままにしたときも覚え、案内を出さなくなる) */
-export function saveLocaleChoice(locale: Locale): void {
+function saveLocaleChoice(locale: Locale): void {
     writeCookie(localeCookie(locale));
 }
 
