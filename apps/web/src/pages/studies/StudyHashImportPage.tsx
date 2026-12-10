@@ -308,8 +308,9 @@ function ImportForm({
                 "studiesPage.import.positionCount",
                 { count: positionCount, number: renderSummaryCount },
             ),
+        // 盤の局面の評価値を隣に書いているときは、評価値があることを重ねて書かない。
         scoreCount
-            ? t("studiesPage.import.scoresIncludedStatus")
+            ? shownScore === "" && t("studiesPage.import.scoresIncludedStatus")
             : t("studiesPage.import.scoresMissingStatus"),
     ].filter((part) => part !== false);
 
@@ -323,7 +324,7 @@ function ImportForm({
                 handSize="auto"
                 hideEmptyHandPieces
                 reserveHandHeight
-                className="mx-auto w-full max-w-110"
+                className="w-full max-w-110"
             />
             <form
                 className="flex min-w-0 flex-col gap-3 sm:gap-4"
@@ -373,14 +374,16 @@ function ImportForm({
                             {branchCount > branchMoves.length && <span>…</span>}
                         </p>
                     )}
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {totals.map((part, index) => (
-                            <span key={index}>
-                                {index > 0 && "・"}
-                                {part}
-                            </span>
-                        ))}
-                    </p>
+                    {totals.length > 0 && (
+                        <p className="text-xs text-wafuu-sumi-light">
+                            {totals.map((part, index) => (
+                                <span key={index}>
+                                    {index > 0 && "・"}
+                                    {part}
+                                </span>
+                            ))}
+                        </p>
+                    )}
                 </div>
                 {saved ? (
                     <dl className="flex flex-col gap-1">
