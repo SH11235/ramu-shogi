@@ -39,6 +39,10 @@ const DEFAULT_TT_SIZE_MB: usize = 64;
 /// 2048 MB 以上はスレッド版の線形メモリ (2 GiB) に収まらず、4096 MB 以上は wasm32 で大きさの計算が桁あふれする。
 /// どちらも Worker ごと落ちるので、詰み探索の置換表と同じく半分までに抑える
 const MAX_TT_SIZE_MB: usize = 1024;
+/// 探索と詰み探索の置換表は同時に残るので、合わせても線形メモリに評価関数とスタックの分を残す
+const MAX_HASH_TOTAL_MB: usize = 1536;
+/// 1 年。対局の持ち時間としては十分に長い
+const MAX_TIME_MS: i64 = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_THREADS: usize = 1;
 const ENGINE_BUSY: &str = "the engine is busy with another call";
 const NO_SEARCH: &str = "the engine has no search";
@@ -144,7 +148,7 @@ struct EngineState {
     /// `analysis` が解放済み、または局面を読み直した（続きから読めない）。
     analysis_stale: bool,
     analysis_run: Option<AnalysisRunHandle>,
-    /// 探索が panic で失敗したときに `Search` を作り直すための大きさとスレッド数。
+    /// 探索の失敗や解析のセッションを作れなかったときに `Search` を作り直すための大きさとスレッド数。
     tt_size_mb: usize,
     threads: usize,
     position: Position,
@@ -198,6 +202,10 @@ impl EngineState {
 
 fn tt_size_mb_for_wasm(size_mb: usize) -> usize {
     size_mb.clamp(1, MAX_TT_SIZE_MB)
+}
+
+fn mate_hash_mb_within_budget(requested_mb: usize, tt_size_mb: usize) -> usize {
+    requested_mb.clamp(1, MAX_HASH_TOTAL_MB.saturating_sub(tt_size_mb).max(1))
 }
 
 fn new_search(tt_size_mb: usize, threads: usize) -> Search {
@@ -304,13 +312,22 @@ fn parse_limits(value: JsValue) -> Result<JsLimits, JsValue> {
     Ok(JsLimits {
         max_depth: get_optional_i32(&value, "maxDepth")?,
         nodes: get_optional_u64(&value, "nodes")?,
-        btime_ms: get_optional_i64(&value, "btimeMs")?,
-        wtime_ms: get_optional_i64(&value, "wtimeMs")?,
-        byoyomi_ms: get_optional_i64(&value, "byoyomiMs")?,
-        binc_ms: get_optional_i64(&value, "bincMs")?,
-        winc_ms: get_optional_i64(&value, "wincMs")?,
-        movetime_ms: get_optional_i64(&value, "movetimeMs")?,
+        btime_ms: get_optional_time_ms(&value, "btimeMs")?,
+        wtime_ms: get_optional_time_ms(&value, "wtimeMs")?,
+        byoyomi_ms: get_optional_time_ms(&value, "byoyomiMs")?,
+        binc_ms: get_optional_time_ms(&value, "bincMs")?,
+        winc_ms: get_optional_time_ms(&value, "wincMs")?,
+        movetime_ms: get_optional_time_ms(&value, "movetimeMs")?,
     })
+}
+
+/// 時間の計算は持ち時間・加算・秒読みの和を取るので、桁あふれしない範囲に抑える
+fn get_optional_time_ms(object: &JsValue, key: &str) -> Result<Option<i64>, JsValue> {
+    Ok(get_optional_i64(object, key)?.map(clamp_time_ms))
+}
+
+fn clamp_time_ms(ms: i64) -> i64 {
+    ms.clamp(0, MAX_TIME_MS)
 }
 
 fn parse_search_params(params: Option<JsValue>) -> Result<JsSearchParams, JsValue> {
@@ -1157,6 +1174,7 @@ pub fn solve_mate(
     };
 
     let outcome = with_engine_mut(|engine| {
+        let hash_mb = mate_hash_mb_within_budget(hash_mb, engine.tt_size_mb);
         // 使い回せない古い置換表は、新しい表を確保する前に解放する (線形メモリは縮まないので、
         // 両方を同時に持つとその分だけ上限に近づく)
         let reusable = engine
@@ -1239,6 +1257,10 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
         EngineOption::HashMb(size_mb) => {
             let size_mb = tt_size_mb_for_wasm(size_mb);
             let unchanged = size_mb == engine.tt_size_mb;
+            if !unchanged {
+                // 詰み探索の表は次に解くときに合計の上限の中で作り直す
+                engine.mate = None;
+            }
             let search = engine.search_mut()?;
             if unchanged {
                 search.clear_tt();
@@ -1512,11 +1534,26 @@ mod tests {
         assert_eq!(tt_size_mb_for_wasm(4096), MAX_TT_SIZE_MB);
         assert_eq!(tt_size_mb_for_wasm(usize::MAX), MAX_TT_SIZE_MB);
 
+        assert_eq!(mate_hash_mb_within_budget(64, 64), 64);
+        assert_eq!(
+            mate_hash_mb_within_budget(MAX_MATE_HASH_MB, MAX_TT_SIZE_MB),
+            MAX_HASH_TOTAL_MB - MAX_TT_SIZE_MB
+        );
+        assert_eq!(mate_hash_mb_within_budget(0, usize::MAX), 1);
+
         let mut engine = EngineState::new(1, 1);
         for size_mb in [2, 2, 1] {
             apply_engine_option(&mut engine, EngineOption::HashMb(size_mb)).unwrap();
             assert_eq!(engine.tt_size_mb, size_mb);
         }
+    }
+
+    #[test]
+    fn times_stay_within_what_the_time_manager_can_add() {
+        assert_eq!(clamp_time_ms(-1), 0);
+        assert_eq!(clamp_time_ms(60_000), 60_000);
+        assert_eq!(clamp_time_ms(i64::MAX), MAX_TIME_MS);
+        assert!(MAX_TIME_MS.checked_mul(3).is_some());
     }
 
     #[test]
