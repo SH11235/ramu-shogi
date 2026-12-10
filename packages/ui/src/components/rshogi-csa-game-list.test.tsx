@@ -257,6 +257,7 @@ describe("RshogiCsaGameList", () => {
 
     it.each([
         ["RAMU", "RAMU", "gote", "☖RAMUの勝ち (投了)"],
+        ["が", "か\u3099", "sente", "☗がの勝ち (投了)"],
         ["YaneuraOu_NNUE_A版", "YaneuraOu_NNUE_B版", "sente", "☗YaneuraOu_NNUE…の勝ち (投了)"],
         ["YaneuraOu_NNUE_A版", "YaneuraOu_NNUE_B版", "gote", "☖YaneuraOu_NNUE…の勝ち (投了)"],
     ] as const)(
