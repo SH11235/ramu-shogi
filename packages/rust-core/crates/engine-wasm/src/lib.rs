@@ -6,13 +6,16 @@
 use std::cell::RefCell;
 use std::io::Cursor;
 
+#[path = "../../../shared/engine_options.rs"]
+mod engine_options;
 mod nnue_buffer;
 #[path = "../../../shared/nnue_settings.rs"]
 mod nnue_settings;
 #[path = "../../../shared/yo_sfnn.rs"]
 mod yo_sfnn;
 
-use rshogi_core::eval::{MaterialLevel, disable_material, set_material_level};
+use engine_options::{EngineOption, parse_engine_option};
+use rshogi_core::eval::{disable_material, set_material_level};
 use rshogi_core::mate::dfpn::{
     DfpnSolver, MateLimits, MateLine, MateLineKind, MateMode, MateProgress, MateResult,
     ShortestMode,
@@ -22,7 +25,7 @@ use rshogi_core::nnue::{init_nnue_from_bytes, set_fv_scale_override};
 use rshogi_core::position::{Position, SFEN_HIRATE};
 use rshogi_core::search::{
     AnalysisBudget, AnalysisError, AnalysisRunHandle, AnalysisSession, LimitsType, Search,
-    SearchInfo, SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions,
+    SearchInfo, SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions, TimeOptions,
 };
 use rshogi_core::types::json::BoardStateJson;
 use rshogi_core::types::{Color, Move, PieceType, Value};
@@ -115,8 +118,6 @@ enum EventPayload {
         score_mate: Option<i32>,
         depth: Option<u32>,
     },
-    #[serde(rename = "error")]
-    Error { message: String },
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -322,33 +323,28 @@ fn parse_moves(value: Option<JsValue>) -> Result<Vec<String>, JsValue> {
     Ok(moves)
 }
 
-fn parse_set_option_value(value: Option<JsValue>) -> Result<serde_json::Value, JsValue> {
+/// Desktop は値を JSON で受け取り、NaN・Infinity は null になる。それ以外の型も null に寄せて名前の解釈に回す
+/// (既知の名前なら断り、知らない名前なら無視する点で Desktop と同じ結果になる)。
+fn parse_set_option_value(value: Option<JsValue>) -> serde_json::Value {
     let Some(value) = value else {
-        return Ok(serde_json::Value::Null);
+        return serde_json::Value::Null;
     };
-    if value.is_null() || value.is_undefined() {
-        return Ok(serde_json::Value::Null);
-    }
     if let Some(v) = value.as_bool() {
-        return Ok(serde_json::Value::Bool(v));
+        return serde_json::Value::Bool(v);
     }
     if let Some(v) = value.as_string() {
-        return Ok(serde_json::Value::String(v));
+        return serde_json::Value::String(v);
     }
-    if let Some(raw) = value.as_f64() {
-        if !raw.is_finite() {
-            return Err(JsValue::from_str("setOption value must be finite"));
-        }
-        if raw.fract() == 0.0 && raw >= i64::MIN as f64 && raw <= i64::MAX as f64 {
-            return Ok(serde_json::Value::Number((raw as i64).into()));
-        }
-        let num = serde_json::Number::from_f64(raw)
-            .ok_or_else(|| JsValue::from_str("setOption value is not a valid JSON number"))?;
-        return Ok(serde_json::Value::Number(num));
+    value
+        .as_f64()
+        .map_or(serde_json::Value::Null, number_to_json)
+}
+
+fn number_to_json(raw: f64) -> serde_json::Value {
+    if raw.fract() == 0.0 && raw >= i64::MIN as f64 && raw <= i64::MAX as f64 {
+        return serde_json::Value::Number((raw as i64).into());
     }
-    Err(JsValue::from_str(
-        "setOption value must be string/number/boolean",
-    ))
+    serde_json::Number::from_f64(raw).map_or(serde_json::Value::Null, serde_json::Value::Number)
 }
 
 /// パス権設定
@@ -539,36 +535,6 @@ where
         let engine = guard.as_mut().unwrap();
         f(engine)
     })
-}
-
-fn as_i64(value: &serde_json::Value) -> Option<i64> {
-    match value {
-        serde_json::Value::Number(num) => num.as_i64(),
-        serde_json::Value::String(s) => s.parse().ok(),
-        _ => None,
-    }
-}
-
-fn as_usize(value: &serde_json::Value) -> Option<usize> {
-    as_i64(value).and_then(|v| if v >= 0 { Some(v as usize) } else { None })
-}
-
-fn as_bool(value: &serde_json::Value) -> Option<bool> {
-    match value {
-        serde_json::Value::Bool(v) => Some(*v),
-        serde_json::Value::Number(n) => n.as_i64().map(|v| v != 0),
-        serde_json::Value::String(s) => s.parse().ok(),
-        _ => None,
-    }
-}
-
-fn as_string(value: &serde_json::Value) -> Option<String> {
-    match value {
-        serde_json::Value::String(s) => Some(s.clone()),
-        serde_json::Value::Number(n) => Some(n.to_string()),
-        serde_json::Value::Bool(b) => Some(b.to_string()),
-        _ => None,
-    }
 }
 
 #[wasm_bindgen]
@@ -1206,205 +1172,81 @@ pub fn solve_mate(
 
 #[wasm_bindgen]
 pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
-    let value = parse_set_option_value(value)?;
+    let value = parse_set_option_value(value);
 
     with_engine_mut(|engine| {
-        match name {
-            "USI_Hash" => {
-                if let Some(size) = as_usize(&value) {
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .resize_tt(size.max(1));
-                    engine.tt_size_mb = size.max(1);
-                }
-            }
-            "NetworkDelay" => {
-                if let Some(v) = as_i64(&value) {
-                    let mut opts = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .time_options();
-                    opts.network_delay = v;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_time_options(opts);
-                }
-            }
-            "NetworkDelay2" => {
-                if let Some(v) = as_i64(&value) {
-                    let mut opts = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .time_options();
-                    opts.network_delay2 = v;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_time_options(opts);
-                }
-            }
-            "MinimumThinkingTime" => {
-                if let Some(v) = as_i64(&value) {
-                    let mut opts = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .time_options();
-                    opts.minimum_thinking_time = v;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_time_options(opts);
-                }
-            }
-            "SlowMover" => {
-                if let Some(v) = as_i64(&value) {
-                    let mut opts = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .time_options();
-                    opts.slow_mover = v as i32;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_time_options(opts);
-                }
-            }
-            "USI_Ponder" => {
-                if let Some(v) = as_bool(&value) {
-                    let mut opts = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .time_options();
-                    opts.usi_ponder = v;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_time_options(opts);
-                }
-            }
-            "Stochastic_Ponder" => {
-                if let Some(v) = as_bool(&value) {
-                    let mut opts = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .time_options();
-                    opts.stochastic_ponder = v;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_time_options(opts);
-                }
-            }
-            "MultiPV" => {
-                if let Some(v) = as_usize(&value) {
-                    engine.default_multi_pv = v.max(1);
-                }
-            }
-            "Skill Level" => {
-                if let Some(v) = as_i64(&value) {
-                    let mut opts: SkillOptions = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .skill_options();
-                    opts.skill_level = v as i32;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_skill_options(opts);
-                }
-            }
-            "UCI_LimitStrength" => {
-                if let Some(v) = as_bool(&value) {
-                    let mut opts: SkillOptions = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .skill_options();
-                    opts.uci_limit_strength = v;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_skill_options(opts);
-                }
-            }
-            "UCI_Elo" => {
-                if let Some(v) = as_i64(&value) {
-                    let mut opts: SkillOptions = engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .skill_options();
-                    opts.uci_elo = v as i32;
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_skill_options(opts);
-                }
-            }
-            "MaxMovesToDraw" => {
-                if let Some(v) = as_i64(&value) {
-                    engine
-                        .search
-                        .as_mut()
-                        .expect("normal engine owns search")
-                        .set_max_moves_to_draw(v as i32);
-                }
-            }
-            "MaterialLevel" => {
-                if let Some(v) = as_i64(&value) {
-                    if let Some(level) = MaterialLevel::from_value(v as u8) {
-                        set_material_level(level);
-                        clear_engine_tt(engine);
-                    } else {
-                        emit_event(EventPayload::Error {
-                            message: format!("Invalid MaterialLevel value {v}"),
-                        });
-                    }
-                }
-            }
-            "FV_SCALE" => {
-                if let Some(v) = as_i64(&value) {
-                    let fv_scale = v as i32;
-                    if !(1..=100).contains(&fv_scale) {
-                        emit_event(EventPayload::Error {
-                            message: format!("FV_SCALE must be between 1 and 100, got {fv_scale}"),
-                        });
-                    } else {
-                        set_fv_scale_override(fv_scale);
-                        clear_engine_tt(engine);
-                    }
-                }
-            }
-            other => {
-                if let Some(val) = as_string(&value) {
-                    emit_event(EventPayload::Error {
-                        message: format!("Unknown option {other}={val}"),
-                    });
-                }
-            }
-        }
-
-        Ok(())
+        let Some(option) = parse_engine_option(name, &value).map_err(|e| JsValue::from_str(&e))?
+        else {
+            return Ok(());
+        };
+        apply_engine_option(engine, option).map_err(|e| JsValue::from_str(&e))
     })
+}
+
+fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result<(), String> {
+    match option {
+        EngineOption::HashMb(size_mb) => {
+            search_to_configure(engine)?.resize_tt(size_mb);
+            engine.tt_size_mb = size_mb;
+        }
+        // スレッド数はスレッドプールと一緒に init で決まるので、呼び出し側が次の init に回す。
+        EngineOption::Threads(_) => {}
+        EngineOption::MultiPv(n) => engine.default_multi_pv = n,
+        EngineOption::NetworkDelay(v) => update_time_options(engine, |o| o.network_delay = v)?,
+        EngineOption::NetworkDelay2(v) => update_time_options(engine, |o| o.network_delay2 = v)?,
+        EngineOption::MinimumThinkingTime(v) => {
+            update_time_options(engine, |o| o.minimum_thinking_time = v)?;
+        }
+        EngineOption::SlowMover(v) => update_time_options(engine, |o| o.slow_mover = v)?,
+        EngineOption::UsiPonder(v) => update_time_options(engine, |o| o.usi_ponder = v)?,
+        EngineOption::StochasticPonder(v) => {
+            update_time_options(engine, |o| o.stochastic_ponder = v)?;
+        }
+        EngineOption::SkillLevel(v) => update_skill_options(engine, |o| o.skill_level = v)?,
+        EngineOption::UciLimitStrength(v) => {
+            update_skill_options(engine, |o| o.uci_limit_strength = v)?;
+        }
+        EngineOption::UciElo(v) => update_skill_options(engine, |o| o.uci_elo = v)?,
+        EngineOption::MaxMovesToDraw(v) => search_to_configure(engine)?.set_max_moves_to_draw(v),
+        EngineOption::FvScale(scale) => {
+            set_fv_scale_override(scale);
+            clear_engine_tt(engine);
+        }
+        EngineOption::MaterialLevel(level) => {
+            set_material_level(level);
+            clear_engine_tt(engine);
+        }
+    }
+    Ok(())
+}
+
+fn search_to_configure(engine: &mut EngineState) -> Result<&mut Search, String> {
+    engine
+        .search
+        .as_mut()
+        .ok_or_else(|| "the engine has no search to configure".to_string())
+}
+
+fn update_time_options(
+    engine: &mut EngineState,
+    update: impl FnOnce(&mut TimeOptions),
+) -> Result<(), String> {
+    let search = search_to_configure(engine)?;
+    let mut options = search.time_options();
+    update(&mut options);
+    search.set_time_options(options);
+    Ok(())
+}
+
+fn update_skill_options(
+    engine: &mut EngineState,
+    update: impl FnOnce(&mut SkillOptions),
+) -> Result<(), String> {
+    let search = search_to_configure(engine)?;
+    let mut options = search.skill_options();
+    update(&mut options);
+    search.set_skill_options(options);
+    Ok(())
 }
 
 #[wasm_bindgen]
@@ -1413,4 +1255,138 @@ pub fn dispose() {
     ENGINE.with(|state| {
         state.borrow_mut().take();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_options::{Expected, parity_cases};
+    use rshogi_core::eval::{MaterialLevel, get_material_level, is_material_enabled};
+    use rshogi_core::nnue::get_fv_scale_override;
+
+    /// 設定の書き込み先をまとめて読む。読めた値は `EngineOption` と同じ形で比べる。
+    fn settings(engine: &EngineState) -> String {
+        let search = engine.search.as_ref().unwrap();
+        format!(
+            "{} {} {} {:?} {:?} {} {:?} {:?}",
+            engine.tt_size_mb,
+            engine.threads,
+            engine.default_multi_pv,
+            search.time_options(),
+            search.skill_options(),
+            search.max_moves_to_draw(),
+            get_fv_scale_override(),
+            is_material_enabled().then(get_material_level)
+        )
+    }
+
+    /// 評価関数の設定はプロセス全体で 1 つなので、テストの終わりに元へ戻す
+    struct RestoreEvaluator {
+        fv_scale: Option<i32>,
+        material: Option<MaterialLevel>,
+    }
+
+    impl RestoreEvaluator {
+        fn capture() -> Self {
+            Self {
+                fv_scale: get_fv_scale_override(),
+                material: is_material_enabled().then(get_material_level),
+            }
+        }
+    }
+
+    impl Drop for RestoreEvaluator {
+        fn drop(&mut self) {
+            set_fv_scale_override(self.fv_scale.unwrap_or(0));
+            match self.material {
+                Some(level) => set_material_level(level),
+                None => disable_material(),
+            }
+        }
+    }
+
+    fn read_back(engine: &EngineState, option: EngineOption) -> EngineOption {
+        let search = engine.search.as_ref().unwrap();
+        let time = search.time_options();
+        let skill = search.skill_options();
+        match option {
+            EngineOption::HashMb(_) => EngineOption::HashMb(engine.tt_size_mb),
+            EngineOption::Threads(_) => EngineOption::Threads(engine.threads),
+            EngineOption::MultiPv(_) => EngineOption::MultiPv(engine.default_multi_pv),
+            EngineOption::NetworkDelay(_) => EngineOption::NetworkDelay(time.network_delay),
+            EngineOption::NetworkDelay2(_) => EngineOption::NetworkDelay2(time.network_delay2),
+            EngineOption::MinimumThinkingTime(_) => {
+                EngineOption::MinimumThinkingTime(time.minimum_thinking_time)
+            }
+            EngineOption::SlowMover(_) => EngineOption::SlowMover(time.slow_mover),
+            EngineOption::UsiPonder(_) => EngineOption::UsiPonder(time.usi_ponder),
+            EngineOption::StochasticPonder(_) => {
+                EngineOption::StochasticPonder(time.stochastic_ponder)
+            }
+            EngineOption::SkillLevel(_) => EngineOption::SkillLevel(skill.skill_level),
+            EngineOption::UciLimitStrength(_) => {
+                EngineOption::UciLimitStrength(skill.uci_limit_strength)
+            }
+            EngineOption::UciElo(_) => EngineOption::UciElo(skill.uci_elo),
+            EngineOption::MaxMovesToDraw(_) => {
+                EngineOption::MaxMovesToDraw(search.max_moves_to_draw())
+            }
+            EngineOption::FvScale(_) => EngineOption::FvScale(get_fv_scale_override().unwrap_or(0)),
+            EngineOption::MaterialLevel(_) => {
+                assert!(is_material_enabled());
+                EngineOption::MaterialLevel(get_material_level())
+            }
+        }
+    }
+
+    #[test]
+    fn options_give_the_same_result_as_the_desktop_engine() {
+        let _restore = RestoreEvaluator::capture();
+        for (name, value, expected) in parity_cases() {
+            let mut engine = EngineState::new(1);
+            let before = settings(&engine);
+            let result = parse_engine_option(name, &value).and_then(|option| {
+                option
+                    .map(|o| apply_engine_option(&mut engine, o))
+                    .transpose()
+            });
+            match expected {
+                // スレッド数は init でスレッドプールと一緒に決まるので、受け付けても今の状態は変えない
+                Expected::Applied(EngineOption::Threads(_)) => {
+                    assert_eq!(result, Ok(Some(())), "{name}={value}");
+                    assert_eq!(settings(&engine), before, "{name}={value}");
+                }
+                Expected::Applied(option) => {
+                    assert_eq!(result, Ok(Some(())), "{name}={value}");
+                    assert_eq!(read_back(&engine, option), option, "{name}={value}");
+                }
+                Expected::Ignored => {
+                    assert_eq!(result, Ok(None), "{name}={value}");
+                    assert_eq!(settings(&engine), before, "{name}={value}");
+                }
+                Expected::Rejected => {
+                    assert!(result.is_err(), "{name}={value} should be rejected");
+                    assert_eq!(settings(&engine), before, "{name}={value}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_that_json_cannot_hold_become_null_like_on_desktop() {
+        assert_eq!(number_to_json(f64::NAN), serde_json::Value::Null);
+        assert_eq!(number_to_json(f64::INFINITY), serde_json::Value::Null);
+        assert_eq!(number_to_json(3.0), serde_json::json!(3));
+        assert_eq!(number_to_json(1.5), serde_json::json!(1.5));
+        assert_eq!(
+            parse_engine_option("NoSuchOption", &number_to_json(f64::NAN)),
+            Ok(None)
+        );
+        assert!(parse_engine_option("FV_SCALE", &number_to_json(f64::NAN)).is_err());
+    }
+
+    #[test]
+    fn unknown_options_are_ignored_without_touching_js() {
+        assert!(set_option("NoSuchOption", None).is_ok());
+    }
 }

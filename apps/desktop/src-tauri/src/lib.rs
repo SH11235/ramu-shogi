@@ -7,6 +7,8 @@ mod csa_session;
 mod csa_sink;
 mod csa_types;
 mod engine_lock;
+#[path = "../../../../packages/rust-core/shared/engine_options.rs"]
+mod engine_options;
 mod engine_store;
 mod native_analysis;
 mod nnue_file;
@@ -36,6 +38,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use engine_options::{EngineOption, parse_engine_option};
 use rshogi_core::eval::{self, MaterialLevel};
 use rshogi_core::movegen::{MoveList, generate_legal_allowing_missing_kings};
 use rshogi_core::nnue::{get_fv_scale_override, set_fv_scale_override};
@@ -670,139 +673,144 @@ fn build_limits(params: &SearchParamsInput, options: &EngineOptions) -> LimitsTy
     limits
 }
 
-fn value_as_i64(v: &serde_json::Value) -> Option<i64> {
-    match v {
-        serde_json::Value::Number(n) => n.as_i64(),
-        serde_json::Value::String(s) => s.parse::<i64>().ok(),
-        _ => None,
-    }
-}
-
-fn value_as_i32(v: &serde_json::Value) -> Option<i32> {
-    value_as_i64(v).and_then(|v| i32::try_from(v).ok())
-}
-
-fn value_as_usize(v: &serde_json::Value) -> Option<usize> {
-    match v {
-        serde_json::Value::Number(n) => n.as_u64().and_then(|v| usize::try_from(v).ok()),
-        serde_json::Value::String(s) => s.parse::<usize>().ok(),
-        _ => None,
-    }
-}
-
-fn value_as_bool(v: &serde_json::Value) -> Option<bool> {
-    match v {
-        serde_json::Value::Bool(b) => Some(*b),
-        serde_json::Value::String(s) => s.parse::<bool>().ok(),
-        serde_json::Value::Number(n) => Some(n.as_u64().unwrap_or_default() != 0),
-        _ => None,
-    }
-}
-
-fn parse_fv_scale(value: &serde_json::Value) -> Result<i32, String> {
-    value_as_i32(value)
-        .filter(|scale| (1..=100).contains(scale))
-        .ok_or_else(|| format!("FV_SCALE must be between 1 and 100, got {value}"))
-}
-
-fn parse_material_level(
-    value: &serde_json::Value,
-) -> Result<rshogi_core::eval::MaterialLevel, String> {
-    value_as_i32(value)
-        .and_then(|level| u8::try_from(level).ok())
-        .and_then(rshogi_core::eval::MaterialLevel::from_value)
-        .ok_or_else(|| format!("Invalid MaterialLevel value {value}"))
-}
-
 fn apply_engine_option(
     inner: &mut EngineStateInner,
     name: &str,
     value: &serde_json::Value,
 ) -> Result<(), String> {
+    if let Some(option) = parse_engine_option(name, value)? {
+        apply_parsed_engine_option(inner, option);
+    }
+    Ok(())
+}
+
+fn apply_parsed_engine_option(inner: &mut EngineStateInner, option: EngineOption) {
     let previous_tt_size_mb = inner.options.tt_size_mb;
-    match name {
-        "USI_Hash" | "Hash" => {
-            let size_mb =
-                value_as_usize(value).ok_or_else(|| "USI_Hash expects a number".to_string())?;
-            inner.options.tt_size_mb = size_mb;
+    let options = &mut inner.options;
+    match option {
+        EngineOption::HashMb(size_mb) => options.tt_size_mb = size_mb,
+        EngineOption::Threads(n) => options.num_threads = n,
+        EngineOption::MultiPv(n) => options.multi_pv = n,
+        EngineOption::NetworkDelay(v) => options.time_options.network_delay = v,
+        EngineOption::NetworkDelay2(v) => options.time_options.network_delay2 = v,
+        EngineOption::MinimumThinkingTime(v) => options.time_options.minimum_thinking_time = v,
+        EngineOption::SlowMover(v) => options.time_options.slow_mover = v,
+        EngineOption::UsiPonder(v) => options.time_options.usi_ponder = v,
+        EngineOption::StochasticPonder(v) => options.time_options.stochastic_ponder = v,
+        EngineOption::SkillLevel(v) => options.skill_options.skill_level = v,
+        EngineOption::UciLimitStrength(v) => options.skill_options.uci_limit_strength = v,
+        EngineOption::UciElo(v) => options.skill_options.uci_elo = v,
+        EngineOption::MaxMovesToDraw(v) => {
+            options.max_moves_to_draw = if v > 0 { v } else { DEFAULT_MAX_MOVES_TO_DRAW };
         }
-        "NetworkDelay" => {
-            if let Some(v) = value_as_i64(value) {
-                inner.options.time_options.network_delay = v;
-            }
-        }
-        "NetworkDelay2" => {
-            if let Some(v) = value_as_i64(value) {
-                inner.options.time_options.network_delay2 = v;
-            }
-        }
-        "MinimumThinkingTime" => {
-            if let Some(v) = value_as_i64(value) {
-                inner.options.time_options.minimum_thinking_time = v;
-            }
-        }
-        "SlowMover" => {
-            if let Some(v) = value_as_i32(value) {
-                inner.options.time_options.slow_mover = v;
-            }
-        }
-        "USI_Ponder" => {
-            if let Some(v) = value_as_bool(value) {
-                inner.options.time_options.usi_ponder = v;
-            }
-        }
-        "Stochastic_Ponder" => {
-            if let Some(v) = value_as_bool(value) {
-                inner.options.time_options.stochastic_ponder = v;
-            }
-        }
-        "Skill Level" => {
-            if let Some(v) = value_as_i32(value) {
-                let clamped = v.clamp(0, 20);
-                inner.options.skill_options.skill_level = clamped;
-            }
-        }
-        "UCI_LimitStrength" => {
-            if let Some(v) = value_as_bool(value) {
-                inner.options.skill_options.uci_limit_strength = v;
-            }
-        }
-        "UCI_Elo" => {
-            if let Some(v) = value_as_i32(value) {
-                inner.options.skill_options.uci_elo = v;
-            }
-        }
-        "MaxMovesToDraw" => {
-            if let Some(v) = value_as_i32(value) {
-                inner.options.max_moves_to_draw = if v > 0 { v } else { DEFAULT_MAX_MOVES_TO_DRAW };
-            }
-        }
-        "MultiPV" => {
-            if let Some(v) = value_as_usize(value) {
-                inner.options.multi_pv = v.max(1);
-            }
-        }
-        "Threads" => {
-            if let Some(v) = value_as_usize(value) {
-                inner.options.num_threads = v.max(1);
-            }
-        }
-        "FV_SCALE" if value_as_i32(value).is_some() => {
-            set_fv_scale_override(parse_fv_scale(value)?);
+        EngineOption::FvScale(scale) => {
+            set_fv_scale_override(scale);
             inner.clear_search_cache();
         }
-        "MaterialLevel" if value_as_i32(value).is_some() => {
-            rshogi_core::eval::set_material_level(parse_material_level(value)?);
+        EngineOption::MaterialLevel(level) => {
+            rshogi_core::eval::set_material_level(level);
             inner.clear_search_cache();
-        }
-        _ => {
-            // Unknown options are ignored for now.
         }
     }
 
     inner.update_search_options(previous_tt_size_mb);
+}
 
-    Ok(())
+#[cfg(test)]
+mod engine_option_tests {
+    use super::*;
+    use engine_options::{Expected, parity_cases};
+
+    fn small_engine() -> EngineStateInner {
+        let options = EngineOptions {
+            tt_size_mb: 1,
+            ..EngineOptions::default()
+        };
+        EngineStateInner::with_options(options, 0)
+    }
+
+    /// 探索器に渡った値を読む。置換表の大きさと MultiPV は探索器が持たないので、設定から読む。
+    fn read_back(inner: &EngineStateInner, option: EngineOption) -> EngineOption {
+        let search = inner.search.as_ref().unwrap();
+        let time = search.time_options();
+        let skill = search.skill_options();
+        match option {
+            EngineOption::HashMb(_) => EngineOption::HashMb(inner.options.tt_size_mb),
+            EngineOption::Threads(_) => EngineOption::Threads(search.num_threads()),
+            EngineOption::MultiPv(_) => EngineOption::MultiPv(inner.options.multi_pv),
+            EngineOption::NetworkDelay(_) => EngineOption::NetworkDelay(time.network_delay),
+            EngineOption::NetworkDelay2(_) => EngineOption::NetworkDelay2(time.network_delay2),
+            EngineOption::MinimumThinkingTime(_) => {
+                EngineOption::MinimumThinkingTime(time.minimum_thinking_time)
+            }
+            EngineOption::SlowMover(_) => EngineOption::SlowMover(time.slow_mover),
+            EngineOption::UsiPonder(_) => EngineOption::UsiPonder(time.usi_ponder),
+            EngineOption::StochasticPonder(_) => {
+                EngineOption::StochasticPonder(time.stochastic_ponder)
+            }
+            EngineOption::SkillLevel(_) => EngineOption::SkillLevel(skill.skill_level),
+            EngineOption::UciLimitStrength(_) => {
+                EngineOption::UciLimitStrength(skill.uci_limit_strength)
+            }
+            EngineOption::UciElo(_) => EngineOption::UciElo(skill.uci_elo),
+            EngineOption::MaxMovesToDraw(_) => {
+                EngineOption::MaxMovesToDraw(search.max_moves_to_draw())
+            }
+            EngineOption::FvScale(_) => EngineOption::FvScale(get_fv_scale_override().unwrap_or(0)),
+            EngineOption::MaterialLevel(_) => {
+                assert!(eval::is_material_enabled());
+                EngineOption::MaterialLevel(eval::get_material_level())
+            }
+        }
+    }
+
+    fn settings(inner: &EngineStateInner) -> String {
+        let search = inner.search.as_ref().unwrap();
+        format!(
+            "{:?} {} {:?} {:?} {} {:?}",
+            inner.options,
+            search.num_threads(),
+            search.time_options(),
+            search.skill_options(),
+            search.max_moves_to_draw(),
+            Evaluator::current()
+        )
+    }
+
+    struct RestoreEvaluator(Evaluator);
+
+    impl Drop for RestoreEvaluator {
+        fn drop(&mut self) {
+            self.0.apply();
+        }
+    }
+
+    #[test]
+    fn options_give_the_same_result_as_the_wasm_engine() {
+        let _guard = crate::batch_engine::tests::EVALUATOR_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _restore = RestoreEvaluator(Evaluator::current());
+        for (name, value, expected) in parity_cases() {
+            let mut inner = small_engine();
+            let before = settings(&inner);
+            let result = apply_engine_option(&mut inner, name, &value);
+            match expected {
+                Expected::Applied(option) => {
+                    assert_eq!(result, Ok(()), "{name}={value}");
+                    assert_eq!(read_back(&inner, option), option, "{name}={value}");
+                }
+                Expected::Ignored => {
+                    assert_eq!(result, Ok(()), "{name}={value}");
+                    assert_eq!(settings(&inner), before, "{name}={value}");
+                }
+                Expected::Rejected => {
+                    assert!(result.is_err(), "{name}={value} should be rejected");
+                    assert_eq!(settings(&inner), before, "{name}={value}");
+                }
+            }
+        }
+    }
 }
 
 // ロックを握った処理が panic してロックが壊れても、以後の操作をすべて失敗させずに続ける。
