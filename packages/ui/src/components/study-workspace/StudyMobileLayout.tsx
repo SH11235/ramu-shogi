@@ -163,8 +163,9 @@ export function StudyMobileLayout({
                 <div
                     role="tablist"
                     aria-label={t("study.mobileLayout.viewTabsLabel")}
-                    // 等分では名前が収まらない言語では、長い名前のタブだけを文字の幅まで広げる。
-                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
+                    // 列は名前の幅に合わせて余りを分け合う。幅が足りない画面では、長い名前のタブだけを
+                    // 省略して、隣のボタンに重ねない。
+                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,auto)] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
@@ -178,13 +179,14 @@ export function StudyMobileLayout({
                             onClick={() => onTabChange(item.id)}
                             onKeyDown={handleTabKeyDown}
                             className={cn(
-                                "relative h-9 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab === item.id
                                     ? "bg-card text-wafuu-shu shadow-sm"
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
                             )}
                         >
-                            {t(item.label)}
+                            {/* 右上の印をはみ出させて置くので、省略はボタンではなく名前だけで行う。 */}
+                            <span className="block truncate">{t(item.label)}</span>
                             {/* 文字を動かさず、被らないよう、通知の印と同じく右上の角に置く。 */}
                             {item.id === "candidates" && isReading && tab !== "candidates" && (
                                 <>

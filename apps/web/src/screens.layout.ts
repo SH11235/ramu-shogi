@@ -38,14 +38,19 @@ const KIFU_WITH_VARIATION = [
     "5 ６八銀(79)",
 ].join("\n");
 
-/** 棋譜を貼って研究ノートを作り、棋譜の欄を出す (スマホは棋譜のタブに切り替える) */
+/** 棋譜を貼って研究ノートを作り、棋譜の欄の変化の行を出す (スマホは棋譜のタブに切り替える) */
 async function openStudyWithVariations(page: Page): Promise<void> {
     await page.locator("main form textarea").first().fill(KIFU_WITH_VARIATION);
     await page.locator("main form button[type=submit]").first().click();
     await page.waitForURL(/\/studies\/[^/]+$/);
+    // スマホの配置は棋譜のタブ、PC の配置は棋譜の欄の列見出しが、描き終わった目印になる
+    await page.locator("#study-tab-moves, [data-move-list-header]").first().waitFor();
     const movesTab = page.locator("#study-tab-moves");
-    if ((page.viewportSize()?.width ?? 0) < 768) await movesTab.click();
-    await page.locator("ol li").first().waitFor();
+    if (await movesTab.isVisible()) await movesTab.click();
+    // 変化の行 (手を選ぶボタンと削除のボタンが並ぶ行) が出てから、一覧を送って見える位置で測る
+    const variationRow = page.locator("ol ul li:has(> button ~ button)").first();
+    await variationRow.waitFor({ state: "attached" });
+    await variationRow.scrollIntoViewIfNeeded();
 }
 
 const SCREENS: readonly Screen[] = [
@@ -144,48 +149,65 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             }
         }
         const hides = (value: string) => value === "hidden" || value === "clip";
+        // 拡大・縮小 (transform) された箱は、描かれた大きさに合わせて内側を測る
+        const innerBox = (el: HTMLElement) => {
+            const box = el.getBoundingClientRect();
+            const scaleX = el.offsetWidth > 0 ? box.width / el.offsetWidth : 1;
+            const scaleY = el.offsetHeight > 0 ? box.height / el.offsetHeight : 1;
+            return {
+                left: box.left + el.clientLeft * scaleX,
+                top: box.top + el.clientTop * scaleY,
+                right: box.left + (el.clientLeft + el.clientWidth) * scaleX,
+                bottom: box.top + (el.clientTop + el.clientHeight) * scaleY,
+            };
+        };
         for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
             // 読み上げだけの文 (sr-only) は 1px の箱に収めて隠しているので数えない
             if (el.getClientRects().length === 0 || el.clientWidth <= 1) continue;
             const style = getComputedStyle(el);
             const clipX = hides(style.overflowX);
             const clipY = hides(style.overflowY);
-            if (!clipX && !clipY) continue;
+            // 省略記号 (…) で切る作りの文字は、デザインの意図として数えない
+            if ((!clipX && !clipY) || style.textOverflow === "ellipsis") continue;
             // 隠す箱の内側に、子の要素も含めて文字がはみ出していないか (装飾のはみ出しは数えない)
-            // 拡大・縮小 (transform) された箱は、描かれた大きさに合わせて内側を測る
-            const box = el.getBoundingClientRect();
-            const scaleX = el.offsetWidth > 0 ? box.width / el.offsetWidth : 1;
-            const scaleY = el.offsetHeight > 0 ? box.height / el.offsetHeight : 1;
-            const inner = {
-                left: box.left + el.clientLeft * scaleX,
-                top: box.top + el.clientTop * scaleY,
-                right: box.left + (el.clientLeft + el.clientWidth) * scaleX,
-                bottom: box.top + (el.clientTop + el.clientHeight) * scaleY,
-            };
+            const inner = innerBox(el);
             const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
             let overflow = 0;
             let clippedText = "";
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.textContent?.trim()) continue;
-                // 省略記号 (…) で切る作りの文字は、デザインの意図として数えない。
-                // 内側の送りの欄 (一覧など) で見えない位置にある文字も、送れば見えるので数えない
-                let intended = false;
-                for (let at = node.parentElement; at && el.contains(at); at = at.parentElement) {
+                // 中の要素が省略記号で切る文字も同じく数えない
+                let ellipsis = false;
+                // 間にある送りの欄などで見えない部分は、この箱が切ったのではないので除いて測る
+                const clippers: HTMLElement[] = [];
+                for (let at = node.parentElement; at && at !== el; at = at.parentElement) {
                     const atStyle = getComputedStyle(at);
-                    const scrolls = (value: string) => value === "auto" || value === "scroll";
-                    if (
-                        atStyle.textOverflow === "ellipsis" ||
-                        (at !== el && (scrolls(atStyle.overflowX) || scrolls(atStyle.overflowY)))
-                    ) {
-                        intended = true;
+                    if (atStyle.textOverflow === "ellipsis") {
+                        ellipsis = true;
                         break;
                     }
+                    if (atStyle.overflowX !== "visible" || atStyle.overflowY !== "visible") {
+                        clippers.push(at);
+                    }
                 }
-                if (intended) continue;
+                if (ellipsis) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
-                for (const rect of Array.from(range.getClientRects())) {
-                    if (rect.width === 0 || rect.height === 0) continue;
+                for (const textRect of Array.from(range.getClientRects())) {
+                    const rect = { ...textRect.toJSON() } as {
+                        left: number;
+                        top: number;
+                        right: number;
+                        bottom: number;
+                    };
+                    for (const clipper of clippers) {
+                        const clip = innerBox(clipper);
+                        rect.left = Math.max(rect.left, clip.left);
+                        rect.top = Math.max(rect.top, clip.top);
+                        rect.right = Math.min(rect.right, clip.right);
+                        rect.bottom = Math.min(rect.bottom, clip.bottom);
+                    }
+                    if (rect.right - rect.left <= 0 || rect.bottom - rect.top <= 0) continue;
                     const out = Math.max(
                         clipX ? Math.max(inner.left - rect.left, rect.right - inner.right) : 0,
                         clipY ? Math.max(inner.top - rect.top, rect.bottom - inner.bottom) : 0,
@@ -220,12 +242,37 @@ interface Overlap {
  * ボタンの文字が、ボタンの枠からはみ出していないか、隣のボタンに重なっていないかを集める。
  * 枠が文字を隠さないボタンでは、はみ出した文字がそのまま枠の外や隣のボタンの上に描かれるので、
  * findLayoutProblems では見つからない (隠す箱の中の文字は findLayoutProblems が見る)。
+ * root を渡すと、その中のボタンだけを比べる。
  */
-async function findTextOverlaps(page: Page): Promise<Overlap[]> {
-    return page.evaluate(() => {
+async function findTextOverlaps(page: Page, root = "body"): Promise<Overlap[]> {
+    return page.evaluate((rootSelector) => {
+        interface Box {
+            left: number;
+            top: number;
+            right: number;
+            bottom: number;
+        }
         const overlaps: Overlap[] = [];
-        const buttons = Array.from(document.querySelectorAll<HTMLElement>("body button")).filter(
-            (button) => button.getClientRects().length > 0,
+        const scope = document.querySelector(rootSelector);
+        if (!scope) return overlaps;
+        // 送りの欄やはみ出しを隠す祖先に切られた部分を除いた、画面に描かれる範囲
+        const visiblePart = (rect: Box, from: Element | null): Box | null => {
+            const out = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+            for (let at = from; at && at !== document.documentElement; at = at.parentElement) {
+                const style = getComputedStyle(at);
+                if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+                const clip = at.getBoundingClientRect();
+                out.left = Math.max(out.left, clip.left + at.clientLeft);
+                out.top = Math.max(out.top, clip.top + at.clientTop);
+                out.right = Math.min(out.right, clip.left + at.clientLeft + at.clientWidth);
+                out.bottom = Math.min(out.bottom, clip.top + at.clientTop + at.clientHeight);
+            }
+            return out.right - out.left > 0 && out.bottom - out.top > 0 ? out : null;
+        };
+        const buttons = Array.from(scope.querySelectorAll<HTMLElement>("button")).filter(
+            (button) =>
+                button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+                visiblePart(button.getBoundingClientRect(), button.parentElement) !== null,
         );
         const describe = (button: HTMLElement) =>
             button.getAttribute("aria-label") ?? button.textContent?.trim().slice(0, 40) ?? "";
@@ -236,7 +283,10 @@ async function findTextOverlaps(page: Page): Promise<Overlap[]> {
                     (other) =>
                         other !== button && !other.contains(button) && !button.contains(other),
                 )
-                .map((other) => ({ other, rect: other.getBoundingClientRect() }));
+                .flatMap((other) => {
+                    const rect = visiblePart(other.getBoundingClientRect(), other.parentElement);
+                    return rect ? [{ other, rect }] : [];
+                });
             const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 const text = node.textContent?.trim();
@@ -246,7 +296,8 @@ async function findTextOverlaps(page: Page): Promise<Overlap[]> {
                 if (parent && parent.getBoundingClientRect().width <= 1) continue;
                 let clipped = false;
                 for (let at = parent; at && button.contains(at); at = at.parentElement) {
-                    if (getComputedStyle(at).overflowX !== "visible") {
+                    const style = getComputedStyle(at);
+                    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
                         clipped = true;
                         break;
                     }
@@ -254,9 +305,15 @@ async function findTextOverlaps(page: Page): Promise<Overlap[]> {
                 if (clipped) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
-                for (const rect of Array.from(range.getClientRects())) {
-                    if (rect.width === 0 || rect.height === 0) continue;
-                    const out = Math.max(box.left - rect.left, rect.right - box.right);
+                for (const textRect of Array.from(range.getClientRects())) {
+                    const rect = visiblePart(textRect, button.parentElement);
+                    if (!rect) continue;
+                    const out = Math.max(
+                        box.left - rect.left,
+                        rect.right - box.right,
+                        box.top - rect.top,
+                        rect.bottom - box.bottom,
+                    );
                     if (out > 1) {
                         overlaps.push({
                             button: describe(button),
@@ -281,7 +338,7 @@ async function findTextOverlaps(page: Page): Promise<Overlap[]> {
             }
         }
         return overlaps;
-    });
+    }, root);
 }
 
 async function openScreen(
@@ -364,12 +421,44 @@ test("検査そのものが、ボタンの枠から出て隣に重なった文�
         const truncated = document.createElement("button");
         truncated.style.cssText = "width:60px;flex:none;overflow:hidden;text-overflow:ellipsis";
         truncated.textContent = "Truncated label";
+        row.id = "overlap-check";
         row.append(wide, next, truncated);
         document.body.prepend(row);
     });
-    const overlaps = await findTextOverlaps(page);
+    const overlaps = await findTextOverlaps(page, "#overlap-check");
     expect(overlaps.map((overlap) => overlap.button)).toEqual([
         "Overflowing",
         "Overflowing / next",
     ]);
+});
+
+test("検査そのものが、送りの欄で見えない文字は数えず、外の箱に切られた送りの欄の文字は数える", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.locator("main nav a").first().waitFor();
+    await page.evaluate(() => {
+        const line = (text: string) => {
+            const div = document.createElement("div");
+            div.style.cssText = "height:20px;white-space:nowrap";
+            div.textContent = text;
+            return div;
+        };
+        const card = document.createElement("div");
+        card.style.cssText = "width:100px;height:40px;overflow:hidden";
+        const list = document.createElement("div");
+        list.style.cssText = "height:40px;overflow-y:auto";
+        list.append(line("one"), line("two"), line("scrolled out"));
+        card.append(list);
+        const narrow = document.createElement("div");
+        narrow.style.cssText = "width:100px;height:40px;overflow:hidden";
+        const wide = document.createElement("div");
+        wide.style.cssText = "width:240px;height:40px;overflow-y:auto";
+        wide.append(line("cut by the narrow box on the right"));
+        narrow.append(wide);
+        document.body.append(card, narrow);
+    });
+    const problems = await findLayoutProblems(page);
+    expect(problems.map((problem) => problem.text)).toEqual(["cut by the narrow box on the right"]);
 });
