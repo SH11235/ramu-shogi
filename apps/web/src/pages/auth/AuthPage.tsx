@@ -249,7 +249,9 @@ export default function AuthPage(): ReactElement {
                             ? requiresUsernameSetup && !session.user.displayName.trim()
                                 ? t("auth.page.setupDescription")
                                 : t("auth.page.settingsDescription")
-                            : t("auth.page.loginDescription")
+                            : returnPath === null
+                              ? t("auth.page.loginHomeDescription")
+                              : t("auth.page.loginReturnDescription")
                     }
                 />
 
@@ -258,26 +260,18 @@ export default function AuthPage(): ReactElement {
 
                 {!session?.authenticated && (
                     <Section className="gap-4">
-                        <div className="space-y-1">
-                            <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>
-                                {t("auth.page.googleLoginHeading")}
-                            </h2>
-                            <p className="text-sm text-wafuu-sumi-light">
-                                {returnPath === null
-                                    ? t("auth.page.loginHomeDescription")
-                                    : t("auth.page.loginReturnDescription")}
-                            </p>
-                        </div>
                         {loginError && <StatusBanner variant="error">{loginError}</StatusBanner>}
-                        <button
-                            type="button"
-                            onClick={handleGoogleLogin}
-                            className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
-                        >
-                            {loginError
-                                ? t("auth.page.retryGoogleLoginButton")
-                                : t("auth.page.googleLoginButton")}
-                        </button>
+                        <div className="flex flex-col sm:flex-row">
+                            <button
+                                type="button"
+                                onClick={handleGoogleLogin}
+                                className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+                            >
+                                {loginError
+                                    ? t("auth.page.retryGoogleLoginButton")
+                                    : t("auth.page.googleLoginButton")}
+                            </button>
+                        </div>
                         <p className="text-xs text-wafuu-sumi-light">
                             {tRich("auth.page.privacyConsent", {
                                 privacyLink: (chunks) => (
@@ -300,22 +294,18 @@ export default function AuthPage(): ReactElement {
                             {t("common.loadingMessage")}
                         </p>
                     </Section>
-                ) : session?.authenticated ? (
-                    <AuthenticatedProfileSection
-                        key={`${session.user.id}:${session.user.displayName}`}
-                        sessionUser={session.user}
-                        isLoadingSession={isLoadingSession}
-                        isSubmitting={isSubmitting}
-                        onRefreshSession={refreshSession}
-                        onSaveDisplayName={handleUpdateProfile}
-                        onLogout={handleLogout}
-                    />
                 ) : (
-                    <Section>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            {t("auth.page.signedOutMessage")}
-                        </p>
-                    </Section>
+                    session?.authenticated && (
+                        <AuthenticatedProfileSection
+                            key={`${session.user.id}:${session.user.displayName}`}
+                            sessionUser={session.user}
+                            isLoadingSession={isLoadingSession}
+                            isSubmitting={isSubmitting}
+                            onRefreshSession={refreshSession}
+                            onSaveDisplayName={handleUpdateProfile}
+                            onLogout={handleLogout}
+                        />
+                    )
                 )}
             </PageContainer>
         </>
