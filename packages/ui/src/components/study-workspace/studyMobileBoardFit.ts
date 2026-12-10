@@ -13,7 +13,7 @@ const MOBILE_MIN_CELL_SIZE = 20;
 // 盤の下に残す高さ。解析中に盤と候補手を送らずに同じ画面で見られるよう、局面の帯と読み方の 1 行
 // （42px）・間・候補手の欄の上端から 1 行目まで（35px）と、候補手 MOBILE_CANDIDATE_ROWS 行（1 行 44px）を
 // 残してから盤の大きさを決める。
-const MOBILE_CANDIDATE_ROWS = 2;
+const MOBILE_CANDIDATE_ROWS = 3;
 const MOBILE_LOWER_HEIGHT = 42 + 6 + 35 + 44 * MOBILE_CANDIDATE_ROWS + 2;
 // 低い画面で残す下限は、局面の帯と読み方の 1 行と間の分。候補手は表示の場所を縦に送って見せる。
 const MOBILE_LOWER_SHORT_HEIGHT = 48;

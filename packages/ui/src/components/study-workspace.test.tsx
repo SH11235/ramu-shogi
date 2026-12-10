@@ -4933,16 +4933,22 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(analysis.cancel).toHaveBeenCalledTimes(1);
     });
 
-    it("このブラウザだけに保存しているときは、タブの下の帯でログインへ案内する。クラウドに保存できていれば出さない", () => {
+    it("タブの下の保存の帯は、ログインが切れて保存が止まっているときだけ出す", () => {
         const onLogin = vi.fn();
         const view = render(<Harness initialDoc={createTestStudy().doc} onLogin={onLogin} />);
-        expect(screen.getByText("このブラウザだけに保存")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "ログインしてクラウドへ" }));
-        expect(onLogin).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("このブラウザだけに保存")).toBeNull();
         view.unmount();
 
-        render(<Harness initialDoc={createTestStudy().doc} saveStatus={SYNCED_STATUS} />);
-        expect(screen.queryByText("このブラウザだけに保存")).toBeNull();
+        render(
+            <Harness
+                initialDoc={createTestStudy().doc}
+                onLogin={onLogin}
+                saveStatus={{ state: "local", reason: "signed_out" }}
+            />,
+        );
+        expect(screen.getByText("このブラウザだけに保存")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "ログインして再開" }));
+        expect(onLogin).toHaveBeenCalledTimes(1);
     });
 
     it("変化に入っている間だけ、手送りの行の手数の場所が「本譜へ」になり、どの表示からでも戻れる", async () => {

@@ -2424,8 +2424,12 @@ function StudyWorkspaceContent({
                             // この局面の読みは帯にラムが出るので、タブには帯に出ない読み（全体の解析・
                             // 詰み探索・別の局面の読み）だけを知らせる。
                             isReading={isReading && !bandReading}
+                            // ログインしていないことは見出しの「ログイン」と操作のメニューの保存先で分かるので、
+                            // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す。
                             saveStrip={
-                                readOnly ? null : (
+                                readOnly ||
+                                saveStatus.state !== "local" ||
+                                saveStatus.reason !== "signed_out" ? null : (
                                     <StudySaveStrip
                                         status={saveStatus}
                                         onLogin={onLogin}
