@@ -466,14 +466,14 @@ async function openScreen(
 for (const screen of SCREENS) {
     for (const locale of LOCALES) {
         for (const size of [...WIDTHS, ...(screen.extraWidths ?? [])]) {
-            test(`${screen.name} ${locale} ${size.name}`, async ({ page, baseURL }) => {
+            test(`${screen.name} ${locale} ${size.name}`, async ({ page, baseURL }, testInfo) => {
                 // 画面で起きた例外 (辞書を読む前の t() など) も失敗にする
                 const pageErrors: string[] = [];
                 page.on("pageerror", (error) => pageErrors.push(error.message));
                 await page.setViewportSize({ width: size.width, height: size.height });
                 await openScreen(page, screen, locale, baseURL ?? "");
                 await page.screenshot({
-                    path: `layout-shots/${screen.name}-${locale}-${size.name}.png`,
+                    path: `layout-shots/${testInfo.project.name}/${screen.name}-${locale}-${size.name}.png`,
                     fullPage: true,
                 });
                 expect(pageErrors).toEqual([]);
