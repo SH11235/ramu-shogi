@@ -164,7 +164,7 @@ export function PlayMoveList({
                                     onClick={() => handlePlySelect(move.ply)}
                                     className={cn(
                                         rowClass,
-                                        "hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        "hover:bg-background focus-visible:focus-ring-inset",
                                     )}
                                 >
                                     {content}

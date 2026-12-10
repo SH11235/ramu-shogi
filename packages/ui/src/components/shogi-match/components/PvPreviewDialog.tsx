@@ -324,7 +324,7 @@ export function PvPreviewDialog({
                                     type="button"
                                     aria-current={moveNumber === previewIndex ? "true" : undefined}
                                     onClick={() => setPreviewIndex(moveNumber)}
-                                    className={`shrink-0 px-1 py-0.5 rounded cursor-pointer ${
+                                    className={`shrink-0 px-1 py-0.5 rounded cursor-pointer focus-visible:focus-ring-inset ${
                                         index + 1 === previewIndex ? "bg-accent" : "hover:bg-muted"
                                     } ${
                                         move.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"

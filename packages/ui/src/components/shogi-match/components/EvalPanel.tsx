@@ -65,7 +65,7 @@ export function EvalPanel({
             {collapsible ? (
                 <button
                     type="button"
-                    className={`flex justify-between items-center px-3 py-2.5 cursor-pointer select-none w-full bg-transparent border-0 text-left font-[inherit] text-[inherit] ${
+                    className={`flex justify-between items-center px-3 py-2.5 cursor-pointer select-none w-full bg-transparent border-0 text-left font-[inherit] text-[inherit] focus-visible:focus-ring-inset ${
                         isOpen ? "border-b border-border" : ""
                     }`}
                     onClick={handleToggle}
