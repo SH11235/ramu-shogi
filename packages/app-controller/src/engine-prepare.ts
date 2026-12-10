@@ -46,9 +46,15 @@ export async function loadEngineNnue(
     isCurrent: () => boolean = always,
 ): Promise<"loaded" | "skipped" | "superseded"> {
     if (!source || !client.loadNnue) return "skipped";
-    const pending = typeof source === "function" ? source() : source;
-    if (!pending) return "skipped";
-    const nnue = pending instanceof Promise ? await pending : pending;
+    let nnue: EngineNnueLoad | null;
+    if (typeof source === "function") {
+        // 選んでいないときは同期で null が返るので、非同期の段を挟まずに抜ける
+        const pending = source();
+        if (!pending) return "skipped";
+        nnue = await pending;
+    } else {
+        nnue = source;
+    }
     if (!isCurrent()) return "superseded";
     if (!nnue) return "skipped";
     await client.loadNnue(nnue.nnueId, nnue.layerStacks);
@@ -82,7 +88,7 @@ export async function prepareEngine(
     if (!isCurrent()) return false;
 
     const nnue = await loadEngineNnue(client, options.nnue, isCurrent);
-    if (nnue === "superseded") return false;
+    if (nnue === "superseded" || !isCurrent()) return false;
     if (nnue === "skipped" && options.materialFallback) {
         await client.setOption("MaterialLevel", MATERIAL_FALLBACK_LEVEL);
         if (!isCurrent()) return false;

@@ -93,14 +93,27 @@ describe("prepareEngine", () => {
         expect(calls).toEqual(["init null"]);
     });
 
+    it("評価関数の段のあとに別の準備に替わっていたら、残りの設定を当てずに false を返す", async () => {
+        const { client, calls } = createClient();
+        let checks = 0;
+        const ready = await prepareEngine(client, {
+            nnue: null,
+            multiPv: 3,
+            isCurrent: () => ++checks < 2,
+        });
+        expect(ready).toBe(false);
+        expect(calls).toEqual(["init null"]);
+    });
+
     it("最後の設定を当てたあとに別の準備に替わっていたら false を返す", async () => {
         const { client } = createClient();
         let checks = 0;
         const ready = await prepareEngine(client, {
-            nnue: null,
-            isCurrent: () => ++checks < 2,
+            multiPv: 3,
+            isCurrent: () => ++checks < 4,
         });
         expect(ready).toBe(false);
+        expect(client.setOption).toHaveBeenCalledWith("MultiPV", "3");
     });
 
     it("評価関数の読み込みに失敗したら、そのまま投げる", async () => {
