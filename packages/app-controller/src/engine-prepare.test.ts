@@ -93,6 +93,16 @@ describe("prepareEngine", () => {
         expect(calls).toEqual(["init null"]);
     });
 
+    it("最後の設定を当てたあとに別の準備に替わっていたら false を返す", async () => {
+        const { client } = createClient();
+        let checks = 0;
+        const ready = await prepareEngine(client, {
+            nnue: null,
+            isCurrent: () => ++checks < 2,
+        });
+        expect(ready).toBe(false);
+    });
+
     it("評価関数の読み込みに失敗したら、そのまま投げる", async () => {
         const { client } = createClient();
         vi.mocked(client.loadNnue as NonNullable<EngineClient["loadNnue"]>).mockRejectedValueOnce(
@@ -115,8 +125,8 @@ describe("loadEngineNnue", () => {
 
 describe("setEngineMultiPv", () => {
     it("MultiPV を文字列で送る", async () => {
-        const { client, calls } = createClient();
+        const { client } = createClient();
         await setEngineMultiPv(client, 5);
-        expect(calls).toEqual(["MultiPV=5"]);
+        expect(client.setOption).toHaveBeenCalledWith("MultiPV", "5");
     });
 });

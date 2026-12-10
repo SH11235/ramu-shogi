@@ -16,7 +16,7 @@ export type EngineNnueSource =
     | EngineNnueLoad
     | null
     | undefined
-    | (() => Promise<EngineNnueLoad | null>);
+    | (() => EngineNnueLoad | null | Promise<EngineNnueLoad | null>);
 
 export interface PrepareEngineOptions {
     init?: EngineInitOptions;
@@ -46,7 +46,9 @@ export async function loadEngineNnue(
     isCurrent: () => boolean = always,
 ): Promise<"loaded" | "skipped" | "superseded"> {
     if (!source || !client.loadNnue) return "skipped";
-    const nnue = typeof source === "function" ? await source() : source;
+    const pending = typeof source === "function" ? source() : source;
+    if (!pending) return "skipped";
+    const nnue = pending instanceof Promise ? await pending : pending;
     if (!isCurrent()) return "superseded";
     if (!nnue) return "skipped";
     await client.loadNnue(nnue.nnueId, nnue.layerStacks);
@@ -92,7 +94,6 @@ export async function prepareEngine(
     }
     if (options.hashMb !== undefined) {
         await client.setOption("USI_Hash", options.hashMb);
-        if (!isCurrent()) return false;
     }
-    return true;
+    return isCurrent();
 }

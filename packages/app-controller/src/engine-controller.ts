@@ -808,10 +808,15 @@ export function createEngineController(
         engineState.subscription = unsub;
     };
 
-    const resolveSelectedNnue = (selection: NnueSelection | undefined): EngineNnueSource =>
-        selection && (selection.presetKey || selection.nnueId)
-            ? () => dependencies.resolveNnue(selection)
-            : null;
+    // 選択は起動を待つ間にも変わるので、起動し終えてから読む。
+    const resolveSelectedNnue =
+        (readSelection: () => NnueSelection | undefined): EngineNnueSource =>
+        () => {
+            const selection = readSelection();
+            return selection && (selection.presetKey || selection.nnueId)
+                ? dependencies.resolveNnue(selection)
+                : null;
+        };
 
     // 並行破棄を保証しないクライアントもあるため、通常の破棄は実行中の操作が戻るまで待つ。
     const sideOps = { sente: Promise.resolve(), gote: Promise.resolve() } as Record<
@@ -877,7 +882,7 @@ export function createEngineController(
     const prepareMatchClient = async (
         side: Player,
         client: EngineClient,
-        selection: NnueSelection | undefined,
+        readSelection: () => NnueSelection | undefined,
         isCurrent: () => boolean,
     ): Promise<boolean> => {
         const threads = getThreadCountForSide(context.engineThreads, side);
@@ -890,7 +895,7 @@ export function createEngineController(
                     threads,
                     ...(!hasReset && usiThreads !== undefined && { usiThreads }),
                 },
-                nnue: resolveSelectedNnue(selection),
+                nnue: resolveSelectedNnue(readSelection),
                 isCurrent,
             });
         } finally {
@@ -935,10 +940,11 @@ export function createEngineController(
             setEngineStatus(side, "idle");
             engineState.ready = false;
 
-            const selection =
+            const readSelection = () =>
                 options.nnueSelection ??
                 (side === "sente" ? context.nnueSelections.sente : context.nnueSelections.gote);
-            if (!(await prepareMatchClient(side, client, selection, isCurrent))) return false;
+            const prepared = await prepareMatchClient(side, client, readSelection, isCurrent);
+            if (!prepared || !isCurrent()) return false;
 
             const skillSettings = context.sides[side].skillLevel;
             if (skillSettings) {
@@ -1027,9 +1033,10 @@ export function createEngineController(
         attachSubscription(side, client, selectedId);
 
         if (!engineState.ready) {
-            const selection =
+            const readSelection = () =>
                 side === "sente" ? context.nnueSelections.sente : context.nnueSelections.gote;
-            if (!(await prepareMatchClient(side, client, selection, isCurrent))) return null;
+            const prepared = await prepareMatchClient(side, client, readSelection, isCurrent);
+            if (!prepared || !isCurrent()) return null;
 
             const skillSettings = setting.skillLevel;
             if (skillSettings) {
@@ -1319,10 +1326,10 @@ export function createEngineController(
                 analysisThreads = threadCount;
                 const prepared = await prepareEngine(client, {
                     init: { threads: threadCount },
-                    nnue: resolveSelectedNnue(context.nnueSelections.analysis),
+                    nnue: resolveSelectedNnue(() => context.nnueSelections.analysis),
                     isCurrent,
                 });
-                if (!prepared) return;
+                if (!prepared || !isCurrent()) return;
                 analysisState.ready = true;
             } catch (error) {
                 if (!isCurrent()) return;
