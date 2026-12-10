@@ -427,7 +427,6 @@
     "playFromPosition.description": "Switch to the game screen. You can choose side, opponent, and time control there, and return to this note later.",
     "playFromPosition.title": "Play from this position?",
     "position.goteLabel": "Gote",
-    "position.mateScoreLabel": "Mate {score}",
     "position.moveLabel": "Move {ply}: {move}",
     "position.moveNumberLabel": "Move {ply}",
     "position.otherLabel": "Other",

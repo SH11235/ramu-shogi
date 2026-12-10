@@ -145,14 +145,15 @@ export function studyLineSourceEvalHistory(
     });
 }
 
-/** 評価値を画面の表記にする（例: `+120`、`mate -5`）。欠測は空文字。 */
+/** 評価値を画面の表記にする（例: `+120`、`☖詰み5手`）。欠測は空文字。 */
 export function formatStudyScore(score: StudyScore | null | undefined): string {
     if (!score) return "";
     if (score.kind === "cp") return formatEval(score.value);
     if (score.plies !== null && !Number.isInteger(score.plies)) return "";
-    const sign = score.winner === "sente" ? "+" : "-";
-    const distance = score.plies === null ? sign : `${sign === "-" ? sign : ""}${score.plies}`;
-    return t("study.position.mateScoreLabel", { score: distance });
+    return t("match.kifuEval.mateScore", {
+        winner: score.winner,
+        plies: score.plies === null ? "none" : String(score.plies),
+    });
 }
 
 /** 評価値がどちらに傾いているか（色分け用。色だけに頼らず、数値と符号も必ず出す）。 */

@@ -427,7 +427,6 @@
     "playFromPosition.description": "將前往對局畫面。您可以在該畫面選擇先後手、對手與基本時間。之後隨時都能返回這份筆記。",
     "playFromPosition.title": "要從此局面開始對局嗎？",
     "position.goteLabel": "後手",
-    "position.mateScoreLabel": "將死 {score}",
     "position.moveLabel": "第{ply}手 {move}",
     "position.moveNumberLabel": "第{ply}手",
     "position.otherLabel": "其他局面",

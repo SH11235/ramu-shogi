@@ -31,8 +31,9 @@ export function summarizeAiHintEval(evalCp?: number, evalMate?: number): AiHintS
         const side = mateScoreSide(evalMate);
         return {
             percent: side === "sente" ? 100 : 0,
-            senteLabel: side === "sente" ? `▲ ${mateScore}` : "▲",
-            goteLabel: side === "gote" ? `△ ${mateScore}` : "△",
+            // 詰みの表記は勝つ側の印を含むので、▲△ を重ねない
+            senteLabel: side === "sente" ? mateScore : "▲",
+            goteLabel: side === "gote" ? mateScore : "△",
         };
     }
     const score = evalCp ?? 0;
