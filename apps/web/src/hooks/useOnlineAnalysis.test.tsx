@@ -246,4 +246,18 @@ describe("useOnlineAnalysis lifecycle", () => {
         expect(second.loadNnue).toHaveBeenCalledWith("selected-network", undefined);
         expect(second.search).toHaveBeenCalledTimes(1);
     });
+
+    it("選んだ評価関数の FV_SCALE を、読み込んだあとに当てる", async () => {
+        const engine = mockEngine();
+        createClient.mockReturnValue(engine);
+        const { result } = renderHook(() => useOnlineAnalysis(12, 1000));
+        await act(async () => {
+            await result.current.loadNnue?.("selected-network", undefined, 24);
+        });
+        expect(engine.loadNnue).toHaveBeenCalledWith("selected-network", undefined);
+        expect(engine.setOption).toHaveBeenCalledWith("FV_SCALE", 24);
+        const loadOrder = engine.loadNnue.mock.invocationCallOrder[0];
+        const fvScaleCall = engine.setOption.mock.calls.findIndex(([name]) => name === "FV_SCALE");
+        expect(engine.setOption.mock.invocationCallOrder[fvScaleCall]).toBeGreaterThan(loadOrder);
+    });
 });

@@ -65,7 +65,11 @@ export function useOnlineAiAnalysis({
         if (!analysis?.loadNnue) return;
         resolveNnue(sel)
             .then((resolved) =>
-                analysis.loadNnue?.(resolved?.nnueId ?? null, resolved?.layerStacks),
+                analysis.loadNnue?.(
+                    resolved?.nnueId ?? null,
+                    resolved?.layerStacks,
+                    resolved?.fvScale,
+                ),
             )
             .catch(console.error);
     });

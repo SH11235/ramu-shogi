@@ -22,6 +22,7 @@ import type {
     SkillLevelSettings,
 } from "@shogi/engine-client";
 import { getEngineErrorInfo, normalizeSkillLevelSettings } from "@shogi/engine-client";
+import { type EngineNnueSource, prepareEngine, setEngineMultiPv } from "./engine-prepare";
 
 export type EngineStatus = "idle" | "thinking" | "error";
 
@@ -807,6 +808,11 @@ export function createEngineController(
         engineState.subscription = unsub;
     };
 
+    const resolveSelectedNnue = (selection: NnueSelection | undefined): EngineNnueSource =>
+        selection && (selection.presetKey || selection.nnueId)
+            ? () => dependencies.resolveNnue(selection)
+            : null;
+
     // 並行破棄を保証しないクライアントもあるため、通常の破棄は実行中の操作が戻るまで待つ。
     const sideOps = { sente: Promise.resolve(), gote: Promise.resolve() } as Record<
         Player,
@@ -868,15 +874,24 @@ export function createEngineController(
         setEngineStatus(side, "idle");
     };
 
-    const initMatchClient = async (side: Player, client: EngineClient) => {
+    const prepareMatchClient = async (
+        side: Player,
+        client: EngineClient,
+        selection: NnueSelection | undefined,
+        isCurrent: () => boolean,
+    ): Promise<boolean> => {
         const threads = getThreadCountForSide(context.engineThreads, side);
         const usiThreads = normalizeThreadCount(context.engineThreads[side]);
         const hasReset = "reset" in client && typeof client.reset === "function";
         clientsInInit[side] = client;
         try {
-            await client.init({
-                threads,
-                ...(!hasReset && usiThreads !== undefined && { usiThreads }),
+            return await prepareEngine(client, {
+                init: {
+                    threads,
+                    ...(!hasReset && usiThreads !== undefined && { usiThreads }),
+                },
+                nnue: resolveSelectedNnue(selection),
+                isCurrent,
             });
         } finally {
             clientsInInit[side] = null;
@@ -920,22 +935,10 @@ export function createEngineController(
             setEngineStatus(side, "idle");
             engineState.ready = false;
 
-            await initMatchClient(side, client);
-            if (!isCurrent()) return false;
-
             const selection =
                 options.nnueSelection ??
                 (side === "sente" ? context.nnueSelections.sente : context.nnueSelections.gote);
-            if (selection && (selection.presetKey || selection.nnueId) && client.loadNnue) {
-                const resolved = await dependencies.resolveNnue(selection);
-                if (!isCurrent()) return false;
-                if (resolved) {
-                    await client.loadNnue(resolved.nnueId, resolved.layerStacks);
-                    if (!isCurrent()) return false;
-                    await client.setOption("FV_SCALE", resolved.fvScale);
-                    if (!isCurrent()) return false;
-                }
-            }
+            if (!(await prepareMatchClient(side, client, selection, isCurrent))) return false;
 
             const skillSettings = context.sides[side].skillLevel;
             if (skillSettings) {
@@ -1024,21 +1027,9 @@ export function createEngineController(
         attachSubscription(side, client, selectedId);
 
         if (!engineState.ready) {
-            await initMatchClient(side, client);
-            if (!isCurrent()) return null;
-
             const selection =
                 side === "sente" ? context.nnueSelections.sente : context.nnueSelections.gote;
-            if (selection && (selection.presetKey || selection.nnueId) && client.loadNnue) {
-                const resolved = await dependencies.resolveNnue(selection);
-                if (!isCurrent()) return null;
-                if (resolved) {
-                    await client.loadNnue(resolved.nnueId, resolved.layerStacks);
-                    if (!isCurrent()) return null;
-                    await client.setOption("FV_SCALE", resolved.fvScale);
-                    if (!isCurrent()) return null;
-                }
-            }
+            if (!(await prepareMatchClient(side, client, selection, isCurrent))) return null;
 
             const skillSettings = setting.skillLevel;
             if (skillSettings) {
@@ -1325,21 +1316,13 @@ export function createEngineController(
                 analysisState.ready = false;
                 analysisState.engineId = engineId;
                 const threadCount = getAnalysisThreadCount(context.engineThreads);
-                await client.init({ threads: threadCount });
-                if (!isCurrent()) return;
                 analysisThreads = threadCount;
-
-                const selection = context.nnueSelections.analysis;
-                if (selection && (selection.presetKey || selection.nnueId) && client.loadNnue) {
-                    const resolved = await dependencies.resolveNnue(selection);
-                    if (!isCurrent()) return;
-                    if (resolved) {
-                        await client.loadNnue(resolved.nnueId, resolved.layerStacks);
-                        if (!isCurrent()) return;
-                        await client.setOption("FV_SCALE", resolved.fvScale);
-                        if (!isCurrent()) return;
-                    }
-                }
+                const prepared = await prepareEngine(client, {
+                    init: { threads: threadCount },
+                    nnue: resolveSelectedNnue(context.nnueSelections.analysis),
+                    isCurrent,
+                });
+                if (!prepared) return;
                 analysisState.ready = true;
             } catch (error) {
                 if (!isCurrent()) return;
@@ -1349,12 +1332,7 @@ export function createEngineController(
             }
         }
 
-        const multiPv = request.multiPv ?? 1;
-        try {
-            await client.setOption("MultiPV", String(multiPv));
-        } catch {
-            // ignore unsupported MultiPV
-        }
+        await setEngineMultiPv(client, request.multiPv ?? 1);
         if (!isCurrent()) return;
 
         if (analysisState.subscription) {

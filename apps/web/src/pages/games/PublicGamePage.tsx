@@ -8,7 +8,6 @@ import {
     studyRootNodeId,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { EngineOption } from "@shogi/ui";
 import { ShogiMatch, useIsMobile } from "@shogi/ui";
 import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import {
@@ -30,24 +29,13 @@ import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
-import { createWebWasmEngineClient } from "../../platform/wasm-engine-client";
+import { createWebEngineOptions } from "../../platform/wasm-engine-client";
 import {
     formatGameDate,
     formatGameResult,
     isCsaNoContest,
     publicGameKifEnding,
 } from "./gameResultUtils";
-
-function createEngineOptions(): EngineOption[] {
-    return [
-        {
-            id: "wasm",
-            label: t("common.internalEngineLabel"),
-            createClient: createWebWasmEngineClient,
-            kind: "internal",
-        },
-    ];
-}
 
 const routeApi = getRouteApi("/public/games/$publicId");
 
@@ -181,7 +169,7 @@ function PublicGameReview({
     game: GameRecordDetail;
     storageKey: string;
 }): ReactElement {
-    const [engineOptions] = useState(createEngineOptions);
+    const [engineOptions] = useState(createWebEngineOptions);
     const [openAt] = useState(() => {
         try {
             const saved = window.sessionStorage.getItem(storageKey);

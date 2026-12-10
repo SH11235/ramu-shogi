@@ -1983,6 +1983,7 @@ describe("createEngineController", () => {
         });
 
         await controller.command.startTurn("sente");
+        await vi.waitFor(() => expect(mockClient.search).toHaveBeenCalled());
         await flushPromises();
 
         const initCallCount = mockClient.init.mock.calls.length;

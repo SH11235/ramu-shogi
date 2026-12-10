@@ -35,7 +35,9 @@ vi.mock("./hooks/useAccountNnue", () => ({
 }));
 vi.mock("./platform/wasm-engine-client", () => ({
     createWebWasmEngineClient: () => ({}),
-    getWebWasmMaxThreads: () => 8,
+    createWebEngineOptions: () => [
+        { id: "wasm", label: "内蔵", createClient: () => ({}), kind: "internal", maxThreads: 8 },
+    ],
 }));
 
 const { default: App } = await import("./App");

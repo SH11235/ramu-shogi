@@ -33,6 +33,17 @@ export {
     buildPassRightsOption,
     createEngineController,
 } from "./engine-controller";
+export type {
+    EngineNnueLoad,
+    EngineNnueSource,
+    PrepareEngineOptions,
+} from "./engine-prepare";
+export {
+    loadEngineNnue,
+    MATERIAL_FALLBACK_LEVEL,
+    prepareEngine,
+    setEngineMultiPv,
+} from "./engine-prepare";
 export type { EngineSpeedEnvironment } from "./engine-speed";
 export {
     engineActivity,
