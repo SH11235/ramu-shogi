@@ -1,0 +1,9 @@
+{
+    "allow": [
+        {
+            "file": "packages/ui/src/components/shogi-match/components/KifuImportPanel.tsx",
+            "text": "startpos moves 7g7f 3c3d lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 1 ７六歩(77) 2 ３四歩(33)",
+            "reason": "棋譜の入力欄の例。USI・SFEN・KIF の書式そのものを見せるので、どの言語でも同じ文字で出す"
+        }
+    ]
+}

@@ -17,6 +17,8 @@ on:
       - "scripts/validate-desktop-release.*"
       - "scripts/check-unused-design-tokens.*"
       - "scripts/check-web-bundle-count.*"
+      - "scripts/check-ja-literals.*"
+      - "scripts/ja-literals.*"
       - ".github/workflows/release-desktop.yml"
       - ".github/workflows/js-format-lint.yml"
   pull_request:
@@ -34,6 +36,8 @@ on:
       - "scripts/validate-desktop-release.*"
       - "scripts/check-unused-design-tokens.*"
       - "scripts/check-web-bundle-count.*"
+      - "scripts/check-ja-literals.*"
+      - "scripts/ja-literals.*"
       - ".github/workflows/release-desktop.yml"
       - ".github/workflows/js-format-lint.yml"
 
@@ -93,6 +97,90 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm knip:ci
+
+  ja-literals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
+      - id: versions
+        run: |
+          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:ja-literals
+      - run: pnpm check:ja-literals
+
+  # 全言語 × 4 つの幅で、画面のはみ出しと文字の切れを確かめる (開発サーバーで描くので Wasm の成果物が要る)
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
+      - id: versions
+        run: |
+          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+          cache: pnpm
+      - name: Setup Rust
+        id: rust-toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Setup Rust nightly (wasm threads)
+        run: |
+          rustup toolchain install "${RUST_NIGHTLY_TOOLCHAIN}"
+          rustup component add rust-src --toolchain "${RUST_NIGHTLY_TOOLCHAIN}"
+          find "$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" --print sysroot)/lib/rustlib/src" -exec touch -h -d @946684800 {} +
+      - name: Resolve wasm-bindgen version
+        run: |
+          WASM_BINDGEN_VERSION=$(awk -F '"' '/^name = "wasm-bindgen"$/ {getline; print $2; exit}' packages/rust-core/Cargo.lock)
+          if [ -z "$WASM_BINDGEN_VERSION" ]; then
+            echo "Failed to resolve wasm-bindgen version"; exit 1;
+          fi
+          echo "WASM_BINDGEN_VERSION=$WASM_BINDGEN_VERSION" >> "$GITHUB_ENV"
+      - name: Install wasm-bindgen-cli
+        uses: taiki-e/install-action@e407f7bafb71fd004bc5c2da3032e5470cbb6ef0 # v2.87.24
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Restore threaded wasm target
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/wasm-threaded-target
+          key: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-${{ hashFiles('packages/rust-core/Cargo.lock', 'packages/rust-core/**/Cargo.toml', 'packages/rust-core/targets/**', 'packages/engine-wasm/scripts/build-wasm.mjs') }}
+          restore-keys: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-
+      # build ジョブが main で保存した Wasm の成果物を使い、Rust に変更の無い PR ではビルドを省く
+      - name: Restore turbo cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: echo "RUST_STABLE_CACHEKEY=${{ steps.rust-toolchain.outputs.cachekey }}" >> "$GITHUB_ENV"
+      # キャッシュの照合が build ジョブと同じになるよう、同じ環境変数で作る
+      - name: Build engine-wasm
+        env:
+          VITE_NNUE_MANIFEST_URL: https://ramu-shogi.sh11235.com/nnue/manifest.json
+          ENGINE_WASM_THREADED_TARGET_DIR: ${{ runner.temp }}/wasm-threaded-target
+        run: pnpm turbo build --filter=@shogi/engine-wasm
+      - run: pnpm --filter web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm --filter web test:layout
+      - name: Upload layout screenshots
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: layout-shots
+          path: |
+            apps/web/layout-shots
+            apps/web/test-results
+          retention-days: 7
 
   typecheck:
     runs-on: ubuntu-latest
