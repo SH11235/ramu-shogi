@@ -61,8 +61,6 @@ export interface MessageArgs {
     "auth.page.displayNameLabel": undefined;
     "auth.page.displayNameSuccess": undefined;
     "auth.page.googleLoginButton": undefined;
-    "auth.page.googleLoginHeading": undefined;
-    "auth.page.loginDescription": undefined;
     "auth.page.loginHeading": undefined;
     "auth.page.loginHomeDescription": undefined;
     "auth.page.loginReturnDescription": undefined;
@@ -74,7 +72,6 @@ export interface MessageArgs {
     "auth.page.saveDisplayNameButton": undefined;
     "auth.page.settingsDescription": undefined;
     "auth.page.setupDescription": undefined;
-    "auth.page.signedOutMessage": undefined;
     "book.graph.branchMoveCountLabel": { "count": number };
     "book.graph.collapseBoardButton": undefined;
     "book.graph.collapseBranchButton": { "move": string | number };
