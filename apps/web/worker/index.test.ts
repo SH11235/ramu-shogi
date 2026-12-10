@@ -682,6 +682,23 @@ describe("公開ページの初期 HTML", () => {
         }
     });
 
+    it("言語の切り替えの印つきで開いたら、選んだ言語を覚え、印を外したその言語の URL へ移す", async () => {
+        const { env } = createShellEnv(htmlShell);
+        const cases: [string, string, string][] = [
+            ["/en/studies/abc?x=1&set-locale=ja", "ja", "/studies/abc?x=1"],
+            ["/studies/abc?set-locale=zh-TW#h", "zh-TW", "/zh-TW/studies/abc"],
+        ];
+        for (const [path, locale, location] of cases) {
+            const response = await worker.fetch(
+                new Request(`${ORIGIN}${path}`, { headers: { "accept-language": "en-US" } }),
+                env,
+            );
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(`${ORIGIN}${location}`);
+            expect(response.headers.get("set-cookie")).toContain(`ramu_locale=${locale}`);
+        }
+    });
+
     it("日本語を覚えている人・ブラウザの言語を送らない人 (クローラー) は日本語の公開ページのまま", async () => {
         const { env } = createShellEnv(htmlShell);
         const cases: Record<string, string>[] = [

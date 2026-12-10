@@ -98,10 +98,17 @@ export function negotiateAcceptLanguage(
     );
     const accepts = (locale: Locale) =>
         !refused.has(locale) && (!refusesOthers || named.has(locale));
-    const fallback = (["en", ...LOCALES] as const).find(accepts) ?? whenEmpty;
+    const candidates = ["en", ...LOCALES] as const;
+    const fallback = candidates.find(accepts) ?? whenEmpty;
+    // `*` は名指ししていない言語に当たる (名指しした言語はその重みの順で選ぶ)
+    const mentioned = new Set(entries.flatMap((entry) => matchLocale(entry.tag) ?? []));
+    const unnamed = candidates.find((locale) => accepts(locale) && !mentioned.has(locale));
     for (const { tag, quality } of entries) {
         if (quality <= 0) continue;
-        if (tag === "*") return fallback;
+        if (tag === "*") {
+            if (unnamed) return unnamed;
+            continue;
+        }
         const locale = matchLocale(tag);
         if (locale && accepts(locale)) return locale;
     }
@@ -128,6 +135,12 @@ export function readLocaleCookie(cookieHeader: string | null | undefined): Local
 }
 
 /** 表示言語を 1 年覚える cookie の文字列。Worker も読めるよう path は `/` */
+/**
+ * 言語の切り替えで開き直す URL に付ける、選んだ言語。開き直しの要求が実際に送られたときだけ
+ * 選んだ言語として覚える (対局中などでページを離れるのを取りやめたときに覚えないように)
+ */
+export const LOCALE_CHOICE_PARAM = "set-locale";
+
 export function localeCookie(locale: Locale): string {
     return `${LOCALE_COOKIE}=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }

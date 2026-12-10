@@ -85,6 +85,13 @@ describe("negotiateAcceptLanguage", () => {
         expect(negotiateAcceptLanguage("fr, *;q=0", "ja")).toBe("ja");
     });
 
+    it("* は名指ししていない言語に当て、名指しした言語は重みの順で選ぶ", () => {
+        expect(
+            negotiateAcceptLanguage("*;q=1, en;q=0.1, ja;q=0.2, zh-CN;q=0.3, zh-TW;q=0.9", "ja"),
+        ).toBe("zh-TW");
+        expect(negotiateAcceptLanguage("*, ja;q=0.5", "ja")).toBe("en");
+    });
+
     it("ヘッダーが無いか空なら whenEmpty", () => {
         expect(negotiateAcceptLanguage(null, "ja")).toBe("ja");
         expect(negotiateAcceptLanguage(" ", "ja")).toBe("ja");

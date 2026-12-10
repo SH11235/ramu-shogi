@@ -1,6 +1,9 @@
 import {
     createTranslator,
+    isLocale,
+    LOCALE_CHOICE_PARAM,
     type Locale,
+    localeCookie,
     localizePath,
     negotiateAcceptLanguage,
     readLocaleCookie,
@@ -101,7 +104,24 @@ function isScreenPath(pathname: string): boolean {
  */
 function localeRedirect(request: Request, url: URL): Response | null {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
-    if (splitLocalePrefix(url.pathname).locale || !isScreenPath(url.pathname)) return null;
+    if (!isScreenPath(url.pathname)) return null;
+    const chosen = url.searchParams.get(LOCALE_CHOICE_PARAM);
+    if (isLocale(chosen)) {
+        // 言語の切り替えで開き直した。選んだ言語を覚え、印を外したその言語の URL へ移す
+        const target = new URL(url);
+        target.searchParams.delete(LOCALE_CHOICE_PARAM);
+        target.hash = "";
+        target.pathname = localizePath(splitLocalePrefix(url.pathname).path, chosen);
+        return new Response(null, {
+            status: 302,
+            headers: {
+                location: target.toString(),
+                "set-cookie": localeCookie(chosen),
+                "cache-control": "no-store",
+            },
+        });
+    }
+    if (splitLocalePrefix(url.pathname).locale) return null;
     const locale =
         readLocaleCookie(request.headers.get("cookie")) ??
         negotiateAcceptLanguage(request.headers.get("accept-language"), SOURCE_LOCALE);
