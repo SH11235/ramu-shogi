@@ -172,7 +172,7 @@ const CONTAINER_SIZE_CONFIG = {
         piecesContainer: "min-w-0 flex-1 flex-nowrap justify-around gap-0",
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
-        // 局面編集で指で押す ±。横長の駒台では 1 種の列の幅いっぱいに広がる。
+        // 局面編集の横長の駒台（スマホ）で指で押す ±。1 種の列の幅いっぱいに広がる。
         adjusterButton: "h-8 min-w-8",
         rowMinHeight: "min-h-[32px]",
     },
@@ -262,6 +262,10 @@ export function HandPiecesDisplay({
     // 局面編集の横長の駒台は、+ を駒の上、− を駒の下に置く（指で押せる幅の ± を横に置くと 7 種が 1 行に入らない）。
     // 縦の駒台は幅に余裕があるので、± は駒の横に置き、駒は盤のマスに合わせる。
     const isEditLayout = size === "edit" && !vertical;
+    // 局面編集の縦の駒台は PC の盤の横にあり、マウスで押すので 24px にとどめる。32px にすると駒台が広がり、
+    // 盤の右の編集の欄が画面の外へ押し出される。
+    const adjusterButtonSize =
+        size === "edit" && vertical ? "h-6 min-w-6" : containerConfig.adjusterButton;
     // 縦の駒台は、マスに合わせた大きさ（medium）で描く。normal の横並び用の幅確保は縦では使えない。
     const tokenSize = vertical && (size === "edit" || size === "normal") ? "medium" : size;
     // スマホの盤の上下の段（横並びの小さい駒）では、個数を駒の右に添える（札を重ねると駒が隠れる）。
@@ -403,7 +407,7 @@ export function HandPiecesDisplay({
                             cn(
                                 "flex items-center justify-center border border-border font-bold leading-none",
                                 isEditMode ? "rounded-md text-sm" : cn(shape, "text-xs"),
-                                containerConfig.adjusterButton,
+                                adjusterButtonSize,
                                 enabled
                                     ? cn(
                                           "cursor-pointer text-wafuu-sumi opacity-100",
