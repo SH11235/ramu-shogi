@@ -180,8 +180,9 @@ export function StudyMobileLayout({
                     // 等分で名前が収まれば等分にし、収まらない言語では長い名前のタブだけを文字の幅まで
                     // 広げる。英語の名前が並びきらない狭さでは、名前の幅で余りを分け合い、入らない
                     // 名前だけを省略して隣のボタンに重ねない。境目を em で決めるのは、既定の文字の
-                    // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。
-                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[23.4375em]:grid-cols-[repeat(3,auto)]"
+                    // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
+                    // ボタンを置いた分だけ広い幅に取る。
+                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)]"
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
@@ -195,7 +196,7 @@ export function StudyMobileLayout({
                             onClick={() => selectTab(item.id)}
                             onKeyDown={handleTabKeyDown}
                             className={cn(
-                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab === item.id
                                     ? "bg-card text-wafuu-shu shadow-sm"
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",

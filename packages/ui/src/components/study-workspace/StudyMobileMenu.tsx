@@ -118,7 +118,7 @@ function MobileSheet({
                         className={cn(
                             TRIGGER_CLASS,
                             triggerTrailingIcon
-                                ? "pr-1.5 pl-2.5 max-[23.4375em]:min-w-10 max-[23.4375em]:px-1.5"
+                                ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5"
                                 : "min-w-10 px-1.5",
                         )}
                     >
@@ -206,9 +206,9 @@ export function StudyMobileCopyMenu({
             triggerId={triggerId}
             triggerLabel={title}
             triggerContent={<CopyIcon />}
-            // 375px より狭い画面では、表示の切り替えの名前を省略させないよう、開く印を省いて幅を詰める。
+            // 420px より狭い画面では、表示の切り替えの名前を省略させないよう、開く印を省いて幅を詰める。
             triggerTrailingIcon={
-                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[23.4375em]:hidden" />
+                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden" />
             }
             onOpenChange={onOpenChange}
         >
