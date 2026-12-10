@@ -86,9 +86,12 @@ function GameInfoPanel({
     return (
         <div className="flex flex-col gap-3">
             {asPageTitle ? (
-                <h1 className={PAGE_TITLE_CLASS}>{playerNames(game)}</h1>
+                // 空白の無い長いエンジン名でも左の欄からはみ出さないよう、どこでも折り返す。
+                <h1 className={`${PAGE_TITLE_CLASS} wrap-anywhere`}>{playerNames(game)}</h1>
             ) : (
-                <div className="text-base font-medium text-wafuu-sumi">{playerNames(game)}</div>
+                <div className="text-base font-medium text-wafuu-sumi wrap-anywhere">
+                    {playerNames(game)}
+                </div>
             )}
             <div className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</div>
             <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
