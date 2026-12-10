@@ -812,6 +812,11 @@ export interface MessageArgs {
     "match.evalGraph.graphLabel": undefined;
     "match.evalGraph.heading": undefined;
     "match.evalGraph.jumpToMarkerLabel": { "label": string | number };
+    "match.evalGraph.legendBlunder": undefined;
+    "match.evalGraph.legendDubious": undefined;
+    "match.evalGraph.legendGote": undefined;
+    "match.evalGraph.legendLabel": undefined;
+    "match.evalGraph.legendSente": undefined;
     "match.evalGraph.mouseNavigationHint": undefined;
     "match.evalGraph.plyLabel": { "count": number };
     "match.evalGraph.touchNavigationHint": undefined;
@@ -2149,6 +2154,7 @@ export interface MessageArgs {
     "study.evalGraph.analysisWithLayerLabel": { "layer": string | number };
     "study.evalGraph.blunderMarkerLabel": { "position": string | number };
     "study.evalGraph.depthLabel": { "depth": string | number };
+    "study.evalGraph.dubiousMarkerLabel": { "position": string | number };
     "study.evalGraph.emptyLabel": undefined;
     "study.evalGraph.heading": undefined;
     "study.evalGraph.importedLabel": undefined;

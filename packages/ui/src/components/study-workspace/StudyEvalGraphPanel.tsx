@@ -24,9 +24,8 @@ import {
     studyScoreSide,
 } from "./studyView";
 
-/** 研究ノートの評価値グラフの縦軸の上限（センチポーン）。詰みや大差は端に張り付けて描く。 */
-const GRAPH_AXIS_CAP = 3000;
-const GRAPH_MIN_SCALE = 1000;
+/** スマートフォンで凡例に使う 1 行の高さ（px、text-xs の行と上の余白）。 */
+const LEGEND_ROW_HEIGHT = 18;
 
 export type StudyGraphSeries = "source" | "analysis";
 
@@ -114,20 +113,23 @@ export function buildStudyEvalGraph({
                 : sourceHistory
             : undefined;
     const markers: EvalGraphMarker[] = [];
-    // 悪手・疑問手の印は悪手だけ（疑問手まで出すと、件数が多いときに埋もれる。疑問手は一覧で分かる）。
     for (const highlight of highlights) {
         const index = line.indexOf(highlight.nodeId);
-        if (index < 0 || highlight.kind !== "blunder") continue;
+        if (index < 0 || highlight.kind === null) continue;
+        const position = studyHighlightTitle(tree, highlight);
         markers.push({
             ply: index,
-            tone: "blunder",
-            label: t("study.evalGraph.blunderMarkerLabel", {
-                position: studyHighlightTitle(tree, highlight),
-            }),
-            // 悪手は解析の値で決めるので、印は解析の線に載せる。
+            tone: highlight.kind,
+            label:
+                highlight.kind === "blunder"
+                    ? t("study.evalGraph.blunderMarkerLabel", { position })
+                    : t("study.evalGraph.dubiousMarkerLabel", { position }),
+            // 悪手・疑問手は解析の値で決めるので、印は解析の線に載せる。
             series: primary === "analysis" ? "primary" : "secondary",
         });
     }
+    // 悪手の印を疑問手の印より上に重ねる（同じ辺りに並んだとき、悪手が隠れないように）。
+    markers.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === "dubious" ? -1 : 1));
     return {
         primary,
         history,
@@ -415,17 +417,25 @@ export function StudyEvalGraphPanel({
                     }))}
                     evalHistory={graph.history}
                     secondaryHistory={graph.secondaryHistory}
+                    secondaryLabel={
+                        graph.primary === "analysis"
+                            ? t("study.evalGraph.importedLabel")
+                            : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
+                    }
                     currentPly={currentPly}
                     // PC の広い画面では右の 2 列にまたがって横長に置くので、低くして列の高さを空ける。
+                    // スマートフォンは凡例を手数の下の行に置くので、その行の分だけグラフを低くする（欄の高さは変えない）。
+                    legendPlacement={isMobile ? "row" : "inline"}
                     height={
                         isMobile
-                            ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62))
+                            ? Math.max(
+                                  40,
+                                  Math.floor((mobileSlotHeight ?? 102) - 62 - LEGEND_ROW_HEIGHT),
+                              )
                             : isWide
                               ? 56
                               : 72
                     }
-                    minScale={GRAPH_MIN_SCALE}
-                    axisCap={GRAPH_AXIS_CAP}
                     onPlySelect={onPlySelect}
                     markers={graph.markers}
                     onMarkerSelect={(marker) => onPlySelect(marker.ply)}

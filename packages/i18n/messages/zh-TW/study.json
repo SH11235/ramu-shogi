@@ -167,6 +167,7 @@
     "evalGraph.analysisWithLayerLabel": "分析（{layer}）",
     "evalGraph.blunderMarkerLabel": "{position}（惡手）",
     "evalGraph.depthLabel": "深度 {depth}",
+    "evalGraph.dubiousMarkerLabel": "{position}（疑問手）",
     "evalGraph.emptyLabel": "分析後會顯示局勢走勢",
     "evalGraph.heading": "評估值圖表",
     "evalGraph.importedLabel": "匯入值",

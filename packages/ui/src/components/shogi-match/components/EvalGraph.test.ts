@@ -2,48 +2,52 @@ import { render } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { EvalHistory } from "../utils/kifFormat";
-import { computeEvalGraphScale, EvalGraph } from "./EvalGraph";
+import { EVAL_GRAPH_AXIS_MAX, EvalGraph, evalGraphPosition, evalGraphTicks } from "./EvalGraph";
 
 const history = (values: (number | null)[]): EvalHistory[] =>
     values.map((evalCp, ply) => ({ ply, evalCp, evalMate: null }));
 
-describe("computeEvalGraphScale", () => {
-    it("評価値の最大に合わせて、きりのよい値に丸める", () => {
-        expect(computeEvalGraphScale(history([0, 30, -120, 80]), 500)).toBe(500);
-        expect(computeEvalGraphScale(history([0, 300, -1800]), 500)).toBe(2000);
+describe("evalGraphPosition", () => {
+    it("0 付近を広げ、±200 が端までの 4 割を超える", () => {
+        expect(evalGraphPosition(0, null)).toBe(0);
+        expect(evalGraphPosition(200, null)).toBeGreaterThan(0.4);
+        expect(evalGraphPosition(-200, null)).toBeLessThan(-0.4);
     });
 
-    it("極端な評価値 (31998 など) でも縦軸は 10000 で止まる", () => {
-        expect(computeEvalGraphScale(history([0, 120, -300, 31998]), 500)).toBe(10000);
-        expect(computeEvalGraphScale(history([0, -99999]), 500)).toBe(10000);
-        // 10000 に近い値でも、余白と丸めで 10000 を超えない。
-        expect(computeEvalGraphScale(history([0, 9500]), 500)).toBe(10000);
-        expect(computeEvalGraphScale(history([0, 10000]), 500)).toBe(10000);
+    it("値が大きいほど上へ、1000 と 1600 も見分けられる", () => {
+        const values = [100, 500, 1000, 1600, 3000].map((cp) => evalGraphPosition(cp, null) ?? 0);
+        for (let i = 1; i < values.length; i++) {
+            expect(values[i]).toBeGreaterThan(values[i - 1]);
+        }
+        expect(values[3] - values[2]).toBeGreaterThan(0.05);
     });
 
-    it("通常の評価値域では従来どおりの目盛りになる", () => {
-        expect(computeEvalGraphScale(history([0, 450]), 500)).toBe(500);
-        expect(computeEvalGraphScale(history([0, 460]), 500)).toBe(1000);
-        expect(computeEvalGraphScale(history([0, 2800]), 500)).toBe(5000);
-        expect(computeEvalGraphScale(history([0, -4600]), 500)).toBe(10000);
-        expect(computeEvalGraphScale(history([0, 9000]), 500)).toBe(10000);
+    it("縦軸の端を超える値 (31998 など) と詰みは端に張り付ける", () => {
+        expect(evalGraphPosition(EVAL_GRAPH_AXIS_MAX, null)).toBe(1);
+        expect(evalGraphPosition(31998, null)).toBe(1);
+        expect(evalGraphPosition(-99999, null)).toBe(-1);
+        expect(evalGraphPosition(null, 5)).toBe(1);
+        expect(evalGraphPosition(null, -5)).toBe(-1);
     });
 
-    it("詰み (evalMate) を含むグラフの縦軸は従来どおり", () => {
-        const withMate: EvalHistory[] = [
-            ...history([0, 120, -300]),
-            { ply: 3, evalCp: null, evalMate: 5 },
-        ];
-        expect(computeEvalGraphScale(withMate, 500)).toBe(20000);
-    });
-
-    it("値が無ければ最小の目盛りを使う", () => {
-        expect(computeEvalGraphScale(history([null, null]), 500)).toBe(500);
-        expect(computeEvalGraphScale([], 500)).toBe(500);
+    it("値の無い局面は null", () => {
+        expect(evalGraphPosition(null, null)).toBeNull();
+        expect(evalGraphPosition(undefined, undefined)).toBeNull();
     });
 });
 
-it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠測で区切る", () => {
+describe("evalGraphTicks", () => {
+    it("低いグラフでは文字が重ならない ±1000 だけを書く", () => {
+        expect(evalGraphTicks(20)).toEqual([1000]);
+    });
+
+    it("高いグラフでは ±500・±3000 も書く", () => {
+        expect(evalGraphTicks(80)).toEqual([1000, 3000]);
+        expect(evalGraphTicks(120)).toEqual([500, 1000, 3000]);
+    });
+});
+
+it("追加の色付きの実線を同じ縦軸で描き、欠測で区切る", () => {
     const { container, getByText } = render(
         createElement(EvalGraph, {
             compact: true,
@@ -59,7 +63,7 @@ it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠�
             ],
         }),
     );
-    expect(getByText("+2000")).toBeTruthy();
+    expect(getByText("+1000")).toBeTruthy();
     const group = container.querySelector('g[data-series="comparison"]');
     expect(group?.getAttribute("stroke")).toBe("currentColor");
     expect(group?.getAttribute("stroke-width")).toBe("2");

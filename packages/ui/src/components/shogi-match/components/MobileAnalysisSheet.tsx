@@ -233,11 +233,9 @@ export function MobileAnalysisSheet({
                     currentPly={currentPly}
                     compact
                     height={96}
-                    // 詰みや大差の値で全体が平らにならないよう、縦軸に上限を置く（研究ノートと同じ）。
-                    minScale={1000}
-                    axisCap={3000}
                     onPlySelect={onPlySelect}
                     scrubbable
+                    legendPlacement="row"
                 />
 
                 {/* いま見ている手。グラフでは 1 手単位に合わせにくいので、ここで前後に送る。 */}

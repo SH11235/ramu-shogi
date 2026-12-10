@@ -21,8 +21,6 @@ interface EvalGraphProps {
     compact?: boolean;
     /** グラフの高さ（px） */
     height?: number;
-    /** 最小スケール範囲（センチポーン、デフォルト: 500 = ±5歩） */
-    minScale?: number;
     /** クリック時のコールバック（既存の拡大表示用） */
     onClick?: () => void;
     /** 手数選択時のコールバック */
@@ -32,13 +30,7 @@ interface EvalGraphProps {
      * 指では狙った 1 手を押せないので、スマホではなぞりながら局面を送る。
      */
     scrubbable?: boolean;
-    /**
-     * 縦軸の上限（センチポーン）。指定すると、詰みや大差の評価値は上端・下端に張り付けて描き、
-     * 縦軸はこの値までの通常の評価値の範囲で決める（最終手の詰みで全体が平らに見えるのを防ぐ）。
-     * 省略時は従来どおり。
-     */
-    axisCap?: number;
-    /** グラフに重ねる印（研究ノートの悪手など）。コンパクト表示でだけ描く。 */
+    /** グラフに重ねる印（研究ノートの悪手・疑問手）。コンパクト表示でだけ描く。 */
     markers?: readonly EvalGraphMarker[];
     /** 主の線と同じ目盛りで重ねる色付きの実線。 */
     additionalHistories?: readonly {
@@ -55,6 +47,13 @@ interface EvalGraphProps {
     secondaryHistory?: readonly EvalHistory[];
     /** 印を押したときのコールバック。省略時は印を押せない（見た目だけ）。 */
     onMarkerSelect?: (marker: EvalGraphMarker) => void;
+    /** 凡例で `secondaryHistory` の破線に付ける名前。省略時は破線を凡例に出さない。 */
+    secondaryLabel?: string;
+    /**
+     * 凡例の置き場所。`inline` は手数の行の始めと終わりの間（行を増やさない）、`row` は手数の行の下に
+     * 1 行足す（狭い画面で、手数の行に入りきらないとき）。
+     */
+    legendPlacement?: "inline" | "row";
 }
 
 /** 評価値グラフに重ねる印。 */
@@ -74,88 +73,74 @@ const MARKER_CLASS: Record<EvalGraphMarker["tone"], string> = {
     dubious: "rounded-full border-2 border-study-dubious bg-background",
 };
 
+/** 疑問手は悪手より小さく描き、悪手を先に目に入れる。 */
+const MARKER_SIZE_CLASS: Record<EvalGraphMarker["tone"], string> = {
+    blunder: "h-2.5 w-2.5",
+    dubious: "h-2 w-2",
+};
+
+/** 縦軸の端の評価値。これより大きい値と詰みは、上端・下端に張り付けて描く。 */
+export const EVAL_GRAPH_AXIS_MAX = 3000;
+
 /**
- * 評価値をY座標に変換（自動スケール対応版）
+ * 0 付近を広げる強さ（センチポーン）。縦軸は ln(1 + |値| / これ) に比例させる。
+ * 小さいほど 0 付近を広く取る。30 だと ±200 が端までの 4 割強、±1000 が 8 割弱に来て、
+ * 序中盤の揺れと終盤の大差を 1 枚に収められる。
  */
-function evalToYWithScale(
+const EVAL_GRAPH_COMPRESSION = 30;
+
+/** 目盛りの候補（センチポーン）。前にあるものから、文字が重ならない範囲で書く。 */
+const EVAL_GRAPH_TICK_CANDIDATES = [1000, 3000, 500] as const;
+
+/** 目盛りの文字（text-xs）が重ならない間隔（px）。 */
+const EVAL_GRAPH_TICK_MIN_GAP = 14;
+
+/**
+ * 評価値の縦の位置を -1〜+1 で返す（+1 = 上端 = 先手よし）。値の無い局面は null。
+ * 0 付近を広げて圧縮し、`EVAL_GRAPH_AXIS_MAX` を超える値と詰みは ±1 に張り付ける。
+ */
+export function evalGraphPosition(
+    evalCp: number | null | undefined,
+    evalMate: number | null | undefined,
+): number | null {
+    if (evalMate !== undefined && evalMate !== null) {
+        return mateScoreSide(evalMate) === "sente" ? 1 : -1;
+    }
+    if (evalCp === undefined || evalCp === null) return null;
+    const magnitude = Math.min(Math.abs(evalCp), EVAL_GRAPH_AXIS_MAX);
+    const position =
+        Math.log1p(magnitude / EVAL_GRAPH_COMPRESSION) /
+        Math.log1p(EVAL_GRAPH_AXIS_MAX / EVAL_GRAPH_COMPRESSION);
+    return evalCp < 0 ? -position : position;
+}
+
+/**
+ * 中心から端までが `halfHeight` px のグラフに書く目盛りの値（正の側だけ。0 は常に書く）。
+ * 候補を前から順に、すでに書く目盛りと文字が重ならないものだけ取る。
+ */
+export function evalGraphTicks(halfHeight: number): number[] {
+    const placed = [0];
+    const ticks: number[] = [];
+    for (const value of EVAL_GRAPH_TICK_CANDIDATES) {
+        const offset = (evalGraphPosition(value, null) ?? 0) * halfHeight;
+        if (placed.every((other) => Math.abs(other - offset) >= EVAL_GRAPH_TICK_MIN_GAP)) {
+            placed.push(offset);
+            ticks.push(value);
+        }
+    }
+    return ticks.sort((x, y) => x - y);
+}
+
+/** 評価値を Y 座標に変換する。値の無い局面は中央。 */
+function evalToY(
     evalCp: number | null | undefined,
     evalMate: number | null | undefined,
     height: number,
-    scaleMax: number,
 ): number {
     const center = height / 2;
     const margin = 4;
-
-    // 詰みの場合は上端または下端に固定
-    if (evalMate !== undefined && evalMate !== null) {
-        return mateScoreSide(evalMate) === "sente" ? margin : height - margin;
-    }
-
-    if (evalCp === undefined || evalCp === null) {
-        return center; // 未計算は中央
-    }
-
-    // スケール範囲内で正規化
-    const clamped = Math.max(-scaleMax, Math.min(scaleMax, evalCp));
-    // 正の値は上（Y小）、負の値は下（Y大）
-    const normalized = -clamped / scaleMax; // -1 ~ +1
-    return center + normalized * (center - margin);
-}
-
-/**
- * 適切なスケール値を計算（きれいな数値に丸める）
- */
-function computeNiceScale(maxAbsValue: number, minScale: number): number {
-    // 最小スケールを保証
-    const target = Math.max(maxAbsValue * 1.1, minScale); // 10%マージン
-
-    // きれいな数値に丸める（100, 200, 500, 1000, 2000, 5000, 10000...）
-    const niceValues = [100, 200, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000];
-    for (const nice of niceValues) {
-        if (nice >= target) {
-            return nice;
-        }
-    }
-    return Math.ceil(target / 10000) * 10000;
-}
-
-/**
- * 評価値から決める縦軸の上限 (センチポーン)。
- * エンジンによっては詰みや必勝を 31998 のような巨大な評価値で表すので、そのまま縦軸に
- * 使うと他の手の動きが潰れて見えなくなる。評価値がいくら大きくても縦軸はここで止め、
- * 超えた値は上端・下端に張り付けて描く。
- */
-const EVAL_GRAPH_AXIS_CAP = 10000;
-
-/** 詰み (evalMate) を含むときに縦軸の計算に使う大きさ。従来からの値。 */
-const EVAL_GRAPH_MATE_VALUE = 10000;
-
-/** 評価値の履歴からグラフの縦軸の最大値 (センチポーン) を決める。 */
-export function computeEvalGraphScale(
-    evalHistory: readonly EvalHistory[],
-    minScale: number,
-    axisCap?: number,
-): number {
-    if (axisCap !== undefined) {
-        // 上限つき: 上限を超える値と詰みは縦軸の計算に入れない（端に張り付けて描く）。
-        let maxWithinCap = 0;
-        for (const entry of evalHistory) {
-            if (entry.evalCp === null || entry.evalCp === undefined) continue;
-            maxWithinCap = Math.max(maxWithinCap, Math.min(Math.abs(entry.evalCp), axisCap));
-        }
-        return Math.min(computeNiceScale(maxWithinCap, minScale), axisCap);
-    }
-    let maxAbsCp = 0;
-    let hasMate = false;
-    for (const entry of evalHistory) {
-        if (entry.evalCp !== null && entry.evalCp !== undefined) {
-            maxAbsCp = Math.max(maxAbsCp, Math.abs(entry.evalCp));
-        }
-        if (entry.evalMate !== null && entry.evalMate !== undefined) hasMate = true;
-    }
-    const cpScale = Math.min(computeNiceScale(maxAbsCp, minScale), EVAL_GRAPH_AXIS_CAP);
-    // 詰みを含むグラフは従来どおりの縦軸にする (詰みは上端・下端に固定して描く)。
-    return hasMate ? Math.max(cpScale, computeNiceScale(EVAL_GRAPH_MATE_VALUE, minScale)) : cpScale;
+    const position = evalGraphPosition(evalCp, evalMate) ?? 0;
+    return center - position * (center - margin);
 }
 
 /**
@@ -166,16 +151,16 @@ export function EvalGraph({
     currentPly,
     compact = false,
     height: customHeight,
-    minScale = 500,
     onClick,
     onPlySelect,
     scrubbable = false,
-    axisCap,
     markers,
     onMarkerSelect,
     secondaryHistory,
     additionalHistories = [],
     primaryColor,
+    secondaryLabel,
+    legendPlacement = "inline",
 }: EvalGraphProps): ReactElement {
     const height = customHeight ?? (compact ? 60 : 80);
     const padding = { top: 4, bottom: 4, left: 0, right: 0 };
@@ -231,16 +216,6 @@ export function EvalGraph({
           }
         : undefined;
 
-    const scaleMax = computeEvalGraphScale(
-        [
-            ...evalHistory,
-            ...(secondaryHistory ?? []),
-            ...additionalHistories.flatMap((series) => series.history),
-        ],
-        minScale,
-        axisCap,
-    );
-
     // 重ねる線は手番で色を分けず、値の無い手で切る（途中まで解析した列でも、解析した区間だけ描く）。
     const segmentsFor = (history: readonly EvalHistory[]) => {
         const maxPly = Math.max(evalHistory.length - 1, 1);
@@ -253,8 +228,7 @@ export function EvalGraph({
                 return;
             }
             const x = (index / maxPly) * 100;
-            const y =
-                padding.top + evalToYWithScale(entry.evalCp, entry.evalMate, graphHeight, scaleMax);
+            const y = padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight);
             current.push(`${x},${y}`);
         });
         if (current.length > 0) segments.push(current);
@@ -305,9 +279,7 @@ export function EvalGraph({
 
             if (hasValue) {
                 const x = (index / maxPly) * 100;
-                const y =
-                    padding.top +
-                    evalToYWithScale(entry.evalCp, entry.evalMate, graphHeight, scaleMax);
+                const y = padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight);
                 const point = `${x},${y}`;
 
                 if (index === 0) {
@@ -395,24 +367,32 @@ export function EvalGraph({
         const maxPly = Math.max(evalHistory.length - 1, 1);
         const entry = evalHistory[currentPly];
         const x = (currentPly / maxPly) * 100;
-        const y =
-            padding.top + evalToYWithScale(entry?.evalCp, entry?.evalMate, graphHeight, scaleMax);
+        const y = padding.top + evalToY(entry?.evalCp, entry?.evalMate, graphHeight);
 
         return { x, y };
     })();
 
-    // Y軸の目盛り値（棋譜の評価値と同じく、センチポーンをそのまま出す）
-    const yAxisLabels = (() => {
-        const displayMax = scaleMax;
-        const halfValue = displayMax / 2;
-        return [
-            { value: `+${displayMax}`, position: padding.top },
-            { value: `+${halfValue.toFixed(0)}`, position: padding.top + graphHeight / 4 },
-            { value: "0", position: padding.top + graphHeight / 2 },
-            { value: `-${halfValue.toFixed(0)}`, position: padding.top + (graphHeight * 3) / 4 },
-            { value: `-${displayMax}`, position: padding.top + graphHeight },
-        ];
-    })();
+    // Y軸の目盛り（棋譜の評価値と同じく、センチポーンをそのまま出す）。縦軸は圧縮しているので、
+    // 等間隔ではなく、文字が重ならない値だけを書く。
+    const halfGraphHeight = graphHeight / 2 - 4;
+    const yAxisLabels = [
+        ...evalGraphTicks(halfGraphHeight)
+            .reverse()
+            .map((value) => ({ value: `+${value}`, cp: value })),
+        { value: "0", cp: 0 },
+        ...evalGraphTicks(halfGraphHeight).map((value) => ({ value: `-${value}`, cp: -value })),
+    ].map((label) => ({ ...label, position: padding.top + evalToY(label.cp, null, graphHeight) }));
+    // 端（±EVAL_GRAPH_AXIS_MAX）は目盛りの文字が無くても補助線を引き、縦軸の範囲を示す。
+    const gridLines = [
+        ...yAxisLabels,
+        ...[EVAL_GRAPH_AXIS_MAX, -EVAL_GRAPH_AXIS_MAX]
+            .filter((cp) => !yAxisLabels.some((label) => label.cp === cp))
+            .map((cp) => ({
+                value: String(cp),
+                cp,
+                position: padding.top + evalToY(cp, null, graphHeight),
+            })),
+    ];
 
     // X軸の目盛り（手数）
     const xAxisLabels = (() => {
@@ -429,6 +409,71 @@ export function EvalGraph({
         return [0, quarter, quarter * 2, quarter * 3, maxPly];
     })();
 
+    // 凡例。描いている線と印だけを出す。色の見本は線の色、印の見本は印そのもの。
+    const drawnMarkerTones = new Set(
+        (markers ?? [])
+            .filter((marker) => marker.ply >= 0 && marker.ply < evalHistory.length)
+            .map((marker) => marker.tone),
+    );
+    const legendItems: { key: string; swatch: ReactElement; label: string }[] = [
+        ...(primaryColor === undefined && senteSegments.length > 0
+            ? [
+                  {
+                      key: "sente",
+                      swatch: <span className="h-0.5 w-3 bg-wafuu-shu" />,
+                      label: t("match.evalGraph.legendSente"),
+                  },
+              ]
+            : []),
+        ...(primaryColor === undefined && goteSegments.length > 0
+            ? [
+                  {
+                      key: "gote",
+                      swatch: <span className="h-0.5 w-3 bg-wafuu-ai" />,
+                      label: t("match.evalGraph.legendGote"),
+                  },
+              ]
+            : []),
+        ...(secondaryLabel !== undefined && secondarySegments.length > 0
+            ? [
+                  {
+                      key: "secondary",
+                      swatch: (
+                          <span className="w-3 border-t-[1.5px] border-dashed border-wafuu-sumi-light" />
+                      ),
+                      label: secondaryLabel,
+                  },
+              ]
+            : []),
+        ...(["blunder", "dubious"] as const)
+            .filter((tone) => drawnMarkerTones.has(tone))
+            .map((tone) => ({
+                key: tone,
+                swatch: (
+                    <span className={cn("block", MARKER_SIZE_CLASS[tone], MARKER_CLASS[tone])} />
+                ),
+                label:
+                    tone === "blunder"
+                        ? t("match.evalGraph.legendBlunder")
+                        : t("match.evalGraph.legendDubious"),
+            })),
+    ];
+    const legend = (
+        <ul
+            aria-label={t("match.evalGraph.legendLabel")}
+            className="m-0 flex min-w-0 list-none items-center justify-center gap-x-2 overflow-hidden p-0"
+        >
+            {legendItems.map((item) => (
+                <li key={item.key} className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+                    <span aria-hidden="true" className="flex h-2.5 items-center">
+                        {item.swatch}
+                    </span>
+                    {item.label}
+                </li>
+            ))}
+        </ul>
+    );
+
     if (compact) {
         // コンパクト表示用のSVGコンテンツ
         const compactSvg = (
@@ -442,7 +487,7 @@ export function EvalGraph({
                 aria-label={t("match.evalGraph.graphLabel")}
             >
                 {/* 水平グリッド線 */}
-                {yAxisLabels.map((label) => (
+                {gridLines.map((label) => (
                     <line
                         key={`grid-${label.value}`}
                         x1="0%"
@@ -538,17 +583,15 @@ export function EvalGraph({
         const compactContent = (
             <>
                 {/* Y軸ラベル */}
-                {yAxisLabels
-                    .filter((_, i) => i % 2 === 0) // 上・中・下の3つだけ表示
-                    .map((label) => (
-                        <span
-                            key={label.value}
-                            className="absolute left-0 font-mono text-xs text-wafuu-sumi-light tabular-nums -translate-y-1/2 w-7 text-right pr-1"
-                            style={{ top: label.position }}
-                        >
-                            {label.value}
-                        </span>
-                    ))}
+                {yAxisLabels.map((label) => (
+                    <span
+                        key={label.value}
+                        className="absolute left-0 font-mono text-xs text-wafuu-sumi-light tabular-nums -translate-y-1/2 w-7 text-right pr-1"
+                        style={{ top: label.position }}
+                    >
+                        {label.value}
+                    </span>
+                ))}
 
                 {/* グラフ本体 */}
                 {/* onClickがある場合は拡大を優先（手数選択は拡大後のモーダルで） */}
@@ -606,12 +649,29 @@ export function EvalGraph({
                     </div>
                 )}
 
-                {/* X軸ラベル（手数） */}
-                <div className="flex justify-between ml-8 mt-0.5 font-mono text-xs text-wafuu-sumi-light tabular-nums">
-                    {xAxisLabels.map((ply) => (
-                        <span key={ply}>{t("match.evalGraph.plyLabel", { count: ply })}</span>
-                    ))}
-                </div>
+                {/* X軸ラベル（手数）。凡例は、始めと終わりの手数の間か、その下の行に置く。 */}
+                {legendItems.length > 0 && legendPlacement === "inline" ? (
+                    <div className="ml-8 mt-0.5 flex items-center justify-between gap-2 text-xs text-wafuu-sumi-light">
+                        <span className="shrink-0 font-mono tabular-nums">
+                            {t("match.evalGraph.plyLabel", { count: 0 })}
+                        </span>
+                        {legend}
+                        <span className="shrink-0 font-mono tabular-nums">
+                            {t("match.evalGraph.plyLabel", {
+                                count: Math.max(evalHistory.length - 1, 0),
+                            })}
+                        </span>
+                    </div>
+                ) : (
+                    <div className="flex justify-between ml-8 mt-0.5 font-mono text-xs text-wafuu-sumi-light tabular-nums">
+                        {xAxisLabels.map((ply) => (
+                            <span key={ply}>{t("match.evalGraph.plyLabel", { count: ply })}</span>
+                        ))}
+                    </div>
+                )}
+                {legendItems.length > 0 && legendPlacement === "row" && (
+                    <div className="mt-0.5 text-xs text-wafuu-sumi-light">{legend}</div>
+                )}
             </>
         );
 
@@ -634,16 +694,11 @@ export function EvalGraph({
                                 left: `${(marker.ply / maxPlyForMarkers) * 100}%`,
                                 top:
                                     padding.top +
-                                    evalToYWithScale(
-                                        entry?.evalCp,
-                                        entry?.evalMate,
-                                        graphHeight,
-                                        scaleMax,
-                                    ),
+                                    evalToY(entry?.evalCp, entry?.evalMate, graphHeight),
                             };
                             const shapeClass = cn(
                                 "block",
-                                "h-2.5 w-2.5",
+                                MARKER_SIZE_CLASS[marker.tone],
                                 MARKER_CLASS[marker.tone],
                             );
                             const key = `${marker.tone}-${marker.ply}`;
@@ -685,7 +740,6 @@ export function EvalGraph({
     }
 
     // 通常表示
-    const displayMax = scaleMax;
 
     // SVGグラフコンテンツ
     const graphSvg = (
@@ -699,26 +753,21 @@ export function EvalGraph({
             aria-label={t("match.evalGraph.graphLabel")}
         >
             {/* 背景グリッド */}
-            <line
-                x1="0%"
-                y1={padding.top}
-                x2="100%"
-                y2={padding.top}
-                stroke="hsl(var(--border))"
-                strokeWidth="0.5"
-                vectorEffect="non-scaling-stroke"
-                strokeDasharray="2,2"
-            />
-            <line
-                x1="0%"
-                y1={padding.top + graphHeight}
-                x2="100%"
-                y2={padding.top + graphHeight}
-                stroke="hsl(var(--border))"
-                strokeWidth="0.5"
-                vectorEffect="non-scaling-stroke"
-                strokeDasharray="2,2"
-            />
+            {gridLines
+                .filter((label) => label.cp !== 0)
+                .map((label) => (
+                    <line
+                        key={`grid-${label.value}`}
+                        x1="0%"
+                        y1={label.position}
+                        x2="100%"
+                        y2={label.position}
+                        stroke="hsl(var(--border))"
+                        strokeWidth="0.5"
+                        vectorEffect="non-scaling-stroke"
+                        strokeDasharray="2,2"
+                    />
+                ))}
 
             {/* 中央線（0評価） */}
             <line
@@ -822,24 +871,15 @@ export function EvalGraph({
             </div>
             <div className="relative w-full" style={{ height }}>
                 {/* 左側ラベル */}
-                <span
-                    className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 -translate-y-1/2"
-                    style={{ top: padding.top }}
-                >
-                    +{displayMax}
-                </span>
-                <span
-                    className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 -translate-y-1/2"
-                    style={{ top: padding.top + graphHeight / 2 }}
-                >
-                    0
-                </span>
-                <span
-                    className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 translate-y-1/2"
-                    style={{ bottom: padding.bottom }}
-                >
-                    -{displayMax}
-                </span>
+                {yAxisLabels.map((label) => (
+                    <span
+                        key={label.value}
+                        className="absolute font-mono text-xs text-wafuu-sumi-light tabular-nums left-0 -translate-y-1/2"
+                        style={{ top: label.position }}
+                    >
+                        {label.value}
+                    </span>
+                ))}
 
                 {/* グラフ本体（クリック可能領域） */}
                 {onPlySelect ? (
@@ -872,10 +912,11 @@ export function EvalGraph({
                 )}
             </div>
 
-            {/* 手数表示 */}
-            <div className="flex justify-between mt-1 ml-5">
-                <span className="font-mono text-xs text-wafuu-sumi-light tabular-nums">0</span>
-                <span className="font-mono text-xs text-wafuu-sumi-light tabular-nums">
+            {/* 手数表示と凡例 */}
+            <div className="flex items-center justify-between gap-2 mt-1 ml-5 text-xs text-wafuu-sumi-light">
+                <span className="shrink-0 font-mono tabular-nums">0</span>
+                {legendItems.length > 0 && legend}
+                <span className="shrink-0 font-mono tabular-nums">
                     {t("match.evalGraph.plyLabel", { count: Math.max(evalHistory.length - 1, 0) })}
                 </span>
             </div>
