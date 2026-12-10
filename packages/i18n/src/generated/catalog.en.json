@@ -1721,7 +1721,7 @@
     "privacy.policy.informationHeading": "2. Data Collected",
     "privacy.policy.introduction": "Ramu Shogi (https://ramu-shogi.sh11235.com/, hereafter \"the Service\") is a web service for playing shogi and managing game records. This policy explains what information the Service collects and how it is handled.",
     "privacy.policy.introductionHeading": "1. Introduction",
-    "privacy.policy.languageItem": "The display language and the first language set in your browser (only the language and region, such as \"en-US\")",
+    "privacy.policy.languageItem": "The display language and the first language set in your browser (only the language, script, and region, such as \"en-US\")",
     "privacy.policy.linkRecordsPurpose": "Link game records to accounts",
     "privacy.policy.localStorage": "Settings, study notes, and other data are also stored locally on your device. While signed in, supported settings and notes are synced to the server. Local data remains on the device after signing out, so on shared devices, use the site data deletion feature in your browser. Unsynced data stored only on the device will also be deleted.",
     "privacy.policy.loginDataItem": "IP address and browser information at sign-in, and sign-in and usage timestamps",

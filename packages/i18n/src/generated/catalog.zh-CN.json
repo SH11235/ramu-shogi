@@ -1721,7 +1721,7 @@
     "privacy.policy.informationHeading": "2. 获取的信息",
     "privacy.policy.introduction": "Ramu Shogi（https://ramu-shogi.sh11235.com/，以下简称“本服务”）是一款提供将棋对局与棋谱管理功能的 Web 服务。本政策说明本服务所获取的信息及其处理方式。",
     "privacy.policy.introductionHeading": "1. 引言",
-    "privacy.policy.languageItem": "界面的显示语言，以及浏览器中设置的首选语言（仅限“en-US”这类语言与地区的类型）",
+    "privacy.policy.languageItem": "界面的显示语言，以及浏览器中设置的首选语言（仅限“en-US”这类语言、文字与地区的类型）",
     "privacy.policy.linkRecordsPurpose": "将棋谱数据与账号关联",
     "privacy.policy.localStorage": "设置和研究笔记等内容也会保存在设备本地。登录期间，相应的设置和笔记会同步到服务器。退出登录后设备本地的数据仍会保留，在共享设备上请使用浏览器的清除网站数据功能。仅保存在设备本地的未同步数据也会被一并删除。",
     "privacy.policy.loginDataItem": "登录时的 IP 地址与浏览器信息，以及登录和使用的日期和时间",

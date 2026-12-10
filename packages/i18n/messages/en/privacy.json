@@ -35,7 +35,7 @@
     "policy.featureUsageItem": "Features used (game start/end, hints, analysis, study note creation, etc.) along with game opponent, strength, result, how the game ended, move count, and duration, and how study notes were created (importing a game record, starting from the standard position, from a game, etc.)",
     "policy.failureItem": "The type of failure when a feature could not be used (engine setup, evaluation function download, game record loading, study note saving, or online game connection; does not include error messages or anything you entered)",
     "policy.deviceItem": "Country and device type (smartphone, tablet, or desktop)",
-    "policy.languageItem": "The display language and the first language set in your browser (only the language and region, such as \"en-US\")",
+    "policy.languageItem": "The display language and the first language set in your browser (only the language, script, and region, such as \"en-US\")",
     "policy.referrerItem": "Referring site name when arriving via a link from another site (initial page only)",
     "policy.signedInItem": "Whether you are signed in (does not include which account)",
     "policy.deviceIdItem": "A random identifier generated on this device (used to group usage counts from the same device)",

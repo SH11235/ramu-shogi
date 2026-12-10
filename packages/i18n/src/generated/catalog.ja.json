@@ -1721,7 +1721,7 @@
     "privacy.policy.informationHeading": "2. 取得する情報",
     "privacy.policy.introduction": "ラム将棋（https://ramu-shogi.sh11235.com/、以下「本サービス」）は、将棋の対局・棋譜管理を提供するWebサービスです。本ポリシーは、本サービスが取得する情報とその取り扱いについて説明します。",
     "privacy.policy.introductionHeading": "1. はじめに",
-    "privacy.policy.languageItem": "画面の表示言語と、ブラウザに設定された第一言語（「en-US」のような言語と地域の種類だけ）",
+    "privacy.policy.languageItem": "画面の表示言語と、ブラウザに設定された第一言語（「en-US」のような言語・文字・地域の種類だけ）",
     "privacy.policy.linkRecordsPurpose": "棋譜データとアカウントの紐付け",
     "privacy.policy.localStorage": "設定や研究ノートなどを端末内にも保存します。ログイン中は対応する設定やノートをサーバーへ同期します。ログアウトしても端末内の値は残るため、共有端末ではブラウザのサイトデータ削除機能をご利用ください。端末内だけにある未同期データも削除されます。",
     "privacy.policy.loginDataItem": "ログイン時のIPアドレスとブラウザ情報、ログインと利用の日時",
