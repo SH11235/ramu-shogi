@@ -173,7 +173,8 @@ const CONTAINER_SIZE_CONFIG = {
         piecesContainer: "min-w-0 flex-1 flex-nowrap justify-around gap-0",
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
-        adjusterButton: "h-4 w-4",
+        // 局面編集で指で押す ±。横長の駒台では欄の幅いっぱい (375 幅でも 40px 前後) に広がる。
+        adjusterButton: "h-8 min-w-8",
         rowMinHeight: "min-h-[32px]",
     },
     medium: {
@@ -405,8 +406,9 @@ export function HandPiecesDisplay({
                                 className={cn(
                                     "flex items-center",
                                     isEditLayout
-                                        ? // 欄が広い（駒台が盤と同じく広い）ときは、± を駒の横に戻して駒台を低く保つ。
-                                          "flex-col gap-0.5 py-0.5 @min-[27rem]:flex-row @min-[27rem]:gap-px @min-[27rem]:py-0"
+                                        ? // 横長の駒台では 1 種あたりの幅が狭く、± を横に並べると指で押せる幅が取れない。
+                                          // + を駒の上、− を駒の下に置き、欄の幅いっぱいに広げる。
+                                          "flex-col items-stretch gap-0.5 py-0.5"
                                         : vertical
                                           ? "gap-0.5"
                                           : "gap-px",
@@ -476,11 +478,11 @@ export function HandPiecesDisplay({
                                 {(!isCompactLayout || isEditMode) && (
                                     <div
                                         className={cn(
-                                            // 編集の駒台では横に「− +」の順で並べる（減らすを左に置く）。
                                             isEditLayout
-                                                ? "flex flex-row-reverse @min-[27rem]:flex-col @min-[27rem]:gap-px"
+                                                ? "contents"
                                                 : vertical
-                                                  ? "flex flex-row-reverse"
+                                                  ? // 縦の駒台は 1 種の行に高さの余裕があるので、+ と − を縦に積む。
+                                                    "flex flex-col gap-0.5"
                                                   : "flex flex-col gap-px",
                                             isEditMode ? "visible" : "invisible",
                                         )}
@@ -493,12 +495,13 @@ export function HandPiecesDisplay({
                                                 piece: PIECE_LABELS[piece],
                                             })}
                                             className={cn(
-                                                "flex items-center justify-center border border-border text-xs font-bold leading-none",
-                                                isEditLayout
-                                                    ? "rounded-r @min-[27rem]:rounded-none @min-[27rem]:rounded-t @min-[27rem]:border-b-0"
-                                                    : vertical
-                                                      ? "rounded-r"
-                                                      : "rounded-t border-b-0",
+                                                "flex items-center justify-center border border-border font-bold leading-none",
+                                                isEditMode
+                                                    ? cn(
+                                                          "rounded-md text-sm",
+                                                          isEditLayout && "order-first",
+                                                      )
+                                                    : "rounded-t border-b-0 text-xs",
                                                 containerConfig.adjusterButton,
                                                 count < maxCount
                                                     ? "cursor-pointer bg-wafuu-washi text-wafuu-sumi opacity-100"
@@ -515,12 +518,13 @@ export function HandPiecesDisplay({
                                                 piece: PIECE_LABELS[piece],
                                             })}
                                             className={cn(
-                                                "flex items-center justify-center border border-border text-xs font-bold leading-none",
-                                                isEditLayout
-                                                    ? "rounded-l border-r-0 @min-[27rem]:rounded-none @min-[27rem]:rounded-b @min-[27rem]:border-r"
-                                                    : vertical
-                                                      ? "rounded-l border-r-0"
-                                                      : "rounded-b",
+                                                "flex items-center justify-center border border-border font-bold leading-none",
+                                                isEditMode
+                                                    ? cn(
+                                                          "rounded-md text-sm",
+                                                          isEditLayout && "order-last",
+                                                      )
+                                                    : "rounded-b text-xs",
                                                 containerConfig.adjusterButton,
                                                 count > 0
                                                     ? "cursor-pointer bg-wafuu-washi text-wafuu-sumi opacity-100"
