@@ -366,7 +366,7 @@ describe("createWasmEngineClient", () => {
             await expect(client.setOption("FV_SCALE", 0)).rejects.toThrow("FV_SCALE");
             await client.setOption("FV_SCALE", 24);
 
-            expect(client.getBackendStatus()).not.toBe("error");
+            expect(client.getBackendStatus?.()).not.toBe("error");
             expect(await resentOptions(client)).toEqual([{ name: "FV_SCALE", value: 24 }]);
         });
 
