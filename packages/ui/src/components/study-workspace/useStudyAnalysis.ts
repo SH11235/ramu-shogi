@@ -147,8 +147,15 @@ function selectedNnue(
         : undefined;
 }
 
-/** 解析結果の AI の名前（評価関数の名前。外部エンジンはエンジンの名前）。 */
+/**
+ * 解析結果の AI の名前（評価関数の名前。外部エンジンはエンジンの名前）。
+ * 駒得だけで評価する内蔵の AI は、保存した名前（作った時点の日本語）ではなく表示言語の名前にする。
+ */
 export function studyLayerAiName(layer: Pick<StudyLayer, "display" | "spec">): string {
+    const { spec } = layer;
+    if (spec.engine.kind !== "external" && spec.evaluation.nnueSha256 === null) {
+        return t("study.analysis.materialAiLabel");
+    }
     return studyConversionDisplay(layer).label;
 }
 

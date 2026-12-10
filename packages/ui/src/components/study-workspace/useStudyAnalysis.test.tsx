@@ -19,6 +19,8 @@ import type {
     EngineInfoEvent,
     SearchLimits,
 } from "@shogi/engine-client";
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -401,6 +403,42 @@ describe("useStudyAnalysis", () => {
         const layer = { ...layers[0], display };
         expect(studyLayerAiName(layer)).toBe("駒得");
         expect(toStudyLayersV2([layer])[0].display.label).toBe("駒得");
+    });
+
+    describe("駒得の内蔵 AI の名前は表示言語で出す", () => {
+        const materialSpec = (kind: "wasm" | "external") =>
+            buildStudyLayerSpec({
+                engine: { kind, name: "rshogi", version: "0.8.1" },
+                appVersion: "0.0.0",
+                nnue: null,
+                limits: { timeMs: 1000, depth: null },
+                multiPv: 1,
+            });
+        const layerOf = (spec: ReturnType<typeof materialSpec>, label: string) => ({
+            spec,
+            display: { label },
+        });
+
+        afterEach(() => installSourceTranslatorForTests());
+
+        it("保存した日本語の名前ではなく、表示言語の名前になる", async () => {
+            setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+            const legacy = layerOf(materialSpec("wasm"), "簡易AI（駒得）・1 秒");
+            expect(studyLayerAiName(legacy)).toBe("Simple AI (material)");
+            expect(
+                studyLayerAiName(toStudyLayersV2([{ ...legacy, id: "x", results: {} }])[0]),
+            ).toBe("Simple AI (material)");
+        });
+
+        it("外部エンジンと NNUE の AI は保存した名前のまま", async () => {
+            setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+            expect(studyLayerAiName(layerOf(materialSpec("external"), "MyEngine"))).toBe(
+                "MyEngine",
+            );
+            expect(studyLayerAiName({ spec: TEST_LAYER_SPEC, display: { label: "RAMU" } })).toBe(
+                "RAMU",
+            );
+        });
     });
 
     it("変換後に層が増減しても最新の層数で解析開始を判定する", async () => {
