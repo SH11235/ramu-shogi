@@ -278,4 +278,24 @@ describe("棋譜の中身を理由に断った失敗の見分け", () => {
         expect(failure).toBeInstanceOf(Error);
         expect(isStudyKifuRejection(failure)).toBe(false);
     });
+
+    it("連続対局の JSONL で、手順を確かめる処理が文字列で失敗しても印を付けない", async () => {
+        const { replayMovesStrict, deps } = setupImport();
+        replayMovesStrict.mockRejectedValue("wasm unavailable");
+        const failure = await createStudyFromKifuSource(
+            parseKifuTextForStudy(
+                JSON.stringify({
+                    type: "move",
+                    game_id: 1,
+                    ply: 1,
+                    sfen_before: STUDY_HIRATE_SFEN,
+                    move_usi: "7g7f",
+                }),
+                "selfplay.jsonl",
+            ),
+            deps,
+        ).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(Error);
+        expect(isStudyKifuRejection(failure)).toBe(false);
+    });
 });

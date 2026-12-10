@@ -255,11 +255,15 @@ async function assertLegalLine(
     const replayLine: ReplayMovesStrict =
         replay ??
         ((sfen, line, options) => getPositionService().replayMovesStrict(sfen, line, options));
-    const run: ReplayMovesStrict = (sfen, line, options) =>
-        replayLine(sfen, line, options).catch((error: unknown) => {
-            if (isObject(error)) replayFailures.add(error);
-            throw error;
-        });
+    const run: ReplayMovesStrict = async (...args) => {
+        try {
+            return await replayLine(...args);
+        } catch (error) {
+            const failure = isObject(error) ? error : new Error(String(error));
+            replayFailures.add(failure);
+            throw failure;
+        }
+    };
     const reason = studyStartPositionError(startSfen);
     if (reason) throw new Error(t("study.import.invalidPositionError", { reason }));
     if (moves.length === 0) {
