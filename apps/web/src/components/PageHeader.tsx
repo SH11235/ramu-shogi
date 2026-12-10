@@ -90,10 +90,12 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                                             to={item.to}
                                             search={item.search}
                                             // 行の高さをヘッダーの高さに合わせ、帯のどこを押しても届くようにする。
-                                            // そのため焦点の印は外に出すと帯で切れるので内側に描き、文字に重ならないよう左右を空ける。
-                                            className="block truncate rounded-md px-1 leading-10 text-wafuu-sumi-light transition-colors hover:text-wafuu-sumi focus-visible:focus-ring-inset"
+                                            // 焦点の印は帯いっぱいだと他の部品の印と大きさがそろわないので、文字を包む箱に描く。
+                                            className="group flex h-10 min-w-0 items-center px-1 text-wafuu-sumi-light transition-colors hover:text-wafuu-sumi focus-visible:outline-none"
                                         >
-                                            {item.label}
+                                            <span className="min-w-0 truncate rounded-md px-1 py-1.5 group-focus-visible:focus-ring">
+                                                {item.label}
+                                            </span>
                                         </Link>
                                     ) : item.action ? (
                                         <button
@@ -101,9 +103,11 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                                             title={item.action.hint}
                                             aria-label={`${item.label}（${item.action.hint}）`}
                                             onClick={item.action.onClick}
-                                            className="block min-w-0 truncate rounded-md px-1 leading-10 font-medium text-wafuu-sumi transition-colors hover:text-wafuu-shu focus-visible:focus-ring-inset"
+                                            className="group flex h-10 min-w-0 items-center px-1 font-medium text-wafuu-sumi transition-colors hover:text-wafuu-shu focus-visible:outline-none"
                                         >
-                                            {item.label}
+                                            <span className="min-w-0 truncate rounded-md px-1 py-1.5 group-focus-visible:focus-ring">
+                                                {item.label}
+                                            </span>
                                         </button>
                                     ) : (
                                         <span className="truncate font-medium text-wafuu-sumi">

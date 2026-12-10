@@ -528,7 +528,7 @@ export function LeftSidebar({
                     onClick={onDisplaySettingsToggle ?? onOpenDisplaySettings}
                     aria-expanded={displaySettingsOpen}
                     aria-controls="board-display-settings"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-wafuu-sumi transition-colors hover:bg-border"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-wafuu-sumi transition-colors hover:bg-border focus-visible:focus-ring-inset"
                 >
                     <span aria-hidden="true">👁️</span>
                     <span className="flex-1">{t("match.displaySettings.heading")}</span>
