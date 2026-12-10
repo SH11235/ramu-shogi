@@ -14,11 +14,7 @@ const reportFor = (advisories = []) => ({
         vulnerabilities: Object.fromEntries(
             ["info", "low", "moderate", "high", "critical"].map((severity) => [
                 severity,
-                advisories.reduce(
-                    (total, advisory) =>
-                        total + (advisory.severity === severity ? advisory.findings.length : 0),
-                    0,
-                ),
+                advisories.filter((advisory) => advisory.severity === severity).length,
             ]),
         ),
     },
@@ -173,18 +169,21 @@ test("valid leap-day and distant review dates do not impose an extra expiry limi
     }
 });
 
-test("multiple installed versions of an advisory are counted separately", () => {
-    const result = evaluate(
-        finding({
-            findings: [
-                { version: "3.0.3", paths: exceptions[0].paths },
-                { version: "3.0.2", paths: [".>another-tool>braces"] },
-            ],
-        }),
-    );
-    assert.equal(result.counts.high, 2);
+test("an advisory that matches several installed versions counts once", () => {
+    const advisory = finding({
+        findings: [
+            { version: "3.0.3", paths: exceptions[0].paths },
+            { version: "3.0.2", paths: [".>another-tool>braces"] },
+        ],
+    });
+    const result = evaluate(advisory);
+    assert.equal(result.counts.high, 1);
     assert.equal(result.issues.length, 1);
     assert.equal(result.blocked, true);
+
+    const countedPerVersion = reportFor([advisory]);
+    countedPerVersion.metadata.vulnerabilities.high = 2;
+    assert.throws(() => evaluateAudit(countedPerVersion, 1, "frontend-all", exceptions, now));
 });
 
 test("registry errors and incomplete reports fail closed", () => {

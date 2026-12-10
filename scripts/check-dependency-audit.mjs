@@ -89,20 +89,16 @@ export function evaluateAudit(report, status, scope, exceptions, now = new Date(
             id,
             module: advisory.module_name,
             severity: advisory.severity,
-            occurrences: advisory.findings.length,
             paths: advisory.findings.flatMap((finding) => finding.paths),
             exception,
         };
     });
+    // pnpm の件数は勧告ごとに 1 と数え、同じ勧告に当たる版がいくつあっても増えない。
     // pnpm の JSON 出力は info のみでも終了コード 1 を返す版がある。
     if (
         !severities.every(
             (severity) =>
-                counts[severity] ===
-                issues.reduce(
-                    (total, issue) => total + (issue.severity === severity ? issue.occurrences : 0),
-                    0,
-                ),
+                counts[severity] === issues.filter((issue) => issue.severity === severity).length,
         ) ||
         (status === 1 && issues.length === 0) ||
         (status === 0 && issues.some((issue) => issue.severity !== "info"))

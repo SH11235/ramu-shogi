@@ -76,6 +76,8 @@ minimumReleaseAge: 1440
 # Transitive dependencies may not come from git repositories or tarball URLs.
 blockExoticSubdeps: true
 
-# miniflare pins undici to an exact version that GHSA-xjj6-f33q-929c affects.
+# miniflare pins exact undici and ws versions that GHSA-xjj6-f33q-929c and
+# GHSA-37g9-w4hg-h9qr affect.
 overrides:
   undici@7: ^7.30.1
+  ws@8: ^8.23.1
