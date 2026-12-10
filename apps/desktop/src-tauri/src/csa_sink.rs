@@ -128,6 +128,18 @@ mod tests {
     }
 
     #[test]
+    fn session_errors_carry_a_code_for_the_display_language() {
+        let (tx, mut rx) = unbounded_channel();
+        let mut sink = TauriEventSink::new(tx);
+        sink.on_error(&SessionError::Protocol("bad line".to_owned()))
+            .unwrap();
+        let event = serde_json::to_value(rx.try_recv().unwrap()).unwrap();
+        assert_eq!(event["code"], "csaSessionFailed");
+        assert_eq!(event["kind"], "protocol");
+        assert!(event["detail"].as_str().unwrap().contains("bad line"));
+    }
+
+    #[test]
     fn series_keeps_connecting_only_after_an_intermediate_completed_game() {
         use rshogi_csa_client::events::{DisconnectReason, GameEndEvent, GameEndReason};
         use rshogi_csa_client::protocol::GameResult;

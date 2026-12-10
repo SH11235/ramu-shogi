@@ -312,8 +312,8 @@ impl CsaSessionEvent {
         Self::Error {
             kind: session_error_kind(error),
             message: error.to_string(),
-            code: None,
-            detail: None,
+            code: Some(ErrorCode::CsaSessionFailed),
+            detail: Some(error.to_string()),
         }
     }
 

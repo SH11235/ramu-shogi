@@ -14,7 +14,7 @@ const OPERATIONS = {
     list: "study.storageError.listOperation",
 } satisfies Record<StudyStorageOperation, SimpleMessageId>;
 
-function describeIssue(issue: StudyErrorIssue): string {
+function describeIssue(issue: StudyErrorIssue): string | undefined {
     switch (issue.code) {
         case "storageQuotaExceeded":
             return t("study.storageError.quotaExceeded");
@@ -36,6 +36,9 @@ function describeIssue(issue: StudyErrorIssue): string {
             return t("study.syncError.notFound");
         case "studyMerged":
             return t("study.syncError.merged", { into: issue.into });
+        default:
+            // 新しい版の study-client が付けた、この画面の知らない理由。
+            return undefined;
     }
 }
 
@@ -45,7 +48,8 @@ function describeIssue(issue: StudyErrorIssue): string {
  */
 export function studyErrorText(error: unknown, fallback?: string): string {
     const issue = studyErrorIssue(error);
-    if (issue) return describeIssue(issue);
+    const described = issue && describeIssue(issue);
+    if (described !== undefined) return described;
     if (error instanceof Error) return error.message;
     return fallback ?? String(error);
 }

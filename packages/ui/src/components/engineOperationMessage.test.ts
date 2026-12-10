@@ -48,7 +48,7 @@ describe("engineErrorText", () => {
 });
 
 describe("formatEngineOperationError", () => {
-    it("コード付きの失敗を訳し、それ以外は従来どおり文字列にする", () => {
+    it("コード付きの失敗を訳し、コードの無い失敗は文字列にする", () => {
         expect(formatEngineOperationError(toEngineCommandError(spawnFailed))).toBe(
             "プロセスの起動に失敗しました: not found",
         );

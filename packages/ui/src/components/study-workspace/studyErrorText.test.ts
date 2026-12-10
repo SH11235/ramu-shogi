@@ -46,6 +46,11 @@ describe("studyErrorText", () => {
         expect(studyErrorText("boom", "作れませんでした")).toBe("作れませんでした");
         expect(studyErrorText("boom")).toBe("boom");
     });
+
+    it("知らない理由の例外は message を返す", () => {
+        const error = Object.assign(new Error("newer reason"), { studyIssue: { code: "future" } });
+        expect(studyErrorText(error)).toBe("newer reason");
+    });
 });
 
 describe("studyApiErrorText", () => {

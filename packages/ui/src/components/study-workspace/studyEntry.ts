@@ -40,6 +40,7 @@ import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import { formatKifEnding } from "../shogi-match/utils/kifEnding";
 import { formatKifEndingLines, formatRejectedMoveInLine } from "../shogi-match/utils/kifFormat";
 import { buildKifTree, getKifuLeafLines } from "../shogi-match/utils/kifTree";
+import { studyErrorText } from "./studyErrorText";
 import { explainImportError, type StudyKifuSource, studyStartPositionError } from "./studyImport";
 
 /** 入口が使う、同期エンジンの口（`@shogi/study-client` の `StudySync` が満たす）。 */
@@ -594,7 +595,7 @@ async function createStudiesFromSelfplayLog(
         const left = removed.filter((result) => result.status === "rejected").length;
         if (left === 0) throw error;
         // 容量不足などで消すこともできなかったときは、残ったことを知らせる（黙って残さない）。
-        const message = error instanceof Error ? error.message : String(error);
+        const message = studyErrorText(error);
         throw new Error(t("study.entry.rollbackError", { error: message, count: left }));
     }
     const first = docs[0];
