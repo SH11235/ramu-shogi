@@ -174,8 +174,9 @@ export function parseBookSlice(input: string | ArrayBuffer) {
             const value = row.value_black;
             if (value !== null && (typeof value !== "number" || !Number.isSafeInteger(value)))
                 throw new BookSliceError({ code: "invalidScore" });
-            const next = isStudyUsiMove(move) ? applyUsiMoveStrict(position, move) : null;
-            if (!next?.ok || (move.startsWith("P*") && isCheckmate(next.next)))
+            if (!isStudyUsiMove(move)) throw new BookSliceError({ code: "invalidMove" });
+            const next = applyUsiMoveStrict(position, move);
+            if (!next.ok || (move.startsWith("P*") && isCheckmate(next.next)))
                 throw new BookSliceError({
                     code: "illegalMove",
                     move,
