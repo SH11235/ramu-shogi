@@ -121,15 +121,15 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
                 </span>
             )}
             {checkText && (
-                <span className="rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
+                <span className="whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
                     {checkText}
                 </span>
             )}
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
-                <span className="text-xs font-normal tabular-nums text-wafuu-sumi-light">
+                <span className="whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
                     {moves.length === 0
                         ? t("match.playControls.initialPositionLabel")
-                        : t("match.playControls.moveNumberLabel", { count: moves.length })}
+                        : t("match.playControls.movesPlayedLabel", { count: moves.length })}
                 </span>
             ) : null}
         </output>

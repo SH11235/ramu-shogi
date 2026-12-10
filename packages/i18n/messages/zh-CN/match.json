@@ -452,7 +452,7 @@
     "playControls.illegalDestination": "无法移动到该位置",
     "playControls.illegalMoveError": "不是合法着法",
     "playControls.initialPositionLabel": "起始局面",
-    "playControls.moveNumberLabel": "{count, plural, other {第#手}}",
+    "playControls.movesPlayedLabel": "{count, plural, other {已走#手}}",
     "playControls.namedSideOption": "{name}（{side}）",
     "playControls.openInStudyButton": "在研究笔记中查看",
     "playControls.opponentThinkingStatus": "对方正在思考…",
