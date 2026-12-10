@@ -226,16 +226,22 @@ function ImportForm({
             titleField.style.height = `${titleField.scrollHeight + border}px`;
         };
         fit();
-        // 幅が変わると折り返す位置も変わる。
         if (typeof ResizeObserver === "undefined") return;
-        let width = titleField.clientWidth;
-        const observer = new ResizeObserver(() => {
-            if (titleField.clientWidth === width) return;
-            width = titleField.clientWidth;
-            fit();
+        let width: number | null = null;
+        let frame = 0;
+        const observer = new ResizeObserver(([entry]) => {
+            // 高さを書き換えた通知では測り直さない (幅が同じなら折り返しは変わらない)。
+            if (entry.contentRect.width === width) return;
+            width = entry.contentRect.width;
+            // 通知の中で高さを書き換えると、同じ描画の中で通知し直せずブラウザーが警告を出す。
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(fit);
         });
         observer.observe(titleField);
-        return () => observer.disconnect();
+        return () => {
+            cancelAnimationFrame(frame);
+            observer.disconnect();
+        };
         // title は処理の中で読まないが、名前が変わるたびに高さを合わせ直す。
     }, [titleField, title]);
     const trimmedTitle = title.trim();
