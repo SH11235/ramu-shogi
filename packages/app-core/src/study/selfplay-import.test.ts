@@ -3,6 +3,9 @@ import type { SelfplayJsonlGame, SelfplayJsonlMeta } from "../game/selfplay-json
 import {
     createStudyDocumentFromSelfplayGame,
     parseSelfplayEvent,
+    parseSelfplayOptionsDiff,
+    parseSelfplaySearchSettings,
+    parseSelfplayTimeControl,
     SELFPLAY_JSONL_SOURCE_KIND,
     selfplayGameMeta,
     selfplayMoveComment,
@@ -205,5 +208,81 @@ describe("selfplayGameMeta の持ち時間", () => {
             selfplayGameMeta(game, { ...meta, settings: { nodes: 100000, threads: 1 } })
                 .searchSettings,
         ).toBe("100,000 ノード・1 スレッド");
+    });
+});
+
+describe("保存した連続対局の条件の読み戻し", () => {
+    const metaWith = (settings: SelfplayJsonlMeta["settings"]) =>
+        selfplayGameMeta(game, { ...meta, settings });
+
+    it("持ち時間を先後ごとの秒数に戻す", () => {
+        expect(parseSelfplayTimeControl(metaWith(meta.settings).timeControl ?? "")).toEqual({
+            kind: "bySide",
+            black: { main: "180", increment: "2", byoyomi: null },
+            white: { main: "600", increment: "2", byoyomi: null },
+        });
+        expect(
+            parseSelfplayTimeControl(
+                metaWith({ btime: 1500, byoyomi: 300, binc: 500 }).timeControl ?? "",
+            ),
+        ).toEqual({ kind: "same", clock: { main: "1.5", increment: "0.5", byoyomi: "0.3" } });
+        expect(parseSelfplayTimeControl("0秒 秒読み1秒")).toEqual({
+            kind: "same",
+            clock: { main: "0", increment: null, byoyomi: "1" },
+        });
+    });
+
+    it.each(["持ち時間 各10分", "10分", "先手 180秒 / 後手 10分", "180秒+"])(
+        "取り込みの形でない持ち時間は読み戻さない (%s)",
+        (value) => {
+            expect(parseSelfplayTimeControl(value)).toBeNull();
+        },
+    );
+
+    it("探索の条件を項目ごとに戻す", () => {
+        const settings = { nodes: 1234567, depth: 20, threads: 8, hash_mb: 256, max_moves: 320 };
+        expect(parseSelfplaySearchSettings(metaWith(settings).searchSettings ?? "")).toEqual([
+            { kind: "nodes", value: "1,234,567" },
+            { kind: "depth", value: "20" },
+            { kind: "threads", value: "8" },
+            { kind: "hashMb", value: "256" },
+            { kind: "maxMoves", value: "320" },
+        ]);
+        expect(parseSelfplaySearchSettings("8 スレッド・不明な項目")).toBeNull();
+        expect(parseSelfplaySearchSettings("")).toBeNull();
+    });
+
+    it("オプションの違いを対局者ごとに戻す", () => {
+        const out = selfplayGameMeta(game, meta);
+        expect(
+            parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", out.blackName, out.whiteName),
+        ).toEqual({ kind: "bySide", black: "EvalFile=b.bin", white: "EvalFile=a.bin" });
+        expect(parseSelfplayOptionsDiff("なし（両者同じ）", "a", "b")).toEqual({ kind: "none" });
+        const onlyBlack = selfplayGameMeta(game, {
+            ...meta,
+            black: { ...meta.black, options: ["Hash=16"] },
+            white: { ...meta.white, options: ["Hash=16", "Ponder=true"] },
+        });
+        expect(
+            parseSelfplayOptionsDiff(
+                onlyBlack.engineOptionsDiff ?? "",
+                onlyBlack.blackName,
+                onlyBlack.whiteName,
+            ),
+        ).toEqual({ kind: "bySide", black: "Ponder=true", white: null });
+    });
+
+    it("名前に「 / 」を含むエンジンでも対局者名で分ける", () => {
+        const named: SelfplayJsonlMeta = {
+            ...meta,
+            black: { label: "a / b", options: ["EvalFile=a.bin", "Hash=16"] },
+            white: { label: "c: d", options: ["EvalFile=b.bin", "Hash=16"] },
+        };
+        const out = selfplayGameMeta({ ...game, senteName: "a / b", goteName: "c: d" }, named);
+        expect(
+            parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", out.blackName, out.whiteName),
+        ).toEqual({ kind: "bySide", black: "EvalFile=a.bin", white: "EvalFile=b.bin" });
+        expect(parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", "x", "y")).toBeNull();
+        expect(parseSelfplayOptionsDiff(out.engineOptionsDiff ?? "", undefined, "c: d")).toBeNull();
     });
 });

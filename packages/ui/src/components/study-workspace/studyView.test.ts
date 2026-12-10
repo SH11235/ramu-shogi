@@ -366,6 +366,58 @@ describe("studyMetaEntries", () => {
                 { key: "event", label: "Event", value },
             ]);
         });
+
+        const selfplayValue = (
+            key: string,
+            value: string,
+            originKind: "paste" | "rshogi_csa" = "paste",
+        ) =>
+            studyMetaEntries(
+                { event: "連続対局 第3局", blackName: "test", whiteName: "base", [key]: value },
+                originKind,
+            ).find((entry) => entry.key === key)?.value;
+
+        it.each([
+            ["先手 180秒+2秒 / 後手 600秒+2秒", "Sente 180s+2s / Gote 600s+2s"],
+            ["0秒 秒読み1秒", "0s, 1s byoyomi"],
+            ["1.5秒+0.5秒 秒読み0.3秒", "1.5s+0.5s, 0.3s byoyomi"],
+            ["持ち時間 各10分", "持ち時間 各10分"],
+        ])("連続対局の持ち時間を表示言語で出す (%s)", (timeControl, value) => {
+            expect(selfplayValue("timeControl", timeControl)).toBe(value);
+        });
+
+        it.each([
+            [
+                "1,000 ノード・深さ 20・8 スレッド・ハッシュ 256 MB・最大 320 手",
+                "1,000 nodes, depth 20, 8 threads, 256 MB hash, max 320 moves",
+            ],
+            ["1 スレッド", "1 thread"],
+            ["8 スレッド・不明", "8 スレッド・不明"],
+        ])("連続対局の探索の条件を表示言語で出す (%s)", (searchSettings, value) => {
+            expect(selfplayValue("searchSettings", searchSettings)).toBe(value);
+        });
+
+        it.each([
+            ["なし（両者同じ）", "None (same for both)"],
+            ["test: （なし） / base: Hash=16", "test: (none) / base: Hash=16"],
+            [
+                "test: EvalFile=b.bin / base: EvalFile=a.bin",
+                "test: EvalFile=b.bin / base: EvalFile=a.bin",
+            ],
+            ["other: （なし） / base: Hash=16", "other: （なし） / base: Hash=16"],
+        ])("連続対局のオプションの違いを表示言語で出す (%s)", (diff, value) => {
+            expect(selfplayValue("engineOptionsDiff", diff)).toBe(value);
+        });
+
+        it("連続対局でないノートの持ち時間・探索の条件・オプションの違いは保存した文のまま出す", () => {
+            expect(selfplayValue("timeControl", "0秒 秒読み1秒", "rshogi_csa")).toBe(
+                "0秒 秒読み1秒",
+            );
+            expect(selfplayValue("searchSettings", "1 スレッド", "rshogi_csa")).toBe("1 スレッド");
+            expect(selfplayValue("engineOptionsDiff", "なし（両者同じ）", "rshogi_csa")).toBe(
+                "なし（両者同じ）",
+            );
+        });
     });
 });
 

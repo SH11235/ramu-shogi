@@ -122,6 +122,68 @@ const searchSettingsLabel = (settings: SelfplayJsonlMeta["settings"]): string | 
     return parts.length > 0 ? parts.join("・") : undefined;
 };
 
+/** 片方の持ち時間。値は保存した文の秒数 (`180`、`2.5`) のまま */
+export interface SelfplayClock {
+    main: string;
+    increment: string | null;
+    byoyomi: string | null;
+}
+
+export type SelfplayTimeControl =
+    | { kind: "same"; clock: SelfplayClock }
+    | { kind: "bySide"; black: SelfplayClock; white: SelfplayClock };
+
+const SELFPLAY_SECONDS = String.raw`(\d+(?:\.\d)?)秒`;
+const SELFPLAY_CLOCK = new RegExp(
+    `^${SELFPLAY_SECONDS}(?:\\+${SELFPLAY_SECONDS})?(?: 秒読み${SELFPLAY_SECONDS})?$`,
+);
+
+const parseSelfplayClock = (value: string): SelfplayClock | null => {
+    const match = SELFPLAY_CLOCK.exec(value);
+    if (!match?.[1]) return null;
+    return { main: match[1], increment: match[2] ?? null, byoyomi: match[3] ?? null };
+};
+
+/** `timeControl` に保存した連続対局の持ち時間 (`timeControlLabel` の形)。ほかの文は null */
+export function parseSelfplayTimeControl(value: string): SelfplayTimeControl | null {
+    const bySide = /^先手 (.+) \/ 後手 (.+)$/.exec(value);
+    if (bySide?.[1] && bySide[2]) {
+        const black = parseSelfplayClock(bySide[1]);
+        const white = parseSelfplayClock(bySide[2]);
+        return black && white ? { kind: "bySide", black, white } : null;
+    }
+    const clock = parseSelfplayClock(value);
+    return clock ? { kind: "same", clock } : null;
+}
+
+export type SelfplaySearchSetting = {
+    kind: "nodes" | "depth" | "threads" | "hashMb" | "maxMoves";
+    /** 保存した文の数 (ノード数は `1,000` のように桁区切りつき) */
+    value: string;
+};
+
+const SELFPLAY_SEARCH_SETTINGS: ReadonlyArray<readonly [RegExp, SelfplaySearchSetting["kind"]]> = [
+    [/^(\d{1,3}(?:,\d{3})*) ノード$/, "nodes"],
+    [/^深さ (\d+(?:\.\d+)?)$/, "depth"],
+    [/^(\d+(?:\.\d+)?) スレッド$/, "threads"],
+    [/^ハッシュ (\d+(?:\.\d+)?) MB$/, "hashMb"],
+    [/^最大 (\d+(?:\.\d+)?) 手$/, "maxMoves"],
+];
+
+/** `searchSettings` に保存した連続対局の探索の条件 (`searchSettingsLabel` の形)。ほかの文は null */
+export function parseSelfplaySearchSettings(value: string): SelfplaySearchSetting[] | null {
+    const settings: SelfplaySearchSetting[] = [];
+    for (const part of value.split("・")) {
+        const found = SELFPLAY_SEARCH_SETTINGS.map(([pattern, kind]) => {
+            const match = pattern.exec(part);
+            return match?.[1] ? { kind, value: match[1] } : null;
+        }).find((setting) => setting !== null);
+        if (!found) return null;
+        settings.push(found);
+    }
+    return settings;
+}
+
 const baseName = (path: string | undefined): string | undefined =>
     path?.split(/[\\/]/).filter(Boolean).at(-1);
 
@@ -134,6 +196,9 @@ const engineFor = (
     if (meta.white?.label === label) return meta.white;
     return undefined;
 };
+
+const NO_OPTIONS_DIFF = "なし（両者同じ）";
+const NO_OPTIONS = "（なし）";
 
 /** 両エンジンの USI オプションのうち、値の違うもの（`base: X=1 / test: X=2`）。 */
 const optionsDiffLabel = (
@@ -160,10 +225,41 @@ const optionsDiffLabel = (
     }
     const diff =
         onlyA.length + onlyB.length === 0
-            ? "なし（両者同じ）"
-            : `${a.label ?? "先手"}: ${onlyA.join(", ") || "（なし）"} / ${b.label ?? "後手"}: ${onlyB.join(", ") || "（なし）"}`;
+            ? NO_OPTIONS_DIFF
+            : `${a.label ?? "先手"}: ${onlyA.join(", ") || NO_OPTIONS} / ${b.label ?? "後手"}: ${onlyB.join(", ") || NO_OPTIONS}`;
     return { diff, common };
 };
+
+/** 片方のエンジンだけの USI オプション。null はそのエンジンだけのオプションが無いこと */
+export type SelfplayOptionsDiff =
+    | { kind: "none" }
+    | { kind: "bySide"; black: string | null; white: string | null };
+
+/**
+ * `engineOptionsDiff` に保存した連続対局のオプションの違い (`optionsDiffLabel` の形)。ほかの文は null。
+ * エンジンの名前は利用者が付けたもので「 / 」を含みうるので、対局者名 (取り込みでは同じ名前) を手掛かりに分ける。
+ */
+export function parseSelfplayOptionsDiff(
+    value: string,
+    blackName: string | undefined,
+    whiteName: string | undefined,
+): SelfplayOptionsDiff | null {
+    if (value === NO_OPTIONS_DIFF) return { kind: "none" };
+    if (!blackName || !whiteName) return null;
+    const blackPrefix = `${blackName}: `;
+    const whitePrefix = ` / ${whiteName}: `;
+    if (!value.startsWith(blackPrefix)) return null;
+    const rest = value.slice(blackPrefix.length);
+    const split = rest.indexOf(whitePrefix);
+    if (split < 0) return null;
+    const black = rest.slice(0, split);
+    const white = rest.slice(split + whitePrefix.length);
+    return {
+        kind: "bySide",
+        black: black === NO_OPTIONS ? null : black,
+        white: white === NO_OPTIONS ? null : white,
+    };
+}
 
 const encoder = new TextEncoder();
 const utf8Bytes = (text: string): number => encoder.encode(text).length;
