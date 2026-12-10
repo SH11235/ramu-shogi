@@ -85,7 +85,7 @@ export function StudyDesktopLayout({
     actionBar: ReactNode;
     isTablet: boolean;
     fitTablet: boolean;
-    /** xl 未満の 1 列で、棋譜の欄を列の残りいっぱいに伸ばす（この局面の解析を出していない間）。 */
+    /** xl 未満で、棋譜の欄を右の列の残りいっぱいに伸ばす（この局面の解析を出していない間）。 */
     browseLayout: boolean;
     isWide: boolean;
     boardStatus: ReactNode;

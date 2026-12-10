@@ -327,6 +327,7 @@ export const 解析済みと未解析を行き来する: Story = {
         doc: createTestStudy([cp(30), cp(-20), cp(45), null, null]).doc,
         initialPly: 2,
     },
+    globals: { viewport: { value: "desktop", isRotated: false } },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
         const list = canvas.getByRole("region", { name: "棋譜と変化" });
@@ -334,6 +335,7 @@ export const 解析済みと未解析を行き来する: Story = {
             const { left, top } = list.getBoundingClientRect();
             return { left, top };
         };
+        await expect(canvas.queryByText("未解析")).toBeNull();
         const analyzedPlace = place();
         await userEvent.click(canvas.getByRole("button", { name: "1 手進む（→）" }));
         await expect(canvas.getByText("未解析")).toBeVisible();
