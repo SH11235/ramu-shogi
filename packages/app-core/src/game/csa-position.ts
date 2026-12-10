@@ -8,7 +8,7 @@
  * - 手番行 (`+` / `-`)
  *
  * `P+00AL` / `P-00AL` は、盤上にも相手の持ち駒にも無い残りの駒 (玉を除く) をすべて
- * その側の持ち駒にする。解釈できない記述は例外にして、誤った局面からの再生をさせない。
+ * その側の持ち駒にする。解釈できない記述は `CsaParseError` にして、誤った局面からの再生をさせない。
  */
 
 import {
@@ -24,6 +24,7 @@ import {
     type PositionState,
     type Square,
 } from "./board";
+import { CsaParseError, type CsaStartPositionIssue } from "./csa-error";
 import { boardToSfen, handsToSfen } from "./position-sfen";
 
 interface CsaStartPosition {
@@ -65,9 +66,12 @@ const FULL_SET: Readonly<Record<Exclude<PieceType, "K">, number>> = {
     R: 2,
 };
 
-const fail = (line: string, reason: string): never => {
-    throw new Error(`CSA の開始局面を解釈できません: ${line} (${reason})`);
-};
+function fail(line: string | undefined, reason: CsaStartPositionIssue, diagnostic: string): never {
+    throw new CsaParseError(
+        { code: "invalidStartPosition", ...(line !== undefined && { line }), reason },
+        `CSA の開始局面を解釈できません: ${line === undefined ? "" : `${line} `}(${diagnostic})`,
+    );
+}
 
 const createEmptyBoard = (): BoardState => {
     const board = {} as BoardState;
@@ -101,13 +105,14 @@ const toPiece = (owner: Player, code: string): Piece | null => {
 const applyRowLine = (board: BoardState, line: string): void => {
     const rank = BOARD_RANKS[Number(line[1]) - 1];
     const body = line.slice(2);
-    if (body.slice(27).trim().length > 0) fail(line, "1 段は 9 マスです");
+    if (body.slice(27).trim().length > 0) fail(line, { code: "rankTooWide" }, "1 段は 9 マスです");
     BOARD_FILES.forEach((file, index) => {
         const cell = body.slice(index * 3, index * 3 + 3).trim();
         if (cell === "" || cell === "*") return;
         const owner = cell[0] === "+" ? "sente" : cell[0] === "-" ? "gote" : null;
         const piece = owner && cell.length === 3 ? toPiece(owner, cell.slice(1)) : null;
-        if (!piece) fail(line, `駒を解釈できません: ${cell}`);
+        if (!piece)
+            fail(line, { code: "unreadablePiece", item: cell }, `駒を解釈できません: ${cell}`);
         board[`${file}${rank}` as Square] = piece;
     });
 };
@@ -115,7 +120,8 @@ const applyRowLine = (board: BoardState, line: string): void => {
 /** `PI` の後ろに並んだ落とす駒 (`82HI` など) を平手の盤から取り除く。 */
 const applyHandicapLine = (board: BoardState, line: string): void => {
     const body = line.slice(2).trim();
-    if (body.length % 4 !== 0) fail(line, "落とす駒は 4 文字ずつ並べます");
+    if (body.length % 4 !== 0)
+        fail(line, { code: "handicapItemLength" }, "落とす駒は 4 文字ずつ並べます");
     for (let i = 0; i < body.length; i += 4) {
         const item = body.slice(i, i + 4);
         const square = toSquare(item.slice(0, 2));
@@ -128,8 +134,7 @@ const applyHandicapLine = (board: BoardState, line: string): void => {
             current.type !== expected.type ||
             (current.promoted === true) !== expected.promoted
         ) {
-            fail(line, `平手の配置にない駒です: ${item}`);
-            return;
+            fail(line, { code: "handicapPieceNotFound", item }, `平手の配置にない駒です: ${item}`);
         }
         board[square] = null;
     }
@@ -143,7 +148,7 @@ const applyPieceLine = (board: BoardState, hands: Hands, line: string): Player |
     let allRemainingTo: Player | null = null;
     const owner: Player = line[1] === "+" ? "sente" : "gote";
     const body = line.slice(2).trim();
-    if (body.length % 4 !== 0) fail(line, "駒は 4 文字ずつ並べます");
+    if (body.length % 4 !== 0) fail(line, { code: "pieceItemLength" }, "駒は 4 文字ずつ並べます");
     for (let i = 0; i < body.length; i += 4) {
         const item = body.slice(i, i + 4);
         const where = item.slice(0, 2);
@@ -155,18 +160,17 @@ const applyPieceLine = (board: BoardState, hands: Hands, line: string): Player |
                 continue;
             }
             if (!piece || piece.promoted || piece.type === "K") {
-                fail(line, `持ち駒にできない駒です: ${item}`);
-                return null;
+                fail(line, { code: "unholdablePiece", item }, `持ち駒にできない駒です: ${item}`);
             }
             hands[owner][piece.type] = (hands[owner][piece.type] ?? 0) + 1;
             continue;
         }
         const square = toSquare(where);
         if (!square || !piece) {
-            fail(line, `駒を解釈できません: ${item}`);
-            return null;
+            fail(line, { code: "unreadablePiece", item }, `駒を解釈できません: ${item}`);
         }
-        if (board[square]) fail(line, `マスが重複しています: ${item}`);
+        if (board[square])
+            fail(line, { code: "duplicateSquare", item }, `マスが重複しています: ${item}`);
         board[square] = piece;
     }
     return allRemainingTo;
@@ -201,8 +205,16 @@ const assertPieceCounts = (board: BoardState, hands: Hands): void => {
     const used = countPieces(board, hands);
     for (const [type, total] of Object.entries(FULL_SET)) {
         if ((used[type as PieceType] ?? 0) > total) {
-            throw new Error(
-                `CSA の開始局面を解釈できません: 駒の枚数が 1 組を超えています (${type} が ${used[type as PieceType]} 枚、上限 ${total} 枚)`,
+            const count = used[type as PieceType] ?? 0;
+            fail(
+                undefined,
+                {
+                    code: "tooManyPieces",
+                    piece: type as Exclude<PieceType, "K">,
+                    count,
+                    max: total,
+                },
+                `駒の枚数が 1 組を超えています (${type} が ${count} 枚、上限 ${total} 枚)`,
             );
         }
     }
@@ -211,7 +223,7 @@ const assertPieceCounts = (board: BoardState, hands: Hands): void => {
             (piece) => piece?.type === "K" && piece.owner === owner,
         ).length;
         if (kings > 1) {
-            throw new Error("CSA の開始局面を解釈できません: 同じ側の玉が 2 枚以上あります");
+            fail(undefined, { code: "multipleKings" }, "同じ側の玉が 2 枚以上あります");
         }
     }
 };
@@ -228,18 +240,21 @@ export function buildCsaStartPosition(
     const rowLines = setupLines.filter((line) => /^P[1-9]/.test(line));
     const pieceLines = setupLines.filter((line) => /^P[+-]/.test(line));
     for (const line of setupLines) {
-        if (!/^P(?:I|[1-9]|[+-])/.test(line)) fail(line, "未対応の局面記述です");
+        if (!/^P(?:I|[1-9]|[+-])/.test(line))
+            fail(line, { code: "unsupportedLine" }, "未対応の局面記述です");
     }
-    if (piLine && rowLines.length > 0) fail(piLine, "PI と P1〜P9 は併用できません");
+    if (piLine && rowLines.length > 0)
+        fail(piLine, { code: "hirateWithRows" }, "PI と P1〜P9 は併用できません");
 
     let board: BoardState;
     if (rowLines.length > 0) {
         const seen = new Set<string>();
         for (const line of rowLines) {
-            if (seen.has(line[1])) fail(line, "同じ段が 2 回あります");
+            if (seen.has(line[1])) fail(line, { code: "duplicateRank" }, "同じ段が 2 回あります");
             seen.add(line[1]);
         }
-        if (seen.size !== 9) fail(rowLines[0], "P1〜P9 の 9 段すべてが必要です");
+        if (seen.size !== 9)
+            fail(rowLines[0], { code: "missingRanks" }, "P1〜P9 の 9 段すべてが必要です");
         board = createEmptyBoard();
         for (const line of rowLines) applyRowLine(board, line);
     } else if (piLine || pieceLines.length === 0) {
@@ -254,7 +269,7 @@ export function buildCsaStartPosition(
     for (const line of pieceLines) {
         const owner = applyPieceLine(board, hands, line);
         if (owner && allRemaining && allRemaining.owner !== owner) {
-            fail(line, "00AL は片方の側にだけ書けます");
+            fail(line, { code: "remainingPiecesBothSides" }, "00AL は片方の側にだけ書けます");
         }
         if (owner) allRemaining = { owner };
     }

@@ -30,6 +30,7 @@ import {
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
+import { csaParseErrorText } from "../shogi-match/utils/csaParseErrorText";
 import {
     KIF_SUMMARY,
     type KifMoveData,
@@ -539,11 +540,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
             record = parseCsaGameRecord(text);
             assertStandardMoves(record.moves);
         } catch (error) {
-            throw new Error(
-                t("study.import.csaParseError", {
-                    detail: error instanceof Error ? error.message : String(error),
-                }),
-            );
+            throw new Error(t("study.import.csaParseError", { detail: csaParseErrorText(error) }));
         }
         if (record.moves.length === 0) {
             // 見出しだけのもの、指し手らしい行を読めなかったものは、棋譜として読めていない。

@@ -28,6 +28,7 @@ import {
     type PositionState,
     type Square,
 } from "./board";
+import { type CsaMoveIssue, CsaParseError } from "./csa-error";
 import { CSA_PIECE_CODES } from "./csa-position";
 
 const PROMOTABLE: ReadonlySet<PieceType> = new Set(["P", "L", "N", "S", "B", "R"]);
@@ -238,66 +239,94 @@ export function isCheckmate(position: PositionState): boolean {
 
 /**
  * CSA の指し手 (`+7776FU` / `-0055KA`) を検証して適用し、USI と適用後の局面を返す。
- * 書式として指し手でないもの、局面に照らして指せない手は、理由つきの例外にする。
+ * 書式として指し手でないもの、局面に照らして指せない手は、理由つきの `CsaParseError` にする。
  */
 export function applyCsaMoveStrict(
     token: string,
     state: PositionState,
 ): { move: string; nextState: PositionState } {
-    const match = CSA_MOVE_PATTERN.exec(token.trim());
-    if (!match) throw new Error("指し手として解釈できません");
+    const move = token.trim();
+    function reject(reason: CsaMoveIssue, diagnostic: string): never {
+        throw new CsaParseError({ code: "illegalMove", move, reason }, diagnostic);
+    }
+    const match = CSA_MOVE_PATTERN.exec(move);
+    if (!match) reject({ code: "unreadableMove" }, "指し手として解釈できません");
     const owner: Player = match[1] === "+" ? "sente" : "gote";
     if (owner !== state.turn) {
-        throw new Error(`手番が違います (${state.turn === "sente" ? "先手" : "後手"}番です)`);
+        reject(
+            { code: "wrongTurn", turn: state.turn },
+            `手番が違います (${state.turn === "sente" ? "先手" : "後手"}番です)`,
+        );
     }
     const to = parseSquare(match[3]);
     const spec = CSA_PIECE_CODES[match[4]];
-    if (!to) throw new Error(`移動先のマスを解釈できません: ${match[3]}`);
-    if (!spec) throw new Error(`駒コードを解釈できません: ${match[4]}`);
+    if (!to) {
+        reject(
+            { code: "unreadableToSquare", square: match[3] },
+            `移動先のマスを解釈できません: ${match[3]}`,
+        );
+    }
+    if (!spec) {
+        reject(
+            { code: "unreadablePieceCode", piece: match[4] },
+            `駒コードを解釈できません: ${match[4]}`,
+        );
+    }
     const target = state.board[to];
 
     let usi: string;
     if (match[2] === "00") {
-        if (spec.promoted || spec.type === "K") throw new Error("打てない駒です");
-        if ((state.hands[owner][spec.type] ?? 0) <= 0) throw new Error("持ち駒にありません");
-        if (target) throw new Error("駒のあるマスには打てません");
-        if (isDeadEnd(spec.type, to, owner)) throw new Error("行き所のない駒は打てません");
+        if (spec.promoted || spec.type === "K")
+            reject({ code: "undroppablePiece" }, "打てない駒です");
+        if ((state.hands[owner][spec.type] ?? 0) <= 0)
+            reject({ code: "pieceNotInHand" }, "持ち駒にありません");
+        if (target) reject({ code: "dropOnOccupiedSquare" }, "駒のあるマスには打てません");
+        if (isDeadEnd(spec.type, to, owner))
+            reject({ code: "deadEndDrop" }, "行き所のない駒は打てません");
         if (spec.type === "P" && hasUnpromotedPawnOnFile(state.board, fileOf(to), owner)) {
-            throw new Error("二歩です");
+            reject({ code: "doublePawn" }, "二歩です");
         }
         usi = `${spec.type}*${to}`;
     } else {
         const from = parseSquare(match[2]);
-        if (!from) throw new Error(`移動元のマスを解釈できません: ${match[2]}`);
+        if (!from) {
+            reject(
+                { code: "unreadableFromSquare", square: match[2] },
+                `移動元のマスを解釈できません: ${match[2]}`,
+            );
+        }
         const piece = state.board[from];
-        if (!piece) throw new Error("移動元に駒がありません");
-        if (piece.owner !== owner) throw new Error("移動元の駒は相手の駒です");
-        if (target && target.owner === owner) throw new Error("移動先に自分の駒があります");
-        if (target && target.type === "K") throw new Error("玉は取れません");
+        if (!piece) reject({ code: "noPieceAtSource" }, "移動元に駒がありません");
+        if (piece.owner !== owner)
+            reject({ code: "opponentPieceAtSource" }, "移動元の駒は相手の駒です");
+        if (target && target.owner === owner)
+            reject({ code: "ownPieceAtTarget" }, "移動先に自分の駒があります");
+        if (target && target.type === "K") reject({ code: "capturesKing" }, "玉は取れません");
 
         const alreadyPromoted = piece.promoted === true;
         let promote = false;
         if (spec.type !== piece.type || (!spec.promoted && alreadyPromoted)) {
-            throw new Error("駒コードが移動元の駒と一致しません");
+            reject({ code: "pieceCodeMismatch" }, "駒コードが移動元の駒と一致しません");
         }
         if (spec.promoted && !alreadyPromoted) {
             const canPromote =
                 PROMOTABLE.has(piece.type) &&
                 (inPromotionZone(from, owner) || inPromotionZone(to, owner));
-            if (!canPromote) throw new Error("その駒はそこでは成れません");
+            if (!canPromote) reject({ code: "cannotPromote" }, "その駒はそこでは成れません");
             promote = true;
         }
         if (!canReach(state.board, from, to, piece)) {
-            throw new Error("その駒はそのマスへ動けません");
+            reject({ code: "unreachable" }, "その駒はそのマスへ動けません");
         }
         if (!promote && !alreadyPromoted && isDeadEnd(piece.type, to, owner)) {
-            throw new Error("行き所のない駒になります (成る必要があります)");
+            reject({ code: "mustPromote" }, "行き所のない駒になります (成る必要があります)");
         }
         usi = `${from}${to}${promote ? "+" : ""}`;
     }
 
     const result = applyMoveWithState(state, usi, { validateTurn: true });
-    if (!result.ok) throw new Error(result.error ?? "盤面に適用できません");
-    if (isKingAttacked(result.next.board, owner)) throw new Error("王手を放置しています");
+    if (!result.ok) reject({ code: "notApplicable" }, result.error ?? "盤面に適用できません");
+    if (isKingAttacked(result.next.board, owner))
+        reject({ code: "leavesKingInCheck" }, "王手を放置しています");
     return { move: usi, nextState: result.next };
 }
