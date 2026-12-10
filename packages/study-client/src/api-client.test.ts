@@ -17,7 +17,7 @@ const createFetch = (respond: () => Response | Promise<Response>) => {
     return { fetchMock, requests };
 };
 
-const RATE_LIMITED_MESSAGE = "操作が多すぎます。しばらく待ってからお試しください";
+const RATE_LIMITED = { error: "RATE_LIMITED", message: "Too many requests" };
 
 const json = (status: number, body: unknown): Response =>
     new Response(JSON.stringify(body), {
@@ -169,7 +169,7 @@ describe("createStudyApiClient", () => {
         });
     });
 
-    it("429 は本文の英語の message を、画面に出す日本語の文言に差し替える", async () => {
+    it("429 は本文によらずレート制限のコードを付ける", async () => {
         const limited = createFetch(() =>
             json(429, { error: "RATE_LIMITED", message: "Rate limited" }),
         );
@@ -178,11 +178,11 @@ describe("createStudyApiClient", () => {
         ).toEqual({
             ok: false,
             status: 429,
-            error: { error: "RATE_LIMITED", message: RATE_LIMITED_MESSAGE },
+            error: RATE_LIMITED,
         });
     });
 
-    it("zone のレート制限で本文が HTML の 429 も、日本語の文言を返す", async () => {
+    it("zone のレート制限で本文が HTML の 429 も、レート制限のコードを付ける", async () => {
         const limited = createFetch(
             () =>
                 new Response("<!DOCTYPE html><title>Error 1015</title>", {
@@ -191,7 +191,7 @@ describe("createStudyApiClient", () => {
                 }),
         );
         expect(await createStudyApiClient({ fetch: limited.fetchMock }).get(TEST_STUDY_ID)).toEqual(
-            { ok: false, status: 429, error: { message: RATE_LIMITED_MESSAGE } },
+            { ok: false, status: 429, error: RATE_LIMITED },
         );
     });
 

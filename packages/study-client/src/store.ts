@@ -9,13 +9,16 @@
  * 返す（IndexedDB のトランザクションは、途中で他の非同期処理を待つと閉じてしまうため）。
  */
 
-import type {
-    StudyBookReading,
-    StudyBookRecords,
-    StudyDocument,
-    StudyMeta,
-    StudyOp,
-    StudyOrigin,
+import {
+    createStudyIssueError,
+    type StudyBookReading,
+    type StudyBookRecords,
+    type StudyDocument,
+    type StudyErrorIssue,
+    type StudyIssueCarrier,
+    type StudyMeta,
+    type StudyOp,
+    type StudyOrigin,
 } from "@shogi/app-core";
 
 /** 保存層のレコードの形式の版。形を変えたら上げ、読み込み時に移行する。 */
@@ -215,14 +218,37 @@ export interface StudyViewState {
 
 export type StudyStorageErrorCode = "unavailable" | "quota_exceeded" | "failed";
 
-/** 保存層の失敗。黙って失わないよう、呼び出し元まで伝える。 */
-export class StudyStorageError extends Error {
-    readonly code: StudyStorageErrorCode;
+/** ブラウザ内の保存領域の失敗の理由。 */
+export type StudyStorageIssue = Extract<StudyErrorIssue, { code: `storage${string}` }>;
 
-    constructor(code: StudyStorageErrorCode, message: string, options?: { cause?: unknown }) {
+const storageErrorCode = (issue: StudyStorageIssue): StudyStorageErrorCode => {
+    switch (issue.code) {
+        case "storageQuotaExceeded":
+            return "quota_exceeded";
+        case "storageFailed":
+            return "failed";
+        default:
+            return "unavailable";
+    }
+};
+
+/** 保存層にノートが無いときの例外。 */
+export const studyNotFoundError = (studyId: string): Error & StudyIssueCarrier =>
+    createStudyIssueError({ code: "studyNotFound" }, `Study not found: ${studyId}`);
+
+/**
+ * 保存層の失敗。黙って失わないよう、呼び出し元まで伝える。`message` は開発者向けの診断の文で、
+ * 利用者に示す文は `studyIssue` から表示する側が作る。
+ */
+export class StudyStorageError extends Error implements StudyIssueCarrier {
+    readonly code: StudyStorageErrorCode;
+    readonly studyIssue: StudyStorageIssue;
+
+    constructor(issue: StudyStorageIssue, message: string, options?: { cause?: unknown }) {
         super(message, options);
         this.name = "StudyStorageError";
-        this.code = code;
+        this.code = storageErrorCode(issue);
+        this.studyIssue = issue;
     }
 }
 
@@ -396,13 +422,13 @@ export function createMemoryStudyStore(): StudyStore {
             });
         },
         async appendBookReading(studyId, reading, runId) {
-            if (!studies.has(studyId)) throw new Error("研究ノートがありません");
+            if (!studies.has(studyId)) throw studyNotFoundError(studyId);
             const records = bookOf(studyId);
             records.readings.set(runId ?? crypto.randomUUID(), clone(reading));
             books.set(studyId, records);
         },
         async setBookMark(studyId, node, mark, enabled) {
-            if (!studies.has(studyId)) throw new Error("研究ノートがありません");
+            if (!studies.has(studyId)) throw studyNotFoundError(studyId);
             const records = bookOf(studyId);
             const ids = new Set(records[mark]);
             if (enabled) ids.add(node);

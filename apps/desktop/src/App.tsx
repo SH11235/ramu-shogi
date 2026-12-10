@@ -25,6 +25,7 @@ import {
     createStudyFromKifuTree,
     openStudyFromViewerPosition,
 } from "@shogi/ui/components/study-workspace/studyEntry";
+import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { ActiveEngineSettingsPanel } from "./components/ActiveEngineSettingsPanel";
@@ -121,11 +122,7 @@ function App() {
             (created) => handleOpenStudy(created.studyId, created.viewerNodeId),
             (error: unknown) => {
                 console.error("[study] 研究ノートを作れませんでした", error);
-                setStudyError(
-                    t("desktop.app.createStudyError", {
-                        detail: error instanceof Error ? error.message : String(error),
-                    }),
-                );
+                setStudyError(t("desktop.app.createStudyError", { detail: studyErrorText(error) }));
             },
         );
     };

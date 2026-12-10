@@ -23,6 +23,7 @@ import {
     mergeStudyComments,
     STUDY_LIMITS,
     type StudyDocument,
+    type StudyErrorIssue,
     type StudyLayer,
     StudyLimitError,
     type StudyLimitName,
@@ -123,15 +124,24 @@ type StudySyncErrorCode =
     | "owner_mismatch"
     | "cancelled";
 
+/**
+ * 同期の操作の失敗。`studyIssue` があるものは利用者に理由を示す (文は表示する側が作る)。
+ * 無いものは呼び出し元が `code` で扱いを分ける。
+ */
 export class StudySyncError extends Error {
     readonly code: StudySyncErrorCode;
+    readonly studyIssue?: StudyErrorIssue;
 
-    constructor(code: StudySyncErrorCode, message: string) {
+    constructor(code: StudySyncErrorCode, message: string, issue?: StudyErrorIssue) {
         super(message);
         this.name = "StudySyncError";
         this.code = code;
+        if (issue) this.studyIssue = issue;
     }
 }
+
+const studyNotFound = (studyId: string): StudySyncError =>
+    new StudySyncError("not_found", `Study not found: ${studyId}`, { code: "studyNotFound" });
 
 export type StudyOpenResult =
     | { status: "ok"; study: StoredStudy }
@@ -139,8 +149,11 @@ export type StudyOpenResult =
     | { status: "merged"; into: string }
     /** ローカルにもサーバーにも無い（未ログインでローカルに無い場合を含む）。 */
     | { status: "not_found" }
-    /** ローカルに無く、サーバーにも問い合わせられなかった（オフラインなど）。 */
-    | { status: "unavailable"; message: string };
+    /**
+     * ローカルに無く、サーバーにも問い合わせられなかった（オフラインなど）。`code` は API が返した
+     * エラーのコード。
+     */
+    | { status: "unavailable"; message: string; code?: string };
 
 export interface StudyLocalSummary extends StoredStudySummary {
     status: StudySaveStatus;
@@ -703,7 +716,7 @@ export const isStudyAnalysisOp = (op: StudyOp): boolean =>
     op.type === "ensureLayer" || op.type === "putAnalysis";
 
 const mergedError = (into: string): StudySyncError =>
-    new StudySyncError("merged", `研究ノートは統合済みです: ${into}`);
+    new StudySyncError("merged", `Study was merged into ${into}`, { code: "studyMerged", into });
 
 const lastSeqOf = (pending: readonly PendingStudyOp[]): number =>
     pending.length > 0 ? pending[pending.length - 1].seq : 0;
@@ -2138,7 +2151,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     | { doc: StudyDocument; changed: false; redirect: string }
                 > => {
                     if (!snapshot.study || snapshot.study.deleting || !isVisible(snapshot.study)) {
-                        throw new StudySyncError("not_found", `研究ノートがありません: ${studyId}`);
+                        throw studyNotFound(studyId);
                     }
                     if (snapshot.study.mergedInto !== null) {
                         // 統合に気づく前の画面から届いた解析結果は、捨てずに統合先へ渡す。
@@ -2373,6 +2386,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                         return {
                             status: "unavailable",
                             message: describeError(fetched.status, fetched.error),
+                            ...(fetched.error.error !== undefined && { code: fetched.error.error }),
                         };
                     }
                     return { status: "not_found" };
@@ -2478,7 +2492,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     // ノートを含む）は、無いものとして扱う。消せてしまうと、持ち主が戻ったときに
                     // サーバーからも削除される。
                     if (!isVisible(snapshot.study)) {
-                        throw new StudySyncError("not_found", `研究ノートがありません: ${studyId}`);
+                        throw studyNotFound(studyId);
                     }
                     // サーバーに渡っていない匿名のノートは、ローカルから消すだけでよい。
                     if (snapshot.study.owner === null) return { study: null, result: true };
@@ -2594,7 +2608,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             // 同じノートへの書き込みは呼んだ順に行う（読んでから書くので、順序が前後しないように）。
             const result = entry.viewChain.then(async () => {
                 if (!(await isUsable(studyId))) {
-                    throw new StudySyncError("not_found", `研究ノートがありません: ${studyId}`);
+                    throw studyNotFound(studyId);
                 }
                 if (!store.readViewState || !store.writeViewState) {
                     const next = { ...fallbackViewStates.get(studyId), ...patch };

@@ -2000,6 +2000,7 @@ export interface MessageArgs {
     "study.analysisSettings.unlockedNotice": undefined;
     "study.analysisSettings.usePassDescription": undefined;
     "study.analysisSettings.usePassLabel": undefined;
+    "study.apiError.rateLimited": undefined;
     "study.bookExport.approveToggleLabel": undefined;
     "study.bookExport.approvedToggleLabel": undefined;
     "study.bookExport.belowThresholdHeading": { "approved": number; "count": number };
@@ -2429,6 +2430,19 @@ export interface MessageArgs {
     "study.saveStatus.titleLengthLimitLabel": undefined;
     "study.saveStatus.treeSizeLimitLabel": undefined;
     "study.settingsSummary.threadsLabel": { "count": number };
+    "study.storageError.beginWriteOperation": undefined;
+    "study.storageError.blocked": undefined;
+    "study.storageError.failed": { "detail": string | number };
+    "study.storageError.listOperation": undefined;
+    "study.storageError.newerVersion": undefined;
+    "study.storageError.openOperation": undefined;
+    "study.storageError.quotaExceeded": undefined;
+    "study.storageError.readOperation": undefined;
+    "study.storageError.unavailable": { "detail": string | number };
+    "study.storageError.unsupported": undefined;
+    "study.storageError.writeOperation": undefined;
+    "study.syncError.merged": { "into": string | number };
+    "study.syncError.notFound": undefined;
     "study.titleDialog.description": undefined;
     "study.titleDialog.title": undefined;
     "study.titleDialog.titleInputLabel": undefined;

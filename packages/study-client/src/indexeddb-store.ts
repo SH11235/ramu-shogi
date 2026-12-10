@@ -10,7 +10,7 @@
  * 複数タブからの書き込みは、IndexedDB の読み書きトランザクションが直列化する。
  */
 
-import type { StudyBookReading, StudyOp } from "@shogi/app-core";
+import type { StudyBookReading, StudyOp, StudyStorageOperation } from "@shogi/app-core";
 import {
     matchesStudyImport,
     type PendingStudyOp,
@@ -22,6 +22,7 @@ import {
     type StudyStoreSnapshot,
     type StudyViewState,
     splitPendingOpInput,
+    studyNotFoundError,
     summarizeStoredStudy,
 } from "./store";
 
@@ -89,12 +90,13 @@ function upgrade(db: IDBDatabase, oldVersion: number): void {
     }
 }
 
-const toStorageError = (error: unknown, fallback: string): StudyStorageError => {
+const toStorageError = (error: unknown, operation: StudyStorageOperation): StudyStorageError => {
     if (error instanceof StudyStorageError) return error;
     const name = error instanceof Error || error instanceof DOMException ? error.name : "";
-    const message = error instanceof Error ? error.message : fallback;
+    const detail = error instanceof Error ? error.message : undefined;
+    const diagnostic = `IndexedDB ${operation} failed${detail ? `: ${detail}` : ""}`;
     if (name === "QuotaExceededError") {
-        return new StudyStorageError("quota_exceeded", "ブラウザの保存容量が足りません", {
+        return new StudyStorageError({ code: "storageQuotaExceeded" }, diagnostic, {
             cause: error,
         });
     }
@@ -105,14 +107,14 @@ const toStorageError = (error: unknown, fallback: string): StudyStorageError => 
         name === "UnknownError"
     ) {
         return new StudyStorageError(
-            "unavailable",
-            `ブラウザ内の保存領域を使えません: ${message}`,
+            { code: "storageUnavailable", operation, detail },
+            diagnostic,
             {
                 cause: error,
             },
         );
     }
-    return new StudyStorageError("failed", `ブラウザ内への保存に失敗しました: ${message}`, {
+    return new StudyStorageError({ code: "storageFailed", operation, detail }, diagnostic, {
         cause: error,
     });
 };
@@ -183,8 +185,8 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             if (!factory) {
                 reject(
                     new StudyStorageError(
-                        "unavailable",
-                        "このブラウザではブラウザ内の保存領域（IndexedDB）を使えません",
+                        { code: "storageUnsupported" },
+                        "IndexedDB is not available",
                     ),
                 );
                 return;
@@ -193,7 +195,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             try {
                 request = factory.open(dbName, STUDY_DB_VERSION);
             } catch (error) {
-                reject(toStorageError(error, "IndexedDB を開けません"));
+                reject(toStorageError(error, "open"));
                 return;
             }
             request.onupgradeneeded = (event) => {
@@ -202,8 +204,8 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             request.onblocked = () => {
                 reject(
                     new StudyStorageError(
-                        "unavailable",
-                        "他のタブが古い版の保存領域を開いています。他のタブを閉じてください",
+                        { code: "storageBlocked" },
+                        "IndexedDB upgrade is blocked by another tab",
                     ),
                 );
             };
@@ -212,11 +214,11 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 reject(
                     error?.name === "VersionError"
                         ? new StudyStorageError(
-                              "unavailable",
-                              "保存領域が新しい版のアプリで作られています。ページを再読み込みしてください",
+                              { code: "storageNewerVersion" },
+                              "IndexedDB was created by a newer version",
                               { cause: error },
                           )
-                        : toStorageError(error, "IndexedDB を開けません"),
+                        : toStorageError(error, "open"),
                 );
             };
             request.onsuccess = () => {
@@ -286,7 +288,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 await done;
                 return snapshot;
             } catch (error) {
-                throw toStorageError(error, "読み込みに失敗しました");
+                throw toStorageError(error, "read");
             }
         },
 
@@ -295,7 +297,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             try {
                 db = await open();
             } catch (error) {
-                throw toStorageError(error, "IndexedDB を開けません");
+                throw toStorageError(error, "open");
             }
             let transaction: IDBTransaction;
             try {
@@ -304,7 +306,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                     "readwrite",
                 );
             } catch (error) {
-                throw toStorageError(error, "書き込みを始められません");
+                throw toStorageError(error, "beginWrite");
             }
             const done = transactionDone(transaction);
             // 途中で失敗しても done の拒否が未処理にならないようにする（下で await する）。
@@ -383,7 +385,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 // （`StudySyncError` や `StudyOpError` を保存の失敗に化けさせない）。
                 if (mutateFailure) throw mutateFailure.error;
                 // トランザクションの失敗理由（容量不足など）があればそちらを優先する。
-                throw toStorageError(transaction.error ?? error, "書き込みに失敗しました");
+                throw toStorageError(transaction.error ?? error, "write");
             }
         },
 
@@ -419,7 +421,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                     })
                     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1));
             } catch (error) {
-                throw toStorageError(error, "一覧の読み込みに失敗しました");
+                throw toStorageError(error, "list");
             }
         },
 
@@ -437,7 +439,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 await done;
                 return rows.sort((a, b) => b.updatedAt - a.updatedAt).map((row) => row.id);
             } catch (error) {
-                throw toStorageError(error, "読み込みに失敗しました");
+                throw toStorageError(error, "read");
             }
         },
 
@@ -451,7 +453,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 ]);
                 return saved;
             } catch (error) {
-                throw toStorageError(error, "読み込みに失敗しました");
+                throw toStorageError(error, "read");
             }
         },
 
@@ -483,7 +485,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             const db = await open();
             const tx = db.transaction([STUDIES, READINGS], "readwrite");
             if (!(await requestToPromise(tx.objectStore(STUDIES).getKey(studyId)))) {
-                throw new Error("研究ノートがありません");
+                throw studyNotFoundError(studyId);
             }
             tx.objectStore(READINGS).put(
                 { studyId, reading, runId },
@@ -495,7 +497,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
             const db = await open();
             const tx = db.transaction([STUDIES, MARKS], "readwrite");
             if (!(await requestToPromise(tx.objectStore(STUDIES).getKey(studyId)))) {
-                throw new Error("研究ノートがありません");
+                throw studyNotFoundError(studyId);
             }
             const store = tx.objectStore(MARKS);
             if (enabled) store.put({ studyId, mark, node });
@@ -513,7 +515,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 await done;
                 return row?.state ?? null;
             } catch (error) {
-                throw toStorageError(error, "読み込みに失敗しました");
+                throw toStorageError(error, "read");
             }
         },
 
@@ -526,7 +528,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                 transaction.objectStore(VIEW_STATES).put(row);
                 await done;
             } catch (error) {
-                throw toStorageError(error, "書き込みに失敗しました");
+                throw toStorageError(error, "write");
             }
         },
 

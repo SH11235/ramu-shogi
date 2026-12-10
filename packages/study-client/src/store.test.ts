@@ -101,7 +101,7 @@ describe.each(implementations)("保存層（$name）", ({ create }) => {
         });
         await expect(
             store.setBookMark?.(TEST_STUDY_ID, "a", "tree_requests", true),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ studyIssue: { code: "studyNotFound" } });
         store.close();
     });
 

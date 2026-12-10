@@ -22,6 +22,10 @@ import type {
 } from "@shogi/ui";
 import { downloadTextFile, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
+import {
+    studyApiErrorText,
+    studyErrorText,
+} from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
@@ -125,8 +129,7 @@ function describeOpError(error: unknown): string {
     if ("code" in fields && fields.code === "not_found") {
         return t("studiesPage.detail.savePermissionError");
     }
-    const detail = error instanceof Error ? error.message : String(error);
-    return t("studiesPage.detail.saveError", { detail });
+    return t("studiesPage.detail.saveError", { detail: studyErrorText(error) });
 }
 
 /** コメントとして保存できる長さか（長すぎる下書きは、短くするまで保存されない）。 */
@@ -500,7 +503,7 @@ export default function StudyPage(): ReactElement {
                 } else {
                     setState({
                         status: "unavailable",
-                        message: result.error.message ?? `HTTP ${result.status}`,
+                        message: studyApiErrorText(result.error, `HTTP ${result.status}`),
                     });
                 }
             } catch {
@@ -601,10 +604,12 @@ export default function StudyPage(): ReactElement {
                 await presentOpenFailure(t("studiesPage.detail.loadError"));
                 return;
             }
-            await presentOpenFailure(result.status === "unavailable" ? result.message : undefined);
-        })().catch((error: unknown) =>
-            presentOpenFailure(error instanceof Error ? error.message : String(error)),
-        );
+            await presentOpenFailure(
+                result.status === "unavailable"
+                    ? studyApiErrorText({ error: result.code, message: result.message }, "")
+                    : undefined,
+            );
+        })().catch((error: unknown) => presentOpenFailure(studyErrorText(error)));
 
         return () => {
             cancelled = true;

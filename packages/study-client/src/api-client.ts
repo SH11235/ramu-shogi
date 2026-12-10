@@ -7,6 +7,7 @@
  */
 
 import type { SetStudyVisibilityRequest } from "@shogi/api-contract";
+import { STUDY_API_RATE_LIMITED } from "@shogi/app-core";
 import type {
     CreateStudyRequest,
     CreateStudyResponse,
@@ -29,8 +30,14 @@ export interface StudyApiClientOptions {
     baseUrl?: string;
 }
 
-/** zone のレート制限は本文が JSON でない HTML なので、本文の message ではなくステータス 429 で判断して出す。 */
-const RATE_LIMITED_MESSAGE = "操作が多すぎます。しばらく待ってからお試しください";
+/**
+ * zone のレート制限は本文が JSON でない HTML なので、本文ではなくステータス 429 でコードを付ける。
+ * 利用者に示す文は、表示する側がコードから表示言語で作る。
+ */
+const RATE_LIMITED_ERROR: StudyApiErrorBody = {
+    error: STUDY_API_RATE_LIMITED,
+    message: "Too many requests",
+};
 
 const readErrorBody = async (response: Response): Promise<StudyApiErrorBody> => {
     try {
@@ -81,8 +88,7 @@ export function createStudyApiClient(options: StudyApiClientOptions = {}): Study
             return {
                 ok: false,
                 status: response.status,
-                error:
-                    response.status === 429 ? { ...error, message: RATE_LIMITED_MESSAGE } : error,
+                error: response.status === 429 ? { ...error, ...RATE_LIMITED_ERROR } : error,
             };
         }
         if (response.status === 204) {

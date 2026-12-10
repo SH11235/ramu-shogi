@@ -1,4 +1,5 @@
 import { t } from "@shogi/i18n";
+import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ensureStudySession } from "../lib/studySync";
@@ -50,11 +51,7 @@ export function useOpenStudy(): UseOpenStudyResult {
                     : {}),
             });
         } catch (failure) {
-            setError(
-                t("app.openStudy.openError", {
-                    detail: failure instanceof Error ? failure.message : String(failure),
-                }),
-            );
+            setError(t("app.openStudy.openError", { detail: studyErrorText(failure) }));
         } finally {
             setIsBusy(false);
         }

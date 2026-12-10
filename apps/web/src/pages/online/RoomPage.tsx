@@ -15,6 +15,7 @@ import {
     useRoomConnection,
 } from "@shogi/ui";
 import { isUnlimitedTimeControl } from "@shogi/ui/components/online-game-state";
+import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
 import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -562,7 +563,7 @@ export default function RoomPage(): ReactElement {
             if (!signal.aborted) {
                 void alertDialog({
                     title: t("online.room.openRecordError"),
-                    description: error instanceof Error ? error.message : String(error),
+                    description: studyErrorText(error),
                 });
             }
         } finally {

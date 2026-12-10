@@ -25,6 +25,7 @@ import {
     StudyStartFromHirateButton,
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
 import { createStudyFromKifuSource } from "@shogi/ui/components/study-workspace/studyEntry";
+import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
     studyOriginLabel,
@@ -70,7 +71,7 @@ export function StudiesView({
                 },
                 (error: unknown) => {
                     if (cancelled) return;
-                    setLoadError(error instanceof Error ? error.message : String(error));
+                    setLoadError(studyErrorText(error));
                 },
             );
         };

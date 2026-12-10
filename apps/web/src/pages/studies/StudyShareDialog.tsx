@@ -11,6 +11,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@shogi/ui/components/dialog";
+import { studyApiErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -128,7 +129,7 @@ export function StudyShareDialog({
             readVersion.current += 1;
             confirmingSave.current = {
                 visibility: next,
-                error: result.error.message || t("studiesPage.share.saveError"),
+                error: studyApiErrorText(result.error, t("studiesPage.share.saveError")),
             };
             setVisibility(null);
             setReloadCount((count) => count + 1);
