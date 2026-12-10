@@ -29,6 +29,7 @@ import {
     withCandidateArrowOption,
 } from "../displaySettingsFields";
 import { useBoardPattern } from "../hooks/useBoardPattern";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { DisplaySettings, EngineSearchLimit } from "../types";
 import { HINT_MULTI_PV_CHOICES } from "../utils/hintSettings";
@@ -51,20 +52,60 @@ const DISPLAY_TOGGLES: Array<{ key: DisplayToggleKey; labelId?: SimpleMessageId 
 
 const MAX_SECONDS = 86_400;
 
+/**
+ * ダイアログの題 (`SECTION_TITLE_CLASS`) と同じ明朝で、題より一段小さくした節の見出し。
+ */
+const GROUP_TITLE_CLASS = "font-display text-base font-semibold leading-snug text-wafuu-sumi";
+
+/**
+ * 全体を「ラベル | 入力欄」の 2 列の格子にし、各節・各行は subgrid で同じ列に乗せる。
+ * ラベルの列は一番長いラベルの幅になり、節をまたいでも入力欄の左端がそろう。
+ */
+const FORM_GRID_CLASS = "grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3";
+
+const SUBGRID_ROW_CLASS = "col-span-full grid grid-cols-subgrid";
+
 function Group({ title, children }: { title: string; children: ReactNode }): ReactElement {
     return (
-        <section className="flex flex-col gap-2.5 border-t border-border pt-4 first:border-t-0 first:pt-0">
-            <h3 className="text-sm font-semibold text-wafuu-sumi">{title}</h3>
+        <section
+            className={cn(
+                SUBGRID_ROW_CLASS,
+                "gap-y-2.5 border-t border-border pt-4 first:border-t-0 first:pt-0",
+            )}
+        >
+            <h3 className={cn("col-span-full", GROUP_TITLE_CLASS)}>{title}</h3>
             {children}
         </section>
     );
 }
 
+/** 格子の 1 行。左の列にラベル、右の列に入力欄 (と単位) を置く。入力欄には `id` を渡してラベルと結ぶ。 */
+function FieldRow({
+    label,
+    title,
+    children,
+}: {
+    label: string;
+    title?: string;
+    children: (id: string) => ReactNode;
+}): ReactElement {
+    const id = useId();
+    return (
+        <div className={cn(SUBGRID_ROW_CLASS, "items-center text-sm")} title={title}>
+            <label htmlFor={id}>{label}</label>
+            <div className="flex min-w-0 items-center gap-1.5">{children(id)}</div>
+        </div>
+    );
+}
+
+/** 選択欄は右の列の幅まで広げ、英語などの長い選択肢を切らない。 */
+const SELECT_WRAPPER_CLASS = "w-full max-w-60";
+
 const NUMBER_INPUT_CLASS =
     "h-10 w-20 rounded-md border border-border bg-background px-2 text-right text-sm tabular-nums text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 const ROW_BUTTON_CLASS = cn(
-    "flex min-h-10 w-full items-center justify-between gap-3 rounded-md border px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+    "col-span-full flex min-h-10 w-full items-center justify-between gap-3 rounded-md border px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
     PLAY_OUTLINE_BUTTON,
 );
 
@@ -104,35 +145,46 @@ function SearchLimitInput({
     const text = draft && !stale ? draft.text : String(saved);
     const { error } = parseSearchLimitInput(text, kind);
     return (
-        <div className="flex flex-col gap-1">
-            <label className="flex items-center gap-1.5 text-sm">
-                {kind === "nodes"
-                    ? t("match.advancedSettings.nodeLimitLabel")
-                    : t("match.advancedSettings.depthLimitLabel")}
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    value={text}
-                    disabled={disabled}
-                    aria-invalid={error !== null}
-                    aria-describedby={hintId}
-                    onChange={(event) => {
-                        const parsed = parseSearchLimitInput(event.target.value, kind);
-                        setDraft({
-                            text: event.target.value,
-                            base: parsed.limit ? searchValueOf(parsed.limit) : saved,
-                        });
-                        if (parsed.limit) onChange(parsed.limit);
-                    }}
-                    onBlur={() => setDraft(null)}
-                    className={cn(NUMBER_INPUT_CLASS, kind === "nodes" && "w-32")}
-                />
-                {kind === "nodes" && t("match.advancedSettings.nodeUnit")}
-            </label>
+        <>
+            <FieldRow
+                label={
+                    kind === "nodes"
+                        ? t("match.advancedSettings.nodeLimitLabel")
+                        : t("match.advancedSettings.depthLimitLabel")
+                }
+            >
+                {(id) => (
+                    <>
+                        <input
+                            id={id}
+                            type="text"
+                            inputMode="numeric"
+                            value={text}
+                            disabled={disabled}
+                            aria-invalid={error !== null}
+                            aria-describedby={hintId}
+                            onChange={(event) => {
+                                const parsed = parseSearchLimitInput(event.target.value, kind);
+                                setDraft({
+                                    text: event.target.value,
+                                    base: parsed.limit ? searchValueOf(parsed.limit) : saved,
+                                });
+                                if (parsed.limit) onChange(parsed.limit);
+                            }}
+                            onBlur={() => setDraft(null)}
+                            className={cn(NUMBER_INPUT_CLASS, kind === "nodes" && "w-32")}
+                        />
+                        {kind === "nodes" && t("match.advancedSettings.nodeUnit")}
+                    </>
+                )}
+            </FieldRow>
             <p
                 id={hintId}
                 aria-live="polite"
-                className={cn("text-xs", error ? "text-destructive" : "text-wafuu-sumi-light")}
+                className={cn(
+                    "col-start-2 -mt-1 text-xs",
+                    error ? "text-destructive" : "text-wafuu-sumi-light",
+                )}
             >
                 {error ??
                     t("match.advancedSettings.fixedSearchHelp", {
@@ -140,7 +192,7 @@ function SearchLimitInput({
                         kind,
                     })}
             </p>
-        </div>
+        </>
     );
 }
 
@@ -176,6 +228,8 @@ export function PlayAdvancedSettings({
     const { play } = useShogiMatchConfig();
     // 対局中に加えて、対局を始める準備の間・前の対局を片付けている間も、設定を変えさせない。
     const settingsLocked = matchLocked || play?.busy === true;
+    // スマホ幅では右の列に「Auto (recommended: 8)」が入らないので、設定の欄と同じ短い書き方にする。
+    const compactThreadOptions = useMediaQuery("(width < 440px)");
     const passRightsButtonRef = useRef<HTMLButtonElement>(null);
     const [isPassRightsOpen, setIsPassRightsOpen] = useState(false);
 
@@ -228,7 +282,7 @@ export function PlayAdvancedSettings({
     const hasAi = sides.sente.role === "engine" || sides.gote.role === "engine";
 
     return (
-        <div className="flex flex-col gap-4 text-wafuu-sumi">
+        <div className={cn(FORM_GRID_CLASS, "gap-y-4 text-wafuu-sumi")}>
             <Group
                 title={
                     hasAi
@@ -244,7 +298,8 @@ export function PlayAdvancedSettings({
                     const fixedSearch = isAi && searchLimit.kind !== "clock" ? searchLimit : null;
                     const inputsDisabled = settingsLocked || !clock.enabled;
                     return (
-                        <fieldset key={side} className="flex min-w-0 flex-col gap-1.5">
+                        // contents にして先後の欄の行も外側の格子に乗せる (fieldset 自身は subgrid にできない)。
+                        <fieldset key={side} className="contents">
                             <legend className="sr-only">
                                 {isAi
                                     ? t("match.advancedSettings.sideTimeAndSearchLabel", {
@@ -254,34 +309,11 @@ export function PlayAdvancedSettings({
                                           side: sideName(side),
                                       })}
                             </legend>
-                            <div className="flex items-center justify-between gap-3">
+                            <div className="col-span-full flex min-h-8 items-center justify-between gap-3 pt-1">
                                 <span aria-hidden className="text-sm font-medium">
                                     {sideName(side)}
                                 </span>
                                 {/* AI は必ず考慮時間か読む量を持つ。人は時間無制限にできる。 */}
-                                {isAi && (
-                                    <label className="flex items-center gap-1.5 text-sm">
-                                        {t("match.advancedSettings.searchModeLabel")}
-                                        <NativeSelect
-                                            value={searchLimit.kind}
-                                            disabled={settingsLocked}
-                                            onChange={(event) =>
-                                                setSearchKind(
-                                                    side,
-                                                    event.target.value as SearchKind,
-                                                )
-                                            }
-                                            wrapperClassName="w-36"
-                                            className="min-h-10 text-sm"
-                                        >
-                                            {SEARCH_KIND_OPTIONS.map((option) => (
-                                                <option key={option.id} value={option.id}>
-                                                    {t(option.label)}
-                                                </option>
-                                            ))}
-                                        </NativeSelect>
-                                    </label>
-                                )}
                                 {!isAi && (
                                     <label className="flex min-h-8 items-center gap-1.5 text-sm">
                                         <input
@@ -303,6 +335,33 @@ export function PlayAdvancedSettings({
                                     </label>
                                 )}
                             </div>
+                            {isAi && (
+                                <FieldRow label={t("match.advancedSettings.searchModeLabel")}>
+                                    {(id) => (
+                                        <>
+                                            <NativeSelect
+                                                id={id}
+                                                value={searchLimit.kind}
+                                                disabled={settingsLocked}
+                                                onChange={(event) =>
+                                                    setSearchKind(
+                                                        side,
+                                                        event.target.value as SearchKind,
+                                                    )
+                                                }
+                                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                                className="min-h-10 text-sm"
+                                            >
+                                                {SEARCH_KIND_OPTIONS.map((option) => (
+                                                    <option key={option.id} value={option.id}>
+                                                        {t(option.label)}
+                                                    </option>
+                                                ))}
+                                            </NativeSelect>
+                                        </>
+                                    )}
+                                </FieldRow>
+                            )}
                             {fixedSearch ? (
                                 <SearchLimitInput
                                     key={fixedSearch.kind}
@@ -316,56 +375,80 @@ export function PlayAdvancedSettings({
                                     }
                                 />
                             ) : (
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <label className="flex items-center gap-1.5 text-sm">
-                                        {t("match.advancedSettings.mainTimeLabel")}
-                                        <input
-                                            type="number"
-                                            inputMode="numeric"
-                                            min={0}
-                                            max={MAX_SECONDS}
-                                            value={Math.floor(clock.mainMs / 1000)}
-                                            disabled={inputsDisabled}
-                                            onChange={(event) =>
-                                                setSeconds(side, "mainMs", event.target.value)
-                                            }
-                                            className={NUMBER_INPUT_CLASS}
-                                        />
-                                        {t("match.advancedSettings.secondUnit")}
-                                    </label>
-                                    <label className="flex items-center gap-1.5 text-sm">
-                                        {t("match.advancedSettings.byoyomiLabel")}
-                                        <input
-                                            type="number"
-                                            inputMode="numeric"
-                                            min={0}
-                                            max={MAX_SECONDS}
-                                            value={Math.floor(clock.byoyomiMs / 1000)}
-                                            disabled={inputsDisabled}
-                                            onChange={(event) =>
-                                                setSeconds(side, "byoyomiMs", event.target.value)
-                                            }
-                                            className={NUMBER_INPUT_CLASS}
-                                        />
-                                        {t("match.advancedSettings.secondUnit")}
-                                    </label>
-                                    <label className="flex items-center gap-1.5 text-sm">
-                                        {t("match.advancedSettings.incrementLabel")}
-                                        <input
-                                            type="number"
-                                            inputMode="numeric"
-                                            min={0}
-                                            max={MAX_SECONDS}
-                                            value={Math.floor(clock.incrementMs / 1000)}
-                                            disabled={inputsDisabled}
-                                            onChange={(event) =>
-                                                setSeconds(side, "incrementMs", event.target.value)
-                                            }
-                                            className={NUMBER_INPUT_CLASS}
-                                        />
-                                        {t("match.advancedSettings.secondUnit")}
-                                    </label>
-                                </div>
+                                <>
+                                    <FieldRow label={t("match.advancedSettings.mainTimeLabel")}>
+                                        {(id) => (
+                                            <>
+                                                <input
+                                                    id={id}
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    min={0}
+                                                    max={MAX_SECONDS}
+                                                    value={Math.floor(clock.mainMs / 1000)}
+                                                    disabled={inputsDisabled}
+                                                    onChange={(event) =>
+                                                        setSeconds(
+                                                            side,
+                                                            "mainMs",
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    className={NUMBER_INPUT_CLASS}
+                                                />
+                                                {t("match.advancedSettings.secondUnit")}
+                                            </>
+                                        )}
+                                    </FieldRow>
+                                    <FieldRow label={t("match.advancedSettings.byoyomiLabel")}>
+                                        {(id) => (
+                                            <>
+                                                <input
+                                                    id={id}
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    min={0}
+                                                    max={MAX_SECONDS}
+                                                    value={Math.floor(clock.byoyomiMs / 1000)}
+                                                    disabled={inputsDisabled}
+                                                    onChange={(event) =>
+                                                        setSeconds(
+                                                            side,
+                                                            "byoyomiMs",
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    className={NUMBER_INPUT_CLASS}
+                                                />
+                                                {t("match.advancedSettings.secondUnit")}
+                                            </>
+                                        )}
+                                    </FieldRow>
+                                    <FieldRow label={t("match.advancedSettings.incrementLabel")}>
+                                        {(id) => (
+                                            <>
+                                                <input
+                                                    id={id}
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    min={0}
+                                                    max={MAX_SECONDS}
+                                                    value={Math.floor(clock.incrementMs / 1000)}
+                                                    disabled={inputsDisabled}
+                                                    onChange={(event) =>
+                                                        setSeconds(
+                                                            side,
+                                                            "incrementMs",
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    className={NUMBER_INPUT_CLASS}
+                                                />
+                                                {t("match.advancedSettings.secondUnit")}
+                                            </>
+                                        )}
+                                    </FieldRow>
+                                </>
                             )}
                         </fieldset>
                     );
@@ -377,48 +460,57 @@ export function PlayAdvancedSettings({
                     {(["sente", "gote"] as const)
                         .filter((side) => sides[side].role === "engine")
                         .map((side) => (
-                            <label
+                            <FieldRow
                                 key={side}
-                                className="flex items-center justify-between gap-3 text-sm"
+                                label={
+                                    side === "sente"
+                                        ? t("match.advancedSettings.markedSenteLabel")
+                                        : t("match.advancedSettings.markedGoteLabel")
+                                }
                             >
-                                {side === "sente"
-                                    ? t("match.advancedSettings.markedSenteLabel")
-                                    : t("match.advancedSettings.markedGoteLabel")}
-                                <NativeSelect
-                                    value={String(
-                                        clampThreads(
-                                            engineThreads[side],
-                                            threadCapOf(engineOptions, [sides[side].engineId]),
-                                        ),
-                                    )}
-                                    disabled={settingsLocked}
-                                    onChange={(event) =>
-                                        onEngineThreadsChange({
-                                            ...engineThreads,
-                                            [side]: Number(event.target.value),
-                                        })
-                                    }
-                                    wrapperClassName="w-40"
-                                    className="min-h-10 text-sm"
-                                >
-                                    {buildThreadOptions({
-                                        maxThreads: threadCapOf(engineOptions, [
-                                            sides[side].engineId,
-                                        ]),
-                                    }).map((option) => (
-                                        <option key={option.value} value={option.value}>
-                                            {option.label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </label>
+                                {(id) => (
+                                    <>
+                                        <NativeSelect
+                                            id={id}
+                                            value={String(
+                                                clampThreads(
+                                                    engineThreads[side],
+                                                    threadCapOf(engineOptions, [
+                                                        sides[side].engineId,
+                                                    ]),
+                                                ),
+                                            )}
+                                            disabled={settingsLocked}
+                                            onChange={(event) =>
+                                                onEngineThreadsChange({
+                                                    ...engineThreads,
+                                                    [side]: Number(event.target.value),
+                                                })
+                                            }
+                                            wrapperClassName={SELECT_WRAPPER_CLASS}
+                                            className="min-h-10 text-sm"
+                                        >
+                                            {buildThreadOptions({
+                                                compact: compactThreadOptions,
+                                                maxThreads: threadCapOf(engineOptions, [
+                                                    sides[side].engineId,
+                                                ]),
+                                            }).map((option) => (
+                                                <option key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                    </>
+                                )}
+                            </FieldRow>
                         ))}
                 </Group>
             )}
 
             {(sides.sente.role === "engine" || sides.gote.role === "engine") && (
                 <Group title={t("match.advancedSettings.engineReadingHeading")}>
-                    <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm">
+                    <label className="col-span-full flex min-h-8 cursor-pointer items-center gap-2.5 text-sm">
                         <input
                             type="checkbox"
                             checked={displaySettings.showEngineReading}
@@ -482,87 +574,107 @@ export function PlayAdvancedSettings({
 
             {play && (
                 <Group title={t("match.advancedSettings.hintHeading")}>
-                    <label className="flex items-center justify-between gap-3 text-sm">
-                        {t("match.advancedSettings.hintCandidateCountLabel")}
-                        <NativeSelect
-                            value={String(play.hintMultiPv)}
-                            onChange={(event) => play.setHintMultiPv(Number(event.target.value))}
-                            wrapperClassName="w-40"
-                            className="min-h-10 text-sm"
-                        >
-                            {HINT_MULTI_PV_CHOICES.map((count) => (
-                                <option key={count} value={count}>
-                                    {count}
-                                </option>
-                            ))}
-                        </NativeSelect>
-                    </label>
+                    <FieldRow label={t("match.advancedSettings.hintCandidateCountLabel")}>
+                        {(id) => (
+                            <>
+                                <NativeSelect
+                                    id={id}
+                                    value={String(play.hintMultiPv)}
+                                    onChange={(event) =>
+                                        play.setHintMultiPv(Number(event.target.value))
+                                    }
+                                    wrapperClassName={SELECT_WRAPPER_CLASS}
+                                    className="min-h-10 text-sm"
+                                >
+                                    {HINT_MULTI_PV_CHOICES.map((count) => (
+                                        <option key={count} value={count}>
+                                            {count}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </>
+                        )}
+                    </FieldRow>
                 </Group>
             )}
 
             <Group title={t("match.advancedSettings.boardHeading")}>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                    {t(SQUARE_NOTATION_LABEL)}
-                    <NativeSelect
-                        value={displaySettings.squareNotation}
-                        onChange={(event) =>
-                            onDisplaySettingsChange({
-                                ...displaySettings,
-                                squareNotation: event.target
-                                    .value as DisplaySettings["squareNotation"],
-                            })
-                        }
-                        wrapperClassName="w-40"
-                        className="min-h-10 text-sm"
-                    >
-                        {SQUARE_NOTATION_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {t(opt.label)}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                    {t(BOARD_PATTERN_LABEL)}
-                    <NativeSelect
-                        value={boardPattern}
-                        onChange={(event) => setBoardPattern(event.target.value as BoardPattern)}
-                        wrapperClassName="w-40"
-                        className="min-h-10 text-sm"
-                    >
-                        {BOARD_PATTERN_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </label>
-                <label
-                    className="flex items-center justify-between gap-3 text-sm"
-                    title={t(CANDIDATE_ARROW_HINT)}
-                >
-                    {t(CANDIDATE_ARROW_LABEL)}
-                    <NativeSelect
-                        value={candidateArrowOption(displaySettings)}
-                        onChange={(event) =>
-                            onDisplaySettingsChange(
-                                withCandidateArrowOption(displaySettings, event.target.value),
-                            )
-                        }
-                        wrapperClassName="w-40"
-                        className="min-h-10 text-sm"
-                    >
-                        {CANDIDATE_ARROW_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {t(opt.label)}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </label>
+                <FieldRow label={t(SQUARE_NOTATION_LABEL)}>
+                    {(id) => (
+                        <>
+                            <NativeSelect
+                                id={id}
+                                value={displaySettings.squareNotation}
+                                onChange={(event) =>
+                                    onDisplaySettingsChange({
+                                        ...displaySettings,
+                                        squareNotation: event.target
+                                            .value as DisplaySettings["squareNotation"],
+                                    })
+                                }
+                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                className="min-h-10 text-sm"
+                            >
+                                {SQUARE_NOTATION_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {t(opt.label)}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </>
+                    )}
+                </FieldRow>
+                <FieldRow label={t(BOARD_PATTERN_LABEL)}>
+                    {(id) => (
+                        <>
+                            <NativeSelect
+                                id={id}
+                                value={boardPattern}
+                                onChange={(event) =>
+                                    setBoardPattern(event.target.value as BoardPattern)
+                                }
+                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                className="min-h-10 text-sm"
+                            >
+                                {BOARD_PATTERN_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </>
+                    )}
+                </FieldRow>
+                <FieldRow label={t(CANDIDATE_ARROW_LABEL)} title={t(CANDIDATE_ARROW_HINT)}>
+                    {(id) => (
+                        <>
+                            <NativeSelect
+                                id={id}
+                                value={candidateArrowOption(displaySettings)}
+                                onChange={(event) =>
+                                    onDisplaySettingsChange(
+                                        withCandidateArrowOption(
+                                            displaySettings,
+                                            event.target.value,
+                                        ),
+                                    )
+                                }
+                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                className="min-h-10 text-sm"
+                            >
+                                {CANDIDATE_ARROW_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {t(opt.label)}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </>
+                    )}
+                </FieldRow>
                 {DISPLAY_TOGGLES.map(({ key, labelId }) => (
                     <label
                         key={key}
-                        className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm"
+                        className="col-span-full flex min-h-8 cursor-pointer items-center gap-2.5 text-sm"
                     >
                         <input
                             type="checkbox"
@@ -581,7 +693,9 @@ export function PlayAdvancedSettings({
             </Group>
 
             {isDevMode && devTools && (
-                <Group title={t("match.advancedSettings.developerHeading")}>{devTools}</Group>
+                <Group title={t("match.advancedSettings.developerHeading")}>
+                    <div className="col-span-full">{devTools}</div>
+                </Group>
             )}
 
             <PassRightsSettingsDialog
