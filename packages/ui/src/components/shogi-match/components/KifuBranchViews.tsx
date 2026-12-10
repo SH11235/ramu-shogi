@@ -179,7 +179,7 @@ export function KifuSelectedBranchView({
                                     aria-selected={isCurrent}
                                     className={`
                                         grid grid-cols-[32px_1fr_auto_auto] gap-1 items-center px-1 py-0.5 text-sm rounded
-                                        cursor-pointer hover:bg-accent/50
+                                        cursor-pointer hover:bg-accent/50 focus-visible:focus-ring-inset
                                         ${isCurrent ? "bg-accent" : ""}
                                         ${isBranchPart ? "border-l-2 border-wafuu-shu/50 ml-1" : ""}
                                     `}

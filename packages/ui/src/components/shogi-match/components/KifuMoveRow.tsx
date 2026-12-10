@@ -101,7 +101,7 @@ export function KifuMoveRow({
             ref={rowRef}
             role="option"
             aria-selected={isCurrent}
-            className={`${rowClassName} w-full text-left cursor-pointer hover:bg-muted`}
+            className={`${rowClassName} w-full text-left cursor-pointer hover:bg-muted focus-visible:focus-ring-inset`}
             onClick={onSelect}
             onKeyDown={(e) => {
                 // 行の中のボタン（▾・分岐）での操作は、そのボタンに任せる。
