@@ -104,7 +104,7 @@ export function findJapaneseLiterals(source, fileName = "a.tsx") {
         if (ts.isJsxText(node)) {
             push(node, node.text);
         } else if (ts.isJsxAttribute(node) && node.initializer) {
-            if (ts.isStringLiteral(node.initializer)) push(node, node.initializer.text);
+            if (ts.isStringLiteral(node.initializer)) push(node.initializer, node.initializer.text);
         } else if (ts.isJsxExpression(node) || ts.isJsxSpreadAttribute(node)) {
             for (const literal of renderedStrings(node.expression))
                 push(literal.node, literal.text);

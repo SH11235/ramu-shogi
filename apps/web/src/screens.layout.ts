@@ -69,10 +69,11 @@ function gameListFixture(publicOnly: boolean) {
  * API は開発サーバーとは別のプロセスで動くので、どの機械でも同じ画面になるよう試験の中で答える。
  * 一覧を描く画面は一覧を返し、ほかは 404 (アプリはバックエンドの無い未ログインとして扱う) にする
  */
-async function routeApi(page: Page): Promise<void> {
+async function routeApi(page: Page, baseURL: string): Promise<void> {
+    const origin = new URL(baseURL).origin;
     // 後から足した route が先に当たる
     await page.route(
-        (url) => url.pathname.startsWith("/api/"),
+        (url) => url.origin === origin && url.pathname.startsWith("/api/"),
         (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
     );
     await page.route(/\/api\/(public\/)?games(\?.*)?$/, (route) =>
@@ -147,12 +148,13 @@ const SCREENS: readonly Screen[] = [
         name: "play",
         path: "/play",
         public: true,
-        // 相手の選択欄の文は配布 AI の一覧 (manifest) を読んでから決まるので、読み終えてから測る
+        // 相手の選択欄の文は配布 AI の一覧 (manifest) を読んでから決まるので、読み終えてから測る。
+        // 読む前は、選んでいる AI の代わりの項目 1 つだけが preset: の値で並ぶ
         ready: (page) =>
-            page.waitForFunction(() =>
-                document
-                    .querySelector<HTMLSelectElement>("#play-setup-opponent")
-                    ?.selectedOptions[0]?.textContent?.includes("RAMU"),
+            page.waitForFunction(
+                () =>
+                    document.querySelectorAll('#play-setup-opponent option[value^="preset:"]')
+                        .length > 1,
             ),
     },
     {
@@ -454,7 +456,7 @@ async function openScreen(
     if (!screen.public) {
         await page.context().addCookies([{ name: "ramu_locale", value: locale, url: baseURL }]);
     }
-    await routeApi(page);
+    await routeApi(page, baseURL);
     await page.goto(screen.public ? localizePath(screen.path, locale) : screen.path);
     await screen.ready(page);
     await screen.act?.(page);

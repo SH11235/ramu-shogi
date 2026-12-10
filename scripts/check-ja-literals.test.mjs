@@ -50,6 +50,8 @@ test("複数行の式は、文字列の書かれた行を返す", () => {
         { line: 4, text: "保存" },
         { line: 5, text: "取消" },
     ]);
+    const attribute = 'const F = () => (\n    <p\n        title=\n            "題名"\n    />\n);';
+    assert.deepEqual(findJapaneseLiterals(attribute), [{ line: 4, text: "題名" }]);
 });
 
 test("t() の引数・変数・コメント・記号だけの文字は拾わない", () => {
