@@ -4943,7 +4943,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             <Harness
                 initialDoc={createTestStudy().doc}
                 onLogin={onLogin}
-                saveStatus={{ state: "local", reason: "signed_out" }}
+                saveStatus={{ ...SYNCED_STATUS, state: "local", reason: "signed_out" }}
             />,
         );
         expect(screen.getByText("このブラウザだけに保存")).toBeTruthy();
