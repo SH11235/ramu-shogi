@@ -207,7 +207,7 @@ function ImportForm({
 }): ReactElement {
     const router = useRouter();
     const importKey = JSON.stringify([digest, owner]);
-    const [title, setTitle] = useState(doc.title);
+    const [title, setTitle] = useState(() => doc.title.replace(/[\r\n]+/g, " "));
     const [isOpening, setIsOpening] = useState(false);
     const isSaving = useSyncExternalStore(
         subscribePendingImports,
@@ -298,7 +298,8 @@ function ImportForm({
     const shownScore = formatStudyScore(shown.score);
     // 盤の局面から読み取れる数 (一本道の手数・局面の数) は繰り返さない。
     const totals = [
-        moveCount > shown.moveCount &&
+        // 途中の局面から始まる棋譜は、盤の手数から本譜の長さが分からない。
+        (moveCount > shown.moveCount || (startPly > 0 && moveCount > 0)) &&
             tRich<"studiesPage.import.mainLineCount", ReactElement>(
                 "studiesPage.import.mainLineCount",
                 { count: moveCount, number: renderSummaryCount },
@@ -412,7 +413,13 @@ function ImportForm({
                                 setTitle(event.target.value.replace(/[\r\n]+/g, " "))
                             }
                             onKeyDown={(event) => {
-                                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                // 変換を確定する Enter を isComposing で知らせないブラウザーは、keyCode 229 で見分ける。
+                                if (
+                                    event.key !== "Enter" ||
+                                    event.nativeEvent.isComposing ||
+                                    event.keyCode === 229
+                                )
+                                    return;
                                 event.preventDefault();
                                 event.currentTarget.form?.requestSubmit();
                             }}

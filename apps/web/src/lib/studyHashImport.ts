@@ -52,7 +52,7 @@ export async function prepareStudyHashImport(
     }
 }
 
-/** 盤の下に並べる分岐の手の数。これより多い分岐は数だけを書く。 */
+/** 分岐の手を並べる数の上限。スマホの幅で 1 行に収まる数にする。 */
 const SHOWN_BRANCH_MOVES = 4;
 
 export function summarizeStudyHashImport(doc: StudyDocument) {
