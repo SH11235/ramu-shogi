@@ -140,7 +140,9 @@ export function StudyPositionBand({
             <div
                 className={cn(
                     "flex items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm",
-                    singleRow ? "min-w-0 flex-1" : "h-14",
+                    // 1 段の帯は読み方のボタン（枠込み 42px）と同じ高さを保つ。読み方を出さない公開ノートでも、
+                    // 記録の有無で帯の段数が変わって下の欄が上下しないようにする。
+                    singleRow ? "min-h-[42px] min-w-0 flex-1" : "h-14",
                     !singleRow &&
                         !hasRecord &&
                         !reading &&
