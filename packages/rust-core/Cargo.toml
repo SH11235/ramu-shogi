@@ -8,21 +8,10 @@ members = [
 [workspace.dependencies]
 serde       = { version = "1.0", features = ["derive"] }
 serde_json  = "1.0"
-serde_yaml  = "0.9"
-flate2 = "1.0"
-chrono = "0.4"
-anyhow      = "1.0"
-log         = "0.4"
-once_cell = "1.19"
-clap = { version = "4.5.47", features = ["derive"] }
-env_logger = "0.11"
-rand = "0.9"
-rand_xoshiro = "0.7"
-regex = "1.11.2"
-smallvec = "1.15"
 # getrandom with wasm_js feature for WebAssembly support
 getrandom = { version = "0.3", default-features = false, features = ["wasm_js"] }
 # 将棋のルール実装は engine-wasm と shogi-rules-wasm で同じ rev を共有する
+# apps/desktop/src-tauri/Cargo.toml の rev と同じ値にする (engine-wasm の build-wasm.mjs が照合する)
 rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "10e2292cb3d121086a20612bacf8ae5a29dd006c", default-features = false }
 
 

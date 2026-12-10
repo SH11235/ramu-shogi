@@ -248,14 +248,54 @@ function setRayonThreadStackSize(outputDir) {
     );
 }
 
-function ensureWasmBindgen() {
-    const check = spawnSync("wasm-bindgen", ["--version"], {
-        stdio: "pipe",
-    });
-    if (check.status !== 0) {
+function readLock(lockPath) {
+    return readFileSync(lockPath, "utf8").replace(/\r\n/g, "\n").split("[[package]]").slice(1);
+}
+
+function lockedVersion(lockPath, name) {
+    const block = readLock(lockPath).find((entry) => entry.includes(`\nname = "${name}"\n`));
+    const version = block?.match(/\nversion = "([^"]+)"/)?.[1];
+    if (!version) throw new Error(`${name} の版を ${lockPath} から読めません`);
+    return version;
+}
+
+function rshogiCommits(lockPath) {
+    return readLock(lockPath)
+        .map(
+            (entry) =>
+                entry.match(
+                    /\nsource = "git\+https:\/\/github\.com\/SH11235\/rshogi\.git[^"#]*#([^"]+)"/,
+                )?.[1],
+        )
+        .filter(Boolean);
+}
+
+// desktop (apps/desktop/src-tauri) は別の workspace で rshogi の rev を別に書くため、片方だけ上げると
+// Web と desktop で盤面のルールや棋譜の扱いが食い違う。両方の Cargo.lock が同じ commit を指すことを確かめる
+function ensureRshogiRevMatchesDesktop() {
+    const locks = [
+        path.join(rustRoot, "Cargo.lock"),
+        path.resolve(rustRoot, "../../apps/desktop/src-tauri/Cargo.lock"),
+    ];
+    const commits = new Set(locks.flatMap(rshogiCommits));
+    if (commits.size !== 1) {
         throw new Error(
-            "wasm-bindgen CLI is required. Install it with `cargo install wasm-bindgen-cli --version 0.2.106`.",
+            `packages/rust-core と apps/desktop/src-tauri の Cargo.lock で rshogi の rev が揃っていません: ${[...commits].join(", ")}。両方の Cargo.toml の rev を同じ値にしてください`,
         );
+    }
+}
+
+// glue と wasm 側の wasm-bindgen は版が一致しないと実行時に壊れるため、CLI の版を Cargo.lock に揃えさせる
+function ensureWasmBindgen() {
+    const expected = lockedVersion(path.join(rustRoot, "Cargo.lock"), "wasm-bindgen");
+    const install = `cargo install wasm-bindgen-cli --version ${expected}`;
+    const check = spawnSync("wasm-bindgen", ["--version"], { stdio: "pipe", encoding: "utf8" });
+    if (check.error || check.status !== 0) {
+        throw new Error(`wasm-bindgen CLI ${expected} が必要です。${install}`);
+    }
+    const actual = check.stdout.trim();
+    if (actual !== `wasm-bindgen ${expected}`) {
+        throw new Error(`wasm-bindgen CLI ${expected} が必要です (現在: ${actual})。${install}`);
     }
 }
 
@@ -366,6 +406,7 @@ function verifyThreadedOutput(outputDir) {
 }
 
 try {
+    ensureRshogiRevMatchesDesktop();
     ensureWasmBindgen();
 
     buildWasm({
