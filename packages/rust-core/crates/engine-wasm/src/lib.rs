@@ -323,8 +323,8 @@ fn parse_moves(value: Option<JsValue>) -> Result<Vec<String>, JsValue> {
     Ok(moves)
 }
 
-/// Desktop は値を JSON で受け取るので、JSON にできない値 (NaN・Infinity・オブジェクトなど) は null と同じに扱う。
-/// 名前を見る前に断ると、知らない名前を無視する Desktop と結果が変わる。
+/// Desktop は値を JSON で受け取り、NaN・Infinity は null になる。それ以外の型も null に寄せて名前の解釈に回す
+/// (既知の名前なら断り、知らない名前なら無視する点で Desktop と同じ結果になる)。
 fn parse_set_option_value(value: Option<JsValue>) -> serde_json::Value {
     let Some(value) = value else {
         return serde_json::Value::Null;
