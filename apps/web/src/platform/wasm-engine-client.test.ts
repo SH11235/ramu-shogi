@@ -20,21 +20,41 @@ describe("resolveWasmThreads", () => {
 });
 
 describe("reportEngineInitFailures", () => {
-    it("初期化の失敗に分類されたエラーだけを知らせる", () => {
+    const fakeClient = (initImpl: (emit: EngineEventHandler) => Promise<void>) => {
         let handler: EngineEventHandler = () => {};
+        const emit: EngineEventHandler = (event) => handler(event);
         const client = {
             subscribe: (next: EngineEventHandler) => {
                 handler = next;
                 return () => {};
             },
+            init: () => initImpl(emit),
         };
+        return { client, emit };
+    };
+    const initFailed = { type: "error", message: "x", severity: "error" } as const;
+
+    it("初期化の中で失敗の通知が何度出ても、1 回の初期化につき 1 回だけ知らせる", async () => {
         let reported = 0;
-        reportEngineInitFailures(client, () => reported++);
-        handler({ type: "error", message: "x", severity: "error", code: "WASM_INIT_TIMEOUT" });
-        handler({ type: "error", message: "x", severity: "warning", code: "WASM_INIT_FAILED" });
-        handler({ type: "error", message: "x", severity: "error", code: "SEARCH_FAILED" });
-        handler({ type: "error", message: "x" });
-        handler({ type: "bestmove", move: "7g7f" });
+        const { client } = fakeClient(async (emit) => {
+            emit({ ...initFailed, code: "WASM_INIT_FAILED" });
+            emit({ ...initFailed, code: "WASM_INIT_TIMEOUT" });
+            throw new Error("init failed");
+        });
+        const wrapped = reportEngineInitFailures(client, () => reported++);
+        await expect(wrapped.init()).rejects.toThrow("init failed");
         expect(reported).toBe(1);
+    });
+
+    it("初期化の外の障害・警告・取り消しは数えない", async () => {
+        let reported = 0;
+        const { client, emit } = fakeClient(async (inner) => {
+            inner({ ...initFailed, severity: "warning", code: "WASM_THREADS_INIT_FAILED" });
+            throw new Error("engine initialization cancelled");
+        });
+        const wrapped = reportEngineInitFailures(client, () => reported++);
+        await expect(wrapped.init()).rejects.toThrow("cancelled");
+        emit({ ...initFailed, code: "WASM_INIT_FAILED" });
+        expect(reported).toBe(0);
     });
 });

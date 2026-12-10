@@ -208,4 +208,21 @@ describe("createUsageClient", () => {
         expect(() => client.track("hint_request")).not.toThrow();
         expect(attempts).toBe(1);
     });
+
+    it("端末 ID を作れなくても例外を外に出さない", () => {
+        const client = createUsageClient({
+            hostname: "ramu-shogi.sh11235.com",
+            search: "",
+            referrer: "",
+            locale: () => "ja",
+            browserLanguage: "ja",
+            automated: false,
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            randomUUID: () => {
+                throw new Error("randomUUID is not available");
+            },
+            send: () => {},
+        });
+        expect(() => client.track("failure", { kind: "online_connect" })).not.toThrow();
+    });
 });

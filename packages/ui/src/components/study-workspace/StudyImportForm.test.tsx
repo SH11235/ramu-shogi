@@ -44,6 +44,23 @@ describe("StudyImportForm", () => {
         expect(onImport).not.toHaveBeenCalled();
     });
 
+    it("読めた棋譜の保存に失敗しても、棋譜の読み込みの失敗としては数えない", async () => {
+        const track = vi.fn();
+        const onImport = vi.fn().mockRejectedValue(new Error("QuotaExceededError"));
+        render(
+            <UsageTrackingProvider track={track}>
+                <StudyImportForm onImport={onImport} />
+            </UsageTrackingProvider>,
+        );
+        fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
+            target: { value: "V2.2\nPI\n+\n+7776FU\n" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
+        await screen.findByText("QuotaExceededError");
+        expect(onImport).toHaveBeenCalledTimes(1);
+        expect(track).not.toHaveBeenCalled();
+    });
+
     it("ファイルを貼り付けの欄に落とすと、その時点で読み込む", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);

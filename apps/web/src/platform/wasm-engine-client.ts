@@ -38,7 +38,7 @@ export const webEngineSpeedEnvironment: EngineSpeedEnvironment = {
 const resolveContentHash = async (nnueId: string) =>
     (await nnueStorage.getMeta(nnueId))?.contentHashSha256 ?? null;
 
-// engine-wasm が初期化の失敗を分類した種類。探索中の失敗や警告は数えない
+// engine-wasm が初期化の失敗に付ける種類。探索中の worker の障害にも同じ種類が付くので、init の間に出たものだけを見る
 const ENGINE_INIT_FAILURE_CODES: ReadonlySet<EngineErrorCode> = new Set([
     "WASM_INIT_FAILED",
     "WASM_INIT_TIMEOUT",
@@ -47,22 +47,40 @@ const ENGINE_INIT_FAILURE_CODES: ReadonlySet<EngineErrorCode> = new Set([
     "WASM_WORKER_SPAWN_ERROR",
 ]);
 
-/** エンジンが初期化に失敗したことを `report` へ知らせる（どの画面でエンジンを作っても数えるため、作る所で付ける） */
-export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe">>(
+/**
+ * `init` が初期化の失敗で終わったら、`report` へ 1 回知らせる（どの画面でエンジンを作っても数えるため、
+ * 作る所で付ける）。1 回の初期化の中で失敗の通知が何度出ても、取り消して終わったときは数えない
+ */
+export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe" | "init">>(
     client: C,
     report: () => void,
 ): C {
+    let initializing = 0;
+    let failed = false;
     client.subscribe((event) => {
         if (
+            initializing > 0 &&
             event.type === "error" &&
             event.severity !== "warning" &&
             event.code !== undefined &&
             ENGINE_INIT_FAILURE_CODES.has(event.code)
         ) {
-            report();
+            failed = true;
         }
     });
-    return client;
+    const init = async (...args: Parameters<C["init"]>): Promise<void> => {
+        initializing += 1;
+        try {
+            await client.init(...args);
+        } finally {
+            initializing -= 1;
+            if (initializing === 0 && failed) {
+                failed = false;
+                report();
+            }
+        }
+    };
+    return { ...client, init };
 }
 
 const createRawClient = () =>

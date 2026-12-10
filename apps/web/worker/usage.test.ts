@@ -89,6 +89,20 @@ describe("POST /usage", () => {
         ]);
     });
 
+    it("失敗のイベントは種類だけを項目 1 に書く", async () => {
+        const { env, points } = createEnv();
+        const failure = JSON.stringify({
+            v: 1,
+            deviceId: DEVICE_ID,
+            event: "failure",
+            props: { kind: "engine_init" },
+        });
+        await handleUsageRequest(usageRequest(failure), env);
+        expect(points[0]?.blobs?.slice(0, 1)).toEqual(["failure"]);
+        expect(points[0]?.blobs?.slice(5)).toEqual(["engine_init", "", "", "", "v1", ""]);
+        expect(points[0]?.doubles).toEqual([0, 0]);
+    });
+
     it("/usage 以外は扱わない", async () => {
         const { env } = createEnv();
         expect(

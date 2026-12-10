@@ -82,8 +82,8 @@ export function useKifuTextImport({
             try {
                 await importKifuText(text, { onImportSfen, onImportKif });
             } catch (e) {
-                track("failure", { kind: "kifu_load" });
                 if (isLatest(requestId)) {
+                    track("failure", { kind: "kifu_load" });
                     setError(e instanceof Error ? e.message : t("match.kifuImport.importError"));
                 }
                 return;
@@ -125,8 +125,8 @@ export function useKifuTextImport({
         try {
             text = decodeKifuFileBytes(await file.arrayBuffer());
         } catch (e) {
-            track("failure", { kind: "kifu_load" });
             if (isLatest(requestId)) {
+                track("failure", { kind: "kifu_load" });
                 setError(
                     t("match.kifuImport.readFileError", {
                         error: e instanceof Error ? e.message : String(e),

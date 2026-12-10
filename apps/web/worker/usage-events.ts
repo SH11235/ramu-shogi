@@ -134,7 +134,11 @@ export const USAGE_FAILURE_KINDS = [
     "online_connect",
 ] as const;
 
-/** 研究ノートの作成元。`import` は貼り付け・ファイル・URL の棋譜、`manual` は平手から作ったノート */
+/**
+ * 研究ノートの作成元。`import` は貼り付け・ファイル・URL の棋譜、`manual` は平手から、`note` は別のノートの写し、
+ * `game` は保存された対局の記録（自分の対局・オンライン対局・公開された対局）、`viewer` は rshogi の棋譜、
+ * `play` は対局画面で指している（指し終えた）棋譜
+ */
 export const USAGE_STUDY_SOURCES = ["import", "manual", "note", "game", "viewer", "play"] as const;
 const oneOf =
     (...values: readonly string[]) =>

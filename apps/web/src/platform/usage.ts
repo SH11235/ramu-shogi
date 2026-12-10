@@ -81,23 +81,23 @@ export function createUsageClient(deps: UsageDeps) {
 
     function track<E extends UsageEventName>(event: E, props?: UsageEventProps<E>): void {
         if (!enabled) return;
-        const id = deviceId();
-        if (!id) return;
-        const payload = {
-            v: USAGE_SCHEMA_VERSION,
-            deviceId: id,
-            event,
-            // 動作確認で本番を開く自動操作のブラウザは、各環境の設定に頼らず集計から除けるよう印を付ける
-            ...(deps.automated || readStorage(deps, INTERNAL_KEY) === "1"
-                ? { internal: true }
-                : {}),
-            ...(loggedIn ? { loggedIn: true } : {}),
-            ...(props ? { props } : {}),
-        };
         try {
+            const id = deviceId();
+            if (!id) return;
+            const payload = {
+                v: USAGE_SCHEMA_VERSION,
+                deviceId: id,
+                event,
+                // 動作確認で本番を開く自動操作のブラウザは、各環境の設定に頼らず集計から除けるよう印を付ける
+                ...(deps.automated || readStorage(deps, INTERNAL_KEY) === "1"
+                    ? { internal: true }
+                    : {}),
+                ...(loggedIn ? { loggedIn: true } : {}),
+                ...(props ? { props } : {}),
+            };
             deps.send(USAGE_EVENTS_PATH, JSON.stringify(payload));
         } catch {
-            // 計測の失敗で画面の操作を止めない
+            // 計測の失敗で画面の操作を止めない（失敗を数える呼び出し元は、このあとに後始末や表示を続ける）
         }
     }
 
