@@ -78,6 +78,9 @@ export interface PlayScreenConfig {
     gameResult: GameResult | null;
     /** 終局のダイアログを出しているか（終局で開き、閉じたあとは結果の欄だけを出す） */
     resultDialogOpen: boolean;
+    /** 閉じたあとに利用者が開き直したダイアログか（終局の知らせの判子は出さない） */
+    resultReopened: boolean;
+    openResultDialog: () => void;
     closeResultDialog: () => void;
 }
 

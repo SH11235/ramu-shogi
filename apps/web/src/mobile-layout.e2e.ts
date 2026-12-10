@@ -243,7 +243,7 @@ for (const width of [375, 320]) {
 
         const kifuButton = page.getByRole("button", { name: "棋譜を表示（2/2）" });
         await expect(kifuButton).toBeInViewport({ ratio: 1 });
-        for (const name of ["次の対局", "研究ノートで開く"]) {
+        for (const name of ["結果", "もう一局", "研究ノートで開く"]) {
             await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({
                 ratio: 1,
             });
@@ -358,7 +358,10 @@ test("終局後に棋譜を確認し、次の対局の設定と同じ設定で�
     await kifu.getByRole("button", { name: "閉じる", exact: true }).click();
     await expect(kifu).toBeHidden();
 
-    await page.getByRole("button", { name: "次の対局", exact: true }).click();
+    // 閉じた後も「結果」でシートを開き直し、条件を変えて次の対局へ進める。
+    await page.getByRole("button", { name: "結果", exact: true }).click();
+    await expect(result).toBeVisible();
+    await result.getByRole("button", { name: "設定を変える", exact: true }).click();
     await expect(page.getByRole("button", { name: "対局開始", exact: true })).toBeInViewport({
         ratio: 1,
     });

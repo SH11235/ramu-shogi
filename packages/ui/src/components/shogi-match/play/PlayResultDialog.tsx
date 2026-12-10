@@ -18,7 +18,7 @@ import { isSelfResignation } from "./PlayEndStamp";
 import { PlayGameReadingSummary } from "./PlayEngineReading";
 import { KifuCopyButtons } from "./PlayKifuCopy";
 import { PlayMatchConditions } from "./PlayMatchConditions";
-import { useReasonText, useResultHeadline, winnerColorClass } from "./PlayResult";
+import { useReasonText, useResultHeadline } from "./PlayResult";
 import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 // 判子を見せてから開く。判子は終局の 150ms 後に押され、押す動きに 300ms かかる
@@ -140,12 +140,7 @@ function ResultDialogBody({
         <div className="flex flex-col gap-3">
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <DialogPrimitive.Title
-                        className={cn(
-                            "font-display text-3xl font-semibold leading-tight",
-                            winnerColorClass(result),
-                        )}
-                    >
+                    <DialogPrimitive.Title className="font-display text-3xl font-semibold leading-tight text-wafuu-sumi">
                         {headline.text}
                     </DialogPrimitive.Title>
                     <p className="text-sm font-medium text-wafuu-sumi">
@@ -184,7 +179,7 @@ function ResultDialogBody({
                     {t("match.result.playAgainButton")}
                 </Button>
             </div>
-            {/* PC の右欄と操作の並び・名前を揃える。スマホの下の行は「次の対局」で設定に戻る。 */}
+            {/* PC の右欄と操作の並び・名前を揃える。 */}
             <div className={cn("grid gap-2", openStudy ? "grid-cols-2" : "grid-cols-1")}>
                 {openStudy && (
                     <Button

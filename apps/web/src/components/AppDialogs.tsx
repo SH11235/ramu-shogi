@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import {
     AlertDialog,
@@ -9,6 +10,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
+import { buttonVariants } from "@shogi/ui/components/button";
 import { type ReactElement, useEffect, useRef, useSyncExternalStore } from "react";
 
 interface DialogOptions {
@@ -19,6 +21,11 @@ interface DialogOptions {
 
 interface ConfirmOptions extends DialogOptions {
     cancelLabel?: string;
+    /**
+     * 主ボタンにする側。"cancel" は、決定がやり直せない操作 (対局を捨てて離れるなど) で、
+     * やめる側を主ボタンにして目立たせる。
+     */
+    primary?: "action" | "cancel";
     /**
      * 同じ key の確認がまだ答えを待っているあいだは、新しく出さずにその答えを共有する
      * （確認中にもう一度「戻る」を押したときなど）。`dismissDialog(key)` で取り下げられる。
@@ -119,6 +126,21 @@ export function AppDialogHost(): ReactElement {
         if (request) focusDefaultButton(cancelRef.current, actionRef.current);
     }, [request]);
 
+    const cancelIsPrimary = shown?.kind === "confirm" && options?.primary === "cancel";
+    const action = (
+        <AlertDialogAction
+            ref={actionRef}
+            className={
+                cancelIsPrimary
+                    ? cn(buttonVariants({ variant: "outline" }), "text-wafuu-sumi shadow-none")
+                    : undefined
+            }
+            onClick={() => request && dialogQueue.answer(request, true)}
+        >
+            {options?.actionLabel ?? "OK"}
+        </AlertDialogAction>
+    );
+
     return (
         <AlertDialog
             open={request !== undefined}
@@ -146,20 +168,22 @@ export function AppDialogHost(): ReactElement {
                     )}
                 </AlertDialogHeader>
                 <AlertDialogFooter>
+                    {/* 主ボタンを末尾 (PC は右、スマホは上) に置く。 */}
+                    {cancelIsPrimary && action}
                     {shown?.kind === "confirm" && (
                         <AlertDialogCancel
                             ref={cancelRef}
+                            className={
+                                cancelIsPrimary
+                                    ? cn(buttonVariants(), "border-transparent")
+                                    : undefined
+                            }
                             onClick={() => request && dialogQueue.answer(request, false)}
                         >
                             {options?.cancelLabel ?? t("common.cancelButton")}
                         </AlertDialogCancel>
                     )}
-                    <AlertDialogAction
-                        ref={actionRef}
-                        onClick={() => request && dialogQueue.answer(request, true)}
-                    >
-                        {options?.actionLabel ?? "OK"}
-                    </AlertDialogAction>
+                    {!cancelIsPrimary && action}
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

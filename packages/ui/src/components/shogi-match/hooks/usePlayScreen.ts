@@ -1,4 +1,4 @@
-import type { KifuTree, NnueSelection, Player, PositionState } from "@shogi/app-core";
+import type { GameResult, KifuTree, NnueSelection, Player, PositionState } from "@shogi/app-core";
 import { isKingInCheck, isStudyUsiMove } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactNode } from "react";
@@ -126,6 +126,8 @@ export function usePlayScreen({
     onOpenAsStudy,
 }: UsePlayScreenOptions): PlayScreenConfig | null {
     const [hintCount, setHintCount] = useState(0);
+    // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
+    const [reopenedResult, setReopenedResult] = useState<GameResult | null>(null);
     const [quitConfirmOpen, setQuitConfirmState] = useState(false);
     const quitConfirmationRef = useRef<AbortController | null>(null);
     const setQuitConfirmOpen = (open: boolean) => {
@@ -430,6 +432,11 @@ export function usePlayScreen({
               setupFooter: playSetupFooter ?? null,
               gameResult,
               resultDialogOpen: showResultDialog,
+              resultReopened: gameResult !== null && reopenedResult === gameResult,
+              openResultDialog: () => {
+                  setReopenedResult(gameResult);
+                  setShowResultDialog(true);
+              },
               closeResultDialog: () => setShowResultDialog(false),
           }
         : null;

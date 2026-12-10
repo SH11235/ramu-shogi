@@ -232,7 +232,11 @@ export function PlayPCLayout({
                 />
             )}
             {isEditing && <PlayPositionEditorPanel />}
-            {phase === "finished" && <PlayResultCard />}
+            {/* 結果はダイアログを閉じてからこの欄に出す（同じ結果を 2 か所に並べない）。開いている間も
+                場所は取っておき、閉じたときに下の棋譜の欄を動かさない。 */}
+            {phase === "finished" && (
+                <PlayResultCard className={play?.resultDialogOpen ? "invisible" : undefined} />
+            )}
             {(phase === "playing" || phase === "paused") && (
                 <div className="flex flex-col">
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
