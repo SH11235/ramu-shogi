@@ -189,7 +189,7 @@ function SearchLimitInput({
                 id={hintId}
                 aria-live="polite"
                 className={cn(
-                    "col-start-2 -mt-1 text-xs",
+                    "col-start-2 text-xs",
                     error ? "text-destructive" : "text-wafuu-sumi-light",
                 )}
             >
