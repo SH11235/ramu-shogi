@@ -227,8 +227,8 @@ interface HandPiecesDisplayProps {
     /** 縦の駒台で、駒を上（start）と下（end）のどちらに寄せるか。`vertical` のときだけ効く */
     verticalAlign?: "start" | "end";
     /**
-     * `reserveHeight` で空の段に取る高さの基準。駒台はどちらも面も枠も持たず、地に直接置く。
-     * "outline" は対局画面・研究ノート（駒のある段と同じ高さを取る）。
+     * `reserveHeight` で空の段に取る高さの基準（"muted" は 34px を下限にする）。見た目はどちらも同じで、
+     * 駒台は面も枠も持たず、地に直接置く。
      */
     frame?: HandFrame;
     /**
@@ -238,6 +238,7 @@ interface HandPiecesDisplayProps {
     reserveHeight?: boolean | "compact";
     /**
      * 横長の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で、どちらの駒台かを示す）。
+     * `reserveHeight` で高さを取る段は、この指定が無くても印を出す。
      */
     markEmptyRow?: boolean;
 }
@@ -290,7 +291,7 @@ export function HandPiecesDisplay({
     const allPiecesEmpty = HAND_ORDER.every((p) => (hand[p] ?? 0) === 0);
 
     // compact/medium レイアウトでは全駒0なら行ごと非表示（モバイルはスペースが限られるため）
-    // 縦の駒台は枠を固定で見せるので、空でも外さない。
+    // 縦の駒台は盤の横の場所を固定で取るので、空でも外さない。
     const isRowHidden =
         shouldHideEmptyPieces && allPiecesEmpty && isCompactLayout && !vertical && !markEmptyRow;
     const reservesHeight = reserveHeight && !vertical;
@@ -563,7 +564,8 @@ export function HandPiecesDisplay({
         </div>
     );
     return reservesHeight ? (
-        <div className={cn("w-full", reservedRowHeight)}>{content}</div>
+        // 空の段と同じく縦の中央に置き、駒を取ったときに先後の印が上下に動かないようにする。
+        <div className={cn("flex w-full items-center", reservedRowHeight)}>{content}</div>
     ) : (
         content
     );

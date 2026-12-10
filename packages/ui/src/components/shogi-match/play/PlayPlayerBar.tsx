@@ -198,16 +198,30 @@ export function PlayPlayerBar({
     );
 }
 
-/**
- * 盤の下の側について、`PlayMyStatus` が何かを出すか（時間・パス権・AI の読み、`withPlayer` なら対局者）。
- */
-export function useHasMyStatus(withPlayer: boolean): boolean {
+/** 盤の下の側について、時間・パス権・AI の読みのうち出すもの。 */
+function useMyStatusParts() {
     const { timeSettings } = useMatchSettings();
     const { getHandInfo, sides, displaySettings } = useMatchState();
     const owner = getHandInfo("bottom").owner;
     const passText = usePassRightsText(owner);
+    const showTime = timeSettings[owner].enabled;
+    // 盤を反転して AI が盤の下に来たときも、その AI の読みは出す。
     const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
-    return withPlayer || timeSettings[owner].enabled || Boolean(passText) || showReading;
+    return { owner, passText, showTime, showReading };
+}
+
+/**
+ * 盤の下の側について、`PlayMyStatus` が何かを出すか（時間・パス権・AI の読み、`withPlayer` なら対局者）。
+ */
+export function useHasMyStatus(withPlayer: boolean): boolean {
+    return hasMyStatus(useMyStatusParts(), withPlayer);
+}
+
+function hasMyStatus(
+    { passText, showTime, showReading }: ReturnType<typeof useMyStatusParts>,
+    withPlayer: boolean,
+): boolean {
+    return withPlayer || showTime || Boolean(passText) || showReading;
 }
 
 /**
@@ -223,16 +237,11 @@ export function PlayMyStatus({
     className?: string;
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
-    const { timeSettings } = useMatchSettings();
-    const { getHandInfo, sides, displaySettings } = useMatchState();
-    const owner = getHandInfo("bottom").owner;
+    const { sides } = useMatchState();
+    const parts = useMyStatusParts();
+    const { owner, passText, showTime, showReading } = parts;
     const { text: timeText, urgent } = usePlayerTime(owner);
-    const passText = usePassRightsText(owner);
-    const showTime = timeSettings[owner].enabled;
-    // 盤を反転して AI が盤の下に来たときも、その AI の読みは出す。
-    const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
-    const hasStatus = useHasMyStatus(withPlayer);
-    if (!hasStatus) return null;
+    if (!hasMyStatus(parts, withPlayer)) return null;
     const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
     const name = bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel);

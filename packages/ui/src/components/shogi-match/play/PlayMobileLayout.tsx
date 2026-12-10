@@ -38,10 +38,7 @@ import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
 import { PlaySetupPanel } from "./PlaySetupPanel";
 import { PLAY_HEADING } from "./playStyles";
-import { useStableBoardMaxWidth } from "./useStableBoardMaxWidth";
-
-// 盤の下の自分の帯の高さ（相手の帯と同じ 40px）と、盤との間（gap-1）。
-const MY_BAR_SPACE_PX = 44;
+import { fitsMyBarBelowBoard, useStableBoardMaxWidth } from "./useStableBoardMaxWidth";
 
 interface PlayMobileLayoutProps {
     candidateNote: string | null;
@@ -96,7 +93,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     const hasMyStatus = useHasMyStatus(!isVsAi);
     const showMyBar =
         (phase === "playing" || phase === "paused") &&
-        spareHeight >= MY_BAR_SPACE_PX &&
+        fitsMyBarBelowBoard(spareHeight) &&
         hasMyStatus;
 
     const board = (

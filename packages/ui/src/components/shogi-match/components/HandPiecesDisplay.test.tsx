@@ -146,14 +146,13 @@ describe("HandPiecesDisplay", () => {
     });
 
     describe("プレイヤーマーカー", () => {
-        it("空の段は、印を出す指定のときだけ先後の印を出す", () => {
+        it("高さを取らない空の段は、印を出す指定のときだけ先後の印を出す", () => {
             const props = {
                 owner: "sente" as const,
                 hand: defaultHand,
                 size: "medium" as const,
                 hideEmptyPieces: true,
                 frame: "outline" as const,
-                reserveHeight: true,
             };
             const { rerender } = render(<HandPiecesDisplay {...props} />);
             expect(screen.queryByText("☗")).toBeNull();
@@ -334,7 +333,7 @@ describe("HandPiecesDisplay: 選択の枠", () => {
             ).toContain("0");
         });
 
-        it("縦の駒台は空でも枠を描き、下寄せの指定では先後の印を一番下に固定して駒をその上に積む", () => {
+        it("縦の駒台は空でも場所を取り、下寄せの指定では先後の印を一番下に固定して駒をその上に積む", () => {
             const { container } = render(
                 <HandPiecesDisplay
                     owner="sente"

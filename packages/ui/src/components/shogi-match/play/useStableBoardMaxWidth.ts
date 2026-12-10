@@ -1,5 +1,13 @@
 import { useLayoutEffect, useState } from "react";
 
+// 盤の下の自分の帯の高さ（相手の帯と同じ 40px）と、盤との間（gap-1）。
+const MY_BAR_SPACE_PX = 44;
+
+/** 盤の下に残る高さに、自分の帯が入るか。 */
+export function fitsMyBarBelowBoard(spareHeight: number): boolean {
+    return spareHeight >= MY_BAR_SPACE_PX;
+}
+
 interface BoardSize {
     maxWidth: number | undefined;
     spareHeight: number;
@@ -16,9 +24,11 @@ export function boardSizeFor(
     // 高さが 600px を超える画面では、終局後に棋譜を独立した 32px の行で出す。
     const reservedPx = height > 600 ? 331 : 299;
     const heightCap = Math.floor(height - reservedPx - bottomInset);
-    // 盤は欄の幅いっぱい（左右の余白 8px ずつを除く）か、高さの上限の小さい方になる。
-    const boardWidth = Math.min(viewportWidth - 16, heightCap);
-    return { maxWidth: Math.max(267, heightCap), spareHeight: Math.max(0, heightCap - boardWidth) };
+    const maxWidth = Math.max(267, heightCap);
+    // 盤は欄の幅いっぱい（左右の余白 8px ずつを除く）か、上限の小さい方になる。欄が 267px より狭くても、
+    // 盤は最小のマスの大きさ（267px）より小さくならない。
+    const boardWidth = Math.min(Math.max(267, viewportWidth - 16), maxWidth);
+    return { maxWidth, spareHeight: Math.max(0, heightCap - boardWidth) };
 }
 
 /**

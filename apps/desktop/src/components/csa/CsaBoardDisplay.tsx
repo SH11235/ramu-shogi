@@ -78,6 +78,7 @@ export function CsaBoardDisplay({
                 showBoardLabels
                 handSize="medium"
                 hideEmptyHandPieces
+                reserveHandHeight
                 className="items-center gap-2"
             />
         </div>

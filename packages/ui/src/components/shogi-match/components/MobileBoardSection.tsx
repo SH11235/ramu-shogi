@@ -87,7 +87,7 @@ interface MobileBoardSectionProps {
     boardOverlay?: ReactNode;
     /** 親の幅から決めるときのマスの下限（px）。親の幅がこれより狭いと盤ははみ出す。 */
     minCellSize?: number;
-    /** 持ち駒の駒台の枠の見た目（対局画面・研究ノートは "outline"） */
+    /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
 }
 
