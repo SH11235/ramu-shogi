@@ -90,7 +90,7 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                                             to={item.to}
                                             search={item.search}
                                             // 行の高さをヘッダーの高さに合わせ、帯のどこを押しても届くようにする。
-                                            className="block truncate leading-10 text-wafuu-sumi-light transition-colors hover:text-wafuu-sumi"
+                                            className="block truncate leading-10 text-wafuu-sumi-light transition-colors hover:text-wafuu-sumi focus-visible:focus-ring-inset"
                                         >
                                             {item.label}
                                         </Link>
@@ -100,7 +100,7 @@ export function PageHeader({ items, right }: PageHeaderProps): ReactElement {
                                             title={item.action.hint}
                                             aria-label={`${item.label}（${item.action.hint}）`}
                                             onClick={item.action.onClick}
-                                            className="block min-w-0 truncate rounded-sm leading-10 font-medium text-wafuu-sumi transition-colors hover:text-wafuu-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            className="block min-w-0 truncate rounded-sm leading-10 font-medium text-wafuu-sumi transition-colors hover:text-wafuu-shu focus-visible:focus-ring-inset"
                                         >
                                             {item.label}
                                         </button>
