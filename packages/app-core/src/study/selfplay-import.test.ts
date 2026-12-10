@@ -166,6 +166,11 @@ describe("保存した連続対局の文の読み戻し", () => {
         expect(parseSelfplayEvent(negative)).toEqual({ game: "-1", source: null });
         expect(parseSelfplayEvent("竜王戦")).toBeNull();
         expect(parseSelfplayEvent("連続対局 第決勝局")).toBeNull();
+        expect(parseSelfplayEvent("連続対局 第NaN局")).toBeNull();
+        for (const gameId of [1e21, 1e-7, 2.5]) {
+            const event = selfplayGameMeta({ ...game, gameId }, meta).event ?? "";
+            expect(parseSelfplayEvent(event)?.game).toBe(String(gameId));
+        }
     });
 
     it.each([
