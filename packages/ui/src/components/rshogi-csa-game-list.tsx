@@ -135,11 +135,12 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
     }
     // CSS の省略だと切れ目と「の勝ち」の間に隙間が残るので、文字数で縮める。
     const name = shortenName(winnerName, WINNER_NAME_BUDGET);
-    // 同じ行の主題の名前の隣に手番の印があるので、勝者は名前だけで示す。両者が同じ名前の
-    // 対局 (自己対局など) は名前で区別できないので、手番の印を添える。
+    const loserName = result.winner === "sente" ? game.goteName : game.senteName;
+    // 同じ行の主題の名前の隣に手番の印があるので、勝者は名前だけで示す。縮めた名前が両者で
+    // 同じになる対局 (自己対局、版違いのエンジンなど) は名前で区別できないので、手番の印を添える。
     return (
         <span className="font-medium text-wafuu-sumi">
-            {game.senteName === game.goteName
+            {name === shortenName(loserName, WINNER_NAME_BUDGET)
                 ? t("viewer.recordList.sameNameWinnerLabel", { mark, name, reason })
                 : t("viewer.recordList.namedWinnerLabel", { name, reason })}
         </span>
