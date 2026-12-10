@@ -124,9 +124,10 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
             </span>
         );
     }
-    const mark = result.winner === "sente" ? "☗" : "☖";
-    // 名前の無い対局者は「☗勝」のように手番の印だけで示す。
+    // 名前の無い対局者は「☗勝」のように手番の印だけで示す。名前があるときは、同じ行の主題の
+    // 名前の隣に手番の印があるので、ここでは印を繰り返さない。
     if (winnerName.trim() === "") {
+        const mark = result.winner === "sente" ? "☗" : "☖";
         return (
             <span className="font-medium text-wafuu-sumi">
                 {t("viewer.recordList.anonymousWinnerLabel", { mark, reason })}
@@ -137,7 +138,6 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
     return (
         <span className="font-medium text-wafuu-sumi">
             {t("viewer.recordList.namedWinnerLabel", {
-                mark,
                 name: shortenName(winnerName, WINNER_NAME_BUDGET),
                 reason,
             })}

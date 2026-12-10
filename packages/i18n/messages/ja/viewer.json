@@ -144,7 +144,7 @@
     "search.pageRangeLabel": "{total, plural, other {#件}}中 {from, number}-{to, number}件",
     "recordList.resultLabel": "{result} ({reason})",
     "recordList.anonymousWinnerLabel": "{mark}勝 ({reason})",
-    "recordList.namedWinnerLabel": "{mark}{name}の勝ち ({reason})",
+    "recordList.namedWinnerLabel": "{name}の勝ち ({reason})",
     "recordList.filterEventHintLabel": "このイベントで絞り込む（{event}）",
     "recordList.eventTagLabel": "<prefix>イベント: </prefix><name>{event}</name>",
     "recordList.moveCountLabel": "{count, plural, other {#手}}",

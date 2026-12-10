@@ -144,7 +144,7 @@
     "search.pageRangeLabel": "{from, number}-{to, number} of {total, plural, one {# record} other {# records}}",
     "recordList.resultLabel": "{result} ({reason})",
     "recordList.anonymousWinnerLabel": "{mark} win ({reason})",
-    "recordList.namedWinnerLabel": "{mark} {name} wins ({reason})",
+    "recordList.namedWinnerLabel": "{name} wins ({reason})",
     "recordList.filterEventHintLabel": "Filter by this event ({event})",
     "recordList.eventTagLabel": "<prefix>Event: </prefix><name>{event}</name>",
     "recordList.moveCountLabel": "{count, plural, one {# move} other {# moves}}",

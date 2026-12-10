@@ -2657,7 +2657,7 @@
     "viewer.recordList.filterEventHint": "Filter by this event",
     "viewer.recordList.filterEventHintLabel": "Filter by this event ({event})",
     "viewer.recordList.moveCountLabel": "{count, plural, one {# move} other {# moves}}",
-    "viewer.recordList.namedWinnerLabel": "{mark} {name} wins ({reason})",
+    "viewer.recordList.namedWinnerLabel": "{name} wins ({reason})",
     "viewer.recordList.noWinnerLabel": "No winner",
     "viewer.recordList.pendingResultLabel": "Result: Pending",
     "viewer.recordList.resultLabel": "{result} ({reason})",

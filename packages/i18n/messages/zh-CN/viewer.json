@@ -144,7 +144,7 @@
     "search.pageRangeLabel": "共 {total, plural, other {# 条}}，第 {from, number}-{to, number} 条",
     "recordList.resultLabel": "{result} ({reason})",
     "recordList.anonymousWinnerLabel": "{mark}胜 ({reason})",
-    "recordList.namedWinnerLabel": "{mark}{name} 胜 ({reason})",
+    "recordList.namedWinnerLabel": "{name} 胜 ({reason})",
     "recordList.filterEventHintLabel": "按此赛事筛选（{event}）",
     "recordList.eventTagLabel": "<prefix>赛事: </prefix><name>{event}</name>",
     "recordList.moveCountLabel": "{count, plural, other {#手}}",

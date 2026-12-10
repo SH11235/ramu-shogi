@@ -2659,7 +2659,7 @@ export interface MessageArgs {
     "viewer.recordList.filterEventHint": undefined;
     "viewer.recordList.filterEventHintLabel": { "event": string | number };
     "viewer.recordList.moveCountLabel": { "count": number };
-    "viewer.recordList.namedWinnerLabel": { "mark": string | number; "name": string | number; "reason": string | number };
+    "viewer.recordList.namedWinnerLabel": { "name": string | number; "reason": string | number };
     "viewer.recordList.noWinnerLabel": undefined;
     "viewer.recordList.pendingResultLabel": undefined;
     "viewer.recordList.resultLabel": { "reason": string | number; "result": string | number };

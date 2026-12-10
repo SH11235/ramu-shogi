@@ -2657,7 +2657,7 @@
     "viewer.recordList.filterEventHint": "このイベントで絞り込む",
     "viewer.recordList.filterEventHintLabel": "このイベントで絞り込む（{event}）",
     "viewer.recordList.moveCountLabel": "{count, plural, other {#手}}",
-    "viewer.recordList.namedWinnerLabel": "{mark}{name}の勝ち ({reason})",
+    "viewer.recordList.namedWinnerLabel": "{name}の勝ち ({reason})",
     "viewer.recordList.noWinnerLabel": "勝敗なし",
     "viewer.recordList.pendingResultLabel": "結果: 未確定",
     "viewer.recordList.resultLabel": "{result} ({reason})",
