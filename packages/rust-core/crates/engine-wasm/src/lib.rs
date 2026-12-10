@@ -22,7 +22,7 @@ use rshogi_core::mate::dfpn::{
 };
 use rshogi_core::movegen::{MoveList, generate_legal_allowing_missing_kings};
 use rshogi_core::nnue::{init_nnue_from_bytes, set_fv_scale_override};
-use rshogi_core::position::{Position, SFEN_HIRATE};
+use rshogi_core::position::Position;
 use rshogi_core::search::{
     AnalysisBudget, AnalysisError, AnalysisRunHandle, AnalysisSession, LimitsType, Search,
     SearchInfo, SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions, TimeOptions,
@@ -1319,6 +1319,7 @@ mod tests {
     use engine_options::{Expected, parity_cases};
     use rshogi_core::eval::{MaterialLevel, get_material_level, is_material_enabled};
     use rshogi_core::nnue::get_fv_scale_override;
+    use rshogi_core::position::SFEN_HIRATE;
 
     /// 設定の書き込み先をまとめて読む。読めた値は `EngineOption` と同じ形で比べる。
     fn settings(engine: &EngineState) -> String {
