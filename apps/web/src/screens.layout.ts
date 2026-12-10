@@ -100,10 +100,11 @@ const SCREENS: readonly Screen[] = [
         ready: (page) => page.locator("main textarea").first().waitFor(),
         act: openStudyWithVariations,
         checkTextOverlaps: true,
-        // 棋譜の欄がいちばん狭くなる、PC の配置に切り替わる幅と、スマホのいちばん狭い幅も見る
+        // 棋譜の欄がいちばん狭くなる、PC の配置に切り替わる幅と、スマホの狭い幅も見る
         extraWidths: [
             { name: "768", width: 768, height: 1024 },
             { name: "375", width: 375, height: 812 },
+            { name: "360", width: 360, height: 780 },
         ],
     },
 ];
@@ -179,16 +180,16 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
                 // 中の要素が省略記号で切る文字も同じく数えない
                 let ellipsis = false;
                 // 間にある送りの欄などで見えない部分は、この箱が切ったのではないので除いて測る
-                const clippers: HTMLElement[] = [];
+                const clippers: { at: HTMLElement; x: boolean; y: boolean }[] = [];
                 for (let at = node.parentElement; at && at !== el; at = at.parentElement) {
                     const atStyle = getComputedStyle(at);
                     if (atStyle.textOverflow === "ellipsis") {
                         ellipsis = true;
                         break;
                     }
-                    if (atStyle.overflowX !== "visible" || atStyle.overflowY !== "visible") {
-                        clippers.push(at);
-                    }
+                    const x = atStyle.overflowX !== "visible";
+                    const y = atStyle.overflowY !== "visible";
+                    if (x || y) clippers.push({ at, x, y });
                 }
                 if (ellipsis) continue;
                 const range = document.createRange();
@@ -200,12 +201,17 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
                         right: number;
                         bottom: number;
                     };
+                    // overflow-x: clip などは片方の軸だけを切るので、軸ごとに切り詰める
                     for (const clipper of clippers) {
-                        const clip = innerBox(clipper);
-                        rect.left = Math.max(rect.left, clip.left);
-                        rect.top = Math.max(rect.top, clip.top);
-                        rect.right = Math.min(rect.right, clip.right);
-                        rect.bottom = Math.min(rect.bottom, clip.bottom);
+                        const clip = innerBox(clipper.at);
+                        if (clipper.x) {
+                            rect.left = Math.max(rect.left, clip.left);
+                            rect.right = Math.min(rect.right, clip.right);
+                        }
+                        if (clipper.y) {
+                            rect.top = Math.max(rect.top, clip.top);
+                            rect.bottom = Math.min(rect.bottom, clip.bottom);
+                        }
                     }
                     if (rect.right - rect.left <= 0 || rect.bottom - rect.top <= 0) continue;
                     const out = Math.max(
@@ -260,12 +266,15 @@ async function findTextOverlaps(page: Page, root = "body"): Promise<Overlap[]> {
             const out = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
             for (let at = from; at && at !== document.documentElement; at = at.parentElement) {
                 const style = getComputedStyle(at);
-                if (style.overflowX === "visible" && style.overflowY === "visible") continue;
                 const clip = at.getBoundingClientRect();
-                out.left = Math.max(out.left, clip.left + at.clientLeft);
-                out.top = Math.max(out.top, clip.top + at.clientTop);
-                out.right = Math.min(out.right, clip.left + at.clientLeft + at.clientWidth);
-                out.bottom = Math.min(out.bottom, clip.top + at.clientTop + at.clientHeight);
+                if (style.overflowX !== "visible") {
+                    out.left = Math.max(out.left, clip.left + at.clientLeft);
+                    out.right = Math.min(out.right, clip.left + at.clientLeft + at.clientWidth);
+                }
+                if (style.overflowY !== "visible") {
+                    out.top = Math.max(out.top, clip.top + at.clientTop);
+                    out.bottom = Math.min(out.bottom, clip.top + at.clientTop + at.clientHeight);
+                }
             }
             return out.right - out.left > 0 && out.bottom - out.top > 0 ? out : null;
         };
@@ -294,19 +303,11 @@ async function findTextOverlaps(page: Page, root = "body"): Promise<Overlap[]> {
                 // 読み上げだけの文 (sr-only) は描かれない
                 const parent = node.parentElement;
                 if (parent && parent.getBoundingClientRect().width <= 1) continue;
-                let clipped = false;
-                for (let at = parent; at && button.contains(at); at = at.parentElement) {
-                    const style = getComputedStyle(at);
-                    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
-                        clipped = true;
-                        break;
-                    }
-                }
-                if (clipped) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
                 for (const textRect of Array.from(range.getClientRects())) {
-                    const rect = visiblePart(textRect, button.parentElement);
+                    // ボタンの中で省略・切り取りされた部分も除き、描かれている文字だけで比べる
+                    const rect = visiblePart(textRect, parent);
                     if (!rect) continue;
                     const out = Math.max(
                         box.left - rect.left,

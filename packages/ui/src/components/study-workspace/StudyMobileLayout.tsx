@@ -163,9 +163,10 @@ export function StudyMobileLayout({
                 <div
                     role="tablist"
                     aria-label={t("study.mobileLayout.viewTabsLabel")}
-                    // 列は名前の幅に合わせて余りを分け合う。幅が足りない画面では、長い名前のタブだけを
-                    // 省略して、隣のボタンに重ねない。
-                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,auto)] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1"
+                    // 等分で名前が収まれば等分にし、収まらない言語では長い名前のタブだけを文字の幅まで
+                    // 広げる。375 幅より狭い端末では広げる余地が無いので、等分のまま名前を省略して隣の
+                    // ボタンに重ねない。
+                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[374px]:grid-cols-3"
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
