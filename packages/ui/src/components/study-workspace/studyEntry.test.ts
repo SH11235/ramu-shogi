@@ -267,4 +267,15 @@ describe("棋譜の中身を理由に断った失敗の見分け", () => {
         expect(saveFailure).toBeInstanceOf(Error);
         expect(isStudyKifuRejection(saveFailure)).toBe(false);
     });
+
+    it("手順を確かめる処理が動かなかった失敗には印を付けない", async () => {
+        const { replayMovesStrict, deps } = setupImport();
+        replayMovesStrict.mockRejectedValue(new Error("wasm unavailable"));
+        const failure = await createStudyFromKifuSource(
+            parseKifuTextForStudy("1 ７六歩(77)"),
+            deps,
+        ).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(Error);
+        expect(isStudyKifuRejection(failure)).toBe(false);
+    });
 });
