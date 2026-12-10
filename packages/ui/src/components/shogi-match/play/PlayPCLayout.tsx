@@ -280,10 +280,10 @@ export function PlayPCLayout({
         <section
             ref={rootRef}
             // 盤は画面の高さと幅に合わせる（低い画面で縦にはみ出さず、高い画面で小さく残らないように）。
-            // 幅の側の引き算は、マス以外の盤の列（持ち駒・枠・座標）が約 140px、欄を横に並べるときは
-            // さらに欄・列の間・左右の余白の約 510px（欄が広い 1700px 以上は約 570px）。
-            // 幅 1000px 未満では欄を横に置けないので、盤の下に回す。
-            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/9)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-710px)/9)),72px)]`}
+            // 盤の列の幅はマスの 10.6 倍 + 87px（持ち駒・枠・座標もマスに比例して大きくなる）。欄を横に
+            // 並べるときは、さらに列の間 56px・欄 400px（1700px 以上は 460px）・左右の余白 32px と、
+            // 縦のスクロールバー 15px を引く。幅 1000px 未満では欄を横に置けないので、盤の下に回す。
+            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/10.6)),72px)]`}
         >
             {/* overflow を付けると、設定の開始ボタンを画面の下端に留める sticky が効かなくなる。 */}
             <div className={cn("w-full", phase !== "setup" && "overflow-x-auto")}>

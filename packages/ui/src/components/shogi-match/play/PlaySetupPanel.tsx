@@ -549,6 +549,21 @@ export function PlaySetupPanel({
             onChoose: setup.chooseAiThreads,
             wrapperClassName,
         });
+    const aiTimeSelect = (className: string) => (
+        <AiTimeSelect
+            id="play-setup-ai-time"
+            label={t("match.setup.aiThinkTimeLabel")}
+            choices={AI_TIME_CHOICES}
+            clock={setup.aiClock}
+            searchLimit={setup.aiSearchLimit}
+            sameAsMine={setup.myClock.enabled ? setup.myClock : null}
+            onChoose={setup.chooseAiTime}
+            onCustom={() => setTimeDialog("ai")}
+            onCustomLimit={(kind) => openLimitDialog("ai", kind)}
+            disabled={locked}
+            className={className}
+        />
+    );
     // 背の低いスマホ（375x553 など）では、ダウンロードの注記まで入れると 1 画面に収まらない。そのときは
     // 詳細設定（先後別のスレッド数）に任せて、この行を出さない。
     const threadsRow = (
@@ -884,7 +899,12 @@ export function PlaySetupPanel({
                                 <option key={option.value} value={option.value}>
                                     {option.label}
                                     {option.description ? ` ・ ${option.description}` : ""}
-                                    {option.downloadSize !== null
+                                    {/* スマホの幅では、閉じた欄に名前と用途が収まるよう、ダウンロードの
+                                        案内を省く（選んだ AI のダウンロードは下の注記に出る）。 */}
+                                    {!rows && option.noDownloadNote
+                                        ? ` ・ ${option.noDownloadNote}`
+                                        : ""}
+                                    {!rows && option.downloadSize !== null
                                         ? t("match.setup.initialDownloadSuffix", {
                                               size: option.downloadSize,
                                           })
@@ -892,24 +912,13 @@ export function PlaySetupPanel({
                                 </option>
                             ))}
                         </NativeSelect>
-                        <AiTimeSelect
-                            id="play-setup-ai-time"
-                            label={t("match.setup.aiThinkTimeLabel")}
-                            choices={AI_TIME_CHOICES}
-                            clock={setup.aiClock}
-                            searchLimit={setup.aiSearchLimit}
-                            sameAsMine={setup.myClock.enabled ? setup.myClock : null}
-                            onChoose={setup.chooseAiTime}
-                            onCustom={() => setTimeDialog("ai")}
-                            onCustomLimit={(kind) => openLimitDialog("ai", kind)}
-                            disabled={locked}
-                            className={AI_TIME_SELECT_WIDTH}
-                        />
+                        {!rows && aiTimeSelect(AI_TIME_SELECT_WIDTH)}
                     </div>
                     {/* スマホ（行の形）でも PC と同じく相手の欄に添える。盤の画面の高さを使い切らないよう、
                         選択欄の下に小さな 1 行だけ足し、押せる範囲は上下の余白で広げる（行の高さは増やさない）。 */}
+                    {/* 背の低い画面では 1 画面に収めるため出さない（評価関数の追加は AI の画面からもできる）。 */}
                     {rows && (
-                        <div className="basis-full pl-16 max-[359px]:pl-14">
+                        <div className="basis-full pl-16 max-[359px]:pl-14 [@media(max-height:600px)]:hidden">
                             <button
                                 type="button"
                                 onClick={onOpenNnueManager}
@@ -919,6 +928,19 @@ export function PlaySetupPanel({
                             </button>
                         </div>
                     )}
+                </div>
+            )}
+
+            {/* スマホの幅では、AI の考慮時間を相手の欄と同じ行に置くと相手の名前と用途が途中で切れるので、
+                次の行に分ける。 */}
+            {isVsAi && rows && (
+                <div className={cn("flex", ROW_CLASS)}>
+                    <label htmlFor="play-setup-ai-time" className={ROW_LABEL_CLASS}>
+                        {setup.aiSearchLimit.kind === "clock"
+                            ? t("match.setup.thinkTimeShortLabel")
+                            : t("match.setup.searchLimitShortLabel")}
+                    </label>
+                    {aiTimeSelect("min-w-0 flex-1")}
                 </div>
             )}
 
