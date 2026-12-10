@@ -1287,6 +1287,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return;
             }
 
+            const hadPrevious = pendingOptions.has(normalized);
+            const previous = pendingOptions.get(normalized);
             pendingOptions.set(normalized, value);
             optionsVersion += 1;
             const version = optionsVersion;
@@ -1301,7 +1303,19 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             }
             // 初期化 (作り直しを含む) の中で設定を適用し終えた後に変えた分は、ここで送る
             if (appliedOptionsVersion < version) {
-                await postToWorkerAwait({ type: "setOption", name: normalized, value });
+                try {
+                    await postToWorkerAwait({ type: "setOption", name: normalized, value });
+                } catch (error) {
+                    // エンジンが断った値を残すと、Worker を作り直すたびに送り直して初期化が失敗する
+                    if (pendingOptions.get(normalized) === value) {
+                        if (hadPrevious && previous !== undefined) {
+                            pendingOptions.set(normalized, previous);
+                        } else {
+                            pendingOptions.delete(normalized);
+                        }
+                    }
+                    throw error;
+                }
             }
         },
         subscribe(handler: EngineEventHandler) {

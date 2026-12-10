@@ -301,6 +301,35 @@ describe("createWasmEngineClient", () => {
             await Promise.all([initPromise, setPromise]);
             expect(mockWorker.postMessage).toHaveBeenCalledTimes(2);
         });
+
+        it("エンジンが断った値は次の初期化で送り直さず、直前の値を送る", async () => {
+            const sent: Array<{ type: string; name?: string; value?: unknown }> = [];
+            mockWorker.postMessage.mockImplementation(
+                (command: { type: string; requestId?: string; value?: unknown }) => {
+                    sent.push(command);
+                    if (!command.requestId) return;
+                    const error =
+                        command.type === "setOption" && command.value === 0
+                            ? "FV_SCALE must be between 1 and 100, got 0"
+                            : undefined;
+                    queueMicrotask(() =>
+                        mockWorker.onmessage?.({
+                            data: { type: "ack", requestId: command.requestId, error },
+                        } as MessageEvent),
+                    );
+                },
+            );
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await client.init();
+            await client.setOption("FV_SCALE", 16);
+            await expect(client.setOption("FV_SCALE", 0)).rejects.toThrow("FV_SCALE");
+
+            sent.length = 0;
+            await client.init();
+            expect(sent.filter((command) => command.type === "setOption")).toEqual([
+                expect.objectContaining({ name: "FV_SCALE", value: 16 }),
+            ]);
+        });
     });
 
     describe("イベント購読", () => {

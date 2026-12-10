@@ -268,15 +268,18 @@ pub(crate) fn engine_batch_option(
     let mut batch = lock_engine(&state.batch)?;
     let worker = batch.worker(&worker_id)?;
     worker.release_analysis();
-    match name.as_str() {
-        "MaterialLevel" => {
-            worker.evaluator.material = Some(parse_material_level(&value)?);
+    // 評価関数の設定は全体の状態ではなく、この worker の評価に持たせる
+    match parse_engine_option(&name, &value)? {
+        Some(EngineOption::MaterialLevel(level)) => {
+            worker.evaluator.material = Some(level);
             worker.selected_nnue = None;
         }
-        "FV_SCALE" => worker.evaluator.fv_scale = parse_fv_scale(&value)?,
-        _ => {
+        Some(EngineOption::FvScale(scale)) => worker.evaluator.fv_scale = scale,
+        option => {
             worker.inner.stop_and_reclaim();
-            apply_engine_option(&mut worker.inner, &name, &value)?;
+            if let Some(option) = option {
+                apply_parsed_engine_option(&mut worker.inner, option);
+            }
         }
     }
     Ok(())
