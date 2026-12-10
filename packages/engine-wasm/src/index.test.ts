@@ -387,6 +387,7 @@ describe("createWasmEngineClient", () => {
             await expect(client.setOption("Threads", 1.5)).rejects.toThrow("Threads");
             await expect(client.setOption("Threads", -1)).rejects.toThrow("Threads");
             await expect(client.setOption("Threads", "2")).resolves.toBeUndefined();
+            await expect(client.setOption("Threads", "-0")).resolves.toBeUndefined();
         });
     });
 

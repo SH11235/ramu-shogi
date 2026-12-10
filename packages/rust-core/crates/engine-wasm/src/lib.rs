@@ -323,33 +323,28 @@ fn parse_moves(value: Option<JsValue>) -> Result<Vec<String>, JsValue> {
     Ok(moves)
 }
 
-fn parse_set_option_value(value: Option<JsValue>) -> Result<serde_json::Value, JsValue> {
+/// Desktop は値を JSON で受け取るので、JSON にできない値 (NaN・Infinity・オブジェクトなど) は null と同じに扱う。
+/// 名前を見る前に断ると、知らない名前を無視する Desktop と結果が変わる。
+fn parse_set_option_value(value: Option<JsValue>) -> serde_json::Value {
     let Some(value) = value else {
-        return Ok(serde_json::Value::Null);
+        return serde_json::Value::Null;
     };
-    if value.is_null() || value.is_undefined() {
-        return Ok(serde_json::Value::Null);
-    }
     if let Some(v) = value.as_bool() {
-        return Ok(serde_json::Value::Bool(v));
+        return serde_json::Value::Bool(v);
     }
     if let Some(v) = value.as_string() {
-        return Ok(serde_json::Value::String(v));
+        return serde_json::Value::String(v);
     }
-    if let Some(raw) = value.as_f64() {
-        if !raw.is_finite() {
-            return Err(JsValue::from_str("setOption value must be finite"));
-        }
-        if raw.fract() == 0.0 && raw >= i64::MIN as f64 && raw <= i64::MAX as f64 {
-            return Ok(serde_json::Value::Number((raw as i64).into()));
-        }
-        let num = serde_json::Number::from_f64(raw)
-            .ok_or_else(|| JsValue::from_str("setOption value is not a valid JSON number"))?;
-        return Ok(serde_json::Value::Number(num));
+    value
+        .as_f64()
+        .map_or(serde_json::Value::Null, number_to_json)
+}
+
+fn number_to_json(raw: f64) -> serde_json::Value {
+    if raw.fract() == 0.0 && raw >= i64::MIN as f64 && raw <= i64::MAX as f64 {
+        return serde_json::Value::Number((raw as i64).into());
     }
-    Err(JsValue::from_str(
-        "setOption value must be string/number/boolean",
-    ))
+    serde_json::Number::from_f64(raw).map_or(serde_json::Value::Null, serde_json::Value::Number)
 }
 
 /// パス権設定
@@ -1177,7 +1172,7 @@ pub fn solve_mate(
 
 #[wasm_bindgen]
 pub fn set_option(name: &str, value: Option<JsValue>) -> Result<(), JsValue> {
-    let value = parse_set_option_value(value)?;
+    let value = parse_set_option_value(value);
 
     with_engine_mut(|engine| {
         let Some(option) = parse_engine_option(name, &value).map_err(|e| JsValue::from_str(&e))?
@@ -1375,6 +1370,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn numbers_that_json_cannot_hold_become_null_like_on_desktop() {
+        assert_eq!(number_to_json(f64::NAN), serde_json::Value::Null);
+        assert_eq!(number_to_json(f64::INFINITY), serde_json::Value::Null);
+        assert_eq!(number_to_json(3.0), serde_json::json!(3));
+        assert_eq!(number_to_json(1.5), serde_json::json!(1.5));
+        assert_eq!(
+            parse_engine_option("NoSuchOption", &number_to_json(f64::NAN)),
+            Ok(None)
+        );
+        assert!(parse_engine_option("FV_SCALE", &number_to_json(f64::NAN)).is_err());
     }
 
     #[test]

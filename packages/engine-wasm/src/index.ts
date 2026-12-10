@@ -620,7 +620,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         const parsed =
             typeof value === "number"
                 ? value
-                : typeof value === "string" && /^\+?\d+$/.test(value)
+                : typeof value === "string" && /^[+-]?\d+$/.test(value)
                   ? Number(value)
                   : Number.NaN;
         if (!Number.isSafeInteger(parsed) || parsed < 0) {
