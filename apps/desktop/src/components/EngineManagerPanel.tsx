@@ -74,6 +74,7 @@ export function EngineManagerPanel({
     const [engines, setEngines] = useState<EngineRegistration[]>([]);
     const [state, setState] = useState<RegistrationState>("idle");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [listError, setListError] = useState<string | null>(null);
     const [selectedEngine, setSelectedEngine] = useState<EngineRegistration | null>(null);
     const [optionValues, setOptionValues] = useState<OptionValue[] | null>(null);
     const [previewStatus, setPreviewStatus] = useState<PreviewSessionStatus>({ state: "idle" });
@@ -100,16 +101,27 @@ export function EngineManagerPanel({
 
     // Load engines on mount
     useEffect(() => {
-        registryService.list().then((list) => {
-            setEngines(list);
-            onEnginesChange?.(list);
-        });
+        registryService
+            .list()
+            .then((list) => {
+                setListError(null);
+                setEngines(list);
+                onEnginesChange?.(list);
+            })
+            .catch((e: unknown) => {
+                setListError(e instanceof Error ? e.message : String(e));
+            });
     }, [registryService, onEnginesChange]);
 
     const refreshEngines = async () => {
-        const list = await registryService.list();
-        setEngines(list);
-        onEnginesChange?.(list);
+        try {
+            const list = await registryService.list();
+            setListError(null);
+            setEngines(list);
+            onEnginesChange?.(list);
+        } catch (e) {
+            setListError(e instanceof Error ? e.message : String(e));
+        }
     };
 
     const handleRegister = async () => {
@@ -150,7 +162,14 @@ export function EngineManagerPanel({
     };
 
     const handleDeleteConfirmed = async (id: string) => {
-        await registryService.delete(id);
+        setErrorMessage(null);
+        try {
+            await registryService.delete(id);
+        } catch (e) {
+            setDeleteTarget(null);
+            setErrorMessage(e instanceof Error ? e.message : String(e));
+            return;
+        }
         if (selectedEngine?.id === id) {
             await previewSessionService.dispose();
             setPreviewStatus({ state: "idle" });
@@ -259,7 +278,13 @@ export function EngineManagerPanel({
 
     const handleRename = async (engine: EngineRegistration, newName: string) => {
         const updated = { ...engine, displayName: newName };
-        await registryService.save(updated);
+        setErrorMessage(null);
+        try {
+            await registryService.save(updated);
+        } catch (e) {
+            setErrorMessage(e instanceof Error ? e.message : String(e));
+            return;
+        }
         await refreshEngines();
         if (selectedEngine?.id === engine.id) {
             setSelectedEngine(updated);
@@ -310,10 +335,18 @@ export function EngineManagerPanel({
                     {errorMessage}
                 </div>
             )}
+            {listError && (
+                <div
+                    role="alert"
+                    className="text-xs text-destructive bg-destructive/10 p-2 rounded"
+                >
+                    {listError}
+                </div>
+            )}
 
             {/* Engine list */}
             <div className="flex flex-col gap-1">
-                {engines.length === 0 ? (
+                {listError ? null : engines.length === 0 ? (
                     <div className="text-xs text-wafuu-sumi-light py-2">
                         {t("desktop.engineManager.noEnginesMessage")}
                     </div>

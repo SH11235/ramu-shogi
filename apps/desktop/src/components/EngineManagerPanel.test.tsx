@@ -4,16 +4,19 @@ import type {
     PreviewSessionService,
 } from "@shogi/engine-tauri";
 import { open } from "@tauri-apps/plugin-dialog";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { EngineManagerPanel } from "./EngineManagerPanel";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-function renderManager() {
-    const engines: EngineRegistration[] = [];
+function renderManager(initialEngines: EngineRegistration[] = [], listError?: Error) {
+    const engines: EngineRegistration[] = [...initialEngines];
     const registry = {
-        list: vi.fn(async () => [...engines]),
+        list: vi.fn(async () => {
+            if (listError) throw listError;
+            return [...engines];
+        }),
         probe: vi.fn(async () => ({ name: "YaneuraOu", author: "engine author", options: [] })),
         save: vi.fn(async (engine: EngineRegistration) => {
             engines.push(engine);
@@ -86,3 +89,37 @@ it.each(["YaneuraOu.exe", "YaneuraOu.bin"])(
         expect(open).toHaveBeenCalledTimes(1);
     },
 );
+
+it("登録の一覧を読み込めないときは、未登録と表示せずに理由を示す", async () => {
+    renderManager([], new Error("登録済みエンジンの一覧を読み込めません"));
+    expect((await screen.findByRole("alert")).textContent).toContain("読み込めません");
+    expect(screen.queryByText("外部 USI エンジンは未登録です。")).toBeNull();
+});
+
+it("削除に失敗したときは理由を示し、登録を残す", async () => {
+    const { registry } = renderManager([
+        {
+            id: "engine-a",
+            path: "YaneuraOu.exe",
+            displayName: "YaneuraOu",
+            author: "engine author",
+            options: [],
+        },
+    ]);
+    registry.delete.mockRejectedValueOnce(new Error("登録済みエンジンの一覧を読み込めません"));
+    fireEvent.click(await screen.findByRole("button", { name: /YaneuraOu/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "削除" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "削除" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("読み込めません");
+    expect(screen.getByRole("button", { name: /YaneuraOu/ })).toBeTruthy();
+});
+
+it("一覧のエラーは、登録の操作を取り消しても表示し続ける", async () => {
+    vi.mocked(open).mockResolvedValueOnce(null);
+    renderManager([], new Error("登録済みエンジンの一覧を読み込めません"));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "実行ファイルを登録…" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert").textContent).toContain("読み込めません");
+});
