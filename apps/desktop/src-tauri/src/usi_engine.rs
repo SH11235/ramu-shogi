@@ -586,7 +586,16 @@ async fn shutdown(mut session: UsiEngineSession, grace: Duration) {
     session.stdout_task.abort();
 }
 
+/// `sessions` から取り除いたその場で、ロックを握ったまま作る。ロックを放してから数えると、
+/// その間に走った `quit_all` が終了待ちのエンジンを待たずに戻り、アプリが先に終わる。
 struct ShutdownCount(Arc<watch::Sender<usize>>);
+
+impl ShutdownCount {
+    fn start(count: &Arc<watch::Sender<usize>>) -> Self {
+        count.send_modify(|n| *n += 1);
+        Self(Arc::clone(count))
+    }
+}
 
 impl Drop for ShutdownCount {
     fn drop(&mut self) {
@@ -803,6 +812,7 @@ impl UsiEngineManager {
         let channel = event_channel(&session_id);
         let app_handle_clone = app_handle.clone();
         let sessions_clone = Arc::clone(&self.sessions);
+        let shutting_down = Arc::clone(&self.shutting_down);
         let sid_clone = session_id.clone();
         let status = Arc::new(std::sync::Mutex::new(EngineStatus::Ready));
         let status_clone = Arc::clone(&status);
@@ -822,8 +832,13 @@ impl UsiEngineManager {
                 }
             }
             // quit で取り除かれたセッションの EOF は予定どおりの終了なので知らせない。
-            let removed = sessions_clone.lock().await.remove(&sid_clone);
-            if let Some(mut session) = removed {
+            let removed = {
+                let mut sessions = sessions_clone.lock().await;
+                sessions
+                    .remove(&sid_clone)
+                    .map(|session| (session, ShutdownCount::start(&shutting_down)))
+            };
+            if let Some((mut session, _count)) = removed {
                 let error_event = UsiEngineEvent::Error {
                     message: "エンジンプロセスが予期せず終了しました".to_string(),
                 };
@@ -1021,11 +1036,9 @@ impl UsiEngineManager {
         Ok(session.registration_id.clone())
     }
 
-    /// 取り除いたセッションを、`sessions` を握ったまま渡す。ロックを放してから数えると、
-    /// その間に走った `quit_all` が終了待ちのエンジンを待たずに戻り、アプリが先に終わる。
+    /// 取り除いたセッションを、`sessions` を握ったまま渡す (`ShutdownCount` を参照)。
     fn spawn_shutdown(&self, session: UsiEngineSession) -> tauri::async_runtime::JoinHandle<()> {
-        self.shutting_down.send_modify(|n| *n += 1);
-        let count = ShutdownCount(Arc::clone(&self.shutting_down));
+        let count = ShutdownCount::start(&self.shutting_down);
         let grace = self.quit_grace;
         tauri::async_runtime::spawn(async move {
             let _count = count;
