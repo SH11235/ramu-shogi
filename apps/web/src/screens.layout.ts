@@ -267,13 +267,28 @@ async function findTextOverlaps(page: Page, root = "body"): Promise<Overlap[]> {
             for (let at = from; at && at !== document.documentElement; at = at.parentElement) {
                 const style = getComputedStyle(at);
                 const clip = at.getBoundingClientRect();
+                // 拡大・縮小 (transform) された箱は、描かれた大きさに合わせて内側を測る
+                const scaleX =
+                    at instanceof HTMLElement && at.offsetWidth > 0
+                        ? clip.width / at.offsetWidth
+                        : 1;
+                const scaleY =
+                    at instanceof HTMLElement && at.offsetHeight > 0
+                        ? clip.height / at.offsetHeight
+                        : 1;
                 if (style.overflowX !== "visible") {
-                    out.left = Math.max(out.left, clip.left + at.clientLeft);
-                    out.right = Math.min(out.right, clip.left + at.clientLeft + at.clientWidth);
+                    out.left = Math.max(out.left, clip.left + at.clientLeft * scaleX);
+                    out.right = Math.min(
+                        out.right,
+                        clip.left + (at.clientLeft + at.clientWidth) * scaleX,
+                    );
                 }
                 if (style.overflowY !== "visible") {
-                    out.top = Math.max(out.top, clip.top + at.clientTop);
-                    out.bottom = Math.min(out.bottom, clip.top + at.clientTop + at.clientHeight);
+                    out.top = Math.max(out.top, clip.top + at.clientTop * scaleY);
+                    out.bottom = Math.min(
+                        out.bottom,
+                        clip.top + (at.clientTop + at.clientHeight) * scaleY,
+                    );
                 }
             }
             return out.right - out.left > 0 && out.bottom - out.top > 0 ? out : null;
