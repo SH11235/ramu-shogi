@@ -15,6 +15,8 @@ export default defineConfig({
     fullyParallel: true,
     // 開発サーバーの初回の変換が重なると時間切れになるので、並列を抑える
     workers: 4,
+    // CI では開発サーバーの初回の変換が重なって時間切れになることがあるので、1 度だけやり直す
+    retries: process.env.CI ? 1 : 0,
     reporter: [["list"]],
     timeout: 60_000,
     use: {

@@ -22,7 +22,80 @@ interface Screen {
     extraWidths?: readonly { name: string; width: number; height: number }[];
 }
 
-const mainReady = (page: Page) => page.locator("main").first().waitFor();
+const mainReady = async (page: Page) => {
+    await page.locator("main").first().waitFor();
+    // 経路の読み込み中も main の中に見出しと読み込み中の印 (Spinner) が出るので、消えるまで待つ
+    await page.locator('main [role="status"]:has(.animate-spin)').waitFor({ state: "detached" });
+};
+
+/** 対局の記録の一覧 (API の応答)。公開の一覧には公開の記録だけを返す */
+function gameListFixture(publicOnly: boolean) {
+    const participants = (b: string, w: string) => [
+        { seat: "b", userId: null, displayNameSnapshot: b },
+        { seat: "w", userId: null, displayNameSnapshot: w },
+    ];
+    return {
+        games: [
+            {
+                id: "00000000-0000-4000-8000-000000000001",
+                roomId: null,
+                source: "csa_relay",
+                visibility: "public",
+                publicId: "layout-room-1765000000000",
+                status: "finished",
+                result: { winner: "b", reason: "resign" },
+                participants: participants("RAMU", "Long Opponent Name For Layout"),
+                createdAt: "2026-12-01T09:00:00.000Z",
+                finishedAt: "2026-12-01T10:30:00.000Z",
+            },
+            {
+                id: "00000000-0000-4000-8000-000000000002",
+                roomId: null,
+                source: "online_room",
+                visibility: "unlisted",
+                publicId: null,
+                status: "aborted",
+                result: null,
+                participants: participants("guest", "RAMU"),
+                createdAt: "2026-12-02T09:00:00.000Z",
+                finishedAt: null,
+            },
+        ].filter((game) => !publicOnly || game.visibility === "public"),
+        nextCursor: null,
+    };
+}
+
+/**
+ * API は開発サーバーとは別のプロセスで動くので、どの機械でも同じ画面になるよう試験の中で答える。
+ * 一覧を描く画面は一覧を返し、ほかは 404 (アプリはバックエンドの無い未ログインとして扱う) にする
+ */
+async function routeApi(page: Page, baseURL: string): Promise<void> {
+    const origin = new URL(baseURL).origin;
+    // 後から足した route が先に当たる
+    await page.route(
+        (url) => url.origin === origin && url.pathname.startsWith("/api/"),
+        (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
+    );
+    await page.route(/\/api\/(public\/)?games(\?.*)?$/, (route) =>
+        route.fulfill({ json: gameListFixture(route.request().url().includes("/api/public/")) }),
+    );
+}
+
+interface KnownProblem {
+    screen: string;
+    width: string;
+    kind: Problem["kind"];
+    element: string;
+    /** これより大きくはみ出したら、崩れが広がったとみなして数える (書体で少し変わるので余裕を持たせる) */
+    maxOverflow: number;
+    reason: string;
+}
+
+/**
+ * 既知の崩れ。画面・幅・要素が当たる崩れだけを外し、同じ画面のほかの崩れは数える。
+ * 直して起きなくなったら試験が失敗するので、そのときに一覧から消す。
+ */
+const KNOWN_PROBLEMS: readonly KnownProblem[] = [];
 
 // 3 手目から分かれる 3 手の変化を持つ棋譜。棋譜の欄に変化の行 (手数と削除のボタン) が出る。
 const KIFU_WITH_VARIATION = [
@@ -71,7 +144,19 @@ const SCREENS: readonly Screen[] = [
         },
     },
     // 公開ページも言語の接頭辞つきの URL で開く (本文が訳し終わっていなくても画面は使える)
-    { name: "play", path: "/play", public: true, ready: mainReady },
+    {
+        name: "play",
+        path: "/play",
+        public: true,
+        // 相手の選択欄の文は配布 AI の一覧 (manifest) を読んでから決まるので、読み終えてから測る。
+        // 読む前は、選んでいる AI の代わりの項目 1 つだけが preset: の値で並ぶ
+        ready: (page) =>
+            page.waitForFunction(
+                () =>
+                    document.querySelectorAll('#play-setup-opponent option[value^="preset:"]')
+                        .length > 1,
+            ),
+    },
     {
         name: "nnue",
         path: "/nnue",
@@ -92,7 +177,12 @@ const SCREENS: readonly Screen[] = [
     { name: "publicGames", path: "/public/games", public: true, ready: mainReady },
     { name: "games", path: "/games", public: false, ready: mainReady },
     { name: "newStudy", path: "/studies/new", public: false, ready: mainReady },
-    { name: "createRoom", path: "/online/create", public: false, ready: mainReady },
+    {
+        name: "createRoom",
+        path: "/online/create",
+        public: false,
+        ready: (page) => page.locator("#player-name").waitFor(),
+    },
     {
         name: "study",
         path: "/studies",
@@ -366,6 +456,7 @@ async function openScreen(
     if (!screen.public) {
         await page.context().addCookies([{ name: "ramu_locale", value: locale, url: baseURL }]);
     }
+    await routeApi(page, baseURL);
     await page.goto(screen.public ? localizePath(screen.path, locale) : screen.path);
     await screen.ready(page);
     await screen.act?.(page);
@@ -386,7 +477,26 @@ for (const screen of SCREENS) {
                     fullPage: true,
                 });
                 expect(pageErrors).toEqual([]);
-                expect.soft(await findLayoutProblems(page)).toEqual([]);
+                const known = KNOWN_PROBLEMS.filter(
+                    (entry) => entry.screen === screen.name && entry.width === size.name,
+                );
+                const problems = await findLayoutProblems(page);
+                const sameSpot = (entry: KnownProblem, problem: Problem) =>
+                    entry.kind === problem.kind && entry.element === problem.element;
+                const isKnown = (problem: Problem) =>
+                    known.some(
+                        (entry) =>
+                            sameSpot(entry, problem) && problem.overflow <= entry.maxOverflow,
+                    );
+                expect.soft(problems.filter((problem) => !isKnown(problem))).toEqual([]);
+                expect
+                    .soft(
+                        known.filter(
+                            (entry) => !problems.some((problem) => sameSpot(entry, problem)),
+                        ),
+                        "直った崩れは KNOWN_PROBLEMS から消す",
+                    )
+                    .toEqual([]);
                 if (screen.checkTextOverlaps) expect.soft(await findTextOverlaps(page)).toEqual([]);
             });
         }

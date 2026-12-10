@@ -1,9 +1,34 @@
+import {
+    createTranslator,
+    isLocale,
+    LOCALE_NAMES,
+    LOCALES,
+    type Locale,
+    loadCatalog,
+    SOURCE_LOCALE,
+    setActiveTranslator,
+    type Translator,
+} from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
-import type { Preview } from "@storybook/react-vite";
+import type { Decorator, Preview } from "@storybook/react-vite";
 import "./storybook.css";
 
-// 部品は表示言語の辞書から文を引くので、story は日本語の辞書で描く
+// 部品は表示言語の辞書から文を引くので、辞書を読み終える前の描画も日本語の辞書で描く
 installSourceTranslatorForTests();
+
+// アプリは言語をページの読み直しで切り替えるが、Storybook はツールバーで描き直すので、
+// 全言語の辞書を先に読んでおき、描く直前に表示言語の辞書へ差し替える
+const translators = new Map<Locale, Translator>();
+
+const withLocale: Decorator = (Story, context) => {
+    const requested = context.globals.locale;
+    const locale = isLocale(requested) ? requested : SOURCE_LOCALE;
+    const translator = translators.get(locale);
+    if (translator) setActiveTranslator(translator);
+    document.documentElement.lang = locale;
+    // 部品が描画の外 (状態の初期値など) で引いた文も入れ替わるよう、言語ごとに作り直す
+    return <Story key={locale} />;
+};
 
 // staging では Storybook がアプリと同じオリジン（`/storybook/`）で動くので、story が書く設定
 // （「読む」、など）がアプリの localStorage に入ると、開いているアプリの動作が変わる。story からの
@@ -25,6 +50,25 @@ Storage.prototype.removeItem = function (this: Storage, key: string) {
 };
 
 const preview: Preview = {
+    beforeAll: async () => {
+        await Promise.all(
+            LOCALES.map(async (locale) => {
+                translators.set(locale, createTranslator(locale, await loadCatalog(locale)));
+            }),
+        );
+    },
+    decorators: [withLocale],
+    globalTypes: {
+        locale: {
+            description: "表示言語",
+            toolbar: {
+                title: "言語",
+                icon: "globe",
+                items: LOCALES.map((locale) => ({ value: locale, title: LOCALE_NAMES[locale] })),
+                dynamicTitle: true,
+            },
+        },
+    },
     parameters: {
         layout: "fullscreen",
         viewport: {
@@ -37,7 +81,10 @@ const preview: Preview = {
             },
         },
     },
-    initialGlobals: { viewport: { value: "desktop", isRotated: false } },
+    initialGlobals: {
+        viewport: { value: "desktop", isRotated: false },
+        locale: SOURCE_LOCALE,
+    },
 };
 
 export default preview;
