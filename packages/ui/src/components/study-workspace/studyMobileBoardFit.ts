@@ -1,13 +1,16 @@
-// スマートフォンの盤の寸法（マスを c px とする）。持ち駒は盤の左右に縦に置き、盤は幅 9c + 33px・
-// 高さ 9c + 44px（枠と段ラベル）、左右の駒台は幅 0.8c + 20px で間が 8px ずつ（全体の幅 10.6c + 89px）。
-// 駒台は 7 種類の駒（1 つ 0.8c + 8px、間 4px）と先後の印・余白（70px）で 5.6c + 126px あり、小さい
-// マスでは盤より高い。持ち駒が増えても移動の行が動かないよう、高い方を常に確保する。
-// 盤の下の操作に場所を残し、幅と高さに収まるいちばん大きいマスで描く。
+// スマートフォンの盤の寸法（マスを c px とする）。盤は幅 9c + 33px・高さ 9c + 44px（枠と筋・段のラベル）。
+// 持ち駒の置き方は 2 通りあり、盤の下に同じ高さを残したときにマスが大きくなる方を選ぶ。
+// - 上下: 対局画面と同じく、盤の上下に横長の駒台（1 段 0.8c + 16px、盤との間 4px）。盤を横幅いっぱいに
+//   描ける（全体の高さ 10.6c + 84px）。
+// - 左右: 盤の左右に縦長の駒台（幅 0.8c + 20px、間 8px。全体の幅 10.6c + 89px）。縦長の駒台は 7 種類の駒
+//   （1 つ 0.8c + 8px、間 4px）と先後の印・余白（70px）で 5.6c + 126px あり、小さいマスでは盤より高い。
+//   盤の上下が詰まるので、低い画面ではこちらの方がマスを大きくできる。
+// どちらの駒台も、持ち駒が増えても移動の行が動かないよう、高さを常に確保する。
 const MOBILE_MAX_CELL_SIZE = 52;
 const MOBILE_MIN_CELL_SIZE = 20;
-// 局面の帯・解析操作・棋譜の見出しと、タップできる指し手を 3 行分確保する。
-const MOBILE_MOVES_HEIGHT = 320;
-const MOBILE_LOWER_MIN_HEIGHT = 150;
+// 盤の下に残す高さ。局面の帯と解析の操作（約 104px）に、候補手の 1 行分。棋譜・グラフの表示で
+// 足りない分は表示の場所を縦に送って見せる（盤の大きさと位置は表示で変えない）。
+const MOBILE_LOWER_HEIGHT = 150;
 // 低い画面で残す下限は、局面の帯（2 段で 56px）と間の分。
 const MOBILE_LOWER_SHORT_HEIGHT = 64;
 // コメント欄の高さの下限（入力欄と、別の画面の変更との突き合わせの操作が収まる高さ）。
@@ -21,46 +24,83 @@ const MOBILE_SLIGHT_MIN_SCALE = 0.9;
 // 下限のマスでも入らないときの縮小の下限。これより縮めると駒が読めないので、下の欄を削って盤を残す。
 const MOBILE_MIN_SCALE = 0.6;
 
-const mobileBoardBlockHeight = (cell: number): number =>
-    Math.max(cell * 9 + 44, Math.ceil(cell * 5.6 + 126));
+export type MobileHandPlacement = "rows" | "sides";
+
+export type MobileBoardFit = {
+    cellSize: number;
+    scale: number;
+    boardHeight: number;
+    handPlacement: MobileHandPlacement;
+};
+
+const LAYOUTS: Record<
+    MobileHandPlacement,
+    { widthCell: (width: number) => number; blockHeight: (cell: number) => number }
+> = {
+    rows: {
+        widthCell: (width) => Math.floor((width - 33) / 9),
+        blockHeight: (cell) => Math.ceil(cell * 10.6 + 84),
+    },
+    sides: {
+        widthCell: (width) => Math.floor((width - 89) / 10.6),
+        blockHeight: (cell) => Math.max(cell * 9 + 44, Math.ceil(cell * 5.6 + 126)),
+    },
+};
+
+/** 幅 `width`・高さ `space` に収まるいちばん大きいマス。下限のマスでも入らなければ null。 */
+const largestCell = (
+    handPlacement: MobileHandPlacement,
+    width: number,
+    space: number,
+): MobileBoardFit | null => {
+    const { widthCell, blockHeight } = LAYOUTS[handPlacement];
+    for (
+        let cell = Math.min(MOBILE_MAX_CELL_SIZE, widthCell(width));
+        cell >= MOBILE_MIN_CELL_SIZE;
+        cell--
+    ) {
+        const boardHeight = blockHeight(cell);
+        if (boardHeight <= space) return { cellSize: cell, scale: 1, boardHeight, handPlacement };
+    }
+    return null;
+};
 
 /**
- * 幅 `width`・高さ `height` の表示の場所に置く、盤のマスの大きさ・縮小率・盤の高さ。下限のマスでも
- * 入らない低い画面では、下限のマスで描いて見た目だけ縮める（はみ出して切れるより、小さくても全体が
- * 見える方がよい）。縮小の下限でも入らないときは、表示の場所を縦に送って見せる。
+ * 幅 `width`・高さ `height` の表示の場所に置く、盤のマスの大きさ・縮小率・盤の高さと持ち駒の置き方。
+ * 下限のマスでも入らない低い画面では、持ち駒を左右に置き、下限のマスで描いて見た目だけ縮める（はみ出して
+ * 切れるより、小さくても全体が見える方がよい）。縮小の下限でも入らないときは、表示の場所を縦に送って見せる。
  */
-export const fitMobileBoard = (
-    width: number,
-    height: number,
-): { cellSize: number; scale: number; boardHeight: number } => {
-    const widthCell = Math.min(MOBILE_MAX_CELL_SIZE, Math.floor((width - 89) / 10.6));
-    // 低い画面では、盤を縮める前に下の欄を棋譜の帯 1 行ぶんまで削る。
-    const fullHeight = mobileBoardBlockHeight(MOBILE_MIN_CELL_SIZE);
-    for (const lower of [MOBILE_MOVES_HEIGHT, MOBILE_LOWER_MIN_HEIGHT, MOBILE_LOWER_SHORT_HEIGHT]) {
+export const fitMobileBoard = (width: number, height: number): MobileBoardFit => {
+    const sidesMinHeight = LAYOUTS.sides.blockHeight(MOBILE_MIN_CELL_SIZE);
+    const sidesMinWidth = MOBILE_MIN_CELL_SIZE * 10.6 + 89;
+    // 低い画面では、盤を縮める前に下の欄を局面の帯 1 行ぶんまで削る。
+    for (const lower of [MOBILE_LOWER_HEIGHT, MOBILE_LOWER_SHORT_HEIGHT]) {
         const space = height - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP - lower;
-        for (let cell = widthCell; cell >= MOBILE_MIN_CELL_SIZE; cell--) {
-            const boardHeight = mobileBoardBlockHeight(cell);
-            if (boardHeight <= space) return { cellSize: cell, scale: 1, boardHeight };
-        }
-        const slightScale = Math.min(
-            1,
-            space / fullHeight,
-            width / (MOBILE_MIN_CELL_SIZE * 10.6 + 89),
-        );
-        if (lower === MOBILE_LOWER_MIN_HEIGHT && slightScale >= MOBILE_SLIGHT_MIN_SCALE) {
+        const rows = largestCell("rows", width, space);
+        const sides = largestCell("sides", width, space);
+        if (rows !== null && (sides === null || rows.cellSize >= sides.cellSize)) return rows;
+        if (sides !== null) return sides;
+        const slightScale = Math.min(1, space / sidesMinHeight, width / sidesMinWidth);
+        if (lower === MOBILE_LOWER_HEIGHT && slightScale >= MOBILE_SLIGHT_MIN_SCALE) {
             return {
                 cellSize: MOBILE_MIN_CELL_SIZE,
                 scale: slightScale,
-                boardHeight: fullHeight * slightScale,
+                boardHeight: sidesMinHeight * slightScale,
+                handPlacement: "sides",
             };
         }
     }
     const boardSpace = height - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP - MOBILE_LOWER_SHORT_HEIGHT;
     const scale = Math.max(
         MOBILE_MIN_SCALE,
-        Math.min(1, boardSpace / fullHeight, width / (MOBILE_MIN_CELL_SIZE * 10.6 + 89)),
+        Math.min(1, boardSpace / sidesMinHeight, width / sidesMinWidth),
     );
-    return { cellSize: MOBILE_MIN_CELL_SIZE, scale, boardHeight: fullHeight * scale };
+    return {
+        cellSize: MOBILE_MIN_CELL_SIZE,
+        scale,
+        boardHeight: sidesMinHeight * scale,
+        handPlacement: "sides",
+    };
 };
 
 /**

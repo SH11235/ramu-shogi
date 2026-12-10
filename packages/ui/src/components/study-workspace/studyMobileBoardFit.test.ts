@@ -2,9 +2,26 @@ import { describe, expect, it } from "vitest";
 import { fitMobileBoard } from "./studyMobileBoardFit";
 
 describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
-    it("幅の広い縦画面で盤の下に局面の帯と棋譜行が収まる", () => {
+    it("縦に長い画面では、持ち駒を盤の上下に置いて盤を横幅いっぱいに描く", () => {
+        // 375×812 の画面の表示の場所。
+        const fit = fitMobileBoard(351, 677);
+        expect(fit.handPlacement).toBe("rows");
+        expect(fit.scale).toBe(1);
+        expect(fit.cellSize).toBe(Math.floor((351 - 33) / 9));
+        expect(677 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(150);
+    });
+
+    it("幅の広い縦画面で、盤の下に局面の帯と候補手の行を残す", () => {
         const fit = fitMobileBoard(721, 765);
-        expect(765 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(320);
+        expect(765 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(150);
+    });
+
+    it("上下に置くとマスが小さくなる低い画面では、持ち駒を盤の左右に置く", () => {
+        // ブラウザの操作の帯が出ている 390×664 の画面の表示の場所。
+        const fit = fitMobileBoard(366, 529);
+        expect(fit.handPlacement).toBe("sides");
+        expect(fit.cellSize).toBe(Math.floor((366 - 89) / 10.6));
+        expect(529 - 40 - 12 - fit.boardHeight).toBeGreaterThanOrEqual(150);
     });
 
     it("小さいマスでは、持ち駒 7 種類の駒台の高さを盤の高さとして確保する", () => {

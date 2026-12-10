@@ -1931,7 +1931,7 @@ function StudyWorkspaceContent({
         topHand: handInfo("top"),
         bottomHand: handInfo("bottom"),
     };
-    // 持ち駒は対局画面と同じく盤の左右に置く（盤の上下を詰めて 1 画面に収める）。
+    // 持ち駒を盤の左右に置いた盤（盤の上下を詰めて 1 画面に収める）。PC・タブレットと、低いスマートフォンの画面で使う。
     const sideHandBoard = (
         <PCBoardContent
             {...boardProps}
@@ -2431,7 +2431,19 @@ function StudyWorkspaceContent({
                                     />
                                 )
                             }
-                            board={sideHandBoard}
+                            renderBoard={(handPlacement) =>
+                                handPlacement === "sides" ? (
+                                    sideHandBoard
+                                ) : (
+                                    <PCBoardContent
+                                        {...boardProps}
+                                        handSize="medium"
+                                        handPlacement="rows"
+                                        handFrame="outline"
+                                        markEmptyHandRows
+                                    />
+                                )
+                            }
                             boardSectionRef={boardSectionRef}
                             nav={navProps}
                             copyMenu={mobileCopyMenu}

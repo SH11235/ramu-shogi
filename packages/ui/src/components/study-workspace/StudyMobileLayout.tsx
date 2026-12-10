@@ -4,7 +4,11 @@ import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject }
 import { useLayoutEffect, useRef, useState } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { MobileNavigation } from "../shogi-match/components/MobileNavigation";
-import { fitMobileBoard, mobileCommentMaxHeight } from "./studyMobileBoardFit";
+import {
+    fitMobileBoard,
+    type MobileHandPlacement,
+    mobileCommentMaxHeight,
+} from "./studyMobileBoardFit";
 
 /**
  * スマートフォンの表示の切り替え。盤・局面の移動・局面の帯はどの表示でも同じ位置に置き、その下の
@@ -85,7 +89,7 @@ export function StudyMobileLayout({
     menu,
     isReading,
     saveStrip,
-    board,
+    renderBoard,
     boardSectionRef,
     nav,
     copyMenu,
@@ -110,7 +114,8 @@ export function StudyMobileLayout({
     isReading: boolean;
     /** 表示の切り替えの下に出す、保存の状態の帯（出さないときは null）。 */
     saveStrip: ReactNode;
-    board: ReactNode;
+    /** 持ち駒を `handPlacement` の置き方で添えた盤。置き方は表示の場所の大きさで決まる。 */
+    renderBoard: (handPlacement: MobileHandPlacement) => ReactNode;
     boardSectionRef: RefObject<HTMLDivElement | null>;
     nav: {
         index: number;
@@ -234,6 +239,7 @@ export function StudyMobileLayout({
                     >
                         <div
                             ref={boardSectionRef}
+                            className="flex flex-col gap-1"
                             style={
                                 boardFit === null
                                     ? undefined
@@ -242,7 +248,7 @@ export function StudyMobileLayout({
                                       } as CSSProperties)
                             }
                         >
-                            {board}
+                            {renderBoard(boardFit?.handPlacement ?? "rows")}
                         </div>
                     </div>
                 </div>
