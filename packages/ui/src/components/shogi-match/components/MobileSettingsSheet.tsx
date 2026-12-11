@@ -383,6 +383,7 @@ function SidePlayerSettings({
 const DISPLAY_TOGGLES: DisplayToggleKey[] = [
     "showBoardLabels",
     "highlightLastMove",
+    "showMoveTargets",
     "showSearchInfo",
 ];
 

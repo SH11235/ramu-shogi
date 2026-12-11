@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { candidateArrowOption, withCandidateArrowOption } from "./displaySettingsFields";
+import {
+    candidateArrowOption,
+    readStoredShowMoveTargets,
+    withCandidateArrowOption,
+} from "./displaySettingsFields";
 import { DEFAULT_DISPLAY_SETTINGS } from "./types";
 
 describe("矢印の表示数", () => {
@@ -15,5 +19,19 @@ describe("矢印の表示数", () => {
 
     it("既定は 2 つ", () => {
         expect(candidateArrowOption(DEFAULT_DISPLAY_SETTINGS)).toBe("2");
+    });
+});
+
+describe("保存した表示設定からの「駒の行き先を表示」", () => {
+    it("切ったと保存してあるときだけ消す", () => {
+        expect(readStoredShowMoveTargets(JSON.stringify({ showMoveTargets: false }))).toBe(false);
+        expect(readStoredShowMoveTargets(JSON.stringify({ showMoveTargets: true }))).toBe(true);
+    });
+
+    it("項目の無い古い保存値・保存なし・壊れた値では出す", () => {
+        expect(readStoredShowMoveTargets(JSON.stringify({ highlightLastMove: true }))).toBe(true);
+        expect(readStoredShowMoveTargets(null)).toBe(true);
+        expect(readStoredShowMoveTargets("{")).toBe(true);
+        expect(readStoredShowMoveTargets("false")).toBe(true);
     });
 });

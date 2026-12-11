@@ -767,6 +767,7 @@
     "match.displaySettings.outsideCoordinatesLabel": "盤の外に筋・段を表示",
     "match.displaySettings.sfenNotationOption": "SFEN（5e）",
     "match.displaySettings.showKifuEvalLabel": "棋譜に評価値を表示",
+    "match.displaySettings.showMoveTargetsLabel": "駒の行き先を表示",
     "match.displaySettings.showSearchInfoLabel": "探索情報（NPS・深さ）を表示",
     "match.displaySettings.squareNotationLabel": "マスの中の座標",
     "match.displaySettings.squareNotationNoneOption": "なし",

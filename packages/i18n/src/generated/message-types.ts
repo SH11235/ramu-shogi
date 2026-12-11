@@ -769,6 +769,7 @@ export interface MessageArgs {
     "match.displaySettings.outsideCoordinatesLabel": undefined;
     "match.displaySettings.sfenNotationOption": undefined;
     "match.displaySettings.showKifuEvalLabel": undefined;
+    "match.displaySettings.showMoveTargetsLabel": undefined;
     "match.displaySettings.showSearchInfoLabel": undefined;
     "match.displaySettings.squareNotationLabel": undefined;
     "match.displaySettings.squareNotationNoneOption": undefined;

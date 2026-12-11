@@ -49,6 +49,9 @@ import { MobileNavigation } from "./shogi-match/components/MobileNavigation";
 import { PCBoardContent } from "./shogi-match/components/PCBoardContent";
 import { PvPreviewDialog } from "./shogi-match/components/PvPreviewDialog";
 import { TabHeader } from "./shogi-match/components/TabHeader";
+import { readStoredShowMoveTargets } from "./shogi-match/displaySettingsFields";
+import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPattern";
+import { useStoredString } from "./shogi-match/hooks/useLocalStorage";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { PromotionSelection } from "./shogi-match/types";
 import { normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
@@ -488,6 +491,12 @@ export function OnlineGameView({
     }));
     const [nnueManagerOpen, setNnueManagerOpen] = useState(false);
     const isMobile = useIsMobile();
+    // 行き先の印は、AI 対局・研究ノートの表示設定で切ったものをこの盤にも効かせる
+    const storedDisplaySettings = useStoredString(DISPLAY_SETTINGS_STORAGE_KEY);
+    const boardDisplaySettings = {
+        ...BOARD_DISPLAY_SETTINGS,
+        showMoveTargets: readStoredShowMoveTargets(storedDisplaySettings),
+    };
 
     // ─── AI 手の盤面適用 ──────────────────────────────────────────────────────
 
@@ -705,7 +714,7 @@ export function OnlineGameView({
                             selection={selection}
                             moveShadow={moveShadow}
                             promotionSelection={promotionSelection}
-                            displaySettings={BOARD_DISPLAY_SETTINGS}
+                            displaySettings={boardDisplaySettings}
                             isEditModeActive={false}
                             isMatchRunning={!gameResult}
                             hideEmptyHandPieces={true}
@@ -739,7 +748,7 @@ export function OnlineGameView({
                             selection={selection}
                             moveShadow={moveShadow}
                             promotionSelection={promotionSelection}
-                            displaySettings={BOARD_DISPLAY_SETTINGS}
+                            displaySettings={boardDisplaySettings}
                             isEditModeActive={false}
                             isMatchRunning={!gameResult}
                             hideEmptyHandPieces={true}

@@ -30,7 +30,7 @@ UI を作る・直すエージェントと人が、実装の前に読む文書�
 | 罫線 | `border-border` (`wafuu-border`) | 行の区切り、欄の区切り |
 | 主操作・先手 | `wafuu-shu` | 1 画面に 1 つの主ボタン、先手の印 |
 | 後手・リンク | `wafuu-ai` | 後手の印、本文中のリンク |
-| 選択・最終手 | `wafuu-kin` / `shogi-last-move-*` | 盤の最終手、選択中の手 |
+| 選択・最終手 | `wafuu-kin` / `shogi-last-move-*` / `shogi-selected-ring` | 盤の最終手、選択中の手、選んだマスの枠 |
 | 状態 | `status-success` / `status-warning` / `destructive` | 結果と失敗の文字・小さな印 |
 | 悪手・疑問手 | `study-blunder` / `study-dubious` | 棋譜の手の印 |
 
