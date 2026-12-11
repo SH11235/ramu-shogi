@@ -57,6 +57,33 @@ function carriesFiles(event: DragEvent): boolean {
     return Array.from(event.dataTransfer.types).includes("Files");
 }
 
+/**
+ * 取り込むファイルを読んで、研究ノートの元にする。大きすぎる・読めない・中身を断ったときは、利用者に見せる
+ * 文言の例外を投げる（そのときだけ `onReadFailure` を呼ぶ）。
+ */
+async function readStudyKifuFile(file: File, onReadFailure: () => void): Promise<StudyKifuSource> {
+    const maxBytes = /\.jsonl?$/i.test(file.name) ? MAX_JSON_FILE_BYTES : MAX_KIFU_FILE_BYTES;
+    if (file.size > maxBytes) {
+        onReadFailure();
+        throw new Error(
+            t("study.importForm.fileTooLargeError", { maxMegabytes: maxBytes / (1024 * 1024) }),
+        );
+    }
+    let bytes: ArrayBuffer;
+    try {
+        bytes = await file.arrayBuffer();
+    } catch {
+        onReadFailure();
+        throw new Error(t("study.importForm.fileReadError"));
+    }
+    try {
+        return parseKifuTextForStudy(bytes, file.name);
+    } catch (failure) {
+        onReadFailure();
+        throw failure;
+    }
+}
+
 export function StudyImportForm({
     onImport,
     storageNote,
@@ -122,25 +149,9 @@ export function StudyImportForm({
 
     const readFile = (file: File, source: "pick" | "drop"): Promise<void> =>
         runExclusive(source, async () => {
-            const maxBytes = /\.jsonl?$/i.test(file.name)
-                ? MAX_JSON_FILE_BYTES
-                : MAX_KIFU_FILE_BYTES;
-            if (file.size > maxBytes) {
-                track("failure", { kind: "kifu_load" });
-                throw new Error(
-                    t("study.importForm.fileTooLargeError", {
-                        maxMegabytes: maxBytes / (1024 * 1024),
-                    }),
-                );
-            }
-            let bytes: ArrayBuffer;
-            try {
-                bytes = await file.arrayBuffer();
-            } catch {
-                track("failure", { kind: "kifu_load" });
-                throw new Error(t("study.importForm.fileReadError"));
-            }
-            await onImport(readKifu(() => parseKifuTextForStudy(bytes, file.name)));
+            await onImport(
+                await readStudyKifuFile(file, () => track("failure", { kind: "kifu_load" })),
+            );
         });
 
     const dropFile = (event: DragEvent<HTMLFieldSetElement>): void => {
@@ -295,6 +306,79 @@ export function StudyStartFromHirateButton({
                     ? t("study.importForm.creatingLabel")
                     : t("study.importForm.createFromStartButton")}
             </Button>
+            {error && (
+                <p role="alert" className="text-sm text-destructive">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** 定跡のファイル（JSON）を選んで研究ノートで開くボタン。研究ノートで開くものを選ぶ画面の「定跡のファイル」で使う。 */
+export function StudyBookFilePicker({
+    onImport,
+    busy = false,
+    className,
+}: {
+    onImport: (source: StudyKifuSource) => Promise<void>;
+    busy?: boolean;
+    className?: string;
+}): ReactElement {
+    const track = useUsageTracker();
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [isReading, setIsReading] = useState(false);
+    const isBusy = isReading || busy;
+    const hintId = useId();
+
+    const readFile = async (file: File): Promise<void> => {
+        if (isBusy) return;
+        setIsReading(true);
+        setError(null);
+        try {
+            await onImport(
+                await readStudyKifuFile(file, () => track("failure", { kind: "kifu_load" })),
+            );
+        } catch (failure) {
+            setError(studyErrorText(failure, t("study.importForm.importError")));
+        } finally {
+            setIsReading(false);
+        }
+    };
+
+    return (
+        <div className={cn("flex flex-col gap-2", className)}>
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                <Button
+                    type="button"
+                    disabled={isBusy}
+                    aria-describedby={hintId}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="sm:self-start"
+                >
+                    {isReading
+                        ? t("study.importForm.importingLabel")
+                        : t("study.bookFilePicker.chooseButton")}
+                </Button>
+                <p id={hintId} className="text-xs text-wafuu-sumi-light">
+                    {t("study.bookFilePicker.formatHint")}
+                </p>
+            </div>
+            <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json"
+                onChange={(event) => {
+                    const input = event.target;
+                    const file = input.files?.[0];
+                    input.value = "";
+                    if (file) void readFile(file);
+                }}
+                className="sr-only"
+                aria-label={t("study.bookFilePicker.chooseButton")}
+                tabIndex={-1}
+            />
             {error && (
                 <p role="alert" className="text-sm text-destructive">
                     {error}

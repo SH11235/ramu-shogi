@@ -66,6 +66,7 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "studies.import_toggle",
     "studies.from_viewer",
     "studies.from_my_games",
+    "studies.from_book_file",
     "study.read_mode.read",
     "study.read_mode.pass",
     "study.read_mode.mate",

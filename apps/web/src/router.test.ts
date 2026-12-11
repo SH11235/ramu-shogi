@@ -16,8 +16,10 @@ const load = async (url: string) => {
 };
 
 describe("router: 旧 URL の転送", () => {
-    it("旧 URL から研究ノートへ移る", async () => {
-        expect((await load("/book-viewer")).pathname).toBe("/studies");
+    it("旧定跡ビュアーの URL から、研究ノートで開く定跡を選ぶ画面へ移る", async () => {
+        const location = await load("/book-viewer");
+        expect(location.pathname).toBe("/studies/new");
+        expect(location.search).toEqual({ from: "book" });
     }, 15_000);
 });
 

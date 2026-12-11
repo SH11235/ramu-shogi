@@ -177,6 +177,14 @@ function ImportSection({
                         {t("studiesPage.list.savedGamesLink")}
                         {!isAuthenticated && <AuthBadge />}
                     </Link>
+                    <Link
+                        data-usage-action="studies.from_book_file"
+                        to="/studies/new"
+                        search={{ from: "book" }}
+                        className={linkClass}
+                    >
+                        {t("studiesPage.list.bookFileLink")}
+                    </Link>
                 </div>
             </div>
         </Section>
