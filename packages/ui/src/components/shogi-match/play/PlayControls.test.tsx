@@ -44,12 +44,12 @@ describe("PlayTurnStatus", () => {
         expect(screen.getByRole("status").textContent).toBe("終局2手経過");
     });
 
-    it("hideAfterFirst では 1 手目から手数を出さず、開始局面の印は残す", () => {
-        const { rerender } = render(<PlayTurnStatus plies="hideAfterFirst" />);
+    it("none では手数も開始局面の印も出さない（スマホは手番の行の札に出す）", () => {
+        const { rerender } = render(<PlayTurnStatus plies="none" />);
         expect(screen.getByRole("status").textContent).toBe("あなたの番です");
         currentPly = 0;
-        rerender(<PlayTurnStatus plies="hideAfterFirst" />);
-        expect(screen.getByRole("status").textContent).toBe("あなたの番です開始局面");
+        rerender(<PlayTurnStatus plies="none" />);
+        expect(screen.getByRole("status").textContent).toBe("あなたの番です");
     });
 });
 
