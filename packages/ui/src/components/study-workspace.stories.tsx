@@ -159,6 +159,43 @@ const mixedTimes = applyStudyOps(analyzed.doc, [
     }),
     putScoreOp(analyzed.ids[3], cp(95), { layerId: studyLayerId(read), depth: 28, pv: ["8c8d"] }),
 ]);
+/** 詰みを含む候補（4 手目の局面に 3 つ、3 手目の局面は手数の分からない詰み）。 */
+const mateCandidates = (() => {
+    const op = (
+        nodeId: string,
+        candidates: Array<{ score: StudyScore; pv: string[] }>,
+    ): StudyOp => ({
+        type: "putAnalysis",
+        layerId: studyLayerId(read),
+        nodeId,
+        result: {
+            runId: "mate",
+            completion: "completed",
+            depth: 28,
+            nodes: null,
+            timeMs: null,
+            execution: { threads: null, hashMb: null, parallelWorkers: null },
+            candidates: candidates.map((candidate, index) => ({
+                rank: index + 1,
+                score: candidate.score,
+                depth: 28,
+                seldepth: null,
+                pv: candidate.pv,
+            })),
+        },
+    });
+    return applyStudyOps(analyzed.doc, [
+        { type: "ensureLayer", spec: read, display: { label: "RAMU・30 秒", nnueName: "RAMU" } },
+        op(analyzed.ids[4], [
+            { score: { kind: "mate", winner: "sente", plies: 7 }, pv: ["2f2e", "8d8e", "2e2d"] },
+            { score: cp(350), pv: ["6i7h", "8d8e"] },
+            { score: { kind: "mate", winner: "gote", plies: 16 }, pv: ["5i4h", "8d8e"] },
+        ]),
+        op(analyzed.ids[3], [
+            { score: { kind: "mate", winner: "gote", plies: null }, pv: ["8c8d", "2f2e"] },
+        ]),
+    ]);
+})();
 const materialRead = buildStudyLayerSpec({
     engine: TEST_LAYER_SPEC.engine,
     appVersion: "0.0.0",
@@ -413,6 +450,16 @@ export const 全体の解析が終わった: Story = {
         analysis: createAnalysis({ mode: "full", progress: { completed: 4, total: 5 } }),
         nextAnalysis: createAnalysis({ completedRuns: 1 }),
     },
+};
+
+export const 詰みを含む候補: Story = {
+    args: { doc: mateCandidates, initialPly: 4 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+};
+
+export const 詰みを含む候補_スマホ: Story = {
+    args: { doc: mateCandidates, initialPly: 4 },
+    globals: { viewport: { value: "phone", isRotated: false } },
 };
 
 export const 読む_読み始め: Story = {

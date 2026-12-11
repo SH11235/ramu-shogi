@@ -813,6 +813,11 @@ export interface MessageArgs {
     "match.evalGraph.graphLabel": undefined;
     "match.evalGraph.heading": undefined;
     "match.evalGraph.jumpToMarkerLabel": { "label": string | number };
+    "match.evalGraph.legendBlunder": undefined;
+    "match.evalGraph.legendDubious": undefined;
+    "match.evalGraph.legendGote": undefined;
+    "match.evalGraph.legendLabel": undefined;
+    "match.evalGraph.legendSente": undefined;
     "match.evalGraph.mouseNavigationHint": undefined;
     "match.evalGraph.plyLabel": { "count": number };
     "match.evalGraph.touchNavigationHint": undefined;
@@ -847,6 +852,8 @@ export interface MessageArgs {
     "match.hint.evenLabel": undefined;
     "match.hint.heading": undefined;
     "match.hint.losingLabel": undefined;
+    "match.hint.mateLoseLabel": { "plies": string };
+    "match.hint.mateWinLabel": { "plies": string };
     "match.hint.nodesValue": { "nodes": string | number };
     "match.hint.openCandidatesButton": undefined;
     "match.hint.previewInstructions": undefined;
@@ -890,6 +897,8 @@ export interface MessageArgs {
     "match.kifuEval.helpButton": undefined;
     "match.kifuEval.helpTitle": undefined;
     "match.kifuEval.hoverDetailsMessage": undefined;
+    "match.kifuEval.mateDistance": { "plies": string; "winner": string };
+    "match.kifuEval.mateScore": { "plies": string; "winner": string };
     "match.kifuEval.negativeLabel": undefined;
     "match.kifuEval.positiveLabel": undefined;
     "match.kifuEval.senteAdvantageLabel": undefined;
@@ -2154,6 +2163,7 @@ export interface MessageArgs {
     "study.evalGraph.analysisWithLayerLabel": { "layer": string | number };
     "study.evalGraph.blunderMarkerLabel": { "position": string | number };
     "study.evalGraph.depthLabel": { "depth": string | number };
+    "study.evalGraph.dubiousMarkerLabel": { "position": string | number };
     "study.evalGraph.emptyLabel": undefined;
     "study.evalGraph.heading": undefined;
     "study.evalGraph.importedLabel": undefined;
@@ -2414,7 +2424,6 @@ export interface MessageArgs {
     "study.playFromPosition.description": undefined;
     "study.playFromPosition.title": undefined;
     "study.position.goteLabel": undefined;
-    "study.position.mateScoreLabel": { "score": string | number };
     "study.position.moveLabel": { "move": string | number; "ply": string | number };
     "study.position.moveNumberLabel": { "ply": string | number };
     "study.position.otherLabel": undefined;

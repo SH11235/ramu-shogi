@@ -83,9 +83,9 @@ export function PlayTurnStatus({
 }: {
     /**
      * 手数の出し方。`lastMove` は対局中、手数の代わりに直前の手（「2 ☖3四歩」）を出す（PC）。
-     * `hideAfterFirst` は 1 手目からは出さない（スマホ。直前の手は手番の行の札に出す）。
+     * `none` は出さない（スマホ。直前の手と開始局面の印は手番の行の札に出す）。
      */
-    plies?: "count" | "lastMove" | "hideAfterFirst";
+    plies?: "count" | "lastMove" | "none";
     className?: string;
 }): ReactElement {
     const { play } = useShogiMatchConfig();
@@ -115,10 +115,10 @@ export function PlayTurnStatus({
     }
 
     return (
-        // 1 行に保つ。幅が足りないときは、手番の文と知らせの後ろを切る。
+        // 1 行に保つ。幅が足りないときは、手番の文と知らせの後ろを切り、隣の時計に重ねない。
         <output
             className={cn(
-                "flex min-h-7 min-w-0 items-center gap-2 whitespace-nowrap text-sm font-semibold",
+                "flex min-h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-sm font-semibold",
                 tone === "mine"
                     ? "text-wafuu-shu"
                     : tone === "theirs"
@@ -142,7 +142,7 @@ export function PlayTurnStatus({
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
                 plies === "lastMove" && phase !== "finished" && lastMove ? (
                     <PlayLastMoveText move={lastMove} className="shrink-0" />
-                ) : plies === "hideAfterFirst" && moves.length > 0 ? null : (
+                ) : plies === "none" ? null : (
                     <span className="shrink-0 whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
                         {moves.length === 0
                             ? t("match.playControls.initialPositionLabel")

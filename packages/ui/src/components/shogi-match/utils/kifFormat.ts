@@ -472,7 +472,38 @@ function squareToSimple(sq: string): string {
     return `${file}${RANK_KANJI[rank]}`;
 }
 
+/** 詰みの手数を文の引数にする（手数の分からない詰みは "none"）。 */
+export function matePliesArg(scoreMate: number): string {
+    return Math.abs(scoreMate) === MATE_WITHOUT_PLY ? "none" : String(Math.abs(scoreMate));
+}
+
+function isMateScore(scoreMate?: number | null): scoreMate is number {
+    return (
+        scoreMate != null &&
+        (Number.isInteger(scoreMate) || Math.abs(scoreMate) === MATE_WITHOUT_PLY)
+    );
+}
+
+/** 詰みを画面の表記にする（「☗詰み7手」。英語は「mate 7」「mate -16」）。詰みでなければ空文字。 */
 export function formatMateScore(scoreMate?: number | null): string {
+    if (!isMateScore(scoreMate)) return "";
+    return t("match.kifuEval.mateScore", {
+        winner: mateScoreSide(scoreMate),
+        plies: matePliesArg(scoreMate),
+    });
+}
+
+/** 詰みを、詰ませる側の印を付けずに書く（「詰み7手」。英語は「mate 7」「mate -16」）。印を別に置く欄で使う。 */
+export function formatMateDistance(scoreMate?: number | null): string {
+    if (!isMateScore(scoreMate)) return "";
+    return t("match.kifuEval.mateDistance", {
+        winner: mateScoreSide(scoreMate),
+        plies: matePliesArg(scoreMate),
+    });
+}
+
+/** USI の info と同じ「mate 7」「mate -16」の表記（エンジンのログ用。表示言語に依らない）。 */
+export function formatUsiMateScore(scoreMate?: number | null): string {
     if (scoreMate === MATE_WITHOUT_PLY) return "mate +";
     if (scoreMate === -MATE_WITHOUT_PLY) return "mate -";
     if (Object.is(scoreMate, -0)) return "mate -0";
@@ -489,7 +520,7 @@ export function mateScoreSide(scoreMate: number): Player {
     return scoreMate < 0 || Object.is(scoreMate, -0) ? "gote" : "sente";
 }
 
-/** 評価値を表示用に整形する（例: "+50", "mate 3", "mate -5"）。 */
+/** 評価値を表示用に整形する（例: "+50"、詰みは "☗詰み3手"）。 */
 export function formatEval(evalCp?: number, evalMate?: number, _ply?: number): string {
     const mateScore = formatMateScore(evalMate);
     if (mateScore) return mateScore;

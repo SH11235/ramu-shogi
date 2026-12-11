@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MATE_WITHOUT_PLY } from "../utils/kifFormat";
 import { describeEval, rankHintMoves } from "./PlayHintCard";
 
 describe("describeEval（ヒントの評価値を、手番の人から見た言葉にする）", () => {
@@ -22,15 +23,24 @@ describe("describeEval（ヒントの評価値を、手番の人から見た言�
         expect(describeEval({ evalCp: -3000 }, "sente").text).toBe("敗勢");
     });
 
-    it("mate はどちらの手番でも同じスコアを表示する", () => {
+    it("詰みは手番の人から見た言葉で書き、詰ませる側を返す", () => {
         expect(describeEval({ evalMate: 5, evalCp: 100 }, "sente")).toEqual({
-            text: "mate 5",
+            text: "詰み5手",
             tone: "good",
+            winner: "sente",
         });
         expect(describeEval({ evalMate: 5 }, "gote")).toEqual({
-            text: "mate 5",
+            text: "5手で詰まされる",
             tone: "bad",
+            winner: "sente",
         });
+        expect(describeEval({ evalMate: -16 }, "sente").text).toBe("16手で詰まされる");
+    });
+
+    it("手数の分からない詰みは手数を書かない", () => {
+        expect(describeEval({ evalMate: MATE_WITHOUT_PLY }, "sente").text).toBe("詰み");
+        expect(describeEval({ evalMate: -MATE_WITHOUT_PLY }, "sente").text).toBe("詰まされる");
+        expect(describeEval({ evalMate: -0 }, "sente").text).toBe("詰まされる");
     });
 
     it("評価値が無ければ何も書かない", () => {
