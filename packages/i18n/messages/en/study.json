@@ -582,5 +582,17 @@
     "workspaceHeader.settingsButton": "Settings",
     "workspaceHeader.settingsTooltip": "{ai} · {threads, plural, one {# thread} other {# threads}}",
     "workspaceHeader.shareButton": "Share",
-    "workspaceHeader.titleInputLabel": "Study note title"
+    "workspaceHeader.titleInputLabel": "Study note title",
+    "book.groupLabel": "Book",
+    "book.openButton": "Open book file",
+    "book.replaceButton": "Open another book file (current: {name})",
+    "book.closeButton": "Close book",
+    "book.loading": "Loading…",
+    "book.notInBook": "Not in book",
+    "book.playMoveButton": "Go to {move}",
+    "book.valueColumn": "Eval",
+    "book.countColumn": "Count",
+    "book.notBookError": "Not a YaneuraOu book file (.db)",
+    "book.unsortedError": "Book files not sorted by position can't be opened",
+    "book.readError": "Couldn't read the file"
 }

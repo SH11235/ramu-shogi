@@ -319,6 +319,8 @@ export function useStudyMoveEditing({
         /** 盤・持ち駒の操作（`useMoveExecution` の結果）。 */
         board,
         passFromCurrent,
+        /** いまの局面から手を指す（ノートに無い手なら足してから、その手へ移る）。 */
+        playMove: addMoveFromCurrent,
         addPvAsVariation,
         promoteLineToMain,
     };

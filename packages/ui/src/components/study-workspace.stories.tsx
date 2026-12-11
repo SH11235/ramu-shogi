@@ -1,8 +1,11 @@
 import {
     applyStudyOps,
+    applyUsiMoveStrict,
     buildStudyLayerSpec,
+    createInitialPositionState,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
+    positionToBookKey,
     type StudyAnalysisResult,
     type StudyDocument,
     type StudyLayerSpec,
@@ -1184,5 +1187,91 @@ export const 読む_別のAIの途中の値では印が付かない: Story = {
         await expect(
             within(thirdMove).queryByRole("img", { name: "悪手" }),
         ).not.toBeInTheDocument();
+    },
+};
+
+/** 平手から `moves` を指した局面の、定跡のキー（盤面・手番・持ち駒）。 */
+const bookKeyAfter = (...moves: string[]): string => {
+    let state = createInitialPositionState();
+    for (const move of moves) {
+        const result = applyUsiMoveStrict(state, move);
+        if (!result.ok) throw new Error(move);
+        state = result.next;
+    }
+    return positionToBookKey(state);
+};
+
+/** やねうら王形式の定跡ファイル（局面の順に並べる）。値は指した側から見た値。 */
+const sampleBook = (() => {
+    const entries: Record<string, string[]> = {
+        [bookKeyAfter("7g7f", "3c3d", "2g2f")]: [
+            "8c8d none -45 32 1520",
+            "4c4d none -62 30 830",
+            "3a4b none -70 28 214",
+            "9c9d none 12 24 35",
+        ],
+        [bookKeyAfter("7g7f", "3c3d", "2g2f", "8c8d")]: [
+            "2f2e none 48 30 1210",
+            "6i7h none 40 28 402",
+        ],
+    };
+    return [
+        "#YANEURAOU-DB2016 1.00",
+        ...Object.keys(entries)
+            .sort()
+            .flatMap((key) => [`sfen ${key} 1`, ...entries[key]]),
+        "",
+    ].join("\n");
+})();
+
+/** 研究ノートの画面の「定跡ファイルを開く」で、ファイルを選んだことにする。 */
+const openBookFile =
+    (text: string, name = "standard_book.db") =>
+    async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+        const input = await waitFor(() => {
+            const found = canvasElement.querySelector<HTMLInputElement>(
+                'input[type="file"][accept=".db"]',
+            );
+            if (!found) throw new Error("定跡ファイルの入力が無い");
+            return found;
+        });
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([text], name));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await within(canvasElement).findByRole("button", { name: /へ進む$/ });
+    };
+
+/** 定跡ファイルを開いた局面。定跡の手は先手から見た評価値で並び、ノートにある手は太字。 */
+export const 定跡_pc: Story = {
+    args: { doc: analyzed.doc, initialPly: 3 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+    play: openBookFile(sampleBook),
+};
+
+export const 定跡_スマホ: Story = {
+    args: { doc: analyzed.doc, initialPly: 3 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: openBookFile(sampleBook),
+};
+
+/** 定跡に無い局面へ進んだとき。 */
+export const 定跡にない局面_pc: Story = {
+    args: { doc: analyzed.doc, initialPly: 1 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const input = await waitFor(() => {
+            const found = canvasElement.querySelector<HTMLInputElement>(
+                'input[type="file"][accept=".db"]',
+            );
+            if (!found) throw new Error("定跡ファイルの入力が無い");
+            return found;
+        });
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([sampleBook], "standard_book.db"));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await canvas.findByText("定跡にない局面");
     },
 };

@@ -502,9 +502,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return stagingRobotsResponse();
     }
 
-    if (pathname === "/book-viewer")
-        return Response.redirect(new URL(`/studies${url.search}`, url.origin).toString(), 301);
-
     const legacyRedirect = legacyPublicGameRedirect(url);
     if (legacyRedirect) return legacyRedirect;
 

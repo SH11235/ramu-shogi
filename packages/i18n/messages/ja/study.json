@@ -582,5 +582,17 @@
     "workspaceHeader.settingsButton": "解析の設定",
     "workspaceHeader.settingsTooltip": "{ai}・{threads, plural, other {# スレッド}}",
     "workspaceHeader.shareButton": "共有",
-    "workspaceHeader.titleInputLabel": "研究ノートの表題"
+    "workspaceHeader.titleInputLabel": "研究ノートの表題",
+    "book.groupLabel": "定跡",
+    "book.openButton": "定跡ファイルを開く",
+    "book.replaceButton": "別の定跡ファイルを開く（いま: {name}）",
+    "book.closeButton": "定跡を閉じる",
+    "book.loading": "読み込み中…",
+    "book.notInBook": "定跡にない局面",
+    "book.playMoveButton": "{move}へ進む",
+    "book.valueColumn": "評価値",
+    "book.countColumn": "回数",
+    "book.notBookError": "やねうら王形式の定跡ファイル (.db) ではありません",
+    "book.unsortedError": "局面の順に並んでいない定跡ファイルは開けません",
+    "book.readError": "ファイルを読めませんでした"
 }

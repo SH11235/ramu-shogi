@@ -209,6 +209,12 @@ export { positionToBookKey } from "./book/book";
 export type { BookTree, BookTreeNode } from "./book/tree";
 export { bookKeyFromPositionText } from "./book/tree";
 export { applyUsiMoveStrict } from "./book/usi-move";
+export type {
+    YaneuraOuBook,
+    YaneuraOuBookErrorCode,
+    YaneuraOuBookMove,
+} from "./book/yaneuraou-db";
+export { openYaneuraOuBook, YaneuraOuBookError } from "./book/yaneuraou-db";
 export { BookSliceError, parseBookSlice } from "./study/book-slice";
 
 // ============================================================

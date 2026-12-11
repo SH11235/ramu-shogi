@@ -582,5 +582,17 @@
     "workspaceHeader.settingsButton": "分析設定",
     "workspaceHeader.settingsTooltip": "{ai}・{threads, plural, other {# 個執行緒}}",
     "workspaceHeader.shareButton": "分享",
-    "workspaceHeader.titleInputLabel": "研究筆記標題"
+    "workspaceHeader.titleInputLabel": "研究筆記標題",
+    "book.groupLabel": "開局庫",
+    "book.openButton": "開啟開局庫檔案",
+    "book.replaceButton": "開啟其他開局庫檔案（目前: {name}）",
+    "book.closeButton": "關閉開局庫",
+    "book.loading": "讀取中…",
+    "book.notInBook": "不在開局庫中的局面",
+    "book.playMoveButton": "走到{move}",
+    "book.valueColumn": "評估值",
+    "book.countColumn": "次數",
+    "book.notBookError": "不是 YaneuraOu 格式的開局庫檔案 (.db)",
+    "book.unsortedError": "無法開啟未依局面排序的開局庫檔案",
+    "book.readError": "無法讀取檔案"
 }

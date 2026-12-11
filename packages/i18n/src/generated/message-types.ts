@@ -2049,6 +2049,18 @@ export interface MessageArgs {
     "study.analysisSettings.usePassDescription": undefined;
     "study.analysisSettings.usePassLabel": undefined;
     "study.apiError.rateLimited": undefined;
+    "study.book.closeButton": undefined;
+    "study.book.countColumn": undefined;
+    "study.book.groupLabel": undefined;
+    "study.book.loading": undefined;
+    "study.book.notBookError": undefined;
+    "study.book.notInBook": undefined;
+    "study.book.openButton": undefined;
+    "study.book.playMoveButton": { "move": string | number };
+    "study.book.readError": undefined;
+    "study.book.replaceButton": { "name": string | number };
+    "study.book.unsortedError": undefined;
+    "study.book.valueColumn": undefined;
     "study.bookExport.approveToggleLabel": undefined;
     "study.bookExport.approvedToggleLabel": undefined;
     "study.bookExport.belowThresholdHeading": { "approved": number; "count": number };
