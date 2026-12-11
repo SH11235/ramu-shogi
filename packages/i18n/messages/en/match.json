@@ -97,6 +97,7 @@
     "displaySettings.candidateArrowsTwoOption": "2",
     "displaySettings.heading": "Display",
     "displaySettings.highlightLastMoveLabel": "Mark last move",
+    "displaySettings.showMoveTargetsLabel": "Show legal moves",
     "displaySettings.japaneseNotationOption": "Japanese (５五)",
     "displaySettings.outsideCoordinatesLabel": "Outside coordinates",
     "displaySettings.sfenNotationOption": "SFEN (5e)",

@@ -767,6 +767,7 @@
     "match.displaySettings.outsideCoordinatesLabel": "Outside coordinates",
     "match.displaySettings.sfenNotationOption": "SFEN (5e)",
     "match.displaySettings.showKifuEvalLabel": "Show eval in kifu",
+    "match.displaySettings.showMoveTargetsLabel": "Show legal moves",
     "match.displaySettings.showSearchInfoLabel": "Show search info (NPS, depth)",
     "match.displaySettings.squareNotationLabel": "Square notation",
     "match.displaySettings.squareNotationNoneOption": "None",

@@ -34,7 +34,7 @@ interface MobileBoardSectionProps {
     // === 表示設定（変更頻度: 低） ===
     displaySettings: Pick<
         DisplaySettings,
-        "highlightLastMove" | "squareNotation" | "showBoardLabels"
+        "highlightLastMove" | "showMoveTargets" | "squareNotation" | "showBoardLabels"
     >;
 
     // === 編集状態 ===
@@ -224,6 +224,7 @@ export function MobileBoardSection({
                 squareNotation={displaySettings.squareNotation}
                 showBoardLabels={displaySettings.showBoardLabels}
                 moveShadow={isEditModeActive ? null : moveShadow}
+                showMoveTargets={displaySettings.showMoveTargets}
                 hintMove={hintMove}
                 arrows={arrows}
                 overlay={boardOverlay}

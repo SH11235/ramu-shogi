@@ -767,6 +767,7 @@
     "match.displaySettings.outsideCoordinatesLabel": "在棋盤外顯示筋與段",
     "match.displaySettings.sfenNotationOption": "SFEN（5e）",
     "match.displaySettings.showKifuEvalLabel": "在棋譜顯示評估值",
+    "match.displaySettings.showMoveTargetsLabel": "顯示棋子可走的格",
     "match.displaySettings.showSearchInfoLabel": "顯示搜尋資訊（NPS、深度）",
     "match.displaySettings.squareNotationLabel": "格內座標",
     "match.displaySettings.squareNotationNoneOption": "無",

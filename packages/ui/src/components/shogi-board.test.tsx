@@ -40,6 +40,14 @@ const square = (container: HTMLElement, id: string): HTMLElement => {
     if (!el) throw new Error(`square ${id} not found`);
     return el;
 };
+const moveTargets = (container: HTMLElement): string[] =>
+    [...container.querySelectorAll<HTMLElement>("[data-move-target]")]
+        .map((el) => {
+            const id =
+                el.parentElement?.querySelector<HTMLElement>("[data-square]")?.dataset.square;
+            return `${id}:${el.dataset.moveTarget}`;
+        })
+        .sort();
 const shadowSquares = (container: HTMLElement): string[] =>
     [...container.querySelectorAll<HTMLElement>("[data-move-shadow]")]
         .map((el) => el.dataset.square ?? "")
@@ -170,11 +178,29 @@ describe("ShogiBoard の駒の影", () => {
         expect(upsideDown(<ShogiBoard grid={grid} moveShadow={gote} flipBoard />)).toBe(false);
     });
 
-    it("成り選択が出ている間は影を出さない", () => {
+    it("成り選択が出ている間は影も行き先の印も出さない", () => {
         const { container } = render(
             <ShogiBoard grid={grid} moveShadow={shadow} promotionSquare="5e" />,
         );
         expect(shadowSquares(container)).toEqual([]);
+        expect(moveTargets(container)).toEqual([]);
+    });
+
+    it("行き先のすべてのマスに、マウスを乗せなくても印を出す（駒のあるマスは取れる印）", () => {
+        const withCapture: ShogiBoardMoveShadow = {
+            ...shadow,
+            targets: new Set(["5e", "4e", "5c"]),
+        };
+        const { container } = render(<ShogiBoard grid={grid} moveShadow={withCapture} />);
+        expect(moveTargets(container)).toEqual(["4e:empty", "5c:capture", "5e:empty"]);
+    });
+
+    it("行き先の印を切っても、マウスを乗せたときの影は残す", () => {
+        const { container } = render(
+            <ShogiBoard grid={grid} moveShadow={shadow} showMoveTargets={false} />,
+        );
+        expect(moveTargets(container)).toEqual([]);
+        expect(shadowSquares(container)).toEqual(["4e", "5e"]);
     });
 
     it("影を出している間にマウスを動かしても、React の再描画は起きない", () => {

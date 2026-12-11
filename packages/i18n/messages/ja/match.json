@@ -97,6 +97,7 @@
     "displaySettings.candidateArrowsTwoOption": "2",
     "displaySettings.heading": "表示設定",
     "displaySettings.highlightLastMoveLabel": "直前の手を強調",
+    "displaySettings.showMoveTargetsLabel": "駒の行き先を表示",
     "displaySettings.japaneseNotationOption": "日本式（５五）",
     "displaySettings.outsideCoordinatesLabel": "盤の外に筋・段を表示",
     "displaySettings.sfenNotationOption": "SFEN（5e）",

@@ -27,6 +27,7 @@ interface DisplaySettingsPanelProps {
 const TOGGLES: DisplayToggleKey[] = [
     "showBoardLabels",
     "highlightLastMove",
+    "showMoveTargets",
     "showKifuEval",
     "showSearchInfo",
     "enableWheelNavigation",

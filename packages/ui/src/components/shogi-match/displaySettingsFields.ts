@@ -70,6 +70,7 @@ export type DisplayToggleKey = Extract<
     keyof DisplaySettings,
     | "showBoardLabels"
     | "highlightLastMove"
+    | "showMoveTargets"
     | "showKifuEval"
     | "showSearchInfo"
     | "enableWheelNavigation"
@@ -78,6 +79,7 @@ export type DisplayToggleKey = Extract<
 export const DISPLAY_TOGGLE_LABELS: Readonly<Record<DisplayToggleKey, SimpleMessageId>> = {
     showBoardLabels: "match.displaySettings.outsideCoordinatesLabel",
     highlightLastMove: "match.displaySettings.highlightLastMoveLabel",
+    showMoveTargets: "match.displaySettings.showMoveTargetsLabel",
     showKifuEval: "match.displaySettings.showKifuEvalLabel",
     showSearchInfo: "match.displaySettings.showSearchInfoLabel",
     enableWheelNavigation: "match.displaySettings.wheelNavigationLabel",

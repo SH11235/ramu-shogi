@@ -46,6 +46,7 @@ import { usePlaySetup } from "./usePlaySetup";
 const DISPLAY_TOGGLES: Array<{ key: DisplayToggleKey; labelId?: SimpleMessageId }> = [
     { key: "showBoardLabels" },
     { key: "highlightLastMove" },
+    { key: "showMoveTargets" },
     // 対局中は効かないので、対局の設定では効く場面を添える
     { key: "enableWheelNavigation", labelId: "match.advancedSettings.replayWheelLabel" },
 ];
