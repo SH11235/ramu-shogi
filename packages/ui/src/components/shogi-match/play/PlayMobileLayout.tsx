@@ -33,6 +33,7 @@ import {
 import { PlayEndStamp } from "./PlayEndStamp";
 import { PlayKifuSheetButton, PlayKifuStrip } from "./PlayEngineReading";
 import { PlayHintButton, PlayHintLine, usePlayHintMove } from "./PlayHintCard";
+import { PlayLastMoveButton } from "./PlayLastMove";
 import { PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
@@ -200,8 +201,8 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             {t("match.playLayout.inProgressHeading")}
                         </h1>
                     )}
-                    {/* 相手の帯と、盤の横の操作（盤の向き・着手音）。対局中は棋譜の帯を出さない（直前の手は盤に示す。
-                        縦を詰めて、盤と操作を 1 画面に収める）。 */}
+                    {/* 相手の帯と、盤の横の操作（盤の向き・着手音）。対局中は棋譜の帯を出さない（直前の手は手番の行の
+                        札に出し、押すと棋譜を開く。縦を詰めて、盤と操作を 1 画面に収める）。 */}
                     {/* 高さは帯（アイコン 32px）に合わせて固定し、結果の行に替わっても盤を動かさない。 */}
                     <div className="flex min-h-10 items-center gap-1">
                         {/* 終局後は、相手の帯の場所に結果を出す（最初に目が行く所）。 */}
@@ -269,9 +270,16 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             {message ? (
                                 <PlayMessage className="text-left" />
                             ) : (
+                                // 直前の手は左端の決まった幅の枠に置き、時計の有無・手の長さで札と手番の文の
+                                // 位置を動かさない。知らせ・ヒントの間は、行の左側をそれに譲る。
                                 <PlayHintLine
-                                    className="flex min-w-0 items-center"
-                                    fallback={<PlayTurnStatus />}
+                                    className="flex min-w-0 flex-1 items-center gap-2"
+                                    fallback={
+                                        <>
+                                            <PlayLastMoveButton showSearch={showReading} />
+                                            <PlayTurnStatus plies="none" />
+                                        </>
+                                    }
                                 />
                             )}
                         </div>
