@@ -457,6 +457,7 @@
     "playControls.illegalDestination": "そこには動かせません",
     "playControls.illegalMoveError": "合法手ではありません",
     "playControls.initialPositionLabel": "開始局面",
+    "playControls.lastMoveButton": "{ply}手目 {move}。棋譜を開く",
     "playControls.movesPlayedLabel": "{count, plural, other {#手経過}}",
     "playControls.namedSideOption": "{name}（{side}）",
     "playControls.openInStudyButton": "研究ノートで調べる",

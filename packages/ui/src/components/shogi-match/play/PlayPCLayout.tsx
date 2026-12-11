@@ -238,7 +238,7 @@ export function PlayPCLayout({
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
                         {t("match.playLayout.inProgressHeading")}
                     </h1>
-                    <PlayTurnStatus className="min-h-9 text-lg" />
+                    <PlayTurnStatus plies="lastMove" className="min-h-9 text-lg" />
                     {/* 知らせ（指せない手など）は手番のそばに出す。高さを確保して下を動かさない。 */}
                     <div className="min-h-5 text-left [&>p]:text-left">
                         <PlayMessage />

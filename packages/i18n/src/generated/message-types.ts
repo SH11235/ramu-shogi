@@ -1137,6 +1137,7 @@ export interface MessageArgs {
     "match.playControls.illegalDestination": undefined;
     "match.playControls.illegalMoveError": undefined;
     "match.playControls.initialPositionLabel": undefined;
+    "match.playControls.lastMoveButton": { "move": string | number; "ply": string | number };
     "match.playControls.movesPlayedLabel": { "count": number };
     "match.playControls.namedSideOption": { "name": string | number; "side": string | number };
     "match.playControls.openInStudyButton": undefined;

@@ -1135,6 +1135,7 @@
     "match.playControls.illegalDestination": "無法移動到該位置",
     "match.playControls.illegalMoveError": "不是合法棋步",
     "match.playControls.initialPositionLabel": "開始局面",
+    "match.playControls.lastMoveButton": "第{ply}手 {move}。開啟棋譜",
     "match.playControls.movesPlayedLabel": "{count, plural, other {已走 # 手}}",
     "match.playControls.namedSideOption": "{name}（{side}）",
     "match.playControls.openInStudyButton": "在研究筆記中檢視",
