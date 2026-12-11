@@ -40,6 +40,7 @@ describe("describeEval（ヒントの評価値を、手番の人から見た言�
     it("手数の分からない詰みは手数を書かない", () => {
         expect(describeEval({ evalMate: MATE_WITHOUT_PLY }, "sente").text).toBe("詰み");
         expect(describeEval({ evalMate: -MATE_WITHOUT_PLY }, "sente").text).toBe("詰まされる");
+        expect(describeEval({ evalMate: -0 }, "sente").text).toBe("詰まされる");
     });
 
     it("評価値が無ければ何も書かない", () => {

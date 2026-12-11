@@ -3,7 +3,7 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useNnueContextOptional } from "../../../providers/NnueContext";
 import { NativeSelect } from "../../native-select";
-import { formatEval, formatMateScore, mateScoreSide } from "../utils/kifFormat";
+import { formatEval, formatMateDistance, mateScoreSide } from "../utils/kifFormat";
 
 export interface AiHintMove {
     usi: string;
@@ -26,14 +26,13 @@ export interface AiHintSummary {
 }
 
 export function summarizeAiHintEval(evalCp?: number, evalMate?: number): AiHintSummary {
-    const mateScore = formatMateScore(evalMate);
+    const mateScore = formatMateDistance(evalMate);
     if (evalMate != null && mateScore) {
         const side = mateScoreSide(evalMate);
         return {
             percent: side === "sente" ? 100 : 0,
-            // 詰みの表記は勝つ側の印を含むので、▲△ を重ねない
-            senteLabel: side === "sente" ? mateScore : "▲",
-            goteLabel: side === "gote" ? mateScore : "△",
+            senteLabel: side === "sente" ? `▲ ${mateScore}` : "▲",
+            goteLabel: side === "gote" ? `△ ${mateScore}` : "△",
         };
     }
     const score = evalCp ?? 0;

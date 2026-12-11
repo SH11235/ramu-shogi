@@ -891,6 +891,7 @@ export interface MessageArgs {
     "match.kifuEval.helpButton": undefined;
     "match.kifuEval.helpTitle": undefined;
     "match.kifuEval.hoverDetailsMessage": undefined;
+    "match.kifuEval.mateDistance": { "plies": string; "winner": string };
     "match.kifuEval.mateScore": { "plies": string; "winner": string };
     "match.kifuEval.negativeLabel": undefined;
     "match.kifuEval.positiveLabel": undefined;

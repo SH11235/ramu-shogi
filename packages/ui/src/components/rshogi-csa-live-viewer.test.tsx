@@ -947,13 +947,15 @@ describe("computeRemaining", () => {
 
 describe("formatOwnEval", () => {
     it("正/負/ゼロを符号付きで整形する (その手番視点)", () => {
-        expect(formatOwnEval(123)).toBe("+123");
-        expect(formatOwnEval(-45)).toBe("-45");
-        expect(formatOwnEval(0)).toBe("+0");
+        expect(formatOwnEval("sente", 123)).toBe("+123");
+        expect(formatOwnEval("gote", -45)).toBe("-45");
+        expect(formatOwnEval("sente", 0)).toBe("+0");
     });
-    it("±100000 は符号のみの mate として表示する", () => {
-        expect(formatOwnEval(100_000)).toBe("☗詰み");
-        expect(formatOwnEval(-100_000)).toBe("☖詰み");
+    it("±100000 は手数の分からない詰みとして、詰ませる側の印で表示する", () => {
+        expect(formatOwnEval("sente", 100_000)).toBe("☗詰み");
+        expect(formatOwnEval("sente", -100_000)).toBe("☖詰み");
+        expect(formatOwnEval("gote", 100_000)).toBe("☖詰み");
+        expect(formatOwnEval("gote", -100_000)).toBe("☗詰み");
     });
 });
 

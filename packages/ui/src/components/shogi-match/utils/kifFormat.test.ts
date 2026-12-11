@@ -12,6 +12,7 @@ import {
     evalToY,
     exportToKifString,
     formatEval,
+    formatMateDistance,
     formatMateScore,
     formatMoveSimple,
     formatMoveToKif,
@@ -297,7 +298,17 @@ describe("formatEval", () => {
             [-MATE_WITHOUT_PLY, "mate -"],
         ])("詰み %s は従来の mate の表記のまま", (score, text) => {
             expect(formatMateScore(score)).toBe(text);
+            expect(formatMateDistance(score)).toBe(text);
         });
+    });
+
+    it.each([
+        [7, "詰み7手"],
+        [-11, "詰み11手"],
+        [-0, "詰み"],
+        [MATE_WITHOUT_PLY, "詰み"],
+    ])("印を別に置く欄の詰み %s は印を付けない", (score, text) => {
+        expect(formatMateDistance(score)).toBe(text);
     });
 
     it.each([

@@ -220,6 +220,7 @@
     "kifuEval.helpButton": "评估值说明",
     "kifuEval.helpTitle": "评估值说明",
     "kifuEval.hoverDetailsMessage": "悬停在各评估值上查看详情",
+    "kifuEval.mateDistance": "{winner, select, other {}}将死{plies, select, none {} 0 {} other {{plies}步}}",
     "kifuEval.mateScore": "{winner, select, sente {☗} other {☖}}将死{plies, select, none {} 0 {} other {{plies}步}}",
     "kifuEval.negativeLabel": "-值",
     "kifuEval.positiveLabel": "+值",

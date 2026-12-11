@@ -220,6 +220,7 @@
     "kifuEval.helpButton": "Eval guide",
     "kifuEval.helpTitle": "Eval guide",
     "kifuEval.hoverDetailsMessage": "Hover an eval for details",
+    "kifuEval.mateDistance": "mate {winner, select, sente {{plies, select, none {+} 0 {0} other {{plies}}}} other {-{plies, select, none {} 0 {0} other {{plies}}}}}",
     "kifuEval.mateScore": "mate {winner, select, sente {{plies, select, none {+} 0 {0} other {{plies}}}} other {-{plies, select, none {} 0 {0} other {{plies}}}}}",
     "kifuEval.negativeLabel": "- score",
     "kifuEval.positiveLabel": "+ score",

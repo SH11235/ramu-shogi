@@ -493,6 +493,15 @@ export function formatMateScore(scoreMate?: number | null): string {
     });
 }
 
+/** 詰みを、詰ませる側の印を付けずに書く（「詰み7手」。英語は「mate 7」「mate -16」）。印を別に置く欄で使う。 */
+export function formatMateDistance(scoreMate?: number | null): string {
+    if (!isMateScore(scoreMate)) return "";
+    return t("match.kifuEval.mateDistance", {
+        winner: mateScoreSide(scoreMate),
+        plies: matePliesArg(scoreMate),
+    });
+}
+
 /** USI の info と同じ「mate 7」「mate -16」の表記（エンジンのログ用。表示言語に依らない）。 */
 export function formatUsiMateScore(scoreMate?: number | null): string {
     if (scoreMate === MATE_WITHOUT_PLY) return "mate +";

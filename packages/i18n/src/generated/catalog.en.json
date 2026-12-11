@@ -889,6 +889,7 @@
     "match.kifuEval.helpButton": "Eval guide",
     "match.kifuEval.helpTitle": "Eval guide",
     "match.kifuEval.hoverDetailsMessage": "Hover an eval for details",
+    "match.kifuEval.mateDistance": "mate {winner, select, sente {{plies, select, none {+} 0 {0} other {{plies}}}} other {-{plies, select, none {} 0 {0} other {{plies}}}}}",
     "match.kifuEval.mateScore": "mate {winner, select, sente {{plies, select, none {+} 0 {0} other {{plies}}}} other {-{plies, select, none {} 0 {0} other {{plies}}}}}",
     "match.kifuEval.negativeLabel": "- score",
     "match.kifuEval.positiveLabel": "+ score",

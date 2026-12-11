@@ -291,7 +291,8 @@ export function describeEval(
     const sign = viewer === "sente" ? 1 : -1;
     if (move.evalMate != null && formatMateScore(move.evalMate)) {
         const winner = mateScoreSide(move.evalMate);
-        const plies = matePliesArg(move.evalMate);
+        const count = matePliesArg(move.evalMate);
+        const plies = count === "0" ? "none" : count;
         return winner === viewer
             ? { text: t("match.hint.mateWinLabel", { plies }), tone: "good", winner }
             : { text: t("match.hint.mateLoseLabel", { plies }), tone: "bad", winner };

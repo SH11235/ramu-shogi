@@ -889,6 +889,7 @@
     "match.kifuEval.helpButton": "評価値の見方",
     "match.kifuEval.helpTitle": "評価値の見方",
     "match.kifuEval.hoverDetailsMessage": "各評価値にホバーで詳細表示",
+    "match.kifuEval.mateDistance": "{winner, select, other {}}詰み{plies, select, none {} 0 {} other {{plies}手}}",
     "match.kifuEval.mateScore": "{winner, select, sente {☗} other {☖}}詰み{plies, select, none {} 0 {} other {{plies}手}}",
     "match.kifuEval.negativeLabel": "-値",
     "match.kifuEval.positiveLabel": "+値",
