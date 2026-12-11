@@ -1,10 +1,11 @@
 import { t } from "@shogi/i18n";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
+import { AuthBadge } from "../components/AuthBadge";
 import { HeaderNav } from "../components/HeaderNav";
 import { HeroBoard } from "../components/HeroBoard";
 import { PageHeader } from "../components/PageHeader";
-import { HOME_FEATURES, HOME_RECORDS } from "../seo/route-meta";
+import { HOME_FEATURES, HOME_RECORDS, type HomeEntry } from "../seo/route-meta";
 
 export default function LandingPage(): ReactElement {
     return (
@@ -75,7 +76,8 @@ export default function LandingPage(): ReactElement {
                                     label: labelId,
                                     description: descriptionId,
                                     usageAction,
-                                }) => {
+                                    requiresAuth,
+                                }: HomeEntry) => {
                                     const label = t(labelId);
                                     const description = t(descriptionId);
                                     return (
@@ -87,8 +89,11 @@ export default function LandingPage(): ReactElement {
                                             aria-describedby={`home-${path.slice(1)}`}
                                             className="group flex min-h-11 flex-col items-start gap-1 rounded py-2"
                                         >
-                                            <span className="font-semibold text-wafuu-ai underline decoration-wafuu-ai/40 underline-offset-4 group-hover:decoration-current">
-                                                {label}
+                                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <span className="font-semibold text-wafuu-ai underline decoration-wafuu-ai/40 underline-offset-4 group-hover:decoration-current">
+                                                    {label}
+                                                </span>
+                                                {requiresAuth && <AuthBadge />}
                                             </span>
                                             <span
                                                 id={`home-${path.slice(1)}`}

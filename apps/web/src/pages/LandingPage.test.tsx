@@ -49,3 +49,12 @@ it("主な機能と保存済みの棋譜をそれぞれの画面へ案内する"
     expect(records.getByRole("link", { name: "観戦" }).getAttribute("href")).toBe("/rshogi-viewer");
     expect(within(screen.getByRole("main")).getAllByRole("link")).toHaveLength(6);
 });
+
+it("ログインが要る入口にだけ、メニューと同じ印を付ける", async () => {
+    await renderLanding();
+    const records = within(screen.getByRole("navigation", { name: "棋譜を見る" }));
+    expect(
+        within(records.getByRole("link", { name: "マイ棋譜" })).getByText("要ログイン"),
+    ).toBeTruthy();
+    expect(screen.getAllByText("要ログイン")).toHaveLength(1);
+});
