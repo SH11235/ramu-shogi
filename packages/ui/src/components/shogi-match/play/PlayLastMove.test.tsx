@@ -64,5 +64,6 @@ describe("lastMoveFit", () => {
         expect(lastMoveFit(124, "☗3三角成")).toEqual({ showPly: false, small: false });
         expect(lastMoveFit(31, "☗2二銀不成")).toEqual({ showPly: false, small: false });
         expect(lastMoveFit(124, "☖同銀右上不成")).toEqual({ showPly: false, small: true });
+        expect(lastMoveFit(124, "☗3三銀左上不成")).toEqual({ showPly: false, small: true });
     });
 });

@@ -73,7 +73,7 @@ export function PlayLastMoveText({
 
 /** 札の枠。手の長さで行の他の部品が動かないよう、幅を固定する。 */
 const SLOT_CLASS =
-    "flex h-7 w-30 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border px-2 text-sm";
+    "flex h-7 w-30 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-sm";
 
 /**
  * 決まった幅の札に手を切らずに収めるための出し方。札の中で文字に使える幅は約 90px で、
