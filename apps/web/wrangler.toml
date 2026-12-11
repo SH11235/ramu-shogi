@@ -33,7 +33,8 @@ binding = "ASSETS"
 # /assets/* にも index.html が 200 で返り、デプロイ後の古い画面の自動再読み込みが 404 を受け取れない
 not_found_handling = "none"
 # /api/* や HTML のページは Worker を先に通す。Worker を通るリクエストは無料枠の 1 日の上限に
-# 数えられるので、JS・CSS・WASM・画像・音声は静的配信に任せる（ヘッダーは public/_headers で付ける）。
+# 数えられるので、JS・CSS・WASM・画像・音声と、配備の確認が定期的に取る /ramu-release.json は
+# 静的配信に任せる（ヘッダーは public/_headers と配備時に足す行で付ける）。
 # "!" で外したパスは、ファイルが無くても Worker に届かず静的配信が 404 を返す
 run_worker_first = [
     "/*",
@@ -42,6 +43,7 @@ run_worker_first = [
     "!/sounds/*",
     "!/ramu.jpeg",
     "!/apple-touch-icon.png",
+    "!/ramu-release.json",
 ]
 
 [[r2_buckets]]
@@ -104,6 +106,7 @@ run_worker_first = [
     "!/sounds/*",
     "!/ramu.jpeg",
     "!/apple-touch-icon.png",
+    "!/ramu-release.json",
 ]
 
 # staging用: backend stg Worker にプロキシ
