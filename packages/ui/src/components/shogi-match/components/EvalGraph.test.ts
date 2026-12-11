@@ -2,52 +2,63 @@ import { render } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { EvalHistory } from "../utils/kifFormat";
-import { EVAL_GRAPH_AXIS_MAX, EvalGraph, evalGraphPosition, evalGraphTicks } from "./EvalGraph";
+import {
+    computeEvalGraphScale,
+    EVAL_GRAPH_AXIS_MAX,
+    EvalGraph,
+    evalGraphPosition,
+    evalGraphTicks,
+} from "./EvalGraph";
 
 const history = (values: (number | null)[]): EvalHistory[] =>
     values.map((evalCp, ply) => ({ ply, evalCp, evalMate: null }));
 
+describe("computeEvalGraphScale", () => {
+    it("描いている評価値の幅に合わせて、縦軸の端を伸び縮みさせる", () => {
+        expect(computeEvalGraphScale([history([0, 30, -120, 80])])).toBe(300);
+        expect(computeEvalGraphScale([history([0, 200, -180])])).toBe(300);
+        expect(computeEvalGraphScale([history([0, 300, -400])])).toBe(500);
+        expect(computeEvalGraphScale([history([0, 300, -1618])])).toBe(2000);
+    });
+
+    it("すべての線の値を見る", () => {
+        expect(computeEvalGraphScale([history([0, 100]), history([0, -900])])).toBe(1000);
+    });
+
+    it("詰みと縦軸の端を超える値は、端までに留める", () => {
+        expect(computeEvalGraphScale([history([0, 120, 31998])])).toBe(EVAL_GRAPH_AXIS_MAX);
+        const withMate: EvalHistory[] = [
+            ...history([0, 120, -150]),
+            { ply: 3, evalCp: null, evalMate: 5 },
+        ];
+        expect(computeEvalGraphScale([withMate])).toBe(300);
+    });
+
+    it("値が無ければいちばん狭い縦軸", () => {
+        expect(computeEvalGraphScale([history([null, null])])).toBe(300);
+        expect(computeEvalGraphScale([[]])).toBe(300);
+    });
+});
+
 describe("evalGraphPosition", () => {
-    it("0 付近を広げ、±200 が端までの 4 割を超える", () => {
-        expect(evalGraphPosition(0, null)).toBe(0);
-        expect(evalGraphPosition(200, null)).toBeGreaterThan(0.4);
-        expect(evalGraphPosition(-200, null)).toBeLessThan(-0.4);
-    });
-
-    it("値が大きいほど上へ、1000 と 1600 も見分けられる", () => {
-        const values = [100, 500, 1000, 1600, 3000].map((cp) => evalGraphPosition(cp, null) ?? 0);
-        for (let i = 1; i < values.length; i++) {
-            expect(values[i]).toBeGreaterThan(values[i - 1]);
-        }
-        expect(values[3] - values[2]).toBeGreaterThan(0.05);
-    });
-
-    it("縦軸の端を超える値 (31998 など) と詰みは端に張り付ける", () => {
-        expect(evalGraphPosition(EVAL_GRAPH_AXIS_MAX, null)).toBe(1);
-        expect(evalGraphPosition(31998, null)).toBe(1);
-        expect(evalGraphPosition(-99999, null)).toBe(-1);
-        expect(evalGraphPosition(null, 5)).toBe(1);
-        expect(evalGraphPosition(null, -5)).toBe(-1);
-    });
-
-    it("値の無い局面は null", () => {
-        expect(evalGraphPosition(null, null)).toBeNull();
-        expect(evalGraphPosition(undefined, undefined)).toBeNull();
+    it("縦軸の端を ±1 とする線形で、超える値と詰みは端に張り付ける", () => {
+        expect(evalGraphPosition(0, null, 300)).toBe(0);
+        expect(evalGraphPosition(150, null, 300)).toBe(0.5);
+        expect(evalGraphPosition(-31998, null, 3000)).toBe(-1);
+        expect(evalGraphPosition(null, 5, 300)).toBe(1);
+        expect(evalGraphPosition(null, -5, 300)).toBe(-1);
+        expect(evalGraphPosition(null, null, 300)).toBeNull();
     });
 });
 
 describe("evalGraphTicks", () => {
-    it("低いグラフでは文字が重ならない ±1000 だけを書く", () => {
-        expect(evalGraphTicks(20)).toEqual([1000]);
-    });
-
-    it("高いグラフでは ±500・±3000 も書く", () => {
-        expect(evalGraphTicks(80)).toEqual([1000, 3000]);
-        expect(evalGraphTicks(120)).toEqual([500, 1000, 3000]);
+    it("低いグラフでは端の値だけ、高いグラフでは半分の値も書く", () => {
+        expect(evalGraphTicks(500, 20)).toEqual([500]);
+        expect(evalGraphTicks(500, 40)).toEqual([250, 500]);
     });
 });
 
-it("追加の色付きの実線を同じ縦軸で描き、欠測で区切る", () => {
+it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠測で区切る", () => {
     const { container, getByText } = render(
         createElement(EvalGraph, {
             compact: true,
@@ -63,7 +74,7 @@ it("追加の色付きの実線を同じ縦軸で描き、欠測で区切る", (
             ],
         }),
     );
-    expect(getByText("+1000")).toBeTruthy();
+    expect(getByText("+2000")).toBeTruthy();
     const group = container.querySelector('g[data-series="comparison"]');
     expect(group?.getAttribute("stroke")).toBe("currentColor");
     expect(group?.getAttribute("stroke-width")).toBe("2");

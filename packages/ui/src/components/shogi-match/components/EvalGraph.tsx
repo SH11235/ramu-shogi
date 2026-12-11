@@ -74,56 +74,57 @@ const MARKER_SIZE_CLASS: Record<EvalGraphMarker["tone"], string> = {
     dubious: "h-2 w-2",
 };
 
-/** 縦軸の端の評価値。これより大きい値と詰みは、上端・下端に張り付けて描く。 */
+/**
+ * 縦軸の端にできる最大の評価値。これより大きい値と詰みは、上端・下端に張り付けて描く
+ * （詰みや 31998 のような値で、ほかの手の動きが潰れないように）。
+ */
 export const EVAL_GRAPH_AXIS_MAX = 3000;
 
-/**
- * 0 付近を広げる強さ（センチポーン）。縦軸は ln(1 + |値| / これ) に比例させる。
- * 小さいほど 0 付近を広く取る。30 だと ±200 が端までの 4 割強、±1000 が 8 割弱に来て、
- * 序中盤の揺れと終盤の大差を 1 枚に収められる。
- */
-const EVAL_GRAPH_COMPRESSION = 30;
-
-/** 目盛りの候補（センチポーン）。前にあるものから、文字が重ならない範囲で書く。 */
-const EVAL_GRAPH_TICK_CANDIDATES = [1000, 3000, 500] as const;
+/** 縦軸の端の候補。描いている評価値の最大が収まる最小のものを使う（値の幅に合わせて伸び縮みさせる）。 */
+const EVAL_GRAPH_SCALES = [300, 500, 1000, 2000, EVAL_GRAPH_AXIS_MAX] as const;
 
 /** 目盛りの文字（text-xs）が重ならない間隔（px）。 */
 const EVAL_GRAPH_TICK_MIN_GAP = 14;
 
 /**
+ * 描いている評価値の列から、縦軸の端の評価値を決める。詰みと `EVAL_GRAPH_AXIS_MAX` を超える値は
+ * 端に張り付けるので、幅の計算には入れない（超える値は端の値として数える）。
+ */
+export function computeEvalGraphScale(histories: readonly (readonly EvalHistory[])[]): number {
+    let maxAbs = 0;
+    for (const history of histories) {
+        for (const entry of history) {
+            if (entry.evalCp === null || entry.evalCp === undefined) continue;
+            maxAbs = Math.max(maxAbs, Math.abs(entry.evalCp));
+        }
+    }
+    // 端に線が貼り付かないよう 1 割の余白を取る。
+    const target = maxAbs * 1.1;
+    return EVAL_GRAPH_SCALES.find((scale) => scale >= target) ?? EVAL_GRAPH_AXIS_MAX;
+}
+
+/**
  * 評価値の縦の位置を -1〜+1 で返す（+1 = 上端 = 先手よし）。値の無い局面は null。
- * 0 付近を広げて圧縮し、`EVAL_GRAPH_AXIS_MAX` を超える値と詰みは ±1 に張り付ける。
+ * `scaleMax` を端とする線形で、超える値と詰みは ±1 に張り付ける。
  */
 export function evalGraphPosition(
     evalCp: number | null | undefined,
     evalMate: number | null | undefined,
+    scaleMax: number,
 ): number | null {
     if (evalMate !== undefined && evalMate !== null) {
         return mateScoreSide(evalMate) === "sente" ? 1 : -1;
     }
     if (evalCp === undefined || evalCp === null) return null;
-    const magnitude = Math.min(Math.abs(evalCp), EVAL_GRAPH_AXIS_MAX);
-    const position =
-        Math.log1p(magnitude / EVAL_GRAPH_COMPRESSION) /
-        Math.log1p(EVAL_GRAPH_AXIS_MAX / EVAL_GRAPH_COMPRESSION);
-    return evalCp < 0 ? -position : position;
+    return Math.max(-1, Math.min(1, evalCp / scaleMax));
 }
 
 /**
- * 中心から端までが `halfHeight` px のグラフに書く目盛りの値（正の側だけ。0 は常に書く）。
- * 候補を前から順に、すでに書く目盛りと文字が重ならないものだけ取る。
+ * 中心から端までが `halfHeight` px のグラフに数字を書く目盛り（正の側だけ。0 は常に書く）。
+ * 端の値は必ず書き、その半分は文字が重ならないときだけ書く。
  */
-export function evalGraphTicks(halfHeight: number): number[] {
-    const placed = [0];
-    const ticks: number[] = [];
-    for (const value of EVAL_GRAPH_TICK_CANDIDATES) {
-        const offset = (evalGraphPosition(value, null) ?? 0) * halfHeight;
-        if (placed.every((other) => Math.abs(other - offset) >= EVAL_GRAPH_TICK_MIN_GAP)) {
-            placed.push(offset);
-            ticks.push(value);
-        }
-    }
-    return ticks.sort((x, y) => x - y);
+export function evalGraphTicks(scaleMax: number, halfHeight: number): number[] {
+    return halfHeight / 2 >= EVAL_GRAPH_TICK_MIN_GAP ? [scaleMax / 2, scaleMax] : [scaleMax];
 }
 
 /** 評価値を Y 座標に変換する。値の無い局面は中央。 */
@@ -131,10 +132,11 @@ function evalToY(
     evalCp: number | null | undefined,
     evalMate: number | null | undefined,
     height: number,
+    scaleMax: number,
 ): number {
     const center = height / 2;
     const margin = 4;
-    const position = evalGraphPosition(evalCp, evalMate) ?? 0;
+    const position = evalGraphPosition(evalCp, evalMate, scaleMax) ?? 0;
     return center - position * (center - margin);
 }
 
@@ -299,6 +301,13 @@ export function EvalGraph({
           }
         : undefined;
 
+    // 縦軸は描いている全部の線の値の幅に合わせる。
+    const scaleMax = computeEvalGraphScale([
+        evalHistory,
+        secondaryHistory ?? [],
+        ...additionalHistories.map((series) => series.history),
+    ]);
+
     // 重ねる線は手番で色を分けず、値の無い手で切る（途中まで解析した列でも、解析した区間だけ描く）。
     const segmentsFor = (history: readonly EvalHistory[]) => {
         const maxPly = Math.max(evalHistory.length - 1, 1);
@@ -311,7 +320,7 @@ export function EvalGraph({
                 return;
             }
             const x = (index / maxPly) * 100;
-            const y = padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight);
+            const y = padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight, scaleMax);
             current.push(`${x},${y}`);
         });
         if (current.length > 0) segments.push(current);
@@ -362,7 +371,8 @@ export function EvalGraph({
 
             if (hasValue) {
                 const x = (index / maxPly) * 100;
-                const y = padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight);
+                const y =
+                    padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight, scaleMax);
                 const point = `${x},${y}`;
 
                 if (index === 0) {
@@ -450,7 +460,7 @@ export function EvalGraph({
         const maxPly = Math.max(evalHistory.length - 1, 1);
         const entry = evalHistory[currentPly];
         const x = (currentPly / maxPly) * 100;
-        const y = padding.top + evalToY(entry?.evalCp, entry?.evalMate, graphHeight);
+        const y = padding.top + evalToY(entry?.evalCp, entry?.evalMate, graphHeight, scaleMax);
 
         return { x, y };
     })();
@@ -458,22 +468,24 @@ export function EvalGraph({
     // Y軸の目盛り（棋譜の評価値と同じく、センチポーンをそのまま出す）。縦軸は圧縮しているので、
     // 等間隔ではなく、文字が重ならない値だけを書く。
     const halfGraphHeight = graphHeight / 2 - 4;
+    const ticks = evalGraphTicks(scaleMax, halfGraphHeight);
     const yAxisLabels = [
-        ...evalGraphTicks(halfGraphHeight)
-            .reverse()
-            .map((value) => ({ value: `+${value}`, cp: value })),
+        ...[...ticks].reverse().map((value) => ({ value: `+${value}`, cp: value })),
         { value: "0", cp: 0 },
-        ...evalGraphTicks(halfGraphHeight).map((value) => ({ value: `-${value}`, cp: -value })),
-    ].map((label) => ({ ...label, position: padding.top + evalToY(label.cp, null, graphHeight) }));
-    // 端（±EVAL_GRAPH_AXIS_MAX）は目盛りの文字が無くても補助線を引き、縦軸の範囲を示す。
+        ...ticks.map((value) => ({ value: `-${value}`, cp: -value })),
+    ].map((label) => ({
+        ...label,
+        position: padding.top + evalToY(label.cp, null, graphHeight, scaleMax),
+    }));
+    // 端の半分は、目盛りの文字が無くても補助線を引く。
     const gridLines = [
         ...yAxisLabels,
-        ...[EVAL_GRAPH_AXIS_MAX, -EVAL_GRAPH_AXIS_MAX]
+        ...[scaleMax / 2, -scaleMax / 2]
             .filter((cp) => !yAxisLabels.some((label) => label.cp === cp))
             .map((cp) => ({
                 value: String(cp),
                 cp,
-                position: padding.top + evalToY(cp, null, graphHeight),
+                position: padding.top + evalToY(cp, null, graphHeight, scaleMax),
             })),
     ];
 
@@ -757,7 +769,7 @@ export function EvalGraph({
                                 left: `${(marker.ply / maxPlyForMarkers) * 100}%`,
                                 top:
                                     padding.top +
-                                    evalToY(entry?.evalCp, entry?.evalMate, graphHeight),
+                                    evalToY(entry?.evalCp, entry?.evalMate, graphHeight, scaleMax),
                             };
                             const shapeClass = cn(
                                 "block",
