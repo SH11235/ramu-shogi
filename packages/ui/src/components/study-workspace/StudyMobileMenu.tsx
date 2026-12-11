@@ -23,6 +23,7 @@ interface StudyMobileMenuItem {
     /** 右に小さく添える補足（例: コメントがあること）。 */
     note?: ReactNode;
     disabled?: boolean;
+    usageAction?: string;
     run: () => void;
     /**
      * 一覧を閉じたあとにフォーカスを移す先。渡さなければ、一覧を開いたボタンへ戻す（その場に開く欄へ
@@ -145,7 +146,7 @@ function MobileSheet({
 }
 
 function renderItem(
-    { label, icon, note, disabled, run, focusAfterClose }: StudyMobileMenuItem,
+    { label, icon, note, disabled, usageAction, run, focusAfterClose }: StudyMobileMenuItem,
     close: CloseThen,
 ): ReactElement {
     return (
@@ -153,6 +154,7 @@ function renderItem(
             key={label}
             type="button"
             className={ITEM_CLASS}
+            data-usage-action={usageAction}
             disabled={disabled}
             onClick={close(run, focusAfterClose)}
         >

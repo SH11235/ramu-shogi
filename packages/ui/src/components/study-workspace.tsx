@@ -98,7 +98,11 @@ import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/
 import { StudyNotice } from "./study-workspace/StudyNotice";
 import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPositionDialog";
 import { type StudyBandLine, StudyPositionBand } from "./study-workspace/StudyPositionBand";
-import { STUDY_READ_MODE_STATUS, type StudyReadMode } from "./study-workspace/StudyReadModeGroup";
+import {
+    STUDY_READ_MODE_STATUS,
+    type StudyReadKind,
+    type StudyReadMode,
+} from "./study-workspace/StudyReadModeGroup";
 import { buildStudyReviewItems, StudyReviewList } from "./study-workspace/StudyReviewList";
 import {
     StudySaveIndicator,
@@ -181,7 +185,7 @@ import { TooltipProvider } from "./tooltip";
  * 1 つのキーにまとめ、別のタブとも 1 つの値で揃える。
  */
 const STUDY_READ_MODE_STORAGE_KEY = "shogi:studyReadMode";
-type StoredReadMode = "read" | "mate" | "stop";
+type StoredReadMode = "read" | "mate" | "stop" | "stop-mate";
 /** 読み方を選ぶ前に「自動で読む」のスイッチを入れていた端末は、「読む」から始める。 */
 const LEGACY_AUTO_ANALYZE_STORAGE_KEY = "shogi:studyAutoAnalyze";
 const legacyStoredReadMode = (): StoredReadMode =>
@@ -971,12 +975,14 @@ function StudyWorkspaceContent({
     const readModeChangedElsewhereRef = useRef(0);
     const autoAnalyze = !readOnly && storedReadMode === "read";
     const setAutoAnalyze = (enabled: boolean): void =>
-        setStoredReadMode((previous) => (enabled ? "read" : previous === "mate" ? "mate" : "stop"));
+        setStoredReadMode((previous) =>
+            enabled ? "read" : previous === "mate" || previous === "stop-mate" ? previous : "stop",
+        );
     /** 読み方が「詰み」か。 */
     const mateMode = !readOnly && mate?.supported === true && storedReadMode === "mate";
     const setStoredMateMode = (enabled: boolean): void =>
         setStoredReadMode((previous) =>
-            enabled ? "mate" : previous === "mate" ? "stop" : previous,
+            enabled ? "mate" : previous === "mate" ? "stop-mate" : previous,
         );
     /**
      * 読み方の「パス」で足したパスの局面。読み方は「読む」と同じく入れておき（開いている局面を読み続ける）、
@@ -2038,9 +2044,7 @@ function StudyWorkspaceContent({
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     /** 読み方のグループに渡す内容。 */
     const readModeProps = {
-        passEnabled,
-        mode: readMode,
-        onChange: selectReadMode,
+        onPass: () => void startDeepAfterPass(),
         disabled: {
             // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
             pass: readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full"),
@@ -2050,16 +2054,45 @@ function StudyWorkspaceContent({
         },
     };
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
+    const selectedReadKind: StudyReadKind =
+        mate?.supported === true && (storedReadMode === "mate" || storedReadMode === "stop-mate")
+            ? "mate"
+            : "read";
+    const followEnabled = autoAnalyze || mateMode || passPendingNodeId === currentNodeId;
+    const chooseReadKind = (kind: StudyReadKind): void => {
+        if (kind === selectedReadKind) return;
+        if (followEnabled) selectReadMode(kind);
+        else {
+            cancelPendingPass();
+            actionSerialRef.current += 1;
+            setStoredReadMode(kind === "mate" ? "stop-mate" : "stop");
+        }
+    };
+    const toggleFollow = (): void => {
+        if (followEnabled) selectReadMode("stop");
+        else {
+            cancelPendingPass();
+            selectReadMode(selectedReadKind);
+        }
+    };
     const bandLive = bandLineOf(currentPreview);
+    const secondaryLive =
+        !bandLive && displayLive?.nodeId === currentNodeId ? bandLineOf(displayLive.preview) : null;
+    const mateHere = mate?.results.get(currentNodeId);
+    const mateSearchingHere = mateMode && mate?.runningNodeId === currentNodeId;
+    const mateNotice =
+        mateMode && mateHere?.status === "done" ? t("study.positionBand.mateFinishedLabel") : null;
     const bandRecord = bandLineOf(savedPicked?.result ?? null);
     const positionBand = (
         <StudyPositionBand
             live={bandLive}
+            secondaryLive={secondaryLive}
+            compact={isMobile}
+            mateReading={mateSearchingHere}
+            mateNotice={mateNotice}
             record={bandRecord}
             onPlayRecord={playRecordPv}
             reading={bandReading}
-            // 進み具合は候補手の欄の見出しに出す。スマートフォンは帯を読み方と同じ 1 行にまとめる。
-            singleRow={isMobile}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
             noticeShort={t("study.workspace.autoReadingFinishedShortNotice")}
@@ -2068,7 +2101,13 @@ function StudyWorkspaceContent({
                 editingDisabled
                     ? undefined
                     : {
-                          ...readModeProps,
+                          mode: selectedReadKind,
+                          enabled: followEnabled,
+                          onChange: chooseReadKind,
+                          onToggle: toggleFollow,
+                          onPass: passEnabled && !isMobile ? readModeProps.onPass : undefined,
+                          passActive: readMode === "pass",
+                          disabled: readModeProps.disabled,
                           // 選んでいる読み方の説明に、読んでいる局面を添える（読み終えた知らせは帯の
                           // 読み上げの領域で伝えるので重ねない）。
                           status:
@@ -2109,12 +2148,6 @@ function StudyWorkspaceContent({
             arrows={{
                 enabled: displaySettings.showCandidateArrows,
                 count: displaySettings.candidateArrowCount,
-                // 別のタブで変えた表示設定を書き戻さないよう、保存してある最新の値に重ねる。
-                onChange: (enabled) =>
-                    setStoredDisplaySettings((previous) => ({
-                        ...readStoredValue(DISPLAY_SETTINGS_STORAGE_KEY, previous),
-                        showCandidateArrows: enabled,
-                    })),
             }}
             readingSoon={bandShowsReading && liveHere === undefined}
             readingStopped={readMode === "stop"}
@@ -2231,6 +2264,16 @@ function StudyWorkspaceContent({
                     : { summary: analysis.settingsSummary, run: () => setIsSettingsOpen(true) }
             }
             positionItems={[
+                ...(passEnabled && !editingDisabled
+                    ? [
+                          {
+                              label: t("study.readMode.passButton"),
+                              usageAction: "study.read_mode.pass",
+                              disabled: readModeProps.disabled.pass || readMode === "pass",
+                              run: readModeProps.onPass,
+                          },
+                      ]
+                    : []),
                 // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
                 // （コメントのある手は、棋譜の一覧の印で分かる）。
                 {
@@ -2602,6 +2645,15 @@ function StudyWorkspaceContent({
             />
 
             <StudyAnalysisSettings
+                arrowSetting={{
+                    enabled: displaySettings.showCandidateArrows,
+                    // 別のタブで変えた表示設定を書き戻さないよう、保存してある最新の値に重ねる。
+                    onChange: (enabled) =>
+                        setStoredDisplaySettings((previous) => ({
+                            ...readStoredValue(DISPLAY_SETTINGS_STORAGE_KEY, previous),
+                            showCandidateArrows: enabled,
+                        })),
+                }}
                 bookSetting={
                     bookStore && !readOnly
                         ? {

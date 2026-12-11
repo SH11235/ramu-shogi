@@ -14,7 +14,6 @@ import { cardVariants } from "../card";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
 import { convertPvToDisplay } from "../shogi-match/utils/kifFormat";
-import { Switch } from "../switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyIconButton } from "./StudyIconButton";
 import { AddBranchIcon, PlayIcon } from "./StudyIcons";
@@ -121,7 +120,6 @@ interface StudyCandidatesPanelProps {
     arrows?: {
         enabled: boolean;
         count: number;
-        onChange: (enabled: boolean) => void;
     };
     /**
      * 「読む」がこの局面を読み始めるところ（前の局面の読みを止めている間など）。局面の帯と同じく、
@@ -658,7 +656,6 @@ export function StudyCandidatesPanel({
     compact = false,
     className,
 }: StudyCandidatesPanelProps): ReactElement | null {
-    const arrowSwitchId = useId();
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
     /**
@@ -724,31 +721,10 @@ export function StudyCandidatesPanel({
             : [];
     const arrowEmphasisOf = (rank: number): "primary" | "secondary" | undefined =>
         arrowPlan.find((entry) => entry.rank === rank)?.arrow.emphasis;
-    const arrowToggle = (label: string) =>
-        arrows && (
-            <div className="flex shrink-0 items-center gap-2">
-                <label htmlFor={arrowSwitchId} className="text-xs text-wafuu-sumi-light">
-                    {label}
-                </label>
-                <Switch
-                    id={arrowSwitchId}
-                    aria-label={t("study.candidates.showArrowsButton")}
-                    checked={arrows.enabled}
-                    onCheckedChange={arrows.onChange}
-                />
-            </div>
-        );
-    /**
-     * 結果の見出しの 1 行（深さ・秒・局面数など）。盤の矢印のスイッチを右端に置く（見出しの文が長ければ
-     * 折り返し、スイッチは押しやすい大きさのまま）。
-     */
-    const resultHeader = (meta: ReactNode, showArrows: boolean, action?: ReactNode) => (
+    const resultHeader = (meta: ReactNode, action?: ReactNode) => (
         <div className="flex min-h-7 items-center gap-2 px-1">
             <div className="min-w-0 flex-1 text-xs text-wafuu-sumi-light">{meta}</div>
             {action}
-            {showArrows &&
-                shownCandidates.length > 0 &&
-                arrowToggle(t("study.candidates.arrowsButton"))}
         </div>
     );
 
@@ -849,7 +825,6 @@ export function StudyCandidatesPanel({
                             singleLine={compact}
                             recordDepth={mergedHeader ? (mainResult?.result.depth ?? null) : null}
                         />,
-                        showLiveCandidates || mergedHeader,
                         // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
                         live && !autoOn && (
                             <Button
@@ -902,7 +877,6 @@ export function StudyCandidatesPanel({
                             <p className="truncate" title={mainNote ?? undefined}>
                                 {mainNote}
                             </p>,
-                            true,
                         )}
                     <ol className="flex flex-col">
                         {mainResult.result.candidates.map((candidate) => (

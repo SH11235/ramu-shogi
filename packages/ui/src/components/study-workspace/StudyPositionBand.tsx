@@ -1,16 +1,14 @@
 import type { StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
-import { type StudyReadMode, StudyReadModeGroup } from "./StudyReadModeGroup";
+import { StudyReadModeGroup } from "./StudyReadModeGroup";
 import { formatStudyScore, studyScoreSide } from "./studyView";
 
-/** 帯の 1 段に出す読み（最善手・評価値・深さ）。 */
 export interface StudyBandLine {
-    /** この局面から指す最善手の表記（例: `☗2五歩(26)`）。 */
     bestMove: string | null;
     score: StudyScore | null;
     depth: number | null;
@@ -25,188 +23,128 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
           : "text-wafuu-sumi";
 }
 
-/**
- * 局面のこの読みと、読み方のグループ（PC は候補手の欄の上、スマートフォンは局面の移動の下）。
- * 読んでいる間は左でラムが走る。手と評価値は 1 段で、今の読みが記録に届くまでは記録、届いたら今の読みを
- * 同じ段に出す（替わっても位置が動かないように）。高さと右側の幅は固定し、読み始め・読み終わり・桁数の
- * 変化で並びが動かないようにする。
- */
+const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
+    line !== null && (line.score !== null || line.bestMove !== null);
+
+/** 候補手の優先順位は呼び出し元が決める。帯だけで、採用前の今回の読みも見せる。 */
 export function StudyPositionBand({
     live,
+    secondaryLive,
     record,
     reading,
     notice = null,
     noticeShort,
     awaitingFirstReading = false,
+    mateReading = false,
+    mateNotice = null,
     readMode,
     onPlayRecord,
-    singleRow = false,
+    compact = false,
 }: {
-    /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
     live: StudyBandLine | null;
-    /** 保存してある、この局面のいちばん深い読み。無ければ null。 */
+    secondaryLive: StudyBandLine | null;
     record: StudyBandLine | null;
-    /** この局面を読んでいる（読み始めるところも含む）。 */
     reading: boolean;
-    /** 読んでいないときに下の段に出す知らせ（読み終えたこと など）。止まったラムを添える。 */
     notice?: string | null;
-    /** 知らせを画面に出すときの短い言い方（全文は読み上げと、マウスを載せたときに出す）。 */
     noticeShort?: string;
-    /** 読み始めたが、最初の読みがまだ届いていない（AI の読み込み・エンジンの起動を待っている）。 */
     awaitingFirstReading?: boolean;
-    /** 渡さなければ読み方のグループを出さない（編集できないとき）。`status` は画面読み上げ向けの状態。 */
-    readMode?: {
-        passEnabled: boolean;
-        mode: StudyReadMode;
-        onChange: (mode: StudyReadMode) => void;
-        disabled: Partial<Record<StudyReadMode, boolean>>;
+    mateReading?: boolean;
+    mateNotice?: string | null;
+    readMode?: Omit<ComponentProps<typeof StudyReadModeGroup>, "describedBy"> & {
         status: string | null;
     };
-    /**
-     * 記録の段を押したとき、その読み筋を盤で見せる。読んでいる間は候補手の欄に記録を出さないので、
-     * 記録の読み筋はここから見る。読み筋が無ければ渡さない。
-     */
     onPlayRecord?: () => void;
-    /**
-     * 帯を 1 段にして、読み方のグループと同じ行に並べる（スマートフォン。盤と候補手の一覧を送らずに
-     * 1 画面に収めるため）。手と評価値の下に、記録か今の読みかと深さ（読み終えたら知らせ）を小さく出し、
-     * 進み具合は候補手の欄の見出しに任せる。
-     */
-    singleRow?: boolean;
+    compact?: boolean;
 }): ReactElement {
     const statusId = useId();
-    // 評価値の無い結果でも、最善手があれば記録として出す。
-    const hasRecord = record !== null && (record.score !== null || record.bestMove !== null);
-    const shownNotice = reading ? null : notice;
-    // 記録の段に ▷ が付くときは、ほかの段にも同じ幅を空けて、評価値と深さの右端をそろえる。
-    const playSlot = hasRecord && onPlayRecord !== undefined;
-    // 今の読みが記録に届くまでは記録を 1 段で出し、届いたら同じ段を今の読みに替える（段の数を変えず、
-    // 手と評価値をいつも帯の上下の中央に置く）。
-    const showsRecordWhileReading = reading && hasRecord && live === null;
-    const upper = showsRecordWhileReading ? (
-        <BandRow
-            label={t("study.positionBand.recordedLabel")}
-            line={record}
-            empty="—"
-            primary
-            playSlot={playSlot}
-            onPlay={onPlayRecord}
-            stacked={singleRow}
-        />
-    ) : reading ? (
-        <BandRow
-            label={
-                <>
-                    {t("study.positionBand.liveLabel")}
-                    {/* ラムは読み上げないので、上の段が今の読みだと名前で伝える。 */}
-                    <span className="sr-only">{t("study.positionBand.liveAccessibleLabel")}</span>
-                </>
-            }
-            line={live}
-            empty={
-                awaitingFirstReading
-                    ? t("study.positionBand.preparingLabel")
-                    : t("study.positionBand.readingLabel")
-            }
-            primary
-            playSlot={playSlot}
-            stacked={singleRow}
-        />
-    ) : (
-        <BandRow
-            label={hasRecord ? t("study.positionBand.recordedLabel") : null}
-            line={record}
-            empty={hasRecord ? "—" : t("study.positionBand.unanalyzedLabel")}
-            primary
-            playSlot={playSlot}
-            onPlay={hasRecord ? onPlayRecord : undefined}
-            stacked={singleRow}
-            note={singleRow && shownNotice !== null ? (noticeShort ?? shownNotice) : undefined}
-        />
+    const liveSelected = reading && hasValue(live);
+    const recordSelected = !liveSelected && hasValue(record);
+    const primary = liveSelected ? live : recordSelected ? record : null;
+    const secondary = reading && recordSelected && hasValue(secondaryLive) ? secondaryLive : null;
+    // 使わない段を空けない。帯の高さだけを固定し、本当に二つの値を並べるときだけ等分する。
+    const split = secondary !== null;
+    const status = mateReading
+        ? t("study.mate.matePendingLabel", { width: "short", phase: "mate" })
+        : reading
+          ? awaitingFirstReading
+              ? t("study.positionBand.preparingLabel")
+              : t("study.positionBand.readingLabel")
+          : (mateNotice ?? (notice !== null ? (noticeShort ?? notice) : null));
+    const running = reading || mateReading;
+    const controls = readMode && (
+        <div className="shrink-0" data-study-analysis-controls="">
+            <StudyReadModeGroup
+                mode={readMode.mode}
+                enabled={readMode.enabled}
+                onChange={readMode.onChange}
+                onToggle={readMode.onToggle}
+                onPass={readMode.onPass}
+                passActive={readMode.passActive}
+                disabled={readMode.disabled}
+                describedBy={statusId}
+                compact={compact}
+            />
+            <span className="sr-only" id={statusId}>
+                {readMode.status}
+            </span>
+        </div>
     );
-    // 読んでいる間は走るラム、読み終えた知らせには止まったラム。読んでいないときは出さない。
-    const ram = reading ? "running" : shownNotice !== null ? "stopped" : null;
+    const firstLabel = liveSelected
+        ? t("study.positionBand.liveLabel")
+        : recordSelected
+          ? t("study.positionBand.recordedLabel")
+          : null;
     return (
         <div
-            className={cn(
-                singleRow ? "flex items-stretch gap-1.5" : "flex flex-col gap-1.5",
-                !singleRow &&
-                    !hasRecord &&
-                    !reading &&
-                    !shownNotice &&
-                    "md:flex-row md:flex-wrap md:items-center md:justify-between",
-            )}
+            className={cn("flex min-w-0 gap-1.5", compact ? "h-11 items-center" : "flex-col")}
+            data-study-analysis-band=""
         >
+            {!compact && controls}
             <div
                 className={cn(
-                    "flex items-center rounded-lg border border-border bg-wafuu-washi-warm text-sm",
-                    // 1 段の帯は読み方のボタン（枠込み 42px）と同じ高さを保つ。読み方を出さない公開ノートでも、
-                    // 記録の有無で帯の段数が変わって下の欄が上下しないようにする。
-                    singleRow ? "min-h-[42px] min-w-0 flex-1" : "h-14",
-                    !singleRow &&
-                        !hasRecord &&
-                        !reading &&
-                        !shownNotice &&
-                        "md:h-auto md:border-0 md:bg-transparent",
+                    "@container min-w-0 rounded-md bg-wafuu-washi-warm px-1.5 text-xs",
+                    compact ? "h-full flex-1" : "h-[52px] py-0.5",
                 )}
             >
-                {ram && (
-                    <RamRunningIcon
-                        running={ram === "running"}
-                        className={
-                            singleRow ? "ml-2 max-[359px]:ml-1.5" : "ml-2.5 max-[359px]:ml-2"
-                        }
-                    />
-                )}
-                {/* 読んでいる間に何度も変わるので、読み上げの領域にはしない（帯全体が繰り返し読み上げられて
-                    しまう）。 */}
                 <output
                     aria-label={t("study.positionBand.bestMoveLabel")}
                     aria-live="off"
+                    data-study-band-results=""
                     className={cn(
-                        "flex min-w-0 flex-1 flex-col justify-center gap-0.5",
-                        singleRow
-                            ? "px-1.5 max-[359px]:px-1"
-                            : "pl-2.5 pr-2 max-[359px]:pl-2 max-[359px]:pr-1.5",
+                        "grid h-full min-w-0 gap-x-1",
+                        split ? "grid-rows-2" : "grid-rows-1",
+                        compact
+                            ? "grid-cols-[1.375rem_minmax(0,1fr)_max-content]"
+                            : "grid-cols-[1.375rem_minmax(0,1fr)_minmax(5ch,max-content)_minmax(3.7rem,max-content)_0.875rem]",
                     )}
                 >
-                    {upper}
-                    {singleRow ? null : shownNotice !== null ? (
-                        <span
-                            aria-hidden="true"
-                            className="truncate text-xs text-wafuu-sumi max-[359px]:text-xs"
-                            title={shownNotice}
-                        >
-                            {noticeShort ?? shownNotice}
-                        </span>
-                    ) : null}
+                    <BandRow
+                        label={firstLabel}
+                        line={primary}
+                        compact={compact}
+                        single={!split}
+                        status={
+                            status ?? (primary ? null : t("study.positionBand.unanalyzedLabel"))
+                        }
+                        running={!split && running}
+                        settled={!split && !running && !!status}
+                        onPlay={recordSelected ? onPlayRecord : undefined}
+                    />
+                    {split && (
+                        <BandRow
+                            label={t("study.positionBand.liveLabel")}
+                            line={secondary}
+                            status={null}
+                            compact={compact}
+                            running={running}
+                        />
+                    )}
                 </output>
-                {/* 帯のほかの値は読み上げないが、読み終えたことは知らせる。読み上げの領域は先に置いておき、
-                    文だけを入れ替える（領域と文を同時に足すと読み上げられないことがある）。 */}
-                <span role="status" className="sr-only">
-                    {shownNotice ?? ""}
+                <span className="sr-only" role="status">
+                    {running ? "" : (mateNotice ?? notice ?? "")}
                 </span>
             </div>
-            {readMode && (
-                <div className={singleRow ? "shrink-0" : undefined}>
-                    <StudyReadModeGroup
-                        // 帯と同じ行に並べるときは、帯の手の表記を削らないよう、横の余白を詰めてボタンを名前の幅にする。
-                        className={
-                            singleRow
-                                ? "grid-flow-col grid-cols-none auto-cols-auto [&>button]:px-1.5 max-[359px]:[&>button]:px-1"
-                                : undefined
-                        }
-                        describedBy={statusId}
-                        passEnabled={readMode.passEnabled}
-                        mode={readMode.mode}
-                        onChange={readMode.onChange}
-                        disabled={readMode.disabled}
-                    />
-                    <span id={statusId} className="sr-only">
-                        {readMode.status ?? ""}
-                    </span>
-                </div>
-            )}
+            {compact && controls}
         </div>
     );
 }
@@ -214,150 +152,116 @@ export function StudyPositionBand({
 function BandRow({
     label,
     line,
-    empty,
-    primary,
-    playSlot,
+    status,
+    compact = false,
+    single = false,
+    running = false,
+    settled = false,
     onPlay,
-    stacked = false,
-    note,
 }: {
-    label: ReactNode;
+    label: string | null;
     line: StudyBandLine | null;
-    /** 最善手が無いときに出す言葉。 */
-    empty: string;
-    /** 上の段（主に見る値）。下の段は控えめに出す。 */
-    primary: boolean;
-    /** ▷ の幅を空けておく（同じ帯のどこかの段に ▷ が付くとき）。 */
-    playSlot: boolean;
-    /** 渡すと段全体を押せるようにし、読み筋を盤で見せる。 */
+    status: string | null;
+    compact?: boolean;
+    single?: boolean;
+    running?: boolean;
+    settled?: boolean;
     onPlay?: () => void;
-    /**
-     * 名前と深さを手と評価値の下の小さな段に移す（読み方と同じ行に並べる狭い帯で、手の表記を切らさないため）。
-     */
-    stacked?: boolean;
-    /** `stacked` のとき、下の段に名前と深さの代わりに出す知らせ。 */
-    note?: string;
 }): ReactElement {
-    const scoreText = formatStudyScore(line?.score ?? null);
-    const bestMove = line?.bestMove ?? null;
-    const rowClass = cn(
-        stacked
-            ? "flex min-w-0 items-center gap-1.5"
-            : "flex min-w-0 items-baseline gap-1.5 max-[359px]:gap-1",
-        !primary && "text-wafuu-sumi-light",
+    const grid = cn(
+        "col-span-full grid min-h-0 min-w-0 grid-cols-subgrid items-center text-left",
+        single && "text-sm",
     );
-    const labelEl = label !== null && (
-        <span className="flex w-[2.5em] shrink-0 text-xs text-wafuu-sumi-light max-[359px]:w-[2.2em] max-[359px]:text-xs">
-            {label}
-        </span>
-    );
-    // 移動元（「(26)」）は省く（狭い画面で手そのものを切らさないため）。
-    const moveEl = (
-        <span
-            className={cn(
-                "min-w-0 truncate",
-                // 押せる段は、手に薄い下線を引いて示す。
-                onPlay &&
-                    bestMove &&
-                    "underline decoration-wafuu-sumi-light decoration-dotted underline-offset-4",
-                primary
-                    ? bestMove
-                        ? "text-wafuu-sumi"
-                        : "text-wafuu-sumi-light"
-                    : "max-[399px]:text-xs",
-            )}
-            title={bestMove ?? undefined}
-        >
-            {bestMove ? bestMove.replace(/\(\d\d\)$/, "") : empty}
-        </span>
-    );
-    const depthText =
-        line?.depth != null ? t("study.positionBand.depthLabel", { depth: line.depth }) : null;
-    const scoreEl = line && (scoreText !== "" || (!stacked && depthText !== null)) && (
-        <span className="ml-auto flex shrink-0 items-baseline gap-1.5 max-[359px]:gap-1">
+    const move = line?.bestMove;
+    // 2 件の段には 1 行だけ使い、長い指し手で隣の結果に重ねない。
+    const origin = move?.match(/\(\d\d\)$/)?.[0];
+    const shortMove = origin ? move?.slice(0, -origin.length) : move;
+    const fields = (
+        <>
+            <span className="flex w-[22px] justify-center" aria-hidden="true">
+                {(running || settled) && <RamRunningIcon dotSize={1} running={running} />}
+                {compact && onPlay && !running && !settled && (
+                    <PlayIcon className="size-3.5 text-wafuu-sumi-light" />
+                )}
+            </span>
             <span
                 className={cn(
-                    // 桁数が変わっても手の表記の切れる位置が動かないよう、幅を取っておく（幅の
-                    // 狭い画面では手の表記を優先する）。
-                    "min-w-[5ch] whitespace-nowrap text-right font-mono tabular-nums max-[399px]:min-w-0",
-                    !primary ? "text-xs" : cn("max-[399px]:text-xs", studyBandScoreColor(line)),
+                    "min-w-0 whitespace-normal break-words",
+                    (compact || !single) && "truncate",
+                    (!line || (compact && line.score === null)) &&
+                        (compact ? "col-span-2" : "col-span-4"),
+                    !line && "text-wafuu-sumi-light",
                 )}
             >
-                {scoreText}
-            </span>
-            {/* 読み始めの浅い値は振れるので、どれだけ読んだ値かを添える。 */}
-            {!stacked && (
-                <span className="min-w-[3.75em] whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light max-[359px]:min-w-0">
-                    {depthText}
-                </span>
-            )}
-        </span>
-    );
-    // 幅の狭い画面では手の表記を優先して印の幅を空けない（段全体は押せる）。
-    const playEl = (playSlot || onPlay) && (
-        <span aria-hidden="true" className="flex w-4 shrink-0 self-center max-[359px]:hidden">
-            {/* 候補手の行の ▷ と同じ色にする（同じ「盤で見る」操作）。 */}
-            {onPlay && <PlayIcon className="h-4 w-4 text-wafuu-sumi-light" />}
-        </span>
-    );
-    const sub =
-        note !== undefined ? (
-            <>
-                <span aria-hidden="true" className="truncate" title={note}>
-                    {note}
-                </span>
-                {/* 知らせに替えても、どの値の段か（記録・深さ）は読み上げで伝える。 */}
-                <span className="sr-only">
-                    {label}
-                    {label !== null && depthText !== null && " "}
-                    {depthText}
-                </span>
-            </>
-        ) : label !== null || depthText !== null ? (
-            <>
-                {label}
-                {label !== null && depthText !== null && (
-                    <span aria-hidden="true">{t("study.readingProgress.statSeparator")}</span>
-                )}
-                {depthText !== null && <span className="tabular-nums">{depthText}</span>}
-            </>
-        ) : null;
-    const content = stacked ? (
-        <>
-            <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex min-w-0 items-baseline gap-1.5">
-                    {moveEl}
-                    {scoreEl}
-                </span>
-                {sub !== null && (
-                    <span className="flex h-4 min-w-0 items-baseline overflow-hidden whitespace-nowrap text-xs leading-4 text-wafuu-sumi-light">
-                        {sub}
+                {label && (
+                    <span className={cn("pe-1 text-wafuu-sumi-light", single && "text-xs")}>
+                        {label}
                     </span>
                 )}
+                {move && (
+                    <span
+                        className={cn(
+                            "font-medium text-wafuu-sumi",
+                            compact && line?.score !== null && "hidden @[12rem]:inline",
+                            onPlay && "underline decoration-dotted underline-offset-2",
+                        )}
+                        title={move}
+                    >
+                        {shortMove}
+                        {origin && <span className="hidden @[24rem]:inline">{origin}</span>}
+                    </span>
+                )}
+                {status && (!line ? status : <span className="sr-only">{status}</span>)}
             </span>
-            {playEl}
-            {onPlay && <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>}
-        </>
-    ) : (
-        <>
-            {labelEl}
-            {moveEl}
-            {scoreEl}
-            {playEl}
-            {onPlay && <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>}
+            {compact && line?.depth != null && (
+                <span className="sr-only">
+                    {t("study.positionBand.depthLabel", { depth: line.depth })}
+                </span>
+            )}
+            {line && (!compact || line.score !== null) && (
+                <>
+                    <span
+                        className={cn(
+                            "whitespace-nowrap text-right font-mono font-semibold tabular-nums",
+                            studyBandScoreColor(line),
+                        )}
+                    >
+                        {formatStudyScore(line.score)}
+                    </span>
+                    {!compact && (
+                        <>
+                            <span className="whitespace-nowrap text-right tabular-nums text-wafuu-sumi-light">
+                                {line.depth !== null &&
+                                    t("study.positionBand.depthLabel", { depth: line.depth })}
+                            </span>
+                            <span aria-hidden="true">
+                                {onPlay && <PlayIcon className="size-3.5 text-wafuu-sumi-light" />}
+                            </span>
+                        </>
+                    )}
+                </>
+            )}
         </>
     );
-    if (!onPlay) return <span className={rowClass}>{content}</span>;
-    return (
+    return onPlay ? (
         <button
             type="button"
-            onClick={onPlay}
             className={cn(
-                rowClass,
-                "-mx-1 rounded-sm px-1 text-left hover:bg-wafuu-washi active:bg-wafuu-washi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                grid,
+                "rounded-md hover:bg-wafuu-washi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             )}
+            onClick={onPlay}
+            data-study-band-row=""
         >
-            {content}
+            {fields}
+            {compact && move && line?.score !== null && (
+                <span className="sr-only @[12rem]:hidden">{move}</span>
+            )}
+            <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>
         </button>
+    ) : (
+        <span className={grid} data-study-band-row="">
+            {fields}
+        </span>
     );
 }

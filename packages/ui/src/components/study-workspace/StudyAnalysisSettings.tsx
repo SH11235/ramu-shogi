@@ -58,6 +58,7 @@ type ReadingSettings = {
 );
 
 interface StudyAnalysisSettingsProps {
+    arrowSetting?: { enabled: boolean; onChange: (enabled: boolean) => void };
     bookSetting?: { enabled: boolean; count: number; onChange: (enabled: boolean) => void };
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -126,6 +127,7 @@ function matchesReading(
 
 function SettingsBody({
     form,
+    arrowSetting,
     bookSetting,
     passSetting,
     reading,
@@ -348,6 +350,24 @@ function SettingsBody({
                         ))}
                     </NativeSelect>
                 </Field>
+            )}
+            {arrowSetting && (
+                <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                    <div className="flex flex-col gap-1">
+                        <label className="text-sm font-medium" htmlFor={`${passId}-arrows`}>
+                            {t("study.candidates.showArrowsButton")}
+                        </label>
+                        <p id={`${passId}-arrows-help`} className="text-xs text-wafuu-sumi-light">
+                            {t("match.displaySettings.candidateArrowCountHelp")}
+                        </p>
+                    </div>
+                    <Switch
+                        id={`${passId}-arrows`}
+                        aria-describedby={`${passId}-arrows-help`}
+                        checked={arrowSetting.enabled}
+                        onCheckedChange={arrowSetting.onChange}
+                    />
+                </div>
             )}
             <AlertDialog
                 open={!!validPending}
