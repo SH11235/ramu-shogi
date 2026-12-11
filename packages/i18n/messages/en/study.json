@@ -582,7 +582,5 @@
     "workspaceHeader.settingsButton": "Settings",
     "workspaceHeader.settingsTooltip": "{ai} · {threads, plural, one {# thread} other {# threads}}",
     "workspaceHeader.shareButton": "Share",
-    "workspaceHeader.titleInputLabel": "Study note title",
-    "bookFilePicker.chooseButton": "Choose a book file",
-    "bookFilePicker.formatHint": ".json file"
+    "workspaceHeader.titleInputLabel": "Study note title"
 }

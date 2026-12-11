@@ -27,7 +27,7 @@
     "list.analyzedStatus": "解析済み",
     "list.analysisCount": "解析 {analyzed, number} / {total, plural, other {# 局面}}",
     "list.createFromGameButton": "棋譜から研究ノートを作る",
-    "list.otherRecordButton": "ほかの棋譜・定跡から作る",
+    "list.otherRecordButton": "ほかの棋譜から作る",
     "list.viewerRecordsLink": "観戦の棋譜から選ぶ",
     "list.savedGamesLink": "マイ棋譜から選ぶ",
     "list.loadLocalError": "このブラウザに保存した研究ノートを読み込めませんでした: {detail}",
@@ -113,10 +113,5 @@
     "import.branchCount": "{count, plural, other {ここから<number>#</number>通り}}",
     "import.mainLineCount": "{count, plural, other {本譜<number>#</number>手}}",
     "import.scoresIncludedStatus": "評価値あり",
-    "import.scoresMissingStatus": "評価値なし",
-    "fromGame.bookTab": "定跡",
-    "fromGame.bookHeading": "研究ノートで開く定跡を選ぶ",
-    "fromGame.bookDescription": "選んだ定跡は、新しい研究ノートとして開きます。",
-    "fromGame.bookBreadcrumbLabel": "定跡を選ぶ",
-    "list.bookFileLink": "定跡のファイルから選ぶ"
+    "import.scoresMissingStatus": "評価値なし"
 }

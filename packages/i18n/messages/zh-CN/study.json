@@ -582,7 +582,5 @@
     "workspaceHeader.settingsButton": "分析设置",
     "workspaceHeader.settingsTooltip": "{ai} · {threads, plural, other {# 线程}}",
     "workspaceHeader.shareButton": "分享",
-    "workspaceHeader.titleInputLabel": "研究笔记标题",
-    "bookFilePicker.chooseButton": "选择开局库文件",
-    "bookFilePicker.formatHint": ".json 文件"
+    "workspaceHeader.titleInputLabel": "研究笔记标题"
 }

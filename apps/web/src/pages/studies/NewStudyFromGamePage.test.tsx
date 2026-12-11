@@ -1,14 +1,12 @@
-import { STUDY_HIRATE_SFEN, sha256Hex, utf8Encode } from "@shogi/app-core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NewStudyFromGamePage from "./NewStudyFromGamePage";
 
-let search: { from?: "games" | "book" } = {};
+let search: { from?: "games" } = {};
 const navigate = vi.fn();
 const fetchRshogiGame = vi.fn();
 const openStudyFromRshogiGame = vi.fn();
 const openStudyFromGameRecord = vi.fn();
-const createStudyFromKifuSource = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useSearch: () => search }),
@@ -37,13 +35,6 @@ vi.mock("../../lib/studyEntry", () => ({
     canOpenGameRecordAsStudy: () => true,
     openStudyFromRshogiGame: (...args: unknown[]) => openStudyFromRshogiGame(...args),
     openStudyFromGameRecord: (...args: unknown[]) => openStudyFromGameRecord(...args),
-    createStudyFromKifuSource: (...args: unknown[]) => createStudyFromKifuSource(...args),
-}));
-const track = vi.fn();
-vi.mock("@shogi/ui/providers/UsageContext", () => ({ useUsageTracker: () => track }));
-vi.mock("@shogi/ui/components/study-workspace/studyEntry", () => ({
-    isStudyKifuRejection: (failure: unknown) =>
-        failure instanceof Error && failure.message === "上限を超えています",
 }));
 vi.mock("../../hooks/useAuthSession", () => ({
     useAuthSession: () => ({ session: null, isLoadingSession: false, sessionError: null }),
@@ -58,28 +49,6 @@ vi.mock("../../components/AuthRequiredCard", () => ({
         </section>
     ),
 }));
-
-/** 平手の 1 局面に 1 手だけの、署名の合った定跡の JSON。 */
-const signedBookSlice = (): string => {
-    const zero = "0".repeat(64);
-    const key = STUDY_HIRATE_SFEN.split(" ").slice(0, 3).join(" ");
-    const text = JSON.stringify({
-        content_sha256: zero,
-        format: "rshogi-book-slice",
-        version: 1,
-        header: {
-            master: { name: "book-v1" },
-            start_sfen: STUDY_HIRATE_SFEN,
-            root_moves: [],
-            root_key: key,
-        },
-        positions: {
-            [key]: { moves: { "2g2f": { origin: "tree", line_rank: 0, value_black: null } } },
-        },
-        errors: [],
-    });
-    return text.replace(zero, sha256Hex(utf8Encode(text)));
-};
 
 const jsonResponse = (status: number, body: unknown): Response =>
     ({ status, ok: status >= 200 && status < 300, json: async () => body }) as Response;
@@ -96,8 +65,6 @@ describe("NewStudyFromGamePage", () => {
         fetchRshogiGame.mockReset();
         openStudyFromRshogiGame.mockReset();
         openStudyFromGameRecord.mockReset();
-        createStudyFromKifuSource.mockReset();
-        track.mockReset();
     });
 
     it("観戦の棋譜は、選ぶと棋譜を読んでそのまま研究ノートで開く（進行中の対局は出さない）", async () => {
@@ -208,88 +175,6 @@ describe("NewStudyFromGamePage", () => {
         expect(navigate).toHaveBeenCalledWith({
             to: "/studies/new",
             search: { from: "games" },
-            replace: true,
-        });
-    });
-
-    it("定跡は、選んだ定跡のファイルをそのまま研究ノートで開く", async () => {
-        search = { from: "book" };
-        createStudyFromKifuSource.mockResolvedValue({ studyId: "study-3" });
-        render(<NewStudyFromGamePage />);
-
-        expect(screen.getByRole("tab", { name: "定跡" }).getAttribute("aria-selected")).toBe(
-            "true",
-        );
-        expect(screen.getByRole("heading", { name: "研究ノートで開く定跡を選ぶ" })).toBeTruthy();
-        fireEvent.change(screen.getByLabelText("定跡のファイルを選ぶ", { selector: "input" }), {
-            target: { files: [new File([signedBookSlice()], "序盤.json")] },
-        });
-
-        await waitFor(() =>
-            expect(navigate).toHaveBeenCalledWith({
-                to: "/studies/$studyId",
-                params: { studyId: "study-3" },
-            }),
-        );
-        expect(createStudyFromKifuSource.mock.calls[0][0]).toMatchObject({
-            kind: "book",
-            title: "序盤",
-        });
-    });
-
-    it("定跡として読めないファイルは、研究ノートを作らずに理由を出す", async () => {
-        search = { from: "book" };
-        render(<NewStudyFromGamePage />);
-
-        fireEvent.change(screen.getByLabelText("定跡のファイルを選ぶ", { selector: "input" }), {
-            target: { files: [new File(["not a book"], "book.json")] },
-        });
-
-        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-        expect(createStudyFromKifuSource).not.toHaveBeenCalled();
-    });
-
-    it("定跡のタブを選ぶと、URL に定跡を残す", () => {
-        render(<NewStudyFromGamePage />);
-
-        fireEvent.click(screen.getByRole("tab", { name: "定跡" }));
-        expect(navigate).toHaveBeenCalledWith({
-            to: "/studies/new",
-            search: { from: "book" },
-            replace: true,
-        });
-    });
-
-    it("定跡の中身を断られたら、理由を出して読み込みの失敗に数える", async () => {
-        search = { from: "book" };
-        createStudyFromKifuSource.mockRejectedValue(new Error("上限を超えています"));
-        render(<NewStudyFromGamePage />);
-
-        fireEvent.change(screen.getByLabelText("定跡のファイルを選ぶ", { selector: "input" }), {
-            target: { files: [new File([signedBookSlice()], "序盤.json")] },
-        });
-
-        expect((await screen.findByRole("alert")).textContent).toContain("上限を超えています");
-        expect(track).toHaveBeenCalledWith("failure", { kind: "kifu_load" });
-        expect(navigate).not.toHaveBeenCalled();
-    });
-
-    it("End で最後のタブ (定跡) へ、その先の右矢印で最初のタブへ移る", () => {
-        render(<NewStudyFromGamePage />);
-
-        fireEvent.keyDown(screen.getByRole("tab", { name: "観戦の棋譜" }), { key: "End" });
-        expect(navigate).toHaveBeenLastCalledWith({
-            to: "/studies/new",
-            search: { from: "book" },
-            replace: true,
-        });
-        search = { from: "book" };
-        cleanup();
-        render(<NewStudyFromGamePage />);
-        fireEvent.keyDown(screen.getByRole("tab", { name: "定跡" }), { key: "ArrowRight" });
-        expect(navigate).toHaveBeenLastCalledWith({
-            to: "/studies/new",
-            search: {},
             replace: true,
         });
     });

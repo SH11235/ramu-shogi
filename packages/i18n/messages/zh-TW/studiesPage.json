@@ -27,7 +27,7 @@
     "list.analyzedStatus": "已分析",
     "list.analysisCount": "分析 {analyzed, number} / {total, plural, other {# 個局面}}",
     "list.createFromGameButton": "從棋譜建立研究筆記",
-    "list.otherRecordButton": "從其他棋譜或開局庫建立",
+    "list.otherRecordButton": "從其他棋譜建立",
     "list.viewerRecordsLink": "從觀戰棋譜選擇",
     "list.savedGamesLink": "從我的棋譜選擇",
     "list.loadLocalError": "無法載入儲存在此瀏覽器的研究筆記：{detail}",
@@ -113,10 +113,5 @@
     "import.branchCount": "{count, plural, other {此後<number>#</number>種變化}}",
     "import.mainLineCount": "{count, plural, other {本譜<number>#</number>手}}",
     "import.scoresIncludedStatus": "含評估值",
-    "import.scoresMissingStatus": "無評估值",
-    "fromGame.bookTab": "開局庫",
-    "fromGame.bookHeading": "選擇要在研究筆記中開啟的開局庫",
-    "fromGame.bookDescription": "所選開局庫將以新的研究筆記開啟。",
-    "fromGame.bookBreadcrumbLabel": "選擇開局庫",
-    "list.bookFileLink": "從開局庫檔案選擇"
+    "import.scoresMissingStatus": "無評估值"
 }

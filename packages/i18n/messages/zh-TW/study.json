@@ -582,7 +582,5 @@
     "workspaceHeader.settingsButton": "分析設定",
     "workspaceHeader.settingsTooltip": "{ai}・{threads, plural, other {# 個執行緒}}",
     "workspaceHeader.shareButton": "分享",
-    "workspaceHeader.titleInputLabel": "研究筆記標題",
-    "bookFilePicker.chooseButton": "選擇開局庫檔案",
-    "bookFilePicker.formatHint": ".json 檔案"
+    "workspaceHeader.titleInputLabel": "研究筆記標題"
 }

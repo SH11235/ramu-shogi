@@ -322,8 +322,8 @@ const studiesRoute = createRoute({
 const newStudyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies/new",
-    validateSearch: (search: Record<string, unknown>): { from?: "games" | "book" } =>
-        search.from === "games" || search.from === "book" ? { from: search.from } : {},
+    validateSearch: (search: Record<string, unknown>): { from?: "games" } =>
+        search.from === "games" ? { from: "games" } : {},
     component: lazyRouteComponent(() => import("./pages/studies/NewStudyFromGamePage")),
 });
 
