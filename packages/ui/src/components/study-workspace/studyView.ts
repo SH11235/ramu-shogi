@@ -530,6 +530,14 @@ export function studyTitleRepeatsPlayers(title: string, meta: StudyDocument["met
     return Boolean(black && white && title.trim() === `${black} 対 ${white}`);
 }
 
+/**
+ * 一覧の行に出す元棋譜の種別。貼り付け・ファイルから作ったノート（`paste`）は、
+ * どのノートにも当てはまる作り方で見分けの手掛かりにならないので出さない。
+ */
+export function studyListOriginLabel(origin: StudyDocument["origin"]): string | null {
+    return origin.kind === "paste" ? null : studyOriginLabel(origin);
+}
+
 /** 対局者の表示（例: `☗RAMU 対 ☖Panda`）。どちらも無ければ null。 */
 export function studyPlayersLabel(meta: StudyDocument["meta"]): string | null {
     const black = meta.blackName?.trim();

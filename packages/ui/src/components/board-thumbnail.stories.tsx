@@ -7,7 +7,7 @@ import { Button } from "./button";
 import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-row";
 
 // 研究ノート一覧の行。同じ対局者の対局が並ぶ一覧で、行の左の終局図と meta の先頭の戦型で
-// ノートを見分ける。クラウドにだけあるノートは局面が手元に無いので、盤の線だけを描く。
+// ノートを見分ける。クラウドにだけあるノートは局面が手元に無いので、縮図の場所を空けるだけにする。
 // 表題と同じ対局者名は meta に重ねない。狭い幅では解析の状態を meta に移して表題に幅を譲る。
 
 // 実戦の終局図（floodgate の対局）。

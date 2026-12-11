@@ -370,8 +370,6 @@ export interface MessageArgs {
     "desktop.studies.analysisProgress": { "analyzed": number; "total": number };
     "desktop.studies.analyzedStatus": undefined;
     "desktop.studies.backToLocalButton": undefined;
-    "desktop.studies.boardDescription": undefined;
-    "desktop.studies.boardHeading": undefined;
     "desktop.studies.confirmDeleteButton": undefined;
     "desktop.studies.count": { "count": number };
     "desktop.studies.deleteDescription": { "title": string | number };
@@ -379,7 +377,6 @@ export interface MessageArgs {
     "desktop.studies.deleteLabel": { "title": string | number };
     "desktop.studies.deleteTitle": undefined;
     "desktop.studies.heading": undefined;
-    "desktop.studies.importDescription": undefined;
     "desktop.studies.importHeading": undefined;
     "desktop.studies.importInProgressError": undefined;
     "desktop.studies.importStorageNote": undefined;

@@ -38,8 +38,8 @@ import {
 } from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
+    studyListOriginLabel,
     studyOpeningLabel,
-    studyOriginLabel,
     studyPlayersLabel,
     studyPreviewBoard,
     studyTitleRepeatsPlayers,
@@ -616,7 +616,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         {players && !playersRepeatTitle && (
                                                             <span>{players}</span>
                                                         )}
-                                                        <span>{studyOriginLabel(item.origin)}</span>
+                                                        {studyListOriginLabel(item.origin) && (
+                                                            <span>
+                                                                {studyListOriginLabel(item.origin)}
+                                                            </span>
+                                                        )}
                                                         <span>
                                                             {t("studiesPage.list.updatedAt", {
                                                                 date: formatDateTime(

@@ -29,8 +29,8 @@ import { createStudyFromKifuSource } from "@shogi/ui/components/study-workspace/
 import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
+    studyListOriginLabel,
     studyOpeningLabel,
-    studyOriginLabel,
     studyPlayersLabel,
     studyPreviewBoard,
     studyTitleRepeatsPlayers,
@@ -99,6 +99,9 @@ export function StudiesView({
         };
     }, []);
     const [isCreating, setIsCreating] = useState(false);
+    const [importToggled, setImportToggled] = useState(false);
+    // ノートが無いときは、取り込みの欄を開いたままにする。
+    const importOpen = importToggled || items?.length === 0;
     const handleImport = async (source: StudyKifuSource): Promise<void> => {
         if (busyRef.current) throw new Error(t("desktop.studies.importInProgressError"));
         busyRef.current = true;
@@ -145,39 +148,6 @@ export function StudiesView({
                 </span>
             </div>
 
-            <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
-                <h2 className="text-base font-semibold text-wafuu-sumi">
-                    {t("desktop.studies.boardHeading")}
-                </h2>
-                <p className="text-sm text-wafuu-sumi-light">
-                    {t("desktop.studies.boardDescription")}
-                </p>
-                <StudyStartFromHirateButton
-                    onImport={startFromHirate}
-                    busy={isCreating || formBusy}
-                    className="sm:self-start"
-                />
-            </section>
-
-            <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
-                <h2 className="text-base font-semibold text-wafuu-sumi">
-                    {t("desktop.studies.importHeading")}
-                </h2>
-                <p className="text-sm text-wafuu-sumi-light">
-                    {t("desktop.studies.importDescription")}
-                </p>
-                <StudyImportForm
-                    onImport={handleImport}
-                    busy={isCreating}
-                    onOperationChange={(operation) => {
-                        const busy = operation !== null;
-                        formBusyRef.current = busy;
-                        setFormBusy(busy);
-                    }}
-                    storageNote={t("desktop.studies.importStorageNote")}
-                />
-            </section>
-
             {loadError && (
                 <p role="alert" className="text-sm text-destructive">
                     {loadError}
@@ -188,88 +158,118 @@ export function StudiesView({
                     {t("common.loadingMessage")}
                 </p>
             )}
+            {items !== null && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    {items.length > 0 && (
+                        <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
+                            {t("desktop.studies.count", { count: items.length })}
+                        </p>
+                    )}
+                    {/* 研究ノートの作り方 (平手から・棋譜から) を 1 か所にまとめる。 */}
+                    <div className="flex flex-wrap items-start gap-2">
+                        <StudyStartFromHirateButton
+                            onImport={startFromHirate}
+                            busy={isCreating || formBusy}
+                        />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            aria-expanded={importOpen}
+                            onClick={() => setImportToggled(!importOpen)}
+                        >
+                            {t("studiesPage.list.importButton")}
+                        </Button>
+                    </div>
+                </div>
+            )}
+            {items !== null && importOpen && (
+                <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
+                    <h2 className="text-base font-semibold text-wafuu-sumi">
+                        {t("desktop.studies.importHeading")}
+                    </h2>
+                    <StudyImportForm
+                        onImport={handleImport}
+                        busy={isCreating}
+                        onOperationChange={(operation) => {
+                            const busy = operation !== null;
+                            formBusyRef.current = busy;
+                            setFormBusy(busy);
+                        }}
+                        storageNote={t("desktop.studies.importStorageNote")}
+                    />
+                </section>
+            )}
             {items !== null && items.length > 0 && (
-                <>
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {t("desktop.studies.count", { count: items.length })}
-                    </p>
-                    <ul className="grid gap-3">
-                        {items.map((item) => {
-                            const players = studyPlayersLabel(item.meta);
-                            const opening = item.preview
-                                ? studyOpeningLabel(item.preview.openings)
-                                : null;
-                            return (
-                                <li
-                                    key={item.id}
-                                    className={cn(
-                                        cardVariants({ elevation: "raised", interactive: true }),
-                                        "flex items-stretch gap-2 pr-2",
-                                    )}
+                <ul className="grid gap-3">
+                    {items.map((item) => {
+                        const players = studyPlayersLabel(item.meta);
+                        const opening = item.preview
+                            ? studyOpeningLabel(item.preview.openings)
+                            : null;
+                        return (
+                            <li
+                                key={item.id}
+                                className={cn(
+                                    cardVariants({ elevation: "raised", interactive: true }),
+                                    "flex items-stretch gap-2 pr-2",
+                                )}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => onOpenStudy(item.id)}
+                                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                    <button
-                                        type="button"
-                                        onClick={() => onOpenStudy(item.id)}
-                                        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    >
-                                        <BoardThumbnail
-                                            board={studyPreviewBoard(item.preview)}
-                                            size={56}
-                                        />
-                                        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                            <span className="truncate text-base font-semibold text-wafuu-sumi">
-                                                {item.title}
-                                            </span>
-                                            {players &&
-                                                !studyTitleRepeatsPlayers(
-                                                    item.title,
-                                                    item.meta,
-                                                ) && (
-                                                    <span className="truncate text-sm text-wafuu-sumi-light">
-                                                        {players}
-                                                    </span>
-                                                )}
-                                            <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
-                                                {opening && (
-                                                    <span className="text-wafuu-sumi">
-                                                        {opening}
-                                                    </span>
-                                                )}
-                                                <span>{studyOriginLabel(item.origin)}</span>
-                                                <span>{progressLabel(item)}</span>
-                                                <span>
-                                                    {t("desktop.studies.updatedAt", {
-                                                        date: formatDateTime(
-                                                            new Date(item.updatedAt),
-                                                            {
-                                                                year: "numeric",
-                                                                month: "numeric",
-                                                                day: "numeric",
-                                                                hour: "numeric",
-                                                                minute: "2-digit",
-                                                                second: "2-digit",
-                                                            },
-                                                        ),
-                                                    })}
+                                    <BoardThumbnail
+                                        board={studyPreviewBoard(item.preview)}
+                                        size={56}
+                                    />
+                                    <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                                        <span className="truncate text-base font-semibold text-wafuu-sumi">
+                                            {item.title}
+                                        </span>
+                                        {players &&
+                                            !studyTitleRepeatsPlayers(item.title, item.meta) && (
+                                                <span className="truncate text-sm text-wafuu-sumi-light">
+                                                    {players}
                                                 </span>
+                                            )}
+                                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
+                                            {opening && (
+                                                <span className="text-wafuu-sumi">{opening}</span>
+                                            )}
+                                            {studyListOriginLabel(item.origin) && (
+                                                <span>{studyListOriginLabel(item.origin)}</span>
+                                            )}
+                                            <span>{progressLabel(item)}</span>
+                                            <span>
+                                                {t("desktop.studies.updatedAt", {
+                                                    date: formatDateTime(new Date(item.updatedAt), {
+                                                        year: "numeric",
+                                                        month: "numeric",
+                                                        day: "numeric",
+                                                        hour: "numeric",
+                                                        minute: "2-digit",
+                                                        second: "2-digit",
+                                                    }),
+                                                })}
                                             </span>
                                         </span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setDeleteTarget(item)}
-                                        aria-label={t("desktop.studies.deleteLabel", {
-                                            title: item.title,
-                                        })}
-                                        className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    >
-                                        {t("common.deleteButton")}
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </>
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(item)}
+                                    aria-label={t("desktop.studies.deleteLabel", {
+                                        title: item.title,
+                                    })}
+                                    className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    {t("common.deleteButton")}
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
             )}
 
             <AlertDialog

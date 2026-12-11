@@ -227,6 +227,8 @@ describe("StudiesPage", () => {
         const row = await screen.findByRole("link", { name: /先手太郎 対 後手花子/ });
         expect(row.textContent).toContain("角換わり");
         expect(row.textContent).not.toContain("☗先手太郎");
+        // 貼り付け・ファイルから作ったノートの作り方は、一覧では出さない。
+        expect(row.textContent).not.toContain("入力・取り込み");
         // 狭い幅では解析の状態を表題の横から meta へ移し、表題に幅を譲る。
         const progress = within(row).getAllByText("未解析");
         expect(progress.map((item) => item.className.includes("sm:hidden"))).toEqual([false, true]);
@@ -269,8 +271,8 @@ describe("StudiesPage", () => {
         const cloud = await screen.findByRole("link", { name: /クラウドのノート/ });
         expect(cloud.getAttribute("href")).toBe(`/studies/${CLOUD_ID}`);
         expect(cloud.textContent).toContain("☗RAMU 対 ☖Panda");
-        // クラウドにだけあるノートは局面が手元に無いので、盤の線だけを描く。
-        expect(cloud.querySelector("svg g")).toBeNull();
+        // クラウドにだけあるノートは局面が手元に無いので、縮図の場所を空けるだけにする。
+        expect(cloud.querySelector("svg")).toBeNull();
         expect(cloud.textContent).toContain("観戦の棋譜");
         expect(cloud.textContent).toContain("解析済み");
         expect(cloud.textContent).toContain("クラウドに保存済み");

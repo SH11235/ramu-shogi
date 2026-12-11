@@ -76,6 +76,7 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         const row = (await screen.findByText("角換わり")).closest("button");
         expect(row?.querySelectorAll("svg g path")).toHaveLength(4);
         expect(screen.queryByText("☗先手太郎 対 ☖後手花子")).toBeNull();
+        expect(row?.textContent).not.toContain("入力・取り込み");
     });
 
     it("ノートが無くても、取り込みの欄は出る", async () => {
