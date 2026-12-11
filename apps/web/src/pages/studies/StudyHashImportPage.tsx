@@ -42,6 +42,12 @@ const STACKED_MIN_CELL = 26;
 /** 保存のボタンの下に残す余白 (px)。 */
 const STACKED_BOTTOM_MARGIN = 12;
 
+function fitTitleField(field: HTMLTextAreaElement): void {
+    const border = field.offsetHeight - field.clientHeight;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight + border}px`;
+}
+
 type ImportState =
     | { status: "loading" }
     | { status: "error"; message: string }
@@ -236,11 +242,7 @@ function ImportForm({
     const [titleField, setTitleField] = useState<HTMLTextAreaElement | null>(null);
     useLayoutEffect(() => {
         if (!titleField) return;
-        const fit = () => {
-            const border = titleField.offsetHeight - titleField.clientHeight;
-            titleField.style.height = "auto";
-            titleField.style.height = `${titleField.scrollHeight + border}px`;
-        };
+        const fit = () => fitTitleField(titleField);
         fit();
         if (typeof ResizeObserver === "undefined") return;
         let width: number | null = null;
@@ -270,6 +272,7 @@ function ImportForm({
     useLayoutEffect(() => {
         if (!stack || !boardBox || !form || !screenProbe) return;
         void measured;
+        if (typeof window.matchMedia !== "function") return;
         if (window.matchMedia("(min-width: 64rem)").matches) {
             setStackedCell(null);
             return;
@@ -282,6 +285,8 @@ function ImportForm({
                 ),
             );
         if (!Number.isFinite(current)) return;
+        // 幅が変わった直後は名前の欄の高さ合わせがまだ走っていないので、測る前に合わせる。
+        if (titleField) fitTitleField(titleField);
         const boardHeight = boardBox.offsetHeight;
         // 盤の 9 段と枠のほかに、駒台の段が取る高さ。駒台の駒はマスの 0.8 倍なので、マスに合わせて伸び縮みする。
         const handsHeight = boardHeight - (current * 9 + BOARD_FRAME);
@@ -292,7 +297,7 @@ function ImportForm({
         setStackedCell(
             Math.floor(Math.max(STACKED_MIN_CELL, Math.min(byHeight, byWidth, STACKED_MAX_CELL))),
         );
-    }, [stack, boardBox, form, screenProbe, stackedCell, measured]);
+    }, [stack, boardBox, form, screenProbe, titleField, stackedCell, measured]);
     useEffect(() => {
         if (!stack || !screenProbe || typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(() => setMeasured((count) => count + 1));
