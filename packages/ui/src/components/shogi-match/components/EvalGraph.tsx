@@ -158,8 +158,11 @@ interface PlyTick {
     fraction: number;
 }
 
-/** 凡例の項目の間と、凡例と手数の間（px、gap-2）。 */
+/** 凡例の項目の間と、凡例と途中の手数の間（px、gap-2）。 */
 const LEGEND_GAP = 8;
+
+/** 凡例と終わりの手数の間（px）。狭いと最後の項目と手数が 1 つの文字列に見える。 */
+const LEGEND_END_GAP = 16;
 
 interface PlyLegendLayout {
     /** 凡例が始めと終わりの手数の間に入らず、行を凡例だけに使う。 */
@@ -225,8 +228,9 @@ function PlyLegendRow({
             const startWidth = tickWidths[0] ?? 0;
             const endWidth = tickWidths.at(-1) ?? 0;
             const legendOnly =
-                legendWidth > 0 && legendWidth + startWidth + endWidth + LEGEND_GAP * 2 > rowWidth;
-            const legendRight = endWidth + LEGEND_GAP;
+                legendWidth > 0 &&
+                legendWidth + startWidth + endWidth + LEGEND_GAP + LEGEND_END_GAP > rowWidth;
+            const legendRight = endWidth + LEGEND_END_GAP;
             const legendLeft = rowWidth - legendRight - legendWidth;
             const hiddenTicks = new Set<number>();
             ticks.forEach((tick, index) => {
