@@ -2603,7 +2603,6 @@ export interface MessageArgs {
     "viewer.live.connectingLabel": undefined;
     "viewer.live.disconnectedLabel": undefined;
     "viewer.live.drawLabel": undefined;
-    "viewer.live.endedStreamFallbackMessage": undefined;
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
@@ -2616,7 +2615,6 @@ export interface MessageArgs {
     "viewer.live.lastMoveTimeLabel": { "seconds": number };
     "viewer.live.loadingRecordMessage": undefined;
     "viewer.live.moveCountLabel": { "count": number };
-    "viewer.live.noStreamFallbackMessage": undefined;
     "viewer.live.playerClocksLabel": undefined;
     "viewer.live.principalVariationLabel": undefined;
     "viewer.live.reconnectButton": undefined;

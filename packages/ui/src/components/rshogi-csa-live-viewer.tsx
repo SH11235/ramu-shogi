@@ -1308,13 +1308,10 @@ function LiveViewerSession({
         const result = resolveDisplayedResult(game.meta.result, checkmatedSide);
         const gameInfo = renderGameInfo(game.meta, result, startSfen);
         return (
-            <div className="flex flex-col gap-2">
+            // 保存済み棋譜に切り替えたことは文で知らせない (盤の上の「対局終了」と結果で分かり、
+            // スマホでは盤の上の 1 行が盤を小さくする)。
+            <div className="flex flex-col gap-2" data-static-fallback={state.staticFallback.reason}>
                 {header}
-                <div className="px-4 pt-2 text-xs text-wafuu-sumi-light">
-                    {state.staticFallback.reason === "not-started"
-                        ? t("viewer.live.noStreamFallbackMessage")
-                        : t("viewer.live.endedStreamFallbackMessage")}
-                </div>
                 <ShogiMatch
                     key={`static-${game.meta.gameId}`}
                     engineOptions={engineOptions}

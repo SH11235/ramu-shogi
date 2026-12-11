@@ -41,8 +41,6 @@
     "live.recordParseError": "Failed to parse finished game record: {detail}",
     "live.recordLoadError": "Failed to load finished game record: {detail}",
     "live.streamError": "Live stream error: {detail}",
-    "live.noStreamFallbackMessage": "Not broadcast live. Showing the saved record.",
-    "live.endedStreamFallbackMessage": "The live stream has ended. Showing the saved record.",
     "live.waitingForPositionMessage": "Waiting for position...",
     "live.loadingRecordMessage": "Loading game record...",
     "live.reconnectButton": "Reconnect",
