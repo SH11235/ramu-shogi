@@ -689,7 +689,7 @@ describe("RshogiCsaViewer: 対局者を盤の上に出す", () => {
             name: "対局者",
         });
         return Array.from(players.children).map(
-            (side) => within(side as HTMLElement).queryByText("勝ち") !== null,
+            (side) => within(side as HTMLElement).queryByText("Win") !== null,
         );
     };
 
@@ -697,7 +697,7 @@ describe("RshogiCsaViewer: 対局者を盤の上に出す", () => {
         ["先手", "sente", [true, false]],
         ["後手", "gote", [false, true]],
     ] as const)(
-        "%sが勝った棋譜では、その側だけに「勝ち」の印を付ける",
+        "%sが勝った棋譜では、その側だけに「Win」の印を付ける",
         async (_label, winner, expected) => {
             vi.mocked(fetchRshogiGame).mockResolvedValue(
                 withResult({ kind: "resignation", winner, endReason: "RESIGN" }),
@@ -713,7 +713,7 @@ describe("RshogiCsaViewer: 対局者を盤の上に出す", () => {
         ["中断", { kind: "abort" }],
         ["異常終了", { kind: "abnormal" }],
         ["結果不明", undefined],
-    ] as const)("%sでは、どちらにも「勝ち」の印を付けない", async (_label, result) => {
+    ] as const)("%sでは、どちらにも「Win」の印を付けない", async (_label, result) => {
         vi.mocked(fetchRshogiGame).mockResolvedValue(
             withResult(result as RshogiGame["meta"]["result"]),
         );
@@ -772,12 +772,11 @@ describe("RshogiCsaViewer: 対局情報パネル", () => {
                     name: "対局者",
                 })
             ).textContent,
-        ).toBe("先手☗alice後手☖bob勝ち");
-        // スマホの 1 行表示では「勝」と詰めて出す。
+        ).toBe("先手☗alice後手☖bobWin");
         expect(
             within(screen.getByTestId("mobile-header")).getByRole("region", { name: "対局者" })
                 .textContent,
-        ).toBe("☗先手alice☖後手bob勝");
+        ).toBe("☗先手alice☖後手bobWin");
         expect(screen.getByText("持ち時間: 10分 + 秒読み10秒")).toBeTruthy();
         expect(screen.getByText("結果: 後手 (bob) 勝ち (投了)")).toBeTruthy();
         expect(screen.queryByText(/不明/)).toBeNull();

@@ -67,6 +67,7 @@ import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
+import { WinnerMark } from "./winner-mark";
 
 interface RshogiCsaLiveViewerProps {
     gameId: string;
@@ -739,13 +740,12 @@ export function RshogiLiveScoreboard({
                         />
                         LIVE
                     </span>
-                ) : (
+                ) : result ? null : (
+                    // 終わった対局は勝った側の印で分かるので、状態の札は出さない。
                     <span className="rounded-full bg-wafuu-sumi/5 px-2.5 py-0.5 text-xs font-semibold text-wafuu-sumi-light">
-                        {result
-                            ? t("viewer.live.gameOverLabel")
-                            : waiting
-                              ? t("viewer.live.waitingToStartLabel")
-                              : t(CONNECTION_LABEL[connectionState])}
+                        {waiting
+                            ? t("viewer.live.waitingToStartLabel")
+                            : t(CONNECTION_LABEL[connectionState])}
                     </span>
                 )}
                 <span className="text-xs text-wafuu-sumi-light">{turnLabel}</span>
@@ -796,13 +796,13 @@ export function RshogiLiveMobileHeader({
     const remaining = computeRemaining(clocks, elapsedSinceAnchor, meta.timeControl);
     const isLive = connectionState === "connected" && !result && !waiting;
     // 状態は行を足さずに先手の行へ添える（つながり直すたびに盤が上下に動かないように）。
-    const status = isLive
-        ? null
-        : result
-          ? t("viewer.live.gameOverLabel")
-          : waiting
-            ? t("viewer.live.waitingToStartLabel")
-            : t(CONNECTION_LABEL[connectionState]);
+    // 終わった対局は勝った側の印で分かるので、状態は出さない。
+    const status =
+        isLive || result
+            ? null
+            : waiting
+              ? t("viewer.live.waitingToStartLabel")
+              : t(CONNECTION_LABEL[connectionState]);
     const renderSide = (side: "sente" | "gote") => {
         const isSente = side === "sente";
         const own = remaining[side];
@@ -823,11 +823,7 @@ export function RshogiLiveMobileHeader({
                     {(isSente ? meta.senteName : meta.goteName) ||
                         (isSente ? t("common.senteLabel") : t("common.goteLabel"))}
                 </span>
-                {result?.winner === side && (
-                    <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-xs font-bold leading-4">
-                        {t("viewer.live.winnerBadgeLabel")}
-                    </span>
-                )}
+                {result?.winner === side && <WinnerMark />}
                 {isSente && status && (
                     <span className="ml-auto flex-none text-xs text-wafuu-sumi-light">
                         {status}

@@ -47,6 +47,7 @@ import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
+import { WinnerMark } from "./winner-mark";
 
 interface RshogiCsaViewerProps {
     gameId: string;
@@ -192,11 +193,7 @@ function RshogiPlayersBar({
                             })}
                         </span>
                     )}
-                    {winner === side && (
-                        <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1.5 text-xs font-bold leading-4 text-wafuu-sumi">
-                            {t("viewer.record.winnerLabel")}
-                        </span>
-                    )}
+                    {winner === side && <WinnerMark />}
                 </div>
             </div>
         );
@@ -234,11 +231,7 @@ function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactEleme
                 <span className="truncate font-semibold">
                     {isSente ? meta.senteName : meta.goteName}
                 </span>
-                {winner === side && (
-                    <span className="flex-none rounded border border-wafuu-kin bg-wafuu-kin/20 px-1 text-xs font-bold leading-4">
-                        {t("viewer.record.compactWinnerLabel")}
-                    </span>
-                )}
+                {winner === side && <WinnerMark />}
             </span>
         );
     };

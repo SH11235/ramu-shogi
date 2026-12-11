@@ -1400,7 +1400,7 @@ describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時�
         expect(screen.queryByText("観戦中")).toBeNull();
     });
 
-    it("終局したら勝った側に「勝」を付け、対局終了と出す", () => {
+    it("終局したら勝った側に「Win」を付け、状態は出さない", () => {
         render(
             <RshogiLiveMobileHeader
                 meta={META}
@@ -1410,10 +1410,10 @@ describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時�
                 result={{ kind: "resignation", winner: "gote" }}
             />,
         );
-        expect(screen.getByText("勝").closest("[data-side]")?.getAttribute("data-side")).toBe(
+        expect(screen.getByText("Win").closest("[data-side]")?.getAttribute("data-side")).toBe(
             "gote",
         );
-        expect(screen.getByText("対局終了")).toBeDefined();
+        expect(screen.queryByText("対局終了")).toBeNull();
     });
 
     it("秒読み中の手番側は「秒読み」と残秒を出す", () => {
@@ -1445,7 +1445,9 @@ describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時�
         );
         const header = screen.getByRole("region", { name: "対局者と残り時間" });
         expect(header.textContent).not.toMatch(/\d\d:\d\d/);
-        expect(screen.getByText("対局終了")).toBeDefined();
+        expect(screen.getByText("Win").closest("[data-side]")?.getAttribute("data-side")).toBe(
+            "sente",
+        );
     });
 
     it("つながり直している間は、その状態を出す", () => {

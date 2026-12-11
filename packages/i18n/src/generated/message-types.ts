@@ -2608,7 +2608,6 @@ export interface MessageArgs {
     "viewer.live.finishedRecordMissingMessage": undefined;
     "viewer.live.gameIdLabel": undefined;
     "viewer.live.gameIdValueLabel": { "gameId": string | number };
-    "viewer.live.gameOverLabel": undefined;
     "viewer.live.goteTurnLabel": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
@@ -2630,7 +2629,6 @@ export interface MessageArgs {
     "viewer.live.waitingForPositionMessage": undefined;
     "viewer.live.waitingToStartLabel": undefined;
     "viewer.live.watchingLabel": undefined;
-    "viewer.live.winnerBadgeLabel": undefined;
     "viewer.liveList.emptyMessage": undefined;
     "viewer.liveList.listLabel": undefined;
     "viewer.liveList.loadError": { "detail": string | number };
@@ -2645,7 +2643,6 @@ export interface MessageArgs {
     "viewer.navigation.loadMoreButton": undefined;
     "viewer.playFromPosition.playButton": undefined;
     "viewer.playFromPosition.playHint": undefined;
-    "viewer.record.compactWinnerLabel": undefined;
     "viewer.record.downloadCsaButton": undefined;
     "viewer.record.drawLabel": undefined;
     "viewer.record.endedAtLabel": { "date": string | number };
@@ -2668,7 +2665,6 @@ export interface MessageArgs {
     "viewer.record.timeControlLabel": { "control": string | number };
     "viewer.record.unknownResultLabel": undefined;
     "viewer.record.venueLabel": undefined;
-    "viewer.record.winnerLabel": undefined;
     "viewer.recordList.anonymousWinnerLabel": { "mark": string | number; "reason": string | number };
     "viewer.recordList.drawLabel": undefined;
     "viewer.recordList.emptyMessage": undefined;
