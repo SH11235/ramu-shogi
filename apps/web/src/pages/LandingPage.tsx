@@ -80,20 +80,31 @@ export default function LandingPage(): ReactElement {
                                 }: HomeEntry) => {
                                     const label = t(labelId);
                                     const description = t(descriptionId);
+                                    const describedId = `home-${path.slice(1)}`;
+                                    const authId = `${describedId}-auth`;
                                     return (
                                         <Link
                                             key={path}
                                             data-usage-action={usageAction}
                                             to={path}
                                             aria-label={label}
-                                            aria-describedby={`home-${path.slice(1)}`}
+                                            // aria-label が子の文字を上書きするので、印は説明として読ませる。
+                                            aria-describedby={
+                                                requiresAuth
+                                                    ? `${authId} ${describedId}`
+                                                    : describedId
+                                            }
                                             className="group flex min-h-11 flex-col items-start gap-1 rounded py-2"
                                         >
                                             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                                 <span className="font-semibold text-wafuu-ai underline decoration-wafuu-ai/40 underline-offset-4 group-hover:decoration-current">
                                                     {label}
                                                 </span>
-                                                {requiresAuth && <AuthBadge />}
+                                                {requiresAuth && (
+                                                    <span id={authId} className="flex">
+                                                        <AuthBadge />
+                                                    </span>
+                                                )}
                                             </span>
                                             <span
                                                 id={`home-${path.slice(1)}`}
