@@ -59,11 +59,11 @@ describe("PvPreviewDialog の持ち駒", () => {
 
 describe("読み筋の評価値", () => {
     it.each([
-        [Number.POSITIVE_INFINITY, "[mate +]"],
-        [Number.NEGATIVE_INFINITY, "[mate -]"],
-        [5, "[mate 5]"],
-        [-3, "[mate -3]"],
-        [0, "[mate 0]"],
+        [Number.POSITIVE_INFINITY, "[☗詰み]"],
+        [Number.NEGATIVE_INFINITY, "[☖詰み]"],
+        [5, "[☗詰み5手]"],
+        [-3, "[☖詰み3手]"],
+        [0, "[☗詰み]"],
         [Number.NaN, "[+25]"],
         [undefined, "[+25]"],
     ] as const)("mate スコア %s に対する見出しの評価表示は %j", (evalMate, expected) => {

@@ -434,10 +434,10 @@ describe("OnlineGameView", () => {
         fireEvent.click(screen.getByRole("button", { name: "解析する" }));
         expect(startAnalysis).toHaveBeenCalledOnce();
         rerender(view([{ usi: "3c3d", mate: 1, pv: ["3c3d"] }]));
-        expect(screen.getAllByText("mate -1").length).toBeGreaterThan(0);
+        expect(screen.getAllByText("☖詰み1手").length).toBeGreaterThan(0);
 
         fireEvent.click(screen.getByRole("button", { name: "盤面" }));
-        expect(screen.getByRole("heading", { name: /mate -1/ })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: /☖詰み1手/ })).toBeTruthy();
     });
 
     describe("接続が切れている間の解析", () => {
