@@ -155,7 +155,8 @@ function HashImport({
         <>
             <PageHeading title={t("studiesPage.import.heading")}>
                 {state.status === "ready" && !saved && (
-                    <p className="text-xs text-wafuu-sumi-light">
+                    // スマートフォンの幅では省き、盤と保存のボタンを 1 画面に入れる。
+                    <p className="text-xs text-wafuu-sumi-light max-sm:hidden">
                         {t("studiesPage.import.saveHint")}
                     </p>
                 )}
@@ -345,23 +346,8 @@ function ImportForm({
 
     return (
         <div className="grid items-start gap-3 lg:grid-cols-[27.5rem_minmax(0,1fr)] lg:gap-8">
-            <StaticBoardView
-                position={shown.position}
-                lastMove={shown.lastMove}
-                fit={{ minCellSize: 20, maxCellSize: 48, viewportInset: 32 }}
-                reserveBoardLabelSpace={false}
-                handSize="auto"
-                hideEmptyHandPieces
-                reserveHandHeight
-                className="w-full max-w-110"
-            />
-            <form
-                className="flex min-w-0 flex-col gap-3 sm:gap-4"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    void save();
-                }}
-            >
+            {/* 盤の説明は盤の上に置く (横に並べたとき、名前の欄の列と上端がそろう)。 */}
+            <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-col gap-1">
                     <p className="flex flex-wrap items-baseline gap-x-3 text-base font-medium text-wafuu-sumi">
                         <span>
@@ -414,6 +400,25 @@ function ImportForm({
                         </p>
                     )}
                 </div>
+                <StaticBoardView
+                    position={shown.position}
+                    lastMove={shown.lastMove}
+                    fit={{ minCellSize: 20, maxCellSize: 48, viewportInset: 32 }}
+                    reserveBoardLabelSpace={false}
+                    handSize="auto"
+                    hideEmptyHandPieces
+                    reserveHandHeight
+                    // 縦に並べる幅では、背の低い画面でも保存のボタンまで 1 画面に入るよう、盤を画面の高さで抑える。
+                    className="w-full max-w-[min(27.5rem,max(16rem,calc(100svh-24.5rem)))] max-lg:mx-auto lg:max-w-110"
+                />
+            </div>
+            <form
+                className="flex min-w-0 flex-col gap-3 sm:gap-4"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    void save();
+                }}
+            >
                 {saved ? (
                     <dl className="flex flex-col gap-1">
                         <dt className="text-xs text-wafuu-sumi-light">
