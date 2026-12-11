@@ -4,7 +4,14 @@ import { Button } from "@shogi/ui/components/button";
 import { StaticBoardView } from "@shogi/ui/components/static-board-view";
 import { formatStudyScore } from "@shogi/ui/components/study-workspace/studyView";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+    type ReactElement,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -26,6 +33,14 @@ function subscribePendingImports(listener: () => void): () => void {
     pendingChanges.addEventListener("change", listener);
     return () => pendingChanges.removeEventListener("change", listener);
 }
+
+/** 盤の 9 段のほかに、盤の枠の線が取る高さ・幅 (px)。 */
+const BOARD_FRAME = 3;
+const STACKED_MAX_CELL = 48;
+/** 駒の字が読める下限。これより小さくせず、入らない分は縦に送る。 */
+const STACKED_MIN_CELL = 26;
+/** 保存のボタンの下に残す余白 (px)。 */
+const STACKED_BOTTOM_MARGIN = 12;
 
 type ImportState =
     | { status: "loading" }
@@ -219,7 +234,7 @@ function ImportForm({
     useEffect(() => () => attempt.current?.abort(), []);
     // 名前の欄の高さを、折り返した名前の行数に合わせる (欄の中でスクロールさせず、全文を見せる)。
     const [titleField, setTitleField] = useState<HTMLTextAreaElement | null>(null);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!titleField) return;
         const fit = () => {
             const border = titleField.offsetHeight - titleField.clientHeight;
@@ -245,6 +260,46 @@ function ImportForm({
         };
         // title は処理の中で読まないが、名前が変わるたびに高さを合わせ直す。
     }, [titleField, title]);
+    // 縦に並べる幅では、盤から保存のボタンまでが 1 画面に入るマスの大きさを選ぶ (null は幅だけで決める)。
+    const [stack, setStack] = useState<HTMLDivElement | null>(null);
+    const [boardBox, setBoardBox] = useState<HTMLDivElement | null>(null);
+    const [form, setForm] = useState<HTMLFormElement | null>(null);
+    const [screenProbe, setScreenProbe] = useState<HTMLDivElement | null>(null);
+    const [stackedCell, setStackedCell] = useState<number | null>(null);
+    const [measured, setMeasured] = useState(0);
+    useLayoutEffect(() => {
+        if (!stack || !boardBox || !form || !screenProbe) return;
+        void measured;
+        if (window.matchMedia("(min-width: 64rem)").matches) {
+            setStackedCell(null);
+            return;
+        }
+        const current =
+            stackedCell ??
+            Number.parseFloat(
+                getComputedStyle(boardBox.firstElementChild ?? boardBox).getPropertyValue(
+                    "--shogi-cell-size",
+                ),
+            );
+        if (!Number.isFinite(current)) return;
+        const boardHeight = boardBox.offsetHeight;
+        // 盤の 9 段と枠のほかに、駒台の段が取る高さ。駒台の駒はマスの 0.8 倍なので、マスに合わせて伸び縮みする。
+        const handsHeight = boardHeight - (current * 9 + BOARD_FRAME);
+        const belowBoard = form.getBoundingClientRect().bottom + window.scrollY - boardHeight;
+        const room = screenProbe.offsetHeight - belowBoard - STACKED_BOTTOM_MARGIN;
+        const byHeight = (room - BOARD_FRAME - handsHeight + current * 1.6) / 10.6;
+        const byWidth = (stack.clientWidth - BOARD_FRAME) / 9;
+        setStackedCell(
+            Math.floor(Math.max(STACKED_MIN_CELL, Math.min(byHeight, byWidth, STACKED_MAX_CELL))),
+        );
+    }, [stack, boardBox, form, screenProbe, stackedCell, measured]);
+    useEffect(() => {
+        if (!stack || !screenProbe || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => setMeasured((count) => count + 1));
+        observer.observe(stack);
+        observer.observe(screenProbe);
+        return () => observer.disconnect();
+    }, [stack, screenProbe]);
     const trimmedTitle = title.trim();
     const titleError = !trimmedTitle
         ? t("studiesPage.import.titleRequiredError")
@@ -346,8 +401,13 @@ function ImportForm({
 
     return (
         <div className="grid items-start gap-2 sm:gap-3 lg:grid-cols-[27.5rem_minmax(0,1fr)] lg:gap-8">
+            {/* ブラウザーのバーの出入りで変わらない画面の高さ (svh) を測る。 */}
+            <div
+                ref={setScreenProbe}
+                className="pointer-events-none invisible fixed top-0 left-0 h-svh w-0"
+            />
             {/* 盤の説明は盤の上に置く (横に並べたとき、名前の欄の列と上端がそろう)。 */}
-            <div className="flex min-w-0 flex-col gap-2">
+            <div ref={setStack} className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-col gap-1">
                     <p className="flex flex-wrap items-baseline gap-x-3 text-base font-medium text-wafuu-sumi">
                         <span>
@@ -400,19 +460,28 @@ function ImportForm({
                         </p>
                     )}
                 </div>
-                <StaticBoardView
-                    position={shown.position}
-                    lastMove={shown.lastMove}
-                    fit={{ minCellSize: 20, maxCellSize: 48, viewportInset: 32 }}
-                    reserveBoardLabelSpace={false}
-                    handSize="auto"
-                    hideEmptyHandPieces
-                    reserveHandHeight
-                    // 縦に並べる幅では、背の低い画面でも保存のボタンまで 1 画面に入るよう、盤を画面の高さで抑える。
-                    className="w-full max-w-[min(27.5rem,max(16rem,calc(100svh-25.25rem)))] max-sm:mx-auto lg:max-w-110"
-                />
+                <div
+                    ref={setBoardBox}
+                    className="max-w-full lg:max-w-110"
+                    style={
+                        stackedCell === null ? undefined : { width: stackedCell * 9 + BOARD_FRAME }
+                    }
+                >
+                    <StaticBoardView
+                        position={shown.position}
+                        lastMove={shown.lastMove}
+                        fit={{ minCellSize: 20, maxCellSize: STACKED_MAX_CELL, viewportInset: 32 }}
+                        cellSize={stackedCell ?? undefined}
+                        reserveBoardLabelSpace={false}
+                        handSize="auto"
+                        hideEmptyHandPieces
+                        reserveHandHeight
+                        className="w-full"
+                    />
+                </div>
             </div>
             <form
+                ref={setForm}
                 className="flex min-w-0 flex-col gap-2 sm:gap-4"
                 onSubmit={(event) => {
                     event.preventDefault();
