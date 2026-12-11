@@ -1,9 +1,4 @@
-import {
-    parseStudySfen,
-    type StudyMeta,
-    type StudyOrigin,
-    type StudyPreview,
-} from "@shogi/app-core";
+import type { StudyMeta, StudyOrigin, StudyPreview } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { formatDateTime, t } from "@shogi/i18n";
 import {
@@ -46,6 +41,8 @@ import {
     studyOpeningLabel,
     studyOriginLabel,
     studyPlayersLabel,
+    studyPreviewBoard,
+    studyTitleRepeatsPlayers,
 } from "@shogi/ui/components/study-workspace/studyView";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -131,22 +128,6 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
 
 /** 行の縮図の一辺。罫線を含めた行の高さを 64px 以内に収める。 */
 const THUMBNAIL_SIZE = 48;
-
-function finalBoard(preview: StudyPreview | null) {
-    if (!preview) return null;
-    try {
-        return parseStudySfen(preview.finalSfen).board;
-    } catch {
-        return null;
-    }
-}
-
-/** 表題が「先手 対 後手」（観戦・取り込みで付く既定の表題）なら、meta に対局者を重ねて出さない。 */
-function repeatsPlayers(item: StudyListItem): boolean {
-    const black = item.meta.blackName?.trim();
-    const white = item.meta.whiteName?.trim();
-    return Boolean(black && white && item.title.trim() === `${black} 対 ${white}`);
-}
 
 function progressLabel(item: StudyListItem): string {
     if (item.resultCount <= 0) return t("studiesPage.list.notAnalyzedStatus");
@@ -562,9 +543,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         )}
                         <ListRows>
                             {items.map((item) => {
-                                const players = repeatsPlayers(item)
-                                    ? null
-                                    : studyPlayersLabel(item.meta);
+                                const players = studyPlayersLabel(item.meta);
+                                const playersRepeatTitle = studyTitleRepeatsPlayers(
+                                    item.title,
+                                    item.meta,
+                                );
                                 const opening = item.preview
                                     ? studyOpeningLabel(item.preview.openings)
                                     : null;
@@ -599,7 +582,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                             className={cn(listRowTargetClassName, "py-1.5")}
                                         >
                                             <BoardThumbnail
-                                                board={finalBoard(item.preview)}
+                                                board={studyPreviewBoard(item.preview)}
                                                 size={THUMBNAIL_SIZE}
                                             />
                                             <ListRowText
@@ -621,8 +604,23 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {save.text}
                                                             </span>
                                                         )}
-                                                        {opening && <span>{opening}</span>}
-                                                        {players && <span>{players}</span>}
+                                                        {opening && (
+                                                            <span className="text-wafuu-sumi">
+                                                                {opening}
+                                                            </span>
+                                                        )}
+                                                        {/* 狭い幅では表題が相手の名前の前で切れるので、meta に残す。 */}
+                                                        {players && (
+                                                            <span
+                                                                className={
+                                                                    playersRepeatTitle
+                                                                        ? "sm:hidden"
+                                                                        : undefined
+                                                                }
+                                                            >
+                                                                {players}
+                                                            </span>
+                                                        )}
                                                         <span>{studyOriginLabel(item.origin)}</span>
                                                         <span>
                                                             {t("studiesPage.list.updatedAt", {

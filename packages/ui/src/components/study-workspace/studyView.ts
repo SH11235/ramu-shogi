@@ -17,6 +17,7 @@ import {
     parseSelfplayOptionsDiff,
     parseSelfplaySearchSettings,
     parseSelfplayTimeControl,
+    parseStudySfen,
     SELFPLAY_END_REASON_LABELS,
     type SelfplayClock,
     type SelfplayEndReason,
@@ -29,6 +30,7 @@ import {
     type StudyLayer,
     type StudyLayerRef,
     type StudyOpening,
+    type StudyPreview,
     type StudyScore,
     selfplayTerminationReason,
     studyAiKey,
@@ -509,6 +511,23 @@ const OPENING_LABELS: Record<StudyOpening, SimpleMessageId> = {
 export function studyOpeningLabel(openings: readonly StudyOpening[]): string | null {
     if (openings.length === 0) return null;
     return openings.map((opening) => t(OPENING_LABELS[opening])).join(t("study.opening.separator"));
+}
+
+/** 一覧の縮図に描く盤（本譜の最後の局面）。局面が無い・読めなければ null。 */
+export function studyPreviewBoard(preview: StudyPreview | null) {
+    if (!preview) return null;
+    try {
+        return parseStudySfen(preview.finalSfen).board;
+    } catch {
+        return null;
+    }
+}
+
+/** 表題が「先手 対 後手」（観戦・取り込みで付く既定の表題）で、対局者の表示と同じ名前か。 */
+export function studyTitleRepeatsPlayers(title: string, meta: StudyDocument["meta"]): boolean {
+    const black = meta.blackName?.trim();
+    const white = meta.whiteName?.trim();
+    return Boolean(black && white && title.trim() === `${black} 対 ${white}`);
 }
 
 /** 対局者の表示（例: `☗RAMU 対 ☖Panda`）。どちらも無ければ null。 */

@@ -231,6 +231,7 @@ function play(state: OpeningState, ply: number, usi: string, sfen: string, previ
         state.tags |= SNOWROOF;
     }
     if (ply > EARLY_PLIES) return;
+    // パスなど升を持たない手は盤を変えないので、戦型の手掛かりにしない。
     if (!/^[1-9][a-i*][1-9][a-i]/.test(usi) && !/^[A-Z]\*[1-9][a-i]/.test(usi)) return;
     const [fromFile, fromRank, toFile, toRank] = usi;
     const capture = state.bishopCapture;

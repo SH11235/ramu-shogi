@@ -174,19 +174,30 @@ const fromRow = (row: StudyRow, doc: DocRow): StoredStudy => {
  * 要約に `preview` の無い行へ、一覧を読んだときに求めた値を書き足す。次からの一覧で文書を読まずに済む。
  * 書き足しは省いてよい処理なので、失敗しても次の一覧で求め直すだけにする。
  */
+interface FilledPreview {
+    preview: StoredStudySummary["preview"];
+    /** 求めたときに読んだ行の更新時刻。 */
+    updatedAt: number;
+}
+
 async function fillPreviews(
     db: IDBDatabase,
-    previews: ReadonlyMap<string, StoredStudySummary["preview"]>,
+    previews: ReadonlyMap<string, FilledPreview>,
 ): Promise<void> {
     try {
         const transaction = db.transaction([STUDIES], "readwrite");
         const done = transactionDone(transaction);
+        // 要求の失敗で先に抜けても、トランザクションの失敗を未処理の reject にしない。
+        done.catch(() => undefined);
         const studies = transaction.objectStore(STUDIES);
         await Promise.all(
-            [...previews].map(async ([id, preview]) => {
+            [...previews].map(async ([id, { preview, updatedAt }]) => {
                 const row = await requestToPromise<StudyRow | undefined>(studies.get(id));
-                // 読んでから書き直された行は、その書き込みが求めた値を持つ。
-                if (!row || row.summary.preview !== undefined) return;
+                // 読んでから書き直された行には書かない。`preview` を持たない旧版のタブが
+                // 書き直した行もあるので、更新時刻が読んだときと同じ行だけに書く。
+                if (!row || row.summary.preview !== undefined || row.updatedAt !== updatedAt) {
+                    return;
+                }
                 await requestToPromise(
                     studies.put({ ...row, summary: { ...row.summary, preview } }),
                 );
@@ -443,7 +454,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                     ),
                 ]);
                 await done;
-                const filled = new Map<string, StoredStudySummary["preview"]>();
+                const filled = new Map<string, FilledPreview>();
                 const summaries = rows
                     .map((row, i): StoredStudySummary => {
                         const {
@@ -458,7 +469,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                         let preview = summary.preview ?? null;
                         if (summary.preview === undefined && doc) {
                             preview = summarizeStoredStudy(fromRow(row, doc), 0).preview;
-                            filled.set(row.id, preview);
+                            filled.set(row.id, { preview, updatedAt: row.updatedAt });
                         }
                         return {
                             ...rest,

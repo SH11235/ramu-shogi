@@ -59,6 +59,25 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         expect(onOpenStudy).toHaveBeenCalledWith(SECOND);
     });
 
+    it("行に終局図と戦型を出す", async () => {
+        const sync = createSync();
+        await sync.createStudy(
+            createStudyDocumentFromMoves({
+                id: FIRST,
+                title: "先手太郎 対 後手花子",
+                origin: { kind: "paste", ref: null },
+                startSfen: "startpos",
+                moves: ["7g7f", "3c3d", "8h2b+", "3a2b"],
+                meta: { blackName: "先手太郎", whiteName: "後手花子" },
+            }),
+        );
+        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+
+        const row = (await screen.findByText("角換わり")).closest("button");
+        expect(row?.querySelectorAll("svg g path")).toHaveLength(4);
+        expect(screen.getByText("☗先手太郎 対 ☖後手花子").className).toContain("sm:hidden");
+    });
+
     it("ノートが無くても、取り込みの欄は出る", async () => {
         render(<StudiesView sync={createSync()} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
         expect(await screen.findByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();

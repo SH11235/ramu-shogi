@@ -8,6 +8,7 @@ import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-r
 
 // 研究ノート一覧の行。同じ対局者の対局が並ぶ一覧で、行の左の終局図と meta の先頭の戦型で
 // ノートを見分ける。クラウドにだけあるノートは局面が手元に無いので、盤の線だけを描く。
+// 表題と同じ対局者名は、表題が切れる狭い幅でだけ meta に残す。
 
 // 実戦の終局図（floodgate の対局）。
 const BISHOP_EXCHANGE_END =
@@ -107,7 +108,20 @@ function SampleList({ thumbnail }: { thumbnail: boolean }): ReactElement {
                                 </span>
                             }
                             meta={(thumbnail ? row.meta : row.meta.slice(row.sfen ? 1 : 0)).map(
-                                (item) => <span key={item}>{item}</span>,
+                                (item, index) => (
+                                    <span
+                                        key={item}
+                                        className={cn(
+                                            thumbnail && item.startsWith("☗") && "sm:hidden",
+                                            thumbnail &&
+                                                row.sfen &&
+                                                index === 0 &&
+                                                "text-wafuu-sumi",
+                                        )}
+                                    >
+                                        {item}
+                                    </span>
+                                ),
                             )}
                         />
                     </a>

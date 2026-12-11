@@ -18,6 +18,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
+import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
 import { Button } from "@shogi/ui/components/button";
 import { cardVariants } from "@shogi/ui/components/card";
 import {
@@ -28,8 +29,11 @@ import { createStudyFromKifuSource } from "@shogi/ui/components/study-workspace/
 import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
+    studyOpeningLabel,
     studyOriginLabel,
     studyPlayersLabel,
+    studyPreviewBoard,
+    studyTitleRepeatsPlayers,
 } from "@shogi/ui/components/study-workspace/studyView";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -192,6 +196,9 @@ export function StudiesView({
                     <ul className="grid gap-3">
                         {items.map((item) => {
                             const players = studyPlayersLabel(item.meta);
+                            const opening = item.preview
+                                ? studyOpeningLabel(item.preview.openings)
+                                : null;
                             return (
                                 <li
                                     key={item.id}
@@ -203,30 +210,53 @@ export function StudiesView({
                                     <button
                                         type="button"
                                         onClick={() => onOpenStudy(item.id)}
-                                        className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
-                                        <span className="truncate text-base font-semibold text-wafuu-sumi">
-                                            {item.title}
-                                        </span>
-                                        {players && (
-                                            <span className="truncate text-sm text-wafuu-sumi-light">
-                                                {players}
+                                        <BoardThumbnail
+                                            board={studyPreviewBoard(item.preview)}
+                                            size={56}
+                                        />
+                                        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                                            <span className="truncate text-base font-semibold text-wafuu-sumi">
+                                                {item.title}
                                             </span>
-                                        )}
-                                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
-                                            <span>{studyOriginLabel(item.origin)}</span>
-                                            <span>{progressLabel(item)}</span>
-                                            <span>
-                                                {t("desktop.studies.updatedAt", {
-                                                    date: formatDateTime(new Date(item.updatedAt), {
-                                                        year: "numeric",
-                                                        month: "numeric",
-                                                        day: "numeric",
-                                                        hour: "numeric",
-                                                        minute: "2-digit",
-                                                        second: "2-digit",
-                                                    }),
-                                                })}
+                                            {/* 表題と同じ対局者名は、表題が切れる狭い幅でだけ出す。 */}
+                                            {players && (
+                                                <span
+                                                    className={cn(
+                                                        "truncate text-sm text-wafuu-sumi-light",
+                                                        studyTitleRepeatsPlayers(
+                                                            item.title,
+                                                            item.meta,
+                                                        ) && "sm:hidden",
+                                                    )}
+                                                >
+                                                    {players}
+                                                </span>
+                                            )}
+                                            <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
+                                                {opening && (
+                                                    <span className="text-wafuu-sumi">
+                                                        {opening}
+                                                    </span>
+                                                )}
+                                                <span>{studyOriginLabel(item.origin)}</span>
+                                                <span>{progressLabel(item)}</span>
+                                                <span>
+                                                    {t("desktop.studies.updatedAt", {
+                                                        date: formatDateTime(
+                                                            new Date(item.updatedAt),
+                                                            {
+                                                                year: "numeric",
+                                                                month: "numeric",
+                                                                day: "numeric",
+                                                                hour: "numeric",
+                                                                minute: "2-digit",
+                                                                second: "2-digit",
+                                                            },
+                                                        ),
+                                                    })}
+                                                </span>
                                             </span>
                                         </span>
                                     </button>

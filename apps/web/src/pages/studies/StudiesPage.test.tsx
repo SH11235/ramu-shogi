@@ -210,7 +210,7 @@ describe("StudiesPage", () => {
         });
     });
 
-    it("ブラウザ内のノートの行に終局図と戦型を出し、表題と同じ対局者名は meta に重ねない", async () => {
+    it("ブラウザ内のノートの行に終局図と戦型を出し、表題と同じ対局者名は広い幅で meta に重ねない", async () => {
         await currentSync.createStudy(
             createStudyDocumentFromMoves({
                 id: LOCAL_ID,
@@ -226,7 +226,8 @@ describe("StudiesPage", () => {
 
         const row = await screen.findByRole("link", { name: /先手太郎 対 後手花子/ });
         expect(row.textContent).toContain("角換わり");
-        expect(row.textContent).not.toContain("☗先手太郎");
+        // 広い幅では表題と同じ対局者名を重ねない（狭い幅では表題が切れるので残す）。
+        expect(within(row).getByText("☗先手太郎 対 ☖後手花子").className).toContain("sm:hidden");
         // 終局図の駒は先後・成りごとに 1 本の path（盤の枠と罫線に加えて 4 本）。
         const thumbnail = row.querySelector("svg");
         expect(thumbnail?.getAttribute("aria-hidden")).toBe("true");

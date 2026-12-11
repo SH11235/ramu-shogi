@@ -2,7 +2,7 @@ import { positionToSfen } from "../game/position-sfen";
 import { classifyStudyOpening, STUDY_OPENING_PLIES, type StudyOpening } from "./opening";
 import { applyStudyMoveWithState } from "./pass";
 import { parseStudySfen } from "./sfen";
-import type { StudyDocument } from "./types";
+import { STUDY_HIRATE_SFEN, type StudyDocument } from "./types";
 
 /** 一覧の行に出す、ノートの見分けの手掛かり。 */
 export interface StudyPreview {
@@ -14,9 +14,9 @@ export interface StudyPreview {
     openings: StudyOpening[];
 }
 
-const HIRATE_FIELDS = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
-
 const sfenFields = (sfen: string): string => sfen.trim().split(/\s+/).slice(0, 3).join(" ");
+
+const HIRATE_FIELDS = sfenFields(STUDY_HIRATE_SFEN);
 
 /** 本譜（各局面の最初の子）の手を根から順に並べる。 */
 function mainLineMoves(tree: StudyDocument["tree"]): string[] {

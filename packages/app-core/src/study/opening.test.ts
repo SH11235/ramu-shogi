@@ -88,4 +88,26 @@ describe("classifyStudyOpening", () => {
         expect(doubleWing).toContain("bishop_exchange");
         expect(doubleWing).not.toContain("double_wing");
     });
+
+    it("囲いの形で矢倉・雁木にする", () => {
+        expect(
+            classify("7g7f 8c8d 6g6f 8d8e 6i7h 1c1d 7i6h 9c9d 6h7g 1d1e 4i5h 9d9e 5h6g 7a6b"),
+        ).toEqual(["yagura"]);
+        expect(classify("6g6f 8c8d 6i7h 8d8e 7i6h 1c1d 6h6g 9c9d 4i5h 1d1e")).toEqual(["snowroof"]);
+    });
+
+    it("32 手より後にそろった囲いは見ない", () => {
+        const yagura = "7g7f 8c8d 6g6f 8d8e 6i7h 1c1d 7i6h 9c9d 6h7g 1d1e 4i5h 9d9e 5h6g 7a6b";
+        // 玉の往復で手数だけ進める。囲いがそろう手（5h6g）は、前に 18 手で 31 手目、20 手で 33 手目。
+        const shuffle = (plies: number) =>
+            Array.from({ length: plies / 2 }, (_, i) => (i % 2 ? "5i4h 5a4b" : "4h5i 4b5a"))
+                .join(" ")
+                .split(" ");
+        const prefix = (plies: number) => {
+            const moves = ["5i4h", "5a4b", ...shuffle(plies - 2)];
+            return moves.join(" ");
+        };
+        expect(classify(`${prefix(18)} ${yagura}`)).toEqual(["yagura"]);
+        expect(classify(`${prefix(20)} ${yagura}`)).toEqual([]);
+    });
 });
