@@ -2366,6 +2366,10 @@ export interface MessageArgs {
     "study.moveList.unsavedDraftLabel": undefined;
     "study.moveList.variationBadge": undefined;
     "study.moveList.variationLengthLabel": { "count": number };
+    "study.moveList.verdictBest": { "move": string | number };
+    "study.moveList.verdictKind": { "kind": string | number };
+    "study.moveList.verdictPlayLabel": { "move": string | number };
+    "study.moveList.verdictScores": { "after": string | number; "before": string | number };
     "study.navBar.backTenButton": undefined;
     "study.navBar.firstButton": undefined;
     "study.navBar.forwardTenButton": undefined;

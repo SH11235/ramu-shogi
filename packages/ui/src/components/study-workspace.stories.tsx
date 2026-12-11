@@ -8,6 +8,7 @@ import {
     type StudyLayerSpec,
     type StudyOp,
     type StudyScore,
+    studyChildNodeId,
     studyLayerId,
 } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -1184,5 +1185,71 @@ export const 読む_別のAIの途中の値では印が付かない: Story = {
         await expect(
             within(thirdMove).queryByRole("img", { name: "悪手" }),
         ).not.toBeInTheDocument();
+    },
+};
+
+/** 疑問手 (7 手目) と悪手 (9 手目) のある 12 手。どちらも 1 手前の局面の最善手は指した手と違う。 */
+const verdictGame = (() => {
+    const moves = [
+        "7g7f",
+        "3c3d",
+        "2g2f",
+        "4c4d",
+        "2f2e",
+        "2b3c",
+        "3i4h",
+        "8b4b",
+        "5i6h",
+        "5a6b",
+        "6h7h",
+        "6b7b",
+    ];
+    const base = createStudyDocumentFromMoves({
+        id: "22222222-2222-4222-8222-222222222222",
+        title: "棋譜の欄の判定",
+        origin: { kind: "paste", ref: null },
+        startSfen: "startpos",
+        moves,
+        meta: { blackName: "先手太郎", whiteName: "後手花子" },
+    });
+    const ids = [base.tree.rootId];
+    for (const move of moves) ids.push(studyChildNodeId(ids[ids.length - 1], move));
+    const scores = [40, 45, 50, 55, 60, 80, 90, -250, -260, -900, -880, -870, -860];
+    const pvs: string[][] = [
+        ["2g2f", "8c8d"],
+        ["3c3d", "2g2f"],
+        ["2g2f", "4c4d"],
+        ["4c4d", "2f2e"],
+        ["2f2e", "2b3c"],
+        ["2b3c", "3i4h"],
+        ["7i6h", "8b4b"],
+        ["8b4b", "5i6h"],
+        ["4i5h", "5a6b"],
+        ["5a6b", "6h7h"],
+        ["6h7h", "6b7b"],
+        ["6b7b", "7h7g"],
+        ["4h5h", "7a8b"],
+    ];
+    return applyStudyOps(base, [
+        { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "RAMU・1 秒" } },
+        ...ids.map((id, index) =>
+            putScoreOp(id, cp(scores[index]), {
+                layerId: studyLayerId(TEST_LAYER_SPEC),
+                pv: pvs[index],
+            }),
+        ),
+    ]);
+})();
+
+export const 棋譜の欄の判定_PC: Story = {
+    args: { doc: verdictGame, initialPly: 9 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+};
+
+export const 棋譜の欄の判定_スマホ: Story = {
+    args: { doc: verdictGame, initialPly: 9 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        await userEvent.click(within(canvasElement).getByRole("tab", { name: "棋譜" }));
     },
 };

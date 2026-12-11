@@ -1,4 +1,10 @@
-import type { KifuTree, StudyDocument, StudyHighlight, StudyHighlightKind } from "@shogi/app-core";
+import type {
+    KifuTree,
+    StudyDocument,
+    StudyHighlight,
+    StudyHighlightKind,
+    StudyScore,
+} from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
@@ -30,6 +36,33 @@ export interface StudyReviewItem {
 }
 
 /**
+ * 悪手・疑問手の 1 手前の局面の最善手（読み筋つき）。指した手と同じとき・未解析のときは null。
+ * 読み筋は盤で見せられる範囲（隠したパスの手前まで）に切る。
+ */
+export function studyHighlightBest({
+    highlight,
+    tree,
+    shownResults,
+    visibleMainLine,
+}: {
+    highlight: StudyHighlight;
+    tree: KifuTree;
+    shownResults: ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
+    visibleMainLine: ReadonlySet<string> | null;
+}): { parentId: string; label: string; pv: string[]; score: StudyScore | null } | null {
+    const parent = highlight.parentId === null ? undefined : tree.nodes.get(highlight.parentId);
+    if (!parent) return null;
+    const best = shownResults
+        .get(parent.id)
+        ?.result.candidates.find((candidate) => candidate.rank === 1);
+    if (!best) return null;
+    const pv = visibleStudyPv(parent.id, best.pv, visibleMainLine);
+    if (pv.length === 0 || pv[0] === highlight.usiMove) return null;
+    const label = studyFirstMoveLabel(parent, pv);
+    return label === null ? null : { parentId: parent.id, label, pv, score: best.score };
+}
+
+/**
  * 表示中の手順のうち、見直す手（悪手・疑問手・コメントのある手）を手順の順に並べる。
  * 悪手・疑問手には、1 手前の局面の最善手を添える（一覧から移らなくても答えが見えるように）。
  */
@@ -52,14 +85,11 @@ export function buildStudyReviewItems({
     for (const highlight of highlights) {
         const ply = line.indexOf(highlight.nodeId);
         if (ply < 0 || (highlight.kind === null && !highlight.hasComment)) continue;
-        const parent = highlight.parentId === null ? undefined : tree.nodes.get(highlight.parentId);
-        const parentResult = highlight.kind !== null && parent ? shownResults.get(parent.id) : null;
-        const best = parentResult?.result.candidates.find((candidate) => candidate.rank === 1);
-        const pv = parent && best ? visibleStudyPv(parent.id, best.pv, visibleMainLine) : [];
         const bestLabel =
-            parent && pv.length > 0 && pv[0] !== highlight.usiMove
-                ? studyFirstMoveLabel(parent, pv)
-                : null;
+            highlight.kind === null
+                ? null
+                : (studyHighlightBest({ highlight, tree, shownResults, visibleMainLine })?.label ??
+                  null);
         const stored = Object.hasOwn(doc.tree.nodes, highlight.nodeId)
             ? doc.tree.nodes[highlight.nodeId]
             : undefined;

@@ -19,7 +19,7 @@ import { cardVariants } from "../card";
 import { formatEval } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { StudyIconButton } from "./StudyIconButton";
-import { BranchIcon, CommentIcon, TrashIcon } from "./StudyIcons";
+import { BranchIcon, CommentIcon, PlayIcon, TrashIcon } from "./StudyIcons";
 import {
     formatStudyScore,
     studyBestCandidate,
@@ -28,6 +28,20 @@ import {
     studyScoreSide,
     studyVariationLength,
 } from "./studyView";
+
+/** 悪手・疑問手の手に添える、1 手前の局面の最善手と、指す前・指した後の評価値。 */
+export interface StudyMoveVerdict {
+    kind: StudyHighlightKind;
+    /** 1 手前の局面の最善手。指した手と同じとき・未解析のときは null。 */
+    bestLabel: string | null;
+    before: StudyScore | null;
+    after: StudyScore | null;
+    /** 1 手前の局面から最善手の読み筋を盤で見せる。 */
+    onPlayBest?: () => void;
+}
+
+/** 見本の比べ（owner に案を選んでもらうための一時の切り替え）。 */
+export type StudyVerdictLayout = "selected" | "always" | "band";
 
 interface StudyMoveListProps {
     treeRequests?: readonly string[];
@@ -41,6 +55,8 @@ interface StudyMoveListProps {
     currentNodeId: string;
     /** 悪手・疑問手と判定された手（ノード ID → 判定）。 */
     highlightKinds: ReadonlyMap<string, StudyHighlightKind>;
+    verdicts?: ReadonlyMap<string, StudyMoveVerdict>;
+    verdictLayout?: StudyVerdictLayout;
     /**
      * コメントの書きかけが保存されていない手（ノード ID → 理由）。
      * `over_limit`: 長すぎて保存できない。`conflict`: 別の画面での変更とぶつかり、選択待ち。
@@ -110,6 +126,67 @@ const KIND_MARK: Record<
     },
 };
 
+/** 「悪手。☗6八銀が最善でした（+90 → −250）」の 1 文。押すと最善手の読み筋を盤で見せる。 */
+function StudyVerdictSentence({
+    verdict,
+    className,
+}: {
+    verdict: StudyMoveVerdict;
+    className?: string;
+}): ReactElement {
+    const before = formatStudyScore(verdict.before);
+    const after = formatStudyScore(verdict.after);
+    const body = (
+        <>
+            <span className="min-w-0 truncate">
+                <span
+                    className={cn(
+                        "font-semibold",
+                        verdict.kind === "blunder" ? "text-study-blunder" : "text-study-dubious",
+                    )}
+                >
+                    {t("study.moveList.verdictKind", { kind: t(KIND_MARK[verdict.kind].label) })}
+                </span>
+                {verdict.bestLabel !== null && (
+                    <span className="text-wafuu-sumi">
+                        {t("study.moveList.verdictBest", {
+                            // 移動元の (49) は狭い欄で文を切るので省く（右・上などの区別は手の名前に残る）。
+                            move: verdict.bestLabel.replace(/\(\d+\)$/, ""),
+                        })}
+                    </span>
+                )}
+            </span>
+            {before && after && (
+                <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-wafuu-sumi-light">
+                    {t("study.moveList.verdictScores", { before, after })}
+                </span>
+            )}
+            {verdict.onPlayBest && verdict.bestLabel !== null && (
+                <PlayIcon className="h-4 w-4 shrink-0 text-wafuu-sumi-light" />
+            )}
+        </>
+    );
+    const base = "flex min-w-0 items-center gap-1.5 text-xs";
+    if (verdict.onPlayBest && verdict.bestLabel !== null) {
+        return (
+            <button
+                type="button"
+                data-usage-action="study.verdict_best_pv"
+                onClick={verdict.onPlayBest}
+                aria-label={t("study.moveList.verdictPlayLabel", { move: verdict.bestLabel })}
+                className={cn(
+                    base,
+                    "w-full rounded-md text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    className,
+                )}
+            >
+                {body}
+            </button>
+        );
+    }
+    return <p className={cn(base, className)}>{body}</p>;
+}
+
 export function StudyMoveList({
     treeRequests,
     comparison,
@@ -120,6 +197,8 @@ export function StudyMoveList({
     line,
     currentNodeId,
     highlightKinds,
+    verdicts,
+    verdictLayout = "selected",
     unsavedComments,
     onSelect,
     onBackToMainLine,
@@ -170,7 +249,7 @@ export function StudyMoveList({
         // `scrollIntoView` はページ全体まで動かしてしまうので、一覧の中だけを送る。
         const list = listRef.current;
         // 行の下に分岐が並ぶと <li> は一覧より高くなるので、手そのもののボタンを見える範囲に入れる。
-        const row = currentRowRef.current?.querySelector(":scope > button");
+        const row = currentRowRef.current?.querySelector(":scope > [data-move-row]");
         if (!list || !row) return;
         const reveal = (onlyIfHidden: boolean) => {
             const listRect = list.getBoundingClientRect();
@@ -212,7 +291,7 @@ export function StudyMoveList({
                 d <= maxDelta + 0.5 &&
                 rowRect.top - d >= visibleTop - 0.5 &&
                 rowRect.bottom - d <= listRect.bottom + 0.5;
-            for (const line of list.querySelectorAll("ol > li > button, ol ul > li")) {
+            for (const line of list.querySelectorAll("ol > li > [data-move-row], ol ul > li")) {
                 const { top, bottom } = line.getBoundingClientRect();
                 if (top < edge - 0.5 && edge + 0.5 < bottom) {
                     // 送る向きの先の境目を先に試し、いまの手の前後の行を切らずに残す。
@@ -443,134 +522,165 @@ export function StudyMoveList({
                             index === 0
                                 ? t("study.position.startLabel")
                                 : studyMoveLabel(tree, nodeId);
+                        // 悪手・疑問手の行は 2 段目に最善手の文を置く。選んだときの枠は 2 段をまとめて囲む。
+                        const hasVerdictSlot =
+                            verdicts !== undefined &&
+                            verdictLayout !== "band" &&
+                            kind !== undefined;
+                        const verdict = hasVerdictSlot ? verdicts?.get(nodeId) : undefined;
+                        const showVerdict =
+                            verdict !== undefined && (verdictLayout === "always" || isCurrent);
+                        const rowButton = (
+                            <button
+                                type="button"
+                                data-move-row={hasVerdictSlot ? undefined : ""}
+                                style={style}
+                                onClick={() => onSelect(nodeId)}
+                                ref={isCurrent ? currentMoveButtonRef : undefined}
+                                aria-current={isCurrent ? "true" : undefined}
+                                className={cn(
+                                    rowGrid,
+                                    "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    isCurrent && !hasVerdictSlot && "border-border bg-wafuu-kin/20",
+                                )}
+                            >
+                                <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
+                                    {index === 0 ? "" : index}
+                                </span>
+                                {hasMarks && (
+                                    <span className="flex justify-center">
+                                        {kind && (
+                                            <span
+                                                role="img"
+                                                aria-label={t(KIND_MARK[kind].label)}
+                                                title={t(KIND_MARK[kind].label)}
+                                                className={cn(
+                                                    "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
+                                                    KIND_MARK[kind].className,
+                                                )}
+                                            >
+                                                {t(KIND_MARK[kind].text)}
+                                            </span>
+                                        )}
+                                    </span>
+                                )}
+                                {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
+                                <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                                    <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
+                                        {treeRequests && (
+                                            <span
+                                                title={
+                                                    treeRequests.includes(nodeId)
+                                                        ? t("study.moveList.treeMarkLabel")
+                                                        : undefined
+                                                }
+                                                className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
+                                            >
+                                                {treeRequests.includes(nodeId)
+                                                    ? t("study.moveList.treeMarkBadge")
+                                                    : ""}
+                                            </span>
+                                        )}
+                                        {label}
+                                    </span>
+                                    {unsavedComments?.has(nodeId) && (
+                                        <span
+                                            role="img"
+                                            aria-label={
+                                                unsavedComments.get(nodeId) === "conflict"
+                                                    ? t("study.moveList.unsavedDraftLabel")
+                                                    : t("study.moveList.oversizedCommentLabel")
+                                            }
+                                            className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-xs font-semibold leading-4 text-status-warning"
+                                        >
+                                            {t("study.moveList.unsavedBadge")}
+                                        </span>
+                                    )}
+                                    {stored && stored.comment !== "" && (
+                                        <span
+                                            role="img"
+                                            aria-label={t("study.moveList.hasCommentLabel")}
+                                            className="shrink-0"
+                                        >
+                                            <CommentIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />
+                                        </span>
+                                    )}
+                                </span>
+                                {comparing ? (
+                                    comparison.selected.map((ai, i) => {
+                                        const side = studyScoreSide(scores[i]);
+                                        return (
+                                            <span
+                                                key={ai.key}
+                                                className={cn(
+                                                    "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                                    primarySide &&
+                                                        side &&
+                                                        primarySide !== side &&
+                                                        "font-bold",
+                                                )}
+                                            >
+                                                <span className="sr-only">
+                                                    {t("study.moveList.aiEvaluationLabel", {
+                                                        name: ai.name,
+                                                    })}
+                                                </span>
+                                                {formatStudyScore(scores[i]) || <MissingScore />}
+                                            </span>
+                                        );
+                                    })
+                                ) : (
+                                    <span
+                                        className={cn(
+                                            "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                            sideClass(mover),
+                                        )}
+                                    >
+                                        <span className="sr-only">
+                                            {t("study.moveList.evaluationLabel")}{" "}
+                                        </span>
+                                        {analysisText || <MissingScore />}
+                                    </span>
+                                )}
+                                {hasSource && (
+                                    <span
+                                        className={cn(
+                                            "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
+                                            sideClass(mover),
+                                        )}
+                                    >
+                                        <span className="sr-only">
+                                            {t("study.moveList.importedEvaluationLabel")}{" "}
+                                        </span>
+                                        {formatStudyScore(sourceScore) || <MissingScore />}
+                                    </span>
+                                )}
+                            </button>
+                        );
                         return (
                             <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
-                                <button
-                                    type="button"
-                                    style={style}
-                                    onClick={() => onSelect(nodeId)}
-                                    ref={isCurrent ? currentMoveButtonRef : undefined}
-                                    aria-current={isCurrent ? "true" : undefined}
-                                    className={cn(
-                                        rowGrid,
-                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        isCurrent && "border-border bg-wafuu-kin/20",
-                                    )}
-                                >
-                                    <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
-                                        {index === 0 ? "" : index}
-                                    </span>
-                                    {hasMarks && (
-                                        <span className="flex justify-center">
-                                            {kind && (
-                                                <span
-                                                    role="img"
-                                                    aria-label={t(KIND_MARK[kind].label)}
-                                                    title={t(KIND_MARK[kind].label)}
-                                                    className={cn(
-                                                        "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
-                                                        KIND_MARK[kind].className,
-                                                    )}
-                                                >
-                                                    {t(KIND_MARK[kind].text)}
-                                                </span>
-                                            )}
-                                        </span>
-                                    )}
-                                    {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
-                                    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                                        <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                                            {treeRequests && (
-                                                <span
-                                                    title={
-                                                        treeRequests.includes(nodeId)
-                                                            ? t("study.moveList.treeMarkLabel")
-                                                            : undefined
-                                                    }
-                                                    className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
-                                                >
-                                                    {treeRequests.includes(nodeId)
-                                                        ? t("study.moveList.treeMarkBadge")
-                                                        : ""}
-                                                </span>
-                                            )}
-                                            {label}
-                                        </span>
-                                        {unsavedComments?.has(nodeId) && (
-                                            <span
-                                                role="img"
-                                                aria-label={
-                                                    unsavedComments.get(nodeId) === "conflict"
-                                                        ? t("study.moveList.unsavedDraftLabel")
-                                                        : t("study.moveList.oversizedCommentLabel")
-                                                }
-                                                className="shrink-0 rounded border border-status-warning-border bg-status-warning-bg px-1 text-xs font-semibold leading-4 text-status-warning"
-                                            >
-                                                {t("study.moveList.unsavedBadge")}
-                                            </span>
+                                {hasVerdictSlot ? (
+                                    // 2 段目の高さは常に取り、選んでも行の位置を動かさない。
+                                    <div
+                                        data-move-row=""
+                                        className={cn(
+                                            "rounded-md border border-transparent",
+                                            isCurrent && "border-border bg-wafuu-kin/20",
                                         )}
-                                        {stored && stored.comment !== "" && (
-                                            <span
-                                                role="img"
-                                                aria-label={t("study.moveList.hasCommentLabel")}
-                                                className="shrink-0"
-                                            >
-                                                <CommentIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />
-                                            </span>
-                                        )}
-                                    </span>
-                                    {comparing ? (
-                                        comparison.selected.map((ai, i) => {
-                                            const side = studyScoreSide(scores[i]);
-                                            return (
-                                                <span
-                                                    key={ai.key}
-                                                    className={cn(
-                                                        "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                                        primarySide &&
-                                                            side &&
-                                                            primarySide !== side &&
-                                                            "font-bold",
-                                                    )}
-                                                >
-                                                    <span className="sr-only">
-                                                        {t("study.moveList.aiEvaluationLabel", {
-                                                            name: ai.name,
-                                                        })}
-                                                    </span>
-                                                    {formatStudyScore(scores[i]) || (
-                                                        <MissingScore />
-                                                    )}
-                                                </span>
-                                            );
-                                        })
-                                    ) : (
-                                        <span
-                                            className={cn(
-                                                "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                                sideClass(mover),
+                                    >
+                                        {rowButton}
+                                        <div className="flex h-8 items-center pr-1 pl-8 md:h-6 md:pl-2">
+                                            {showVerdict && (
+                                                <StudyVerdictSentence
+                                                    verdict={verdict}
+                                                    className="h-full px-1.5"
+                                                />
                                             )}
-                                        >
-                                            <span className="sr-only">
-                                                {t("study.moveList.evaluationLabel")}{" "}
-                                            </span>
-                                            {analysisText || <MissingScore />}
-                                        </span>
-                                    )}
-                                    {hasSource && (
-                                        <span
-                                            className={cn(
-                                                "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
-                                                sideClass(mover),
-                                            )}
-                                        >
-                                            <span className="sr-only">
-                                                {t("study.moveList.importedEvaluationLabel")}{" "}
-                                            </span>
-                                            {formatStudyScore(sourceScore) || <MissingScore />}
-                                        </span>
-                                    )}
-                                </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    rowButton
+                                )}
                                 {siblings.length > 0 && (
                                     // 分岐は同じ手数の別の手なので、親子に見える線は引かず、同じ手数を薄く添えて並べる。
                                     <div>
@@ -674,6 +784,20 @@ export function StudyMoveList({
                     })}
                 </ol>
             </div>
+            {verdicts && verdictLayout === "band" && (
+                // 棋譜の欄の下端に高さを常に取り、手を送っても一覧の高さを変えない。
+                <div
+                    data-verdict-band=""
+                    className="flex h-10 shrink-0 items-center border-t border-border pt-1 md:h-8"
+                >
+                    {verdicts?.has(currentNodeId) && (
+                        <StudyVerdictSentence
+                            verdict={verdicts.get(currentNodeId) as StudyMoveVerdict}
+                            className="h-full px-1.5"
+                        />
+                    )}
+                </div>
+            )}
         </section>
     );
 }

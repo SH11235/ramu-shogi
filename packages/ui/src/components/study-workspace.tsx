@@ -92,14 +92,22 @@ import {
     useStudyMobileMeasure,
 } from "./study-workspace/StudyMobileLayout";
 import { StudyMobileCopyMenu, StudyMobileMenu } from "./study-workspace/StudyMobileMenu";
-import { StudyMoveList } from "./study-workspace/StudyMoveList";
+import {
+    type StudyMoveVerdict,
+    StudyMoveList,
+    type StudyVerdictLayout,
+} from "./study-workspace/StudyMoveList";
 import { StudyNavBar } from "./study-workspace/StudyNavBar";
 import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/StudyNewNoteDialog";
 import { StudyNotice } from "./study-workspace/StudyNotice";
 import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPositionDialog";
 import { type StudyBandLine, StudyPositionBand } from "./study-workspace/StudyPositionBand";
 import { STUDY_READ_MODE_STATUS, type StudyReadMode } from "./study-workspace/StudyReadModeGroup";
-import { buildStudyReviewItems, StudyReviewList } from "./study-workspace/StudyReviewList";
+import {
+    buildStudyReviewItems,
+    StudyReviewList,
+    studyHighlightBest,
+} from "./study-workspace/StudyReviewList";
 import {
     StudySaveIndicator,
     StudySaveNotice,
@@ -1964,8 +1972,35 @@ function StudyWorkspaceContent({
             onPlySelect={nav.navigateToPly}
         />
     );
+    /** 悪手・疑問手の手ごとの、1 手前の局面の最善手と前後の評価値。 */
+    const verdicts = new Map<string, StudyMoveVerdict>();
+    for (const highlight of insights.highlights) {
+        if (highlight.kind === null) continue;
+        const best = studyHighlightBest({
+            highlight,
+            tree,
+            shownResults: insights.shownResults,
+            visibleMainLine,
+        });
+        verdicts.set(highlight.nodeId, {
+            kind: highlight.kind,
+            bestLabel: best?.label ?? null,
+            before: highlight.scoreBefore,
+            after: highlight.scoreAfter,
+            onPlayBest: best
+                ? () => previewPv({ nodeId: best.parentId, pv: best.pv, score: best.score })
+                : undefined,
+        });
+    }
+    // 見本の比べ（owner に案を選んでもらうための一時の切り替え。採る案が決まったら消す）。
+    const verdictMock =
+        typeof location === "undefined" ? null : new URLSearchParams(location.search).get("rs549");
+    const verdictLayout: StudyVerdictLayout =
+        verdictMock === "always" || verdictMock === "band" ? verdictMock : "selected";
     const moveList = (
         <StudyMoveList
+            verdicts={verdictMock === "off" ? undefined : verdicts}
+            verdictLayout={verdictLayout}
             treeRequests={openBook ? records.tree_requests : undefined}
             comparison={comparison}
             live={liveScore}
