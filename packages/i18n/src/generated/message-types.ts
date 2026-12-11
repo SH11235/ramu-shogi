@@ -1020,6 +1020,7 @@ export interface MessageArgs {
     "match.mobileLayout.hintButton": undefined;
     "match.mobileLayout.hintLabel": undefined;
     "match.mobileLayout.initialPositionLabel": undefined;
+    "match.mobileLayout.modelLabel": undefined;
     "match.mobileLayout.moveCountLabel": { "count": number };
     "match.mobileNavigation.firstButton": undefined;
     "match.mobileNavigation.lastButton": undefined;

@@ -268,7 +268,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
                         : ["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"],
                 );
             });
-            if (source === "保存済み") await screen.findByText(/保存済み棋譜を表示しています/);
+            if (source === "保存済み") await screen.findByText(/保存済み棋譜を表示中です/);
             fireEvent.click(await screen.findByRole("button", { name: "対局情報" }));
             const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
             expect(sheet.getByText("game-1")).toBeTruthy();
@@ -296,7 +296,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             ws.fireLines(["##[MONITOR2] BEGIN archived-1", "##[MONITOR2] END"]);
         });
         expect(
-            await screen.findByText("この対局は中継していないため、保存済み棋譜を表示しています。"),
+            await screen.findByText("中継していないため、保存済み棋譜を表示中です。"),
         ).toBeTruthy();
         // 確かめたときに取った棋譜をそのまま使い、2 度は取りに行かない。
         expect(fetchOverride).toHaveBeenCalledTimes(1);
@@ -334,9 +334,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         await act(async () => {
             respond(staticResponse);
         });
-        expect(
-            screen.queryByText("この対局は中継していないため、保存済み棋譜を表示しています。"),
-        ).toBeNull();
+        expect(screen.queryByText("中継していないため、保存済み棋譜を表示中です。")).toBeNull();
         expect(screen.queryByText("開始待ち")).toBeNull();
     });
 
@@ -416,8 +414,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             ws.fireLines(buildLiveSnapshot(checkmateMoves, "#RESIGN"));
         });
         await waitFor(() => expect(fetchOverride).toHaveBeenCalled());
-        if (saved)
-            await screen.findByText("ライブ接続は終了済みのため、保存済み棋譜を表示しています。");
+        if (saved) await screen.findByText("ライブ接続が終わったため、保存済み棋譜を表示中です。");
         expect(
             await screen.findByText(`先手 (alice) 勝ち (${saved ? "投了" : "詰み"})`),
         ).toBeTruthy();
@@ -541,7 +538,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         });
         await waitFor(() => {
             expect(
-                screen.getByText("ライブ接続は終了済みのため、保存済み棋譜を表示しています。"),
+                screen.getByText("ライブ接続が終わったため、保存済み棋譜を表示中です。"),
             ).toBeTruthy();
         });
         expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("1");
@@ -582,7 +579,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
 
         await waitFor(() => {
             expect(
-                screen.getByText("ライブ接続は終了済みのため、保存済み棋譜を表示しています。"),
+                screen.getByText("ライブ接続が終わったため、保存済み棋譜を表示中です。"),
             ).toBeTruthy();
         });
         const match = screen.getByTestId("shogi-match");
@@ -636,7 +633,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
 
         await waitFor(() => {
             expect(
-                screen.getByText("ライブ接続は終了済みのため、保存済み棋譜を表示しています。"),
+                screen.getByText("ライブ接続が終わったため、保存済み棋譜を表示中です。"),
             ).toBeTruthy();
         });
         const match = screen.getByTestId("shogi-match");
@@ -777,7 +774,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             await act(async () => {});
             expect(fetchOverride).toHaveBeenCalled();
             expect(
-                screen.getByText("ライブ接続は終了済みのため、保存済み棋譜を表示しています。"),
+                screen.getByText("ライブ接続が終わったため、保存済み棋譜を表示中です。"),
             ).toBeTruthy();
             expect(screen.queryByText(/再接続の上限/)).toBeNull();
         } finally {

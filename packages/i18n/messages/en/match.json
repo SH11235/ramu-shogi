@@ -344,6 +344,7 @@
     "mobileLayout.evaluationLabel": "<label>Eval</label><value>{evaluation}</value>",
     "mobileLayout.hintButton": "🤖 Hint",
     "mobileLayout.hintLabel": "Hint",
+    "mobileLayout.modelLabel": "AI",
     "mobileLayout.initialPositionLabel": "Start",
     "mobileLayout.moveCountLabel": "{count, plural, one {# move} other {# moves}}",
     "mobileNavigation.firstButton": "To start",

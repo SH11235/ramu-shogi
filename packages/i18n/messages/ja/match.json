@@ -344,6 +344,7 @@
     "mobileLayout.evaluationLabel": "<label>評価値</label><value>{evaluation}</value>",
     "mobileLayout.hintButton": "🤖 ヒント",
     "mobileLayout.hintLabel": "ヒント",
+    "mobileLayout.modelLabel": "AI",
     "mobileLayout.initialPositionLabel": "開始",
     "mobileLayout.moveCountLabel": "{count, plural, other {#手}}",
     "mobileNavigation.firstButton": "最初へ",

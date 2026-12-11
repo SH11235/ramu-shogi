@@ -50,7 +50,8 @@ export function OpenStudyButton({
             className={cn(
                 "text-xs text-destructive",
                 compact &&
-                    "pointer-events-none absolute top-full right-0 z-30 mt-1 w-max max-w-64 rounded-md border border-border bg-card px-2 py-1 shadow-popover",
+                    // 行の中ほどの列に置くので、ボタンの中央を基準にし、320px の画面でも左右に出ない幅にする。
+                    "pointer-events-none absolute top-full left-1/2 z-30 mt-1 w-max max-w-48 -translate-x-1/2 rounded-md border border-border bg-card px-2 py-1 shadow-popover",
             )}
         >
             {error}
@@ -64,6 +65,8 @@ export function OpenStudyButton({
                 <MobileReviewActionButton
                     onClick={() => void openStudy(open)}
                     disabled={isBusy}
+                    // 見える名前は短くし、読み上げでは何をするかまで伝える (見える名前を含める)。
+                    aria-label={isBusy ? undefined : t("app.openStudy.openButton")}
                     tone="primary"
                     icon={<StudyNoteIcon className="h-5 w-5" />}
                     label={isBusy ? t("app.openStudy.preparingMessage") : label}

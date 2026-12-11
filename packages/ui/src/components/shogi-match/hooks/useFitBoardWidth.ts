@@ -1,48 +1,70 @@
-import type { RefObject } from "react";
 import { useLayoutEffect, useState } from "react";
+import { BOARD_CELLS, BOARD_DECORATION_WIDTH } from "./useMobileCellSize";
 
-// 盤の欄 (上下の持ち駒の段を含む) の高さは、マスを c px とするとおよそ 10.6c + 82px、幅は 9c + 33px。
+// 盤の欄 (上下の持ち駒の段を含む) の高さは、マスを c px とするとおよそ 10.6c + 82px。
 const SECTION_HEIGHT_PER_CELL = 10.6;
 const SECTION_HEIGHT_EXTRA = 82;
-const BOARD_CELLS = 9;
-const BOARD_DECORATION_WIDTH = 33;
-// 棋譜を見るだけの画面のもとの上限 (85svh - 222px)。盤の上の行がアプリの帯と手番の行だけの画面は、
-// この上限で盤の下の行まで収まる。
+// 盤の上がアプリの帯と手番の行だけの画面で、盤の下の行まで収まる幅の上限 (85svh - 222px)。
+// 測るまでは MobileLayout の class がこの式で盤を絞る。
 const BASE_HEIGHT_RATIO = 0.85;
 const BASE_HEIGHT_OFFSET = 222;
 
-/** 画面の高さ (H)・盤の欄の上端・盤の欄の下に要る高さから、盤の欄の幅の上限を決める。 */
+/**
+ * 画面の高さ・盤の欄の上端・盤の欄の下に要る高さから、盤の欄の幅の上限を決める。
+ * 85svh - 222px で収まる画面はその幅のまま返し (盤の位置を動かさない)、収まらない画面だけ
+ * マスの刻みで絞る。マスは `minCellSize` より小さくしない (それでも入らない画面は縦に送る)。
+ * 高さを測れないとき (0 や NaN) は null。
+ */
 export function fitBoardWidth({
     screenHeight,
     boardTop,
     belowBoard,
+    minCellSize,
 }: {
     screenHeight: number;
     boardTop: number;
     belowBoard: number;
-}): number {
+    minCellSize: number;
+}): number | null {
+    if (!(screenHeight > 0) || !Number.isFinite(boardTop) || !Number.isFinite(belowBoard)) {
+        return null;
+    }
     const base = BASE_HEIGHT_RATIO * screenHeight - BASE_HEIGHT_OFFSET;
+    const baseCell = Math.floor((base - BOARD_DECORATION_WIDTH) / BOARD_CELLS);
     const available = screenHeight - boardTop - belowBoard;
     const cell = Math.floor((available - SECTION_HEIGHT_EXTRA) / SECTION_HEIGHT_PER_CELL);
-    return Math.floor(Math.min(base, cell * BOARD_CELLS + BOARD_DECORATION_WIDTH));
+    const minWidth = minCellSize * BOARD_CELLS + BOARD_DECORATION_WIDTH;
+    if (cell >= baseCell) return Math.max(base, minWidth);
+    return Math.max(cell * BOARD_CELLS + BOARD_DECORATION_WIDTH, minWidth);
 }
 
 /**
  * 棋譜を見るだけの画面で、盤の下の行 (評価値・操作・手送り) までが最初の画面に入るよう、盤の欄の
- * 幅の上限を返す。盤の上に案内や対局者の行が足される画面 (観戦の中継など) でも、実際の上端と
- * 下の行の高さを測って決める。画面の高さはブラウザの操作の帯が出ているときの高さ (svh) で測り、
- * 帯が縮むたびに盤の大きさが変わらないようにする。測るまでは null。
+ * 幅の上限を返す。盤の上に案内や時計の行がある画面 (観戦の中継など) でも、実際の上端と下の行の
+ * 高さを測って決める。測るまでは null。
+ * - 画面の高さはブラウザの操作の帯が出ているときの高さ (svh) で測り、帯が縮むたびに盤の大きさが
+ *   変わらないようにする。下の行は `bottom` の要素の下端までで測り、帯の出入りで変わる下端の
+ *   余白 (safe-area-inset-bottom) は入れない。
+ * - 要素は state (コールバック ref) で受ける。下の行は盤より後から現れることがあり (観戦の中継で
+ *   局面が届くまで)、現れたときに測り始めるため。
+ * - 盤の欄の幅を変えても上端と下の行の高さは変わらないので、測り直しは 1 回で止まる。これは
+ *   盤と下の行を包む要素が、親から高さを引き伸ばされていないことを前提にする。
  */
-export function useFitBoardWidth(
-    enabled: boolean,
-    boardRef: RefObject<HTMLElement | null>,
-): number | null {
+export function useFitBoardWidth({
+    enabled,
+    board,
+    bottom,
+    minCellSize,
+}: {
+    enabled: boolean;
+    board: HTMLElement | null;
+    bottom: HTMLElement | null;
+    minCellSize: number;
+}): number | null {
     const [width, setWidth] = useState<number | null>(null);
 
     useLayoutEffect(() => {
-        const board = boardRef.current;
-        const layout = board?.parentElement;
-        if (!enabled || !board || !layout) return;
+        if (!enabled || !board || !bottom) return;
 
         const probe = document.createElement("div");
         probe.setAttribute("aria-hidden", "true");
@@ -55,22 +77,22 @@ export function useFitBoardWidth(
             const next = fitBoardWidth({
                 screenHeight: probe.getBoundingClientRect().height,
                 boardTop: boardRect.top + window.scrollY,
-                belowBoard: layout.getBoundingClientRect().bottom - boardRect.bottom,
+                belowBoard: bottom.getBoundingClientRect().bottom - boardRect.bottom,
+                minCellSize,
             });
             setWidth((prev) => (prev === next ? prev : next));
         };
         update();
-        // 盤の上の行 (案内・対局者) や下の行の高さが変わったら測り直す。盤の欄の幅を変えても
-        // 上端と下の行の高さは変わらないので、測り直しが続くことは無い。
+        // 盤の上の行 (案内・対局者) や下の行の高さが変わったら測り直す。
         const observer = new ResizeObserver(update);
         observer.observe(probe);
-        observer.observe(layout);
+        observer.observe(bottom);
         observer.observe(document.body);
         return () => {
             observer.disconnect();
             probe.remove();
         };
-    }, [enabled, boardRef]);
+    }, [enabled, board, bottom, minCellSize]);
 
     return enabled ? width : null;
 }

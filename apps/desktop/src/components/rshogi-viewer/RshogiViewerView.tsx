@@ -62,6 +62,7 @@ export function RshogiViewerView({
                         <MobileReviewActionButton
                             tone="primary"
                             onClick={() => onOpenAsStudy(game, getPosition())}
+                            aria-label={t("desktop.viewer.openStudyButton")}
                             icon={<StudyNoteIcon className="h-5 w-5" />}
                             label={t("app.openStudy.compactLabel")}
                         />

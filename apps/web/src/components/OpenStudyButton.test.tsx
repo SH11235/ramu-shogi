@@ -25,7 +25,7 @@ describe("OpenStudyButton", () => {
             />,
         );
         await act(async () => {
-            fireEvent.click(screen.getByRole("button", { name: "研究ノート" }));
+            fireEvent.click(screen.getByRole("button", { name: "研究ノートで開く" }));
         });
         const alert = screen.getByRole("alert");
         expect(alert.textContent).toContain("オフラインです");
