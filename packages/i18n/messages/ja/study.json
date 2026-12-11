@@ -427,7 +427,6 @@
     "playFromPosition.description": "対局の画面に移ります。先後・相手・持ち時間は、そこで選べます。このノートには、あとで戻れます。",
     "playFromPosition.title": "この局面から対局しますか？",
     "position.goteLabel": "後手",
-    "position.mateScoreLabel": "mate {score}",
     "position.moveLabel": "{ply}手目 {move}",
     "position.moveNumberLabel": "{ply}手目",
     "position.otherLabel": "別の局面",

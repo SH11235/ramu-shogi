@@ -846,6 +846,8 @@ export interface MessageArgs {
     "match.hint.evenLabel": undefined;
     "match.hint.heading": undefined;
     "match.hint.losingLabel": undefined;
+    "match.hint.mateLoseLabel": { "plies": string };
+    "match.hint.mateWinLabel": { "plies": string };
     "match.hint.nodesValue": { "nodes": string | number };
     "match.hint.openCandidatesButton": undefined;
     "match.hint.previewInstructions": undefined;
@@ -889,6 +891,8 @@ export interface MessageArgs {
     "match.kifuEval.helpButton": undefined;
     "match.kifuEval.helpTitle": undefined;
     "match.kifuEval.hoverDetailsMessage": undefined;
+    "match.kifuEval.mateDistance": { "plies": string; "winner": string };
+    "match.kifuEval.mateScore": { "plies": string; "winner": string };
     "match.kifuEval.negativeLabel": undefined;
     "match.kifuEval.positiveLabel": undefined;
     "match.kifuEval.senteAdvantageLabel": undefined;
@@ -2410,7 +2414,6 @@ export interface MessageArgs {
     "study.playFromPosition.description": undefined;
     "study.playFromPosition.title": undefined;
     "study.position.goteLabel": undefined;
-    "study.position.mateScoreLabel": { "score": string | number };
     "study.position.moveLabel": { "move": string | number; "ply": string | number };
     "study.position.moveNumberLabel": { "ply": string | number };
     "study.position.otherLabel": undefined;

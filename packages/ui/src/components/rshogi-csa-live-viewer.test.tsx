@@ -947,13 +947,15 @@ describe("computeRemaining", () => {
 
 describe("formatOwnEval", () => {
     it("正/負/ゼロを符号付きで整形する (その手番視点)", () => {
-        expect(formatOwnEval(123)).toBe("+123");
-        expect(formatOwnEval(-45)).toBe("-45");
-        expect(formatOwnEval(0)).toBe("+0");
+        expect(formatOwnEval("sente", 123)).toBe("+123");
+        expect(formatOwnEval("gote", -45)).toBe("-45");
+        expect(formatOwnEval("sente", 0)).toBe("+0");
     });
-    it("±100000 は符号のみの mate として表示する", () => {
-        expect(formatOwnEval(100_000)).toBe("mate +");
-        expect(formatOwnEval(-100_000)).toBe("mate -");
+    it("±100000 は手数の分からない詰みとして、詰ませる側の印で表示する", () => {
+        expect(formatOwnEval("sente", 100_000)).toBe("☗詰み");
+        expect(formatOwnEval("sente", -100_000)).toBe("☖詰み");
+        expect(formatOwnEval("gote", 100_000)).toBe("☖詰み");
+        expect(formatOwnEval("gote", -100_000)).toBe("☗詰み");
     });
 });
 
@@ -1267,8 +1269,8 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
             { elapsedMs: 3000, evalMate: MATE_WITHOUT_PLY },
             { elapsedMs: 2000, evalMate: -MATE_WITHOUT_PLY },
         ]);
-        expect(formatEval(undefined, moveDetailsToEvals(details)[0]?.evalMate)).toBe("mate +");
-        expect(formatEval(undefined, moveDetailsToEvals(details)[1]?.evalMate)).toBe("mate -");
+        expect(formatEval(undefined, moveDetailsToEvals(details)[0]?.evalMate)).toBe("☗詰み");
+        expect(formatEval(undefined, moveDetailsToEvals(details)[1]?.evalMate)).toBe("☖詰み");
     });
 
     it("setMoveEvalAtPly: 後追いコメントの詰みセンチネルも手数不明の詰みとして表示できる形にする", () => {
@@ -1278,7 +1280,7 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
             { elapsedMs: 3000, evalCp: 30 },
             { elapsedMs: 6000, evalCp: undefined, evalMate: -MATE_WITHOUT_PLY },
         ]);
-        expect(formatEval(next[1]?.evalCp, next[1]?.evalMate)).toBe("mate -");
+        expect(formatEval(next[1]?.evalCp, next[1]?.evalMate)).toBe("☖詰み");
     });
 
     it("appendMoveEval: broadcast move は消費秒のみで追加し eval は後追い", () => {

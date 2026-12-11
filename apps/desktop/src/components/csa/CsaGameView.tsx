@@ -9,7 +9,7 @@ import { formatNumber, t, tRich } from "@shogi/i18n";
  * resume 経路では `resumeState.lastSfen` を盤面表示の起点として使用する。
  */
 
-import { formatEval } from "@shogi/ui";
+import { formatEval, formatUsiMateScore } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import { Spinner } from "@shogi/ui/components/spinner";
 import { type ReactElement, useState } from "react";
@@ -365,7 +365,11 @@ function ErrorView({
 // ─── Display Components ───
 
 function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
-    const score = formatEval(info.score_cp ?? undefined, info.score_mate ?? undefined) || "-";
+    // エンジンの値は探索した手番から見た向きのままなので、詰ませる側の印を付ける表記は使わない
+    const score =
+        formatUsiMateScore(info.score_mate ?? undefined) ||
+        formatEval(info.score_cp ?? undefined) ||
+        "-";
 
     return (
         <div className="bg-muted/20 rounded-lg p-3 text-xs space-y-1">

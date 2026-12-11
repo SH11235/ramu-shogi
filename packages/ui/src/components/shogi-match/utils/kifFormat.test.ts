@@ -1,6 +1,8 @@
 import type { BoardState, Piece, PieceType, Square } from "@shogi/app-core";
 import { createInitialBoard } from "@shogi/app-core";
-import { describe, expect, it } from "vitest";
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     convertMovesToKif,
     decodeEvalMateFromWire,
@@ -10,9 +12,12 @@ import {
     evalToY,
     exportToKifString,
     formatEval,
+    formatMateDistance,
+    formatMateScore,
     formatMoveSimple,
     formatMoveToKif,
     formatRejectedMove,
+    formatUsiMateScore,
     getEvalTooltipInfo,
     getPieceName,
     MATE_WITHOUT_PLY,
@@ -262,12 +267,12 @@ describe("formatEval", () => {
     });
 
     it.each([
-        [7, "mate 7", "sente"],
-        [-11, "mate -11", "gote"],
-        [0, "mate 0", "sente"],
-        [-0, "mate -0", "gote"],
-        [MATE_WITHOUT_PLY, "mate +", "sente"],
-        [-MATE_WITHOUT_PLY, "mate -", "gote"],
+        [7, "☗詰み7手", "sente"],
+        [-11, "☖詰み11手", "gote"],
+        [0, "☗詰み", "sente"],
+        [-0, "☖詰み", "gote"],
+        [MATE_WITHOUT_PLY, "☗詰み", "sente"],
+        [-MATE_WITHOUT_PLY, "☖詰み", "gote"],
     ] as const)("mate %s は評価値とツールチップで同じ表記にする", (score, text, advantage) => {
         expect(formatEval(100, score, 2)).toBe(text);
         expect(getEvalTooltipInfo(100, score, 2, 20)).toEqual({
@@ -276,6 +281,44 @@ describe("formatEval", () => {
             advantage,
             depthText: "深さ20",
         });
+    });
+
+    describe("英語の表示", () => {
+        beforeAll(async () => {
+            setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+        });
+        afterAll(() => installSourceTranslatorForTests());
+
+        it.each([
+            [7, "mate 7"],
+            [-11, "mate -11"],
+            [0, "mate 0"],
+            [-0, "mate -0"],
+            [MATE_WITHOUT_PLY, "mate +"],
+            [-MATE_WITHOUT_PLY, "mate -"],
+        ])("詰み %s は従来の mate の表記のまま", (score, text) => {
+            expect(formatMateScore(score)).toBe(text);
+            expect(formatMateDistance(score)).toBe(text);
+        });
+    });
+
+    it.each([
+        [7, "詰み7手"],
+        [-11, "詰み11手"],
+        [-0, "詰み"],
+        [MATE_WITHOUT_PLY, "詰み"],
+    ])("印を別に置く欄の詰み %s は印を付けない", (score, text) => {
+        expect(formatMateDistance(score)).toBe(text);
+    });
+
+    it.each([
+        [7, "mate 7"],
+        [-11, "mate -11"],
+        [-0, "mate -0"],
+        [MATE_WITHOUT_PLY, "mate +"],
+        [-MATE_WITHOUT_PLY, "mate -"],
+    ])("エンジンのログの詰み %s は表示言語に依らず USI の表記", (score, text) => {
+        expect(formatUsiMateScore(score)).toBe(text);
     });
 
     it("無効な mate 値は cp にフォールバックする", () => {

@@ -427,7 +427,6 @@
     "playFromPosition.description": "将切换至对局界面。您可以在那里选择先后手、对手与基本用时。之后仍可返回此笔记。",
     "playFromPosition.title": "要从此局面开始对局吗？",
     "position.goteLabel": "后手",
-    "position.mateScoreLabel": "将死 {score}",
     "position.moveLabel": "第{ply}手 {move}",
     "position.moveNumberLabel": "第{ply}手",
     "position.otherLabel": "其他局面",

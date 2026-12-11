@@ -23,7 +23,7 @@ import {
 import { formatEngineErrorEvent, formatEngineOperationError } from "./engineOperationMessage";
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
-import { formatMateScore } from "./shogi-match/utils/kifFormat";
+import { formatUsiMateScore } from "./shogi-match/utils/kifFormat";
 import { buildThreadOptions } from "./shogi-match/utils/threadOptions";
 
 type PanelStatus = "idle" | "init" | "ready" | "searching" | "stopping" | "error";
@@ -130,7 +130,7 @@ function formatEvent(event: EngineEvent): string {
     }
     if (event.type === "info") {
         const score =
-            formatMateScore(event.scoreMate) ||
+            formatUsiMateScore(event.scoreMate) ||
             (event.scoreCp !== undefined ? `cp ${event.scoreCp}` : "");
         const pv = event.pv && event.pv.length > 0 ? ` pv ${event.pv.join(" ")}` : "";
         return [

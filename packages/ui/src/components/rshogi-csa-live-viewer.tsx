@@ -65,7 +65,7 @@ import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
-import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
+import { formatEval, formatMateScore, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
 
 interface RshogiCsaLiveViewerProps {
@@ -217,10 +217,12 @@ const MATE_EVAL_SENTINEL = CSA_MATE_EVAL_THRESHOLD;
 
 /**
  * 評価値 (その手番自身の視点に直した値。`+` = その手番が有利) を表示文字列にする。
+ * 詰みの表記は詰ませる側の印 (☗/☖) を付けるので、先手から見た向きに戻して渡す。
  */
-export function formatOwnEval(ownCp: number): string {
+export function formatOwnEval(side: "sente" | "gote", ownCp: number): string {
     const { evalCp, evalMate } = wireEvalToReviewEval(ownCp);
-    return formatEval(evalCp, evalMate);
+    if (evalMate != null) return formatMateScore(side === "sente" ? evalMate : -evalMate);
+    return formatEval(evalCp);
 }
 
 /** 各手番エンジンの最新自己 eval (wire=先手視点) と最新 PV を保持する部分状態。 */
@@ -622,7 +624,9 @@ function ScoreboardSide({
                 </div>
                 {ownEvalCp !== undefined && (
                     <div className="text-xs font-semibold tabular-nums text-wafuu-sumi-light">
-                        {t("viewer.live.evaluationLabel", { score: formatOwnEval(ownEvalCp) })}
+                        {t("viewer.live.evaluationLabel", {
+                            score: formatOwnEval(side, ownEvalCp),
+                        })}
                     </div>
                 )}
             </div>

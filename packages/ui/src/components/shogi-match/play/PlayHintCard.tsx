@@ -21,7 +21,12 @@ import { useNavigation } from "../contexts/NavigationContext";
 import { useCurrentPositionAiHints } from "../hooks/useCurrentPositionAiHints";
 import { hintPositionKey } from "../hooks/usePlayHintSearch";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
-import { convertPvToDisplay, formatMateScore, mateScoreSide } from "../utils/kifFormat";
+import {
+    convertPvToDisplay,
+    formatMateScore,
+    matePliesArg,
+    mateScoreSide,
+} from "../utils/kifFormat";
 import { formatNodeCount } from "../utils/searchLimits";
 import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 
@@ -157,26 +162,44 @@ function HintCandidateList({
     const { position } = useMatchState();
     const { navigationState, handlePreviewPv } = useNavigation();
     return (
+        <HintCandidateItems
+            moves={moves}
+            position={position}
+            onPreview={(move) => {
+                if (!move.pv?.length) return;
+                onSelect?.();
+                handlePreviewPv(
+                    navigationState.currentPly,
+                    move.pv,
+                    move.evalCp,
+                    move.evalMate,
+                    position,
+                );
+            }}
+        />
+    );
+}
+
+/** 候補の行を並べる（盤の状態を持たない。押したときの動きは `onPreview` で受ける）。 */
+export function HintCandidateItems({
+    moves,
+    position,
+    onPreview,
+}: {
+    moves: AiHintMove[];
+    position: PositionState;
+    onPreview?: (move: AiHintMove) => void;
+}): ReactElement {
+    return (
         <ol className="flex flex-col gap-1" aria-live="polite">
             {moves.map((move, index) => {
-                const evaluation = describeEval(move, position.turn);
                 const pvText = describePv(move, position);
                 return (
                     <li key={move.usi}>
                         <button
                             type="button"
                             disabled={!move.pv?.length}
-                            onClick={() => {
-                                if (!move.pv?.length) return;
-                                onSelect?.();
-                                handlePreviewPv(
-                                    navigationState.currentPly,
-                                    move.pv,
-                                    move.evalCp,
-                                    move.evalMate,
-                                    position,
-                                );
-                            }}
+                            onClick={() => onPreview?.(move)}
                             className={cn(
                                 "flex w-full flex-col gap-0.5 rounded-md px-2 py-1 text-left text-sm transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 index === 0 && "bg-background",
@@ -196,21 +219,7 @@ function HintCandidateList({
                                 >
                                     {move.displayText}
                                 </span>
-                                <span className="shrink-0 text-xs text-wafuu-sumi">
-                                    {evaluation.text}
-                                    {move.scoreText && (
-                                        <span
-                                            className={cn(
-                                                "pl-1 tabular-nums",
-                                                position.turn === "sente"
-                                                    ? "text-wafuu-shu"
-                                                    : "text-wafuu-ai",
-                                            )}
-                                        >
-                                            {move.scoreText}
-                                        </span>
-                                    )}
-                                </span>
+                                <HintEvaluation move={move} viewer={position.turn} />
                             </span>
                             {pvText && (
                                 <span className="truncate pl-16 text-xs text-wafuu-sumi-light">
@@ -222,6 +231,38 @@ function HintCandidateList({
                 );
             })}
         </ol>
+    );
+}
+
+/** 候補の評価を、手番の人から見た言葉と評価値で書く。詰みは言葉だけを、詰ませる側の色で書く。 */
+function HintEvaluation({ move, viewer }: { move: AiHintMove; viewer: Player }): ReactElement {
+    const evaluation = describeEval(move, viewer);
+    if (evaluation.winner) {
+        return (
+            <span
+                className={cn(
+                    "shrink-0 text-xs tabular-nums",
+                    evaluation.winner === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                )}
+            >
+                {evaluation.text}
+            </span>
+        );
+    }
+    return (
+        <span className="shrink-0 text-xs text-wafuu-sumi">
+            {evaluation.text}
+            {move.scoreText && (
+                <span
+                    className={cn(
+                        "pl-1 tabular-nums",
+                        viewer === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                    )}
+                >
+                    {move.scoreText}
+                </span>
+            )}
+        </span>
     );
 }
 
@@ -241,14 +282,20 @@ export function usePlayHintMove(): { from: string | null; to: string; side: Play
 export function describeEval(
     move: Pick<AiHintMove, "evalCp" | "evalMate">,
     viewer: Player,
-): { text: string; tone: "good" | "bad" | "even" } {
+): {
+    text: string;
+    tone: "good" | "bad" | "even";
+    /** 詰みのとき、詰ませる側 */
+    winner?: Player;
+} {
     const sign = viewer === "sente" ? 1 : -1;
-    const mateScore = formatMateScore(move.evalMate);
-    if (move.evalMate != null && mateScore) {
-        return {
-            text: mateScore,
-            tone: mateScoreSide(move.evalMate) === viewer ? "good" : "bad",
-        };
+    if (move.evalMate != null && formatMateScore(move.evalMate)) {
+        const winner = mateScoreSide(move.evalMate);
+        const count = matePliesArg(move.evalMate);
+        const plies = count === "0" ? "none" : count;
+        return winner === viewer
+            ? { text: t("match.hint.mateWinLabel", { plies }), tone: "good", winner }
+            : { text: t("match.hint.mateLoseLabel", { plies }), tone: "bad", winner };
     }
     if (move.evalCp === undefined || move.evalCp === null) return { text: "", tone: "even" };
     const value = move.evalCp * sign;
@@ -430,48 +477,14 @@ export function PlayHintLine({
             </div>
         );
     }
-    const evaluation = describeEval(best, position.turn);
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setSheetOpen(true)}
-                aria-label={t("match.hint.openCandidatesButton")}
-                className={cn(
-                    "flex items-baseline gap-2 rounded text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    className,
-                )}
-            >
-                <span className="shrink-0 rounded border border-wafuu-sumi px-1.5 py-0.5 text-xs font-semibold text-wafuu-sumi">
-                    {t("match.hint.heading")}
-                </span>
-                <span className="truncate font-semibold text-wafuu-sumi">{best.displayText}</span>
-                <span className="shrink-0 text-xs text-wafuu-sumi">
-                    {evaluation.text}
-                    {best.scoreText && (
-                        <span
-                            className={cn(
-                                "pl-1 tabular-nums",
-                                position.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
-                            )}
-                        >
-                            {best.scoreText}
-                        </span>
-                    )}
-                </span>
-                {best.depth !== undefined && (
-                    <span className="shrink-0 text-xs tabular-nums text-wafuu-sumi-light">
-                        {t("match.hint.depthCompact", { value: best.depth })}
-                    </span>
-                )}
-                {/* 押すと、全部の候補と読み筋が下から出る */}
-                <span
-                    aria-hidden
-                    className="shrink-0 self-center text-base leading-none text-wafuu-sumi-light"
-                >
-                    ›
-                </span>
-            </button>
+            <HintBestLine
+                best={best}
+                viewer={position.turn}
+                onOpen={() => setSheetOpen(true)}
+                className={className}
+            />
             <BottomSheet
                 open={sheetOpen}
                 onOpenChange={setSheetOpen}
@@ -510,5 +523,48 @@ export function PlayHintLine({
                 </div>
             </BottomSheet>
         </>
+    );
+}
+
+/** いちばんの候補を 1 行で書く。押すと全部の候補を開く。 */
+export function HintBestLine({
+    best,
+    viewer,
+    onOpen,
+    className,
+}: {
+    best: AiHintMove;
+    viewer: Player;
+    onOpen: () => void;
+    className?: string;
+}): ReactElement {
+    return (
+        <button
+            type="button"
+            onClick={onOpen}
+            aria-label={t("match.hint.openCandidatesButton")}
+            className={cn(
+                "flex items-baseline gap-2 rounded text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                className,
+            )}
+        >
+            <span className="shrink-0 rounded border border-wafuu-sumi px-1.5 py-0.5 text-xs font-semibold text-wafuu-sumi">
+                {t("match.hint.heading")}
+            </span>
+            <span className="truncate font-semibold text-wafuu-sumi">{best.displayText}</span>
+            <HintEvaluation move={best} viewer={viewer} />
+            {best.depth !== undefined && (
+                <span className="shrink-0 text-xs tabular-nums text-wafuu-sumi-light">
+                    {t("match.hint.depthCompact", { value: best.depth })}
+                </span>
+            )}
+            {/* 押すと、全部の候補と読み筋が下から出る */}
+            <span
+                aria-hidden
+                className="shrink-0 self-center text-base leading-none text-wafuu-sumi-light"
+            >
+                ›
+            </span>
+        </button>
     );
 }
