@@ -39,11 +39,13 @@ export interface PublicRouteMeta {
     links: readonly RouteLink[];
 }
 
-interface HomeEntry {
+export interface HomeEntry {
     path: string;
     label: SimpleMessageId;
     description: SimpleMessageId;
     usageAction: string;
+    /** 開くのにログインが要る入口。リンクの時点で分かるよう、トップで印を付ける。 */
+    requiresAuth?: boolean;
 }
 
 const RSHOGI_CSA_CLIENT_DOC: RouteLinkDef = {
@@ -84,6 +86,7 @@ export const HOME_RECORDS = [
         label: "seo.record.games.label",
         description: "seo.record.games.description",
         usageAction: "home.games",
+        requiresAuth: true,
     },
     {
         path: "/rshogi-viewer",
