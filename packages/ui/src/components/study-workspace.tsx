@@ -100,6 +100,7 @@ import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPosi
 import {
     type StudyBandLine,
     type StudyBandPlayed,
+    StudyPlayedVerdict,
     StudyPositionBand,
 } from "./study-workspace/StudyPositionBand";
 import { STUDY_READ_MODE_STATUS, type StudyReadMode } from "./study-workspace/StudyReadModeGroup";
@@ -1861,10 +1862,48 @@ function StudyWorkspaceContent({
             )}
         </StudyIconButton>
     );
+    /** この局面へ来た手と、1 手前の局面の最善手・判定（どちらの局面も記録があるときだけ）。 */
+    const bandPlayed = ((): StudyBandPlayed | null => {
+        const parentId = currentNode.parentId;
+        const parent = parentId === null ? undefined : tree.nodes.get(parentId);
+        const own = savedPicked?.result;
+        const parentResult = parentId === null ? undefined : insights.results.get(parentId)?.result;
+        if (!parent || !own || !parentResult || currentNode.usiMove === null) return null;
+        const ownBest = studyBestCandidate(own);
+        const parentBest = studyBestCandidate(parentResult);
+        if (!ownBest || !parentBest) return null;
+        const pv = visibleStudyPv(parent.id, parentBest.pv, visibleMainLine);
+        const kind = highlightKinds.get(currentNodeId) ?? null;
+        const verdict = kind ?? (pv[0] === currentNode.usiMove ? "best" : null);
+        return {
+            move: studyMoveLabel(tree, currentNodeId),
+            score: ownBest.score,
+            depth: own.depth,
+            verdict,
+            best:
+                verdict === "best"
+                    ? null
+                    : {
+                          bestMove: studyFirstMoveLabel(parent, pv),
+                          score: parentBest.score,
+                          depth: parentResult.depth,
+                      },
+            onPlayBest:
+                pv.length > 0
+                    ? () => previewPv({ nodeId: parent.id, pv, score: parentBest.score })
+                    : undefined,
+        };
+    })();
+    // 見本の比べ（owner に案を選んでもらうための一時の切り替え。採る案が決まったら消す）。
+    const mockVariant =
+        typeof location === "undefined"
+            ? "A"
+            : (new URLSearchParams(location.search).get("rs547") ?? "A");
     const boardStatus = (
         <div className="flex w-full items-center justify-between gap-2">
             <output className="flex min-w-0 items-baseline gap-2">
                 <span className="truncate text-sm font-semibold text-wafuu-sumi">{moveTitle}</span>
+                {mockVariant === "B" && bandPlayed && <StudyPlayedVerdict played={bandPlayed} />}
                 <span className="shrink-0 text-xs text-wafuu-sumi-light">
                     {position.turn === "sente"
                         ? t("study.workspace.senteTurnLabel")
@@ -2054,38 +2093,6 @@ function StudyWorkspaceContent({
         },
     };
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
-    /** この局面へ来た手と、1 手前の局面の最善手・判定（どちらの局面も記録があるときだけ）。 */
-    const bandPlayed = ((): StudyBandPlayed | null => {
-        const parentId = currentNode.parentId;
-        const parent = parentId === null ? undefined : tree.nodes.get(parentId);
-        const own = savedPicked?.result;
-        const parentResult = parentId === null ? undefined : insights.results.get(parentId)?.result;
-        if (!parent || !own || !parentResult || currentNode.usiMove === null) return null;
-        const ownBest = studyBestCandidate(own);
-        const parentBest = studyBestCandidate(parentResult);
-        if (!ownBest || !parentBest) return null;
-        const pv = visibleStudyPv(parent.id, parentBest.pv, visibleMainLine);
-        const kind = highlightKinds.get(currentNodeId) ?? null;
-        const verdict = kind ?? (pv[0] === currentNode.usiMove ? "best" : null);
-        return {
-            move: studyMoveLabel(tree, currentNodeId),
-            score: ownBest.score,
-            depth: own.depth,
-            verdict,
-            best:
-                verdict === "best"
-                    ? null
-                    : {
-                          bestMove: studyFirstMoveLabel(parent, pv),
-                          score: parentBest.score,
-                          depth: parentResult.depth,
-                      },
-            onPlayBest:
-                pv.length > 0
-                    ? () => previewPv({ nodeId: parent.id, pv, score: parentBest.score })
-                    : undefined,
-        };
-    })();
     const bandLive = bandLineOf(currentPreview);
     const bandRecord = bandLineOf(savedPicked?.result ?? null);
     const positionBand = (
@@ -2093,7 +2100,8 @@ function StudyWorkspaceContent({
             live={bandLive}
             record={bandRecord}
             onPlayRecord={playRecordPv}
-            played={bandPlayed}
+            played={mockVariant === "B" && !isMobile ? null : bandPlayed}
+            playedLayout={mockVariant === "B" ? "note" : "rows"}
             reading={bandReading}
             // 進み具合は候補手の欄の見出しに出す。スマートフォンは帯を読み方と同じ 1 行にまとめる。
             singleRow={isMobile}

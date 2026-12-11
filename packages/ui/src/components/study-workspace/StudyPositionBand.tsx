@@ -80,6 +80,7 @@ export function StudyPositionBand({
     onPlayRecord,
     singleRow = false,
     played = null,
+    playedLayout = "rows",
 }: {
     /** この局面を読んでいる途中の値。読んでいなければ null（途中の値がまだ無ければ、各欄が null）。 */
     live: StudyBandLine | null;
@@ -117,6 +118,8 @@ export function StudyPositionBand({
      * 代わりにこれを出す（この局面の最善手は候補手の欄に任せる）。
      */
     played?: StudyBandPlayed | null;
+    /** `note`: 帯の段はこの局面の記録のままにし、下の小さな段だけを判定と 1 手前の最善手に替える。 */
+    playedLayout?: "rows" | "note";
 }): ReactElement {
     const statusId = useId();
     // 評価値の無い結果でも、最善手があれば記録として出す。
@@ -127,7 +130,11 @@ export function StudyPositionBand({
     // 今の読みが記録に届くまでは記録を 1 段で出し、届いたら同じ段を今の読みに替える（段の数を変えず、
     // 手と評価値をいつも帯の上下の中央に置く）。
     const showsRecordWhileReading = reading && hasRecord && live === null;
-    const showsPlayed = !reading && played !== null;
+    const showsPlayed = !reading && played !== null && playedLayout === "rows";
+    const playedNote =
+        !reading && played !== null && playedLayout === "note" ? (
+            <StudyPlayedVerdict played={played} compact />
+        ) : undefined;
     const upper = showsPlayed ? (
         <PlayedRows played={played} stacked={singleRow} />
     ) : showsRecordWhileReading ? (
@@ -169,6 +176,7 @@ export function StudyPositionBand({
             onPlay={hasRecord ? onPlayRecord : undefined}
             stacked={singleRow}
             note={singleRow && shownNotice !== null ? (noticeShort ?? shownNotice) : undefined}
+            subOverride={singleRow ? playedNote : undefined}
         />
     );
     // 読んでいる間は走るラム、読み終えた知らせには止まったラム。読んでいないときは出さない。
@@ -407,6 +415,81 @@ function PlayedRows({
     );
 }
 
+/**
+ * 判定の札と 1 手前の局面の最善手を 1 行で出す（PC の盤の上の見出しの行、スマートフォンの帯の下の段）。
+ */
+export function StudyPlayedVerdict({
+    played,
+    compact = false,
+}: {
+    played: StudyBandPlayed;
+    compact?: boolean;
+}): ReactElement {
+    const best = played.best;
+    const onPlayBest = best?.bestMove ? played.onPlayBest : undefined;
+    const bestEl = best !== null && (
+        <span className="flex min-w-0 items-baseline gap-1">
+            <span className="shrink-0 text-xs text-wafuu-sumi-light">
+                {t("study.positionBand.bestLabel")}
+            </span>
+            <span
+                className={cn(
+                    "min-w-0 truncate text-wafuu-sumi",
+                    compact ? "text-xs" : "text-sm",
+                    !compact &&
+                        onPlayBest &&
+                        "underline decoration-wafuu-sumi-light decoration-dotted underline-offset-2",
+                )}
+            >
+                {(best.bestMove ?? "—").replace(/\(\d\d\)$/, "")}
+            </span>
+            <span
+                className={cn(
+                    "shrink-0 whitespace-nowrap font-mono text-xs tabular-nums",
+                    compact ? "text-wafuu-sumi-light" : scoreColor(best.score),
+                )}
+            >
+                {formatStudyScore(best.score)}
+            </span>
+            {!compact && onPlayBest && (
+                <PlayIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-wafuu-sumi-light" />
+            )}
+        </span>
+    );
+    const badge = played.verdict && (
+        <span
+            className={cn(
+                "shrink-0 rounded border px-1 text-xs font-medium",
+                compact && "leading-4",
+                VERDICT_BADGE[played.verdict].className,
+            )}
+        >
+            {t(VERDICT_BADGE[played.verdict].label)}
+        </span>
+    );
+    const content = (
+        <>
+            {badge}
+            {bestEl}
+        </>
+    );
+    const className = "flex min-w-0 items-center gap-1.5";
+    if (!onPlayBest || compact) return <span className={className}>{content}</span>;
+    return (
+        <button
+            type="button"
+            onClick={onPlayBest}
+            className={cn(
+                className,
+                "-mx-1 rounded-sm px-1 hover:bg-wafuu-washi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            )}
+        >
+            {content}
+            <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>
+        </button>
+    );
+}
+
 const scoreColor = (score: StudyScore | null): string =>
     studyBandScoreColor({ bestMove: null, score, depth: null });
 
@@ -419,6 +502,7 @@ function BandRow({
     onPlay,
     stacked = false,
     note,
+    subOverride,
 }: {
     label: ReactNode;
     line: StudyBandLine | null;
@@ -436,6 +520,7 @@ function BandRow({
     stacked?: boolean;
     /** `stacked` のとき、下の段に名前と深さの代わりに出す知らせ。 */
     note?: string;
+    subOverride?: ReactNode;
 }): ReactElement {
     const scoreText = formatStudyScore(line?.score ?? null);
     const bestMove = line?.bestMove ?? null;
@@ -500,7 +585,9 @@ function BandRow({
         </span>
     );
     const sub =
-        note !== undefined ? (
+        subOverride !== undefined ? (
+            subOverride
+        ) : note !== undefined ? (
             <>
                 <span aria-hidden="true" className="truncate" title={note}>
                     {note}
