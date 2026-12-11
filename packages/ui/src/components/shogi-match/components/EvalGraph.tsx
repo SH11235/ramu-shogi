@@ -49,6 +49,8 @@ interface EvalGraphProps {
     onMarkerSelect?: (marker: EvalGraphMarker) => void;
     /** 凡例で `secondaryHistory` の破線に付ける名前。省略時は破線を凡例に出さない。 */
     secondaryLabel?: string;
+    /** 凡例で先手・後手の線に付ける名前。省略時は「先手の手」「後手の手」。 */
+    moverLabels?: Partial<Record<"sente" | "gote", string>>;
 }
 
 /** 評価値グラフに重ねる印。 */
@@ -65,7 +67,7 @@ export interface EvalGraphMarker {
 
 const MARKER_CLASS: Record<EvalGraphMarker["tone"], string> = {
     blunder: "rounded-full bg-study-blunder ring-2 ring-background",
-    dubious: "rounded-full border-2 border-study-dubious bg-background",
+    dubious: "rounded-full border border-study-dubious bg-background",
 };
 
 /** 疑問手は悪手より小さく描き、悪手を先に目に入れる。 */
@@ -83,8 +85,11 @@ export const EVAL_GRAPH_AXIS_MAX = 3000;
 /** 縦軸の端の候補。描いている評価値の最大が収まる最小のものを使う（値の幅に合わせて伸び縮みさせる）。 */
 const EVAL_GRAPH_SCALES = [300, 500, 1000, 2000, EVAL_GRAPH_AXIS_MAX] as const;
 
-/** 目盛りの文字（text-xs）が重ならない間隔（px）。 */
-const EVAL_GRAPH_TICK_MIN_GAP = 14;
+/**
+ * 端の半分にも数字を書くのに要る、目盛りの間隔（px）。text-xs は 14px あれば重ならないが、
+ * 低いグラフで 5 段に詰めると数字の列が線より目立つ。
+ */
+const EVAL_GRAPH_HALF_TICK_MIN_GAP = 20;
 
 /**
  * 描いている評価値の列から、縦軸の端の評価値を決める。詰みと `EVAL_GRAPH_AXIS_MAX` を超える値は
@@ -124,7 +129,7 @@ export function evalGraphPosition(
  * 端の値は必ず書き、その半分は文字が重ならないときだけ書く。
  */
 export function evalGraphTicks(scaleMax: number, halfHeight: number): number[] {
-    return halfHeight / 2 >= EVAL_GRAPH_TICK_MIN_GAP ? [scaleMax / 2, scaleMax] : [scaleMax];
+    return halfHeight / 2 >= EVAL_GRAPH_HALF_TICK_MIN_GAP ? [scaleMax / 2, scaleMax] : [scaleMax];
 }
 
 /** 評価値を Y 座標に変換する。値の無い局面は中央。 */
@@ -146,67 +151,150 @@ interface LegendItem {
     label: string;
 }
 
+/** 手数の目盛り。`fraction` は横の位置（0 = 左端、1 = 右端）。 */
+interface PlyTick {
+    key: number;
+    label: string;
+    fraction: number;
+}
+
 /** 凡例の項目の間と、凡例と手数の間（px、gap-2）。 */
 const LEGEND_GAP = 8;
 
+interface PlyLegendLayout {
+    /** 凡例が始めと終わりの手数の間に入らず、行を凡例だけに使う。 */
+    legendOnly: boolean;
+    /** 凡例だけにしても入らない（中央に寄せると両端が切れるので、左から並べる）。 */
+    overflow: boolean;
+    /** 凡例の右端から行の右端までの幅（px、終わりの手数と間）。 */
+    legendRight: number;
+    /** 凡例と重なるので隠す目盛り（`PlyTick.key`）。 */
+    hiddenTicks: ReadonlySet<number>;
+}
+
+const INITIAL_LEGEND_LAYOUT: PlyLegendLayout = {
+    legendOnly: false,
+    overflow: false,
+    legendRight: 0,
+    hiddenTicks: new Set(),
+};
+
 /**
- * 手数の行。凡例は始めと終わりの手数の間に置き、並べきれない幅では手数を消して行を凡例に譲る
- * （どちらでも 1 行で、グラフの欄の高さは変えない）。
+ * 手数の行。凡例は終わりの手数の左に置き、凡例と重なる途中の手数だけを隠す。始めと終わりの手数とも
+ * 並べきれない幅では、手数を消して行を凡例に譲る（どちらでも 1 行で、グラフの欄の高さは変えない）。
  */
 function PlyLegendRow({
-    startLabel,
-    endLabel,
+    ticks,
     items,
     indent,
 }: {
-    startLabel: string;
-    endLabel: string;
+    ticks: readonly PlyTick[];
     items: readonly LegendItem[];
     /** 手数をグラフの左端に揃えるための字下げ（px、縦軸の目盛りの幅）。 */
     indent: number;
 }): ReactElement {
     const rowRef = useRef<HTMLDivElement>(null);
-    const [legendOnly, setLegendOnly] = useState(false);
-    const itemsKey = items.map((item) => `${item.key}:${item.label}`).join("|");
+    const [layout, setLayout] = useState<PlyLegendLayout>(INITIAL_LEGEND_LAYOUT);
+    const hasLegend = items.length > 0;
     useLayoutEffect(() => {
         const row = rowRef.current;
         const container = row?.parentElement;
         if (!row || !container) return;
-        // 手数を消すと行の幅が変わるので、外側の幅から、手数と並べたときに使える幅を求めて比べる。
+        // 手数を消すと行の幅が変わるので、外側の中身の幅から、手数と並べたときの行の幅を求めて比べる。
+        // 隠した目盛りも `invisible` で幅を持ったままにして、測る値が切り替えで変わらないようにする。
         const update = () => {
-            const legendWidth = Array.from(
+            const style = getComputedStyle(container);
+            const available =
+                container.clientWidth -
+                Number.parseFloat(style.paddingLeft) -
+                Number.parseFloat(style.paddingRight);
+            const rowWidth = available - indent;
+            const itemWidths = Array.from(
                 row.querySelectorAll<HTMLElement>("[data-legend-item]"),
-                (element) => element.offsetWidth + LEGEND_GAP,
-            ).reduce((sum, width) => sum + width, -LEGEND_GAP);
-            const endsWidth = Array.from(
-                row.querySelectorAll<HTMLElement>("[data-ply-end]"),
-                (element) => element.offsetWidth + LEGEND_GAP,
-            ).reduce((sum, width) => sum + width, 0);
-            setLegendOnly(legendWidth + endsWidth > container.clientWidth - indent);
+                (element) => element.offsetWidth,
+            );
+            const legendWidth =
+                itemWidths.length === 0
+                    ? 0
+                    : itemWidths.reduce((sum, width) => sum + width, 0) +
+                      LEGEND_GAP * (itemWidths.length - 1);
+            const tickWidths = Array.from(
+                row.querySelectorAll<HTMLElement>("[data-ply-tick]"),
+                (element) => element.offsetWidth,
+            );
+            const startWidth = tickWidths[0] ?? 0;
+            const endWidth = tickWidths.at(-1) ?? 0;
+            const legendOnly =
+                legendWidth > 0 && legendWidth + startWidth + endWidth + LEGEND_GAP * 2 > rowWidth;
+            const legendRight = endWidth + LEGEND_GAP;
+            const legendLeft = rowWidth - legendRight - legendWidth;
+            const hiddenTicks = new Set<number>();
+            ticks.forEach((tick, index) => {
+                if (legendOnly) {
+                    hiddenTicks.add(tick.key);
+                    return;
+                }
+                if (legendWidth === 0 || index === 0 || index === ticks.length - 1) return;
+                const width = tickWidths[index] ?? 0;
+                const right = tick.fraction * rowWidth + (1 - tick.fraction) * width;
+                if (right + LEGEND_GAP > legendLeft) hiddenTicks.add(tick.key);
+            });
+            const next: PlyLegendLayout = {
+                legendOnly,
+                overflow: legendOnly && legendWidth > available,
+                legendRight,
+                hiddenTicks,
+            };
+            setLayout((prev) =>
+                prev.legendOnly === next.legendOnly &&
+                prev.overflow === next.overflow &&
+                prev.legendRight === next.legendRight &&
+                prev.hiddenTicks.size === next.hiddenTicks.size &&
+                [...next.hiddenTicks].every((key) => prev.hiddenTicks.has(key))
+                    ? prev
+                    : next,
+            );
         };
         update();
         if (typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(update);
         observer.observe(container);
+        // 凡例の項目が変わったら（印が付いた、名前が変わった）、凡例の幅から測り直す。
+        const legend = hasLegend ? row.querySelector("ul") : null;
+        if (legend) observer.observe(legend);
         return () => observer.disconnect();
-    }, [itemsKey, startLabel, endLabel, indent]);
-    const endClass = cn("shrink-0 font-mono tabular-nums", legendOnly && "invisible absolute");
+    }, [ticks, indent, hasLegend]);
     return (
         <div
             ref={rowRef}
-            className="relative mt-0.5 flex items-center justify-between gap-2 text-xs text-wafuu-sumi-light"
-            style={{ marginLeft: legendOnly ? 0 : indent }}
+            className="relative mt-0.5 h-4 text-xs leading-4 text-wafuu-sumi-light"
+            style={{ marginLeft: layout.legendOnly ? 0 : indent }}
         >
-            <span data-ply-end className={endClass}>
-                {startLabel}
-            </span>
-            {items.length > 0 && (
+            {ticks.map((tick) => (
+                <span
+                    key={tick.key}
+                    data-ply-tick
+                    className={cn(
+                        "absolute top-0 whitespace-nowrap font-mono tabular-nums",
+                        layout.hiddenTicks.has(tick.key) && "invisible",
+                    )}
+                    style={{
+                        left: `${tick.fraction * 100}%`,
+                        transform: `translateX(-${tick.fraction * 100}%)`,
+                    }}
+                >
+                    {tick.label}
+                </span>
+            ))}
+            {hasLegend && (
                 <ul
                     aria-label={t("match.evalGraph.legendLabel")}
                     className={cn(
-                        "m-0 flex min-w-0 list-none items-center gap-x-2 overflow-hidden p-0",
-                        legendOnly ? "w-full justify-center" : "justify-center",
+                        "absolute top-0 m-0 flex list-none items-center gap-x-2 overflow-hidden p-0",
+                        layout.legendOnly &&
+                            cn("inset-x-0", layout.overflow ? "justify-start" : "justify-center"),
                     )}
+                    style={layout.legendOnly ? undefined : { right: layout.legendRight }}
                 >
                     {items.map((item) => (
                         <li
@@ -222,9 +310,6 @@ function PlyLegendRow({
                     ))}
                 </ul>
             )}
-            <span data-ply-end className={endClass}>
-                {endLabel}
-            </span>
         </div>
     );
 }
@@ -246,6 +331,7 @@ export function EvalGraph({
     additionalHistories = [],
     primaryColor,
     secondaryLabel,
+    moverLabels,
 }: EvalGraphProps): ReactElement {
     const height = customHeight ?? (compact ? 60 : 80);
     const padding = { top: 4, bottom: 4, left: 0, right: 0 };
@@ -465,8 +551,7 @@ export function EvalGraph({
         return { x, y };
     })();
 
-    // Y軸の目盛り（棋譜の評価値と同じく、センチポーンをそのまま出す）。縦軸は圧縮しているので、
-    // 等間隔ではなく、文字が重ならない値だけを書く。
+    // Y軸の目盛り（棋譜の評価値と同じく、センチポーンをそのまま出す）。
     const halfGraphHeight = graphHeight / 2 - 4;
     const ticks = evalGraphTicks(scaleMax, halfGraphHeight);
     const yAxisLabels = [
@@ -504,28 +589,42 @@ export function EvalGraph({
         return [0, quarter, quarter * 2, quarter * 3, maxPly];
     })();
 
+    const plyTicks: PlyTick[] = xAxisLabels.map((ply) => ({
+        key: ply,
+        label: t("match.evalGraph.plyLabel", { count: ply }),
+        fraction: ply / Math.max(evalHistory.length - 1, 1),
+    }));
+
     // 凡例。描いている線と印だけを出す。色の見本は線の色、印の見本は印そのもの。
     const drawnMarkerTones = new Set(
         (markers ?? [])
             .filter((marker) => marker.ply >= 0 && marker.ply < evalHistory.length)
             .map((marker) => marker.tone),
     );
+    // 開始局面の点は先手・後手の両方の線に入るので、指した手に値があるかで見る。
+    const hasMoverPoints = (side: "sente" | "gote") =>
+        evalHistory.some(
+            (entry, index) =>
+                index > 0 &&
+                (entry.evalCp !== null || entry.evalMate !== null) &&
+                (entry.mover ?? (entry.ply % 2 === 1 ? "sente" : "gote")) === side,
+        );
     const legendItems: LegendItem[] = [
-        ...(primaryColor === undefined && senteSegments.length > 0
+        ...(primaryColor === undefined && hasMoverPoints("sente")
             ? [
                   {
                       key: "sente",
                       swatch: <span className="h-0.5 w-3 bg-wafuu-shu" />,
-                      label: t("match.evalGraph.legendSente"),
+                      label: moverLabels?.sente ?? t("match.evalGraph.legendSente"),
                   },
               ]
             : []),
-        ...(primaryColor === undefined && goteSegments.length > 0
+        ...(primaryColor === undefined && hasMoverPoints("gote")
             ? [
                   {
                       key: "gote",
                       swatch: <span className="h-0.5 w-3 bg-wafuu-ai" />,
-                      label: t("match.evalGraph.legendGote"),
+                      label: moverLabels?.gote ?? t("match.evalGraph.legendGote"),
                   },
               ]
             : []),
@@ -597,6 +696,7 @@ export function EvalGraph({
                             strokeLinecap="round"
                             fill="none"
                             stroke="hsl(var(--muted-foreground))"
+                            strokeOpacity="0.7"
                             strokeWidth="1.5"
                             strokeDasharray="4,3"
                             vectorEffect="non-scaling-stroke"
@@ -732,21 +832,8 @@ export function EvalGraph({
                     </div>
                 )}
 
-                {/* X軸ラベル（手数）。凡例があれば、始めと終わりの手数の間に置く。 */}
-                {legendItems.length > 0 ? (
-                    <PlyLegendRow
-                        startLabel={t("match.evalGraph.plyLabel", { count: 0 })}
-                        endLabel={endPlyLabel}
-                        items={legendItems}
-                        indent={32}
-                    />
-                ) : (
-                    <div className="flex justify-between ml-8 mt-0.5 font-mono text-xs text-wafuu-sumi-light tabular-nums">
-                        {xAxisLabels.map((ply) => (
-                            <span key={ply}>{t("match.evalGraph.plyLabel", { count: ply })}</span>
-                        ))}
-                    </div>
-                )}
+                {/* X軸ラベル（手数）と凡例 */}
+                <PlyLegendRow ticks={plyTicks} items={legendItems} indent={32} />
             </>
         );
 
@@ -988,7 +1075,14 @@ export function EvalGraph({
             </div>
 
             {/* 手数表示と凡例 */}
-            <PlyLegendRow startLabel="0" endLabel={endPlyLabel} items={legendItems} indent={20} />
+            <PlyLegendRow
+                ticks={[
+                    { key: 0, label: "0", fraction: 0 },
+                    { key: 1, label: endPlyLabel, fraction: 1 },
+                ]}
+                items={legendItems}
+                indent={20}
+            />
         </>
     );
 

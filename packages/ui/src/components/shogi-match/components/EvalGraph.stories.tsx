@@ -166,7 +166,13 @@ function PlayEndGraph({ game }: { game: GameKey }): ReactElement {
             <h3 className="text-xs font-semibold text-wafuu-sumi">
                 {t("match.engineReading.evaluationHistoryHeading")}
             </h3>
-            <EvalGraph compact evalHistory={aiOnly} currentPly={-1} height={56} />
+            <EvalGraph
+                compact
+                evalHistory={aiOnly}
+                currentPly={-1}
+                height={56}
+                moverLabels={{ sente: "あなた", gote: "COCO" }}
+            />
         </section>
     );
 }

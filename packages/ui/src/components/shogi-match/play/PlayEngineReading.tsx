@@ -605,6 +605,8 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                     evalHistory={evalHistory}
                     currentPly={-1}
                     height={GRAPH_HEIGHT}
+                    // 線は AI の手の評価値だけなので、凡例は先手・後手でなく対局者の名前で示す。
+                    moverLabels={play?.playerNames}
                 />
             </div>
             {engineSides.map((side) => {

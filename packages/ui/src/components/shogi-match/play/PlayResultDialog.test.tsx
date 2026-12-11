@@ -133,6 +133,46 @@ describe("PlayResultDialog", () => {
         expect(screen.getByText("この端末で 平均 130万局面/秒")).toBeTruthy();
     });
 
+    it("draws the AI's evaluations as one line named after the AI, even when gote moves first", () => {
+        const engine = { depth: 12, nodes: 1_000_000, nps: 1_200_000 };
+        kifMoves = [
+            {
+                ply: 1,
+                kifText: "",
+                displayText: "☖3四歩(33)",
+                usiMove: "3c3d",
+                mover: "gote",
+                engineSearch: { ...engine, scoreCp: 900 },
+            },
+            { ply: 2, kifText: "", displayText: "☗7六歩(77)", usiMove: "7g7f", mover: "sente" },
+            {
+                ply: 3,
+                kifText: "",
+                displayText: "☖8四歩(83)",
+                usiMove: "8c8d",
+                mover: "gote",
+                engineSearch: { ...engine, scoreCp: -40 },
+            },
+            { ply: 4, kifText: "", displayText: "☗2六歩(27)", usiMove: "2g2f", mover: "sente" },
+            {
+                ply: 5,
+                kifText: "",
+                displayText: "☖8五歩(84)",
+                usiMove: "8d8e",
+                mover: "gote",
+                engineSearch: { ...engine, scoreCp: 120 },
+            },
+        ];
+        renderDialog(CHECKMATE, { startPly: 2 });
+        act(() => vi.advanceTimersByTime(700));
+        const summary = screen.getByRole("region", { name: "この対局の AI の読み" });
+        // 始めた局面より前の手 (1 手目の +900) は描かず、3・5 手目を 1 本の線でつなぐ。
+        const lines = summary.querySelectorAll("polyline:not([data-isolated-point])");
+        expect(lines).toHaveLength(1);
+        expect(lines[0].getAttribute("points")?.split(" ")).toHaveLength(2);
+        expect(screen.getByRole("list", { name: "グラフの凡例" }).textContent).toBe("簡易AI");
+    });
+
     it("lists the opponent, how much it reads and the player's side and time", () => {
         renderDialog(CHECKMATE);
         act(() => vi.advanceTimersByTime(700));
