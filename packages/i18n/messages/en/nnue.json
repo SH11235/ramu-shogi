@@ -135,5 +135,8 @@
     "library.resourceSeparator": ", ",
     "library.freeResourceLink": "<link>{name}</link> (FV_SCALE {fvScale, number})",
     "library.deleteModelTitle": "Delete \"{name}\"?",
-    "library.removeFromDeviceButton": "Remove from {deviceLabel}"
+    "library.removeFromDeviceButton": "Remove from {deviceLabel}",
+    "speed.summaryLabel": "About {nps} positions/s on this device ({threads, plural, one {# thread} other {# threads}})",
+    "speed.notMeasuredLabel": "Speed on this device: not measured",
+    "library.detailsToggle": "Details"
 }

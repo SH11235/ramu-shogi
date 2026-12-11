@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENGINE_THREADS_STORAGE_KEY } from "../shogi-match/constants";
 import {
     benchmarkRemainingSeconds,
+    NnueSpeedSummary,
     NnueSpeedTable,
-    speedTableThreads,
+    summarySpeed,
     useNnueSpeedBenchmark,
 } from "./NnueSpeed";
 import type { NnueSpeedSupport } from "./types";
@@ -108,12 +109,28 @@ const rowTexts = () =>
         .slice(1)
         .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(" | "));
 
-describe("speedTableThreads", () => {
-    it("1・上限の半分・上限に、いまの設定と記録のある数を足す", () => {
-        expect(speedTableThreads(8, 4, [])).toEqual([1, 4, 8]);
-        expect(speedTableThreads(8, 3, [6])).toEqual([1, 3, 4, 6, 8]);
-        expect(speedTableThreads(2, 2, [])).toEqual([1, 2]);
-        expect(speedTableThreads(1, 1, [])).toEqual([1]);
+describe("summarySpeed", () => {
+    const row = (threads: number, benchmarkNps: number | null, observedNps: number | null) => ({
+        threads,
+        benchmarkNps,
+        observedNps,
+        observedCount: observedNps === null ? 0 : 1,
+    });
+
+    it("対局で使うスレッド数の値を、計測を実測より先にして出す", () => {
+        expect(summarySpeed([row(1, 100, null), row(4, 400, 380)], 4)).toEqual({
+            nps: 400,
+            threads: 4,
+        });
+        expect(summarySpeed([row(4, null, 380)], 4)).toEqual({ nps: 380, threads: 4 });
+    });
+
+    it("対局で使うスレッド数の値が無ければ、記録のある最多のスレッド数の値を出す", () => {
+        expect(summarySpeed([row(1, 100, null), row(2, 200, null)], 8)).toEqual({
+            nps: 200,
+            threads: 2,
+        });
+        expect(summarySpeed([], 8)).toBeNull();
     });
 });
 
@@ -139,7 +156,7 @@ describe("NnueSpeedTable", () => {
 
     it("選んだスレッド数で測り、表のその行に計測の値を出す", async () => {
         render(<Harness />);
-        expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | — | —"]);
+        expect(screen.queryByRole("table")).toBeNull();
         const select = screen.getByRole("combobox", {
             name: "測るスレッド数",
         }) as HTMLSelectElement;
@@ -147,36 +164,31 @@ describe("NnueSpeedTable", () => {
         fireEvent.change(select, { target: { value: "8" } });
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
         expect(await screen.findByRole("button", { name: /あと約 9 秒|準備中/ })).toBeTruthy();
-        await waitFor(() =>
-            expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | 約 100万 | —"]),
-        );
+        await waitFor(() => expect(rowTexts()).toEqual(["8 | 約 100万"]));
+        expect(screen.queryByText("—")).toBeNull();
     });
 
     it("横に送る表の領域は、名前付きでキーボードのフォーカスに入る", () => {
-        render(<Harness />);
+        nnueSpeedStore.addObserved({ ...key, contentHash: "region", threads: 2 }, 500_000);
+        render(<Harness hash="region" />);
         const region = screen.getByRole("region", { name: "COCO の速さの表" });
         expect(region.tabIndex).toBe(0);
         expect(region.querySelector("table")).not.toBeNull();
     });
 
-    it("実測は中央値と回数を出し、記録のあるスレッド数の行を足す", () => {
+    it("実測は中央値と回数を出し、記録のあるスレッド数の行と列だけを出す", () => {
         for (const nps of [1_100_000, 1_200_000, 1_300_000]) {
             nnueSpeedStore.addObserved({ ...key, contentHash: "several", threads: 3 }, nps);
         }
         render(<Harness hash="several" />);
-        expect(rowTexts()).toEqual([
-            "1 | — | —",
-            "3 | — | 約 120万・3 回",
-            "4 | — | —",
-            "8 | — | —",
-        ]);
+        expect(rowTexts()).toEqual(["3 | 約 120万・3 回"]);
     });
 
     it("用意できなかったとき（ダウンロードの失敗など）は測らない", async () => {
         render(<Harness hash="missing" prepare={async () => undefined} />);
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
         await waitFor(() => expect(screen.getByRole("button", { name: "測る" })).toBeTruthy());
-        expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | — | —"]);
+        expect(screen.queryByRole("table")).toBeNull();
     });
 
     it("測れない環境（Desktop）では測る欄を出さず、記録のある行だけを出す", () => {
@@ -195,7 +207,7 @@ describe("NnueSpeedTable", () => {
         cleanup();
         nnueSpeedStore.addObserved({ ...key, contentHash: "desktop", threads: 6 }, 900_000);
         renderObserved("desktop");
-        expect(rowTexts()).toEqual(["6 | — | 約 90万・1 回"]);
+        expect(rowTexts()).toEqual(["6 | 約 90万・1 回"]);
         expect(screen.queryByRole("button")).toBeNull();
         expect(screen.queryByText(/ダウンロードします/)).toBeNull();
     });
@@ -219,11 +231,11 @@ describe("NnueSpeedTable", () => {
         };
         render(<Harness hash="fallback" benchmarkSupport={fallbackSupport} />);
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
-        await waitFor(() => expect(rowTexts()).toContain("1 | 約 100万 | —"));
+        await waitFor(() => expect(rowTexts()).toContain("1 | 約 100万"));
         // 画面を開き直しても出す
         cleanup();
         render(<Harness hash="fallback" benchmarkSupport={fallbackSupport} />);
-        expect(rowTexts()).toContain("1 | 約 100万 | —");
+        expect(rowTexts()).toContain("1 | 約 100万");
     });
 
     it("測れなかったときは、操作の行に一言だけ出す（理由は title）", async () => {
@@ -264,5 +276,42 @@ describe("NnueSpeedTable", () => {
         const button = screen.getByRole("button", { name: "測る" }) as HTMLButtonElement;
         expect(button.disabled).toBe(true);
         expect(button.title).toBe("対局中は変更できません");
+    });
+});
+
+describe("NnueSpeedSummary", () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    it("測る前は「未計測」の 1 文で、NPS の語を出さない", () => {
+        const { container } = render(
+            <NnueSpeedSummary contentHash="summary-empty" support={support} currentThreads={4} />,
+        );
+        expect(container.textContent).toBe("この端末での速さ: 未計測");
+    });
+
+    it("記録があれば、1 秒あたりの局面の数とスレッド数で出す", () => {
+        nnueSpeedStore.setBenchmark(
+            { ...key, contentHash: "summary", threads: 4 },
+            1_200_000,
+            Date.now(),
+        );
+        const { container } = render(
+            <NnueSpeedSummary contentHash="summary" support={support} currentThreads={4} />,
+        );
+        expect(container.textContent).toBe("この端末で 1 秒に約 120万局面（4 スレッド）");
+        expect(container.textContent).not.toContain("NPS");
+    });
+
+    it("測れない環境で記録も無ければ出さない", () => {
+        const { container } = render(
+            <NnueSpeedSummary
+                contentHash="summary-desktop"
+                support={{ environment, maxThreads: 8 }}
+                currentThreads={4}
+            />,
+        );
+        expect(container.innerHTML).toBe("");
     });
 });

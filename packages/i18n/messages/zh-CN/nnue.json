@@ -135,5 +135,8 @@
     "library.resourceSeparator": "、",
     "library.freeResourceLink": "<link>{name}</link>（FV_SCALE {fvScale, number}）",
     "library.deleteModelTitle": "要删除“{name}”吗？",
-    "library.removeFromDeviceButton": "从{deviceLabel}移除"
+    "library.removeFromDeviceButton": "从{deviceLabel}移除",
+    "speed.summaryLabel": "本设备每秒约 {nps} 个局面（{threads, plural, other {# 线程}}）",
+    "speed.notMeasuredLabel": "本设备上的速度：未测量",
+    "library.detailsToggle": "详细信息"
 }

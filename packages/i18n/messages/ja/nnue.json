@@ -135,5 +135,8 @@
     "library.resourceSeparator": "、",
     "library.freeResourceLink": "<link>{name}</link>（FV_SCALE {fvScale, number}）",
     "library.deleteModelTitle": "「{name}」を削除しますか？",
-    "library.removeFromDeviceButton": "{deviceLabel}から外す"
+    "library.removeFromDeviceButton": "{deviceLabel}から外す",
+    "speed.summaryLabel": "この端末で 1 秒に約 {nps}局面（{threads, plural, other {# スレッド}}）",
+    "speed.notMeasuredLabel": "この端末での速さ: 未計測",
+    "library.detailsToggle": "詳しい情報"
 }

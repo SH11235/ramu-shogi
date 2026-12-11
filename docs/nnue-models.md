@@ -20,7 +20,7 @@ COCO は MIT License です。RAMU は ramu-shogi での利用に限って配布
 
 プリセットの `usageLabel` と `description` を AI 選択画面の案内に使います。
 アーキテクチャ名と層の次元は `format.architecture` と `format.l1Dimension` / `l2Dimension` / `l3Dimension` に保持し、
-「AI（評価関数）」画面にも表示します。ダウンロード後のモデルメタデータにも `format` を保存します。
+「AI（評価関数）」画面の「詳しい情報」に表示します。ダウンロード後のモデルメタデータにも `format` を保存します。
 
 RAMU のダウンロードでは進行度係数も取得し、モデルとともにサイズ・SHA-256 を検証して保存します。
 既存の `ramu` プリセットを更新すると RAMU に切り替わります。

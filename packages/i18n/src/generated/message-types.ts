@@ -1449,6 +1449,7 @@ export interface MessageArgs {
     "nnue.library.deleteModelTitle": { "name": string | number };
     "nnue.library.deletePresetMessage": { "deviceLabel": string | number };
     "nnue.library.deletingMessage": undefined;
+    "nnue.library.detailsToggle": undefined;
     "nnue.library.deviceLabel": undefined;
     "nnue.library.downloadButton": undefined;
     "nnue.library.downloadFailureLabel": undefined;
@@ -1520,12 +1521,14 @@ export interface MessageArgs {
     "nnue.speed.failureMessage": undefined;
     "nnue.speed.measuringLabel": undefined;
     "nnue.speed.navigationAbortMessage": undefined;
+    "nnue.speed.notMeasuredLabel": undefined;
     "nnue.speed.observedNpsLabel": { "count": number; "nps": string | number };
     "nnue.speed.observedSpeedHeading": undefined;
     "nnue.speed.preparingLabel": undefined;
     "nnue.speed.remainingTimeLabel": { "seconds": number };
     "nnue.speed.startButton": undefined;
     "nnue.speed.startHint": { "seconds": number };
+    "nnue.speed.summaryLabel": { "nps": string | number; "threads": number };
     "nnue.speed.tableLabel": { "name": string | number };
     "nnue.speed.threadCountHeading": undefined;
     "nnue.speed.threadOptionLabel": { "count": number };

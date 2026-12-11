@@ -31,9 +31,14 @@ import { getNnueErrorMessage } from "../nnue/nnueErrorMessage";
 import { Progress } from "../progress";
 import { MatchNnueDownloadDialog } from "../shogi-match/components/MatchNnueDownloadDialog";
 import { formatLabel } from "./formatLabel";
-import { NnueSpeedTable, useNnueSpeedBenchmark } from "./NnueSpeed";
+import { NnueSpeedSummary, NnueSpeedTable, useNnueSpeedBenchmark } from "./NnueSpeed";
 import { presetText } from "./presetText";
 import type { NnueAccountFile, NnueAccountStore, NnueSpeedSupport } from "./types";
+
+interface SpeedParts {
+    summary: ReactNode;
+    details: ReactNode;
+}
 
 interface NnueLibraryProps {
     /** 配布 AI の manifest.json の URL */
@@ -180,33 +185,45 @@ export function NnueLibrary({
         pendingMeasureResolve.current = null;
         setPendingMeasure(null);
     };
-    const speedTable = (
+    // 行の要約に出す速さの 1 文と、「詳しい情報」に置く測る欄・記録の表。
+    const speedParts = (
         name: string,
         contentHash: string,
         prepare: () => Promise<NnueMeta | undefined>,
-    ) =>
-        speed ? (
-            <NnueSpeedTable
-                name={name}
-                contentHash={contentHash}
-                prepare={prepare}
-                support={speed}
-                benchmark={speedBenchmark}
-                disabledReason={
-                    lockedReason ?? (isBusy ? t("nnue.library.busyMessage") : undefined)
-                }
-            />
-        ) : null;
+    ): SpeedParts | null =>
+        speed
+            ? {
+                  summary: (
+                      <NnueSpeedSummary
+                          contentHash={contentHash}
+                          support={speed}
+                          currentThreads={speedBenchmark.currentThreads}
+                      />
+                  ),
+                  details: (
+                      <NnueSpeedTable
+                          name={name}
+                          contentHash={contentHash}
+                          prepare={prepare}
+                          support={speed}
+                          benchmark={speedBenchmark}
+                          disabledReason={
+                              lockedReason ?? (isBusy ? t("nnue.library.busyMessage") : undefined)
+                          }
+                      />
+                  ),
+              }
+            : null;
     // 端末に無い配布 AI は、測るときにダウンロードする（測りたい人にダウンロードを促す）。
-    const presetSpeedTable = (preset: PresetWithStatus) => {
+    const presetSpeedParts = (preset: PresetWithStatus) => {
         // 旧版のファイルしか無いときは、旧版の値を最新版の値と見間違えないよう、端末に無いものとして扱う
         // （測るときに最新版をダウンロードする）。
         const localMeta = preset.localMetas.find(
             (meta) => meta.contentHashSha256 === preset.config.sha256,
         );
         const name = preset.config.displayName;
-        if (localMeta) return speedTable(name, localMeta.contentHashSha256, async () => localMeta);
-        return speedTable(
+        if (localMeta) return speedParts(name, localMeta.contentHashSha256, async () => localMeta);
+        return speedParts(
             name,
             preset.config.sha256,
             () =>
@@ -471,20 +488,20 @@ export function NnueLibrary({
                                 <AddedRow
                                     key={meta.id}
                                     title={meta.displayName}
-                                    details={[
+                                    details={[formatFileSize(meta.size)]}
+                                    technicalDetails={[
                                         formatLabel(meta.format) ??
                                             t("nnue.library.unknownFormatLabel"),
-                                        formatFileSize(meta.size),
                                         meta.fvScale ? `FV_SCALE ${meta.fvScale}` : null,
                                     ]}
                                     place={deviceLabel}
                                     additionalPlace={
                                         accountFile ? t("nnue.library.accountLabel") : undefined
                                     }
-                                    speedLine={
+                                    speed={
                                         needsModelSettings(meta)
                                             ? null
-                                            : speedTable(
+                                            : speedParts(
                                                   meta.displayName,
                                                   meta.contentHashSha256,
                                                   async () => meta,
@@ -648,7 +665,7 @@ export function NnueLibrary({
                                     }
                                     disabled={controlsDisabled}
                                     lockedReason={lockedReason}
-                                    speedLine={presetSpeedTable(preset)}
+                                    speed={presetSpeedParts(preset)}
                                     isDeleting={busyId === preset.config.presetKey}
                                     failure={
                                         failedRowKey === preset.config.presetKey
@@ -900,7 +917,7 @@ function PresetRow({
     progress,
     disabled,
     lockedReason,
-    speedLine,
+    speed,
     isDeleting,
     failure,
     onDownload,
@@ -912,7 +929,7 @@ function PresetRow({
     progress: NnueDownloadProgress | null;
     disabled: boolean;
     lockedReason?: string;
-    speedLine: ReactNode;
+    speed: SpeedParts | null;
     isDeleting: boolean;
     /** この AI のダウンロードの失敗（通信が止まった・切れた・確かめられなかった） */
     failure: NnueError | null;
@@ -945,7 +962,7 @@ function PresetRow({
     return (
         <li
             className={cn(
-                "flex flex-col gap-3 border-b border-border py-3 sm:flex-row sm:items-center",
+                "flex flex-col gap-3 border-b border-border py-3 sm:flex-row sm:items-start",
             )}
         >
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -959,28 +976,24 @@ function PresetRow({
                     />
                 )}
                 <div className="flex min-w-0 flex-col gap-1">
-                    {/* 名前の横に用途・形式・大きさを並べる。幅が足りなければ折り返す。 */}
                     <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-medium text-wafuu-sumi">
                         {config.displayName}
-                        {[
-                            presetText(config).usageLabel,
-                            formatLabel(config.format),
-                            formatFileSize(downloadSize),
-                        ]
-                            .filter(Boolean)
-                            .map((label) => (
-                                <span
-                                    key={label}
-                                    className="text-xs font-normal text-wafuu-sumi-light"
-                                >
-                                    {label}
-                                </span>
-                            ))}
+                        {presetText(config).usageLabel && (
+                            <span className="text-xs font-normal text-wafuu-sumi-light">
+                                {presetText(config).usageLabel}
+                            </span>
+                        )}
                     </h3>
-                    <p className="text-sm text-wafuu-sumi-light">
-                        {presetText(config).description}
+                    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
+                        <span>{formatFileSize(downloadSize)}</span>
+                        {speed?.summary}
                     </p>
-                    {speedLine}
+                    <RowDetails
+                        description={presetText(config).description}
+                        facts={[formatLabel(config.format)]}
+                    >
+                        {speed?.details}
+                    </RowDetails>
                 </div>
             </div>
             {/* 操作の列。ボタンの行の下に、進み具合と失敗の知らせが入れ替わって出る枠を置く。どの枠も、出しうる
@@ -1132,19 +1145,22 @@ function PresetRow({
 function AddedRow({
     title,
     details,
+    technicalDetails = [],
     place,
     additionalPlace,
     warning,
     busyLabel,
-    speedLine,
+    speed,
     muted = false,
     children,
 }: {
     title: string;
     details: Array<string | null>;
+    /** 「詳しい情報」に畳む形式などの値 */
+    technicalDetails?: Array<string | null>;
     place: string;
     additionalPlace?: string;
-    speedLine?: ReactNode;
+    speed?: SpeedParts | null;
     warning: string | null;
     busyLabel: string | null;
     muted?: boolean;
@@ -1153,7 +1169,7 @@ function AddedRow({
     return (
         <li
             className={cn(
-                "flex flex-col gap-3 border-b border-border py-3 sm:flex-row sm:items-center",
+                "flex flex-col gap-3 border-b border-border py-3 sm:flex-row sm:items-start",
             )}
         >
             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1174,8 +1190,11 @@ function AddedRow({
                             ? t("nnue.library.storagePlacesLabel", { place, additionalPlace })
                             : t("nnue.library.storagePlaceLabel", { place })}
                     </span>
+                    {speed?.summary}
                 </p>
-                {speedLine}
+                {(technicalDetails.some(Boolean) || speed) && (
+                    <RowDetails facts={technicalDetails}>{speed?.details}</RowDetails>
+                )}
                 {warning && <p className="text-xs text-wafuu-shu">{warning}</p>}
                 {busyLabel && (
                     <p aria-live="polite" className="text-xs text-wafuu-sumi-light">
@@ -1185,6 +1204,36 @@ function AddedRow({
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>
         </li>
+    );
+}
+
+/** 行の要約の下に畳んでおく、説明・形式・速さの計測。 */
+function RowDetails({
+    description,
+    facts,
+    children,
+}: {
+    description?: string;
+    facts: Array<string | null>;
+    children?: ReactNode;
+}): ReactElement {
+    return (
+        <details className="text-xs text-wafuu-sumi-light">
+            <summary className="w-fit cursor-pointer hover:text-wafuu-sumi">
+                {t("nnue.library.detailsToggle")}
+            </summary>
+            <div className="flex flex-col items-start gap-2 pt-2">
+                {description && <p>{description}</p>}
+                {facts.some(Boolean) && (
+                    <p className="flex flex-wrap gap-x-3 gap-y-1">
+                        {facts.filter(Boolean).map((fact) => (
+                            <span key={fact}>{fact}</span>
+                        ))}
+                    </p>
+                )}
+                {children}
+            </div>
+        </details>
     );
 }
 

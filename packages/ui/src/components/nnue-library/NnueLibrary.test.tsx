@@ -292,6 +292,57 @@ describe("NnueLibrary", () => {
         expect(screen.getByText(/に保存している AI: 0 B/)).toBeTruthy();
     });
 
+    it("畳んだ状態では形式の名前・nElo・NPS を出さず、測る前の表も出さない", () => {
+        presetState.presets = [
+            preset({
+                config: {
+                    ...preset({}).config,
+                    usageLabel: "軽量",
+                    description: "水匠5に対して約+156 nElo。NPS が高めです。",
+                    format: {
+                        architecture: "HalfKP256",
+                        l1Dimension: 256,
+                        l2Dimension: 32,
+                        l3Dimension: 32,
+                        activation: "CReLU",
+                        versionHeader: "0x7AF32F16",
+                    },
+                },
+                status: "not-downloaded",
+            }),
+        ];
+        storage.nnueList = [
+            meta({
+                format: {
+                    architecture: "HalfKP512",
+                    l1Dimension: 512,
+                    l2Dimension: 32,
+                    l3Dimension: 32,
+                    activation: "CReLU",
+                    versionHeader: "0x7AF32F16",
+                },
+            }),
+        ];
+        const { container } = render(
+            <NnueLibrary
+                speed={{
+                    environment: { engineVersion: "wasm:test", threaded: true },
+                    createBenchmarkClient: vi.fn(),
+                    maxThreads: 4,
+                }}
+            />,
+        );
+        const technical = /HalfKP|LayerStacks|nElo|NPS|FV_SCALE/;
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!technical.test(node.textContent ?? "")) continue;
+            const details = node.parentElement?.closest("details");
+            expect(details?.open, node.textContent ?? "").toBe(false);
+        }
+        expect(container.querySelector("table")).toBeNull();
+        expect(screen.getAllByText("この端末での速さ: 未計測")).toHaveLength(2);
+    });
+
     it("端末に無い配布 AI を測るときは、ダウンロードを確かめてから落とす", async () => {
         presetState.presets = [preset({ status: "not-downloaded", localMetas: [] })];
         render(
