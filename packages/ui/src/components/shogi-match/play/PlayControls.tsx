@@ -115,9 +115,10 @@ export function PlayTurnStatus({
     }
 
     return (
+        // 1 行に保つ。幅が足りないときは、手番の文と知らせの後ろを切る。
         <output
             className={cn(
-                "flex min-h-7 items-center gap-2 text-sm font-semibold",
+                "flex min-h-7 min-w-0 items-center gap-2 whitespace-nowrap text-sm font-semibold",
                 tone === "mine"
                     ? "text-wafuu-shu"
                     : tone === "theirs"
@@ -126,22 +127,22 @@ export function PlayTurnStatus({
                 className,
             )}
         >
-            {text}
+            <span className="min-w-0 truncate">{text}</span>
             {play?.startNotice && (
-                <span className="text-xs font-normal text-wafuu-sumi-light">
+                <span className="min-w-0 truncate text-xs font-normal text-wafuu-sumi-light">
                     {play.startNotice}
                 </span>
             )}
             {checkText && (
-                <span className="whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
+                <span className="shrink-0 whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
                     {checkText}
                 </span>
             )}
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
                 plies === "lastMove" && phase !== "finished" && lastMove ? (
-                    <PlayLastMoveText move={lastMove} />
+                    <PlayLastMoveText move={lastMove} className="shrink-0" />
                 ) : plies === "hideAfterFirst" && moves.length > 0 ? null : (
-                    <span className="whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
+                    <span className="shrink-0 whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
                         {moves.length === 0
                             ? t("match.playControls.initialPositionLabel")
                             : t("match.playControls.movesPlayedLabel", { count: moves.length })}

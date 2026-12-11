@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe("PlayLastMoveButton", () => {
-    it("盤の局面までの最後の手を、移動元を省いて手数と並べる（待ったで取り消した手は出さない）", () => {
+    it("盤に出している局面までの最後の手を、移動元を省いて手数と並べる", () => {
         render(<PlayLastMoveButton showSearch={false} />);
         const button = screen.getByRole("button", { name: "2手目 ☖3四歩。棋譜を開く" });
         expect(button.textContent).toBe("2☖3四歩›");

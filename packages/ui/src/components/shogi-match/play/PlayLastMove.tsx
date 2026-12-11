@@ -13,7 +13,7 @@ import type { KifMove } from "../utils/kifFormat";
 import { pvMoveText } from "./PlayEngineReading";
 import { PlayMoveList } from "./PlayMoveList";
 
-/** 盤に出している局面までで最後の手。待ったで取り消した手は数えない。 */
+/** 盤に出している局面までで最後の手。 */
 export function useShownLastMove(): KifMove | null {
     const { kifMoves, navigationState } = useNavigation();
     const ply = navigationState.currentPly;
@@ -21,21 +21,18 @@ export function useShownLastMove(): KifMove | null {
     return kifMoves.find((move) => move.ply === ply) ?? null;
 }
 
-function LastMoveText({ move }: { move: KifMove }): ReactElement {
+function LastMoveText({ move, quiet }: { move: KifMove; quiet: boolean }): ReactElement {
     return (
         <>
-            <span className="shrink-0 font-mono text-xs tabular-nums text-wafuu-sumi-light">
-                {move.ply}
-            </span>
-            {/* 幅が足りないときは、手番の文ではなく手の後ろ（相対表記・不成）を切る。 */}
-            <span className="min-w-0 truncate font-medium text-wafuu-sumi">
+            <span className="font-mono text-xs tabular-nums text-wafuu-sumi-light">{move.ply}</span>
+            <span className={quiet ? "text-wafuu-sumi-light" : "font-medium text-wafuu-sumi"}>
                 {pvMoveText(move.displayText)}
             </span>
         </>
     );
 }
 
-/** PC の手番の表示に添える直前の手。 */
+/** PC の手番の表示に添える直前の手。同じ手を横の棋譜の欄でも強めているので、補足の強さに留める。 */
 export function PlayLastMoveText({
     move,
     className,
@@ -46,18 +43,19 @@ export function PlayLastMoveText({
     return (
         <span
             className={cn(
-                "flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-sm font-normal",
+                "flex items-baseline gap-1.5 whitespace-nowrap text-sm font-normal",
                 className,
             )}
         >
-            <LastMoveText move={move} />
+            <LastMoveText move={move} quiet />
         </span>
     );
 }
 
 /**
  * スマホの手番の行の直前の手。押すと対局中の棋譜を下から開く。対局中の一覧は読むだけで、押しても
- * 局面は動かない（PC の棋譜の欄と同じ）。札の見た目の高さは 28px のまま、押せる範囲を上下に広げる。
+ * 局面は動かない（PC の棋譜の欄と同じ）。押せる部品なので手の文字は切らず、行の幅が足りないときは
+ * 手番の文の側を切る。押せる範囲は、行（32px）の上下の隙間までに留めて広げる。
  */
 export function PlayLastMoveButton({
     showSearch,
@@ -83,11 +81,11 @@ export function PlayLastMoveButton({
                         move: pvMoveText(move.displayText),
                     })}
                     className={cn(
-                        "relative flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-wafuu-washi-warm px-2 text-sm before:absolute before:inset-x-0 before:-inset-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "relative flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-wafuu-washi-warm px-2 text-sm before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         className,
                     )}
                 >
-                    <LastMoveText move={move} />
+                    <LastMoveText move={move} quiet={false} />
                     <span aria-hidden className="shrink-0 text-wafuu-sumi-light">
                         ›
                     </span>
