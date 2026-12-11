@@ -28,6 +28,7 @@ import {
     type StudyHighlight,
     type StudyLayer,
     type StudyLayerRef,
+    type StudyOpening,
     type StudyScore,
     selfplayTerminationReason,
     studyAiKey,
@@ -492,6 +493,22 @@ export function studyOriginLabel(origin: StudyDocument["origin"]): string {
         default:
             return t("study.gameInfo.recordLabel");
     }
+}
+
+const OPENING_LABELS: Record<StudyOpening, SimpleMessageId> = {
+    bishop_exchange: "study.opening.bishopExchange",
+    double_wing: "study.opening.doubleWing",
+    side_pawn: "study.opening.sidePawn",
+    yagura: "study.opening.yagura",
+    snowroof: "study.opening.snowroof",
+    black_ranging: "study.opening.blackRanging",
+    white_ranging: "study.opening.whiteRanging",
+};
+
+/** 戦型の表示（例: `角換わり`）。戦型が決まっていなければ null。 */
+export function studyOpeningLabel(openings: readonly StudyOpening[]): string | null {
+    if (openings.length === 0) return null;
+    return openings.map((opening) => t(OPENING_LABELS[opening])).join(t("study.opening.separator"));
 }
 
 /** 対局者の表示（例: `☗RAMU 対 ☖Panda`）。どちらも無ければ null。 */

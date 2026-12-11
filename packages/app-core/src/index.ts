@@ -293,6 +293,8 @@ export {
     createStudyDocumentFromMoves,
     generateStudyId,
 } from "./study/import";
+// study/sfen
+export type { StudyOpening } from "./study/opening";
 // study/ops
 export {
     applyStudyOp,
@@ -323,6 +325,11 @@ export {
     studyLineFitsPassLimit,
     studyPassRightsForLine,
 } from "./study/pass";
+export {
+    createStudyPreviewCache,
+    type StudyPreview,
+    summarizeStudyPreview,
+} from "./study/preview";
 // study/score
 export {
     kifuEvalToStudyScore,
@@ -348,7 +355,6 @@ export {
     SELFPLAY_END_REASON_LABELS,
     selfplayTerminationReason,
 } from "./study/selfplay-import";
-// study/sfen
 export { parseStudySfen } from "./study/sfen";
 // study/sha256
 export { sha256Hex, utf8Encode } from "./study/sha256";

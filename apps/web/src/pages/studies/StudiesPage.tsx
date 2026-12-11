@@ -1,4 +1,10 @@
-import type { StudyMeta, StudyOrigin } from "@shogi/app-core";
+import {
+    parseStudySfen,
+    type StudyMeta,
+    type StudyOrigin,
+    type StudyPreview,
+} from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { formatDateTime, t } from "@shogi/i18n";
 import {
     createSessionVerifier,
@@ -18,6 +24,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
+import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
 import { Button } from "@shogi/ui/components/button";
 import {
     ListRow,
@@ -36,6 +43,7 @@ import {
 } from "@shogi/ui/components/study-workspace/studyErrorText";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
+    studyOpeningLabel,
     studyOriginLabel,
     studyPlayersLabel,
 } from "@shogi/ui/components/study-workspace/studyView";
@@ -70,6 +78,8 @@ interface StudyListItem {
     updatedAt: number;
     /** ブラウザ内にあるノートの保存の状態。クラウドにだけあるノートは null。 */
     status: StudySaveStatus | null;
+    /** 本譜の最後の局面と戦型。クラウドの一覧は文書を持たないので null。 */
+    preview: StudyPreview | null;
 }
 
 const REMOTE_PAGE_SIZE = 50;
@@ -83,6 +93,7 @@ const fromRemote = (summary: StudySummary): StudyListItem => ({
     resultCount: summary.resultCount,
     updatedAt: Date.parse(summary.updatedAt) || 0,
     status: null,
+    preview: null,
 });
 
 /** ブラウザ内とクラウドの一覧を 1 つにまとめる（同じノートはブラウザ内の内容を優先）。 */
@@ -116,6 +127,25 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
         default:
             return { text: t("studiesPage.list.localSavedStatus"), attention: false };
     }
+}
+
+/** 行の縮図の一辺。罫線を含めた行の高さを 64px 以内に収める。 */
+const THUMBNAIL_SIZE = 48;
+
+function finalBoard(preview: StudyPreview | null) {
+    if (!preview) return null;
+    try {
+        return parseStudySfen(preview.finalSfen).board;
+    } catch {
+        return null;
+    }
+}
+
+/** 表題が「先手 対 後手」（観戦・取り込みで付く既定の表題）なら、meta に対局者を重ねて出さない。 */
+function repeatsPlayers(item: StudyListItem): boolean {
+    const black = item.meta.blackName?.trim();
+    const white = item.meta.whiteName?.trim();
+    return Boolean(black && white && item.title.trim() === `${black} 対 ${white}`);
 }
 
 function progressLabel(item: StudyListItem): string {
@@ -255,6 +285,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         resultCount: summary.resultCount,
                         updatedAt: summary.updatedAt,
                         status: summary.status,
+                        preview: summary.preview,
                     })),
                 );
             } catch (failure) {
@@ -531,7 +562,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         )}
                         <ListRows>
                             {items.map((item) => {
-                                const players = studyPlayersLabel(item.meta);
+                                const players = repeatsPlayers(item)
+                                    ? null
+                                    : studyPlayersLabel(item.meta);
+                                const opening = item.preview
+                                    ? studyOpeningLabel(item.preview.openings)
+                                    : null;
                                 const save = saveLabel(item.status);
                                 return (
                                     <ListRow
@@ -560,8 +596,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                         <Link
                                             to="/studies/$studyId"
                                             params={{ studyId: item.id }}
-                                            className={listRowTargetClassName}
+                                            className={cn(listRowTargetClassName, "py-1.5")}
                                         >
+                                            <BoardThumbnail
+                                                board={finalBoard(item.preview)}
+                                                size={THUMBNAIL_SIZE}
+                                            />
                                             <ListRowText
                                                 title={
                                                     <span className="flex items-center gap-2">
@@ -581,6 +621,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {save.text}
                                                             </span>
                                                         )}
+                                                        {opening && <span>{opening}</span>}
                                                         {players && <span>{players}</span>}
                                                         <span>{studyOriginLabel(item.origin)}</span>
                                                         <span>

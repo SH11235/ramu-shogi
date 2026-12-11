@@ -6,13 +6,14 @@ import { BoardThumbnail } from "./board-thumbnail";
 import { Button } from "./button";
 import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-row";
 
-// 研究ノート一覧の行の左に局面の縮図を置く案。同じ対局者の対局が並ぶ一覧で、
-// 縮図の描き方（駒の字・先後で塗り分けた印）と大きさを、スマホと PC の幅で比べる。
+// 研究ノート一覧の行。同じ対局者の対局が並ぶ一覧で、行の左の終局図と meta の先頭の戦型で
+// ノートを見分ける。クラウドにだけあるノートは局面が手元に無いので、盤の線だけを描く。
 
-const HIRATE = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
-const MIDDLE = "ln1g3nl/1r1s1kg2/p1ppppsp1/1p5Pp/9/2P5P/PPSPPPP2/2G1S2R1/LN2KG1NL b Bb 29";
-const ENDGAME =
-    "ln1g4l/1r1s1+P3/p1pp1pkp1/4p1p1p/1p7/2P1P1P1P/PPSP1P3/2GKS2+r1/LN3G1NL b BGSNPbp 81";
+// 実戦の終局図（floodgate の対局）。
+const BISHOP_EXCHANGE_END =
+    "l3g2nk/1r5g1/p1s+B1p1p1/6pP1/4p4/PPG4lP/3PP1P2/1rSK1G3/LN6L w BSN4Psn2p 1";
+const DOUBLE_WING_END = "l3pS1kl/5S3/5pgp1/pb4p+bn/3+R1P3/PPp3PgK/1S1p4P/6GS1/L6+rL b GN3P2n3p 1";
+const RANGING_END = "k8/+B2p1p3/+P1ss5/1pp1pBG2/9/SPPG1Pp2/1NN6/1K7/7N1 w 2RGSNL3Pg3l5p 1";
 
 interface SampleRow {
     title: string;
@@ -23,38 +24,46 @@ interface SampleRow {
 
 const ROWS: SampleRow[] = [
     {
-        title: "rs-ramu-9k84 対 rs-peta-7995wx",
+        title: "nshogi-dev-5070 対 RAMU_TF",
         progress: "解析済み",
         meta: [
-            "☗rs-ramu-9k84 対 ☖rs-peta-7995wx",
+            "角換わり",
+            "☗nshogi-dev-5070 対 ☖RAMU_TF",
             "観戦の棋譜",
             "更新 2026/12/11 5:44:17",
             "このブラウザに保存",
         ],
-        sfen: ENDGAME,
+        sfen: BISHOP_EXCHANGE_END,
     },
     {
-        title: "rs-ramu-9k84 対 rs-peta-7995wx",
-        progress: "解析 12/96",
+        title: "nshogi-dev-5070 対 RAMU_TF",
+        progress: "解析 12/170",
         meta: [
-            "☗rs-ramu-9k84 対 ☖rs-peta-7995wx",
+            "相掛かり",
+            "☗nshogi-dev-5070 対 ☖RAMU_TF",
             "観戦の棋譜",
             "更新 2026/12/10 22:03:51",
             "このブラウザに保存",
         ],
-        sfen: MIDDLE,
+        sfen: DOUBLE_WING_END,
     },
     {
-        title: "平手",
+        title: "Sora_Ginko 対 RAMU_TF",
         progress: "未解析",
-        meta: ["棋譜", "更新 2026/12/09 18:20:02", "このブラウザに保存"],
-        sfen: HIRATE,
+        meta: [
+            "後手振り飛車",
+            "☗Sora_Ginko 対 ☖RAMU_TF",
+            "観戦の棋譜",
+            "更新 2026/12/09 18:20:02",
+            "このブラウザに保存",
+        ],
+        sfen: RANGING_END,
     },
     {
-        title: "rs-ramu-9k84 対 rs-suisho-5950x",
+        title: "nshogi-dev-5070 対 RAMU_TF",
         progress: "解析済み",
         meta: [
-            "☗rs-ramu-9k84 対 ☖rs-suisho-5950x",
+            "☗nshogi-dev-5070 対 ☖RAMU_TF",
             "観戦の棋譜",
             "更新 2026/12/08 9:12:40",
             "クラウドに保存",
@@ -63,9 +72,7 @@ const ROWS: SampleRow[] = [
     },
 ];
 
-type Variant = { label: string; size: number; pieces: "glyph" | "mark"; padding: string } | null;
-
-function SampleList({ variant }: { variant: Variant }): ReactElement {
+function SampleList({ thumbnail }: { thumbnail: boolean }): ReactElement {
     return (
         <ListRows>
             {ROWS.map((row) => (
@@ -83,12 +90,11 @@ function SampleList({ variant }: { variant: Variant }): ReactElement {
                         </Button>
                     }
                 >
-                    <a href="#row" className={cn(listRowTargetClassName, variant?.padding)}>
-                        {variant && (
+                    <a href="#row" className={cn(listRowTargetClassName, thumbnail && "py-1.5")}>
+                        {thumbnail && (
                             <BoardThumbnail
                                 board={row.sfen ? parseStudySfen(row.sfen).board : null}
-                                size={variant.size}
-                                pieces={variant.pieces}
+                                size={48}
                             />
                         )}
                         <ListRowText
@@ -100,7 +106,9 @@ function SampleList({ variant }: { variant: Variant }): ReactElement {
                                     </span>
                                 </span>
                             }
-                            meta={row.meta.map((item) => <span key={item}>{item}</span>)}
+                            meta={(thumbnail ? row.meta : row.meta.slice(row.sfen ? 1 : 0)).map(
+                                (item) => <span key={item}>{item}</span>,
+                            )}
                         />
                     </a>
                 </ListRow>
@@ -109,37 +117,23 @@ function SampleList({ variant }: { variant: Variant }): ReactElement {
     );
 }
 
-const VARIANTS: { name: string; variant: Variant }[] = [
-    { name: "変更前", variant: null },
-    {
-        name: "案 A: 駒の字 48px",
-        variant: { label: "A", size: 48, pieces: "glyph", padding: "py-1.5" },
-    },
-    {
-        name: "案 B: 先後で塗り分けた印 48px",
-        variant: { label: "B", size: 48, pieces: "mark", padding: "py-1.5" },
-    },
-    {
-        name: "案 C: 駒の字 56px",
-        variant: { label: "C", size: 56, pieces: "glyph", padding: "py-0.5" },
-    },
-];
-
 function Comparison({ width }: { width: number }): ReactElement {
     return (
         <div className="flex flex-col gap-8 bg-background p-4" style={{ width }}>
-            {VARIANTS.map(({ name, variant }) => (
-                <section key={name} className="flex flex-col gap-2" data-variant={name}>
-                    <h2 className="text-sm font-semibold text-wafuu-sumi">{name}</h2>
-                    <SampleList variant={variant} />
-                </section>
-            ))}
+            <section className="flex flex-col gap-2" data-variant="変更前">
+                <h2 className="text-sm font-semibold text-wafuu-sumi">変更前</h2>
+                <SampleList thumbnail={false} />
+            </section>
+            <section className="flex flex-col gap-2" data-variant="変更後">
+                <h2 className="text-sm font-semibold text-wafuu-sumi">変更後</h2>
+                <SampleList thumbnail />
+            </section>
         </div>
     );
 }
 
 const meta = {
-    title: "研究ノート/一覧の局面の縮図",
+    title: "研究ノート/一覧の終局図と戦型",
     component: Comparison,
     parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Comparison>;

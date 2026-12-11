@@ -2416,6 +2416,14 @@ export interface MessageArgs {
     "study.newNote.title": undefined;
     "study.newNote.titleInputLabel": undefined;
     "study.newNote.titleLabel": undefined;
+    "study.opening.bishopExchange": undefined;
+    "study.opening.blackRanging": undefined;
+    "study.opening.doubleWing": undefined;
+    "study.opening.separator": undefined;
+    "study.opening.sidePawn": undefined;
+    "study.opening.snowroof": undefined;
+    "study.opening.whiteRanging": undefined;
+    "study.opening.yagura": undefined;
     "study.playFromPosition.confirmButton": undefined;
     "study.playFromPosition.description": undefined;
     "study.playFromPosition.title": undefined;

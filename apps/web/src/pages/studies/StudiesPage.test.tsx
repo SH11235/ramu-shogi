@@ -1,3 +1,4 @@
+import { createStudyDocumentFromMoves } from "@shogi/app-core";
 import { createMemoryStudyStore, createStudySync, type StudySync } from "@shogi/study-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -209,6 +210,29 @@ describe("StudiesPage", () => {
         });
     });
 
+    it("ブラウザ内のノートの行に終局図と戦型を出し、表題と同じ対局者名は meta に重ねない", async () => {
+        await currentSync.createStudy(
+            createStudyDocumentFromMoves({
+                id: LOCAL_ID,
+                title: "先手太郎 対 後手花子",
+                origin: { kind: "paste", ref: null },
+                startSfen: "startpos",
+                moves: ["7g7f", "3c3d", "8h2b+", "3a2b"],
+                meta: { blackName: "先手太郎", whiteName: "後手花子" },
+            }),
+        );
+
+        render(<StudiesPage api={createOfflineApi()} />);
+
+        const row = await screen.findByRole("link", { name: /先手太郎 対 後手花子/ });
+        expect(row.textContent).toContain("角換わり");
+        expect(row.textContent).not.toContain("☗先手太郎");
+        // 終局図の駒は先後・成りごとに 1 本の path（盤の枠と罫線に加えて 4 本）。
+        const thumbnail = row.querySelector("svg");
+        expect(thumbnail?.getAttribute("aria-hidden")).toBe("true");
+        expect(thumbnail?.querySelectorAll("g path")).toHaveLength(4);
+    });
+
     it("ブラウザ内のノートとクラウドのノートを 1 つの一覧にする", async () => {
         auth = authSignedIn("user-1");
         currentSync.setSession({ userId: "user-1" });
@@ -242,6 +266,8 @@ describe("StudiesPage", () => {
         const cloud = await screen.findByRole("link", { name: /クラウドのノート/ });
         expect(cloud.getAttribute("href")).toBe(`/studies/${CLOUD_ID}`);
         expect(cloud.textContent).toContain("☗RAMU 対 ☖Panda");
+        // クラウドにだけあるノートは局面が手元に無いので、盤の線だけを描く。
+        expect(cloud.querySelector("svg g")).toBeNull();
         expect(cloud.textContent).toContain("観戦の棋譜");
         expect(cloud.textContent).toContain("解析済み");
         expect(cloud.textContent).toContain("クラウドに保存済み");
