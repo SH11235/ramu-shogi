@@ -288,15 +288,25 @@ const fullAnalysisStartButton = (name: string | RegExp): HTMLButtonElement =>
 const confirmFullAnalysis = (name: string | RegExp = /^\d+ 局面を解析する$/): void => {
     fireEvent.click(fullAnalysisStartButton(name));
 };
-/** 読み方のグループの枠（読む・パス・詰み・停止）。 */
 const readModeButton = (
     label: "読む" | "パス" | "詰み" | "停止",
     container: HTMLElement = document.body,
-): HTMLButtonElement =>
-    within(within(container).getByRole("group", { name: "読み方" })).getByRole("button", {
-        name: label,
-    }) as HTMLButtonElement;
-const isSelected = (button: HTMLElement): boolean => button.getAttribute("aria-pressed") === "true";
+): HTMLButtonElement => {
+    if (label === "停止")
+        return within(container).getByRole("switch", { name: "解析" }) as HTMLButtonElement;
+    const controls =
+        label === "パス" ? container : within(container).getByRole("group", { name: "読み方" });
+    return within(controls).getByRole("button", { name: label }) as HTMLButtonElement;
+};
+const isSelected = (button: HTMLElement): boolean =>
+    button.getAttribute("role") === "switch"
+        ? button.getAttribute("aria-checked") === "false"
+        : button.getAttribute("aria-pressed") === "true" || button.dataset.active === "true";
+const selectAndStartReading = (mode: "読む" | "詰み"): void => {
+    fireEvent.click(readModeButton(mode));
+    const follow = readModeButton("停止");
+    if (follow.getAttribute("aria-checked") === "false") fireEvent.click(follow);
+};
 const navigation = () => within(screen.getByRole("navigation", { name: "局面の移動" }));
 const moveList = () => screen.getByRole("region", { name: "棋譜と変化" });
 /** 棋譜の欄で、表記にその文字列を含む手を押す。 */
@@ -497,11 +507,19 @@ describe("StudyWorkspaceView の盤の矢印", () => {
         const arrows = () => document.querySelectorAll("[data-arrow]");
         expect(arrows()).toHaveLength(1);
         expect(document.querySelector('[data-arrow-swatch="primary"]')).not.toBeNull();
-        fireEvent.click(screen.getByRole("switch", { name: "矢印を表示" }));
+        expect(screen.queryByRole("switch", { name: "盤に候補手の矢印を表示" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+        fireEvent.click(
+            screen.getByRole("switch", { name: "盤に候補手の矢印を表示", checked: true }),
+        );
         expect(arrows()).toHaveLength(0);
         expect(JSON.parse(localStorage.getItem("shogi-display-settings") ?? "{}")).toMatchObject({
             showCandidateArrows: false,
         });
+        fireEvent.click(
+            screen.getByRole("switch", { name: "盤に候補手の矢印を表示", checked: false }),
+        );
+        expect(arrows()).toHaveLength(1);
     });
 
     it("「矢印を表示」は、別のタブで保存した表示設定を書き戻さない", () => {
@@ -514,7 +532,11 @@ describe("StudyWorkspaceView の盤の矢印", () => {
         // 別のタブが着手音を切った（この画面にはまだ届いていない）。
         localStorage.setItem("shogi-display-settings", JSON.stringify({ enableSound: false }));
 
-        fireEvent.click(screen.getByRole("switch", { name: "矢印を表示" }));
+        expect(screen.queryByRole("switch", { name: "盤に候補手の矢印を表示" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+        fireEvent.click(
+            screen.getByRole("switch", { name: "盤に候補手の矢印を表示", checked: true }),
+        );
 
         expect(JSON.parse(localStorage.getItem("shogi-display-settings") ?? "{}")).toMatchObject({
             enableSound: false,
@@ -612,7 +634,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         );
         const panel = screen.getByRole("region", { name: "候補手" });
         const band = within(panel).getByRole("status", { name: "この局面の最善手" });
-        expect(band.children).toHaveLength(1);
+        expect(band.children).toHaveLength(2);
         expect(band.textContent).toMatch(/^記録/);
         expect(band.textContent).toContain("+120");
         expect(within(panel).getByRole("region", { name: "今の読み" })).toBeTruthy();
@@ -742,6 +764,24 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(isSelected(readModeButton("停止"))).toBe(true);
     });
 
+    it("解析を切ったまま詰みを選べ、切に戻しても読み方が残る", async () => {
+        useReadingTimers();
+        const mate = createMate();
+        render(<Harness initialDoc={createTestStudy().doc} mate={mate} />);
+        const follow = screen.getByRole("switch", { name: "解析" });
+        fireEvent.click(readModeButton("詰み"));
+        await runReadingDecision();
+        expect(follow.getAttribute("aria-checked")).toBe("false");
+        expect(mate.start).not.toHaveBeenCalled();
+        fireEvent.click(follow);
+        await runReadingDecision();
+        expect(mate.start).toHaveBeenCalledTimes(1);
+        fireEvent.click(follow);
+        await runReadingDecision();
+        expect(isSelected(readModeButton("詰み"))).toBe(true);
+        expect(localStorage.getItem("shogi:studyReadMode")).toBe('"stop-mate"');
+    });
+
     it("読む間に「詰み」を選ぶと、読みを止めてから詰みを探し、知らせは出さない", async () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
@@ -756,7 +796,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         });
         const mate = createMate();
         const view = render(<Harness initialDoc={doc} analysis={analysis} mate={mate} />);
-        fireEvent.click(readModeButton("詰み"));
+        selectAndStartReading("詰み");
         expect(analysis.cancel).toHaveBeenCalled();
         expect(isSelected(readModeButton("詰み"))).toBe(true);
         // 読みが止まってから詰みを探し始める。
@@ -790,7 +830,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         confirmFullAnalysis();
         const options = vi.mocked(analysis.startFull).mock.calls[0]?.[0];
         expect(options?.isWanted?.()).toBe(true);
-        fireEvent.click(readModeButton("読む"));
+        selectAndStartReading("読む");
         expect(options?.isWanted?.()).toBe(false);
     });
 
@@ -971,7 +1011,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(reading.startDeep).not.toHaveBeenCalled();
         expect(reading.continueDeep).not.toHaveBeenCalled();
         fireEvent.click(readModeButton("停止"));
-        fireEvent.click(readModeButton("読む"));
+        selectAndStartReading("読む");
         expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
         await runReadingDecision();
         expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId);
@@ -1170,7 +1210,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const { rerender } = render(<Harness initialDoc={doc} analysis={reading} />);
         await runReadingDecision();
         fireEvent.click(readModeButton("停止"));
-        fireEvent.click(readModeButton("読む"));
+        selectAndStartReading("読む");
         await runReadingDecision();
         // 1 回だけの読み（Desktop）は、止めると続きを読めない。
         await act(async () => {
@@ -1195,7 +1235,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         };
         const mate = createMate({ results: new Map([[ids[1], done]]) });
         render(<Harness initialDoc={doc} mate={mate} />);
-        fireEvent.click(readModeButton("詰み"));
+        selectAndStartReading("詰み");
         await runReadingDecision();
         expect(mate.start).toHaveBeenCalledWith(expect.objectContaining({ id: doc.tree.rootId }));
         // 1 手目は調べ終えているので、調べ直さない。
@@ -1222,7 +1262,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(panel.textContent).toContain("全体の解析が終わりました");
     });
 
-    it("候補手の欄には読み方の 4 つの枠を並べ、調べる前に詰みの見出しを出さない", () => {
+    it("候補手の欄には読み方、パス、解析スイッチを分け、調べる前に詰みの見出しを出さない", () => {
         localStorage.setItem("shogi:studyPassEnabled", "true");
         render(<Harness initialDoc={createTestStudy().doc} mate={createMate()} />);
         const candidates = screen.getByRole("region", { name: "候補手" });
@@ -1243,7 +1283,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         render(<Harness initialDoc={doc} analysis={analysis} mate={mate} />);
         expect(fullAnalysisStartButton("5 局面を解析する").disabled).toBe(true);
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "やめる" }));
-        fireEvent.click(readModeButton("読む"));
+        selectAndStartReading("読む");
         await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
         expect(mate.stop).toHaveBeenCalled();
     });
@@ -1290,7 +1330,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         });
         const mate = createMate();
         const view = render(<Harness initialDoc={doc} analysis={analysis} mate={mate} />);
-        fireEvent.click(readModeButton("詰み"));
+        selectAndStartReading("詰み");
         await runReadingDecision();
         expect(mate.start).not.toHaveBeenCalled();
         view.rerender(<Harness initialDoc={doc} analysis={createAnalysis()} mate={mate} />);
@@ -1302,8 +1342,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const { doc, ids } = createTestStudy();
         const mate = createMate({ runningNodeId: ids[3] });
         render(<Harness initialDoc={doc} mate={mate} />);
-        const candidates = screen.getByRole("region", { name: "候補手" });
-        fireEvent.click(readModeButton("詰み", candidates));
+        selectAndStartReading("詰み");
         await waitFor(() => expect(mate.stop).toHaveBeenCalled());
         await waitFor(() =>
             expect(mate.start).toHaveBeenCalledWith(
@@ -1824,8 +1863,11 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
         ]);
         render(<Harness initialDoc={branched} />);
+        const treeButton = within(moveList()).getByRole("button", { name: "木で見る" });
+        const statusRow = treeButton.closest<HTMLElement>("[data-study-line-status]");
+        expect(statusRow?.textContent).toContain("本譜を表示中");
         // クリックでボタンにフォーカスが移らないブラウザと同じく、フォーカスは移さずに押す。
-        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        fireEvent.click(treeButton);
         const dialog = screen.getByRole("dialog", { name: "変化の木" });
         const graph = within(dialog).getByRole("region", { name: "変化の木" });
         fireEvent.click(within(graph).getByRole("button", { name: /^☗5六歩/ }));
@@ -2854,7 +2896,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
 
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
-        fireEvent.click(readModeButton("読む"));
+        selectAndStartReading("読む");
         await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]));
     });
 
@@ -3003,9 +3045,11 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
             fireEvent.click(within(dialog).getByRole("switch", { name: "パスを使う" }));
             fireEvent.keyDown(dialog, { key: "Escape" });
         };
-        expect(buttons().map((b) => b.textContent)).toEqual(["読む", "詰み", "停止"]);
+        expect(buttons().map((b) => b.textContent)).toEqual(["読む", "詰み"]);
+        expect(screen.queryByRole("button", { name: "パス" })).toBeNull();
         toggle();
-        expect(buttons()).toHaveLength(4);
+        expect(buttons()).toHaveLength(2);
+        expect(readModeButton("パス")).toBeTruthy();
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
         const parent = currentMove();
         await act(async () => fireEvent.click(readModeButton("パス")));
@@ -3018,7 +3062,7 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         rerender(<Harness initialDoc={doc} analysis={analysis} />);
         await runReadingDecision();
         expect(analysis.startDeep).toHaveBeenCalledTimes(1);
-        expect(buttons()).toHaveLength(3);
+        expect(buttons()).toHaveLength(2);
         expect(isSelected(readModeButton("停止"))).toBe(true);
         expect(currentMove()).toEqual(parent);
         expect(localStorage.getItem("shogi:studyPassEnabled")).toBe("false");
@@ -3097,7 +3141,7 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         fireEvent.click(readModeButton("パス"));
         // 確かめている間も「パス」と出す。
         expect(isSelected(readModeButton("パス"))).toBe(true);
-        fireEvent.click(readModeButton("詰み"));
+        selectAndStartReading("詰み");
         await waitFor(() => expect(mate.start).toHaveBeenCalled());
         await act(async () => {
             answerLegalMoves(["3c3d", "pass"]);
@@ -3186,7 +3230,7 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
                 );
             });
         };
-        fireEvent.click(readModeButton("読む"));
+        selectAndStartReading("読む");
         writeElsewhere('"stop"');
         fireEvent.click(readModeButton("パス"));
         writeElsewhere('"read"');
@@ -3228,7 +3272,7 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
             await vi.mocked(analysis.startFull).mock.results[0].value;
         });
         expect(localStorage.getItem("shogi:studyReadMode")).toBe('"mate"');
-        expect(isSelected(readModeButton("読む"))).toBe(false);
+        expect(isSelected(readModeButton("停止"))).toBe(true);
     });
 
     it("別のタブで「読む」から「停止」に戻した知らせが続けて届いても、確かめ中のパスを取りやめる", async () => {
@@ -3773,12 +3817,12 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
 
         expect(within(moveList()).getByRole("img", { name: "悪手" })).toBeTruthy();
         const candidates = within(screen.getByRole("region", { name: "候補手" }));
-        expect(candidates.getByText("☖8四歩(83)")).toBeTruthy();
+        expect(candidates.getAllByText("☖8四歩(83)")).not.toHaveLength(0);
         expect(candidates.queryByText("☗6六歩(67)")).toBeNull();
 
         fireEvent.click(navigation().getByRole("button", { name: "1 手戻る（←）" }));
 
-        expect(candidates.getByText("☗6六歩(67)")).toBeTruthy();
+        expect(candidates.getAllByText("☗6六歩(67)")).not.toHaveLength(0);
         fireEvent.click(
             candidates.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
         );
@@ -4701,7 +4745,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         );
     });
 
-    it("局面の帯には今の読みが記録より深くなった時点で途中の値を出す", () => {
+    it("局面の帯では深い記録と浅い途中値を並べ、追いついたら途中値を主表示にする", () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy([cp(120), cp(0), cp(0), cp(0), cp(0)]);
         const live = (depth: number, pv: string[]) => ({
@@ -4723,8 +4767,13 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             screen.getByRole("status", { name: "この局面の最善手" }).parentElement as HTMLElement;
         // 候補手の欄には読み方のグループを出さない（帯の下の 1 つだけ）。
         expect(screen.getAllByRole("group", { name: "読み方" })).toHaveLength(1);
-        expect(isSelected(readModeButton("読む", band().parentElement as HTMLElement))).toBe(true);
-        expect(band().textContent).not.toContain("準備中…");
+        expect(
+            isSelected(
+                readModeButton("読む", band().closest("[data-study-analysis-band]") as HTMLElement),
+            ),
+        ).toBe(true);
+        expect(band().querySelectorAll("[data-study-band-row]")).toHaveLength(1);
+        expect(band().textContent).toContain("準備中…");
         expect(band().textContent).toContain("記録");
         expect(band().textContent).toContain("+120");
         expect(band().textContent).toContain("深さ 15");
@@ -4735,8 +4784,13 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 analysis={createAnalysis({ mode: "deep", live: live(5, ["7g7f", "3c3d"]) })}
             />,
         );
-        expect(band().textContent).not.toContain("7六歩");
-        expect(band().textContent).not.toContain("-300");
+        expect(band().querySelectorAll("[data-study-band-row]")).toHaveLength(2);
+        // 並べたときに指し手が長くても、各段内で折り返さない。
+        expect(band().querySelector('[title="☗7六歩(77)"]')?.parentElement?.classList).toContain(
+            "truncate",
+        );
+        expect(band().textContent).toContain("7六歩");
+        expect(band().textContent).toContain("-300");
         expect(band().textContent).toContain("深さ 15");
         expect(band().textContent).toContain("+120");
 
@@ -4746,6 +4800,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 analysis={createAnalysis({ mode: "deep", live: live(23, ["2g2f"]) })}
             />,
         );
+        expect(band().querySelectorAll("[data-study-band-row]")).toHaveLength(1);
         expect(band().textContent).toContain("2六歩");
         expect(band().textContent).toContain("深さ 23");
         // 今の読みが記録を超えたら、記録は出さない（2 つの値を並べない）。

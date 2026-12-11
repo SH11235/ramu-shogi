@@ -493,6 +493,70 @@ export const 読む_記録より浅い読み直し: Story = {
     },
 };
 
+/** 解析帯の狭幅確認: 保存した深い解析・異なる今回の候補・詰み評価を並べる。 */
+export const 解析帯_深い記録と今回: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: applyStudyOps(analyzed.doc, [
+            putScoreOp(analyzedIds[2], cp(1284), {
+                depth: 32,
+                pv: ["8h2b+", "3a2b", "2g2f"],
+            }),
+        ]),
+        initialPly: 2,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[2], {
+                depth: 8,
+                preview: preview({ kind: "mate", winner: "gote", plies: 127 }, 8, ["2g2f", "8c8d"]),
+            }),
+        }),
+    },
+};
+
+export const 解析帯_今回だけ: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: unanalyzed.doc,
+        initialPly: 2,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(ids[2], {
+                depth: 18,
+                preview: preview(cp(126), 18, ["2g2f", "8c8d"]),
+            }),
+        }),
+    },
+};
+
+export const 解析帯_切: Story = {
+    args: { ...解析帯_深い記録と今回.args, analysis: createAnalysis() },
+};
+
+export const 解析帯_詰み探索完了: Story = {
+    beforeEach: () => {
+        localStorage.setItem("shogi:studyReadMode", JSON.stringify("mate"));
+    },
+    args: {
+        ...解析帯_深い記録と今回.args,
+        analysis: createAnalysis(),
+        mate: createMate({
+            results: new Map([
+                [
+                    analyzedIds[2],
+                    {
+                        status: "done",
+                        mate: { kind: "noMate" },
+                        mateMs: 144,
+                        threat: null,
+                        threatMs: null,
+                    },
+                ],
+            ]),
+        }),
+    },
+};
+
 export const 読む_記録を超えて読んでいる: Story = {
     beforeEach: withAutoAnalyze(true),
     args: {

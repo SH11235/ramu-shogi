@@ -2429,11 +2429,15 @@ export interface MessageArgs {
     "study.positionBand.depthLabel": { "depth": string | number };
     "study.positionBand.liveAccessibleLabel": undefined;
     "study.positionBand.liveLabel": undefined;
+    "study.positionBand.mateFinishedLabel": undefined;
     "study.positionBand.preparingLabel": undefined;
     "study.positionBand.previewPvLabel": undefined;
     "study.positionBand.readingLabel": undefined;
     "study.positionBand.recordedLabel": undefined;
     "study.positionBand.unanalyzedLabel": undefined;
+    "study.readMode.followLabel": undefined;
+    "study.readMode.followOff": undefined;
+    "study.readMode.followOn": undefined;
     "study.readMode.legend": undefined;
     "study.readMode.mateButton": undefined;
     "study.readMode.mateDescription": undefined;

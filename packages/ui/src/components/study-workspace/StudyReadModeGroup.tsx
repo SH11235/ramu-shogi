@@ -11,8 +11,10 @@ import type { ReactElement } from "react";
  */
 export type StudyReadMode = "read" | "pass" | "mate" | "stop";
 
+export type StudyReadKind = "read" | "mate";
+
 const OPTIONS: readonly {
-    mode: StudyReadMode;
+    mode: StudyReadKind;
     label: SimpleMessageId;
     title: SimpleMessageId;
     usageAction: string;
@@ -24,26 +26,16 @@ const OPTIONS: readonly {
         usageAction: "study.read_mode.read",
     },
     {
-        mode: "pass",
-        label: "study.readMode.passButton",
-        title: "study.readMode.passDescription",
-        usageAction: "study.read_mode.pass",
-    },
-    {
         mode: "mate",
         label: "study.readMode.mateButton",
         title: "study.readMode.mateDescription",
         usageAction: "study.read_mode.mate",
     },
-    {
-        mode: "stop",
-        label: "study.readMode.stopButton",
-        title: "study.readMode.stopDescription",
-        usageAction: "study.read_mode.stop",
-    },
 ];
 
 /** 選んでいる読み方の、グループの下に出す説明。 */
+const STOP_ACTION = { usageAction: "study.read_mode.stop" };
+
 export const STUDY_READ_MODE_STATUS: Record<StudyReadMode, SimpleMessageId> = {
     read: "study.readMode.readDescription",
     pass: "study.readMode.passStatus",
@@ -51,70 +43,122 @@ export const STUDY_READ_MODE_STATUS: Record<StudyReadMode, SimpleMessageId> = {
     stop: "study.readMode.stopStatus",
 };
 
-/**
- * 読み方を選ぶ枠。選んだ枠は塗りで示す。読んでいることは、局面の帯の左で走るラムで伝える
- * （枠の中に置くと名前に重ならない大きさまで縮めることになり、見えない）。
- */
 export function StudyReadModeGroup({
-    passEnabled,
     mode,
+    enabled,
     onChange,
+    onToggle,
+    onPass,
+    passActive,
     disabled = {},
     describedBy,
-    className,
+    compact = false,
 }: {
-    passEnabled: boolean;
-    mode: StudyReadMode;
-    onChange: (mode: StudyReadMode) => void;
-    /** 選べない読み方（全体の解析の途中のパス、詰み探索の無いエンジンの詰み など）。 */
+    mode: StudyReadKind;
+    enabled: boolean;
+    onChange: (mode: StudyReadKind) => void;
+    onToggle: () => void;
+    onPass?: () => void;
+    passActive?: boolean;
     disabled?: Partial<Record<StudyReadMode, boolean>>;
-    /** 選んでいる読み方の状態を書いた要素の id（画面読み上げ向け）。 */
     describedBy?: string;
-    className?: string;
+    compact?: boolean;
 }): ReactElement {
-    // 矢印キーで選び直すラジオボタンにはしない（「パス」は棋譜に変化を足すので、通り過ぎるだけで
-    // 足してしまう）。押すと選ぶボタンを並べ、選んでいる枠は aria-pressed で伝える。
+    const buttonClass =
+        "min-h-11 whitespace-nowrap px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50";
+    const switchLabel = t("study.readMode.followLabel");
     return (
-        <fieldset
-            data-study-read-mode=""
-            aria-describedby={describedBy}
+        <div
             className={cn(
-                "m-0 grid min-w-0 overflow-hidden rounded-lg border border-border bg-wafuu-washi p-0",
-                passEnabled ? "grid-cols-4" : "grid-cols-3",
-                className,
+                "items-center",
+                compact ? "flex gap-1" : "grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2",
             )}
         >
-            <legend className="sr-only">{t("study.readMode.legend")}</legend>
-            {OPTIONS.map((option, index) => {
-                if (option.mode === "pass" && !passEnabled) return null;
-                const selected = option.mode === mode;
-                return (
+            <div className="flex min-w-0 items-center gap-1">
+                <fieldset
+                    data-study-read-mode=""
+                    aria-describedby={describedBy}
+                    className="m-0 flex h-11 min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-wafuu-washi p-0"
+                >
+                    <legend className="sr-only">{t("study.readMode.legend")}</legend>
+                    {OPTIONS.map((option) => (
+                        <button
+                            type="button"
+                            key={option.mode}
+                            data-usage-action={
+                                enabled && mode !== option.mode ? option.usageAction : undefined
+                            }
+                            title={t(option.title)}
+                            aria-pressed={mode === option.mode}
+                            disabled={disabled[option.mode]}
+                            onClick={() => onChange(option.mode)}
+                            className={cn(
+                                buttonClass,
+                                "relative inline-flex min-h-0 min-w-11 items-center justify-center hover:bg-secondary",
+                                // スマホでは英語の Search も文字幅を確保し、2 択に均等割りしない。
+                                compact ? "w-max flex-none px-2" : "flex-1 px-1.5",
+                                mode === option.mode
+                                    ? "bg-secondary font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-current"
+                                    : "text-muted-foreground",
+                            )}
+                        >
+                            {t(option.label)}
+                        </button>
+                    ))}
+                </fieldset>
+                {onPass && (
                     <button
-                        key={option.mode}
-                        data-usage-action={option.usageAction}
                         type="button"
-                        aria-pressed={selected}
-                        title={t(option.title)}
-                        disabled={disabled[option.mode] === true}
+                        data-usage-action="study.read_mode.pass"
+                        title={t("study.readMode.passDescription")}
+                        disabled={disabled.pass}
+                        data-active={passActive || undefined}
                         onClick={() => {
-                            if (!selected) onChange(option.mode);
+                            if (!disabled.pass && !passActive) onPass();
                         }}
-                        className={cn(
-                            "flex h-10 items-center justify-center whitespace-nowrap px-2 text-sm transition-colors",
-                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                            "disabled:cursor-not-allowed disabled:opacity-40",
-                            index > 0 && "border-l border-border",
-                            selected
-                                ? option.mode === "stop"
-                                    ? "bg-muted font-semibold text-wafuu-sumi ring-1 ring-inset ring-border"
-                                    : "bg-wafuu-sumi font-bold text-wafuu-washi"
-                                : "font-medium text-wafuu-sumi hover:bg-wafuu-washi-warm",
-                        )}
+                        className={cn(buttonClass, "rounded-md border border-border")}
                     >
-                        {t(option.label)}
+                        {t("study.readMode.passButton")}
                     </button>
-                );
-            })}
-        </fieldset>
+                )}
+            </div>
+            <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                aria-describedby={describedBy}
+                data-usage-action={
+                    enabled
+                        ? STOP_ACTION.usageAction
+                        : OPTIONS.find((option) => option.mode === mode)?.usageAction
+                }
+                disabled={!enabled && disabled[mode]}
+                onClick={onToggle}
+                className={cn(
+                    buttonClass,
+                    "flex min-w-0 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-card px-0.5 hover:bg-secondary",
+                    compact && "min-w-12",
+                )}
+            >
+                <span className="text-[10px] leading-3 text-muted-foreground">{switchLabel}</span>
+                <span
+                    aria-hidden="true"
+                    data-study-switch-track=""
+                    className={cn(
+                        "flex h-5 w-10 items-center rounded-full border px-0.5",
+                        enabled
+                            ? "justify-end border-foreground bg-foreground"
+                            : "justify-start border-muted-foreground bg-muted",
+                    )}
+                >
+                    <span
+                        className={cn(
+                            "size-3.5 shrink-0 rounded-full",
+                            enabled ? "bg-card" : "bg-muted-foreground",
+                        )}
+                    />
+                </span>
+            </button>
+        </div>
     );
 }
