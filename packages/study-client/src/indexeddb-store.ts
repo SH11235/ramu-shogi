@@ -170,16 +170,17 @@ const fromRow = (row: StudyRow, doc: DocRow): StoredStudy => {
     return { ...rest, ...doc };
 };
 
+interface FilledPreview {
+    preview: StoredStudySummary["preview"];
+    /** 求めたときに読んだ行の更新時刻とサーバーのリビジョン。 */
+    updatedAt: number;
+    serverRevision: number | null;
+}
+
 /**
  * 要約に `preview` の無い行へ、一覧を読んだときに求めた値を書き足す。次からの一覧で文書を読まずに済む。
  * 書き足しは省いてよい処理なので、失敗しても次の一覧で求め直すだけにする。
  */
-interface FilledPreview {
-    preview: StoredStudySummary["preview"];
-    /** 求めたときに読んだ行の更新時刻。 */
-    updatedAt: number;
-}
-
 async function fillPreviews(
     db: IDBDatabase,
     previews: ReadonlyMap<string, FilledPreview>,
@@ -191,15 +192,21 @@ async function fillPreviews(
         done.catch(() => undefined);
         const studies = transaction.objectStore(STUDIES);
         await Promise.all(
-            [...previews].map(async ([id, { preview, updatedAt }]) => {
+            [...previews].map(async ([id, seen]) => {
                 const row = await requestToPromise<StudyRow | undefined>(studies.get(id));
                 // 読んでから書き直された行には書かない。`preview` を持たない旧版のタブが
-                // 書き直した行もあるので、更新時刻が読んだときと同じ行だけに書く。
-                if (!row || row.summary.preview !== undefined || row.updatedAt !== updatedAt) {
+                // 書き直した行もあるので、更新時刻とリビジョンが読んだときと同じ行だけに書く
+                // （サーバーの文書に合わせ直す書き込みは、更新時刻を進めずにリビジョンを変える）。
+                if (
+                    !row ||
+                    row.summary.preview !== undefined ||
+                    row.updatedAt !== seen.updatedAt ||
+                    row.serverRevision !== seen.serverRevision
+                ) {
                     return;
                 }
                 await requestToPromise(
-                    studies.put({ ...row, summary: { ...row.summary, preview } }),
+                    studies.put({ ...row, summary: { ...row.summary, preview: seen.preview } }),
                 );
             }),
         );
@@ -469,7 +476,11 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                         let preview = summary.preview ?? null;
                         if (summary.preview === undefined && doc) {
                             preview = summarizeStoredStudy(fromRow(row, doc), 0).preview;
-                            filled.set(row.id, { preview, updatedAt: row.updatedAt });
+                            filled.set(row.id, {
+                                preview,
+                                updatedAt: row.updatedAt,
+                                serverRevision: row.serverRevision,
+                            });
                         }
                         return {
                             ...rest,

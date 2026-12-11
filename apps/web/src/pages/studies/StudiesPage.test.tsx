@@ -228,6 +228,9 @@ describe("StudiesPage", () => {
         expect(row.textContent).toContain("角換わり");
         // 広い幅では表題と同じ対局者名を重ねない（狭い幅では表題が切れるので残す）。
         expect(within(row).getByText("☗先手太郎 対 ☖後手花子").className).toContain("sm:hidden");
+        // 狭い幅では解析の状態を表題の横から meta へ移し、表題に幅を譲る。
+        const progress = within(row).getAllByText("未解析");
+        expect(progress.map((item) => item.className.includes("sm:hidden"))).toEqual([false, true]);
         // 終局図の駒は先後・成りごとに 1 本の path（盤の枠と罫線に加えて 4 本）。
         const thumbnail = row.querySelector("svg");
         expect(thumbnail?.getAttribute("aria-hidden")).toBe("true");

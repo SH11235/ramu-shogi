@@ -591,7 +591,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         <span className="truncate">
                                                             {item.title}
                                                         </span>
-                                                        <span className="shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 text-xs font-medium text-wafuu-sumi-light">
+                                                        {/* 狭い幅では表題に幅を譲り、meta の先頭に移す。 */}
+                                                        <span className="hidden shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 text-xs font-medium text-wafuu-sumi-light sm:block">
                                                             {progressLabel(item)}
                                                         </span>
                                                     </span>
@@ -604,6 +605,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {save.text}
                                                             </span>
                                                         )}
+                                                        <span className="sm:hidden">
+                                                            {progressLabel(item)}
+                                                        </span>
                                                         {opening && (
                                                             <span className="text-wafuu-sumi">
                                                                 {opening}
