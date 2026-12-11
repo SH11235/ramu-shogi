@@ -1,5 +1,7 @@
 import { t } from "@shogi/i18n";
 import { type ReactElement, type ReactNode, useState } from "react";
+import { InfoIcon } from "./line-icons";
+import { MobileReviewActionButton } from "./mobile-review-action";
 import { BottomSheet } from "./shogi-match/components/BottomSheet";
 import { KifCopyButton } from "./shogi-match/components/KifCopyButton";
 import { useNavigation } from "./shogi-match/contexts/NavigationContext";
@@ -15,12 +17,10 @@ export function MobileGameInfo({ children }: { children: ReactNode }): ReactElem
             height="auto"
             autoFocus
             trigger={
-                <button
-                    type="button"
-                    className="relative shrink-0 rounded px-2 py-0.5 text-xs text-wafuu-shu after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-muted/60"
-                >
-                    {t("uiMisc.mobileGameInfo.panelTitle")}
-                </button>
+                <MobileReviewActionButton
+                    icon={<InfoIcon className="h-5 w-5" />}
+                    label={t("uiMisc.mobileGameInfo.panelTitle")}
+                />
             }
         >
             {children}

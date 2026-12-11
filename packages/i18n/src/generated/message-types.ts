@@ -9,6 +9,7 @@ export interface MessageArgs {
     "app.notFound.description": undefined;
     "app.notFound.heading": undefined;
     "app.notFound.homeLink": undefined;
+    "app.openStudy.compactLabel": undefined;
     "app.openStudy.openButton": undefined;
     "app.openStudy.openError": { "detail": string | number };
     "app.openStudy.preparingMessage": undefined;
@@ -1012,6 +1013,7 @@ export interface MessageArgs {
     "match.matchSettings.timeLimitLabel": undefined;
     "match.matchSettings.variantRulesButton": undefined;
     "match.matchSettings.variantRulesHeading": undefined;
+    "match.mobileAnalysis.buttonLabel": undefined;
     "match.mobileAnalysis.candidatesValue": { "value": string | number };
     "match.mobileAnalysis.depthValue": { "value": string | number };
     "match.mobileAnalysis.elapsedValue": { "value": string | number };
@@ -1025,7 +1027,9 @@ export interface MessageArgs {
     "match.mobileLayout.editShortcuts": undefined;
     "match.mobileLayout.evaluationLabel": { "evaluation": string | number };
     "match.mobileLayout.hintButton": undefined;
+    "match.mobileLayout.hintLabel": undefined;
     "match.mobileLayout.initialPositionLabel": undefined;
+    "match.mobileLayout.modelLabel": undefined;
     "match.mobileLayout.moveCountLabel": { "count": number };
     "match.mobileNavigation.firstButton": undefined;
     "match.mobileNavigation.lastButton": undefined;
@@ -2612,20 +2616,17 @@ export interface MessageArgs {
     "viewer.live.connectingLabel": undefined;
     "viewer.live.disconnectedLabel": undefined;
     "viewer.live.drawLabel": undefined;
-    "viewer.live.endedStreamFallbackMessage": undefined;
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
     "viewer.live.gameIdLabel": undefined;
     "viewer.live.gameIdValueLabel": { "gameId": string | number };
-    "viewer.live.gameOverLabel": undefined;
     "viewer.live.goteTurnLabel": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
     "viewer.live.lastMoveTimeLabel": { "seconds": number };
     "viewer.live.loadingRecordMessage": undefined;
     "viewer.live.moveCountLabel": { "count": number };
-    "viewer.live.noStreamFallbackMessage": undefined;
     "viewer.live.playerClocksLabel": undefined;
     "viewer.live.principalVariationLabel": undefined;
     "viewer.live.reconnectButton": undefined;
@@ -2641,7 +2642,6 @@ export interface MessageArgs {
     "viewer.live.waitingForPositionMessage": undefined;
     "viewer.live.waitingToStartLabel": undefined;
     "viewer.live.watchingLabel": undefined;
-    "viewer.live.winnerBadgeLabel": undefined;
     "viewer.liveList.emptyMessage": undefined;
     "viewer.liveList.listLabel": undefined;
     "viewer.liveList.loadError": { "detail": string | number };
@@ -2656,7 +2656,6 @@ export interface MessageArgs {
     "viewer.navigation.loadMoreButton": undefined;
     "viewer.playFromPosition.playButton": undefined;
     "viewer.playFromPosition.playHint": undefined;
-    "viewer.record.compactWinnerLabel": undefined;
     "viewer.record.downloadCsaButton": undefined;
     "viewer.record.drawLabel": undefined;
     "viewer.record.endedAtLabel": { "date": string | number };
@@ -2679,7 +2678,6 @@ export interface MessageArgs {
     "viewer.record.timeControlLabel": { "control": string | number };
     "viewer.record.unknownResultLabel": undefined;
     "viewer.record.venueLabel": undefined;
-    "viewer.record.winnerLabel": undefined;
     "viewer.recordList.anonymousWinnerLabel": { "mark": string | number; "reason": string | number };
     "viewer.recordList.drawLabel": undefined;
     "viewer.recordList.emptyMessage": undefined;

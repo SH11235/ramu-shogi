@@ -13,6 +13,7 @@
     "notFound.description": "URL 可能已变更，或页面已被删除。",
     "notFound.homeLink": "首页",
     "openStudy.openButton": "在研究笔记中打开",
+    "openStudy.compactLabel": "研究笔记",
     "openStudy.preparingMessage": "准备中…",
     "authSession.timeoutError": "无法确认登录状态（超时）",
     "authSession.sessionRequestError": "请求失败 ({status})",

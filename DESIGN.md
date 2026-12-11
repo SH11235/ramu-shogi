@@ -31,13 +31,15 @@ UI を作る・直すエージェントと人が、実装の前に読む文書�
 | 主操作・先手 | `wafuu-shu` | 1 画面に 1 つの主ボタン、先手の印 |
 | 後手・リンク | `wafuu-ai` | 後手の印、本文中のリンク |
 | 選択・最終手 | `wafuu-kin` / `shogi-last-move-*` | 盤の最終手、選択中の手 |
-| 状態 | `status-success` / `status-warning` / `destructive` | 結果と失敗の文字・小さな印 |
+| 状態 | `status-success` / `status-warning` / `destructive` | 操作・接続・保存の成否と警告の文字・小さな印 |
+| 勝敗 | `wafuu-sumi` (太字・大文字) | 対局者名の横の「WIN」。色を持たせず、盤の上の「LIVE」と同じ形で名前の横に添える |
 | 悪手・疑問手 | `study-blunder` / `study-dubious` | 棋譜の手の印 |
 
 - 朱は 1 つにする。主ボタンは `primary` ではなく `wafuu-shu` と同じ色に見えること。近い朱を 2 つ並べない。
 - shadcn 既定の寒色 (`foreground` の紺、`muted-foreground` の slate) を新しい箇所で使わない。補助の文字は `wafuu-sumi-light`。
 - リンクを Tailwind の `blue-*` で塗らない。本文中のリンクは `wafuu-ai`、一覧の行は行全体を押せるようにし、色で示さない。
 - 状態の色で面を塗らない。悪手・警告の背景色 (`*-bg`) は、棋譜の手の印のような小さな面にだけ使う。
+- 対局の勝ち負けに状態の色 (成功の緑・失敗の赤) を使わない。勝ち負けは操作の成否ではなく、先手・後手の朱と藍とも意味が重なるので、墨の太字の文字で示す。
 
 ## 3. 文字
 

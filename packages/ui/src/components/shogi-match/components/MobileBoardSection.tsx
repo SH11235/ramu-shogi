@@ -89,6 +89,11 @@ interface MobileBoardSectionProps {
     minCellSize?: number;
     /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
+    /**
+     * 盤と持ち駒の間を詰める (盤の下の見えない筋の行を出さず、持ち駒の段を駒のある段の高さにする)。
+     * 盤の下の操作を上へ寄せたい画面 (棋譜を見るだけの画面) で使う。
+     */
+    compactVertical?: boolean;
 }
 
 /**
@@ -130,11 +135,13 @@ export function MobileBoardSection({
     boardOverlay,
     minCellSize,
     handFrame = "muted",
+    compactVertical = false,
 }: MobileBoardSectionProps): ReactElement {
     const cellSize = useMobileCellSize(boardSectionRef, minCellSize);
     // 持っていない駒を出さないとき、持ち駒が 1 枚も無い段は中身が無くなる。駒を取った・打ったときに
     // 盤が上下に動かないよう、空の段も高さを取る。
-    const reserveHandHeight = hideEmptyHandPieces || handFrame === "outline";
+    const reserveHandHeight =
+        (hideEmptyHandPieces || handFrame === "outline") && (compactVertical ? "fit" : true);
 
     return (
         <div
@@ -197,6 +204,7 @@ export function MobileBoardSection({
             {/* 盤面 */}
             <ShogiBoard
                 readOnly={readOnly}
+                balanceBottomLabelSpace={!compactVertical}
                 grid={grid}
                 selectedSquare={
                     isEditModeActive && editFromSquare

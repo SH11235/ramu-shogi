@@ -1,5 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { StudyNoteIcon } from "@shogi/ui/components/line-icons";
+import { MobileReviewActionButton } from "@shogi/ui/components/mobile-review-action";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { useOpenStudy } from "../hooks/useOpenStudy";
@@ -13,7 +15,7 @@ interface OpenStudyButtonProps {
     label?: string;
     /** 見た目。`primary` は主ボタン、`outline` は枠線の控えめなボタン。 */
     variant?: "primary" | "outline";
-    /** `compact` は、スマホの盤の下の 1 行に収める小さいボタン。 */
+    /** `compact` は、スマホの盤の下の操作の行 (グラフ・対局情報と並ぶ) に置くボタン。 */
     size?: "default" | "compact";
     className?: string;
 }
@@ -42,58 +44,54 @@ export function OpenStudyButton({
         const timer = setTimeout(() => setCompactErrorHidden(true), COMPACT_ERROR_MS);
         return () => clearTimeout(timer);
     }, [compact, error]);
+    const errorAlert = error && !(compact && compactErrorHidden) && (
+        <p
+            role="alert"
+            className={cn(
+                "text-xs text-destructive",
+                compact &&
+                    // 行の中ほどの列に置くので、ボタンの中央を基準にし、320px の画面でも左右に出ない幅にする。
+                    "pointer-events-none absolute top-full left-1/2 z-30 mt-1 w-max max-w-48 -translate-x-1/2 rounded-md border border-border bg-card px-2 py-1 shadow-popover",
+            )}
+        >
+            {error}
+        </p>
+    );
+    if (compact) {
+        // スマホの盤の下の操作の行に、ほかの操作と同じ形・同じ幅で並べる。エラーは行の高さを
+        // 変えないよう、行の外に重ねて出す。
+        return (
+            <div className={cn("relative flex min-w-0 flex-1 basis-0", className)}>
+                <MobileReviewActionButton
+                    onClick={() => void openStudy(open)}
+                    disabled={isBusy}
+                    // 見える名前は短くし、読み上げでは何をするかまで伝える (見える名前を含める)。
+                    aria-label={isBusy ? undefined : t("app.openStudy.openButton")}
+                    tone="primary"
+                    icon={<StudyNoteIcon className="h-5 w-5" />}
+                    label={isBusy ? t("app.openStudy.preparingMessage") : label}
+                />
+                {errorAlert}
+            </div>
+        );
+    }
     return (
-        // 小さいボタンは 1 行に並べて置くので、文言の差し替えやエラーで行の幅・高さを変えない
-        // （エラーは行の外に重ねて出す）。
-        <div className={cn("flex flex-col gap-1", compact && "relative")}>
+        <div className="flex flex-col gap-1">
             <button
                 type="button"
                 onClick={() => void openStudy(open)}
                 disabled={isBusy}
                 className={cn(
-                    "rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
-                    size === "compact"
-                        ? "whitespace-nowrap px-2 py-0.5 text-xs"
-                        : "px-4 py-2 text-sm",
+                    "rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
                     variant === "primary"
                         ? "bg-primary text-primary-foreground shadow hover:bg-primary/90"
                         : "border border-input bg-background text-wafuu-sumi hover:bg-muted/50",
                     className,
                 )}
             >
-                {compact ? (
-                    <span className="grid">
-                        <span
-                            className={cn("col-start-1 row-start-1", isBusy && "invisible")}
-                            aria-hidden={isBusy}
-                        >
-                            {label}
-                        </span>
-                        <span
-                            className={cn("col-start-1 row-start-1", !isBusy && "invisible")}
-                            aria-hidden={!isBusy}
-                        >
-                            {t("app.openStudy.preparingMessage")}
-                        </span>
-                    </span>
-                ) : isBusy ? (
-                    t("app.openStudy.preparingMessage")
-                ) : (
-                    label
-                )}
+                {isBusy ? t("app.openStudy.preparingMessage") : label}
             </button>
-            {error && !(compact && compactErrorHidden) && (
-                <p
-                    role="alert"
-                    className={cn(
-                        "text-xs text-destructive",
-                        compact &&
-                            "pointer-events-none absolute top-full right-0 z-30 mt-1 w-max max-w-64 rounded-md border border-border bg-card px-2 py-1 shadow-popover",
-                    )}
-                >
-                    {error}
-                </p>
-            )}
+            {errorAlert}
         </div>
     );
 }
