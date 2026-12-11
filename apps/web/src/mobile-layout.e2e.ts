@@ -207,9 +207,16 @@ for (const [width, height, fitsOneScreen] of [
             const handButtons = [
                 ...document.querySelectorAll<HTMLElement>('button[aria-label$="を減らす"]'),
             ].map((button) => button.getBoundingClientRect().bottom);
-            return { options, pinnedTop, handBottom: Math.max(...handButtons) };
+            return {
+                options,
+                pinnedTop,
+                handButtonCount: handButtons.length,
+                handBottom: Math.max(...handButtons),
+            };
         });
         expect(layout.options).toEqual([true, true]);
+        // 両方の持ち駒の「−」（7 種ずつ）
+        expect(layout.handButtonCount).toBe(14);
         if (fitsOneScreen) {
             // 盤と両方の持ち駒の ± も、下端に留める行に覆われずに入る。
             expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);

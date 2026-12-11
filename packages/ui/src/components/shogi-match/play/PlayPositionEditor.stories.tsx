@@ -9,6 +9,7 @@ import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { NavigationProvider } from "../contexts/NavigationContext";
 import type { PlayScreenConfig } from "../ShogiMatchContext";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
+import type { Message } from "../types";
 import { boardToGrid } from "../utils/positionUtils";
 import { PlayPositionEditorPanel } from "./PlayControls";
 import { PlayMobileLayout } from "./PlayMobileLayout";
@@ -17,7 +18,13 @@ import { PlayMobileLayout } from "./PlayMobileLayout";
 
 const position = createInitialPositionState();
 
-function Providers({ children }: { children: ReactNode }): ReactElement {
+function Providers({
+    children,
+    message = null,
+}: {
+    children: ReactNode;
+    message?: Message | null;
+}): ReactElement {
     const [editTurn, setEditTurn] = useState<Player>("sente");
     const sides = {
         sente: { role: "human" },
@@ -44,7 +51,7 @@ function Providers({ children }: { children: ReactNode }): ReactElement {
         onFlipBoardChange: fn(),
         displaySettings: { showEngineReading: true },
         onDisplaySettingsChange: fn(),
-        message: null,
+        message,
         selection: null,
         moveShadow: null,
         promotionSelection: null,
@@ -107,6 +114,17 @@ export const スマホ: Story = {
     globals: { viewport: { value: "phone", isRotated: false } },
     render: () => (
         <Providers>
+            <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
+            <PlayMobileLayout candidateNote={null} />
+        </Providers>
+    ),
+};
+
+/** スマホ: 置けない駒の警告などの知らせは、下端に留める欄の先頭に出す (欄の外だと留めた欄に隠れる)。 */
+export const スマホの知らせ: Story = {
+    globals: { viewport: { value: "phone", isRotated: false } },
+    render: () => (
+        <Providers message={{ text: "二歩になる位置には置けません", type: "warning" }}>
             <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
             <PlayMobileLayout candidateNote={null} />
         </Providers>

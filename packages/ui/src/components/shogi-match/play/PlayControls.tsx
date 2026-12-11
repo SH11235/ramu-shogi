@@ -389,7 +389,10 @@ export function PlayPositionEditorPanel({
     className?: string;
     /** 見出しを出さない（スマホでは、盤の上に見出しを置く） */
     hideHeading?: boolean;
-    /** 「先に指す人」と「この局面に決める」を画面の下端に留める（スマホ） */
+    /**
+     * 「先に指す人」と「この局面に決める」を画面の下端に留める（スマホ）。見出しと説明は出さず、
+     * 編集の知らせは留める欄の先頭に出す。
+     */
     stickyPrimary?: boolean;
 }): ReactElement {
     const { play } = useShogiMatchConfig();
@@ -483,10 +486,12 @@ export function PlayPositionEditorPanel({
                 <section
                     aria-label={t("match.playControls.positionEditSectionLabel")}
                     className={cn(
-                        "sticky bottom-0 z-10 flex flex-col gap-2 bg-background pb-2 pt-1",
+                        "sticky bottom-0 z-10 flex flex-col gap-2 border-t border-border bg-background pb-2 pt-2",
                         className,
                     )}
                 >
+                    {/* 知らせ（置けない駒の警告など）を欄の外に置くと、留めた欄の下に隠れる。 */}
+                    <PlayMessage />
                     {firstMover}
                     {confirmButton}
                 </section>
