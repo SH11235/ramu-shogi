@@ -227,12 +227,8 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             {isEditing && (
                 <>
                     <PlayMessage />
-                    {/* 編集を終える操作は、画面の下端に留める。 */}
-                    <PlayPositionEditorPanel
-                        hideHeading
-                        stickyPrimary
-                        className="gap-3 px-2 pb-1"
-                    />
+                    {/* 先に指す人と、編集を終える操作は、画面の下端に留める。 */}
+                    <PlayPositionEditorPanel hideHeading stickyPrimary className="px-2" />
                 </>
             )}
             {phase === "finished" && (
