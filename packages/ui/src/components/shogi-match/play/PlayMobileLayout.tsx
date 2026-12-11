@@ -38,7 +38,6 @@ import { PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
 import { PlaySetupPanel } from "./PlaySetupPanel";
-import { PLAY_HEADING } from "./playStyles";
 import { fitsMyBarBelowBoard, useStableBoardMaxWidth } from "./useStableBoardMaxWidth";
 
 interface PlayMobileLayoutProps {
@@ -186,13 +185,12 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                     />
                 </>
             )}
+            {/* 局面編集では、盤と持ち駒を広く取るため見出しと盤の横の操作（盤の向き・着手音）を出さない。
+                見出しは段階が変わったときのフォーカスの行き先として、読み上げにだけ残す。 */}
             {isEditing && (
-                <div className="flex items-center justify-between gap-2 px-2 pt-2">
-                    <h1 data-play-heading tabIndex={-1} className={`${PLAY_HEADING} outline-none`}>
-                        {t("match.playControls.editPositionButton")}
-                    </h1>
-                    <PlayBoardTools />
-                </div>
+                <h1 data-play-heading tabIndex={-1} className="sr-only">
+                    {t("match.playControls.editPositionButton")}
+                </h1>
             )}
             {inGame && (
                 <>
