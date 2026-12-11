@@ -458,6 +458,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
 
     const isLoading = local === null;
     const items = mergeStudyLists(local ?? [], remote);
+    // 縮図を出せる行が 1 つも無ければ (どれもクラウドにだけある)、空きの列ごと省く。
+    const showThumbnails = items.some((item) => item.preview !== null);
     const isAuthenticated = userId !== null;
 
     return (
@@ -544,6 +546,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         <ListRows>
                             {items.map((item) => {
                                 const players = studyPlayersLabel(item.meta);
+                                const originLabel = studyListOriginLabel(item.origin);
                                 const playersRepeatTitle = studyTitleRepeatsPlayers(
                                     item.title,
                                     item.meta,
@@ -581,10 +584,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                             params={{ studyId: item.id }}
                                             className={cn(listRowTargetClassName, "py-1.5")}
                                         >
-                                            <BoardThumbnail
-                                                board={studyPreviewBoard(item.preview)}
-                                                size={THUMBNAIL_SIZE}
-                                            />
+                                            {showThumbnails && (
+                                                <BoardThumbnail
+                                                    board={studyPreviewBoard(item.preview)}
+                                                    size={THUMBNAIL_SIZE}
+                                                />
+                                            )}
                                             <ListRowText
                                                 title={
                                                     <span className="flex items-center gap-2">
@@ -616,11 +621,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         {players && !playersRepeatTitle && (
                                                             <span>{players}</span>
                                                         )}
-                                                        {studyListOriginLabel(item.origin) && (
-                                                            <span>
-                                                                {studyListOriginLabel(item.origin)}
-                                                            </span>
-                                                        )}
+                                                        {originLabel && <span>{originLabel}</span>}
                                                         <span>
                                                             {t("studiesPage.list.updatedAt", {
                                                                 date: formatDateTime(

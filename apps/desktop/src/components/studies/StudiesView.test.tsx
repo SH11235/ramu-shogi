@@ -86,6 +86,27 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         expect(screen.queryByText(/件$/)).toBeNull();
     });
 
+    it("ノートがあるときは、取り込みの欄をボタンで開閉する", async () => {
+        const sync = createSync();
+        await sync.createStudy(createDoc(FIRST, "最初のノート"));
+        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        const toggle = await screen.findByRole("button", { name: "棋譜を取り込む" });
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        fireEvent.click(toggle);
+        expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
+        fireEvent.click(toggle);
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+    });
+
+    it("一覧を読めなくても、ノートを作る手段は残す", async () => {
+        const sync = createSync();
+        sync.listLocal = () => Promise.reject(new Error("broken"));
+        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        expect(await screen.findByRole("alert")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "平手から研究ノートを作る" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "棋譜を取り込む" })).toBeTruthy();
+    });
+
     it("削除は確認してから行い、一覧から消える", async () => {
         const sync = createSync();
         await sync.createStudy(createDoc(FIRST, "消すノート"));

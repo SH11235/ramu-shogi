@@ -158,9 +158,10 @@ export function StudiesView({
                     {t("common.loadingMessage")}
                 </p>
             )}
-            {items !== null && (
+            {/* 一覧を読めなくても、ノートを作る手段は残す。 */}
+            {(items !== null || loadError !== null) && (
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    {items.length > 0 && (
+                    {items !== null && items.length > 0 && (
                         <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
                             {t("desktop.studies.count", { count: items.length })}
                         </p>
@@ -171,18 +172,23 @@ export function StudiesView({
                             onImport={startFromHirate}
                             busy={isCreating || formBusy}
                         />
-                        <Button
-                            type="button"
-                            variant="outline"
-                            aria-expanded={importOpen}
-                            onClick={() => setImportToggled(!importOpen)}
-                        >
-                            {t("studiesPage.list.importButton")}
-                        </Button>
+                        {/* 0 件のときは取り込みの欄を開いたままにするので、開閉のボタンは出さない。 */}
+                        {items?.length !== 0 && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                aria-expanded={importOpen}
+                                // 取り込みの途中に欄を閉じると、失敗の知らせを出す場所が消える。
+                                disabled={isCreating || formBusy}
+                                onClick={() => setImportToggled(!importOpen)}
+                            >
+                                {t("studiesPage.list.importButton")}
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}
-            {items !== null && importOpen && (
+            {(items !== null || loadError !== null) && importOpen && (
                 <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
                     <h2 className="text-base font-semibold text-wafuu-sumi">
                         {t("desktop.studies.importHeading")}
@@ -203,6 +209,7 @@ export function StudiesView({
                 <ul className="grid gap-3">
                     {items.map((item) => {
                         const players = studyPlayersLabel(item.meta);
+                        const originLabel = studyListOriginLabel(item.origin);
                         const opening = item.preview
                             ? studyOpeningLabel(item.preview.openings)
                             : null;
@@ -237,9 +244,7 @@ export function StudiesView({
                                             {opening && (
                                                 <span className="text-wafuu-sumi">{opening}</span>
                                             )}
-                                            {studyListOriginLabel(item.origin) && (
-                                                <span>{studyListOriginLabel(item.origin)}</span>
-                                            )}
+                                            {originLabel && <span>{originLabel}</span>}
                                             <span>{progressLabel(item)}</span>
                                             <span>
                                                 {t("desktop.studies.updatedAt", {

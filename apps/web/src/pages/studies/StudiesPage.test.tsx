@@ -273,6 +273,7 @@ describe("StudiesPage", () => {
         expect(cloud.textContent).toContain("☗RAMU 対 ☖Panda");
         // クラウドにだけあるノートは局面が手元に無いので、縮図の場所を空けるだけにする。
         expect(cloud.querySelector("svg")).toBeNull();
+        expect(cloud.querySelector("span[aria-hidden='true']")).toBeTruthy();
         expect(cloud.textContent).toContain("観戦の棋譜");
         expect(cloud.textContent).toContain("解析済み");
         expect(cloud.textContent).toContain("クラウドに保存済み");
