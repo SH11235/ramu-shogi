@@ -24,7 +24,7 @@ describe.each(["[assets]", "[env.stg.assets]"])("wrangler.toml の %s", (header)
         expect(section).toMatch(/^not_found_handling = "none"$/m);
     });
 
-    it("ハッシュ付きのファイル・画像・音声は Worker を通さない", () => {
+    it("ハッシュ付きのファイル・画像・音声・版情報は Worker を通さない", () => {
         expect(runWorkerFirst(section)).toEqual([
             "/*",
             "!/assets/*",
@@ -32,6 +32,7 @@ describe.each(["[assets]", "[env.stg.assets]"])("wrangler.toml の %s", (header)
             "!/sounds/*",
             "!/ramu.jpeg",
             "!/apple-touch-icon.png",
+            "!/ramu-release.json",
         ]);
     });
 });
