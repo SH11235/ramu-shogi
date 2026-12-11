@@ -2,11 +2,7 @@ import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { UsageTrackingProvider } from "../../providers/UsageContext";
-import {
-    StudyBookFilePicker,
-    StudyImportForm,
-    StudyStartFromHirateButton,
-} from "./StudyImportForm";
+import { StudyImportForm, StudyStartFromHirateButton } from "./StudyImportForm";
 import { createStudyFromKifuSource } from "./studyEntry";
 
 describe("StudyImportForm", () => {
@@ -299,40 +295,5 @@ describe("StudyStartFromHirateButton", () => {
         render(<StudyStartFromHirateButton onImport={onImport} />);
         fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         expect((await screen.findByRole("alert")).textContent).toBe("上限を超えています");
-    });
-});
-
-describe("StudyBookFilePicker", () => {
-    const chooseFile = (file: File): void => {
-        fireEvent.change(screen.getByLabelText("定跡のファイルを選ぶ", { selector: "input" }), {
-            target: { files: [file] },
-        });
-    };
-
-    it("ほかの作り方で用意している間は押せない", () => {
-        render(<StudyBookFilePicker onImport={vi.fn()} busy />);
-        expect(
-            (screen.getByRole("button", { name: "定跡のファイルを選ぶ" }) as HTMLButtonElement)
-                .disabled,
-        ).toBe(true);
-    });
-
-    it("大きすぎるファイル・読めないファイルは理由を出し、読み込みの失敗に 1 回ずつ数える", async () => {
-        const track = vi.fn();
-        const onImport = vi.fn();
-        render(
-            <UsageTrackingProvider track={track}>
-                <StudyBookFilePicker onImport={onImport} />
-            </UsageTrackingProvider>,
-        );
-        chooseFile({ name: "huge.json", size: 64 * 1024 * 1024 } as unknown as File);
-        expect(await screen.findByRole("alert")).toBeTruthy();
-        chooseFile(new File(["not a book"], "book.json"));
-        await waitFor(() => expect(track).toHaveBeenCalledTimes(2));
-        expect(track.mock.calls).toEqual([
-            ["failure", { kind: "kifu_load" }],
-            ["failure", { kind: "kifu_load" }],
-        ]);
-        expect(onImport).not.toHaveBeenCalled();
     });
 });

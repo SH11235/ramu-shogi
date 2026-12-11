@@ -79,9 +79,6 @@ describe("StudiesPage", () => {
         expect(screen.getByRole("link", { name: /マイ棋譜から選ぶ/ }).getAttribute("href")).toBe(
             "/studies/new?from=games",
         );
-        expect(
-            screen.getByRole("link", { name: "定跡のファイルから選ぶ" }).getAttribute("href"),
-        ).toBe("/studies/new?from=book");
     });
 
     it("貼り付けた棋譜から研究ノートを作って、その画面へ移る", async () => {
