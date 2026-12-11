@@ -167,6 +167,7 @@
     "evalGraph.analysisWithLayerLabel": "Analysis ({layer})",
     "evalGraph.blunderMarkerLabel": "{position} (blunder)",
     "evalGraph.depthLabel": "Depth {depth}",
+    "evalGraph.dubiousMarkerLabel": "{position} (mistake)",
     "evalGraph.emptyLabel": "Analyze to view eval changes",
     "evalGraph.heading": "Eval graph",
     "evalGraph.importedLabel": "Imported",

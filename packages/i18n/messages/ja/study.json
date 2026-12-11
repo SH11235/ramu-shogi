@@ -167,6 +167,7 @@
     "evalGraph.analysisWithLayerLabel": "解析（{layer}）",
     "evalGraph.blunderMarkerLabel": "{position}（悪手）",
     "evalGraph.depthLabel": "深さ{depth}",
+    "evalGraph.dubiousMarkerLabel": "{position}（疑問手）",
     "evalGraph.emptyLabel": "解析すると、形勢の流れが出ます",
     "evalGraph.heading": "評価値グラフ",
     "evalGraph.importedLabel": "取込値",

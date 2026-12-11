@@ -16,17 +16,17 @@ import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { BottomSheet } from "../components/BottomSheet";
+import { EvalGraph } from "../components/EvalGraph";
 import { MobileKifuBar } from "../components/MobileKifuBar";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useIsMobile } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
-import type { EngineSearchSummary, KifMove } from "../utils/kifFormat";
+import type { EngineSearchSummary, EvalHistory, KifMove } from "../utils/kifFormat";
 import {
     convertPvToDisplay,
     formatEval,
     getEvalTooltipInfo,
-    mateScoreSide,
     toEngineSearchSummary,
 } from "../utils/kifFormat";
 import { formatNodeCount } from "../utils/searchLimits";
@@ -505,9 +505,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
     );
 }
 
-/** グラフの縦の幅（先手視点の評価値）。これより大きい値と詰みは端に寄せる。 */
-const GRAPH_LIMIT = 3000;
-const GRAPH_WIDTH = 320;
+/** 終局のまとめのグラフの高さ（px）。 */
 const GRAPH_HEIGHT = 56;
 
 /** その側の AI が指した手の、読みの平均（深さ・速さ）。 */
@@ -544,26 +542,26 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
     // この対局で指した手だけ（棋譜の途中から始めたときの、それより前の手は数えない）。
     const startPly = play?.startPly ?? 0;
     const engineMoves = kifMoves.filter((move) => move.ply > startPly && move.engineSearch);
-    const points = engineMoves.flatMap((move) => {
-        const search = move.engineSearch;
-        if (!search) return [];
-        const value =
-            search.scoreMate !== undefined
-                ? mateScoreSide(search.scoreMate) === "sente"
-                    ? GRAPH_LIMIT
-                    : -GRAPH_LIMIT
-                : search.scoreCp !== undefined
-                  ? Math.max(-GRAPH_LIMIT, Math.min(GRAPH_LIMIT, search.scoreCp))
-                  : null;
-        return value === null ? [] : [{ move, value }];
-    });
+    const points = engineMoves.filter(
+        (move) =>
+            move.engineSearch?.scoreMate !== undefined || move.engineSearch?.scoreCp !== undefined,
+    );
     if (points.length === 0) return null;
 
-    const lastPly = Math.max(1, kifMoves.length);
-    const x = (ply: number) => ((ply - 1) / Math.max(1, lastPly - 1)) * (GRAPH_WIDTH - 8) + 4;
-    const y = (value: number) => GRAPH_HEIGHT / 2 - (value / GRAPH_LIMIT) * (GRAPH_HEIGHT / 2 - 4);
+    // AI が指した手の評価値だけを、手数の位置に置く（人が指した手と、始めた局面より前は空ける）。
+    // 指した側は空けた手にも入れる（後手番から始まる棋譜で、手数の偶奇と食い違わないように）。
+    const evaluated = new Set(points);
+    const evalHistory: EvalHistory[] = [
+        { ply: 0, evalCp: null, evalMate: null },
+        ...kifMoves.map((move) => ({
+            ply: move.ply,
+            mover: moverOf(move),
+            evalCp: evaluated.has(move) ? (move.engineSearch?.scoreCp ?? null) : null,
+            evalMate: evaluated.has(move) ? (move.engineSearch?.scoreMate ?? null) : null,
+        })),
+    ];
     const last = points[points.length - 1];
-    const lastSearch = last.move.engineSearch;
+    const lastSearch = last.engineSearch;
     const engineSides = (["sente", "gote"] as const).filter(
         (side) => sides[side].role === "engine",
     );
@@ -579,14 +577,14 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                 </h3>
                 <span className="text-xs text-wafuu-sumi-light">
                     {tRich("match.engineReading.lastEvaluation", {
-                        ply: last.move.ply,
+                        ply: last.ply,
                         evaluation: formatEval(lastSearch?.scoreCp, lastSearch?.scoreMate),
                         score: (chunks) => (
                             <span
                                 key="score"
                                 className={cn(
                                     "font-semibold tabular-nums",
-                                    evalColor(moverOf(last.move)),
+                                    evalColor(moverOf(last)),
                                 )}
                             >
                                 {chunks}
@@ -595,39 +593,22 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                     })}
                 </span>
             </div>
-            <svg
-                viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
-                className="h-14 w-full"
+            <div
                 role="img"
                 aria-label={t("match.engineReading.evaluationHistoryLabel", {
-                    ply: last.move.ply,
+                    ply: last.ply,
                     evaluation: formatEval(lastSearch?.scoreCp, lastSearch?.scoreMate),
                 })}
             >
-                <line
-                    x1={0}
-                    x2={GRAPH_WIDTH}
-                    y1={GRAPH_HEIGHT / 2}
-                    y2={GRAPH_HEIGHT / 2}
-                    className="stroke-border"
-                    strokeWidth={1}
+                <EvalGraph
+                    compact
+                    evalHistory={evalHistory}
+                    currentPly={-1}
+                    height={GRAPH_HEIGHT}
+                    // 線は AI の手の評価値だけなので、凡例は先手・後手でなく対局者の名前で示す。
+                    moverLabels={play?.playerNames}
                 />
-                <polyline
-                    fill="none"
-                    className="stroke-wafuu-sumi-light"
-                    strokeWidth={1.5}
-                    points={points.map((p) => `${x(p.move.ply)},${y(p.value)}`).join(" ")}
-                />
-                {points.map((p) => (
-                    <circle
-                        key={p.move.ply}
-                        cx={x(p.move.ply)}
-                        cy={y(p.value)}
-                        r={p === last ? 3 : 2}
-                        className={moverOf(p.move) === "sente" ? "fill-wafuu-shu" : "fill-wafuu-ai"}
-                    />
-                ))}
-            </svg>
+            </div>
             {engineSides.map((side) => {
                 const average = averageReading(
                     engineMoves.filter((move) => moverOf(move) === side),

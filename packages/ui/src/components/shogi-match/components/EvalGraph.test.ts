@@ -2,44 +2,59 @@ import { render } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { EvalHistory } from "../utils/kifFormat";
-import { computeEvalGraphScale, EvalGraph } from "./EvalGraph";
+import {
+    computeEvalGraphScale,
+    EVAL_GRAPH_AXIS_MAX,
+    EvalGraph,
+    evalGraphPosition,
+    evalGraphTicks,
+} from "./EvalGraph";
 
 const history = (values: (number | null)[]): EvalHistory[] =>
     values.map((evalCp, ply) => ({ ply, evalCp, evalMate: null }));
 
 describe("computeEvalGraphScale", () => {
-    it("評価値の最大に合わせて、きりのよい値に丸める", () => {
-        expect(computeEvalGraphScale(history([0, 30, -120, 80]), 500)).toBe(500);
-        expect(computeEvalGraphScale(history([0, 300, -1800]), 500)).toBe(2000);
+    it("描いている評価値の幅に合わせて、縦軸の端を伸び縮みさせる", () => {
+        expect(computeEvalGraphScale([history([0, 30, -120, 80])])).toBe(300);
+        expect(computeEvalGraphScale([history([0, 200, -180])])).toBe(300);
+        expect(computeEvalGraphScale([history([0, 300, -400])])).toBe(500);
+        expect(computeEvalGraphScale([history([0, 300, -1618])])).toBe(2000);
     });
 
-    it("極端な評価値 (31998 など) でも縦軸は 10000 で止まる", () => {
-        expect(computeEvalGraphScale(history([0, 120, -300, 31998]), 500)).toBe(10000);
-        expect(computeEvalGraphScale(history([0, -99999]), 500)).toBe(10000);
-        // 10000 に近い値でも、余白と丸めで 10000 を超えない。
-        expect(computeEvalGraphScale(history([0, 9500]), 500)).toBe(10000);
-        expect(computeEvalGraphScale(history([0, 10000]), 500)).toBe(10000);
+    it("すべての線の値を見る", () => {
+        expect(computeEvalGraphScale([history([0, 100]), history([0, -900])])).toBe(1000);
     });
 
-    it("通常の評価値域では従来どおりの目盛りになる", () => {
-        expect(computeEvalGraphScale(history([0, 450]), 500)).toBe(500);
-        expect(computeEvalGraphScale(history([0, 460]), 500)).toBe(1000);
-        expect(computeEvalGraphScale(history([0, 2800]), 500)).toBe(5000);
-        expect(computeEvalGraphScale(history([0, -4600]), 500)).toBe(10000);
-        expect(computeEvalGraphScale(history([0, 9000]), 500)).toBe(10000);
-    });
-
-    it("詰み (evalMate) を含むグラフの縦軸は従来どおり", () => {
+    it("詰みと縦軸の端を超える値は、端までに留める", () => {
+        expect(computeEvalGraphScale([history([0, 120, 31998])])).toBe(EVAL_GRAPH_AXIS_MAX);
         const withMate: EvalHistory[] = [
-            ...history([0, 120, -300]),
+            ...history([0, 120, -150]),
             { ply: 3, evalCp: null, evalMate: 5 },
         ];
-        expect(computeEvalGraphScale(withMate, 500)).toBe(20000);
+        expect(computeEvalGraphScale([withMate])).toBe(300);
     });
 
-    it("値が無ければ最小の目盛りを使う", () => {
-        expect(computeEvalGraphScale(history([null, null]), 500)).toBe(500);
-        expect(computeEvalGraphScale([], 500)).toBe(500);
+    it("値が無ければいちばん狭い縦軸", () => {
+        expect(computeEvalGraphScale([history([null, null])])).toBe(300);
+        expect(computeEvalGraphScale([[]])).toBe(300);
+    });
+});
+
+describe("evalGraphPosition", () => {
+    it("縦軸の端を ±1 とする線形で、超える値と詰みは端に張り付ける", () => {
+        expect(evalGraphPosition(0, null, 300)).toBe(0);
+        expect(evalGraphPosition(150, null, 300)).toBe(0.5);
+        expect(evalGraphPosition(-31998, null, 3000)).toBe(-1);
+        expect(evalGraphPosition(null, 5, 300)).toBe(1);
+        expect(evalGraphPosition(null, -5, 300)).toBe(-1);
+        expect(evalGraphPosition(null, null, 300)).toBeNull();
+    });
+});
+
+describe("evalGraphTicks", () => {
+    it("低いグラフでは端の値だけ、高いグラフでは半分の値も書く", () => {
+        expect(evalGraphTicks(500, 20)).toEqual([500]);
+        expect(evalGraphTicks(500, 40)).toEqual([250, 500]);
     });
 });
 
@@ -72,4 +87,28 @@ it("追加の色付きの実線を全系列に合わせた縦軸で描き、欠�
     expect(
         container.querySelector('[data-series="secondary"]')?.getAttribute("stroke-dasharray"),
     ).toBe("4,3");
+});
+
+it("凡例には描いている線と印だけを出す", () => {
+    const { getByRole, rerender } = render(
+        createElement(EvalGraph, {
+            compact: true,
+            currentPly: 0,
+            evalHistory: history([0, 30, 60, 45]),
+        }),
+    );
+    const legendText = () => getByRole("list", { name: "グラフの凡例" }).textContent;
+    expect(legendText()).toBe("先手の手後手の手");
+
+    rerender(
+        createElement(EvalGraph, {
+            compact: true,
+            currentPly: 0,
+            evalHistory: history([0, 30, 60, 45]),
+            secondaryHistory: history([0, 20, 50, 40]),
+            secondaryLabel: "取込値",
+            markers: [{ ply: 2, tone: "dubious", label: "2手目（疑問手）" }],
+        }),
+    );
+    expect(legendText()).toBe("先手の手後手の手取込値疑問手");
 });
