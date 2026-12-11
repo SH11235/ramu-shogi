@@ -59,7 +59,7 @@ export default function StudyHashImportPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="standard" className="gap-4 py-4 sm:gap-6 sm:py-8">
+            <PageContainer width="standard" className="gap-3 py-4 sm:gap-6 sm:py-8">
                 <HashImport
                     key={JSON.stringify([href, owner])}
                     href={href}
@@ -345,7 +345,7 @@ function ImportForm({
     ].filter((part) => part !== false);
 
     return (
-        <div className="grid items-start gap-3 lg:grid-cols-[27.5rem_minmax(0,1fr)] lg:gap-8">
+        <div className="grid items-start gap-2 sm:gap-3 lg:grid-cols-[27.5rem_minmax(0,1fr)] lg:gap-8">
             {/* 盤の説明は盤の上に置く (横に並べたとき、名前の欄の列と上端がそろう)。 */}
             <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-col gap-1">
@@ -409,11 +409,11 @@ function ImportForm({
                     hideEmptyHandPieces
                     reserveHandHeight
                     // 縦に並べる幅では、背の低い画面でも保存のボタンまで 1 画面に入るよう、盤を画面の高さで抑える。
-                    className="w-full max-w-[min(27.5rem,max(16rem,calc(100svh-24.5rem)))] max-lg:mx-auto lg:max-w-110"
+                    className="w-full max-w-[min(27.5rem,max(16rem,calc(100svh-25.25rem)))] max-sm:mx-auto lg:max-w-110"
                 />
             </div>
             <form
-                className="flex min-w-0 flex-col gap-3 sm:gap-4"
+                className="flex min-w-0 flex-col gap-2 sm:gap-4"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void save();
