@@ -340,6 +340,7 @@ export function MobileLayout({
                     passRights={position.passRights}
                     turn={position.turn}
                     minCellSize={viewerMode ? VIEWER_MIN_CELL_SIZE : undefined}
+                    compactVertical={viewerMode}
                 />
             </main>
 

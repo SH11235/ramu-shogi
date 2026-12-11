@@ -1,9 +1,17 @@
 import { useLayoutEffect, useState } from "react";
 import { BOARD_CELLS, BOARD_DECORATION_WIDTH } from "./useMobileCellSize";
 
-// 盤の欄 (上下の持ち駒の段を含む) の高さは、マスを c px とするとおよそ 10.6c + 82px。
-const SECTION_HEIGHT_PER_CELL = 10.6;
-const SECTION_HEIGHT_EXTRA = 82;
+// 盤と持ち駒の間を詰めた盤の欄 (MobileBoardSection の compactVertical) の高さ。マスを c px とすると、
+// 持ち駒の段 2 つ (各 max(34, 0.8c + 10)) + 9 マス + 上の筋の行・段の間・盤の外周で 30px。
+const HAND_ROW_MIN_HEIGHT = 34;
+const HAND_ROW_PER_CELL = 0.8;
+const HAND_ROW_EXTRA = 10;
+const SECTION_FIXED_HEIGHT = 30;
+
+function sectionHeight(cell: number): number {
+    const handRow = Math.max(HAND_ROW_MIN_HEIGHT, HAND_ROW_PER_CELL * cell + HAND_ROW_EXTRA);
+    return 2 * handRow + BOARD_CELLS * cell + SECTION_FIXED_HEIGHT;
+}
 // 盤の上がアプリの帯と手番の行だけの画面で、盤の下の行まで収まる幅の上限 (85svh - 222px)。
 // 測るまでは MobileLayout の class がこの式で盤を絞る。
 const BASE_HEIGHT_RATIO = 0.85;
@@ -32,9 +40,10 @@ export function fitBoardWidth({
     const base = BASE_HEIGHT_RATIO * screenHeight - BASE_HEIGHT_OFFSET;
     const baseCell = Math.floor((base - BOARD_DECORATION_WIDTH) / BOARD_CELLS);
     const available = screenHeight - boardTop - belowBoard;
-    const cell = Math.floor((available - SECTION_HEIGHT_EXTRA) / SECTION_HEIGHT_PER_CELL);
     const minWidth = minCellSize * BOARD_CELLS + BOARD_DECORATION_WIDTH;
-    if (cell >= baseCell) return Math.max(base, minWidth);
+    if (sectionHeight(baseCell) <= available) return Math.max(base, minWidth);
+    let cell = baseCell;
+    while (cell > minCellSize && sectionHeight(cell) > available) cell -= 1;
     return Math.max(cell * BOARD_CELLS + BOARD_DECORATION_WIDTH, minWidth);
 }
 

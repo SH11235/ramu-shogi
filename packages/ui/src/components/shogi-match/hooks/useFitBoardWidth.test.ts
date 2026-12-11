@@ -14,7 +14,9 @@ describe("fitBoardWidth", () => {
         expect(width).not.toBeNull();
         const cell = ((width ?? 0) - 33) / 9;
         expect(Number.isInteger(cell)).toBe(true);
-        expect(137 + 10.6 * cell + 82 + 134).toBeLessThanOrEqual(664);
+        expect(137 + 2 * Math.max(34, 0.8 * cell + 10) + 9 * cell + 30 + 134).toBeLessThanOrEqual(
+            664,
+        );
     });
 
     it("どれだけ低い画面でも、マスは最小の大きさを下回らない", () => {
