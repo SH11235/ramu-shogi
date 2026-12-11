@@ -21,10 +21,22 @@ export function useShownLastMove(): KifMove | null {
     return kifMoves.find((move) => move.ply === ply) ?? null;
 }
 
-function LastMoveText({ move, quiet }: { move: KifMove; quiet: boolean }): ReactElement {
+function LastMoveText({
+    move,
+    quiet,
+    plyClassName,
+}: {
+    move: KifMove;
+    quiet: boolean;
+    plyClassName?: string;
+}): ReactElement {
     return (
         <>
-            <span className="font-mono text-xs tabular-nums text-wafuu-sumi-light">{move.ply}</span>
+            <span
+                className={cn("font-mono text-xs tabular-nums text-wafuu-sumi-light", plyClassName)}
+            >
+                {move.ply}
+            </span>
             <span className={quiet ? "text-wafuu-sumi-light" : "font-medium text-wafuu-sumi"}>
                 {pvMoveText(move.displayText)}
             </span>
@@ -55,7 +67,7 @@ export function PlayLastMoveText({
 /**
  * スマホの手番の行の直前の手。押すと対局中の棋譜を下から開く。対局中の一覧は読むだけで、押しても
  * 局面は動かない（PC の棋譜の欄と同じ）。押せる部品なので手の文字は切らず、行の幅が足りないときは
- * 手番の文の側を切る。押せる範囲は、行（32px）の上下の隙間までに留めて広げる。
+ * 手数を落とし、それでも足りなければ手番の文の側を切る。押せる範囲は、行（32px）の上下の隙間までに留めて広げる。
  */
 export function PlayLastMoveButton({
     showSearch,
@@ -85,7 +97,8 @@ export function PlayLastMoveButton({
                         className,
                     )}
                 >
-                    <LastMoveText move={move} quiet={false} />
+                    {/* 行が狭いときは手数を先に落とし、手番の文を残す（手数は棋譜で分かる）。 */}
+                    <LastMoveText move={move} quiet={false} plyClassName="@max-[16rem]:hidden" />
                     <span aria-hidden className="shrink-0 text-wafuu-sumi-light">
                         ›
                     </span>

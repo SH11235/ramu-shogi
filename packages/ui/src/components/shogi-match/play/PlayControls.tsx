@@ -127,7 +127,8 @@ export function PlayTurnStatus({
                 className,
             )}
         >
-            <span className="min-w-0 truncate">{text}</span>
+            {/* 切るときも頭の 1 文字と「…」は残し、誰の番かを行から読めるようにする。 */}
+            <span className="min-w-6 truncate">{text}</span>
             {play?.startNotice && (
                 <span className="min-w-0 truncate text-xs font-normal text-wafuu-sumi-light">
                     {play.startNotice}

@@ -273,7 +273,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                                 // 直前の手は手番の文と並べる（知らせ・ヒントの間は、行をそれに譲る）。
                                 // 右に寄せて、手番の文の長さが変わっても左右に動かさない。
                                 <PlayHintLine
-                                    className="flex min-w-0 flex-1 items-center gap-2"
+                                    className="@container flex min-w-0 flex-1 items-center gap-2"
                                     fallback={
                                         <>
                                             <PlayTurnStatus plies="hideAfterFirst" />
