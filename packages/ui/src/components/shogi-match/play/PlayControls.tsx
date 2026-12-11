@@ -27,6 +27,7 @@ import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
+import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 const MESSAGE_STYLES: Record<Message["type"], string> = {
@@ -76,9 +77,20 @@ export function PlayMessage({ className }: { className?: string }): ReactElement
 }
 
 /** いまどちらの番か。人 対 AI のときは「あなたの番」「相手が考えています」と書く。 */
-export function PlayTurnStatus({ className }: { className?: string }): ReactElement {
+export function PlayTurnStatus({
+    plies = "count",
+    className,
+}: {
+    /**
+     * 手数の出し方。`lastMove` は対局中、手数の代わりに直前の手（「2 ☖3四歩」）を出す（PC）。
+     * `hideAfterFirst` は 1 手目からは出さない（スマホ。直前の手は手番の行の札に出す）。
+     */
+    plies?: "count" | "lastMove" | "hideAfterFirst";
+    className?: string;
+}): ReactElement {
     const { play } = useShogiMatchConfig();
     const { position, sides, moves } = useMatchState();
+    const lastMove = useShownLastMove();
     const phase = play?.phase;
     const turnIsHuman = sides[position.turn].role === "human";
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
@@ -103,9 +115,10 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
     }
 
     return (
+        // 1 行に保つ。幅が足りないときは、手番の文と知らせの後ろを切る。
         <output
             className={cn(
-                "flex min-h-7 items-center gap-2 text-sm font-semibold",
+                "flex min-h-7 min-w-0 items-center gap-2 whitespace-nowrap text-sm font-semibold",
                 tone === "mine"
                     ? "text-wafuu-shu"
                     : tone === "theirs"
@@ -114,23 +127,28 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
                 className,
             )}
         >
-            {text}
+            {/* 切るときも頭の 1 文字と「…」は残し、誰の番かを行から読めるようにする。 */}
+            <span className="min-w-6 truncate">{text}</span>
             {play?.startNotice && (
-                <span className="text-xs font-normal text-wafuu-sumi-light">
+                <span className="min-w-0 truncate text-xs font-normal text-wafuu-sumi-light">
                     {play.startNotice}
                 </span>
             )}
             {checkText && (
-                <span className="whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
+                <span className="shrink-0 whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
                     {checkText}
                 </span>
             )}
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
-                <span className="whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
-                    {moves.length === 0
-                        ? t("match.playControls.initialPositionLabel")
-                        : t("match.playControls.movesPlayedLabel", { count: moves.length })}
-                </span>
+                plies === "lastMove" && phase !== "finished" && lastMove ? (
+                    <PlayLastMoveText move={lastMove} className="shrink-0" />
+                ) : plies === "hideAfterFirst" && moves.length > 0 ? null : (
+                    <span className="shrink-0 whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
+                        {moves.length === 0
+                            ? t("match.playControls.initialPositionLabel")
+                            : t("match.playControls.movesPlayedLabel", { count: moves.length })}
+                    </span>
+                )
             ) : null}
         </output>
     );
