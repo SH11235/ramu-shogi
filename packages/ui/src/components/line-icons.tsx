@@ -57,6 +57,39 @@ export function EvalChartIcon({ className }: { className?: string }): ReactEleme
     );
 }
 
+/** 研究ノート。棋譜を研究ノートで開く操作に使う。 */
+export function StudyNoteIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
+            <path d="M5 17a3 3 0 0 1 3-3h11" />
+            <path d="M9 8h6" />
+        </LineIcon>
+    );
+}
+
+/** 対局の情報 (対局者・結果・棋戦) を開く。 */
+export function InfoIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5" />
+            <path d="M12 8h.01" />
+        </LineIcon>
+    );
+}
+
+/** AI のヒント。 */
+export function HintIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M9 18h6" />
+            <path d="M10 21h4" />
+            <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+        </LineIcon>
+    );
+}
+
 /** 表示言語。ヘッダーの言語の切り替えに使う。 */
 export function GlobeIcon({ className }: { className?: string }): ReactElement {
     return (

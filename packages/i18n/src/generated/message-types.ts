@@ -9,6 +9,7 @@ export interface MessageArgs {
     "app.notFound.description": undefined;
     "app.notFound.heading": undefined;
     "app.notFound.homeLink": undefined;
+    "app.openStudy.compactLabel": undefined;
     "app.openStudy.openButton": undefined;
     "app.openStudy.openError": { "detail": string | number };
     "app.openStudy.preparingMessage": undefined;
@@ -1003,6 +1004,7 @@ export interface MessageArgs {
     "match.matchSettings.timeLimitLabel": undefined;
     "match.matchSettings.variantRulesButton": undefined;
     "match.matchSettings.variantRulesHeading": undefined;
+    "match.mobileAnalysis.buttonLabel": undefined;
     "match.mobileAnalysis.candidatesValue": { "value": string | number };
     "match.mobileAnalysis.depthValue": { "value": string | number };
     "match.mobileAnalysis.elapsedValue": { "value": string | number };
@@ -1016,6 +1018,7 @@ export interface MessageArgs {
     "match.mobileLayout.editShortcuts": undefined;
     "match.mobileLayout.evaluationLabel": { "evaluation": string | number };
     "match.mobileLayout.hintButton": undefined;
+    "match.mobileLayout.hintLabel": undefined;
     "match.mobileLayout.initialPositionLabel": undefined;
     "match.mobileLayout.moveCountLabel": { "count": number };
     "match.mobileNavigation.firstButton": undefined;

@@ -13,7 +13,8 @@ import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
-import { EvalChartIcon, FlipBoardIcon } from "../../line-icons";
+import { EvalChartIcon, FlipBoardIcon, HintIcon } from "../../line-icons";
+import { MobileReviewActionButton } from "../../mobile-review-action";
 import { BottomSheet } from "../components/BottomSheet";
 import { ClockDisplay } from "../components/ClockDisplay";
 import { CurrentPositionAiHintPanel } from "../components/CurrentPositionAiHintPanel";
@@ -31,6 +32,7 @@ import { SoundToggle } from "../components/SoundToggle";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
+import { useFitBoardWidth } from "../hooks/useFitBoardWidth";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
@@ -202,6 +204,8 @@ export function MobileLayout({
     // 「{t("match.mobileAnalysis.title")}」シートの状態。指し手を押しただけでは開かない（評価値の行のボタンから開く）。
     const [isAnalysisSheetOpen, setIsAnalysisSheetOpen] = useState(false);
     const analysisSheetTrigger = useRef<HTMLButtonElement>(null);
+    const mainRef = useRef<HTMLElement>(null);
+    const fitBoardMaxWidth = useFitBoardWidth(viewerMode, mainRef);
     // いま見ている手と、その手が指された後の局面（シートの読み筋用）。
     // ply は 1 始まり、positionHistory は「その手が指された後の局面」を 0 始まりで持つ。
     const currentMove = fullKifMoves?.find((m) => m.ply === currentPly) ?? null;
@@ -279,16 +283,16 @@ export function MobileLayout({
 
             {/* === 盤面セクション: 固定サイズ、縮小しない === */}
             {/* 棋譜を見るだけの画面は、盤の下の行（評価値・主な操作・移動）まで最初の画面に収める。
-                盤の幅は高さから逆算して絞る: マスを c px とすると盤（持ち駒の段を含む）の高さは
-                およそ 10.6c + 82px、盤以外の縦の合計は約 215px なので、幅 9c + 33px の上限は
-                およそ 85svh - 222px。高さはブラウザの操作の帯が出ているときの画面（svh）で測る
-                （帯が縮むたびに盤の大きさが変わらないように）。 */}
+                盤の幅の上限は、測るまでは 85svh - 222px（盤の上がアプリの帯と手番の行だけの画面で
+                収まる値）、測った後は盤の上端と下の行の高さから useFitBoardWidth が決める。 */}
             <main
+                ref={mainRef}
                 className={cn(
                     "flex-shrink-0 relative flex justify-center",
                     viewerMode &&
                         "mx-auto w-full max-w-[calc(85vh-222px)] supports-[height:1svh]:max-w-[calc(85svh-222px)]",
                 )}
+                style={fitBoardMaxWidth === null ? undefined : { maxWidth: fitBoardMaxWidth }}
             >
                 <MobileBoardSection
                     readOnly={viewerMode}
@@ -421,78 +425,70 @@ export function MobileLayout({
                                 arrowNavigation
                             />
                         )}
-                        {/* 現在の評価値（コンパクト表示） */}
-                        {/* 評価値は左、操作は右に寄せる（評価値の桁数・詰みの表記で幅が変わっても、
-                            操作のボタンが動かないように）。 */}
-                        <div className="flex items-center justify-between gap-2 px-1 text-sm">
-                            <div className="flex min-w-0 items-baseline gap-1.5">
-                                {tRich("match.mobileLayout.evaluationLabel", {
-                                    evaluation: formatMobileCompactEval(evalCp, evalMate),
-                                    label: (chunks) => (
-                                        <span
-                                            key="label"
-                                            className="shrink-0 text-wafuu-sumi-light"
-                                        >
-                                            {chunks}
-                                        </span>
-                                    ),
-                                    value: (chunks) => (
-                                        <span
-                                            key="value"
-                                            className="truncate font-mono tabular-nums"
-                                        >
-                                            {chunks}
-                                        </span>
-                                    ),
-                                })}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                                <button
-                                    type="button"
+                        {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える
+                            （幅 0 から親の幅まで伸ばし、行の中身で親を広げない）。評価値の欄は幅を
+                            固定し、手を送って桁が変わっても操作のボタンが動かないようにする。 */}
+                        <div className="mx-auto flex w-fit flex-col gap-1.5">
+                            <div className="flex h-11 w-0 min-w-full items-stretch gap-1">
+                                <div className="flex w-[4.5rem] shrink-0 flex-col justify-center leading-tight">
+                                    {tRich("match.mobileLayout.evaluationLabel", {
+                                        evaluation: formatMobileCompactEval(evalCp, evalMate),
+                                        label: (chunks) => (
+                                            <span
+                                                key="label"
+                                                className="text-xs text-wafuu-sumi-light"
+                                            >
+                                                {chunks}
+                                            </span>
+                                        ),
+                                        value: (chunks) => (
+                                            <span
+                                                key="value"
+                                                className="truncate font-mono text-sm tabular-nums"
+                                            >
+                                                {chunks}
+                                            </span>
+                                        ),
+                                    })}
+                                </div>
+                                <MobileReviewActionButton
                                     onClick={() => setIsAnalysisSheetOpen(true)}
                                     ref={analysisSheetTrigger}
                                     aria-haspopup="dialog"
-                                    // 行の高さは変えず（盤を最初の画面に収めるため）、押せる範囲だけ上下に広げる。
-                                    className="relative px-2 py-0.5 text-xs rounded bg-muted hover:bg-muted/80 active:scale-95 transition-all after:absolute after:inset-x-0 after:-inset-y-1.5"
-                                >
-                                    <span className="inline-flex items-center gap-1">
-                                        <EvalChartIcon className="h-3.5 w-3.5" />
-                                        {t("match.mobileAnalysis.title")}
-                                    </span>
-                                </button>
+                                    icon={<EvalChartIcon className="h-5 w-5" />}
+                                    label={t("match.mobileAnalysis.buttonLabel")}
+                                />
                                 {/* 棋譜を見るだけの画面では、解析（ヒント）は出さない。 */}
                                 {!viewerMode && (
-                                    <button
-                                        type="button"
+                                    <MobileReviewActionButton
                                         onClick={() => setIsAiHintOpen(true)}
-                                        className="px-2 py-0.5 text-xs rounded bg-muted hover:bg-muted/80 active:scale-95 transition-all"
-                                    >
-                                        {t("match.mobileLayout.hintButton")}
-                                    </button>
+                                        icon={<HintIcon className="h-5 w-5" />}
+                                        label={t("match.mobileLayout.hintLabel")}
+                                    />
                                 )}
                                 {mobileReviewActions}
                                 {!viewerMode && (
-                                    <MobileSettingsActions
-                                        variant="header"
-                                        onSettingsClick={() => setIsSettingsOpen(true)}
-                                        onNnueManagerClick={onOpenNnueManager}
-                                    />
+                                    <div className="flex shrink-0 items-center">
+                                        <MobileSettingsActions
+                                            variant="header"
+                                            onSettingsClick={() => setIsSettingsOpen(true)}
+                                            onNnueManagerClick={onOpenNnueManager}
+                                        />
+                                    </div>
                                 )}
                             </div>
+                            <MobileNavigation
+                                currentPly={currentPly}
+                                totalPly={totalPly}
+                                onBack={goBack}
+                                onForward={goForward}
+                                onToStart={goToStart}
+                                onToEnd={goToEnd}
+                                onBackTen={goBackTen}
+                                onForwardTen={goForwardTen}
+                                canGoForward={navigationState.canGoForward}
+                            />
                         </div>
-
-                        {/* ナビゲーションボタン */}
-                        <MobileNavigation
-                            currentPly={currentPly}
-                            totalPly={totalPly}
-                            onBack={goBack}
-                            onForward={goForward}
-                            onToStart={goToStart}
-                            onToEnd={goToEnd}
-                            onBackTen={goBackTen}
-                            onForwardTen={goForwardTen}
-                            canGoForward={navigationState.canGoForward}
-                        />
                     </div>
                 ) : viewerMode ? null : (
                     /* 編集モード: 対局開始 + {t("match.playControls.resetPositionButton")} + 設定ボタン */

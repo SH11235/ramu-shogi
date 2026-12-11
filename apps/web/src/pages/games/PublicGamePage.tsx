@@ -8,7 +8,7 @@ import {
     studyRootNodeId,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { ShogiMatch, useIsMobile } from "@shogi/ui";
+import { ShogiMatch } from "@shogi/ui";
 import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import {
     type PlayFromPosition,
@@ -97,33 +97,37 @@ function OpenAsStudy({
     game,
     moves,
     getPosition,
+    compact = false,
 }: {
     game: GameRecordDetail;
     moves: string[];
     getPosition: () => PlayFromPosition;
+    /** スマホの盤の下の操作の行に、グラフ・対局情報と同じ形で置く。 */
+    compact?: boolean;
 }): ReactElement | null {
-    return (
-        <div className="flex flex-col gap-1">
-            <OpenStudyButton
-                open={async () => {
-                    const position = getPosition();
-                    const rootId = studyRootNodeId(
-                        normalizeStudyStartSfen(position.sfen),
-                        STANDARD_STUDY_RULES,
-                    );
-                    const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
-                    return {
-                        ...(await createStudyFromKifuSource(
-                            publicGameStudySource(game, moves),
-                            {},
-                            "game",
-                        )),
-                        viewerNodeId,
-                    };
-                }}
-            />
-        </div>
+    const button = (
+        <OpenStudyButton
+            size={compact ? "compact" : "default"}
+            label={compact ? t("app.openStudy.compactLabel") : undefined}
+            open={async () => {
+                const position = getPosition();
+                const rootId = studyRootNodeId(
+                    normalizeStudyStartSfen(position.sfen),
+                    STANDARD_STUDY_RULES,
+                );
+                const viewerNodeId = position.moves.reduce(studyChildNodeId, rootId);
+                return {
+                    ...(await createStudyFromKifuSource(
+                        publicGameStudySource(game, moves),
+                        {},
+                        "game",
+                    )),
+                    viewerNodeId,
+                };
+            }}
+        />
     );
+    return compact ? button : <div className="flex flex-col gap-1">{button}</div>;
 }
 
 export function resolvePublicReview(game: GameRecordDetail) {
@@ -185,16 +189,15 @@ function PublicGameReview({
         moves.length > 0 ||
         (!("invalidCsa" in review) &&
             canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
-    const openStudy = hasReviewRecord ? (
-        <OpenAsStudy
-            game={game}
-            moves={moves}
-            getPosition={() => shownPosition.getShownPosition(review.sfen)}
-        />
-    ) : null;
-    // スマホのレイアウトには左の欄（対局情報）が無いので、研究ノートへの入口は盤の下に出す
-    // （上に置くと、盤と手を送る操作が最初の画面に収まらない）。
-    const isMobile = useIsMobile();
+    const openStudy = (compact: boolean) =>
+        hasReviewRecord ? (
+            <OpenAsStudy
+                game={game}
+                moves={moves}
+                getPosition={() => shownPosition.getShownPosition(review.sfen)}
+                compact={compact}
+            />
+        ) : null;
 
     return (
         <>
@@ -243,7 +246,7 @@ function PublicGameReview({
                     viewerMode={true}
                     reviewLeftContent={
                         <GameInfoPanel game={game} asPageTitle>
-                            {openStudy}
+                            {openStudy(false)}
                             {hasReviewRecord && moves.length === 0 && <GameInfoKifCopy />}
                         </GameInfoPanel>
                     }
@@ -252,14 +255,18 @@ function PublicGameReview({
                             {playerNames(game)}
                         </span>
                     }
+                    // スマホには左の欄が無いので、研究ノートへの入口は盤の下の操作の行に置く
+                    // （観戦の単局と同じ並び。最初の画面に収まる）。
                     mobileReviewActions={
-                        <MobileGameInfo>
-                            <GameInfoPanel game={game} />
-                            {hasReviewRecord && <GameInfoKifCopy />}
-                        </MobileGameInfo>
+                        <>
+                            {openStudy(true)}
+                            <MobileGameInfo>
+                                <GameInfoPanel game={game} />
+                                {hasReviewRecord && <GameInfoKifCopy />}
+                            </MobileGameInfo>
+                        </>
                     }
                 />
-                {isMobile && <div className="px-2 pb-4">{openStudy}</div>}
             </div>
         </>
     );
