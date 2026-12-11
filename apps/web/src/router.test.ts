@@ -15,19 +15,11 @@ const load = async (url: string) => {
     return router.state.location;
 };
 
-describe("router: 旧 URL の転送", () => {
-    it("旧定跡ビュアーの URL から、研究ノートで開く定跡を選ぶ画面へ移る", async () => {
-        const location = await load("/book-viewer");
-        expect(location.pathname).toBe("/studies/new");
-        expect(location.search).toEqual({ from: "book" });
-    }, 15_000);
-});
-
 describe("router: rshogi viewer", () => {
     it("廃止した進行中一覧 /rshogi-viewer/live は /rshogi-viewer へ送る", async () => {
         const location = await load("/rshogi-viewer/live");
         expect(location.pathname).toBe("/rshogi-viewer");
-    });
+    }, 15_000);
 
     it("単局の観戦ページ /rshogi-viewer/live/$gameId は残す", () => {
         expect(router.matchRoutes("/rshogi-viewer/live/game-1").at(-1)?.routeId).toBe(
@@ -132,10 +124,6 @@ describe("router: ログイン後の戻り先", () => {
 
 describe("router: 利用状況のイベント", () => {
     it("Worker が受け付けるルートの型は、router のルートと一致する", () => {
-        expect([...USAGE_ROUTES].sort()).toEqual(
-            Object.keys(router.routesByPath)
-                .filter((path) => path !== "/book-viewer")
-                .sort(),
-        );
+        expect([...USAGE_ROUTES].sort()).toEqual(Object.keys(router.routesByPath).sort());
     });
 });

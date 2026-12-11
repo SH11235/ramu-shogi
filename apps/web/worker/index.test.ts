@@ -529,30 +529,6 @@ describe("検索エンジン向けの応答", () => {
         expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     });
 
-    it.each(["GET", "HEAD"])(
-        "%s /book-viewer を研究ノートの定跡を選ぶ画面へ転送する",
-        async (method) => {
-            const { env } = createEnv();
-            const response = await worker.fetch(
-                new Request(`${ORIGIN}/book-viewer`, { method }),
-                env,
-            );
-            expect(response.status).toBe(301);
-            expect(response.headers.get("Location")).toBe(`${ORIGIN}/studies/new?from=book`);
-        },
-    );
-
-    it("/book-viewer の転送で、ほかのクエリを残し from だけ定跡にする", async () => {
-        const { env } = createEnv();
-        const response = await worker.fetch(
-            new Request(`${ORIGIN}/book-viewer?utm_source=x&from=games`),
-            env,
-        );
-        expect(response.headers.get("Location")).toBe(
-            `${ORIGIN}/studies/new?utm_source=x&from=book`,
-        );
-    });
-
     it("非 UUID の /games/<id> は公開棋譜へ 301 で転送し、UUID はそのまま返す", async () => {
         const { env } = createEnv();
 

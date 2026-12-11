@@ -116,7 +116,7 @@
     "import.scoresMissingStatus": "評価値なし",
     "fromGame.bookTab": "定跡",
     "fromGame.bookHeading": "研究ノートで開く定跡を選ぶ",
-    "fromGame.bookDescription": "定跡ビュアーは研究ノートに移りました。",
+    "fromGame.bookDescription": "この定跡の研究ノートがすでにある場合は、そのノートを開きます。",
     "fromGame.bookBreadcrumbLabel": "定跡を選ぶ",
     "list.bookFileLink": "定跡のファイルから選ぶ"
 }

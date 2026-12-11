@@ -116,7 +116,7 @@
     "import.scoresMissingStatus": "無評估值",
     "fromGame.bookTab": "開局庫",
     "fromGame.bookHeading": "選擇要在研究筆記中開啟的開局庫",
-    "fromGame.bookDescription": "開局庫檢視器已併入研究筆記。",
+    "fromGame.bookDescription": "若此開局庫已有對應的研究筆記，將會直接開啟該筆記。",
     "fromGame.bookBreadcrumbLabel": "選擇開局庫",
     "list.bookFileLink": "從開局庫檔案選擇"
 }

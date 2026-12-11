@@ -1904,7 +1904,7 @@
     "studiesPage.detail.titleLimitError": "标题过长。",
     "studiesPage.detail.wrongOwnerError": "当前登录的账号并非此笔记的所有者。请重新登录后重试。",
     "studiesPage.fromGame.bookBreadcrumbLabel": "选择开局库",
-    "studiesPage.fromGame.bookDescription": "开局库查看器已并入研究笔记。",
+    "studiesPage.fromGame.bookDescription": "如果该开局库已有对应的研究笔记，将直接打开该笔记。",
     "studiesPage.fromGame.bookHeading": "选择要在研究笔记中打开的开局库",
     "studiesPage.fromGame.bookTab": "开局库",
     "studiesPage.fromGame.breadcrumbLabel": "选择棋谱",

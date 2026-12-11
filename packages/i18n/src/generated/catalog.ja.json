@@ -1904,7 +1904,7 @@
     "studiesPage.detail.titleLimitError": "表題が長すぎます。",
     "studiesPage.detail.wrongOwnerError": "ログインしているアカウントが、このノートの持ち主と違います。ログインし直してからお試しください。",
     "studiesPage.fromGame.bookBreadcrumbLabel": "定跡を選ぶ",
-    "studiesPage.fromGame.bookDescription": "定跡ビュアーは研究ノートに移りました。",
+    "studiesPage.fromGame.bookDescription": "この定跡の研究ノートがすでにある場合は、そのノートを開きます。",
     "studiesPage.fromGame.bookHeading": "研究ノートで開く定跡を選ぶ",
     "studiesPage.fromGame.bookTab": "定跡",
     "studiesPage.fromGame.breadcrumbLabel": "棋譜を選ぶ",
