@@ -266,16 +266,20 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 // 押せるようにする。高さは固定して、盤を動かさない。
                 <div className="sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background pb-1">
                     <div className="flex min-h-8 items-center gap-2 px-1">
-                        {/* 直前の手は左端の決まった幅の枠に置く。時計の有無・手の長さ・知らせやヒントの
-                            出入りで、札と手番の文の位置を動かさない。 */}
-                        <PlayLastMoveButton showSearch={showReading} />
                         <div className="flex min-w-0 flex-1 items-center">
                             {message ? (
                                 <PlayMessage className="text-left" />
                             ) : (
+                                // 直前の手は左端の決まった幅の枠に置き、時計の有無・手の長さで札と手番の文の
+                                // 位置を動かさない。知らせ・ヒントの間は、行の左側をそれに譲る。
                                 <PlayHintLine
-                                    className="flex min-w-0 items-center"
-                                    fallback={<PlayTurnStatus plies="none" />}
+                                    className="flex min-w-0 flex-1 items-center gap-2"
+                                    fallback={
+                                        <>
+                                            <PlayLastMoveButton showSearch={showReading} />
+                                            <PlayTurnStatus plies="none" />
+                                        </>
+                                    }
                                 />
                             )}
                         </div>

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KifMove } from "../utils/kifFormat";
-import { PlayLastMoveButton } from "./PlayLastMove";
+import { lastMoveFit, PlayLastMoveButton } from "./PlayLastMove";
 
 const kifMoves: KifMove[] = [
     { ply: 1, kifText: "▲７六歩(77)", displayText: "☗7六歩(77)", usiMove: "7g7f" },
@@ -54,5 +54,15 @@ describe("PlayLastMoveButton", () => {
         expect(within(list).getAllByRole("listitem")).toHaveLength(2);
         expect(within(list).queryByRole("button")).toBeNull();
         expect(handlePlySelect).not.toHaveBeenCalled();
+    });
+});
+
+describe("lastMoveFit", () => {
+    it("ふだんの手は手数と並べ、長い手は手数を省き、さらに長い手は文字を小さくする", () => {
+        expect(lastMoveFit(2, "☖3四歩")).toEqual({ showPly: true, small: false });
+        expect(lastMoveFit(56, "☗3三角成")).toEqual({ showPly: true, small: false });
+        expect(lastMoveFit(124, "☗3三角成")).toEqual({ showPly: false, small: false });
+        expect(lastMoveFit(31, "☗2二銀不成")).toEqual({ showPly: false, small: false });
+        expect(lastMoveFit(124, "☖同銀右上不成")).toEqual({ showPly: false, small: true });
     });
 });
