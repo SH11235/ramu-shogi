@@ -1905,6 +1905,10 @@ export interface MessageArgs {
     "studiesPage.detail.signInToShareHint": undefined;
     "studiesPage.detail.titleLimitError": undefined;
     "studiesPage.detail.wrongOwnerError": undefined;
+    "studiesPage.fromGame.bookBreadcrumbLabel": undefined;
+    "studiesPage.fromGame.bookDescription": undefined;
+    "studiesPage.fromGame.bookHeading": undefined;
+    "studiesPage.fromGame.bookTab": undefined;
     "studiesPage.fromGame.breadcrumbLabel": undefined;
     "studiesPage.fromGame.description": undefined;
     "studiesPage.fromGame.emptyMessage": undefined;
@@ -1952,6 +1956,7 @@ export interface MessageArgs {
     "studiesPage.import.titleTooLongError": { "maximum": string | number };
     "studiesPage.list.analysisCount": { "analyzed": number; "total": number };
     "studiesPage.list.analyzedStatus": undefined;
+    "studiesPage.list.bookFileLink": undefined;
     "studiesPage.list.changedSessionError": undefined;
     "studiesPage.list.checkSessionError": undefined;
     "studiesPage.list.cloudLimitStatus": undefined;
@@ -2084,6 +2089,8 @@ export interface MessageArgs {
     "study.bookExport.treeMarksHeading": { "count": number };
     "study.bookExport.turnColumn": undefined;
     "study.bookExport.unapprovedNotice": { "count": number };
+    "study.bookFilePicker.chooseButton": undefined;
+    "study.bookFilePicker.formatHint": undefined;
     "study.bookRecording.conditionsError": { "detail": string | number };
     "study.bookRecording.effectiveOptionError": { "name": string | number };
     "study.bookRecording.engineIdentityError": undefined;

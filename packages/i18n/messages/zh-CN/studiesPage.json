@@ -27,7 +27,7 @@
     "list.analyzedStatus": "已分析",
     "list.analysisCount": "分析 {analyzed, number} / {total, plural, other {# 个局面}}",
     "list.createFromGameButton": "从棋谱创建研究笔记",
-    "list.otherRecordButton": "从其他棋谱创建",
+    "list.otherRecordButton": "从其他棋谱或开局库创建",
     "list.viewerRecordsLink": "从观战棋谱选择",
     "list.savedGamesLink": "从我的棋谱选择",
     "list.loadLocalError": "无法加载保存在此浏览器中的研究笔记：{detail}",
@@ -113,5 +113,10 @@
     "import.branchCount": "{count, plural, other {此后<number>#</number>种变化}}",
     "import.mainLineCount": "{count, plural, other {本谱<number>#</number>手}}",
     "import.scoresIncludedStatus": "含评估值",
-    "import.scoresMissingStatus": "无评估值"
+    "import.scoresMissingStatus": "无评估值",
+    "fromGame.bookTab": "开局库",
+    "fromGame.bookHeading": "选择要在研究笔记中打开的开局库",
+    "fromGame.bookDescription": "开局库查看器已并入研究笔记。",
+    "fromGame.bookBreadcrumbLabel": "选择开局库",
+    "list.bookFileLink": "从开局库文件选择"
 }

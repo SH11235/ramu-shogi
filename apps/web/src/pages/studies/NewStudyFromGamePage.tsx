@@ -7,6 +7,8 @@ import {
     RshogiCsaGameBrowser,
     type RshogiGameBrowserSearch,
 } from "@shogi/ui/components/rshogi-csa-game-browser";
+import { StudyBookFilePicker } from "@shogi/ui/components/study-workspace/StudyImportForm";
+import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +20,7 @@ import { PageHeading } from "../../components/PageHeading";
 import { useOpenStudy } from "../../hooks/useOpenStudy";
 import {
     canOpenGameRecordAsStudy,
+    createStudyFromKifuSource,
     openStudyFromGameRecord,
     openStudyFromRshogiGame,
 } from "../../lib/studyEntry";
@@ -25,12 +28,13 @@ import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
 
 const routeApi = getRouteApi("/studies/new");
 
-/** どこの棋譜から選ぶか。`rshogi` は観戦の棋譜、`games` はマイ棋譜。 */
-export type NewStudySource = "rshogi" | "games";
+/** どこから選ぶか。`rshogi` は観戦の棋譜、`games` はマイ棋譜、`book` は定跡のファイル。 */
+export type NewStudySource = "rshogi" | "games" | "book";
 
 const SOURCES: { id: NewStudySource; label: SimpleMessageId }[] = [
     { id: "rshogi", label: "studiesPage.fromGame.viewerTab" },
     { id: "games", label: "studiesPage.fromGame.savedGamesTab" },
+    { id: "book", label: "studiesPage.fromGame.bookTab" },
 ];
 
 const resolveRshogiApiBaseUrl = (): string | undefined => {
@@ -44,7 +48,7 @@ const resolveRshogiApiBaseUrl = (): string | undefined => {
  */
 export default function NewStudyFromGamePage(): ReactElement {
     const { from } = routeApi.useSearch();
-    const source: NewStudySource = from === "games" ? "games" : "rshogi";
+    const source: NewStudySource = from ?? "rshogi";
     const navigate = useNavigate();
     const { openStudy, isBusy, error } = useOpenStudy();
     // 絞り込みは、この画面の中だけで持つ（URL に置くのは、どちらの棋譜から選ぶかだけ）。
@@ -73,10 +77,13 @@ export default function NewStudyFromGamePage(): ReactElement {
         });
     };
 
+    const openBookFile = (kifuSource: StudyKifuSource): Promise<void> =>
+        openStudy(() => createStudyFromKifuSource(kifuSource));
+
     const selectSource = (id: NewStudySource) => {
         void navigate({
             to: "/studies/new",
-            search: id === "games" ? { from: "games" } : {},
+            search: id === "rshogi" ? {} : { from: id },
             replace: true,
         });
         document.getElementById(`new-study-tab-${id}`)?.focus();
@@ -104,20 +111,34 @@ export default function NewStudyFromGamePage(): ReactElement {
                 items={[
                     { label: t("seo.siteName"), to: "/" },
                     { label: t("seo.feature.studies.label"), to: "/studies" },
-                    { label: t("studiesPage.fromGame.breadcrumbLabel") },
+                    {
+                        label: t(
+                            source === "book"
+                                ? "studiesPage.fromGame.bookBreadcrumbLabel"
+                                : "studiesPage.fromGame.breadcrumbLabel",
+                        ),
+                    },
                 ]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 <PageHeading
-                    title={t("studiesPage.fromGame.heading")}
-                    description={t("studiesPage.fromGame.description")}
+                    title={t(
+                        source === "book"
+                            ? "studiesPage.fromGame.bookHeading"
+                            : "studiesPage.fromGame.heading",
+                    )}
+                    description={t(
+                        source === "book"
+                            ? "studiesPage.fromGame.bookDescription"
+                            : "studiesPage.fromGame.description",
+                    )}
                 />
 
                 <div
                     role="tablist"
                     aria-label={t("studiesPage.fromGame.tabsLabel")}
-                    className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 sm:max-w-md"
+                    className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 sm:max-w-md"
                 >
                     {SOURCES.map((item) => (
                         <button
@@ -177,8 +198,10 @@ export default function NewStudyFromGamePage(): ReactElement {
                             onSearchChange={setRshogiSearch}
                             onSelectGame={openRshogiGame}
                         />
-                    ) : (
+                    ) : source === "games" ? (
                         <OwnGamesPicker onSelectGame={openOwnGame} />
+                    ) : (
+                        <StudyBookFilePicker onImport={openBookFile} busy={isBusy} />
                     )}
                 </div>
             </PageContainer>

@@ -27,7 +27,7 @@
     "list.analyzedStatus": "Analyzed",
     "list.analysisCount": "Analyzed {analyzed, number} / {total, plural, one {# position} other {# positions}}",
     "list.createFromGameButton": "Create from game record",
-    "list.otherRecordButton": "From other record",
+    "list.otherRecordButton": "From other record or book",
     "list.viewerRecordsLink": "Spectated records",
     "list.savedGamesLink": "From my records",
     "list.loadLocalError": "Could not load study notes saved in this browser: {detail}",
@@ -113,5 +113,10 @@
     "import.branchCount": "{count, plural, one {<number>#</number> branch} other {<number>#</number> branches}}",
     "import.mainLineCount": "{count, plural, one {Main line: <number>#</number> move} other {Main line: <number>#</number> moves}}",
     "import.scoresIncludedStatus": "With evaluations",
-    "import.scoresMissingStatus": "No evaluations"
+    "import.scoresMissingStatus": "No evaluations",
+    "fromGame.bookTab": "Book",
+    "fromGame.bookHeading": "Choose a book to open as a study",
+    "fromGame.bookDescription": "The book viewer is now part of studies.",
+    "fromGame.bookBreadcrumbLabel": "Choose a book",
+    "list.bookFileLink": "From a book file"
 }

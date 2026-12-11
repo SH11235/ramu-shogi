@@ -582,5 +582,7 @@
     "workspaceHeader.settingsButton": "解析の設定",
     "workspaceHeader.settingsTooltip": "{ai}・{threads, plural, other {# スレッド}}",
     "workspaceHeader.shareButton": "共有",
-    "workspaceHeader.titleInputLabel": "研究ノートの表題"
+    "workspaceHeader.titleInputLabel": "研究ノートの表題",
+    "bookFilePicker.chooseButton": "定跡のファイルを選ぶ",
+    "bookFilePicker.formatHint": "定跡の JSON (.json)"
 }

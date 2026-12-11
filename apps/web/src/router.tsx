@@ -299,7 +299,7 @@ const bookViewerRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/book-viewer",
     beforeLoad: () => {
-        throw redirect({ to: "/studies", replace: true });
+        throw redirect({ to: "/studies/new", search: { from: "book" }, replace: true });
     },
 });
 
@@ -330,8 +330,8 @@ const studiesRoute = createRoute({
 const newStudyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies/new",
-    validateSearch: (search: Record<string, unknown>): { from?: "games" } =>
-        search.from === "games" ? { from: "games" } : {},
+    validateSearch: (search: Record<string, unknown>): { from?: "games" | "book" } =>
+        search.from === "games" || search.from === "book" ? { from: search.from } : {},
     component: lazyRouteComponent(() => import("./pages/studies/NewStudyFromGamePage")),
 });
 
