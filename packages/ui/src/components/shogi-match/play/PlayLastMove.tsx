@@ -64,10 +64,14 @@ export function PlayLastMoveText({
     );
 }
 
+/** 札の枠。中身の長さが変わっても行の他の部品が動かないよう、ふだんの手が入る幅を取っておく。 */
+const SLOT_CLASS =
+    "flex h-7 min-w-[7.5rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-sm";
+
 /**
  * スマホの手番の行の直前の手。押すと対局中の棋譜を下から開く。対局中の一覧は読むだけで、押しても
- * 局面は動かない（PC の棋譜の欄と同じ）。押せる部品なので手の文字は切らず、行の幅が足りないときは
- * 手数を落とし、それでも足りなければ手番の文の側を切る。押せる範囲は、行（32px）の上下の隙間までに留めて広げる。
+ * 局面は動かない（PC の棋譜の欄と同じ）。押せる部品なので手の文字は切らない。開始局面では同じ枠に
+ * 「開始局面」を出す。押せる範囲は、行（32px）の上下の隙間までに留めて広げる。
  */
 export function PlayLastMoveButton({
     showSearch,
@@ -76,10 +80,22 @@ export function PlayLastMoveButton({
     /** AI の手に、読んだ深さと局面数の列を出すか（AI の指す対局） */
     showSearch: boolean;
     className?: string;
-}): ReactElement | null {
+}): ReactElement {
     const move = useShownLastMove();
     const [open, setOpen] = useState(false);
-    if (!move) return null;
+    if (!move) {
+        return (
+            <span
+                className={cn(
+                    SLOT_CLASS,
+                    "border-transparent text-xs text-wafuu-sumi-light",
+                    className,
+                )}
+            >
+                {t("match.playControls.initialPositionLabel")}
+            </span>
+        );
+    }
     return (
         <BottomSheet
             open={open}
@@ -93,13 +109,14 @@ export function PlayLastMoveButton({
                         move: pvMoveText(move.displayText),
                     })}
                     className={cn(
-                        "relative flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-wafuu-washi-warm px-2 text-sm before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        SLOT_CLASS,
+                        "relative border-border bg-wafuu-washi-warm before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         className,
                     )}
                 >
-                    {/* 行が狭いときは手数を先に落とし、手番の文を残す（手数は棋譜で分かる）。 */}
-                    <LastMoveText move={move} quiet={false} plyClassName="@max-[16rem]:hidden" />
-                    <span aria-hidden className="shrink-0 text-wafuu-sumi-light">
+                    {/* 幅 360px 未満の端末では手数を省き、手番の文と時計の場所を残す（手数は棋譜で分かる）。 */}
+                    <LastMoveText move={move} quiet={false} plyClassName="max-[359px]:hidden" />
+                    <span aria-hidden className="ml-auto shrink-0 text-wafuu-sumi-light">
                         ›
                     </span>
                 </button>

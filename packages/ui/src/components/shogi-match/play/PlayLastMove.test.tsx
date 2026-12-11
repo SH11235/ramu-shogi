@@ -39,10 +39,11 @@ describe("PlayLastMoveButton", () => {
         expect(screen.getByRole("button").textContent).toBe("3☗同角成›");
     });
 
-    it("開始局面では出さない", () => {
+    it("開始局面では同じ枠に「開始局面」を出し、押せる部品にしない", () => {
         currentPly = 0;
         const { container } = render(<PlayLastMoveButton showSearch={false} />);
-        expect(container.textContent).toBe("");
+        expect(container.textContent).toBe("開始局面");
+        expect(screen.queryByRole("button")).toBeNull();
     });
 
     it("押すと棋譜を開き、対局中の一覧は押しても局面を動かさない", () => {
