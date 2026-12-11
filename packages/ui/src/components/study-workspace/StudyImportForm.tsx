@@ -315,7 +315,7 @@ export function StudyStartFromHirateButton({
     );
 }
 
-/** 定跡のファイル（JSON）を選んで研究ノートで開くボタン。研究ノートで開くものを選ぶ画面の「定跡のファイル」で使う。 */
+/** 定跡のファイル（JSON）を選んで研究ノートで開くボタン。研究ノートで開くものを選ぶ画面の「定跡」で使う。 */
 export function StudyBookFilePicker({
     onImport,
     busy = false,

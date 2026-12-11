@@ -116,7 +116,7 @@
     "import.scoresMissingStatus": "No evaluations",
     "fromGame.bookTab": "Book",
     "fromGame.bookHeading": "Choose a book to open as a study",
-    "fromGame.bookDescription": "If a study note already exists for this book, it will open that note.",
+    "fromGame.bookDescription": "The chosen book opens as a new study note.",
     "fromGame.bookBreadcrumbLabel": "Choose a book",
     "list.bookFileLink": "From a book file"
 }

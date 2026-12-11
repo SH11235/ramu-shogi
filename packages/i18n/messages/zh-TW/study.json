@@ -584,5 +584,5 @@
     "workspaceHeader.shareButton": "分享",
     "workspaceHeader.titleInputLabel": "研究筆記標題",
     "bookFilePicker.chooseButton": "選擇開局庫檔案",
-    "bookFilePicker.formatHint": "開局庫 JSON (.json)"
+    "bookFilePicker.formatHint": ".json 檔案"
 }

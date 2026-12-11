@@ -39,6 +39,12 @@ vi.mock("../../lib/studyEntry", () => ({
     openStudyFromGameRecord: (...args: unknown[]) => openStudyFromGameRecord(...args),
     createStudyFromKifuSource: (...args: unknown[]) => createStudyFromKifuSource(...args),
 }));
+const track = vi.fn();
+vi.mock("@shogi/ui/providers/UsageContext", () => ({ useUsageTracker: () => track }));
+vi.mock("@shogi/ui/components/study-workspace/studyEntry", () => ({
+    isStudyKifuRejection: (failure: unknown) =>
+        failure instanceof Error && failure.message === "上限を超えています",
+}));
 vi.mock("../../hooks/useAuthSession", () => ({
     useAuthSession: () => ({ session: null, isLoadingSession: false, sessionError: null }),
 }));
@@ -91,6 +97,7 @@ describe("NewStudyFromGamePage", () => {
         openStudyFromRshogiGame.mockReset();
         openStudyFromGameRecord.mockReset();
         createStudyFromKifuSource.mockReset();
+        track.mockReset();
     });
 
     it("観戦の棋譜は、選ぶと棋譜を読んでそのまま研究ノートで開く（進行中の対局は出さない）", async () => {
@@ -249,6 +256,40 @@ describe("NewStudyFromGamePage", () => {
         expect(navigate).toHaveBeenCalledWith({
             to: "/studies/new",
             search: { from: "book" },
+            replace: true,
+        });
+    });
+
+    it("定跡の中身を断られたら、理由を出して読み込みの失敗に数える", async () => {
+        search = { from: "book" };
+        createStudyFromKifuSource.mockRejectedValue(new Error("上限を超えています"));
+        render(<NewStudyFromGamePage />);
+
+        fireEvent.change(screen.getByLabelText("定跡のファイルを選ぶ", { selector: "input" }), {
+            target: { files: [new File([signedBookSlice()], "序盤.json")] },
+        });
+
+        expect((await screen.findByRole("alert")).textContent).toContain("上限を超えています");
+        expect(track).toHaveBeenCalledWith("failure", { kind: "kifu_load" });
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("End で最後のタブ (定跡) へ、その先の右矢印で最初のタブへ移る", () => {
+        render(<NewStudyFromGamePage />);
+
+        fireEvent.keyDown(screen.getByRole("tab", { name: "観戦の棋譜" }), { key: "End" });
+        expect(navigate).toHaveBeenLastCalledWith({
+            to: "/studies/new",
+            search: { from: "book" },
+            replace: true,
+        });
+        search = { from: "book" };
+        cleanup();
+        render(<NewStudyFromGamePage />);
+        fireEvent.keyDown(screen.getByRole("tab", { name: "定跡" }), { key: "ArrowRight" });
+        expect(navigate).toHaveBeenLastCalledWith({
+            to: "/studies/new",
+            search: {},
             replace: true,
         });
     });

@@ -584,5 +584,5 @@
     "workspaceHeader.shareButton": "共有",
     "workspaceHeader.titleInputLabel": "研究ノートの表題",
     "bookFilePicker.chooseButton": "定跡のファイルを選ぶ",
-    "bookFilePicker.formatHint": "定跡の JSON (.json)"
+    "bookFilePicker.formatHint": ".json のファイル"
 }
