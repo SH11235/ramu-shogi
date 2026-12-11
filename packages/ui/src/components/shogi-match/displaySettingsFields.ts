@@ -65,6 +65,20 @@ export function withCandidateArrowOption(
     };
 }
 
+/** 保存してある表示設定（JSON の文字列）から「駒の行き先を表示」を読む。切ったと分かるときだけ false。 */
+export function readStoredShowMoveTargets(stored: string | null): boolean {
+    try {
+        const value: unknown = stored === null ? null : JSON.parse(stored);
+        return !(
+            typeof value === "object" &&
+            value !== null &&
+            (value as { showMoveTargets?: unknown }).showMoveTargets === false
+        );
+    } catch {
+        return true;
+    }
+}
+
 /** 表示設定の欄にチェックボックスで出す項目（音や AI の読みは別の欄で扱う） */
 export type DisplayToggleKey = Extract<
     keyof DisplaySettings,

@@ -49,8 +49,9 @@ import { MobileNavigation } from "./shogi-match/components/MobileNavigation";
 import { PCBoardContent } from "./shogi-match/components/PCBoardContent";
 import { PvPreviewDialog } from "./shogi-match/components/PvPreviewDialog";
 import { TabHeader } from "./shogi-match/components/TabHeader";
+import { readStoredShowMoveTargets } from "./shogi-match/displaySettingsFields";
 import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPattern";
-import { useLocalStorage } from "./shogi-match/hooks/useLocalStorage";
+import { useStoredString } from "./shogi-match/hooks/useLocalStorage";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import type { PromotionSelection } from "./shogi-match/types";
 import { normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
@@ -66,18 +67,6 @@ const BOARD_DISPLAY_SETTINGS = {
     squareNotation: "none" as const,
     showBoardLabels: true,
 };
-
-// useLocalStorage は既定値の参照が変わると購読し直すので、毎回作らない。
-const NO_STORED_DISPLAY_SETTINGS: unknown = {};
-
-/** 行き先の印は、AI 対局・研究ノートの表示設定で切ったものをこの盤にも効かせる。 */
-function storedShowMoveTargets(stored: unknown): boolean {
-    return !(
-        typeof stored === "object" &&
-        stored !== null &&
-        (stored as { showMoveTargets?: unknown }).showMoveTargets === false
-    );
-}
 
 // サーバーに拒否された操作のうち、利用者がやり直せるものだけ案内する
 function rejectedCommandNotice(code: ErrorCode, seat: Seat): string | null {
@@ -502,13 +491,11 @@ export function OnlineGameView({
     }));
     const [nnueManagerOpen, setNnueManagerOpen] = useState(false);
     const isMobile = useIsMobile();
-    const [storedDisplaySettings] = useLocalStorage<unknown>(
-        DISPLAY_SETTINGS_STORAGE_KEY,
-        NO_STORED_DISPLAY_SETTINGS,
-    );
+    // 行き先の印は、AI 対局・研究ノートの表示設定で切ったものをこの盤にも効かせる
+    const storedDisplaySettings = useStoredString(DISPLAY_SETTINGS_STORAGE_KEY);
     const boardDisplaySettings = {
         ...BOARD_DISPLAY_SETTINGS,
-        showMoveTargets: storedShowMoveTargets(storedDisplaySettings),
+        showMoveTargets: readStoredShowMoveTargets(storedDisplaySettings),
     };
 
     // ─── AI 手の盤面適用 ──────────────────────────────────────────────────────

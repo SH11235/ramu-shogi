@@ -142,6 +142,12 @@ it("対局盤の移動先で Escape を押すと成り選択中だけ元のマ�
     expect(select.mock.calls).toEqual([["5c", false]]);
 });
 
+it("選んだマスには、マウスを乗せたときの細い枠を重ねない", () => {
+    const { container } = render(<ShogiBoard grid={grid} selectedSquare="5c" onSelect={vi.fn()} />);
+    expect(square(container, "5c").className).not.toContain("hover:ring-shogi-border");
+    expect(square(container, "5d").className).toContain("hover:ring-shogi-border");
+});
+
 describe("ShogiBoard の駒の影", () => {
     it("影の指定が無い盤（閲覧専用など）には、影のマスも画像の変数も無い", () => {
         const { container } = render(<ShogiBoard grid={grid} />);
@@ -193,6 +199,18 @@ describe("ShogiBoard の駒の影", () => {
         };
         const { container } = render(<ShogiBoard grid={grid} moveShadow={withCapture} />);
         expect(moveTargets(container)).toEqual(["4e:empty", "5c:capture", "5e:empty"]);
+    });
+
+    it("取り返す手の行き先（直前の手の移動先）の四隅は墨で描く", () => {
+        const recapture: ShogiBoardMoveShadow = { ...shadow, targets: new Set(["5c", "4e"]) };
+        const { container } = render(
+            <ShogiBoard grid={grid} moveShadow={recapture} lastMove={{ from: "5d", to: "5c" }} />,
+        );
+        const corners = (id: string) =>
+            square(container, id).parentElement?.querySelector("[data-move-target] > span")
+                ?.className ?? "";
+        expect(corners("5c")).toContain("border-wafuu-sumi/80");
+        expect(corners("4e")).not.toContain("border-wafuu-sumi");
     });
 
     it("行き先の印を切っても、マウスを乗せたときの影は残す", () => {

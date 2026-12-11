@@ -356,7 +356,9 @@ export function ShogiBoard({
                                         }
                                         className={cn(
                                             "peer absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
-                                            "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
+                                            // 選んだマスの太い枠を、マウスが乗っている間も細い枠で上書きしない
+                                            !isSelected &&
+                                                "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
                                             // タッチ選択・長押しメニュー防止
                                             "select-none [-webkit-touch-callout:none]",
                                             // ドラッグ可能時はスクロールも防止
@@ -415,7 +417,15 @@ export function ShogiBoard({
                                             </span>
                                         ) : null}
                                         {squareNotation !== "none" && (
-                                            <span className="pointer-events-none absolute left-1 top-1 text-[9px] font-medium text-shogi-coord-text">
+                                            <span
+                                                className={cn(
+                                                    "pointer-events-none absolute left-1 top-1 text-[9px] font-medium",
+                                                    // 移動先の濃い金は座標の文字色と同じ明るさなので、墨で書く
+                                                    isLastMoveTo
+                                                        ? "text-wafuu-sumi"
+                                                        : "text-shogi-coord-text",
+                                                )}
+                                            >
                                                 {formatSquare(cell.id, squareNotation)}
                                             </span>
                                         )}
@@ -431,7 +441,11 @@ export function ShogiBoard({
                                                     <span
                                                         key={corner}
                                                         className={cn(
-                                                            "absolute h-1/4 w-1/4 border-shogi-border/80",
+                                                            "absolute h-1/4 w-1/4",
+                                                            // 取り返す手の行き先は直前の手の濃い金の上なので、墨で描いて見分ける
+                                                            isLastMoveTo
+                                                                ? "border-wafuu-sumi/80"
+                                                                : "border-shogi-border/80",
                                                             corner,
                                                         )}
                                                     />
