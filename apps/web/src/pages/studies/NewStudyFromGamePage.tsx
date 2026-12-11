@@ -8,7 +8,9 @@ import {
     type RshogiGameBrowserSearch,
 } from "@shogi/ui/components/rshogi-csa-game-browser";
 import { StudyBookFilePicker } from "@shogi/ui/components/study-workspace/StudyImportForm";
+import { isStudyKifuRejection } from "@shogi/ui/components/study-workspace/studyEntry";
 import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
+import { useUsageTracker } from "@shogi/ui/providers/UsageContext";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -43,14 +45,16 @@ const resolveRshogiApiBaseUrl = (): string | undefined => {
 };
 
 /**
- * 研究ノートで開く棋譜を選ぶ画面。選んだ棋譜は、棋譜を見る画面を経ずにそのまま研究ノートで開く
- * （同じ棋譜のノートがあればそれを開く）。研究ノートの一覧の「ほかの棋譜から作る」から来る。
+ * 研究ノートで開く棋譜・定跡を選ぶ画面。選んだ棋譜は、棋譜を見る画面を経ずにそのまま研究ノートで開く
+ * （同じ棋譜のノートがあればそれを開く）。定跡のファイルは毎回新しいノートにする。
+ * 研究ノートの一覧の「ほかの棋譜・定跡から作る」から来る。
  */
 export default function NewStudyFromGamePage(): ReactElement {
     const { from } = routeApi.useSearch();
     const source: NewStudySource = from ?? "rshogi";
     const navigate = useNavigate();
     const { openStudy, isBusy, error } = useOpenStudy();
+    const track = useUsageTracker();
     // 絞り込みは、この画面の中だけで持つ（URL に置くのは、どちらの棋譜から選ぶかだけ）。
     const [rshogiSearch, setRshogiSearch] = useState<RshogiGameBrowserSearch>({});
     const rshogiApiBaseUrl = resolveRshogiApiBaseUrl();
@@ -77,8 +81,17 @@ export default function NewStudyFromGamePage(): ReactElement {
         });
     };
 
+    // 中身を断られたときは、一覧の取り込み欄と同じく棋譜の読み込みの失敗として数える
+    //（useOpenStudy が例外を握るので、取り込みのボタンの側では数えられない）。
     const openBookFile = (kifuSource: StudyKifuSource): Promise<void> =>
-        openStudy(() => createStudyFromKifuSource(kifuSource));
+        openStudy(async () => {
+            try {
+                return await createStudyFromKifuSource(kifuSource);
+            } catch (failure) {
+                if (isStudyKifuRejection(failure)) track("failure", { kind: "kifu_load" });
+                throw failure;
+            }
+        });
 
     const selectSource = (id: NewStudySource) => {
         void navigate({

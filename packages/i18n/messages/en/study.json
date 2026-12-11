@@ -588,5 +588,5 @@
     "workspaceHeader.shareButton": "Share",
     "workspaceHeader.titleInputLabel": "Study note title",
     "bookFilePicker.chooseButton": "Choose a book file",
-    "bookFilePicker.formatHint": "Book JSON (.json)"
+    "bookFilePicker.formatHint": ".json file"
 }
