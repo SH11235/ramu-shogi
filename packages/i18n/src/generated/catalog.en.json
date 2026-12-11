@@ -1130,6 +1130,7 @@
     "match.playControls.illegalDestination": "Cannot move there",
     "match.playControls.illegalMoveError": "Not a legal move",
     "match.playControls.initialPositionLabel": "Position",
+    "match.playControls.lastMoveButton": "Move {ply}: {move}. Open game record",
     "match.playControls.movesPlayedLabel": "{count, plural, one {# move played} other {# moves played}}",
     "match.playControls.namedSideOption": "{name} ({side})",
     "match.playControls.openInStudyButton": "Open in Study",

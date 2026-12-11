@@ -33,6 +33,7 @@ import {
 import { PlayEndStamp } from "./PlayEndStamp";
 import { PlayKifuSheetButton, PlayKifuStrip } from "./PlayEngineReading";
 import { PlayHintButton, PlayHintLine, usePlayHintMove } from "./PlayHintCard";
+import { PlayLastMoveButton } from "./PlayLastMove";
 import { PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
@@ -200,8 +201,8 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             {t("match.playLayout.inProgressHeading")}
                         </h1>
                     )}
-                    {/* 相手の帯と、盤の横の操作（盤の向き・着手音）。対局中は棋譜の帯を出さない（直前の手は盤に示す。
-                        縦を詰めて、盤と操作を 1 画面に収める）。 */}
+                    {/* 相手の帯と、盤の横の操作（盤の向き・着手音）。対局中は棋譜の帯を出さない（直前の手は手番の行の
+                        札に出し、押すと棋譜を開く。縦を詰めて、盤と操作を 1 画面に収める）。 */}
                     {/* 高さは帯（アイコン 32px）に合わせて固定し、結果の行に替わっても盤を動かさない。 */}
                     <div className="flex min-h-10 items-center gap-1">
                         {/* 終局後は、相手の帯の場所に結果を出す（最初に目が行く所）。 */}
@@ -265,15 +266,17 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 // 押せるようにする。高さは固定して、盤を動かさない。
                 <div className="sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background pb-1">
                     <div className="flex min-h-8 items-center gap-2 px-1">
-                        <div className="flex min-w-0 flex-1 items-center">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
                             {message ? (
                                 <PlayMessage className="text-left" />
                             ) : (
                                 <PlayHintLine
                                     className="flex min-w-0 items-center"
-                                    fallback={<PlayTurnStatus />}
+                                    fallback={<PlayTurnStatus plies="hideAfterFirst" />}
                                 />
                             )}
+                            {/* 右に寄せて、手番の文の長さが変わっても直前の手を左右に動かさない。 */}
+                            <PlayLastMoveButton showSearch={showReading} className="ml-auto" />
                         </div>
                         {!showMyBar && <PlayMyStatus withPlayer={!isVsAi} />}
                     </div>

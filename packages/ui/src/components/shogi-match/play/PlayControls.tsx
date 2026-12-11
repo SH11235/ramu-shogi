@@ -27,6 +27,7 @@ import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
+import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 const MESSAGE_STYLES: Record<Message["type"], string> = {
@@ -76,9 +77,20 @@ export function PlayMessage({ className }: { className?: string }): ReactElement
 }
 
 /** いまどちらの番か。人 対 AI のときは「あなたの番」「相手が考えています」と書く。 */
-export function PlayTurnStatus({ className }: { className?: string }): ReactElement {
+export function PlayTurnStatus({
+    plies = "count",
+    className,
+}: {
+    /**
+     * 手数の出し方。`lastMove` は対局中、手数の代わりに直前の手（「2 ☖3四歩」）を出す（PC）。
+     * `hideAfterFirst` は 1 手目からは出さない（スマホ。直前の手は手番の行の札に出す）。
+     */
+    plies?: "count" | "lastMove" | "hideAfterFirst";
+    className?: string;
+}): ReactElement {
     const { play } = useShogiMatchConfig();
     const { position, sides, moves } = useMatchState();
+    const lastMove = useShownLastMove();
     const phase = play?.phase;
     const turnIsHuman = sides[position.turn].role === "human";
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
@@ -126,11 +138,15 @@ export function PlayTurnStatus({ className }: { className?: string }): ReactElem
                 </span>
             )}
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
-                <span className="whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
-                    {moves.length === 0
-                        ? t("match.playControls.initialPositionLabel")
-                        : t("match.playControls.movesPlayedLabel", { count: moves.length })}
-                </span>
+                plies === "lastMove" && phase !== "finished" && lastMove ? (
+                    <PlayLastMoveText move={lastMove} />
+                ) : plies === "hideAfterFirst" && moves.length > 0 ? null : (
+                    <span className="whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
+                        {moves.length === 0
+                            ? t("match.playControls.initialPositionLabel")
+                            : t("match.playControls.movesPlayedLabel", { count: moves.length })}
+                    </span>
+                )
             ) : null}
         </output>
     );
