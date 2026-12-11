@@ -220,20 +220,15 @@ export function StudiesView({
                                             <span className="truncate text-base font-semibold text-wafuu-sumi">
                                                 {item.title}
                                             </span>
-                                            {/* 表題と同じ対局者名は、表題が切れる狭い幅でだけ出す。 */}
-                                            {players && (
-                                                <span
-                                                    className={cn(
-                                                        "truncate text-sm text-wafuu-sumi-light",
-                                                        studyTitleRepeatsPlayers(
-                                                            item.title,
-                                                            item.meta,
-                                                        ) && "sm:hidden",
-                                                    )}
-                                                >
-                                                    {players}
-                                                </span>
-                                            )}
+                                            {players &&
+                                                !studyTitleRepeatsPlayers(
+                                                    item.title,
+                                                    item.meta,
+                                                ) && (
+                                                    <span className="truncate text-sm text-wafuu-sumi-light">
+                                                        {players}
+                                                    </span>
+                                                )}
                                             <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
                                                 {opening && (
                                                     <span className="text-wafuu-sumi">

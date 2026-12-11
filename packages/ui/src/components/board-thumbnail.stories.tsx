@@ -8,7 +8,7 @@ import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-r
 
 // 研究ノート一覧の行。同じ対局者の対局が並ぶ一覧で、行の左の終局図と meta の先頭の戦型で
 // ノートを見分ける。クラウドにだけあるノートは局面が手元に無いので、盤の線だけを描く。
-// 狭い幅では、解析の状態を meta の先頭に移して表題に幅を譲り、表題と同じ対局者名も meta に残す。
+// 表題と同じ対局者名は meta に重ねない。狭い幅では解析の状態を meta に移して表題に幅を譲る。
 
 // 実戦の終局図（floodgate の対局）。
 const BISHOP_EXCHANGE_END =
@@ -112,17 +112,21 @@ function SampleList({ thumbnail }: { thumbnail: boolean }): ReactElement {
                                     </span>
                                 </span>
                             }
-                            meta={[
-                                ...(thumbnail ? [row.progress] : []),
-                                ...(thumbnail ? row.meta : row.meta.slice(row.sfen ? 1 : 0)),
-                            ].map((item, index) => (
+                            meta={(thumbnail
+                                ? [
+                                      ...(row.sfen ? [row.meta[0]] : []),
+                                      row.progress,
+                                      ...row.meta
+                                          .slice(row.sfen ? 1 : 0)
+                                          .filter((item) => !item.startsWith("☗")),
+                                  ]
+                                : row.meta.slice(row.sfen ? 1 : 0)
+                            ).map((item, index) => (
                                 <span
                                     key={item}
                                     className={cn(
-                                        thumbnail &&
-                                            (item.startsWith("☗") || index === 0) &&
-                                            "sm:hidden",
-                                        thumbnail && row.sfen && index === 1 && "text-wafuu-sumi",
+                                        thumbnail && item === row.progress && "sm:hidden",
+                                        thumbnail && row.sfen && index === 0 && "text-wafuu-sumi",
                                     )}
                                 >
                                     {item}

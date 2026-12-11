@@ -605,25 +605,16 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {save.text}
                                                             </span>
                                                         )}
-                                                        <span className="sm:hidden">
-                                                            {progressLabel(item)}
-                                                        </span>
                                                         {opening && (
                                                             <span className="text-wafuu-sumi">
                                                                 {opening}
                                                             </span>
                                                         )}
-                                                        {/* 狭い幅では表題が相手の名前の前で切れるので、meta に残す。 */}
-                                                        {players && (
-                                                            <span
-                                                                className={
-                                                                    playersRepeatTitle
-                                                                        ? "sm:hidden"
-                                                                        : undefined
-                                                                }
-                                                            >
-                                                                {players}
-                                                            </span>
+                                                        <span className="sm:hidden">
+                                                            {progressLabel(item)}
+                                                        </span>
+                                                        {players && !playersRepeatTitle && (
+                                                            <span>{players}</span>
                                                         )}
                                                         <span>{studyOriginLabel(item.origin)}</span>
                                                         <span>
