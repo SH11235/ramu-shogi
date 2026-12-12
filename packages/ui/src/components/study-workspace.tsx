@@ -266,6 +266,10 @@ interface StudyWorkspaceCommonProps {
     locked?: boolean;
     readOnly?: boolean;
     shareDialog?: { open: boolean; onOpen: (nodeId: string) => void };
+    /** 共有リンクが指定する局面。利用者が先に手送りした場合は移動しない。 */
+    linkedNodeId?: string | null;
+    /** 指定局面がまだ手元になければ、初回同期を待つ。 */
+    waitForLinkedNode?: boolean;
     /**
      * スマートフォンで、表示の切り替えの行の左端に置くもの（アプリのメニューなど）。画面の見出しを
      * 省いて盤と候補手に高さを回すときに、見出しの入口をここへ移す。
@@ -369,6 +373,8 @@ function StudyWorkspaceContent({
     locked = false,
     readOnly = false,
     shareDialog,
+    linkedNodeId,
+    waitForLinkedNode,
     newNote,
     initialCommentDrafts,
     onCommentDraftChange,
@@ -653,6 +659,8 @@ function StudyWorkspaceContent({
         mainLine,
         tree,
         initialNodeId,
+        linkedNodeId,
+        waitForLinkedNode,
         onCurrentNodeChange,
         onMessageChange,
         locked,

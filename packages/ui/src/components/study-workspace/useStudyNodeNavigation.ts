@@ -1,6 +1,6 @@
 import { type KifuNode, type KifuTree, studyChildNodeId } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Message, PromotionSelection, Selection } from "../shogi-match/types";
 import { resolveStudyLine, studyPathTo } from "./studyView";
 import type { StudyApplyOpsResult } from "./useStudyAnalysis";
@@ -16,6 +16,8 @@ export function useStudyNodeNavigation({
     hiddenAncestors,
     mainLine,
     initialNodeId,
+    linkedNodeId = null,
+    waitForLinkedNode = false,
     onCurrentNodeChange,
     onMessageChange,
     onLeave,
@@ -25,6 +27,8 @@ export function useStudyNodeNavigation({
     mainLine: ReadonlySet<string>;
     hiddenAncestors: ReadonlyMap<string, string>;
     initialNodeId: string | null | undefined;
+    linkedNodeId?: string | null;
+    waitForLinkedNode?: boolean;
     onCurrentNodeChange: ((nodeId: string) => void) | undefined;
     onMessageChange: (message: Message | null) => void;
     /** いまの局面から別の局面へ移る直前に、離れる局面を渡して呼ぶ。 */
@@ -37,6 +41,10 @@ export function useStudyNodeNavigation({
     );
     // 移る前に見ていた局面。足した手が保存層に拒否されて消えたとき、ここへ戻る。
     const [fallbackNodeId, setFallbackNodeId] = useState<string | null>(null);
+    const linkRef = useRef<{ nodeId: string | null; handled: boolean }>({
+        nodeId: null,
+        handled: true,
+    });
     const [lineState, setLineState] = useState<string[]>([]);
     const [selection, setSelection] = useState<Selection | null>(null);
     const [promotionSelection, setPromotionSelection] = useState<PromotionSelection | null>(null);
@@ -130,6 +138,7 @@ export function useStudyNodeNavigation({
     };
 
     const navigateTo = (targetId: string, nextLine = line): void => {
+        linkRef.current = { nodeId: linkedNodeId, handled: true };
         const nodeId = hiddenAncestors.get(targetId) ?? targetId;
         if (nodeId !== currentNodeId) onLeave(currentNode);
         setLineState(nextLine);
@@ -139,6 +148,25 @@ export function useStudyNodeNavigation({
         setPromotionSelection(null);
         onCurrentNodeChange?.(nodeId);
     };
+    const openLinkedNode = useEffectEvent((nodeId: string) => {
+        if (nodeId !== currentNodeId) navigateTo(nodeId, []);
+    });
+    const linkedNodeAvailable =
+        linkedNodeId !== null && tree.nodes.has(linkedNodeId) && !hiddenAncestors.has(linkedNodeId);
+    useEffect(() => {
+        if (linkRef.current.nodeId !== linkedNodeId) {
+            linkRef.current = { nodeId: linkedNodeId, handled: false };
+        }
+        if (linkedNodeId === null || locked || linkRef.current.handled) return;
+        if (linkedNodeAvailable) {
+            linkRef.current.handled = true;
+            openLinkedNode(linkedNodeId);
+        } else if (!waitForLinkedNode) {
+            // 最新の文書にもなければ、通常の表示のままにして、あとから勝手に移らない。
+            linkRef.current.handled = true;
+        }
+    }, [linkedNodeAvailable, linkedNodeId, locked, waitForLinkedNode]);
+
     /** 表示中の手順の `ply` 番目（0 = 開始局面）の局面へ移る。 */
     const navigateToPly = (ply: number): void => {
         const nodeId = line[ply];

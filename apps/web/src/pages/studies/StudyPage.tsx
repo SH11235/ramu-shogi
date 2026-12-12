@@ -909,6 +909,8 @@ export default function StudyPage(): ReactElement {
                             })
                         }
                         initialView={state.view}
+                        linkedNodeId={linkedNodeId}
+                        waitForLinkedNode={!state.fresh}
                         onViewChange={(view) => {
                             void sync.setViewState(studyId, { ...view }).catch(() => undefined);
                         }}

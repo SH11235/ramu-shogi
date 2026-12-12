@@ -148,6 +148,8 @@ interface HarnessProps {
     bookStore?: ComponentProps<typeof StudyWorkspaceView>["bookStore"];
     initialDoc: StudyDocument;
     initialNodeId?: string;
+    linkedNodeId?: string;
+    waitForLinkedNode?: boolean;
     analysis?: StudyAnalysisController;
     saveStatus?: StudyWorkspaceSaveStatus;
     onOps?: (ops: StudyOp[]) => void;
@@ -182,6 +184,8 @@ interface HarnessProps {
 function Harness({
     initialDoc,
     initialNodeId,
+    linkedNodeId,
+    waitForLinkedNode,
     analysis = createAnalysis(),
     saveStatus = LOCAL_STATUS,
     onOps,
@@ -214,6 +218,8 @@ function Harness({
     return (
         <StudyWorkspaceView
             initialNodeId={initialNodeId}
+            linkedNodeId={linkedNodeId}
+            waitForLinkedNode={waitForLinkedNode}
             doc={doc}
             tree={tree}
             localOnly={localOnly}
@@ -1416,6 +1422,64 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
 });
 
 describe("StudyWorkspaceView の棋譜と局面の操作", () => {
+    it.each([false, true])(
+        "共有先の局面があとで届いても、すでに移動していたら現在地を保つ (%s)",
+        (moved) => {
+            const { doc, ids } = createTestStudy();
+            const nodeId = studyChildNodeId(ids[1], "8c8d");
+            let addRemote: (ops: StudyOp[]) => void = () => {};
+            render(
+                <Harness
+                    initialDoc={doc}
+                    linkedNodeId={nodeId}
+                    waitForLinkedNode
+                    onExternal={(apply) => {
+                        addRemote = apply;
+                    }}
+                />,
+            );
+            expect(currentMove()).toContain("開始局面");
+            if (moved) selectMove("7六歩");
+            act(() => addRemote([{ type: "addMoves", parentId: ids[1], moves: ["8c8d"] }]));
+            expect(currentMove()).toContain(moved ? "7六歩" : "8四歩");
+            selectMove("3四歩");
+            act(() => addRemote([{ type: "setTitle", value: "編集後" }]));
+            expect(currentMove()).toContain("3四歩");
+        },
+    );
+
+    it("同じノートの別のリンクを開いたら、その局面に一度だけ移動する", () => {
+        const { doc, ids } = createTestStudy();
+        const late = studyChildNodeId(ids[1], "8c8d");
+        let addRemote: (ops: StudyOp[]) => void = () => {};
+        const onExternal = (apply: (ops: StudyOp[]) => void) => {
+            addRemote = apply;
+        };
+        const view = render(
+            <Harness
+                initialDoc={doc}
+                linkedNodeId={late}
+                waitForLinkedNode
+                onExternal={onExternal}
+            />,
+        );
+        expect(currentMove()).toContain("開始局面");
+        view.rerender(
+            <Harness
+                initialDoc={doc}
+                linkedNodeId={ids[2]}
+                waitForLinkedNode
+                onExternal={onExternal}
+            />,
+        );
+        expect(currentMove()).toContain("3四歩");
+        act(() => addRemote([{ type: "addMoves", parentId: ids[1], moves: ["8c8d"] }]));
+        expect(currentMove()).toContain("3四歩");
+        selectMove("7六歩");
+        view.rerender(<Harness initialDoc={doc} linkedNodeId={ids[2]} onExternal={onExternal} />);
+        expect(currentMove()).toContain("7六歩");
+    });
+
     it("解析後は悪手に棋譜とグラフの印が付き、グラフの印を押すとその局面へ移る", () => {
         // 3 手目（☗2六歩）で先手が大きく損をした、という評価値。
         const { doc } = createTestStudy([cp(30), cp(40), cp(20), cp(-900), cp(-880)]);

@@ -295,6 +295,58 @@ describe("StudyPage", () => {
         expect(screen.queryByTestId("workspace")).toBeNull();
     });
 
+    it.each([true, false])(
+        "手元にない共有先の局面は同期を待ち、同期先にも無ければ指定を終える (%s)",
+        async (existsInCloud) => {
+            const old = createTestDoc(STUDY_ID, "端末にあるノート");
+            const first = studyChildNodeId(old.tree.rootId, "7g7f");
+            const nodeId = studyChildNodeId(first, "8c8d");
+            const newDoc = existsInCloud
+                ? applyStudyOps(old, [{ type: "addMoves", parentId: first, moves: ["8c8d"] }])
+                : old;
+            const wire = (doc: typeof old, revision: number) => ({
+                ok: true as const,
+                status: 200,
+                data: {
+                    study: {
+                        ...doc,
+                        revision,
+                        visibility: "unlisted" as const,
+                        createdAt: "",
+                        updatedAt: "",
+                    },
+                },
+            });
+            const store = createMemoryStudyStore();
+            const seed = createTestSync(createOfflineApi({ get: async () => wire(old, 1) }), store);
+            seed.setSession({ userId: "user-1" });
+            expect((await seed.open(STUDY_ID)).status).toBe("ok");
+            seed.dispose();
+
+            let finishPull: (result: ReturnType<typeof wire>) => void = () => {};
+            const waitForPull = new Promise<ReturnType<typeof wire>>((resolve) => {
+                finishPull = resolve;
+            });
+            currentSync = createTestSync(createOfflineApi({ get: () => waitForPull }), store);
+            auth = authSignedIn("user-1");
+            linkedNode = `n-${nodeId}`;
+            render(<StudyPage />);
+
+            await screen.findByTestId("workspace");
+            expect(workspaceProps?.linkedNodeId).toBe(nodeId);
+            expect(workspaceProps?.waitForLinkedNode).toBe(true);
+            expect(workspaceProps?.doc.tree.nodes[nodeId]).toBeUndefined();
+            await act(async () => finishPull(wire(newDoc, 2)));
+            await waitFor(() => expect(currentSync.getPullState(STUDY_ID)).toBe("done"));
+            if (existsInCloud) {
+                await waitFor(() => expect(workspaceProps?.doc.tree.nodes[nodeId]).toBeDefined());
+            } else {
+                expect(workspaceProps?.doc.tree.nodes[nodeId]).toBeUndefined();
+            }
+            await waitFor(() => expect(workspaceProps?.waitForLinkedNode).toBe(false));
+        },
+    );
+
     it("公開 API の status 503 は読み込みに失敗したと表示する", async () => {
         const status = 503;
         getPublic.mockResolvedValueOnce({ ok: false, status, error: {} });
