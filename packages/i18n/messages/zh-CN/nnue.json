@@ -61,7 +61,7 @@
     "speed.tableLabel": "{name} 速度表",
     "speed.threadCountHeading": "线程数",
     "speed.observedSpeedHeading": "对局实测",
-    "speed.measuringLabel": "测速中",
+    "speed.unmeasuredLabel": "未测速",
     "speed.estimatedNpsLabel": "约 {nps}",
     "speed.observedNpsLabel": "约 {nps} · {count, plural, other {# 次}}",
     "library.deviceLabel": "此设备",

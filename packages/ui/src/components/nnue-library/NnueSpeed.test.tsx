@@ -5,12 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENGINE_THREADS_STORAGE_KEY } from "../shogi-match/constants";
-import {
-    benchmarkRemainingSeconds,
-    NnueSpeedTable,
-    speedTableThreads,
-    useNnueSpeedBenchmark,
-} from "./NnueSpeed";
+import { benchmarkRemainingSeconds, NnueSpeedTable, useNnueSpeedBenchmark } from "./NnueSpeed";
 import type { NnueSpeedSupport } from "./types";
 
 const meta: NnueMeta = {
@@ -108,15 +103,6 @@ const rowTexts = () =>
         .slice(1)
         .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(" | "));
 
-describe("speedTableThreads", () => {
-    it("1・上限の半分・上限に、いまの設定と記録のある数を足す", () => {
-        expect(speedTableThreads(8, 4, [])).toEqual([1, 4, 8]);
-        expect(speedTableThreads(8, 3, [6])).toEqual([1, 3, 4, 6, 8]);
-        expect(speedTableThreads(2, 2, [])).toEqual([1, 2]);
-        expect(speedTableThreads(1, 1, [])).toEqual([1]);
-    });
-});
-
 describe("benchmarkRemainingSeconds", () => {
     it("局面を読んでいる間も 1 秒ごとに減り、局面が替わるまでは次の局面の分を下回らない", () => {
         expect(benchmarkRemainingSeconds(0, 0)).toBe(9);
@@ -139,7 +125,8 @@ describe("NnueSpeedTable", () => {
 
     it("選んだスレッド数で測り、表のその行に計測の値を出す", async () => {
         render(<Harness />);
-        expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | — | —"]);
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.getByText("未計測")).toBeTruthy();
         const select = screen.getByRole("combobox", {
             name: "測るスレッド数",
         }) as HTMLSelectElement;
@@ -147,13 +134,29 @@ describe("NnueSpeedTable", () => {
         fireEvent.change(select, { target: { value: "8" } });
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
         expect(await screen.findByRole("button", { name: /あと約 9 秒|準備中/ })).toBeTruthy();
-        await waitFor(() =>
-            expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | 約 100万 | —"]),
-        );
+        await waitFor(() => expect(rowTexts()).toEqual(["8 | 約 100万 | —"]));
+    });
+
+    it("同じスレッド数を測り直すときは、完了まで前回の値を見せる", async () => {
+        const hash = "repeat";
+        let finish = (_meta: NnueMeta) => {};
+        const preparing = new Promise<NnueMeta>((resolve) => {
+            finish = resolve;
+        });
+        nnueSpeedStore.setBenchmark({ ...key, contentHash: hash, threads: 4 }, 800_000, 1);
+        render(<Harness hash={hash} prepare={() => preparing} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "測る" }));
+        expect(await screen.findByRole("button", { name: "準備中" })).toBeTruthy();
+        expect(rowTexts()).toEqual(["4 | 約 80万 | —"]);
+
+        finish({ ...meta, contentHashSha256: hash });
+        await waitFor(() => expect(rowTexts()).toEqual(["4 | 約 100万 | —"]));
     });
 
     it("横に送る表の領域は、名前付きでキーボードのフォーカスに入る", () => {
-        render(<Harness />);
+        nnueSpeedStore.addObserved({ ...key, contentHash: "region", threads: 1 }, 1_000_000);
+        render(<Harness hash="region" />);
         const region = screen.getByRole("region", { name: "COCO の速さの表" });
         expect(region.tabIndex).toBe(0);
         expect(region.querySelector("table")).not.toBeNull();
@@ -164,19 +167,15 @@ describe("NnueSpeedTable", () => {
             nnueSpeedStore.addObserved({ ...key, contentHash: "several", threads: 3 }, nps);
         }
         render(<Harness hash="several" />);
-        expect(rowTexts()).toEqual([
-            "1 | — | —",
-            "3 | — | 約 120万・3 回",
-            "4 | — | —",
-            "8 | — | —",
-        ]);
+        expect(rowTexts()).toEqual(["3 | — | 約 120万・3 回"]);
     });
 
     it("用意できなかったとき（ダウンロードの失敗など）は測らない", async () => {
         render(<Harness hash="missing" prepare={async () => undefined} />);
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
         await waitFor(() => expect(screen.getByRole("button", { name: "測る" })).toBeTruthy());
-        expect(rowTexts()).toEqual(["1 | — | —", "4 | — | —", "8 | — | —"]);
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.getByText("未計測")).toBeTruthy();
     });
 
     it("測れない環境（Desktop）では測る欄を出さず、記録のある行だけを出す", () => {

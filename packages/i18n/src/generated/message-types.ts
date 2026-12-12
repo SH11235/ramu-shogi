@@ -1522,7 +1522,6 @@ export interface MessageArgs {
     "nnue.speed.estimatedNpsLabel": { "nps": string | number };
     "nnue.speed.failureLabel": undefined;
     "nnue.speed.failureMessage": undefined;
-    "nnue.speed.measuringLabel": undefined;
     "nnue.speed.navigationAbortMessage": undefined;
     "nnue.speed.observedNpsLabel": { "count": number; "nps": string | number };
     "nnue.speed.observedSpeedHeading": undefined;
@@ -1534,6 +1533,7 @@ export interface MessageArgs {
     "nnue.speed.threadCountHeading": undefined;
     "nnue.speed.threadOptionLabel": { "count": number };
     "nnue.speed.threadSelectLabel": undefined;
+    "nnue.speed.unmeasuredLabel": undefined;
     "nnue.storage.deleteError": undefined;
     "nnue.storage.fileImportUnsupportedError": undefined;
     "nnue.storage.fvScaleError": undefined;
