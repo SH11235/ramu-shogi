@@ -84,6 +84,7 @@
     "room.joinHeading": "Join",
     "room.nameLabel": "Name",
     "room.namePlaceholder": "Enter your player name",
+    "room.waitingForJoinReplyMessage": "Still confirming your seat. It may already be reserved, so keep this page open.",
     "room.connectingMessage": "Connecting...",
     "room.senteFullLabel": "Sente (▲) is taken",
     "room.joinSenteButton": "Join as sente",

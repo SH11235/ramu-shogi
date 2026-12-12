@@ -1665,6 +1665,7 @@
     "online.room.twoPieceHandicapLabel": "2-piece odds",
     "online.room.unlimitedClockLabel": "Unlimited",
     "online.room.unlimitedSupportLabel": "Unlimited",
+    "online.room.waitingForJoinReplyMessage": "Still confirming your seat. It may already be reserved, so keep this page open.",
     "online.room.waitingForSfen": "{position} (waiting for SFEN)",
     "online.room.waitingMessage": "Waiting...",
     "online.roomIdInput.enterIdHint": "Enter the 6-character ID to join",

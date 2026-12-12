@@ -1665,6 +1665,7 @@
     "online.room.twoPieceHandicapLabel": "让飞车角行",
     "online.room.unlimitedClockLabel": "无限制",
     "online.room.unlimitedSupportLabel": "无限制",
+    "online.room.waitingForJoinReplyMessage": "正在确认座位。座位可能已保留，请保持此页面打开。",
     "online.room.waitingForSfen": "{position}（等待输入 SFEN）",
     "online.room.waitingMessage": "等待中...",
     "online.roomIdInput.enterIdHint": "输入 6 位字母数字即可加入",
