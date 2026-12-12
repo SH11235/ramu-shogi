@@ -1665,6 +1665,7 @@
     "online.room.twoPieceHandicapLabel": "飛車角落ち",
     "online.room.unlimitedClockLabel": "無制限",
     "online.room.unlimitedSupportLabel": "無制限",
+    "online.room.waitingForJoinReplyMessage": "参加を確認中です。席を確保している場合があるため、この画面でお待ちください。",
     "online.room.waitingForSfen": "{position}（SFEN 入力待ち）",
     "online.room.waitingMessage": "待機中...",
     "online.roomIdInput.enterIdHint": "英数字 6 文字を入れると参加できます",

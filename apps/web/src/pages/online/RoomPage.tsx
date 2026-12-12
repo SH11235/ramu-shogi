@@ -197,6 +197,7 @@ const JOIN_MESSAGE_SIZERS = [
     "online.room.syncError",
     "online.room.timeoutError",
     "online.room.saveNameError",
+    "online.room.waitingForJoinReplyMessage",
     "common.sessionExpiredError",
 ] satisfies SimpleMessageId[];
 
@@ -207,6 +208,7 @@ function JoinFormSection({
     joinSeat,
     nameSaveError,
     joinError,
+    waitingForJoinReply,
     isSeatTaken,
     onJoin,
 }: {
@@ -216,6 +218,7 @@ function JoinFormSection({
     joinSeat: "b" | "w" | "s";
     nameSaveError: string | null;
     joinError: string | null;
+    waitingForJoinReply: boolean;
     isSeatTaken: (seat: "b" | "w") => boolean;
     onJoin: (seat: "b" | "w" | "s") => void;
 }): ReactElement {
@@ -256,10 +259,17 @@ function JoinFormSection({
                     <p
                         id="join-name-hint"
                         className={
-                            message ? "sr-only" : "col-start-1 row-start-1 text-wafuu-sumi-light"
+                            message || waitingForJoinReply
+                                ? "sr-only"
+                                : "col-start-1 row-start-1 text-wafuu-sumi-light"
                         }
                     >
                         {t("online.join.nameHint")}
+                    </p>
+                    <p role="status" className="col-start-1 row-start-1 text-wafuu-sumi-light">
+                        {waitingForJoinReply &&
+                            !message &&
+                            t("online.room.waitingForJoinReplyMessage")}
                     </p>
                     <p
                         id="join-name-error"
@@ -433,6 +443,7 @@ export default function RoomPage(): ReactElement {
         joinSeat,
         isJoining,
         joinError,
+        waitingForJoinReply,
         snapshot,
         joined,
         connectionLost,
@@ -701,6 +712,7 @@ export default function RoomPage(): ReactElement {
                         joinSeat={pendingJoinSeat ?? joinSeat}
                         nameSaveError={nameSaveError}
                         joinError={joinError}
+                        waitingForJoinReply={waitingForJoinReply}
                         isSeatTaken={isSeatTaken}
                         onJoin={(seat) => void handleJoinWithProfileSync(seat)}
                     />
@@ -708,7 +720,9 @@ export default function RoomPage(): ReactElement {
 
                 {!finished && joined && (
                     <div className="rounded-lg border border-status-success-border bg-status-success-bg p-4 text-sm text-status-success">
-                        {t("online.room.connectedMessage")}
+                        {waitingForJoinReply
+                            ? t("online.room.waitingForJoinReplyMessage")
+                            : t("online.room.connectedMessage")}
                     </div>
                 )}
 

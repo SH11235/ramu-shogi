@@ -1667,6 +1667,7 @@ export interface MessageArgs {
     "online.room.twoPieceHandicapLabel": undefined;
     "online.room.unlimitedClockLabel": undefined;
     "online.room.unlimitedSupportLabel": undefined;
+    "online.room.waitingForJoinReplyMessage": undefined;
     "online.room.waitingForSfen": { "position": string | number };
     "online.room.waitingMessage": undefined;
     "online.roomIdInput.enterIdHint": undefined;
