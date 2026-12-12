@@ -43,7 +43,9 @@ type StudyRow = Omit<StoredStudy, "doc" | "createBoundary"> & {
     summary: Pick<
         StoredStudySummary,
         "title" | "origin" | "meta" | "nodeCount" | "layerCount" | "resultCount"
-    >;
+    > &
+        // `preview` を足す前に書いた行には無い。一覧を読むときに文書から求めて書き足す。
+        Partial<Pick<StoredStudySummary, "preview">>;
 };
 
 type DocRow = Pick<StoredStudy, "id" | "doc" | "createBoundary">;
@@ -156,6 +158,7 @@ const toRow = (study: StoredStudy): { row: StudyRow; doc: DocRow } => {
                 nodeCount: summary.nodeCount,
                 layerCount: summary.layerCount,
                 resultCount: summary.resultCount,
+                preview: summary.preview,
             },
         },
         doc: { id: study.id, doc, createBoundary },
@@ -166,6 +169,52 @@ const fromRow = (row: StudyRow, doc: DocRow): StoredStudy => {
     const { summary: _summary, ...rest } = row;
     return { ...rest, ...doc };
 };
+
+interface FilledPreview {
+    preview: StoredStudySummary["preview"];
+    /** 求めたときに読んだ行の更新時刻とサーバーのリビジョン。 */
+    updatedAt: number;
+    serverRevision: number | null;
+}
+
+/**
+ * 要約に `preview` の無い行へ、一覧を読んだときに求めた値を書き足す。次からの一覧で文書を読まずに済む。
+ * 書き足しは省いてよい処理なので、失敗しても次の一覧で求め直すだけにする。
+ */
+async function fillPreviews(
+    db: IDBDatabase,
+    previews: ReadonlyMap<string, FilledPreview>,
+): Promise<void> {
+    try {
+        const transaction = db.transaction([STUDIES], "readwrite");
+        const done = transactionDone(transaction);
+        // 要求の失敗で先に抜けても、トランザクションの失敗を未処理の reject にしない。
+        done.catch(() => undefined);
+        const studies = transaction.objectStore(STUDIES);
+        await Promise.all(
+            [...previews].map(async ([id, seen]) => {
+                const row = await requestToPromise<StudyRow | undefined>(studies.get(id));
+                // 読んでから書き直された行には書かない。`preview` を持たない旧版のタブが
+                // 書き直した行もあるので、更新時刻とリビジョンが読んだときと同じ行だけに書く
+                // （サーバーの文書に合わせ直す書き込みは、更新時刻を進めずにリビジョンを変える）。
+                if (
+                    !row ||
+                    row.summary.preview !== undefined ||
+                    row.updatedAt !== seen.updatedAt ||
+                    row.serverRevision !== seen.serverRevision
+                ) {
+                    return;
+                }
+                await requestToPromise(
+                    studies.put({ ...row, summary: { ...row.summary, preview: seen.preview } }),
+                );
+            }),
+        );
+        await done;
+    } catch {
+        // 次の一覧で求め直す。
+    }
+}
 
 /**
  * IndexedDB の保存層を作る。
@@ -392,17 +441,28 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
         async list() {
             try {
                 const db = await open();
-                const transaction = db.transaction([STUDIES, PENDING], "readonly");
+                const transaction = db.transaction([STUDIES, PENDING, DOCS], "readonly");
                 const done = transactionDone(transaction);
                 const rows = await requestToPromise<StudyRow[]>(
                     transaction.objectStore(STUDIES).getAll(),
                 );
                 const index = transaction.objectStore(PENDING).index("studyId");
-                const counts = await Promise.all(
-                    rows.map((row) => requestToPromise(index.count(IDBKeyRange.only(row.id)))),
-                );
+                const docStore = transaction.objectStore(DOCS);
+                const [counts, docs] = await Promise.all([
+                    Promise.all(
+                        rows.map((row) => requestToPromise(index.count(IDBKeyRange.only(row.id)))),
+                    ),
+                    Promise.all(
+                        rows.map((row) =>
+                            row.summary.preview === undefined
+                                ? requestToPromise<DocRow | undefined>(docStore.get(row.id))
+                                : undefined,
+                        ),
+                    ),
+                ]);
                 await done;
-                return rows
+                const filled = new Map<string, FilledPreview>();
+                const summaries = rows
                     .map((row, i): StoredStudySummary => {
                         const {
                             summary,
@@ -412,14 +472,27 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                             mergePending,
                             ...rest
                         } = row;
+                        const doc = docs[i];
+                        let preview = summary.preview ?? null;
+                        if (summary.preview === undefined && doc) {
+                            preview = summarizeStoredStudy(fromRow(row, doc), 0).preview;
+                            filled.set(row.id, {
+                                preview,
+                                updatedAt: row.updatedAt,
+                                serverRevision: row.serverRevision,
+                            });
+                        }
                         return {
                             ...rest,
                             ...summary,
+                            preview,
                             ...(mergePending ? { mergePending: true } : {}),
                             pendingCount: counts[i],
                         };
                     })
                     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1));
+                if (filled.size > 0) void fillPreviews(db, filled);
+                return summaries;
             } catch (error) {
                 throw toStorageError(error, "list");
             }

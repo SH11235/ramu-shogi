@@ -293,6 +293,8 @@ export {
     createStudyDocumentFromMoves,
     generateStudyId,
 } from "./study/import";
+// study/opening
+export type { StudyOpening } from "./study/opening";
 // study/ops
 export {
     applyStudyOp,
@@ -323,6 +325,12 @@ export {
     studyLineFitsPassLimit,
     studyPassRightsForLine,
 } from "./study/pass";
+// study/preview
+export {
+    createStudyPreviewCache,
+    type StudyPreview,
+    summarizeStudyPreview,
+} from "./study/preview";
 // study/score
 export {
     kifuEvalToStudyScore,

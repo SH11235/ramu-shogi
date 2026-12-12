@@ -59,11 +59,52 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         expect(onOpenStudy).toHaveBeenCalledWith(SECOND);
     });
 
+    it("行に終局図と戦型を出す", async () => {
+        const sync = createSync();
+        await sync.createStudy(
+            createStudyDocumentFromMoves({
+                id: FIRST,
+                title: "先手太郎 対 後手花子",
+                origin: { kind: "paste", ref: null },
+                startSfen: "startpos",
+                moves: ["7g7f", "3c3d", "8h2b+", "3a2b"],
+                meta: { blackName: "先手太郎", whiteName: "後手花子" },
+            }),
+        );
+        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+
+        const row = (await screen.findByText("角換わり")).closest("button");
+        expect(row?.querySelectorAll("svg g path")).toHaveLength(4);
+        expect(screen.queryByText("☗先手太郎 対 ☖後手花子")).toBeNull();
+        expect(row?.textContent).not.toContain("入力・取り込み");
+    });
+
     it("ノートが無くても、取り込みの欄は出る", async () => {
         render(<StudiesView sync={createSync()} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
         expect(await screen.findByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
         await waitFor(() => expect(screen.queryByText("読み込み中...")).toBeNull());
         expect(screen.queryByText(/件$/)).toBeNull();
+    });
+
+    it("ノートがあるときは、取り込みの欄をボタンで開閉する", async () => {
+        const sync = createSync();
+        await sync.createStudy(createDoc(FIRST, "最初のノート"));
+        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        const toggle = await screen.findByRole("button", { name: "棋譜を取り込む" });
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        fireEvent.click(toggle);
+        expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
+        fireEvent.click(toggle);
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+    });
+
+    it("一覧を読めなくても、ノートを作る手段は残す", async () => {
+        const sync = createSync();
+        sync.listLocal = () => Promise.reject(new Error("broken"));
+        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        expect(await screen.findByRole("alert")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "平手から研究ノートを作る" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "棋譜を取り込む" })).toBeTruthy();
     });
 
     it("削除は確認してから行い、一覧から消える", async () => {

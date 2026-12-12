@@ -17,6 +17,7 @@ import {
     parseSelfplayOptionsDiff,
     parseSelfplaySearchSettings,
     parseSelfplayTimeControl,
+    parseStudySfen,
     SELFPLAY_END_REASON_LABELS,
     type SelfplayClock,
     type SelfplayEndReason,
@@ -28,6 +29,8 @@ import {
     type StudyHighlight,
     type StudyLayer,
     type StudyLayerRef,
+    type StudyOpening,
+    type StudyPreview,
     type StudyScore,
     selfplayTerminationReason,
     studyAiKey,
@@ -492,6 +495,47 @@ export function studyOriginLabel(origin: StudyDocument["origin"]): string {
         default:
             return t("study.gameInfo.recordLabel");
     }
+}
+
+const OPENING_LABELS: Record<StudyOpening, SimpleMessageId> = {
+    bishop_exchange: "study.opening.bishopExchange",
+    double_wing: "study.opening.doubleWing",
+    side_pawn: "study.opening.sidePawn",
+    yagura: "study.opening.yagura",
+    snowroof: "study.opening.snowroof",
+    black_ranging: "study.opening.blackRanging",
+    white_ranging: "study.opening.whiteRanging",
+};
+
+/** 戦型の表示（例: `角換わり`）。戦型が決まっていなければ null。 */
+export function studyOpeningLabel(openings: readonly StudyOpening[]): string | null {
+    if (openings.length === 0) return null;
+    return openings.map((opening) => t(OPENING_LABELS[opening])).join(t("study.opening.separator"));
+}
+
+/** 一覧の縮図に描く盤（本譜の最後の局面）。局面が無い・読めなければ null。 */
+export function studyPreviewBoard(preview: StudyPreview | null) {
+    if (!preview) return null;
+    try {
+        return parseStudySfen(preview.finalSfen).board;
+    } catch {
+        return null;
+    }
+}
+
+/** 表題が「先手 対 後手」（観戦・取り込みで付く既定の表題）で、対局者の表示と同じ名前か。 */
+export function studyTitleRepeatsPlayers(title: string, meta: StudyDocument["meta"]): boolean {
+    const black = meta.blackName?.trim();
+    const white = meta.whiteName?.trim();
+    return Boolean(black && white && title.trim() === `${black} 対 ${white}`);
+}
+
+/**
+ * 一覧の行に出す元棋譜の種別。貼り付け・ファイルから作ったノート（`paste`）は、
+ * どのノートにも当てはまる作り方で見分けの手掛かりにならないので出さない。
+ */
+export function studyListOriginLabel(origin: StudyDocument["origin"]): string | null {
+    return origin.kind === "paste" ? null : studyOriginLabel(origin);
 }
 
 /** 対局者の表示（例: `☗RAMU 対 ☖Panda`）。どちらも無ければ null。 */

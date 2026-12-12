@@ -11,6 +11,7 @@
 
 import {
     createStudyIssueError,
+    createStudyPreviewCache,
     type StudyBookReading,
     type StudyBookRecords,
     type StudyDocument,
@@ -19,6 +20,7 @@ import {
     type StudyMeta,
     type StudyOp,
     type StudyOrigin,
+    type StudyPreview,
 } from "@shogi/app-core";
 
 /** 保存層のレコードの形式の版。形を変えたら上げ、読み込み時に移行する。 */
@@ -147,6 +149,8 @@ export interface StoredStudySummary {
     layerCount: number;
     /** 最も結果の多いレイヤーの件数。 */
     resultCount: number;
+    /** 本譜の最後の局面と戦型。開始局面を読めなければ null。 */
+    preview: StudyPreview | null;
     serverRevision: number | null;
     remote: StudyRemoteState;
     mergedInto: string | null;
@@ -296,6 +300,8 @@ export interface StudyStore {
     close(): void;
 }
 
+const studyPreview = createStudyPreviewCache();
+
 /** 文書から一覧用の要約を作る。 */
 export function summarizeStoredStudy(study: StoredStudy, pendingCount: number): StoredStudySummary {
     return {
@@ -311,6 +317,7 @@ export function summarizeStoredStudy(study: StoredStudy, pendingCount: number): 
             (max, layer) => Math.max(max, Object.keys(layer.results).length),
             0,
         ),
+        preview: studyPreview(study.id, study.doc),
         serverRevision: study.serverRevision,
         remote: study.remote,
         mergedInto: study.mergedInto,

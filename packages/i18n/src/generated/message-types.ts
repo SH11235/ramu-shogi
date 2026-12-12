@@ -371,8 +371,6 @@ export interface MessageArgs {
     "desktop.studies.analysisProgress": { "analyzed": number; "total": number };
     "desktop.studies.analyzedStatus": undefined;
     "desktop.studies.backToLocalButton": undefined;
-    "desktop.studies.boardDescription": undefined;
-    "desktop.studies.boardHeading": undefined;
     "desktop.studies.confirmDeleteButton": undefined;
     "desktop.studies.count": { "count": number };
     "desktop.studies.deleteDescription": { "title": string | number };
@@ -380,7 +378,6 @@ export interface MessageArgs {
     "desktop.studies.deleteLabel": { "title": string | number };
     "desktop.studies.deleteTitle": undefined;
     "desktop.studies.heading": undefined;
-    "desktop.studies.importDescription": undefined;
     "desktop.studies.importHeading": undefined;
     "desktop.studies.importInProgressError": undefined;
     "desktop.studies.importStorageNote": undefined;
@@ -2422,6 +2419,14 @@ export interface MessageArgs {
     "study.newNote.title": undefined;
     "study.newNote.titleInputLabel": undefined;
     "study.newNote.titleLabel": undefined;
+    "study.opening.bishopExchange": undefined;
+    "study.opening.blackRanging": undefined;
+    "study.opening.doubleWing": undefined;
+    "study.opening.separator": undefined;
+    "study.opening.sidePawn": undefined;
+    "study.opening.snowroof": undefined;
+    "study.opening.whiteRanging": undefined;
+    "study.opening.yagura": undefined;
     "study.playFromPosition.confirmButton": undefined;
     "study.playFromPosition.description": undefined;
     "study.playFromPosition.title": undefined;
