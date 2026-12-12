@@ -560,6 +560,7 @@ function StudyWorkspaceContent({
     // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
     // 棋譜の欄を置く列が CSS のグリッドと食い違う）。
     const isWide = useMediaQuery("(min-width: 80rem)");
+    const compactDesktop = fitTablet && shortWindow && !isWide;
     const [storedDisplaySettings, setStoredDisplaySettings] = useLocalStorage<DisplaySettings>(
         DISPLAY_SETTINGS_STORAGE_KEY,
         DEFAULT_DISPLAY_SETTINGS,
@@ -1967,6 +1968,7 @@ function StudyWorkspaceContent({
             isMobile={isMobile}
             isWide={isWide}
             mobileSlotHeight={mobileMeasure.graphSlotHeight}
+            compactDesktop={compactDesktop}
             onPlySelect={nav.navigateToPly}
         />
     );
@@ -2155,6 +2157,7 @@ function StudyWorkspaceContent({
             rootMoveCount={rootMoveCount}
             controlsLast={isMobile}
             compact={isMobile}
+            scrollable={compactDesktop}
             band={isMobile ? undefined : positionBand}
             onCancel={cancelAnalysis}
             onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
@@ -2533,6 +2536,7 @@ function StudyWorkspaceContent({
                             actionBar={actionBar}
                             isTablet={isTablet}
                             fitTablet={fitTablet}
+                            compactDesktop={compactDesktop}
                             browseLayout={
                                 !insights.positionResult &&
                                 !isReading &&
