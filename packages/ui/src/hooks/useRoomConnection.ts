@@ -93,7 +93,7 @@ type RoomAction =
     | { type: "snapshot_received"; snapshot: SnapshotPayload }
     | { type: "settings_updated"; startSfen: string }
     | { type: "game_start"; snapshot: SnapshotPayload | GameStartSnapshot }
-    | { type: "connection_failed"; canResume: boolean }
+    | { type: "connection_failed"; canResume: boolean; initialTimeout: boolean }
     | { type: "client_set"; client: RoomClient }
     | { type: "client_cleared" }
     | { type: "room_changed" };
@@ -155,7 +155,7 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
                 ...state,
                 joined: false,
                 snapshot: null,
-                connectionLost: state.joined && action.canResume,
+                connectionLost: (state.joined || action.initialTimeout) && action.canResume,
             };
         case "client_set":
             return { ...state, client: action.client };
@@ -176,6 +176,10 @@ function forgetRejectedResumeToken(roomId: string): (code: ErrorCode) => void {
         }
     };
 }
+
+const OPEN_TIMEOUT_MS = 5_000;
+/** WebSocket が開いてから、参加・復帰に必要な最初の局面が届くまでの上限 */
+const INITIAL_SNAPSHOT_TIMEOUT_MS = 10_000;
 
 /** 開始局面を解釈できない game_start を受けてから、サーバーの snapshot を待つ上限 */
 const FULL_SNAPSHOT_TIMEOUT_MS = 15_000;
@@ -346,9 +350,17 @@ export function useRoomConnection({
         disposeConnectionRef.current?.();
 
         let isDisposed = false;
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let initialTimeoutId: ReturnType<typeof setTimeout> | null = null;
+        let hasOpened = false;
         let failAfterId: ReturnType<typeof setTimeout> | null = null;
         let isListening = true;
+
+        const clearInitialTimeout = (): void => {
+            if (initialTimeoutId !== null) {
+                clearTimeout(initialTimeoutId);
+                initialTimeoutId = null;
+            }
+        };
 
         const newClient = createRoomClient({
             wsUrl: buildWsUrl(roomId),
@@ -366,14 +378,15 @@ export function useRoomConnection({
                 if (isDisposed) {
                     return;
                 }
-                if (reconnect) {
-                    return;
+                if (!hasOpened) {
+                    hasOpened = true;
+                    clearInitialTimeout();
+                    initialTimeoutId = setTimeout(
+                        failInitialConnection,
+                        INITIAL_SNAPSHOT_TIMEOUT_MS,
+                    );
                 }
-                if (timeoutId !== null) {
-                    clearTimeout(timeoutId);
-                    timeoutId = null;
-                }
-                onOpen(newClient);
+                if (!reconnect) onOpen(newClient);
             },
         });
 
@@ -381,7 +394,7 @@ export function useRoomConnection({
         requestFullSnapshotRef.current = () => requestFullSnapshot(newClient);
         dispatchRoom({ type: "client_set", client: newClient });
 
-        const fail = (messageText: string): void => {
+        const fail = (messageText: string, initialTimeout = false): void => {
             if (isDisposed) {
                 return;
             }
@@ -389,6 +402,7 @@ export function useRoomConnection({
             const storedSeat = getStoredSeat(roomId);
             dispatchRoom({
                 type: "connection_failed",
+                initialTimeout,
                 canResume:
                     getStoredResumeToken(roomId) !== null &&
                     (storedSeat === "b" || storedSeat === "w"),
@@ -396,15 +410,24 @@ export function useRoomConnection({
             cleanup();
         };
 
+        const failInitialConnection = (): void => {
+            track("failure", { kind: "online_connect" });
+            // 保存済みの席に復帰中なら、応答がないだけで他の席を案内しない
+            fail(timeoutMessage, true);
+        };
+
         const unsubscribe = newClient.subscribe((message: ServerMessage) => {
             if (isDisposed) {
                 return;
             }
+            // joined は席の受理だけで、待機や対局を表示する局面はまだ届いていない
+            if (message.t === "snapshot") clearInitialTimeout();
             onMessage({
                 client: newClient,
                 message,
                 stopListening: () => {
                     isListening = false;
+                    clearInitialTimeout();
                     if (failAfterId !== null) {
                         clearTimeout(failAfterId);
                         failAfterId = null;
@@ -424,10 +447,7 @@ export function useRoomConnection({
                 return;
             }
             isDisposed = true;
-            if (timeoutId !== null) {
-                clearTimeout(timeoutId);
-                timeoutId = null;
-            }
+            clearInitialTimeout();
             if (failAfterId !== null) {
                 clearTimeout(failAfterId);
                 failAfterId = null;
@@ -441,11 +461,7 @@ export function useRoomConnection({
             }
         };
 
-        timeoutId = setTimeout(() => {
-            track("failure", { kind: "online_connect" });
-            dispatchJoin({ type: "error", message: timeoutMessage });
-            cleanup();
-        }, 5_000);
+        initialTimeoutId = setTimeout(failInitialConnection, OPEN_TIMEOUT_MS);
 
         disposeConnectionRef.current = cleanup;
     };

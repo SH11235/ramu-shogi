@@ -191,6 +191,121 @@ describe("useRoomConnection", () => {
             expect(track).toHaveBeenCalledWith("failure", { kind: "online_connect" });
         });
 
+        it("接続できても局面が来なければ時間切れにして参加し直せる", () => {
+            const first = createMockClient();
+            const retry = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockCreateRoomClient
+                .mockImplementationOnce((next) => {
+                    options = next;
+                    return first.client;
+                })
+                .mockReturnValueOnce(retry.client);
+            const { result, track } = renderTracked("room-no-snapshot");
+
+            act(() => result.current.handleJoin("w"));
+            act(() => vi.advanceTimersByTime(4_999));
+            act(() => options.onOpen?.({ reconnect: false }));
+            act(() => vi.advanceTimersByTime(9_999));
+            // 途中で WebSocket が開き直っても、上限は最初に開いた時から数える
+            act(() => options.onOpen?.({ reconnect: false }));
+            expect(result.current.isJoining).toBe(true);
+            act(() => vi.advanceTimersByTime(1));
+
+            expect(result.current).toMatchObject({
+                isJoining: false,
+                client: null,
+                joinError: "接続がタイムアウトしました。再度お試しください。",
+            });
+            expect(first.client.disconnect).toHaveBeenCalledOnce();
+            expect(track).toHaveBeenCalledExactlyOnceWith("failure", { kind: "online_connect" });
+            act(() => result.current.handleJoin("w"));
+            expect(result.current).toMatchObject({
+                isJoining: true,
+                client: retry.client,
+                joinError: null,
+            });
+        });
+
+        it("対局者の受理だけで局面が来ない場合は保存済みの席への案内を出す", () => {
+            const connection = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result } = renderTracked("room-no-board");
+            act(() => result.current.handleJoin("w"));
+            act(() => options.onOpen?.({ reconnect: false }));
+            mockGetStoredResumeToken.mockReturnValue("token");
+            mockGetStoredSeat.mockReturnValue("w");
+            act(() =>
+                connection.emit({
+                    v: 1,
+                    t: "joined",
+                    payload: {
+                        roomId: "room-no-board",
+                        seat: "w",
+                        resumeToken: "token",
+                        youAre: "player",
+                    },
+                }),
+            );
+            expect(result.current.joined).toBe(true);
+            act(() => vi.advanceTimersByTime(10_000));
+
+            expect(result.current).toMatchObject({ joined: false, connectionLost: true });
+            expect(connection.client.disconnect).toHaveBeenCalledOnce();
+            expect(mockRemoveStoredResumeToken).not.toHaveBeenCalled();
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+        });
+
+        it("保存済みの席への復帰に応答がなければ別の席ではなく再読み込みを案内する", () => {
+            const connection = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockGetStoredResumeToken.mockReturnValue("token");
+            mockGetStoredSeat.mockReturnValue("w");
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result } = renderTracked("room-resume-timeout");
+            act(() => options.onOpen?.({ reconnect: false }));
+            act(() => vi.advanceTimersByTime(10_000));
+
+            expect(result.current).toMatchObject({
+                isJoining: false,
+                joined: false,
+                connectionLost: true,
+            });
+            expect(connection.client.disconnect).toHaveBeenCalledOnce();
+            expect(mockRemoveStoredResumeToken).not.toHaveBeenCalled();
+        });
+
+        it("席に戻る局面を受信したら時間切れにせず、対局開始を待ち続ける", () => {
+            const connection = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockGetStoredResumeToken.mockReturnValue("token");
+            mockGetStoredSeat.mockReturnValue("w");
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result, track } = renderTracked("room-resume-snapshot");
+            act(() => options.onOpen?.({ reconnect: false }));
+            act(() => vi.advanceTimersByTime(9_999));
+            act(() => connection.emit(waitingSnapshot("w")));
+            act(() => vi.advanceTimersByTime(60_000));
+
+            expect(result.current).toMatchObject({
+                joined: true,
+                isJoining: false,
+                joinError: null,
+            });
+            expect(connection.client.disconnect).not.toHaveBeenCalled();
+            expect(track).not.toHaveBeenCalled();
+        });
+
         it("再接続を諦めたら online_connect を送る", () => {
             const connection = createMockClient();
             let options: {
