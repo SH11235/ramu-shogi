@@ -306,6 +306,42 @@ describe("useRoomConnection", () => {
             expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
         });
 
+        it("受理後に席の保存情報が消えていれば、期限で元の接続を閉じない", () => {
+            const connection = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result } = renderTracked("room-storage-cleared");
+            act(() => result.current.handleJoin("w"));
+            act(() => options.onOpen?.({ reconnect: false }));
+            mockGetStoredResumeToken.mockReturnValue("token");
+            mockGetStoredSeat.mockReturnValue("w");
+            act(() =>
+                connection.emit({
+                    v: 1,
+                    t: "joined",
+                    payload: {
+                        roomId: "room-storage-cleared",
+                        seat: "w",
+                        youAre: "player",
+                        resumeToken: "token",
+                    },
+                }),
+            );
+            mockGetStoredResumeToken.mockReturnValue(null);
+            act(() => vi.advanceTimersByTime(10_000));
+            expect(result.current).toMatchObject({
+                joined: true,
+                waitingForJoinReply: true,
+                connectionLost: false,
+            });
+            expect(connection.client.disconnect).not.toHaveBeenCalled();
+            act(() => connection.emit(waitingSnapshot("w")));
+            expect(result.current.waitingForJoinReply).toBe(false);
+        });
+
         it("保存済みの席への復帰に応答がなければ別の席ではなく再読み込みを案内する", () => {
             const connection = createMockClient();
             let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};

@@ -371,7 +371,7 @@ export function useRoomConnection({
         let isDisposed = false;
         let initialTimeoutId: ReturnType<typeof setTimeout> | null = null;
         let hasOpened = false;
-        let canResumeFreshJoin = false;
+        let acknowledgedResumeToken: string | undefined;
         let joinReplyDelayed = false;
         let failAfterId: ReturnType<typeof setTimeout> | null = null;
         let isListening = true;
@@ -437,9 +437,14 @@ export function useRoomConnection({
             fail(timeoutMessage, true);
         };
 
+        const canResumeFreshJoin = (): boolean =>
+            acknowledgedResumeToken !== undefined &&
+            getStoredResumeToken(roomId) === acknowledgedResumeToken &&
+            getStoredSeat(roomId) === freshPlayerSeat;
+
         const waitForInitialSnapshot = (): void => {
             initialTimeoutId = null;
-            if (freshPlayerSeat && !canResumeFreshJoin) {
+            if (freshPlayerSeat && !canResumeFreshJoin()) {
                 // サーバーは席の確保後に復帰トークンを返す。受理されたか不明な間は
                 // 接続を閉じたり、プレイヤーに別の席を選ばせたりしない。
                 joinReplyDelayed = true;
@@ -475,12 +480,8 @@ export function useRoomConnection({
             });
             if (message.t === "joined" && message.payload.seat === freshPlayerSeat) {
                 // RoomClient が復帰トークンを、onMessage が席を保存した後で確認する。
-                const token = message.payload.resumeToken;
-                canResumeFreshJoin =
-                    Boolean(token) &&
-                    getStoredResumeToken(roomId) === token &&
-                    getStoredSeat(roomId) === freshPlayerSeat;
-                if (canResumeFreshJoin && joinReplyDelayed) {
+                acknowledgedResumeToken = message.payload.resumeToken;
+                if (joinReplyDelayed && canResumeFreshJoin()) {
                     joinReplyDelayed = false;
                     initialTimeoutId ??= setTimeout(
                         waitForInitialSnapshot,

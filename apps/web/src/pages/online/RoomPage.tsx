@@ -720,7 +720,9 @@ export default function RoomPage(): ReactElement {
 
                 {!finished && joined && (
                     <div className="rounded-lg border border-status-success-border bg-status-success-bg p-4 text-sm text-status-success">
-                        {t("online.room.connectedMessage")}
+                        {waitingForJoinReply
+                            ? t("online.room.waitingForJoinReplyMessage")
+                            : t("online.room.connectedMessage")}
                     </div>
                 )}
 
