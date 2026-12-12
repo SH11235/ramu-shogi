@@ -122,13 +122,32 @@ describe("StudiesPage", () => {
         fireEvent.click(toggle);
         expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
         fireEvent.click(toggle);
-        expect(textInput().value).toBe("");
+        expect(textInput().value).toBe(CSA);
         expect(
             screen.getByRole<HTMLButtonElement>("button", { name: "取り込み中…" }).disabled,
         ).toBe(true);
         expect(screen.getByRole("button", { name: "研究ノートを作る" })).toBeTruthy();
         finish(new TextEncoder().encode(CSA).buffer);
         await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    });
+
+    it("取り込み欄を閉じて開き直しても、貼り付けた棋譜からノートを作れる", async () => {
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "ブラウザのノート"));
+        render(<StudiesPage api={createOfflineApi()} />);
+        const toggle = await screen.findByRole("button", { name: "棋譜を取り込む" });
+        fireEvent.click(toggle);
+        fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
+            target: { value: CSA },
+        });
+        fireEvent.click(toggle);
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        fireEvent.click(toggle);
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
+
+        await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+        expect((await currentSync.listLocal()).map((item) => item.title)).toContain(
+            "RAMU 対 Panda",
+        );
     });
 
     it("読めない棋譜は、理由を出して作らない", async () => {

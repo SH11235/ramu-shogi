@@ -478,12 +478,40 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 {isLoading && <LoadingIndicator />}
 
                 {!isLoading && items.length === 0 && (
-                    <>
-                        <StudyStartFromHirateButton
-                            onImport={startFromHirate}
-                            busy={isImporting || isReadingFile}
-                            className="sm:self-start"
-                        />
+                    <StudyStartFromHirateButton
+                        onImport={startFromHirate}
+                        busy={isImporting || isReadingFile}
+                        className="sm:self-start"
+                    />
+                )}
+
+                {!isLoading && items.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                        <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
+                            {t("studiesPage.list.noteCount", { count: items.length })}
+                        </p>
+                        <div className="flex flex-wrap items-start gap-2">
+                            <StudyStartFromHirateButton
+                                onImport={startFromHirate}
+                                busy={isImporting || isReadingFile}
+                            />
+                            <button
+                                data-usage-action="studies.import_toggle"
+                                type="button"
+                                aria-expanded={isImportOpen}
+                                aria-controls="study-import-section"
+                                onClick={() => setIsImportOpen(!isImportOpen)}
+                                className="inline-flex h-10 items-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                {t("studiesPage.list.importButton")}
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {!isLoading && (
+                    // 畳むときは表示だけを隠す。貼り付けた棋譜は開き直すまで保持する。
+                    <div id="study-import-section" hidden={items.length > 0 && !isImportOpen}>
                         <ImportSection
                             onImport={handleImport}
                             isAuthenticated={isAuthenticated}
@@ -493,42 +521,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                             error={importError}
                             onErrorChange={setImportError}
                         />
-                    </>
+                    </div>
                 )}
 
                 {!isLoading && items.length > 0 && (
                     <>
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                            <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-                                {t("studiesPage.list.noteCount", { count: items.length })}
-                            </p>
-                            <div className="flex flex-wrap items-start gap-2">
-                                <StudyStartFromHirateButton
-                                    onImport={startFromHirate}
-                                    busy={isImporting || isReadingFile}
-                                />
-                                <button
-                                    data-usage-action="studies.import_toggle"
-                                    type="button"
-                                    aria-expanded={isImportOpen}
-                                    onClick={() => setIsImportOpen(!isImportOpen)}
-                                    className="inline-flex h-10 items-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                >
-                                    {t("studiesPage.list.importButton")}
-                                </button>
-                            </div>
-                        </div>
-                        {isImportOpen && (
-                            <ImportSection
-                                onImport={handleImport}
-                                isAuthenticated={isAuthenticated}
-                                busy={isImporting || isReadingFile}
-                                activeOperation={importOperation}
-                                onOperationChange={changeImportOperation}
-                                error={importError}
-                                onErrorChange={setImportError}
-                            />
-                        )}
                         <ListRows>
                             {items.map((item) => {
                                 const players = studyPlayersLabel(item.meta);
