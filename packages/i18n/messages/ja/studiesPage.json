@@ -101,6 +101,8 @@
     "share.linkHeading": "共有リンク",
     "share.linkDescription": "このリンクを知っている人は研究ノートを閲覧できます。",
     "share.linkLabel": "共有リンク",
+    "share.startAtPosition": "この局面から開く",
+    "share.positionNotSynced": "この局面はクラウドに同期すると指定できます。",
     "fromGame.versusSeparator": " 対 ",
     "detail.fallbackTitle": "ノート",
     "detail.openAccountNote": "アカウントに保存したノートは、<loginLink>ログイン</loginLink>すると開けます。",

@@ -1,4 +1,10 @@
-import { type StudyLayerSpec, type StudyOp, studyLayerId } from "@shogi/app-core";
+import {
+    applyStudyOps,
+    type StudyLayerSpec,
+    type StudyOp,
+    studyChildNodeId,
+    studyLayerId,
+} from "@shogi/app-core";
 import {
     createMemoryStudyStore,
     createStudySync,
@@ -28,11 +34,15 @@ const getPublic = vi.fn();
 const navigate = vi.fn(async () => {});
 let currentSync: StudySync;
 let currentStudyId = STUDY_ID;
+let linkedNode: string | undefined;
 let auth: TestAuthState = AUTH_SIGNED_OUT;
 let workspaceProps: StudyWorkspaceProps | null = null;
 
 vi.mock("@tanstack/react-router", () => ({
-    getRouteApi: () => ({ useParams: () => ({ studyId: currentStudyId }) }),
+    getRouteApi: () => ({
+        useParams: () => ({ studyId: currentStudyId }),
+        useSearch: () => ({ node: linkedNode }),
+    }),
     Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
     useNavigate: () => navigate,
 }));
@@ -131,8 +141,7 @@ const { default: StudyPage } = await import("./StudyPage");
 
 const workspaceText = (): string => screen.getByTestId("workspace").textContent ?? "";
 
-const mockSharedStudy = () => {
-    const doc = createTestDoc(STUDY_ID, "公開したノート");
+const mockSharedStudy = (doc = createTestDoc(STUDY_ID, "公開したノート")) => {
     getPublic.mockResolvedValue({
         ok: true,
         status: 200,
@@ -204,6 +213,7 @@ describe("StudyPage", () => {
         mobile = false;
         workspaceProps = null;
         currentStudyId = STUDY_ID;
+        linkedNode = undefined;
         auth = AUTH_SIGNED_OUT;
         localStorage.clear();
         resetStudySyncForTest();
@@ -250,6 +260,90 @@ describe("StudyPage", () => {
             expect(await currentSync.load(STUDY_ID)).toBeNull();
             view.unmount();
             expect(flush).not.toHaveBeenCalled();
+        },
+    );
+
+    it("共有リンクの局面を開き、ノートに無い局面なら開始局面に戻る", async () => {
+        const doc = createTestDoc(STUDY_ID, "公開したノート");
+        const first = studyChildNodeId(doc.tree.rootId, "7g7f");
+        const variation = studyChildNodeId(first, "8c8d");
+        const main = studyChildNodeId(first, "3c3d");
+        mockSharedStudy(
+            applyStudyOps(doc, [{ type: "addMoves", parentId: first, moves: ["8c8d"] }]),
+        );
+        linkedNode = `n-${variation}`;
+        const view = render(<StudyPage />);
+
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.initialView).toEqual({ currentNodeId: variation });
+        expect(workspaceProps?.readOnly).toBe(true);
+
+        linkedNode = `n-${main}`;
+        view.rerender(<StudyPage />);
+        expect(workspaceProps?.initialView).toEqual({ currentNodeId: main });
+
+        linkedNode = `n-${"0".repeat(32)}`;
+        view.rerender(<StudyPage />);
+        expect(workspaceProps?.initialView).toBeNull();
+    });
+
+    it("共有されていないノートは局面付きリンクでも開かない", async () => {
+        linkedNode = `n-${"0".repeat(32)}`;
+        render(<StudyPage />);
+        await waitFor(() => expect(getPublic).toHaveBeenCalledWith(STUDY_ID));
+        await screen.findByText("研究ノートが見つかりません");
+        expect(screen.queryByTestId("workspace")).toBeNull();
+    });
+
+    it.each([true, false])(
+        "手元にない共有先の局面は同期を待ち、同期先にも無ければ指定を終える (%s)",
+        async (existsInCloud) => {
+            const old = createTestDoc(STUDY_ID, "端末にあるノート");
+            const first = studyChildNodeId(old.tree.rootId, "7g7f");
+            const nodeId = studyChildNodeId(first, "8c8d");
+            const newDoc = existsInCloud
+                ? applyStudyOps(old, [{ type: "addMoves", parentId: first, moves: ["8c8d"] }])
+                : old;
+            const wire = (doc: typeof old, revision: number) => ({
+                ok: true as const,
+                status: 200,
+                data: {
+                    study: {
+                        ...doc,
+                        revision,
+                        visibility: "unlisted" as const,
+                        createdAt: "",
+                        updatedAt: "",
+                    },
+                },
+            });
+            const store = createMemoryStudyStore();
+            const seed = createTestSync(createOfflineApi({ get: async () => wire(old, 1) }), store);
+            seed.setSession({ userId: "user-1" });
+            expect((await seed.open(STUDY_ID)).status).toBe("ok");
+            seed.dispose();
+
+            let finishPull: (result: ReturnType<typeof wire>) => void = () => {};
+            const waitForPull = new Promise<ReturnType<typeof wire>>((resolve) => {
+                finishPull = resolve;
+            });
+            currentSync = createTestSync(createOfflineApi({ get: () => waitForPull }), store);
+            auth = authSignedIn("user-1");
+            linkedNode = `n-${nodeId}`;
+            render(<StudyPage />);
+
+            await screen.findByTestId("workspace");
+            expect(workspaceProps?.linkedNodeId).toBe(nodeId);
+            expect(workspaceProps?.waitForLinkedNode).toBe(true);
+            expect(workspaceProps?.doc.tree.nodes[nodeId]).toBeUndefined();
+            await act(async () => finishPull(wire(newDoc, 2)));
+            await waitFor(() => expect(currentSync.getPullState(STUDY_ID)).toBe("done"));
+            if (existsInCloud) {
+                await waitFor(() => expect(workspaceProps?.doc.tree.nodes[nodeId]).toBeDefined());
+            } else {
+                expect(workspaceProps?.doc.tree.nodes[nodeId]).toBeUndefined();
+            }
+            await waitFor(() => expect(workspaceProps?.waitForLinkedNode).toBe(false));
         },
     );
 

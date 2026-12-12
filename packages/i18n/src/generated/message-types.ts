@@ -1993,8 +1993,10 @@ export interface MessageArgs {
     "studiesPage.share.linkLabel": undefined;
     "studiesPage.share.loadError": undefined;
     "studiesPage.share.loadingMessage": undefined;
+    "studiesPage.share.positionNotSynced": undefined;
     "studiesPage.share.saveError": undefined;
     "studiesPage.share.savedMessage": undefined;
+    "studiesPage.share.startAtPosition": undefined;
     "study.actionBar.copiedLabel": undefined;
     "study.actionBar.copyKifuButton": undefined;
     "study.actionBar.copyKifuButtonLabel": { "format": string | number };
