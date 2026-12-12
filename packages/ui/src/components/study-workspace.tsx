@@ -265,7 +265,7 @@ interface StudyWorkspaceCommonProps {
      */
     locked?: boolean;
     readOnly?: boolean;
-    shareDialog?: { open: boolean; onOpen: () => void };
+    shareDialog?: { open: boolean; onOpen: (nodeId: string) => void };
     /**
      * スマートフォンで、表示の切り替えの行の左端に置くもの（アプリのメニューなど）。画面の見出しを
      * 省いて盤と候補手に高さを回すときに、見出しの入口をここへ移す。
@@ -2251,7 +2251,8 @@ function StudyWorkspaceContent({
               });
           }
         : undefined;
-    const openShare = shareDialog && !readOnly ? shareDialog.onOpen : undefined;
+    const openShare =
+        shareDialog && !readOnly ? () => shareDialog.onOpen(currentNodeId) : undefined;
     // ログインが切れている間は出さない（持ち主を確かめられないノートを、このあとログインする別の
     // アカウントのノートとして写させない）。
     const openNewNote = newNote && !locked ? () => setIsNewNoteOpen(true) : undefined;

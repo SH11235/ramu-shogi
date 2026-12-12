@@ -1,4 +1,10 @@
-import { type StudyLayerSpec, type StudyOp, studyLayerId } from "@shogi/app-core";
+import {
+    applyStudyOps,
+    type StudyLayerSpec,
+    type StudyOp,
+    studyChildNodeId,
+    studyLayerId,
+} from "@shogi/app-core";
 import {
     createMemoryStudyStore,
     createStudySync,
@@ -28,11 +34,15 @@ const getPublic = vi.fn();
 const navigate = vi.fn(async () => {});
 let currentSync: StudySync;
 let currentStudyId = STUDY_ID;
+let linkedNode: string | undefined;
 let auth: TestAuthState = AUTH_SIGNED_OUT;
 let workspaceProps: StudyWorkspaceProps | null = null;
 
 vi.mock("@tanstack/react-router", () => ({
-    getRouteApi: () => ({ useParams: () => ({ studyId: currentStudyId }) }),
+    getRouteApi: () => ({
+        useParams: () => ({ studyId: currentStudyId }),
+        useSearch: () => ({ node: linkedNode }),
+    }),
     Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
     useNavigate: () => navigate,
 }));
@@ -131,8 +141,7 @@ const { default: StudyPage } = await import("./StudyPage");
 
 const workspaceText = (): string => screen.getByTestId("workspace").textContent ?? "";
 
-const mockSharedStudy = () => {
-    const doc = createTestDoc(STUDY_ID, "公開したノート");
+const mockSharedStudy = (doc = createTestDoc(STUDY_ID, "公開したノート")) => {
     getPublic.mockResolvedValue({
         ok: true,
         status: 200,
@@ -204,6 +213,7 @@ describe("StudyPage", () => {
         mobile = false;
         workspaceProps = null;
         currentStudyId = STUDY_ID;
+        linkedNode = undefined;
         auth = AUTH_SIGNED_OUT;
         localStorage.clear();
         resetStudySyncForTest();
@@ -252,6 +262,38 @@ describe("StudyPage", () => {
             expect(flush).not.toHaveBeenCalled();
         },
     );
+
+    it("共有リンクの局面を開き、ノートに無い局面なら開始局面に戻る", async () => {
+        const doc = createTestDoc(STUDY_ID, "公開したノート");
+        const first = studyChildNodeId(doc.tree.rootId, "7g7f");
+        const variation = studyChildNodeId(first, "8c8d");
+        const main = studyChildNodeId(first, "3c3d");
+        mockSharedStudy(
+            applyStudyOps(doc, [{ type: "addMoves", parentId: first, moves: ["8c8d"] }]),
+        );
+        linkedNode = `n-${variation}`;
+        const view = render(<StudyPage />);
+
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.initialView).toEqual({ currentNodeId: variation });
+        expect(workspaceProps?.readOnly).toBe(true);
+
+        linkedNode = `n-${main}`;
+        view.rerender(<StudyPage />);
+        expect(workspaceProps?.initialView).toEqual({ currentNodeId: main });
+
+        linkedNode = `n-${"0".repeat(32)}`;
+        view.rerender(<StudyPage />);
+        expect(workspaceProps?.initialView).toBeNull();
+    });
+
+    it("共有されていないノートは局面付きリンクでも開かない", async () => {
+        linkedNode = `n-${"0".repeat(32)}`;
+        render(<StudyPage />);
+        await waitFor(() => expect(getPublic).toHaveBeenCalledWith(STUDY_ID));
+        await screen.findByText("研究ノートが見つかりません");
+        expect(screen.queryByTestId("workspace")).toBeNull();
+    });
 
     it("公開 API の status 503 は読み込みに失敗したと表示する", async () => {
         const status = 503;

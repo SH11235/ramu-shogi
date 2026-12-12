@@ -101,6 +101,8 @@
     "share.linkHeading": "Share link",
     "share.linkDescription": "Anyone with this link can view this study note.",
     "share.linkLabel": "Share link",
+    "share.startAtPosition": "Open at this position",
+    "share.positionNotSynced": "This position needs to sync before it can be shared.",
     "fromGame.versusSeparator": " vs. ",
     "detail.fallbackTitle": "Note",
     "detail.openAccountNote": "To open notes saved to your account, <loginLink>sign in</loginLink>.",

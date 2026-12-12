@@ -344,6 +344,11 @@ const importStudyRoute = createRoute({
 const studyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies/$studyId",
+    // n- を付けて、数字だけの局面 ID も URL パーサーに数値と解釈させない。
+    validateSearch: (search: Record<string, unknown>): { node?: string } =>
+        typeof search.node === "string" && /^n-[0-9a-f]{32}$/.test(search.node)
+            ? { node: search.node }
+            : {},
     component: lazyRouteComponent(() => import("./pages/studies/StudyPage")),
     // 開いたあとの画面 (StudyPage) の読み込み中の表示と同じにして、切り替わりで何も動かないようにする
     pendingComponent: () => (

@@ -101,6 +101,8 @@
     "share.linkHeading": "分享連結",
     "share.linkDescription": "知道此連結的人都可以檢視這份研究筆記。",
     "share.linkLabel": "分享連結",
+    "share.startAtPosition": "從目前局面開啟",
+    "share.positionNotSynced": "同步到雲端後即可指定目前局面。",
     "fromGame.versusSeparator": " 對 ",
     "detail.fallbackTitle": "筆記",
     "detail.openAccountNote": "<loginLink>登入</loginLink>後即可開啟儲存在帳號中的筆記。",

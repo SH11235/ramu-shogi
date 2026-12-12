@@ -101,6 +101,8 @@
     "share.linkHeading": "分享链接",
     "share.linkDescription": "知道此链接的人可以查看研究笔记。",
     "share.linkLabel": "分享链接",
+    "share.startAtPosition": "从当前局面打开",
+    "share.positionNotSynced": "同步到云端后即可指定当前局面。",
     "fromGame.versusSeparator": " 对 ",
     "detail.fallbackTitle": "笔记",
     "detail.openAccountNote": "保存在账号中的笔记，<loginLink>登录</loginLink>后即可打开。",

@@ -1,4 +1,5 @@
 import type { StudyVisibility } from "@shogi/api-contract";
+import { studyChildNodeId } from "@shogi/app-core";
 import type { StudyApiClient } from "@shogi/study-client";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -56,6 +57,56 @@ describe("StudyShareDialog", () => {
         expect(api.setVisibility).toHaveBeenNthCalledWith(2, studyId, { visibility: "private" });
         await screen.findByText("公開設定を保存しました。");
         expect(screen.queryByRole("textbox", { name: "共有リンク" })).toBeNull();
+    });
+
+    it("共有リンクにクラウド保存済みの局面を付けるか選べる", async () => {
+        const saved = studyWithVisibility("unlisted");
+        const nodeId = studyChildNodeId(saved.data.study.tree.rootId, "7g7f");
+        const api = { get: vi.fn(async () => saved), setVisibility: vi.fn() };
+        const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+        render(
+            <StudyShareDialog
+                studyId={studyId}
+                nodeId={nodeId}
+                api={api}
+                unavailableReason={null}
+                onClose={() => {}}
+            />,
+        );
+        const startHere = await screen.findByRole("checkbox", { name: "この局面から開く" });
+        const button = screen.getByRole("button", { name: "コピー" });
+        fireEvent.click(button);
+        expect(copy).toHaveBeenLastCalledWith(`${window.location.origin}/studies/${studyId}`);
+        await screen.findByText("共有リンクをコピーしました。");
+
+        fireEvent.click(startHere);
+        fireEvent.click(button);
+        expect(copy).toHaveBeenLastCalledWith(
+            `${window.location.origin}/studies/${studyId}?node=n-${nodeId}`,
+        );
+        await screen.findByText("共有リンクをコピーしました。");
+        expect(api.setVisibility).not.toHaveBeenCalled();
+    });
+
+    it("クラウドに無い局面はリンクに付けられない", async () => {
+        const api = {
+            get: vi.fn(async () => studyWithVisibility("unlisted")),
+            setVisibility: vi.fn(),
+        };
+        render(
+            <StudyShareDialog
+                studyId={studyId}
+                nodeId={"0".repeat(32)}
+                api={api}
+                unavailableReason={null}
+                onClose={() => {}}
+            />,
+        );
+        await screen.findByText("この局面はクラウドに同期すると指定できます。");
+        expect(screen.queryByRole("checkbox")).toBeNull();
+        expect(
+            (screen.getByRole("textbox", { name: "共有リンク" }) as HTMLInputElement).value,
+        ).toBe(`${window.location.origin}/studies/${studyId}`);
     });
 
     it.each(["focus", "visibilitychange"])(
