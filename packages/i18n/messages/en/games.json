@@ -9,6 +9,7 @@
     "detail.visibilityLabel": "Visibility",
     "detail.sharingRequiresVerifiedEmail": "Only accounts with a verified email can set records to unlisted or public.",
     "detail.shareLinkLabel": "Share link",
+    "detail.copyShareLinkButton": "Copy share link",
     "detail.openShareLinkButton": "Open",
     "detail.kifLabel": "KIF text",
     "detail.kifCopied": "Game record copied.",

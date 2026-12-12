@@ -8,7 +8,7 @@ import { type SimpleMessageId, sentenceSeparator, t } from "@shogi/i18n";
 import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/online-game-state";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageContainer } from "../../components/PageContainer";
@@ -95,12 +95,48 @@ function useGameRecordKif(game: GameRecordDetail): string | null {
     return generated.kif ?? game.kifuText;
 }
 
+const recordActionClassName =
+    "inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:opacity-50";
+
+type CopyOutcome = { target: "link" | "kif"; succeeded: boolean };
+
+const COPY_FEEDBACK: Record<
+    CopyOutcome["target"],
+    { success: SimpleMessageId; error: SimpleMessageId }
+> = {
+    link: { success: "common.shareLinkCopied", error: "common.shareLinkCopyError" },
+    kif: { success: "games.detail.kifCopied", error: "games.detail.kifCopyError" },
+};
+
+function CopyFeedback({ outcome }: { outcome: CopyOutcome | null }): ReactElement | null {
+    if (!outcome) return null;
+    return (
+        <p
+            role={outcome.succeeded ? "status" : "alert"}
+            className={cn(
+                "min-w-0 text-right text-xs",
+                outcome.succeeded ? "text-status-success" : "text-destructive",
+            )}
+        >
+            {t(COPY_FEEDBACK[outcome.target][outcome.succeeded ? "success" : "error"])}
+        </p>
+    );
+}
+
 export default function GameDetailPage(): ReactElement {
     const loaderGame = routeApi.useLoaderData() as GameRecordDetail;
     const [game, setGame] = useState(loaderGame);
     const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
     const [status, setStatus] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [copyOutcome, setCopyOutcome] = useState<CopyOutcome | null>(null);
+    const copyAttempt = useRef(0);
+
+    useEffect(() => {
+        if (!copyOutcome) return;
+        const timer = window.setTimeout(() => setCopyOutcome(null), 5000);
+        return () => window.clearTimeout(timer);
+    }, [copyOutcome]);
 
     const kifText = useGameRecordKif(game);
     const visibilityDescription = VISIBILITY_DESCRIPTIONS[game.visibility];
@@ -108,9 +144,22 @@ export default function GameDetailPage(): ReactElement {
     const publicUrl =
         game.publicId && game.visibility !== "private" ? buildPublicUrl(game.publicId) : null;
 
+    async function copyRecordText(target: CopyOutcome["target"], text: string): Promise<void> {
+        const attempt = ++copyAttempt.current;
+        setCopyOutcome(null);
+        try {
+            await navigator.clipboard.writeText(text);
+            if (copyAttempt.current === attempt) setCopyOutcome({ target, succeeded: true });
+        } catch {
+            if (copyAttempt.current === attempt) setCopyOutcome({ target, succeeded: false });
+        }
+    }
+
     async function handleUpdateVisibility(visibility: GameRecordVisibility): Promise<void> {
         if (isUpdatingVisibility) return;
 
+        copyAttempt.current++;
+        setCopyOutcome(null);
         setIsUpdatingVisibility(true);
         setStatus(null);
         setError(null);
@@ -154,7 +203,7 @@ export default function GameDetailPage(): ReactElement {
                 {error && <StatusBanner variant="error">{error}</StatusBanner>}
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="flex min-w-0 flex-col gap-1">
+                    <div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
                         <h1 className={PAGE_TITLE_CLASS}>
                             {game.participants
                                 .map((participant) => participant.displayNameSnapshot)
@@ -212,24 +261,24 @@ export default function GameDetailPage(): ReactElement {
                 </Section>
 
                 {publicUrl && game.publicId && (
-                    <Section title={t("games.detail.shareLinkLabel")}>
+                    <Section>
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                            <h2 className={`${SECTION_TITLE_CLASS} shrink-0`}>
+                                {t("games.detail.shareLinkLabel")}
+                            </h2>
+                            <CopyFeedback
+                                outcome={copyOutcome?.target === "link" ? copyOutcome : null}
+                            />
+                        </div>
                         <div className="flex items-center gap-2">
-                            <span className="flex-1 truncate rounded-md bg-wafuu-washi-warm px-3 py-2 text-sm text-wafuu-sumi">
+                            <span className="min-w-0 flex-1 truncate select-all rounded-md bg-wafuu-washi-warm px-3 py-2 text-sm text-wafuu-sumi">
                                 {publicUrl}
                             </span>
                             <button
                                 type="button"
-                                onClick={() => {
-                                    navigator.clipboard
-                                        .writeText(publicUrl)
-                                        .then(() => {
-                                            setStatus(t("common.shareLinkCopied"));
-                                        })
-                                        .catch(() => {
-                                            setError(t("common.shareLinkCopyError"));
-                                        });
-                                }}
-                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
+                                aria-label={t("games.detail.copyShareLinkButton")}
+                                onClick={() => void copyRecordText("link", publicUrl)}
+                                className={recordActionClassName}
                             >
                                 {t("common.copyButton")}
                             </button>
@@ -238,7 +287,7 @@ export default function GameDetailPage(): ReactElement {
                                 params={{ publicId: game.publicId }}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50"
+                                className={recordActionClassName}
                             >
                                 {t("games.detail.openShareLinkButton")}
                             </Link>
@@ -249,22 +298,20 @@ export default function GameDetailPage(): ReactElement {
                 <Section>
                     <div className="flex items-center justify-between gap-3">
                         {/* ボタンと横に並べて中央で揃えるので、下の余白を外す。 */}
-                        <h2 className={SECTION_TITLE_CLASS}>{t("games.detail.kifLabel")}</h2>
+                        <h2 className={`${SECTION_TITLE_CLASS} shrink-0`}>
+                            {t("games.detail.kifLabel")}
+                        </h2>
+                        <CopyFeedback
+                            outcome={copyOutcome?.target === "kif" ? copyOutcome : null}
+                        />
                         <button
                             type="button"
                             disabled={kifText === null}
+                            aria-label={t("match.kifCopy.copyButton")}
                             onClick={() => {
-                                if (kifText === null) return;
-                                navigator.clipboard
-                                    .writeText(kifText)
-                                    .then(() => {
-                                        setStatus(t("games.detail.kifCopied"));
-                                    })
-                                    .catch(() => {
-                                        setError(t("games.detail.kifCopyError"));
-                                    });
+                                if (kifText !== null) void copyRecordText("kif", kifText);
                             }}
-                            className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:opacity-50"
+                            className={recordActionClassName}
                         >
                             {t("common.copyButton")}
                         </button>

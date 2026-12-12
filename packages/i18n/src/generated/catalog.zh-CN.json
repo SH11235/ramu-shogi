@@ -621,6 +621,7 @@
     "engineError.workerSpawnError.solution1": "请关闭其他标签页后重试",
     "engineError.workerSpawnError.solution2": "请重启浏览器",
     "games.detail.breadcrumbLabel": "棋谱详情",
+    "games.detail.copyShareLinkButton": "复制分享链接",
     "games.detail.finishedAt": "结束：{date}",
     "games.detail.generatingKifMessage": "正在生成 KIF...",
     "games.detail.kifCopied": "已复制棋谱。",

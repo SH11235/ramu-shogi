@@ -623,6 +623,7 @@ export interface MessageArgs {
     "engineError.workerSpawnError.solution1": undefined;
     "engineError.workerSpawnError.solution2": undefined;
     "games.detail.breadcrumbLabel": undefined;
+    "games.detail.copyShareLinkButton": undefined;
     "games.detail.finishedAt": { "date": string | number };
     "games.detail.generatingKifMessage": undefined;
     "games.detail.kifCopied": undefined;

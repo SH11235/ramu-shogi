@@ -621,6 +621,7 @@
     "engineError.workerSpawnError.solution1": "Close other tabs and try again",
     "engineError.workerSpawnError.solution2": "Restart your browser",
     "games.detail.breadcrumbLabel": "Game details",
+    "games.detail.copyShareLinkButton": "Copy share link",
     "games.detail.finishedAt": "Ended: {date}",
     "games.detail.generatingKifMessage": "Generating KIF...",
     "games.detail.kifCopied": "Game record copied.",
