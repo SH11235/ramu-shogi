@@ -169,6 +169,8 @@ interface StudyCandidatesPanelProps {
      * それぞれ 1 段にする（スマートフォン）。
      */
     compact?: boolean;
+    /** 背の低い 2 列画面で、候補手が届いても棋譜を押し下げない。 */
+    scrollable?: boolean;
     className?: string;
 }
 
@@ -654,6 +656,7 @@ export function StudyCandidatesPanel({
     elsewhere,
     controlsLast = false,
     compact = false,
+    scrollable = false,
     className,
 }: StudyCandidatesPanelProps): ReactElement | null {
     const autoOn = autoAnalyze?.enabled ?? false;
@@ -793,9 +796,13 @@ export function StudyCandidatesPanel({
     return (
         <section
             aria-label={t("study.candidates.groupLabel")}
+            // キーボードでも欄の中を送って読み筋まで見られるようにする。
+            tabIndex={scrollable ? 0 : undefined}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 compact ? "flex flex-col gap-1 px-2 py-1.5" : "flex flex-col gap-3 p-3",
+                scrollable &&
+                    "h-32 overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>*]:shrink-0",
                 className,
             )}
         >
