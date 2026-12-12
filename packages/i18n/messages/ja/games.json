@@ -9,6 +9,7 @@
     "detail.visibilityLabel": "公開範囲",
     "detail.sharingRequiresVerifiedEmail": "限定公開・公開にできるのはメール確認済みのアカウントだけです。",
     "detail.shareLinkLabel": "共有リンク",
+    "detail.copyShareLinkButton": "共有リンクをコピー",
     "detail.openShareLinkButton": "開く",
     "detail.kifLabel": "KIF テキスト",
     "detail.kifCopied": "棋譜をコピーしました。",

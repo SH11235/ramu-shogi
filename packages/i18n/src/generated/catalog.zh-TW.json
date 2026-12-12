@@ -621,6 +621,7 @@
     "engineError.workerSpawnError.solution1": "請關閉其他分頁後重試",
     "engineError.workerSpawnError.solution2": "請重新啟動瀏覽器",
     "games.detail.breadcrumbLabel": "棋譜詳情",
+    "games.detail.copyShareLinkButton": "複製分享連結",
     "games.detail.finishedAt": "結束: {date}",
     "games.detail.generatingKifMessage": "正在產生 KIF...",
     "games.detail.kifCopied": "已複製棋譜。",

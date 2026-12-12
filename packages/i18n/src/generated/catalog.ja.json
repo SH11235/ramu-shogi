@@ -621,6 +621,7 @@
     "engineError.workerSpawnError.solution1": "他のタブを閉じて再試行してください",
     "engineError.workerSpawnError.solution2": "ブラウザを再起動してください",
     "games.detail.breadcrumbLabel": "棋譜詳細",
+    "games.detail.copyShareLinkButton": "共有リンクをコピー",
     "games.detail.finishedAt": "終了: {date}",
     "games.detail.generatingKifMessage": "KIF を作成中...",
     "games.detail.kifCopied": "棋譜をコピーしました。",
