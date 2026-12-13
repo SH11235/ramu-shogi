@@ -403,4 +403,33 @@ describe("openYaneuraOuBook", () => {
         const book = await openYaneuraOuBook(blob(sortedBook(entries)), { chunkBytes: Number.NaN });
         expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
     });
+
+    it("途中で切れたファイルの最後の手の行は、欄が揃わなければ読まない", async () => {
+        const truncated = `#YANEURAOU-DB2016 1.00\nsfen ${start} 0\n7g7f none 30 20 12\n2g2f`;
+        const book = await openYaneuraOuBook(blob(truncated));
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+        const complete = await openYaneuraOuBook(blob(`${truncated} none 25 18 7`));
+        expect((await complete.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
+    });
+
+    it("行の長さは CR を除いて数え、空白で sfen の途中が切れた長い行は壊れた局面の行とする", async () => {
+        const move = "7g7f none 30 20 12";
+        const padded = move + " ".repeat(256 - move.length);
+        for (const eol of ["\n", "\r\n"]) {
+            const book = await openYaneuraOuBook(
+                blob([`#YANEURAOU-DB2016 1.00`, `sfen ${start} 0`, padded, ""].join(eol)),
+            );
+            expect((await book.lookup(start))?.map((row) => row.usi)).toEqual(["7g7f"]);
+        }
+        const cut = [
+            "#YANEURAOU-DB2016 1.00",
+            `sfen ${afterP76} 1`,
+            "3c3d",
+            `${" ".repeat(253)}sfen ${start} 0`,
+            "7g7f none 0 0 0",
+        ].join("\n");
+        await expect(
+            openYaneuraOuBook(blob(cut)).then((book) => book.lookup(afterP76)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+    });
 });

@@ -141,6 +141,8 @@ export async function openYaneuraOuBook(
         sfen: boolean;
         /** LINE_HEAD を超える行。 */
         long: boolean;
+        /** 改行で終わっている行（ファイルが途中で切れていれば、最後の行は改行で終わらない）。 */
+        complete: boolean;
     }
     /**
      * `start` から 1 行ずつ読む。改行は新しく読んだ部分だけで探し、長い行は頭だけを持って残りは捨てる。
@@ -165,15 +167,19 @@ export async function openYaneuraOuBook(
             if (index >= text.length && !(await fill())) return null;
             let head: string | null = null;
             let long = false;
+            let complete = false;
             let scanned = index;
             for (;;) {
                 const newline = text.indexOf("\n", scanned);
                 if (newline >= 0) {
                     if (head === null) {
-                        long = newline - index > LINE_HEAD;
-                        head = text.slice(index, Math.min(newline, index + LINE_HEAD));
+                        // 長さは CRLF の CR を除いて数える（改行の違いで読み方を変えない）。
+                        const crlf = newline > index && text[newline - 1] === "\r";
+                        long = newline - index - (crlf ? 1 : 0) > LINE_HEAD;
+                        head = text.slice(index, Math.min(newline, index + LINE_HEAD + 1));
                     }
                     index = newline + 1;
+                    complete = true;
                     break;
                 }
                 if (head !== null || text.length - index > LINE_HEAD) {
@@ -198,13 +204,16 @@ export async function openYaneuraOuBook(
                 base += index;
                 index = 0;
             }
-            const content = head.replace(/\r$/, "");
+            const content = head.replace(/\r$/, "").slice(0, LINE_HEAD);
+            // 長い行の頭が空白と「sfen」の途中だけなら、頭で切れた局面の行として扱う（壊れた行になる）。
+            const sfen = isSfenLine(content) || (long && /^[ \t]*(?:s|sf|sfe)?$/.test(content));
             return {
                 start: lineStart,
                 end: base + index,
                 head: content,
-                sfen: isSfenLine(content),
+                sfen,
                 long,
+                complete,
             };
         };
         return { next };
@@ -312,6 +321,9 @@ export async function openYaneuraOuBook(
                 continue;
             }
             if (line.long) continue;
+            // 途中で切れたファイルの最後の行は、5 つの欄（手・予想手・評価値・深さ・回数）が揃うときだけ読む
+            // （「5d5c+」が「5d5c」で切れると、元に無い不成の手になる）。
+            if (!line.complete && line.head.trim().split(/\s+/).length < 5) continue;
             const move = parseMoveLine(line.head);
             if (move && !moves.has(move.usi)) moves.set(move.usi, move);
         }
