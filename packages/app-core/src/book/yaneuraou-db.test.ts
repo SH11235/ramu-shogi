@@ -303,4 +303,104 @@ describe("openYaneuraOuBook", () => {
         const book = await openYaneuraOuBook(blob(sortedBook(entries)), { chunkBytes: 0 });
         expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
     });
+
+    it("長すぎる局面の行は壊れた行とし、行頭に空白がある局面の行も境目として扱う", async () => {
+        const padded = [
+            "#YANEURAOU-DB2016 1.00",
+            `sfen ${afterP76} 1${" ".repeat(300)}bad`,
+            "3c3d",
+            `sfen ${start} 0`,
+            "7g7f",
+        ].join("\n");
+        await expect(
+            openYaneuraOuBook(blob(padded)).then((book) => book.lookup(afterP76)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+
+        const indented = await openYaneuraOuBook(
+            blob(`#YANEURAOU-DB2016 1.00\nsfen ${afterP76} 1\n3c3d\n  sfen ${start} 0\n7g7f\n`),
+        );
+        expect((await indented.lookup(afterP76))?.map((move) => move.usi)).toEqual(["3c3d"]);
+        expect((await indented.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("長いコメントの中に sfen が混ざっていても、開く・引くときに読む量が長さに比例する程度で済む", async () => {
+        const piece = `${"x".repeat(4000)} sfen `;
+        const comment = `# ${piece.repeat(250)}`;
+        const counting = blob([sortedBook(entries).trimEnd(), comment, ""].join("\n"));
+        let bytesRead = 0;
+        const slice = counting.slice.bind(counting);
+        counting.slice = (begin?: number, end?: number) => {
+            bytesRead += (end ?? counting.size) - (begin ?? 0);
+            return slice(begin, end);
+        };
+        const book = await openYaneuraOuBook(counting);
+        expect(bytesRead).toBeLessThan(comment.length * 4);
+        bytesRead = 0;
+        await book.lookup(keyAfter("1g1f"));
+        expect(bytesRead).toBeLessThan(comment.length * 2.5);
+    });
+
+    it("局面が多く並んだ後に長いコメントがあっても、開くときに読む量がファイルの大きさに比例する程度で済む", async () => {
+        const firsts = [
+            "7g7f",
+            "2g2f",
+            "5g5f",
+            "1g1f",
+            "9g9f",
+            "6g6f",
+            "4g4f",
+            "3g3f",
+            "8g8f",
+            "6i7h",
+        ];
+        const seconds = [
+            "3c3d",
+            "8c8d",
+            "5c5d",
+            "1c1d",
+            "9c9d",
+            "4c4d",
+            "6c6d",
+            "7c7d",
+            "2c2d",
+            "4a3b",
+        ];
+        const thirds = [
+            "2h2g",
+            "6i5h",
+            "4i5h",
+            "3i4h",
+            "7i6h",
+            "5i6h",
+            "1i1h",
+            "9i9h",
+            "8h7g",
+            "3i3h",
+        ];
+        const many: Record<string, string[]> = {};
+        for (const a of firsts)
+            for (const b of seconds)
+                for (const c of thirds) {
+                    try {
+                        many[keyAfter(a, b, c)] = ["1c1d none 0 0 0"];
+                    } catch {
+                        // 指せない組み合わせは使わない。
+                    }
+                }
+        expect(Object.keys(many).length).toBeGreaterThan(500);
+        const counting = blob(`${sortedBook(many)}# ${"x".repeat(1_000_000)}\n`);
+        let bytesRead = 0;
+        const slice = counting.slice.bind(counting);
+        counting.slice = (begin?: number, end?: number) => {
+            bytesRead += (end ?? counting.size) - (begin ?? 0);
+            return slice(begin, end);
+        };
+        await openYaneuraOuBook(counting);
+        expect(bytesRead).toBeLessThan(counting.size * 4);
+    });
+
+    it("一度に読む大きさに NaN を渡しても止まらずに開ける", async () => {
+        const book = await openYaneuraOuBook(blob(sortedBook(entries)), { chunkBytes: Number.NaN });
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
+    });
 });

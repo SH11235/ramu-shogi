@@ -43,7 +43,10 @@ const HEADER = "#YANEURAOU-DB2016";
 /** 並びを確かめるために見る `sfen` の行の数。 */
 const ORDER_SAMPLES = 64;
 
-/** 1 行のうち、手元に持つ頭の文字数（局面の行・手の行はこれより短い。長いコメントの全体は持たない）。 */
+/**
+ * 1 行の長さの上限。局面の行・手の行はこれより短いので、これを超える行は局面の行なら壊れた行とし、
+ * 手の行としては読まない（長いコメントの全体は持たない）。
+ */
 const LINE_HEAD = 256;
 
 interface SfenLine {
@@ -65,7 +68,7 @@ const UTF8_BOM = "\u00EF\u00BB\u00BF";
  * 局面の行か。「sfen」の後ろが英数字でなければ、区切りや手数が壊れていても局面の行として扱い、
  * 探す側と手を読む側で境目の判定をそろえる（壊れた行は valid でなくなり、定跡として読めないとする）。
  */
-const isSfenLine = (line: string): boolean => /^sfen(?![0-9A-Za-z_])/.test(line);
+const isSfenLine = (line: string): boolean => /^[ \t]*sfen(?![0-9A-Za-z_])/.test(line);
 
 /** 局面の行 (`sfen <盤面> <手番> <持ち駒> [<手数>]`) から、手数を除いたキーを取り出す。 */
 function parseSfenLine(line: string): { key: string; valid: boolean } {
@@ -111,7 +114,9 @@ export async function openYaneuraOuBook(
     blob: Blob,
     { chunkBytes: requestedChunkBytes = 8192 }: { chunkBytes?: number } = {},
 ): Promise<YaneuraOuBook> {
-    const chunkBytes = Math.max(1, Math.floor(requestedChunkBytes));
+    const chunkBytes = Number.isFinite(requestedChunkBytes)
+        ? Math.max(1, Math.floor(requestedChunkBytes))
+        : 8192;
     const decodeSlice = async (source: Blob, start: number, end: number): Promise<string> => {
         try {
             return decoder.decode(await source.slice(start, end).arrayBuffer());
@@ -134,11 +139,14 @@ export async function openYaneuraOuBook(
         /** 行の頭（最大 LINE_HEAD 文字、改行を含まない）。 */
         head: string;
         sfen: boolean;
+        /** LINE_HEAD を超える行。 */
+        long: boolean;
     }
     /**
      * `start` から 1 行ずつ読む。改行は新しく読んだ部分だけで探し、長い行は頭だけを持って残りは捨てる。
-     * `next(stopAt)` は、行が `stopAt` 以降に始まるとき、または局面の行でない行が `stopAt` を越えて
-     * 続くとき（次の行は `stopAt` より後ろに始まる）に "beyond" を返す。ファイルの末尾なら null。
+     * `next(stopAt)` は、行が `stopAt` 以降に始まるとき、または LINE_HEAD を超える長い行が `stopAt` を
+     * 越えて続くとき（次の行は `stopAt` より後ろに始まり、長い行そのものは読まない）に "beyond" を返す。
+     * ファイルの末尾なら null。
      */
     const lineReader = (start: number) => {
         let base = start;
@@ -154,23 +162,26 @@ export async function openYaneuraOuBook(
         const next = async (stopAt = Number.POSITIVE_INFINITY): Promise<Line | "beyond" | null> => {
             const lineStart = base + index;
             if (lineStart >= stopAt) return "beyond";
-            while (text.length - index < 5 && (await fill()));
-            if (index >= text.length) return null;
-            const sfen = isSfenLine(text.slice(index, index + 5));
+            if (index >= text.length && !(await fill())) return null;
             let head: string | null = null;
+            let long = false;
             let scanned = index;
             for (;;) {
                 const newline = text.indexOf("\n", scanned);
                 if (newline >= 0) {
-                    head ??= text.slice(index, Math.min(newline, index + LINE_HEAD));
+                    if (head === null) {
+                        long = newline - index > LINE_HEAD;
+                        head = text.slice(index, Math.min(newline, index + LINE_HEAD));
+                    }
                     index = newline + 1;
                     break;
                 }
-                if (!sfen && base + text.length >= stopAt) return "beyond";
-                if (head === null && text.length - index >= LINE_HEAD)
-                    head = text.slice(index, index + LINE_HEAD);
-                if (head !== null) {
-                    // 頭を持ったら、長い行の残りは捨てて、読んだ分だけ位置を進める。
+                if (head !== null || text.length - index > LINE_HEAD) {
+                    // 長い行は局面の行・手の行のどちらとしても読まないので、上限を越えたら先を読まず、
+                    // 頭だけを持って残りは捨てる。
+                    head ??= text.slice(index, index + LINE_HEAD);
+                    long = true;
+                    if (base + text.length >= stopAt) return "beyond";
                     base += text.length;
                     text = "";
                     index = 0;
@@ -187,9 +198,26 @@ export async function openYaneuraOuBook(
                 base += index;
                 index = 0;
             }
-            return { start: lineStart, end: base + index, head: head.replace(/\r$/, ""), sfen };
+            const content = head.replace(/\r$/, "");
+            return {
+                start: lineStart,
+                end: base + index,
+                head: content,
+                sfen: isSfenLine(content),
+                long,
+            };
         };
         return { next };
+    };
+
+    const toSfenLine = (line: Line): SfenLine => {
+        const parsed = parseSfenLine(line.head);
+        return {
+            start: line.start,
+            end: line.end,
+            key: parsed.key,
+            valid: parsed.valid && !line.long,
+        };
     };
 
     /** `offset` 以降・`limit` より前に始まる最初の `sfen` の行。無ければ null。 */
@@ -203,7 +231,7 @@ export async function openYaneuraOuBook(
         for (;;) {
             const line = await reader.next(limit);
             if (line === null || line === "beyond") return null;
-            if (line.sfen) return { start: line.start, end: line.end, ...parseSfenLine(line.head) };
+            if (line.sfen) return toSfenLine(line);
         }
     };
 
@@ -212,16 +240,19 @@ export async function openYaneuraOuBook(
     if (!firstLine.startsWith(HEADER) && !isSfenLine(firstLine))
         throw new YaneuraOuBookError("notBook");
 
-    /** ファイルの最後の `sfen` の行。 */
+    /** ファイルの最後の `sfen` の行。末尾から範囲を倍に広げ、その範囲を 1 つの行読み取りで読む。 */
     const lastSfenLine = async (): Promise<SfenLine | null> => {
         for (let span = chunkBytes; ; span *= 2) {
-            let line = await sfenLineFrom(Math.max(0, size - span));
-            if (line) {
-                for (let next: SfenLine | null = line; next; next = await sfenLineFrom(next.end))
-                    line = next;
-                return line;
+            const from = Math.max(0, size - span);
+            const reader = lineReader(Math.max(0, from - 1));
+            if (from > 0) await reader.next();
+            let last: SfenLine | null = null;
+            for (;;) {
+                const line = await reader.next();
+                if (line === null || line === "beyond") break;
+                if (line.sfen) last = toSfenLine(line);
             }
-            if (span >= size) return null;
+            if (last || from === 0) return last;
         }
     };
 
@@ -275,11 +306,12 @@ export async function openYaneuraOuBook(
             const line = await reader.next();
             if (line === null || line === "beyond") break;
             if (line.sfen) {
-                const parsed = parseSfenLine(line.head);
+                const parsed = toSfenLine(line);
                 if (!parsed.valid) throw new YaneuraOuBookError("notBook");
                 if (parsed.key !== key) break;
                 continue;
             }
+            if (line.long) continue;
             const move = parseMoveLine(line.head);
             if (move && !moves.has(move.usi)) moves.set(move.usi, move);
         }
