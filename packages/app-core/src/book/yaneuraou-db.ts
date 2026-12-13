@@ -38,7 +38,6 @@ export class YaneuraOuBookError extends Error {
     }
 }
 
-const SFEN_TOKEN = "sfen";
 const USI_MOVE = /^(?:[1-9][a-i][1-9][a-i]\+?|[RBGSNLP]\*[1-9][a-i])$/;
 const HEADER = "#YANEURAOU-DB2016";
 /** 並びを確かめるために見る `sfen` の行の数。 */
@@ -60,14 +59,16 @@ const decoder = new TextDecoder("windows-1252");
 const UTF8_BOM = "\u00EF\u00BB\u00BF";
 
 /** 先頭の語が `sfen` の行（局面の行）か。手数などが欠けて壊れていても局面の行として扱う。 */
-const isSfenLine = (line: string): boolean => /^sfen(?:[ \t\r]|$)/.test(line);
+const isSfenLine = (line: string): boolean => /^sfen(?:\s|$)/.test(line);
 
-/** `sfen <盤面> <手番> <持ち駒> [<手数>]` の行から、手数を除いたキーを取り出す。 */
-function parseSfenLine(line: string): { key: string; valid: boolean } | null {
-    const fields = line.trim().split(/\s+/);
-    if (fields[0] !== "sfen") return null;
+/** 局面の行 (`sfen <盤面> <手番> <持ち駒> [<手数>]`) から、手数を除いたキーを取り出す。 */
+function parseSfenLine(line: string): { key: string; valid: boolean } {
+    // 区切りは空白とタブだけを認める（0xA0 などで区切った行は、局面の行だが壊れているとする）。
+    const fields = line.trim().split(/[ \t]+/);
     const key = fields.slice(1, 4).join(" ");
-    let valid = fields.length === 4 || (fields.length === 5 && /^\d+$/.test(fields[4]));
+    let valid =
+        fields[0] === "sfen" &&
+        (fields.length === 4 || (fields.length === 5 && /^\d+$/.test(fields[4])));
     if (valid) {
         try {
             normalizeBookKey(key);
@@ -121,52 +122,59 @@ export async function openYaneuraOuBook(
 
     /** `offset` 以降・`limit` より前に始まる最初の `sfen` の行。無ければ null。 */
     const sfenLineFrom = async (offset: number, limit = size): Promise<SfenLine | null> => {
-        // 行の先頭を見分けるため、1 バイト前から読んで「改行の直後」を探す（先頭の行は例外）。
-        let position = Math.max(0, offset - 1);
-        let carry = "";
-        let carryStart = position;
-        // 読んだ文字列の先頭が行の先頭か（ファイルの先頭、または前の回に行の先頭から持ち越したとき）。
-        let atLineStart = offset === 0;
-        while (position < size) {
-            // 二分探索の上限より後ろは、別の回で見る範囲なので読まない。
-            if (carryStart >= limit) return null;
-            const text = carry + (await read(position, position + chunkBytes));
-            const base = carryStart;
-            let index = -1;
-            if (atLineStart && text.startsWith(SFEN_TOKEN)) index = 0;
-            else {
-                const found = text.indexOf(`\n${SFEN_TOKEN}`);
-                if (found >= 0) index = found + 1;
+        // 1 行ずつ見る。`text` は位置 `base` から読んだ分、`index` は `text` の中の次の行の先頭。
+        let base = Math.max(0, offset - 1);
+        let text = "";
+        let position = base;
+        const fill = async (): Promise<boolean> => {
+            if (position >= size) return false;
+            text += await read(position, position + chunkBytes);
+            position = Math.min(size, position + chunkBytes);
+            return true;
+        };
+        /**
+         * `from` 以降の改行の位置。読んだ分に無ければ続きを読む。ファイルの末尾なら -1。
+         * `bounded` なら、改行が見つからないまま `limit` まで読んだところで -2 を返す
+         * （その後ろで改行が見つかっても、次の行は `limit` より後ろに始まる）。
+         */
+        const newlineFrom = async (from: number, bounded: boolean): Promise<number> => {
+            for (;;) {
+                const found = text.indexOf("\n", from);
+                if (found >= 0) return found;
+                if (bounded && base + text.length >= limit) return -2;
+                if (!(await fill())) return -1;
             }
-            const lineStart = base + index;
-            if (index >= 0 && lineStart >= limit) return null;
-            if (index >= 0) {
-                const newline = text.indexOf("\n", index);
-                if (newline >= 0 || position + chunkBytes >= size) {
-                    const lineEnd = newline >= 0 ? newline + 1 : text.length;
-                    // 「sfenx…」のように先頭の語が違う行は、局面の行ではないので読み進める。
-                    const parsed = parseSfenLine(text.slice(index, lineEnd));
-                    if (parsed) return { start: lineStart, end: base + lineEnd, ...parsed };
-                    carry = text.slice(lineEnd);
-                    carryStart = base + lineEnd;
-                    atLineStart = true;
-                    position += chunkBytes;
-                    continue;
-                }
-                // 行が読んだ範囲の外へ続くので、続きを足して読み直す。
-                carry = text.slice(index);
-                carryStart = base + index;
-                atLineStart = true;
-            } else {
-                // 「\nsfen」が読んだ範囲の境目にまたがっても見つかるよう、末尾を残す。
-                const keep = Math.min(text.length, SFEN_TOKEN.length);
-                carry = text.slice(text.length - keep);
-                carryStart = base + text.length - keep;
-                atLineStart = false;
-            }
-            position += chunkBytes;
+        };
+        let index = 0;
+        if (offset > 0) {
+            // `offset` の 1 バイト前から読み、そこを含む行の次の行から見る。
+            const newline = await newlineFrom(0, true);
+            if (newline < 0) return null;
+            index = newline + 1;
         }
-        return null;
+        for (;;) {
+            // 二分探索の上限より後ろは、別の回で見る範囲なので読まない。
+            if (base + index >= limit) return null;
+            // 行の頭が `sfen` かを見分けるのに要る分（「sfen」と区切りの 5 文字）を読む。
+            while (text.length - index < 5 && (await fill()));
+            if (index >= text.length) return null;
+            const isSfen = isSfenLine(text.slice(index, index + 5));
+            // 局面の行は上限を越えても最後まで読む。そうでない行は上限まで読めば次の行は要らない。
+            const newline = await newlineFrom(index, !isSfen);
+            if (newline === -2) return null;
+            const lineEnd = newline >= 0 ? newline + 1 : text.length;
+            if (isSfen) {
+                const line = text.slice(index, lineEnd);
+                return { start: base + index, end: base + lineEnd, ...parseSfenLine(line) };
+            }
+            index = lineEnd;
+            // 読み終えた分は捨てて、長い区間でも持つ文字列を大きくしない。
+            if (index > chunkBytes) {
+                text = text.slice(index);
+                base += index;
+                index = 0;
+            }
+        }
     };
 
     /**
@@ -269,5 +277,5 @@ export async function openYaneuraOuBook(
         return [...moves.values()];
     };
 
-    return { size, lookup };
+    return { size: blob.size, lookup };
 }

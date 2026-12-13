@@ -220,4 +220,24 @@ describe("openYaneuraOuBook", () => {
             openYaneuraOuBook(blob(`#YANEURAOU-DB2016 1.00\nsfen ${start} 0\n7g7f\nsfen\n`)),
         ).rejects.toEqual(new YaneuraOuBookError("notBook"));
     });
+
+    it("局面の行でない sfen で始まる行の後ろにある、最後の局面を見落とさない", async () => {
+        const book = await openYaneuraOuBook(
+            blob(`#YANEURAOU-DB2016 1.00\nsfenx\nsfen ${start} 0\n7g7f none 0 0 0\n`),
+        );
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("sfen の後ろが空白とタブ以外で区切られた行は、壊れた局面の行として開かない", async () => {
+        const text = `#YANEURAOU-DB2016 1.00\nsfen ${afterP76} 1\n3c3d\nsfen\u00A0${start} 0\n7g7f\n`;
+        const bytes = Uint8Array.from(text, (char) => char.charCodeAt(0));
+        await expect(openYaneuraOuBook(new Blob([bytes]))).rejects.toEqual(
+            new YaneuraOuBookError("notBook"),
+        );
+    });
+
+    it("BOM 付きのファイルでも、大きさは元のファイルのバイト数を返す", async () => {
+        const file = new Blob([`\uFEFF${sortedBook(entries)}`]);
+        expect((await openYaneuraOuBook(file)).size).toBe(file.size);
+    });
 });
