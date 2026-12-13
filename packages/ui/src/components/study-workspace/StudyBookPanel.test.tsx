@@ -53,11 +53,11 @@ const renderPanel = (
 };
 
 describe("StudyBookPanel", () => {
-    it("開く前は定跡ファイルを開くボタンだけを出し、選んだファイルを渡す", () => {
+    it("開く前は見出しと定跡ファイルを選ぶボタンを出し、選んだファイルを渡す", () => {
         const { onOpenFile } = renderPanel({ kind: "closed" });
-        expect(screen.getByRole("button", { name: "定跡ファイルを開く" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "定跡ファイルを選ぶ" })).toBeTruthy();
         const file = new File(["x"], "book.db");
-        fireEvent.change(screen.getByLabelText("定跡ファイルを開く", { selector: "input" }), {
+        fireEvent.change(screen.getByLabelText("定跡ファイルを選ぶ", { selector: "input" }), {
             target: { files: [file] },
         });
         expect(onOpenFile).toHaveBeenCalledWith(file);

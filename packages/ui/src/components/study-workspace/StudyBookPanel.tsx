@@ -13,7 +13,7 @@ import { useRef } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
 import { StudyIconButton } from "./StudyIconButton";
-import { BookIcon, CloseIcon } from "./StudyIcons";
+import { CloseIcon } from "./StudyIcons";
 import { formatStudyScore, studyFirstMoveLabel, studyScoreSide } from "./studyView";
 
 export interface StudyBookPanelMove {
@@ -81,18 +81,24 @@ export function StudyBookPanel({
     );
 
     if (state.kind === "closed") {
+        // 開いた後と同じ形（見出し「定跡」と、ファイル名の位置）にして、候補手と並ぶ参考の欄だと分かるようにする。
         return (
             <section aria-label={t("study.book.groupLabel")} className={card}>
-                <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full justify-center gap-2"
-                    onClick={() => inputRef.current?.click()}
-                >
-                    <BookIcon />
-                    {t("study.book.openButton")}
-                </Button>
-                {fileInput}
+                <div className="flex items-center gap-2 pl-1">
+                    <span className="min-w-0 flex-1 text-sm font-medium text-wafuu-sumi">
+                        {t("study.book.groupLabel")}
+                    </span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={t("study.book.openButton")}
+                        onClick={() => inputRef.current?.click()}
+                    >
+                        {t("study.book.chooseFileLabel")}
+                    </Button>
+                    {fileInput}
+                </div>
             </section>
         );
     }

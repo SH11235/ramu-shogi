@@ -2057,6 +2057,7 @@ export interface MessageArgs {
     "study.analysisSettings.usePassDescription": undefined;
     "study.analysisSettings.usePassLabel": undefined;
     "study.apiError.rateLimited": undefined;
+    "study.book.chooseFileLabel": undefined;
     "study.book.closeButton": undefined;
     "study.book.countColumn": undefined;
     "study.book.groupLabel": undefined;

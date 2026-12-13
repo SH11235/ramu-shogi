@@ -5359,7 +5359,7 @@ describe("StudyWorkspaceView の定跡の欄", () => {
             [`#YANEURAOU-DB2016 1.00\nsfen ${key} 3\n2g2f none 30 0 0\n6i7h none 20 0 0\n`],
             "book.db",
         );
-        fireEvent.change(screen.getByLabelText("定跡ファイルを開く", { selector: "input" }), {
+        fireEvent.change(screen.getByLabelText("定跡ファイルを選ぶ", { selector: "input" }), {
             target: { files: [file] },
         });
         const inNote = await screen.findByRole("button", { name: "☗2六歩(27)へ進む" });

@@ -588,7 +588,7 @@
     "workspaceHeader.shareButton": "Share",
     "workspaceHeader.titleInputLabel": "Study note title",
     "book.groupLabel": "Book",
-    "book.openButton": "Open book file",
+    "book.openButton": "Choose a book file",
     "book.replaceButton": "Open another book file (current: {name})",
     "book.closeButton": "Close book",
     "book.loading": "Loading…",
@@ -598,5 +598,6 @@
     "book.countColumn": "Count",
     "book.notBookError": "Not a YaneuraOu book file (.db)",
     "book.unsortedError": "Book files not sorted by position can't be opened",
-    "book.readError": "Couldn't read the file"
+    "book.readError": "Couldn't read the file",
+    "book.chooseFileLabel": "Choose file"
 }

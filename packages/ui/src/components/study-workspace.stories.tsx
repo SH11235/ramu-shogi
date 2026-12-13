@@ -1288,7 +1288,7 @@ const sampleBook = (() => {
     ].join("\n");
 })();
 
-/** 研究ノートの画面の「定跡ファイルを開く」で、ファイルを選んだことにする。 */
+/** 研究ノートの画面の「定跡ファイルを選ぶ」で、ファイルを選んだことにする。 */
 const openBookFile =
     (text: string, name = "standard_book.db") =>
     async ({ canvasElement }: { canvasElement: HTMLElement }) => {
