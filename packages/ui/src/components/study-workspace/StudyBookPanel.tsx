@@ -145,7 +145,7 @@ export function StudyBookPanel({
                 </div>
             )}
             {moves && moves.length > 0 && (
-                <ol className="-mt-1 flex flex-col">
+                <ol className="-mt-1 flex max-h-80 flex-col overflow-y-auto overscroll-contain">
                     {moves.map((move) => {
                         const score =
                             move.value === null
