@@ -163,4 +163,33 @@ describe("openYaneuraOuBook", () => {
             openYaneuraOuBook(blob("#YANEURAOU-DB2016 1.00\nsfen nonsense x y\nfoo\n")),
         ).rejects.toEqual(new YaneuraOuBookError("notBook"));
     });
+
+    it("ヘッダーの無い BOM 付きのファイルでも、先頭の局面を引ける", async () => {
+        const text = `\uFEFFsfen ${afterP76} 1\n3c3d none 0 0 0\nsfen ${start} 0\n7g7f none 0 0 0\n`;
+        const book = await openYaneuraOuBook(blob(text));
+        expect((await book.lookup(afterP76))?.map((move) => move.usi)).toEqual(["3c3d"]);
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("末尾に長いコメントがあっても、開くときに同じ範囲を何度も読まない", async () => {
+        const comment = `# ${"x".repeat(1_000_000)}`;
+        const counting = blob([sortedBook(entries).trimEnd(), comment, ""].join("\n"));
+        let bytesRead = 0;
+        const slice = counting.slice.bind(counting);
+        counting.slice = (begin?: number, end?: number) => {
+            bytesRead += (end ?? counting.size) - (begin ?? 0);
+            return slice(begin, end);
+        };
+        await openYaneuraOuBook(counting);
+        expect(bytesRead).toBeLessThan(comment.length * 4);
+    });
+
+    it("手数の欄が壊れた sfen の行や、末尾の壊れた sfen の行があれば開かない", async () => {
+        await expect(
+            openYaneuraOuBook(blob(`#YANEURAOU-DB2016 1.00\nsfen ${start} bad\n7g7f\n`)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+        await expect(
+            openYaneuraOuBook(blob(`#YANEURAOU-DB2016 1.00\nsfen ${start} 0\n7g7f\nsfen broken\n`)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+    });
 });

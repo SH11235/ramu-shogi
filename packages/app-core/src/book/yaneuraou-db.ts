@@ -49,6 +49,8 @@ interface SfenLine {
     /** 行の次（改行の後）のバイト位置。 */
     end: number;
     key: string;
+    /** 盤面・手番・持ち駒・手数が局面として読めるか。 */
+    valid: boolean;
 }
 
 // 1 バイトを 1 文字に読む (windows-1252 はどのバイトも 1 文字になる)。コメントに日本語があっても、
@@ -57,10 +59,19 @@ const decoder = new TextDecoder("windows-1252");
 const UTF8_BOM = "\u00EF\u00BB\u00BF";
 
 /** `sfen <盤面> <手番> <持ち駒> [<手数>]` の行から、手数を除いたキーを取り出す。 */
-function sfenLineKey(line: string): string | null {
+function parseSfenLine(line: string): { key: string; valid: boolean } | null {
     const fields = line.trim().split(/\s+/);
-    if (fields[0] !== "sfen" || fields.length < 4) return null;
-    return `${fields[1]} ${fields[2]} ${fields[3]}`;
+    if (fields[0] !== "sfen") return null;
+    const key = fields.slice(1, 4).join(" ");
+    let valid = fields.length === 4 || (fields.length === 5 && /^\d+$/.test(fields[4]));
+    if (valid) {
+        try {
+            normalizeBookKey(key);
+        } catch {
+            valid = false;
+        }
+    }
+    return { key, valid };
 }
 
 function integerOrNull(field: string | undefined): number | null {
@@ -111,18 +122,22 @@ export async function openYaneuraOuBook(
             const text = carry + (await read(position, position + chunkBytes));
             const base = carryStart;
             let index = -1;
-            if (atLineStart && text.startsWith(SFEN_PREFIX)) index = 0;
+            // ファイルの先頭の BOM は飛ばして、1 行目の `sfen` を見る。
+            const lead = base === 0 && text.startsWith(UTF8_BOM) ? UTF8_BOM.length : 0;
+            if (atLineStart && text.startsWith(SFEN_PREFIX, lead)) index = lead;
             else {
                 const found = text.indexOf(`\n${SFEN_PREFIX}`);
                 if (found >= 0) index = found + 1;
             }
-            if (index >= 0 && base + index >= limit) return null;
+            // BOM の後ろから始まる 1 行目は、ファイルの先頭（位置 0）から始まる行として扱う。
+            const lineStart = index === lead && lead > 0 ? base : base + index;
+            if (index >= 0 && lineStart >= limit) return null;
             if (index >= 0) {
                 const newline = text.indexOf("\n", index);
                 if (newline >= 0 || position + chunkBytes >= size) {
                     const lineEnd = newline >= 0 ? newline + 1 : text.length;
-                    const key = sfenLineKey(text.slice(index, lineEnd));
-                    if (key) return { start: base + index, end: base + lineEnd, key };
+                    const parsed = parseSfenLine(text.slice(index, lineEnd));
+                    if (parsed) return { start: lineStart, end: base + lineEnd, ...parsed };
                     carry = text.slice(lineEnd);
                     carryStart = base + lineEnd;
                     atLineStart = true;
@@ -196,18 +211,19 @@ export async function openYaneuraOuBook(
     // 局面として読めない行があれば、定跡のファイルではない。
     const samples: SfenLine[] = [];
     for (let i = 0; i < ORDER_SAMPLES; i++) {
-        const line = await sfenLineFrom(Math.floor((size * i) / ORDER_SAMPLES));
-        if (line && line.start !== samples.at(-1)?.start) samples.push(line);
+        const previous = samples.at(-1);
+        const line = await sfenLineFrom(
+            Math.max(Math.floor((size * i) / ORDER_SAMPLES), previous?.end ?? 0),
+        );
+        // 見つからなければ、そこより後ろに局面は無い（残りの標本の位置から読み直さない）。
+        if (!line) break;
+        samples.push(line);
     }
     const last = await lastSfenLine();
     if (last && last.start !== samples.at(-1)?.start) samples.push(last);
     if (samples.length === 0) throw new YaneuraOuBookError("notBook");
     for (const [index, line] of samples.entries()) {
-        try {
-            normalizeBookKey(line.key);
-        } catch {
-            throw new YaneuraOuBookError("notBook");
-        }
+        if (!line.valid) throw new YaneuraOuBookError("notBook");
         const previous = samples[index - 1];
         if (previous && line.start > previous.start && line.key < previous.key)
             throw new YaneuraOuBookError("unsorted");
