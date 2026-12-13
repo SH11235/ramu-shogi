@@ -6,6 +6,8 @@
  * 1 局面ごとに数 KB ずつだけ読む。
  */
 
+import { normalizeBookKey } from "./book";
+
 export interface YaneuraOuBookMove {
     /** USI の指し手。 */
     usi: string;
@@ -49,7 +51,10 @@ interface SfenLine {
     key: string;
 }
 
-const decoder = new TextDecoder("utf-8");
+// 1 バイトを 1 文字に読む (windows-1252 はどのバイトも 1 文字になる)。コメントに日本語があっても、
+// 文字の位置をそのままバイトの位置として使える。定跡の行は ASCII だけなので、読み取る中身は変わらない。
+const decoder = new TextDecoder("windows-1252");
+const UTF8_BOM = "\u00EF\u00BB\u00BF";
 
 /** `sfen <盤面> <手番> <持ち駒> [<手数>]` の行から、手数を除いたキーを取り出す。 */
 function sfenLineKey(line: string): string | null {
@@ -92,8 +97,8 @@ export async function openYaneuraOuBook(
         }
     };
 
-    /** `offset` 以降で最初に始まる `sfen` の行。無ければ null。 */
-    const sfenLineFrom = async (offset: number): Promise<SfenLine | null> => {
+    /** `offset` 以降・`limit` より前に始まる最初の `sfen` の行。無ければ null。 */
+    const sfenLineFrom = async (offset: number, limit = size): Promise<SfenLine | null> => {
         // 行の先頭を見分けるため、1 バイト前から読んで「改行の直後」を探す（先頭の行は例外）。
         let position = Math.max(0, offset - 1);
         let carry = "";
@@ -101,6 +106,8 @@ export async function openYaneuraOuBook(
         // 読んだ文字列の先頭が行の先頭か（ファイルの先頭、または前の回に行の先頭から持ち越したとき）。
         let atLineStart = offset === 0;
         while (position < size) {
+            // 二分探索の上限より後ろは、別の回で見る範囲なので読まない。
+            if (carryStart >= limit) return null;
             const text = carry + (await read(position, position + chunkBytes));
             const base = carryStart;
             let index = -1;
@@ -109,12 +116,12 @@ export async function openYaneuraOuBook(
                 const found = text.indexOf(`\n${SFEN_PREFIX}`);
                 if (found >= 0) index = found + 1;
             }
+            if (index >= 0 && base + index >= limit) return null;
             if (index >= 0) {
                 const newline = text.indexOf("\n", index);
                 if (newline >= 0 || position + chunkBytes >= size) {
                     const lineEnd = newline >= 0 ? newline + 1 : text.length;
                     const key = sfenLineKey(text.slice(index, lineEnd));
-                    // 1 バイト文字だけの行なので、文字の位置とバイトの位置は一致する。
                     if (key) return { start: base + index, end: base + lineEnd, key };
                     carry = text.slice(lineEnd);
                     carryStart = base + lineEnd;
@@ -138,44 +145,73 @@ export async function openYaneuraOuBook(
         return null;
     };
 
-    /** `start` から始まる局面の手を、次の `sfen` の行の手前まで読む。 */
-    const readMoves = async (line: SfenLine): Promise<YaneuraOuBookMove[]> => {
+    /**
+     * 局面の手を、次の `sfen` の行の手前まで読む。`next` は次の `sfen` の行の先頭の位置（無ければ null）。
+     * 1 バイトを 1 文字に読んでいるので、文字の数をそのままバイトの位置として足せる。
+     */
+    const readMoves = async (
+        line: SfenLine,
+    ): Promise<{ moves: YaneuraOuBookMove[]; next: number | null }> => {
         const moves: YaneuraOuBookMove[] = [];
         let position = line.end;
+        let restStart = position;
         let rest = "";
         while (position < size) {
             const text = rest + (await read(position, position + chunkBytes));
             position += chunkBytes;
             const lines = text.split("\n");
-            rest = position < size ? (lines.pop() ?? "") : "";
+            const tail = position < size ? (lines.pop() ?? "") : "";
+            let lineStart = restStart;
             for (const raw of lines) {
-                if (raw.startsWith(SFEN_PREFIX)) return moves;
+                if (raw.startsWith(SFEN_PREFIX)) return { moves, next: lineStart };
                 const move = parseMoveLine(raw);
                 if (move) moves.push(move);
+                lineStart += raw.length + 1;
             }
+            rest = tail;
+            restStart = lineStart;
         }
-        if (rest && !rest.startsWith(SFEN_PREFIX)) {
-            const move = parseMoveLine(rest);
-            if (move) moves.push(move);
-        }
-        return moves;
+        return { moves, next: null };
     };
 
     const head = await read(0, Math.min(size, 4096));
-    const firstLine = head.split("\n", 1)[0]?.replace(/^﻿/, "").trim() ?? "";
+    const firstLine = head.split("\n", 1)[0]?.replace(UTF8_BOM, "").trim() ?? "";
     if (!firstLine.startsWith(HEADER) && !firstLine.startsWith(SFEN_PREFIX))
         throw new YaneuraOuBookError("notBook");
 
-    // 並んでいないファイルは二分探索で引けないので、ところどころの `sfen` の行の順を見て断る。
-    let previous: SfenLine | null = null;
-    for (let i = 0; i <= ORDER_SAMPLES; i++) {
+    /** ファイルの最後の `sfen` の行。 */
+    const lastSfenLine = async (): Promise<SfenLine | null> => {
+        for (let span = chunkBytes; ; span *= 2) {
+            let line = await sfenLineFrom(Math.max(0, size - span));
+            if (line) {
+                for (let next: SfenLine | null = line; next; next = await sfenLineFrom(next.end))
+                    line = next;
+                return line;
+            }
+            if (span >= size) return null;
+        }
+    };
+
+    // 並んでいないファイルは二分探索で引けないので、ところどころと最後の `sfen` の行の順を見て断る。
+    // 局面として読めない行があれば、定跡のファイルではない。
+    const samples: SfenLine[] = [];
+    for (let i = 0; i < ORDER_SAMPLES; i++) {
         const line = await sfenLineFrom(Math.floor((size * i) / ORDER_SAMPLES));
-        if (!line) break;
+        if (line && line.start !== samples.at(-1)?.start) samples.push(line);
+    }
+    const last = await lastSfenLine();
+    if (last && last.start !== samples.at(-1)?.start) samples.push(last);
+    if (samples.length === 0) throw new YaneuraOuBookError("notBook");
+    for (const [index, line] of samples.entries()) {
+        try {
+            normalizeBookKey(line.key);
+        } catch {
+            throw new YaneuraOuBookError("notBook");
+        }
+        const previous = samples[index - 1];
         if (previous && line.start > previous.start && line.key < previous.key)
             throw new YaneuraOuBookError("unsorted");
-        previous = line;
     }
-    if (!previous) throw new YaneuraOuBookError("notBook");
 
     const lookup = async (key: string): Promise<YaneuraOuBookMove[] | null> => {
         // 同じ局面が続けて書かれていることがあるので、最初の行を探して、そこから同じ局面の行をまとめる。
@@ -184,8 +220,8 @@ export async function openYaneuraOuBook(
         let first: SfenLine | null = null;
         while (low < high) {
             const middle = Math.floor((low + high) / 2);
-            const line = await sfenLineFrom(middle);
-            if (!line || line.start >= high) {
+            const line = await sfenLineFrom(middle, high);
+            if (!line) {
                 high = middle;
                 continue;
             }
@@ -198,9 +234,9 @@ export async function openYaneuraOuBook(
         if (!first) return null;
         const moves = new Map<string, YaneuraOuBookMove>();
         for (let line: SfenLine | null = first; line && line.key === key; ) {
-            for (const move of await readMoves(line))
-                if (!moves.has(move.usi)) moves.set(move.usi, move);
-            line = await sfenLineFrom(line.end);
+            const read = await readMoves(line);
+            for (const move of read.moves) if (!moves.has(move.usi)) moves.set(move.usi, move);
+            line = read.next === null ? null : await sfenLineFrom(read.next);
         }
         return [...moves.values()];
     };

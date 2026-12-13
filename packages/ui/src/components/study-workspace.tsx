@@ -2204,7 +2204,14 @@ function StudyWorkspaceContent({
                 canAddMoves={!readOnly && !editingDisabled}
                 onOpenFile={studyBook.openFile}
                 onClose={studyBook.close}
-                onPlayMove={(usi) => void editing.playMove(usi)}
+                onPlayMove={(usi) => {
+                    // ノートにある手へは、閲覧だけのノートでも移れる（足すのは編集できるときだけ）。
+                    const existing = currentNode.children.find(
+                        (childId) => fullTree.nodes.get(childId)?.usiMove === usi,
+                    );
+                    if (existing) navigateTo(existing);
+                    else void editing.playMove(usi);
+                }}
                 compact={isMobile}
             />
         </div>

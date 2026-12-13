@@ -39,9 +39,12 @@ export function useStudyBook(
     close: () => void;
 } {
     const [opened, setOpened] = useState<Opened>({ kind: "closed" });
+    // 引いた結果は、どの定跡のどの局面の結果かと組にして持つ（局面を移った後や開き直した後に届いた古い結果を出さない）。
     const [found, setFound] = useState<{
+        book: YaneuraOuBook;
         nodeId: string;
         moves: readonly StudyBookPanelMove[] | null;
+        failed: boolean;
     } | null>(null);
     // 開く操作が重なったら、最後に選んだファイルだけを採る。
     const openSeq = useRef(0);
@@ -90,24 +93,16 @@ export function useStudyBook(
                                       row.value === null
                                           ? null
                                           : position.turn === "gote"
-                                            ? -row.value
+                                            ? // 0 の符号を返して -0 にしない。
+                                              0 - row.value
                                             : row.value,
                                   count: row.count,
                                   inNote: false,
                               }));
-                setFound({ nodeId, moves });
+                setFound({ book, nodeId, moves, failed: false });
             },
             () => {
-                if (!cancelled)
-                    setOpened((current) =>
-                        current.kind === "open"
-                            ? {
-                                  kind: "error",
-                                  fileName: current.fileName,
-                                  message: t("study.book.readError"),
-                              }
-                            : current,
-                    );
+                if (!cancelled) setFound({ book, nodeId, moves: null, failed: true });
             },
         );
         return () => {
@@ -117,8 +112,14 @@ export function useStudyBook(
 
     if (opened.kind === "closed") return { state: opened, openFile, close };
     if (opened.kind !== "open") return { state: opened, openFile, close };
-    if (!found || found.nodeId !== nodeId)
+    if (!found || found.book !== opened.book || found.nodeId !== nodeId)
         return { state: { kind: "loading", fileName: opened.fileName }, openFile, close };
+    if (found.failed)
+        return {
+            state: { kind: "error", fileName: opened.fileName, message: t("study.book.readError") },
+            openFile,
+            close,
+        };
     return {
         state: {
             kind: "ready",

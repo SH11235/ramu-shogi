@@ -94,4 +94,73 @@ describe("openYaneuraOuBook", () => {
             new YaneuraOuBookError("notBook"),
         );
     });
+
+    it("日本語のコメント行や BOM があっても、局面の位置がずれずに引ける", async () => {
+        const text =
+            "\uFEFF" +
+            [
+                "#YANEURAOU-DB2016 1.00",
+                // ▲7六歩の後の局面のキーは、平手の局面のキーより文字の順で前にある。
+                `sfen ${afterP76} 1`,
+                "// 角道を開ける",
+                "3c3d none -40 16 5",
+                `sfen ${start} 0`,
+                "// 序盤の定跡（コメント）",
+                "7g7f none 30 20 12",
+            ].join("\n");
+        const book = await openYaneuraOuBook(blob(text), { chunkBytes: 11 });
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+        expect((await book.lookup(afterP76))?.map((move) => move.usi)).toEqual(["3c3d"]);
+    });
+
+    it("日本語のコメントの後ろの、どの局面にも属さない手を拾わない", async () => {
+        const text = [
+            "#YANEURAOU-DB2016 1.00",
+            `# ${"あ".repeat(62)}`,
+            "2g2f none 999 10 5",
+            `sfen ${start} 0`,
+            "7g7f none 30 20 12",
+        ].join("\n");
+        const book = await openYaneuraOuBook(blob(text));
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("逆順の局面の後ろに長いコメントがあっても、最後の局面まで比べて断る", async () => {
+        const text = [
+            "#YANEURAOU-DB2016 1.00",
+            `sfen ${start} 0`,
+            "7g7f none 0 0 0",
+            `sfen ${afterP76} 1`,
+            "3c3d none 0 0 0",
+            `# ${"x".repeat(20_000)}`,
+        ].join("\n");
+        await expect(openYaneuraOuBook(blob(text))).rejects.toEqual(
+            new YaneuraOuBookError("unsorted"),
+        );
+    });
+
+    it("局面の間に長いコメントがあっても、二分探索で同じ範囲を何度も読まない", async () => {
+        const comment = `# ${"x".repeat(1_000_000)}`;
+        const text = [sortedBook(entries).trimEnd(), comment, ""].join("\n");
+        let bytesRead = 0;
+        const counting = blob(text);
+        const slice = counting.slice.bind(counting);
+        counting.slice = (begin?: number, end?: number) => {
+            bytesRead += (end ?? counting.size) - (begin ?? 0);
+            return slice(begin, end);
+        };
+        const book = await openYaneuraOuBook(counting);
+        // 局面の行の無い区間は、そこに局面が無いことを確かめるため一度は読む。読む量はその長さに比例する。
+        for (const key of [start, keyAfter("1g1f")]) {
+            bytesRead = 0;
+            await book.lookup(key);
+            expect(bytesRead).toBeLessThan(comment.length * 2.5);
+        }
+    });
+
+    it("局面として読めない sfen の行があれば、定跡のファイルとして開かない", async () => {
+        await expect(
+            openYaneuraOuBook(blob("#YANEURAOU-DB2016 1.00\nsfen nonsense x y\nfoo\n")),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+    });
 });

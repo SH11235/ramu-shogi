@@ -101,8 +101,7 @@ export function StudyBookPanel({
     const showsCount = moves?.some((move) => move.count !== null && move.count > 0) ?? false;
     return (
         <section aria-label={t("study.book.groupLabel")} className={card}>
-            <div className="flex items-center gap-2">
-                <BookIcon className="text-wafuu-sumi-light" />
+            <div className="flex items-center gap-2 pl-1">
                 <span className="shrink-0 text-sm font-medium text-wafuu-sumi">
                     {t("study.book.groupLabel")}
                 </span>
@@ -140,12 +139,18 @@ export function StudyBookPanel({
                     <span className="flex-1" />
                     <span className="w-14 text-right">{t("study.book.valueColumn")}</span>
                     {showsCount && (
-                        <span className="w-12 text-right">{t("study.book.countColumn")}</span>
+                        <span className="w-14 text-right">{t("study.book.countColumn")}</span>
                     )}
                 </div>
             )}
             {moves && moves.length > 0 && (
-                <ol className="-mt-1 flex max-h-80 flex-col overflow-y-auto overscroll-contain">
+                <ol
+                    className={cn(
+                        "-mt-1 flex flex-col",
+                        // スマホは画面ごと縦に送るので、欄の中に別の送りを作らない。
+                        !compact && "max-h-80 overflow-y-auto",
+                    )}
+                >
                     {moves.map((move) => {
                         const score =
                             move.value === null
@@ -161,7 +166,7 @@ export function StudyBookPanel({
                                     onClick={() => onPlayMove(move.usi)}
                                     aria-label={t("study.book.playMoveButton", { move: label })}
                                     className={cn(
-                                        "flex w-full items-baseline gap-2 rounded-md px-1 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
+                                        "flex w-full items-baseline gap-2 rounded-md px-1 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                                         compact ? "py-1" : "py-1.5",
                                     )}
                                 >
@@ -184,7 +189,7 @@ export function StudyBookPanel({
                                         {formatStudyScore(score)}
                                     </span>
                                     {showsCount && (
-                                        <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
+                                        <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
                                             {move.count ?? ""}
                                         </span>
                                     )}

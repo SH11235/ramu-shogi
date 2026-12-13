@@ -1,8 +1,11 @@
 import {
     applyStudyOps,
+    applyUsiMoveStrict,
     buildStudyLayerSpec,
+    createInitialPositionState,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
+    positionToBookKey,
     type StudyBookReading,
     type StudyDocument,
     type StudyOp,
@@ -5336,5 +5339,36 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         } finally {
             vi.unstubAllGlobals();
         }
+    });
+});
+
+describe("StudyWorkspaceView の定跡の欄", () => {
+    it("閲覧のみのノートでも、ノートにある定跡手を押すとその手へ進み、ノートに無い手は押せない", async () => {
+        const { doc, ids } = createTestStudy();
+        const onOps = vi.fn();
+        render(<Harness initialDoc={doc} initialNodeId={ids[2]} readOnly onOps={onOps} />);
+        // ▲7六歩 △3四歩 の局面の定跡。
+        const after = (moves: string[]) =>
+            moves.reduce((state, usi) => {
+                const result = applyUsiMoveStrict(state, usi);
+                if (!result.ok) throw Error(usi);
+                return result.next;
+            }, createInitialPositionState());
+        const key = positionToBookKey(after(["7g7f", "3c3d"]));
+        const file = new File(
+            [`#YANEURAOU-DB2016 1.00\nsfen ${key} 3\n2g2f none 30 0 0\n6i7h none 20 0 0\n`],
+            "book.db",
+        );
+        fireEvent.change(screen.getByLabelText("定跡ファイルを開く", { selector: "input" }), {
+            target: { files: [file] },
+        });
+        const inNote = await screen.findByRole("button", { name: "☗2六歩(27)へ進む" });
+        expect(
+            (screen.getByRole("button", { name: "☗7八金(69)へ進む" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
+        fireEvent.click(inNote);
+        await waitFor(() => expect(screen.getByText("3 / 4")).toBeTruthy());
+        expect(onOps).not.toHaveBeenCalled();
     });
 });
