@@ -432,4 +432,26 @@ describe("openYaneuraOuBook", () => {
             openYaneuraOuBook(blob(cut)).then((book) => book.lookup(afterP76)),
         ).rejects.toEqual(new YaneuraOuBookError("notBook"));
     });
+
+    it("ヘッダーの無い定跡で、先頭の空行やコメントを読み飛ばして開く", async () => {
+        const book = await openYaneuraOuBook(
+            blob(`\n// opening notes\n# memo\nsfen ${start} 0\n7g7f none 30 20 12\n`),
+        );
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("256 文字の手の行の CR と LF が読む範囲の境目で分かれても、手を読む", async () => {
+        const move = "7g7f none 30 20 12";
+        const padded = move + " ".repeat(256 - move.length);
+        const prefix = `#YANEURAOU-DB2016 1.00\r\nsfen ${start} 0\r\n`;
+        const text = `${prefix}${padded}\r\n`;
+        // 手の行は局面の行の直後から読むので、そこから CR までの長さで読む範囲が切れるようにする。
+        const book = await openYaneuraOuBook(blob(text), { chunkBytes: padded.length + 1 });
+        expect((await book.lookup(start))?.map((row) => row.usi)).toEqual(["7g7f"]);
+    });
+
+    it("空白だけの長い行は、壊れた局面の行としない", async () => {
+        const book = await openYaneuraOuBook(blob(`${sortedBook(entries)}${" ".repeat(300)}\n`));
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
+    });
 });

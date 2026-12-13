@@ -182,7 +182,8 @@ export async function openYaneuraOuBook(
                     complete = true;
                     break;
                 }
-                if (head !== null || text.length - index > LINE_HEAD) {
+                // CRLF の CR だけが先に読めていることがあるので、1 文字の余裕をみて長い行とする。
+                if (head !== null || text.length - index > LINE_HEAD + 1) {
                     // 長い行は局面の行・手の行のどちらとしても読まないので、上限を越えたら先を読まず、
                     // 頭だけを持って残りは捨てる。
                     head ??= text.slice(index, index + LINE_HEAD);
@@ -206,7 +207,9 @@ export async function openYaneuraOuBook(
             }
             const content = head.replace(/\r$/, "").slice(0, LINE_HEAD);
             // 長い行の頭が空白と「sfen」の途中だけなら、頭で切れた局面の行として扱う（壊れた行になる）。
-            const sfen = isSfenLine(content) || (long && /^[ \t]*(?:s|sf|sfe)?$/.test(content));
+            const sfen =
+                isSfenLine(content) ||
+                (long && content.length === LINE_HEAD && /^[ \t]*(?:s|sf|sfe)$/.test(content));
             return {
                 start: lineStart,
                 end: base + index,
@@ -245,8 +248,13 @@ export async function openYaneuraOuBook(
     };
 
     const head = await read(0, Math.min(size, 4096));
-    const firstLine = head.split("\n", 1)[0]?.trim() ?? "";
-    if (!firstLine.startsWith(HEADER) && !isSfenLine(firstLine))
+    // やねうら王の読み込みと同じく、空行・「#」の行・「//」のコメント行を読み飛ばした最初の行で見分ける。
+    // 読んだ範囲がそれだけなら、後の標本の検査に任せる。
+    const firstLine = head
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line && (line.startsWith(HEADER) || !/^(?:#|\/\/)/.test(line)));
+    if (firstLine !== undefined && !firstLine.startsWith(HEADER) && !isSfenLine(firstLine))
         throw new YaneuraOuBookError("notBook");
 
     /** ファイルの最後の `sfen` の行。末尾から範囲を倍に広げ、その範囲を 1 つの行読み取りで読む。 */
