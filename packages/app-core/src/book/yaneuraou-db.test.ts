@@ -240,4 +240,67 @@ describe("openYaneuraOuBook", () => {
         const file = new Blob([`\uFEFF${sortedBook(entries)}`]);
         expect((await openYaneuraOuBook(file)).size).toBe(file.size);
     });
+
+    it("UTF-8 の NBSP で区切った壊れた局面の行を境目として扱い、前の局面に次の手を混ぜない", async () => {
+        const text = [
+            "#YANEURAOU-DB2016 1.00",
+            `sfen ${afterP76} 1`,
+            "3c3d none 0 0 0",
+            `sfen\u00A0${start} 0`,
+            "7g7f none 0 0 0",
+        ].join("\n");
+        await expect(
+            openYaneuraOuBook(new Blob([text])).then((book) => book.lookup(afterP76)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+    });
+
+    it("正規の表記でない局面の行（持ち駒の順・0xA0 の区切り）は開かない", async () => {
+        const [board, turn] = start.split(" ");
+        for (const line of [`sfen ${board} ${turn} PR 1`, `sfen ${board}\u00A0${turn} - 1`]) {
+            const bytes = Uint8Array.from(`#YANEURAOU-DB2016 1.00\n${line}\n7g7f\n`, (char) =>
+                char.charCodeAt(0),
+            );
+            await expect(openYaneuraOuBook(new Blob([bytes]))).rejects.toEqual(
+                new YaneuraOuBookError("notBook"),
+            );
+        }
+    });
+
+    it("とても長い 1 行があっても、開く・引く時間が長さに比例する程度で済む", async () => {
+        const book = await openYaneuraOuBook(
+            blob(`${sortedBook(entries)}# ${"x".repeat(8 * 1024 * 1024)}\n`),
+        );
+        const started = performance.now();
+        await book.lookup(start);
+        await book.lookup(keyAfter("1g1f"));
+        expect(performance.now() - started).toBeLessThan(4000);
+    });
+
+    it("同じ局面が何度も続けて書かれていても、読んだ範囲を読み直さない", async () => {
+        const text = [
+            "#YANEURAOU-DB2016 1.00",
+            ...Array.from({ length: 1024 }, (_, i) => [
+                `sfen ${start} ${i}`,
+                "7g7f none 0 0 0",
+            ]).flat(),
+            "",
+        ].join("\n");
+        const counting = blob(text);
+        let bytesRead = 0;
+        const slice = counting.slice.bind(counting);
+        counting.slice = (begin?: number, end?: number) => {
+            bytesRead += (end ?? counting.size) - (begin ?? 0);
+            return slice(begin, end);
+        };
+        const book = await openYaneuraOuBook(counting);
+        bytesRead = 0;
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+        // 二分探索の 1 歩ごとに読む分と、続きを 1 回順に読む分だけで済む。
+        expect(bytesRead).toBeLessThan(counting.size * 4);
+    });
+
+    it("一度に読む大きさに 0 を渡しても止まらずに開ける", async () => {
+        const book = await openYaneuraOuBook(blob(sortedBook(entries)), { chunkBytes: 0 });
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
+    });
 });

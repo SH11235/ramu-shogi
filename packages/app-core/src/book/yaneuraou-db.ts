@@ -43,6 +43,9 @@ const HEADER = "#YANEURAOU-DB2016";
 /** 並びを確かめるために見る `sfen` の行の数。 */
 const ORDER_SAMPLES = 64;
 
+/** 1 行のうち、手元に持つ頭の文字数（局面の行・手の行はこれより短い。長いコメントの全体は持たない）。 */
+const LINE_HEAD = 256;
+
 interface SfenLine {
     /** 行の先頭のバイト位置。 */
     start: number;
@@ -58,8 +61,11 @@ interface SfenLine {
 const decoder = new TextDecoder("windows-1252");
 const UTF8_BOM = "\u00EF\u00BB\u00BF";
 
-/** 先頭の語が `sfen` の行（局面の行）か。手数などが欠けて壊れていても局面の行として扱う。 */
-const isSfenLine = (line: string): boolean => /^sfen(?:\s|$)/.test(line);
+/**
+ * 局面の行か。「sfen」の後ろが英数字でなければ、区切りや手数が壊れていても局面の行として扱い、
+ * 探す側と手を読む側で境目の判定をそろえる（壊れた行は valid でなくなり、定跡として読めないとする）。
+ */
+const isSfenLine = (line: string): boolean => /^sfen(?![0-9A-Za-z_])/.test(line);
 
 /** 局面の行 (`sfen <盤面> <手番> <持ち駒> [<手数>]`) から、手数を除いたキーを取り出す。 */
 function parseSfenLine(line: string): { key: string; valid: boolean } {
@@ -69,9 +75,10 @@ function parseSfenLine(line: string): { key: string; valid: boolean } {
     let valid =
         fields[0] === "sfen" &&
         (fields.length === 4 || (fields.length === 5 && /^\d+$/.test(fields[4])));
+    // 並びと引くときの比べ方は元の文字列で行うので、正規の表記（持ち駒の順など）と一致する行だけを認める。
     if (valid) {
         try {
-            normalizeBookKey(key);
+            valid = normalizeBookKey(key) === key;
         } catch {
             valid = false;
         }
@@ -102,8 +109,9 @@ function parseMoveLine(line: string): YaneuraOuBookMove | null {
  */
 export async function openYaneuraOuBook(
     blob: Blob,
-    { chunkBytes = 8192 }: { chunkBytes?: number } = {},
+    { chunkBytes: requestedChunkBytes = 8192 }: { chunkBytes?: number } = {},
 ): Promise<YaneuraOuBook> {
+    const chunkBytes = Math.max(1, Math.floor(requestedChunkBytes));
     const decodeSlice = async (source: Blob, start: number, end: number): Promise<string> => {
         try {
             return decoder.decode(await source.slice(start, end).arrayBuffer());
@@ -120,90 +128,83 @@ export async function openYaneuraOuBook(
     const read = (start: number, end: number): Promise<string> =>
         decodeSlice(data, start, Math.min(end, size));
 
-    /** `offset` 以降・`limit` より前に始まる最初の `sfen` の行。無ければ null。 */
-    const sfenLineFrom = async (offset: number, limit = size): Promise<SfenLine | null> => {
-        // 1 行ずつ見る。`text` は位置 `base` から読んだ分、`index` は `text` の中の次の行の先頭。
-        let base = Math.max(0, offset - 1);
+    interface Line {
+        start: number;
+        end: number;
+        /** 行の頭（最大 LINE_HEAD 文字、改行を含まない）。 */
+        head: string;
+        sfen: boolean;
+    }
+    /**
+     * `start` から 1 行ずつ読む。改行は新しく読んだ部分だけで探し、長い行は頭だけを持って残りは捨てる。
+     * `next(stopAt)` は、行が `stopAt` 以降に始まるとき、または局面の行でない行が `stopAt` を越えて
+     * 続くとき（次の行は `stopAt` より後ろに始まる）に "beyond" を返す。ファイルの末尾なら null。
+     */
+    const lineReader = (start: number) => {
+        let base = start;
         let text = "";
-        let position = base;
+        let position = start;
+        let index = 0;
         const fill = async (): Promise<boolean> => {
             if (position >= size) return false;
             text += await read(position, position + chunkBytes);
             position = Math.min(size, position + chunkBytes);
             return true;
         };
-        /**
-         * `from` 以降の改行の位置。読んだ分に無ければ続きを読む。ファイルの末尾なら -1。
-         * `bounded` なら、改行が見つからないまま `limit` まで読んだところで -2 を返す
-         * （その後ろで改行が見つかっても、次の行は `limit` より後ろに始まる）。
-         */
-        const newlineFrom = async (from: number, bounded: boolean): Promise<number> => {
-            for (;;) {
-                const found = text.indexOf("\n", from);
-                if (found >= 0) return found;
-                if (bounded && base + text.length >= limit) return -2;
-                if (!(await fill())) return -1;
-            }
-        };
-        let index = 0;
-        if (offset > 0) {
-            // `offset` の 1 バイト前から読み、そこを含む行の次の行から見る。
-            const newline = await newlineFrom(0, true);
-            if (newline < 0) return null;
-            index = newline + 1;
-        }
-        for (;;) {
-            // 二分探索の上限より後ろは、別の回で見る範囲なので読まない。
-            if (base + index >= limit) return null;
-            // 行の頭が `sfen` かを見分けるのに要る分（「sfen」と区切りの 5 文字）を読む。
+        const next = async (stopAt = Number.POSITIVE_INFINITY): Promise<Line | "beyond" | null> => {
+            const lineStart = base + index;
+            if (lineStart >= stopAt) return "beyond";
             while (text.length - index < 5 && (await fill()));
             if (index >= text.length) return null;
-            const isSfen = isSfenLine(text.slice(index, index + 5));
-            // 局面の行は上限を越えても最後まで読む。そうでない行は上限まで読めば次の行は要らない。
-            const newline = await newlineFrom(index, !isSfen);
-            if (newline === -2) return null;
-            const lineEnd = newline >= 0 ? newline + 1 : text.length;
-            if (isSfen) {
-                const line = text.slice(index, lineEnd);
-                return { start: base + index, end: base + lineEnd, ...parseSfenLine(line) };
+            const sfen = isSfenLine(text.slice(index, index + 5));
+            let head: string | null = null;
+            let scanned = index;
+            for (;;) {
+                const newline = text.indexOf("\n", scanned);
+                if (newline >= 0) {
+                    head ??= text.slice(index, Math.min(newline, index + LINE_HEAD));
+                    index = newline + 1;
+                    break;
+                }
+                if (!sfen && base + text.length >= stopAt) return "beyond";
+                if (head === null && text.length - index >= LINE_HEAD)
+                    head = text.slice(index, index + LINE_HEAD);
+                if (head !== null) {
+                    // 頭を持ったら、長い行の残りは捨てて、読んだ分だけ位置を進める。
+                    base += text.length;
+                    text = "";
+                    index = 0;
+                }
+                scanned = text.length;
+                if (!(await fill())) {
+                    head ??= text.slice(index);
+                    index = text.length;
+                    break;
+                }
             }
-            index = lineEnd;
-            // 読み終えた分は捨てて、長い区間でも持つ文字列を大きくしない。
             if (index > chunkBytes) {
                 text = text.slice(index);
                 base += index;
                 index = 0;
             }
-        }
+            return { start: lineStart, end: base + index, head: head.replace(/\r$/, ""), sfen };
+        };
+        return { next };
     };
 
-    /**
-     * 局面の手を、次の `sfen` の行の手前まで読む。`next` は次の `sfen` の行の先頭の位置（無ければ null）。
-     * 1 バイトを 1 文字に読んでいるので、文字の数をそのままバイトの位置として足せる。
-     */
-    const readMoves = async (
-        line: SfenLine,
-    ): Promise<{ moves: YaneuraOuBookMove[]; next: number | null }> => {
-        const moves: YaneuraOuBookMove[] = [];
-        let position = line.end;
-        let restStart = position;
-        let rest = "";
-        while (position < size) {
-            const text = rest + (await read(position, position + chunkBytes));
-            position += chunkBytes;
-            const lines = text.split("\n");
-            const tail = position < size ? (lines.pop() ?? "") : "";
-            let lineStart = restStart;
-            for (const raw of lines) {
-                if (isSfenLine(raw)) return { moves, next: lineStart };
-                const move = parseMoveLine(raw);
-                if (move) moves.push(move);
-                lineStart += raw.length + 1;
-            }
-            rest = tail;
-            restStart = lineStart;
+    /** `offset` 以降・`limit` より前に始まる最初の `sfen` の行。無ければ null。 */
+    const sfenLineFrom = async (offset: number, limit = size): Promise<SfenLine | null> => {
+        // `offset` の 1 バイト前から読み、そこを含む行を読み飛ばして、次の行から見る。
+        const reader = lineReader(Math.max(0, offset - 1));
+        if (offset > 0) {
+            const partial = await reader.next(limit);
+            if (partial === null || partial === "beyond") return null;
         }
-        return { moves, next: null };
+        for (;;) {
+            const line = await reader.next(limit);
+            if (line === null || line === "beyond") return null;
+            if (line.sfen) return { start: line.start, end: line.end, ...parseSfenLine(line.head) };
+        }
     };
 
     const head = await read(0, Math.min(size, 4096));
@@ -267,12 +268,20 @@ export async function openYaneuraOuBook(
             }
         }
         if (!first) return null;
+        // 最初の行から 1 つの読み取りで読み進め、同じ局面が続く間の手をまとめる。
         const moves = new Map<string, YaneuraOuBookMove>();
-        for (let line: SfenLine | null = first; line && line.key === key; ) {
-            const read = await readMoves(line);
-            for (const move of read.moves) if (!moves.has(move.usi)) moves.set(move.usi, move);
-            line = read.next === null ? null : await sfenLineFrom(read.next);
-            if (line && !line.valid) throw new YaneuraOuBookError("notBook");
+        const reader = lineReader(first.end);
+        for (;;) {
+            const line = await reader.next();
+            if (line === null || line === "beyond") break;
+            if (line.sfen) {
+                const parsed = parseSfenLine(line.head);
+                if (!parsed.valid) throw new YaneuraOuBookError("notBook");
+                if (parsed.key !== key) break;
+                continue;
+            }
+            const move = parseMoveLine(line.head);
+            if (move && !moves.has(move.usi)) moves.set(move.usi, move);
         }
         return [...moves.values()];
     };
