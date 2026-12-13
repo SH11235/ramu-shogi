@@ -192,4 +192,32 @@ describe("openYaneuraOuBook", () => {
             openYaneuraOuBook(blob(`#YANEURAOU-DB2016 1.00\nsfen ${start} 0\n7g7f\nsfen broken\n`)),
         ).rejects.toEqual(new YaneuraOuBookError("notBook"));
     });
+
+    it("ヘッダーの無い BOM 付きのファイルで、先頭の局面の行が読む範囲の境目をまたいでも引ける", async () => {
+        const text = `\uFEFFsfen ${afterP76} 1\n3c3d none 0 0 0\nsfen ${start} 0\n7g7f none 0 0 0\n`;
+        const book = await openYaneuraOuBook(blob(text), { chunkBytes: 16 });
+        expect((await book.lookup(afterP76))?.map((move) => move.usi)).toEqual(["3c3d"]);
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("標本に入らなかった壊れた sfen の行に引くときに当たったら、定跡として読めないとする", async () => {
+        const text = [
+            "#YANEURAOU-DB2016 1.00",
+            `sfen ${afterP76} 1`,
+            "3c3d none 0 0 0",
+            "sfen broken",
+            `sfen ${start} 0`,
+            "7g7f none 0 0 0",
+            `# ${"x".repeat(10_000)}`,
+        ].join("\n");
+        await expect(
+            openYaneuraOuBook(blob(text)).then((book) => book.lookup(start)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+    });
+
+    it("末尾が sfen だけの行は局面の行として扱い、手に入れない", async () => {
+        await expect(
+            openYaneuraOuBook(blob(`#YANEURAOU-DB2016 1.00\nsfen ${start} 0\n7g7f\nsfen\n`)),
+        ).rejects.toEqual(new YaneuraOuBookError("notBook"));
+    });
 });
