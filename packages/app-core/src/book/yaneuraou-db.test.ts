@@ -454,4 +454,40 @@ describe("openYaneuraOuBook", () => {
         const book = await openYaneuraOuBook(blob(`${sortedBook(entries)}${" ".repeat(300)}\n`));
         expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
     });
+
+    it("先後を反転した形でしか書かれていない局面は、反転して引き、手も反転して返す", async () => {
+        // 平手を先後反転した局面は、同じ盤で後手番の局面。
+        const [board] = start.split(" ");
+        const book = await openYaneuraOuBook(
+            blob(
+                `#YANEURAOU-DB2016 1.00\nsfen ${board} w - 1\n3c3d none 40 10 5\nP*4d none 0 0 0\n8b2b+ none 0 0 0\n`,
+            ),
+        );
+        expect(await book.lookup(start)).toEqual([
+            { usi: "7g7f", value: 40, depth: 10, count: 5 },
+            { usi: "P*6f", value: 0, depth: 0, count: 0 },
+            { usi: "2h8h+", value: 0, depth: 0, count: 0 },
+        ]);
+    });
+
+    it("途中で切れたファイルの最後の局面の行は無いものとし、ファイルは開ける", async () => {
+        const text = `${sortedBook(entries)}sfen lnsgkgsnl/1r5`;
+        const book = await openYaneuraOuBook(blob(text));
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
+    });
+
+    it("ヘッダーの無いファイルで、先頭のコメントが最初に読む範囲の境目をまたいでも開ける", async () => {
+        const text = `// ${"x".repeat(4092)}\n// more\nsfen ${start} 0\n7g7f none 0 0 0\n`;
+        const book = await openYaneuraOuBook(blob(text));
+        expect((await book.lookup(start))?.map((move) => move.usi)).toEqual(["7g7f"]);
+    });
+
+    it("改行で終わらない最後の手の行は、回数の欄が無くても 4 つの欄が揃えば読む", async () => {
+        const book = await openYaneuraOuBook(
+            blob(`#YANEURAOU-DB2016 1.00\nsfen ${start} 0\n7g7f none -248 1`),
+        );
+        expect(await book.lookup(start)).toEqual([
+            { usi: "7g7f", value: -248, depth: 1, count: null },
+        ]);
+    });
 });

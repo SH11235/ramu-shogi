@@ -106,6 +106,34 @@ function parseMoveLine(line: string): YaneuraOuBookMove | null {
     };
 }
 
+/** 盤面の 1 段を、駒（成りの「+」を含む）と空きマスの数に分ける。 */
+const rowTokens = (row: string): string[] => row.match(/\+?[A-Za-z]|\d/g) ?? [];
+const swapCase = (text: string): string =>
+    text.replace(/[A-Za-z]/g, (char) =>
+        char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase(),
+    );
+
+/** 先後を反転した局面のキー（盤を 180 度回して先手と後手の駒を入れ替え、手番と持ち駒も入れ替える）。 */
+function flippedBookKey(key: string): string {
+    const [board, turn, hands] = key.split(" ");
+    const flippedBoard = board
+        .split("/")
+        .reverse()
+        .map((row) => rowTokens(row).reverse().map(swapCase).join(""))
+        .join("/");
+    return normalizeBookKey(
+        `${flippedBoard} ${turn === "b" ? "w" : "b"} ${hands === "-" ? "-" : swapCase(hands)}`,
+    );
+}
+
+/** 先後を反転した局面での同じ手（筋は 10 - 筋、段は上下を逆にする）。 */
+function flippedUsiMove(move: string): string {
+    const square = (file: string, rank: string) =>
+        `${10 - Number(file)}${String.fromCharCode(202 - rank.charCodeAt(0))}`;
+    if (move[1] === "*") return `${move.slice(0, 2)}${square(move[2], move[3])}`;
+    return `${square(move[0], move[1])}${square(move[2], move[3])}${move.slice(4)}`;
+}
+
 /**
  * `blob` を開き、定跡のファイルとして読めるか（先頭の行と、`sfen` の行の並び）を確かめる。
  * `chunkBytes` は一度に読む大きさ（試験で小さくするため）。
@@ -243,15 +271,18 @@ export async function openYaneuraOuBook(
         for (;;) {
             const line = await reader.next(limit);
             if (line === null || line === "beyond") return null;
-            if (line.sfen) return toSfenLine(line);
+            // 途中で切れたファイルの最後の局面の行は、無いものとする（ファイルごと断らない）。
+            if (line.sfen) return line.complete ? toSfenLine(line) : null;
         }
     };
 
     const head = await read(0, Math.min(size, 4096));
     // やねうら王の読み込みと同じく、空行・「#」の行・「//」のコメント行を読み飛ばした最初の行で見分ける。
     // 読んだ範囲がそれだけなら、後の標本の検査に任せる。
-    const firstLine = head
-        .split("\n")
+    const headLines = head.split("\n");
+    // 読んだ範囲の境目で切れた最後の欠けた行は見ない。
+    if (size > head.length) headLines.pop();
+    const firstLine = headLines
         .map((line) => line.trim())
         .find((line) => line && (line.startsWith(HEADER) || !/^(?:#|\/\/)/.test(line)));
     if (firstLine !== undefined && !firstLine.startsWith(HEADER) && !isSfenLine(firstLine))
@@ -267,7 +298,7 @@ export async function openYaneuraOuBook(
             for (;;) {
                 const line = await reader.next();
                 if (line === null || line === "beyond") break;
-                if (line.sfen) last = toSfenLine(line);
+                if (line.sfen && line.complete) last = toSfenLine(line);
             }
             if (last || from === 0) return last;
         }
@@ -295,7 +326,7 @@ export async function openYaneuraOuBook(
             throw new YaneuraOuBookError("unsorted");
     }
 
-    const lookup = async (key: string): Promise<YaneuraOuBookMove[] | null> => {
+    const lookupKey = async (key: string): Promise<YaneuraOuBookMove[] | null> => {
         // 同じ局面が続けて書かれていることがあるので、最初の行を探して、そこから同じ局面の行をまとめる。
         let low = 0;
         let high = size;
@@ -323,19 +354,32 @@ export async function openYaneuraOuBook(
             const line = await reader.next();
             if (line === null || line === "beyond") break;
             if (line.sfen) {
+                if (!line.complete) break;
                 const parsed = toSfenLine(line);
                 if (!parsed.valid) throw new YaneuraOuBookError("notBook");
                 if (parsed.key !== key) break;
                 continue;
             }
             if (line.long) continue;
-            // 途中で切れたファイルの最後の行は、5 つの欄（手・予想手・評価値・深さ・回数）が揃うときだけ読む
+            // 途中で切れたファイルの最後の行は、手・予想手・評価値・深さの 4 つの欄が揃うときだけ読む
             // （「5d5c+」が「5d5c」で切れると、元に無い不成の手になる）。
-            if (!line.complete && line.head.trim().split(/\s+/).length < 5) continue;
+            if (!line.complete && line.head.trim().split(/\s+/).length < 4) continue;
             const move = parseMoveLine(line.head);
             if (move && !moves.has(move.usi)) moves.set(move.usi, move);
         }
         return [...moves.values()];
+    };
+
+    // 定跡を作る道具には、先後を反転した局面の組を片方だけ書き出すものがある（やねうら王の
+    // makebook peta_shock）。やねうら王の読み込みと同じく、見つからなければ反転した局面で引き直す。
+    // 評価値は指した側から見た値なので、反転しても変わらない。
+    const lookup = async (key: string): Promise<YaneuraOuBookMove[] | null> => {
+        const direct = await lookupKey(key);
+        if (direct) return direct;
+        const flipped = flippedBookKey(key);
+        if (flipped === key) return null;
+        const rows = await lookupKey(flipped);
+        return rows?.map((row) => ({ ...row, usi: flippedUsiMove(row.usi) })) ?? null;
     };
 
     return { size: blob.size, lookup };
