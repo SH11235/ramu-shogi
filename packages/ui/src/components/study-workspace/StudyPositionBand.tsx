@@ -10,6 +10,7 @@ import { formatStudyScore, studyScoreSide } from "./studyView";
 
 export interface StudyBandLine {
     bestMove: string | null;
+    usi?: string;
     score: StudyScore | null;
     depth: number | null;
 }
@@ -102,8 +103,8 @@ export function StudyPositionBand({
             {!compact && controls}
             <div
                 className={cn(
-                    "@container min-w-0 rounded-md bg-wafuu-washi-warm px-1.5 text-xs",
-                    compact ? "h-full flex-1" : "h-[52px] py-0.5",
+                    "@container min-w-0 rounded-md bg-wafuu-washi-warm text-xs",
+                    compact ? "h-full flex-1 px-0.5" : "h-[52px] px-1.5 py-0.5",
                 )}
             >
                 <output
@@ -114,7 +115,7 @@ export function StudyPositionBand({
                         "grid h-full min-w-0 gap-x-1",
                         split ? "grid-rows-2" : "grid-rows-1",
                         compact
-                            ? "grid-cols-[1.375rem_minmax(0,1fr)_max-content]"
+                            ? "grid-cols-[1.375rem_minmax(0,1fr)_max-content] gap-x-0.5 @[10rem]:gap-x-1 @[10rem]:pe-0.5"
                             : "grid-cols-[1.375rem_minmax(0,1fr)_minmax(5ch,max-content)_minmax(3.7rem,max-content)_0.875rem]",
                     )}
                 >
@@ -170,15 +171,31 @@ function BandRow({
 }): ReactElement {
     const grid = cn(
         "col-span-full grid min-h-0 min-w-0 grid-cols-subgrid items-center text-left",
-        single && "text-sm",
+        single && (compact ? "@[10rem]:text-sm" : "text-sm"),
     );
     const move = line?.bestMove;
     // 2 件の段には 1 行だけ使い、長い指し手で隣の結果に重ねない。
     const origin = move?.match(/\(\d\d\)$/)?.[0];
     const shortMove = origin ? move?.slice(0, -origin.length) : move;
+    // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
+    const side = compact ? shortMove?.match(/^[☗☖]/)?.[0] : null;
+    const mate = compact && line?.score?.kind === "mate" ? line.score : null;
+    // 「左上不成」などが切れると別の手に見える。まずアイコン分を使い、
+    // それでも入らない最長の手に限り、一意な USI を出す。
+    const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
+    const longMove = compact && notation && notation.length > 4;
+    const fallback = longMove && notation.length > 6 ? line?.usi : null;
+    const hideLabelBelow = longMove
+        ? "@max-[9rem]/move:sr-only"
+        : label && label.length > 2
+          ? "@max-[7rem]/move:sr-only"
+          : "@max-[5.875rem]/move:sr-only";
     const fields = (
         <>
-            <span className="flex w-[22px] justify-center" aria-hidden="true">
+            <span
+                className={cn("flex w-[22px] justify-center", longMove && "@max-[9rem]:hidden")}
+                aria-hidden="true"
+            >
                 {(running || settled) && <RamRunningIcon dotSize={1} running={running} />}
                 {compact && onPlay && !running && !settled && (
                     <PlayIcon className="size-3.5 text-wafuu-sumi-light" />
@@ -186,15 +203,23 @@ function BandRow({
             </span>
             <span
                 className={cn(
-                    "min-w-0 whitespace-normal break-words",
-                    (compact || !single) && "truncate",
+                    "min-w-0",
+                    compact ? "@container/move truncate" : "whitespace-normal break-words",
+                    !compact && !single && "truncate",
+                    longMove && "@max-[9rem]:col-span-2",
                     (!line || (compact && line.score === null)) &&
                         (compact ? "col-span-2" : "col-span-4"),
                     !line && "text-wafuu-sumi-light",
                 )}
             >
                 {label && (
-                    <span className={cn("pe-1 text-wafuu-sumi-light", single && "text-xs")}>
+                    <span
+                        className={cn(
+                            "pe-1 text-wafuu-sumi-light",
+                            single && "text-xs",
+                            compact && move && hideLabelBelow,
+                        )}
+                    >
                         {label}
                     </span>
                 )}
@@ -202,13 +227,41 @@ function BandRow({
                     <span
                         className={cn(
                             "font-medium text-wafuu-sumi",
-                            compact && line?.score !== null && "hidden @[12rem]:inline",
+                            longMove && "@max-[7rem]/move:text-xs",
                             onPlay && "underline decoration-dotted underline-offset-2",
                         )}
                         title={move}
                     >
-                        {shortMove}
-                        {origin && <span className="hidden @[24rem]:inline">{origin}</span>}
+                        {side && (
+                            <span
+                                className={
+                                    longMove
+                                        ? "@max-[7rem]/move:sr-only"
+                                        : "@max-[4.25rem]/move:sr-only"
+                                }
+                            >
+                                {side}
+                            </span>
+                        )}
+                        {fallback ? (
+                            <>
+                                <span className="@max-[5.5rem]/move:sr-only">{notation}</span>
+                                <span aria-hidden="true" className="@[5.5rem]/move:hidden">
+                                    {fallback}
+                                </span>
+                            </>
+                        ) : (
+                            notation
+                        )}
+                        {origin && (
+                            <span
+                                className={
+                                    compact ? "@max-[24rem]:sr-only" : "hidden @[24rem]:inline"
+                                }
+                            >
+                                {origin}
+                            </span>
+                        )}
                     </span>
                 )}
                 {status && (!line ? status : <span className="sr-only">{status}</span>)}
@@ -226,7 +279,21 @@ function BandRow({
                             studyBandScoreColor(line),
                         )}
                     >
-                        {formatStudyScore(line.score)}
+                        {mate ? (
+                            <>
+                                <span className="@max-[12rem]:sr-only">
+                                    {formatStudyScore(mate)}
+                                </span>
+                                <span aria-hidden="true" className="@[12rem]:hidden">
+                                    {t("study.positionBand.shortMateScore", {
+                                        winner: mate.winner,
+                                        plies: String(mate.plies || ""),
+                                    })}
+                                </span>
+                            </>
+                        ) : (
+                            formatStudyScore(line.score)
+                        )}
                     </span>
                     {!compact && (
                         <>
@@ -254,9 +321,6 @@ function BandRow({
             data-study-band-row=""
         >
             {fields}
-            {compact && move && line?.score !== null && (
-                <span className="sr-only @[12rem]:hidden">{move}</span>
-            )}
             <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>
         </button>
     ) : (

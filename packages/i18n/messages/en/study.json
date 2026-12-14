@@ -442,6 +442,7 @@
     "positionBand.previewPvLabel": " (preview on board)",
     "positionBand.readingLabel": "Searching…",
     "positionBand.recordedLabel": "Saved",
+    "positionBand.shortMateScore": "{winner, select, sente {+} other {-}}M{plies}",
     "positionBand.unanalyzedLabel": "Unanalyzed",
     "readMode.followLabel": "Analyze",
     "readMode.followOff": "Off",
