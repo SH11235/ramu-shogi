@@ -191,7 +191,10 @@ export function PlayPCLayout({
     const panelColumn = (
         <div
             key="panel"
-            className="flex w-full max-w-[var(--panel-width)] shrink-0 flex-col gap-4 pt-1 min-[1000px]:w-[var(--panel-width)]"
+            className={cn(
+                "flex w-full max-w-[var(--panel-width)] flex-col gap-4 pt-1 min-[1000px]:w-[var(--panel-width)]",
+                isEditing && !stacked ? "min-w-0" : "shrink-0",
+            )}
         >
             {phase === "finished" && <PlayResultDialog variant="center" />}
             {phase === "setup" && (
@@ -287,7 +290,13 @@ export function PlayPCLayout({
         >
             {/* overflow を付けると、設定の開始ボタンを画面の下端に留める sticky が効かなくなる。 */}
             <div className={cn("w-full", phase !== "setup" && "overflow-x-auto")}>
-                <div className="mx-auto flex w-full flex-col items-center gap-6 px-4 py-2 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14">
+                {/* 編集中は駒台の ± で左右が広がる。盤の大きさを保ち、足りない幅だけ右の欄を縮める。 */}
+                <div
+                    className={cn(
+                        "mx-auto flex w-full flex-col items-center gap-6 px-4 py-2 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14",
+                        isEditing && !stacked && "max-w-full",
+                    )}
+                >
                     {stacked && phase === "setup"
                         ? [panelColumn, boardColumn]
                         : [boardColumn, panelColumn]}
