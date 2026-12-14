@@ -66,6 +66,16 @@ export function useKifuKeyboardNavigation({
             return;
         }
 
+        // 高さを絞った候補手欄では上下・先頭・末尾を欄内のスクロールに残す。
+        // 左右のキーなら欄からフォーカスを動かさず手を送れる。
+        if (
+            event.key !== "ArrowLeft" &&
+            event.key !== "ArrowRight" &&
+            target.closest?.("[data-kifu-scroll]")
+        ) {
+            return;
+        }
+
         switch (event.key) {
             case "ArrowLeft":
             case "ArrowUp":

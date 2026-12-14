@@ -306,6 +306,41 @@ describe("useRoomConnection", () => {
             expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
         });
 
+        it("遅れて席だけ受理され、復帰情報が保存できないときは局面まで待機案内を残す", () => {
+            const connection = createMockClient();
+            let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};
+            mockCreateRoomClient.mockImplementation((next) => {
+                options = next;
+                return connection.client;
+            });
+            const { result } = renderTracked("room-late-join");
+            act(() => result.current.handleJoin("w"));
+            act(() => options.onOpen?.({ reconnect: false }));
+            act(() => vi.advanceTimersByTime(10_000));
+            expect(result.current.waitingForJoinReply).toBe(true);
+            act(() =>
+                connection.emit({
+                    v: 1,
+                    t: "joined",
+                    payload: {
+                        roomId: "room-late-join",
+                        seat: "w",
+                        youAre: "player",
+                        resumeToken: "token",
+                    },
+                }),
+            );
+            act(() => vi.advanceTimersByTime(15_000));
+            expect(result.current).toMatchObject({
+                joined: true,
+                snapshot: null,
+                waitingForJoinReply: true,
+            });
+            expect(connection.client.disconnect).not.toHaveBeenCalled();
+            act(() => connection.emit(waitingSnapshot("w")));
+            expect(result.current.waitingForJoinReply).toBe(false);
+        });
+
         it("受理後に席の保存情報が消えていれば、期限で元の接続を閉じない", () => {
             const connection = createMockClient();
             let options: { onOpen?: (e: { reconnect: boolean }) => void } = {};

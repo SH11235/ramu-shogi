@@ -341,7 +341,7 @@ export function StudyEvalGraphPanel({
     doc,
     currentNode,
     currentPly,
-    graph,
+    buildGraph,
     displayLayerLabel,
     onPrimaryChange,
     run,
@@ -357,7 +357,7 @@ export function StudyEvalGraphPanel({
     line: readonly string[];
     /** 表示中の手順での、いまの局面の位置。 */
     currentPly: number;
-    graph: StudyEvalGraphData;
+    buildGraph: () => StudyEvalGraphData;
     displayLayerLabel: string | null;
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
@@ -373,7 +373,9 @@ export function StudyEvalGraphPanel({
         if (compactDesktop) setGraphOpen(false);
         onPlySelect(ply);
     };
-    const desktopHeader = (
+    // 閉じている間は主系列の集計も、比較する AI ごとの手順の走査も行わない。
+    const graph = !compactDesktop || graphOpen ? buildGraph() : null;
+    const desktopHeader = graph && (
         <DesktopGraphHeader
             selected={selected}
             graph={graph}
@@ -390,7 +392,7 @@ export function StudyEvalGraphPanel({
             showRun={!compactDesktop}
         />
     );
-    const plot = (
+    const plot = graph && (
         <div className="relative">
             <EvalGraph
                 compact
@@ -474,7 +476,7 @@ export function StudyEvalGraphPanel({
                 isMobile ? "px-2 py-1" : "px-3 py-2",
             )}
         >
-            {isMobile ? (
+            {isMobile && graph ? (
                 <MobileGraphHeader
                     doc={doc}
                     currentNode={currentNode}

@@ -459,7 +459,10 @@ export function useRoomConnection({
                 return;
             }
             // joined は席の受理だけで、待機や対局を表示する局面はまだ届いていない
-            if (message.t === "snapshot") clearInitialTimeout();
+            if (message.t === "snapshot") {
+                joinReplyDelayed = false;
+                clearInitialTimeout();
+            }
             onMessage({
                 client: newClient,
                 message,
@@ -481,7 +484,10 @@ export function useRoomConnection({
             if (message.t === "joined" && message.payload.seat === freshPlayerSeat) {
                 // RoomClient が復帰トークンを、onMessage が席を保存した後で確認する。
                 acknowledgedResumeToken = message.payload.resumeToken;
-                if (joinReplyDelayed && canResumeFreshJoin()) {
+                if (joinReplyDelayed && !canResumeFreshJoin()) {
+                    // 遅れて席だけ受理されても、局面が来ず復帰情報も残せない間は待機案内を保つ。
+                    dispatchJoin({ type: "join_reply_delayed" });
+                } else if (joinReplyDelayed) {
                     joinReplyDelayed = false;
                     initialTimeoutId ??= setTimeout(
                         waitForInitialSnapshot,
