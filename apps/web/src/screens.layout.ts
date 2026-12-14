@@ -281,20 +281,26 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.textContent?.trim()) continue;
                 // 中の要素が省略記号で切る文字も同じく数えない
-                let ellipsis = false;
+                let skipText = false;
                 // 間にある送りの欄などで見えない部分は、この箱が切ったのではないので除いて測る
                 const clippers: { at: HTMLElement; x: boolean; y: boolean }[] = [];
                 for (let at = node.parentElement; at && at !== el; at = at.parentElement) {
                     const atStyle = getComputedStyle(at);
-                    if (atStyle.textOverflow === "ellipsis") {
-                        ellipsis = true;
+                    // 読み上げ専用の子の文字も、親からたどると矩形を持つ。表示に戻ったものは測る。
+                    const screenReaderOnly =
+                        at.classList.contains("sr-only") &&
+                        at.clientWidth <= 1 &&
+                        at.clientHeight <= 1 &&
+                        atStyle.clipPath === "inset(50%)";
+                    if (atStyle.textOverflow === "ellipsis" || screenReaderOnly) {
+                        skipText = true;
                         break;
                     }
                     const x = atStyle.overflowX !== "visible";
                     const y = atStyle.overflowY !== "visible";
                     if (x || y) clippers.push({ at, x, y });
                 }
-                if (ellipsis) continue;
+                if (skipText) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
                 for (const textRect of Array.from(range.getClientRects())) {
@@ -527,7 +533,8 @@ test("検査そのものが、隠す箱からはみ出した文字を見つけ�
         inner.textContent = "This label is far too long for its box";
         box.append(inner);
         const decorated = document.createElement("div");
-        decorated.style.cssText = "width:60px;height:20px;overflow:hidden";
+        // 書体によらず文字は 1 行収め、その下の装飾だけをはみ出させる。
+        decorated.style.cssText = "width:60px;height:1lh;overflow:hidden";
         decorated.textContent = "ok";
         const wide = document.createElement("div");
         wide.style.cssText = "width:300px;height:5px";
@@ -542,6 +549,29 @@ test("検査そのものが、隠す箱からはみ出した文字を見つけ�
     expect(problems.map((problem) => problem.text)).toEqual([
         "This label is far too long for its box",
     ]);
+});
+
+test("読み上げ専用の凡例は除き、同じ欄のボタンと表示中の凡例の見切れは数える", async ({ page }) => {
+    await page.setContent(`
+        <style>
+            fieldset { position: relative; width: 100px; min-width: 0; height: 44px; padding: 0; overflow: hidden }
+            legend { position: absolute; left: -4px; top: 6px; padding: 0; white-space: nowrap }
+            .sr-only { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+            button { position: absolute; left: 8px; top: 8px; white-space: nowrap }
+        </style>
+        <fieldset><legend class="sr-only">Search mode</legend><button>Mate</button></fieldset>
+    `);
+    expect(await findLayoutProblems(page)).toEqual([]);
+    await page.locator("button").evaluate((button) => {
+        button.textContent = "A visible button label that overflows";
+    });
+    expect((await findLayoutProblems(page)).map((p) => p.text)).toEqual([
+        "A visible button label that overflows",
+    ]);
+    await page.addStyleTag({
+        content: ".sr-only { width: auto; height: auto; clip-path: none } button { display: none }",
+    });
+    expect((await findLayoutProblems(page)).map((p) => p.text)).toEqual(["Search mode"]);
 });
 
 test("検査そのものが、ボタンの枠から出て隣に重なった文字を見つける", async ({ page }) => {
