@@ -34,7 +34,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use rshogi_core::position::{Position, SFEN_HIRATE};
+use rshogi_core::position::SFEN_HIRATE;
 use rshogi_core::search::{LimitsType, PonderhitHandle, SearchInfo as CoreSearchInfo};
 use rshogi_core::types::{Color, EnteringKingRule, Move};
 
@@ -542,25 +542,17 @@ pub(crate) fn apply_position_cmd(engine_state: &Arc<EngineState>, cmd: &str) -> 
         other => bail!("unsupported position variant: {other}"),
     };
 
-    let moves: Vec<&str> = match tokens.next() {
-        Some("moves") => tokens.collect(),
-        Some(other) => bail!("unexpected token in position command after sfen: {other}"),
-        None => Vec::new(),
-    };
+    if let Some(other) = tokens.next()
+        && other != "moves"
+    {
+        bail!("unexpected token in position command after sfen: {other}");
+    }
 
     let mut inner = engine_state
         .inner
         .lock()
         .map_err(|e| anyhow!("engine state lock poisoned: {e}"))?;
-    let mut position = Position::new();
-    position
-        .set_sfen(&sfen)
-        .map_err(|e| anyhow!("set_sfen failed: {e}"))?;
-    for m in moves {
-        let mv = Move::from_usi(m).ok_or_else(|| anyhow!("invalid usi move: {m}"))?;
-        let gives_check = position.gives_check(mv);
-        position.do_move(mv, gives_check);
-    }
+    let position = crate::parse_position_moves(&sfen, tokens, None).map_err(anyhow::Error::msg)?;
     inner.position = position;
     Ok(())
 }
@@ -801,6 +793,20 @@ mod tests {
         apply_position_cmd(&state, &cmd).unwrap();
         let inner = state.inner.lock().unwrap();
         assert!(inner.position.to_sfen().ends_with(" 2"));
+    }
+
+    #[test]
+    fn apply_position_cmd_rejects_illegal_moves_without_changing_the_position() {
+        let state = fresh_engine_state();
+        apply_position_cmd(&state, "position startpos moves 2g2f").unwrap();
+        let before = state.inner.lock().unwrap().position.to_sfen();
+        for invalid in ["5e5d", "7f7e", "pass", "B*5e", "3c3dx"] {
+            let cmd = format!("position startpos moves 7g7f {invalid}");
+            assert!(apply_position_cmd(&state, &cmd).is_err(), "{cmd}");
+            assert_eq!(state.inner.lock().unwrap().position.to_sfen(), before);
+        }
+        apply_position_cmd(&state, "position startpos moves 7g7f 3c3d").unwrap();
+        assert_ne!(state.inner.lock().unwrap().position.to_sfen(), before);
     }
 
     #[test]
