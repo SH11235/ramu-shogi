@@ -304,7 +304,7 @@ describe("createWasmEngineClient", () => {
         });
     });
 
-    describe("エンジンが断った設定", () => {
+    describe("設定の受け付けと復元", () => {
         type SentCommand = { type: string; requestId?: string; name?: string; value?: unknown };
         let sent: SentCommand[];
 
@@ -379,6 +379,61 @@ describe("createWasmEngineClient", () => {
             await client.setOption("Hash", 64);
 
             expect(await resentOptions(client)).toEqual([{ name: "USI_Hash", value: 64 }]);
+        });
+
+        it.each([
+            { order: ["NNUE", "駒得"], expected: "駒得" },
+            { order: ["駒得", "NNUE"], expected: "NNUE" },
+            { order: ["NNUE", "駒得", "NNUE"], expected: "NNUE" },
+        ])(
+            "Worker を作り直しても $order の最後に選んだ評価方式を使う",
+            async ({ order, expected }) => {
+                answerLikeTheEngine();
+                const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+                await client.init();
+                for (const mode of order) {
+                    if (mode === "NNUE") await client.loadNnue?.("nnue-1");
+                    else await client.setOption("MaterialLevel", 2);
+                }
+
+                await client.reset?.();
+                sent = [];
+                await client.init();
+
+                const evaluations = sent.filter(
+                    (command) => command.type === "loadNnue" || command.name === "MaterialLevel",
+                );
+                expect(evaluations.filter((command) => command.type === "loadNnue")).toHaveLength(
+                    1,
+                );
+                expect(evaluations.at(-1)).toMatchObject(
+                    expected === "駒得"
+                        ? { type: "setOption", name: "MaterialLevel", value: 2 }
+                        : { type: "loadNnue" },
+                );
+            },
+        );
+
+        it("NNUE の読み込みに失敗しても、前の NNUE と駒得評価の選択を復元する", async () => {
+            answerLikeTheEngine();
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await client.init();
+            await client.loadNnue?.("nnue-1");
+            await client.setOption("MaterialLevel", 1);
+            mockWorker.postMessage.mockImplementationOnce(({ requestId }) => {
+                mockWorker.onmessage?.({
+                    data: { type: "ack", requestId, error: "NNUE load failed" },
+                } as MessageEvent);
+            });
+            await expect(client.loadNnue?.("nnue-2")).rejects.toThrow("NNUE load failed");
+
+            await client.reset?.();
+            sent = [];
+            await client.init();
+            expect(sent.slice(-2)).toMatchObject([
+                { type: "loadNnue", source: { id: "nnue-1" } },
+                { type: "setOption", name: "MaterialLevel", value: 1 },
+            ]);
         });
 
         it("Threads は整数でない値を断る", async () => {
