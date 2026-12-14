@@ -76,6 +76,8 @@ export interface CsaResumeState {
     remainingTimeOpp: number | null;
 }
 
+type CsaGameResult = "win" | "lose" | "draw" | "censored" | "interrupted";
+
 export interface CsaGameState {
     status: CsaGameStatus;
     gameId: string | null;
@@ -85,7 +87,7 @@ export interface CsaGameState {
     sfen: string | null;
     moves: string[];
     searchInfo: CsaSearchInfo | null;
-    result: string | null;
+    result: CsaGameResult | null;
     error: string | null;
     resumeState: CsaResumeState | null;
 }
@@ -94,7 +96,7 @@ export interface CsaGameState {
 
 type Side = "black" | "white";
 
-type CsaSessionEvent =
+export type CsaSessionEvent =
     | { type: "connected" }
     | {
           type: "game_summary";
@@ -151,7 +153,7 @@ type CsaSessionEvent =
       }
     | {
           type: "game_ended";
-          result: string;
+          result: CsaGameResult;
           reason: string;
           winner: Side | null;
           raw_result_line: string | null;
@@ -258,6 +260,7 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
 
         case "best_move_selected":
         case "move_sent":
+            // サーバーが確定した move でのみ盤面を進める。
             return state;
 
         case "game_ended":
@@ -281,6 +284,8 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
             };
 
         default:
+            // 既知のイベントの処理漏れは型検査で検出し、未知の通知は従来どおり無視する。
+            event satisfies never;
             return state;
     }
 }
