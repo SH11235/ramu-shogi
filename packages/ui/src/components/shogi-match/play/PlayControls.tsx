@@ -389,50 +389,116 @@ export function PlayPositionEditorPanel({
     className?: string;
     /** 見出しを出さない（スマホでは、盤の上に見出しを置く） */
     hideHeading?: boolean;
-    /** 「この局面に決める」を画面の下端に留める（スマホ） */
+    /**
+     * 「先に指す人」と「この局面に決める」を画面の下端に留める（スマホ）。見出しと説明は出さず、
+     * 編集の知らせは留める欄の先頭に出す。
+     */
     stickyPrimary?: boolean;
 }): ReactElement {
     const { play } = useShogiMatchConfig();
     const { sides } = useMatchState();
     // 人 対 人では、どちらも「あなた」になるので、名前は出さず先手・後手の印だけで示す。
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    const actions = (
-        <div
-            className={cn(
-                "flex flex-col gap-2",
-                stickyPrimary && "sticky bottom-0 z-10 bg-background pb-2 pt-1",
-            )}
+    const confirmButton = (
+        <Button
+            type="button"
+            size="lg"
+            className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
+            onClick={() => play?.closePositionEditor()}
         >
+            {t("match.playControls.confirmPositionButton")}
+        </Button>
+    );
+    const secondaryActions = (
+        <div className={cn("flex flex-wrap gap-2", stickyPrimary && "px-2 pb-1")}>
             <Button
                 type="button"
-                size="lg"
-                className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
-                onClick={() => play?.closePositionEditor()}
+                variant="outline"
+                className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
+                onClick={() => play?.resetToStartpos()}
             >
-                {t("match.playControls.confirmPositionButton")}
+                {t("match.playControls.resetPositionButton")}
             </Button>
-            <div className="flex flex-wrap gap-2">
+            {play?.openStudy && (
                 <Button
                     type="button"
                     variant="outline"
                     className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
-                    onClick={() => play?.resetToStartpos()}
+                    onClick={() => play.openStudy?.()}
                 >
-                    {t("match.playControls.resetPositionButton")}
+                    {t("match.playControls.openInStudyButton")}
                 </Button>
-                {play?.openStudy && (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
-                        onClick={() => play.openStudy?.()}
-                    >
-                        {t("match.playControls.openInStudyButton")}
-                    </Button>
-                )}
-            </div>
+            )}
         </div>
     );
+    // 先後は駒の向きで決まっているので、選ぶのは局面から先に指す対局者（あなた・AI）。
+    const firstMover = (
+        <fieldset className={cn("flex", stickyPrimary ? "items-center gap-2" : "flex-col")}>
+            <legend
+                className={
+                    stickyPrimary ? "sr-only" : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"
+                }
+            >
+                {t("match.playControls.firstMoverQuestion")}
+            </legend>
+            {stickyPrimary && (
+                <span aria-hidden className="shrink-0 text-xs font-medium text-wafuu-sumi-light">
+                    {t("match.playControls.firstMoverLabel")}
+                </span>
+            )}
+            <ChoiceGroup
+                options={(["sente", "gote"] as const).map((side) => {
+                    const mark = side === "sente" ? "☗" : "☖";
+                    const name = bothHumans ? null : (play?.playerNames[side] ?? null);
+                    return {
+                        value: side,
+                        ariaLabel: t("match.playControls.namedSideOption", {
+                            name: name ?? mark,
+                            side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
+                        }),
+                        label: (
+                            <>
+                                <PlayerIcon
+                                    side={side}
+                                    isAI={sides[side].role === "engine"}
+                                    size="md"
+                                />
+                                {name && <span className="truncate">{name}</span>}
+                            </>
+                        ),
+                    };
+                })}
+                value={play?.editTurn ?? null}
+                onChange={(side) => play?.setEditTurn(side)}
+                size="lg"
+                layout="fill"
+                className="min-w-0 flex-1 flex-nowrap"
+            />
+        </fieldset>
+    );
+
+    if (stickyPrimary) {
+        // 盤と持ち駒は 1 画面に入りきらないことがあるので、決める前に確かめる「先に指す人」を決めるボタンと
+        // 一緒に下端へ留める。留める欄はレイアウトの縦の列の直下に置く（入れ子にすると、留める範囲が
+        // その親の中に限られ、親の先頭にある行を覆ってしまう）。
+        return (
+            <>
+                <section
+                    aria-label={t("match.playControls.positionEditSectionLabel")}
+                    className={cn(
+                        "sticky bottom-0 z-10 flex flex-col gap-2 border-t border-border bg-background pb-2 pt-2",
+                        className,
+                    )}
+                >
+                    {/* 知らせ（置けない駒の警告など）を欄の外に置くと、留めた欄の下に隠れる。 */}
+                    <PlayMessage />
+                    {firstMover}
+                    {confirmButton}
+                </section>
+                {secondaryActions}
+            </>
+        );
+    }
 
     return (
         <section
@@ -449,64 +515,15 @@ export function PlayPositionEditorPanel({
                     {t("match.playControls.editPositionButton")}
                 </h1>
             )}
-            {/* スマホ（操作を下端に留める形）では、盤と操作を 1 画面に収めるため、操作の説明を省く。 */}
-            {!stickyPrimary && (
-                <p className="text-sm leading-relaxed text-wafuu-sumi-light">
-                    {t("match.playControls.editInstructions")}
-                </p>
-            )}
-            {/* 先後は駒の向きで決まっているので、選ぶのは局面から先に指す対局者（あなた・AI）。 */}
-            <fieldset className={cn("flex", stickyPrimary ? "items-center gap-2" : "flex-col")}>
-                <legend
-                    className={
-                        stickyPrimary
-                            ? "sr-only"
-                            : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"
-                    }
-                >
-                    {t("match.playControls.firstMoverQuestion")}
-                </legend>
-                {stickyPrimary && (
-                    <span
-                        aria-hidden
-                        className="shrink-0 text-xs font-medium text-wafuu-sumi-light"
-                    >
-                        {t("match.playControls.firstMoverLabel")}
-                    </span>
-                )}
-                <ChoiceGroup
-                    options={(["sente", "gote"] as const).map((side) => {
-                        const mark = side === "sente" ? "☗" : "☖";
-                        const name = bothHumans ? null : (play?.playerNames[side] ?? null);
-                        return {
-                            value: side,
-                            ariaLabel: t("match.playControls.namedSideOption", {
-                                name: name ?? mark,
-                                side: t(
-                                    side === "sente" ? "common.senteLabel" : "common.goteLabel",
-                                ),
-                            }),
-                            label: (
-                                <>
-                                    <PlayerIcon
-                                        side={side}
-                                        isAI={sides[side].role === "engine"}
-                                        size="md"
-                                    />
-                                    {name && <span className="truncate">{name}</span>}
-                                </>
-                            ),
-                        };
-                    })}
-                    value={play?.editTurn ?? null}
-                    onChange={(side) => play?.setEditTurn(side)}
-                    size="lg"
-                    layout="fill"
-                    className="min-w-0 flex-1 flex-nowrap"
-                />
-            </fieldset>
+            <p className="text-sm leading-relaxed text-wafuu-sumi-light">
+                {t("match.playControls.editInstructions")}
+            </p>
+            {firstMover}
             {/* 決める操作は、編集と手番を選び終えた後の最後に置く（見た目と Tab の順を合わせる）。 */}
-            {actions}
+            <div className="flex flex-col gap-2">
+                {confirmButton}
+                {secondaryActions}
+            </div>
         </section>
     );
 }
