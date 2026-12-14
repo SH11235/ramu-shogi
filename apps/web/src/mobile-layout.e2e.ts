@@ -309,23 +309,58 @@ test("持ち時間の「指定」は時間だけを聞き、決めた時間が�
         .toBeLessThanOrEqual(553);
 });
 
-test("開始局面の編集が縦にはみ出さず、先に指す側を対局者で選べる", async ({ page }) => {
-    await page.setViewportSize({ width: 430, height: 717 });
-    await page.goto("/play");
-    await page.getByRole("button", { name: "対局開始", exact: true }).waitFor();
-    await page.getByLabel("相手", { exact: true }).selectOption("material");
-    await page.getByLabel("開始局面", { exact: true }).selectOption("edit");
-    const decide = page.getByRole("button", { name: "この局面に決める", exact: true });
-    await expect(decide).toBeInViewport({ ratio: 1 });
-    await page.getByRole("button", { name: /^簡易AI（後手）$/ }).click();
-    await expect(page.getByRole("button", { name: /^簡易AI（後手）$/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-    );
-    await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
-        .toBeLessThanOrEqual(717);
-});
+// 局面編集の下端に留める行（先に指す人・この局面に決める）が、開いた直後に何を覆うかを確かめる。
+// 押せるかは中心の点に何が描かれているかで見る（click は覆われていても画面を送って押してしまう）。
+for (const [width, height, fitsOneScreen] of [
+    [375, 812, true],
+    [390, 664, true],
+    [320, 568, false],
+] as const) {
+    test(`${width}x${height} の開始局面の編集で、先に指す人を選べ、決めるボタンが画面に入る`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto("/play");
+        await page.getByRole("button", { name: "対局開始", exact: true }).waitFor();
+        await page.getByLabel("相手", { exact: true }).selectOption("material");
+        await page.getByLabel("開始局面", { exact: true }).selectOption("edit");
+        const decide = page.getByRole("button", { name: "この局面に決める", exact: true });
+        await expect(decide).toBeInViewport({ ratio: 1 });
+        const ai = page.getByRole("button", { name: /^簡易AI（後手）$/ });
+        await expect(ai).toBeInViewport({ ratio: 1 });
+        const layout = await page.evaluate(() => {
+            const fieldset = document.querySelector("fieldset");
+            if (!fieldset) throw new Error("先に指す人の選択肢がありません");
+            const options = [...fieldset.querySelectorAll("button")].map((option) => {
+                const box = option.getBoundingClientRect();
+                const hit = document.elementFromPoint(
+                    box.left + box.width / 2,
+                    box.top + box.height / 2,
+                );
+                return hit !== null && option.contains(hit);
+            });
+            const pinnedTop = fieldset.closest("section")?.getBoundingClientRect().top ?? 0;
+            const handButtons = [
+                ...document.querySelectorAll<HTMLElement>('button[aria-label$="を減らす"]'),
+            ].map((button) => button.getBoundingClientRect().bottom);
+            return {
+                options,
+                pinnedTop,
+                handButtonCount: handButtons.length,
+                handBottom: Math.max(...handButtons),
+            };
+        });
+        expect(layout.options).toEqual([true, true]);
+        // 両方の持ち駒の「−」（7 種ずつ）
+        expect(layout.handButtonCount).toBe(14);
+        if (fitsOneScreen) {
+            // 盤と両方の持ち駒の ± も、下端に留める行に覆われずに入る。
+            expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);
+        }
+        await ai.click();
+        await expect(ai).toHaveAttribute("aria-pressed", "true");
+    });
+}
 
 test("小画面の対局中、操作が画面の中に留まり、AI の読みの詳細も読める", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
