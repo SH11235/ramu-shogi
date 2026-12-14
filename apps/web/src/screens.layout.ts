@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath, readLocaleCookie } from "@shogi/i18n";
+import { COCO_IMAGE, installLocalLayoutRoutes } from "./layout-local";
+
+const localOnly = process.env.LAYOUT_LOCAL_ONLY === "1";
+if (localOnly) {
+    test.beforeEach(async ({ context, baseURL, offline }) => {
+        await installLocalLayoutRoutes(context, baseURL ?? "", offline);
+    });
+}
 
 // スマホ・iPad 縦・iPad 横・PC
 const WIDTHS = [
@@ -76,8 +84,13 @@ async function routeApi(page: Page, baseURL: string): Promise<void> {
         (url) => url.origin === origin && url.pathname.startsWith("/api/"),
         (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
     );
-    await page.route(/\/api\/(public\/)?games(\?.*)?$/, (route) =>
-        route.fulfill({ json: gameListFixture(route.request().url().includes("/api/public/")) }),
+    await page.route(
+        (url) =>
+            (!localOnly || url.origin === origin) && /\/api\/(public\/)?games$/.test(url.pathname),
+        (route) =>
+            route.fulfill({
+                json: gameListFixture(route.request().url().includes("/api/public/")),
+            }),
     );
 }
 
@@ -481,6 +494,12 @@ async function openScreen(
     await screen.ready(page);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     if (screen.public) expect(new URL(page.url()).pathname).toBe(path);
+    if (localOnly && screen.name === "nnue") {
+        await page
+            .locator(`img[src$="${COCO_IMAGE}"]`)
+            .first()
+            .evaluate((image: HTMLImageElement) => image.decode());
+    }
     await screen.act?.(page);
     await page.evaluate(() => document.fonts.ready);
 }
@@ -529,6 +548,27 @@ for (const screen of SCREENS) {
 test.describe("検査の言語指定", () => {
     const origin = "http://localhost:5291";
     test.use({ baseURL: origin, locale: "en-US", offline: true, serviceWorkers: "block" });
+
+    test("同梱の一覧から COCO の画像を読み込める", async ({ page }) => {
+        if (!localOnly) await installLocalLayoutRoutes(page.context(), origin, true);
+        await page.route(`${origin}/`, (route) =>
+            route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" }),
+        );
+        await page.goto("/");
+        const result = await page.evaluate(async () => {
+            const manifest = await (await fetch("/nnue/manifest.json")).json();
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.src = manifest.presets.find(
+                (p: { presetKey: string }) => p.presetKey === "coco",
+            ).iconUrl;
+            document.body.append(image);
+            await image.decode();
+            return { src: image.src, width: image.naturalWidth };
+        });
+        expect(result.src).toBe(origin + COCO_IMAGE);
+        expect(result.width).toBeGreaterThan(0);
+    });
 
     for (const [locale, path] of [
         ["ja", "/play"],
