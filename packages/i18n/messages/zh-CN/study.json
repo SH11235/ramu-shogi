@@ -442,6 +442,7 @@
     "positionBand.previewPvLabel": "（在棋盘查看主要变例）",
     "positionBand.readingLabel": "搜索中…",
     "positionBand.recordedLabel": "记录",
+    "positionBand.shortMateScore": "{winner, select, sente {+} other {-}}杀{plies}",
     "positionBand.unanalyzedLabel": "未分析",
     "readMode.followLabel": "分析",
     "readMode.followOff": "关",

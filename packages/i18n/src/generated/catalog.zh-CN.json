@@ -2440,6 +2440,7 @@
     "study.positionBand.previewPvLabel": "（在棋盘查看主要变例）",
     "study.positionBand.readingLabel": "搜索中…",
     "study.positionBand.recordedLabel": "记录",
+    "study.positionBand.shortMateScore": "{winner, select, sente {+} other {-}}杀{plies}",
     "study.positionBand.unanalyzedLabel": "未分析",
     "study.readMode.followLabel": "分析",
     "study.readMode.followOff": "关",

@@ -2440,6 +2440,7 @@
     "study.positionBand.previewPvLabel": "（読み筋を盤で見る）",
     "study.positionBand.readingLabel": "読み中…",
     "study.positionBand.recordedLabel": "記録",
+    "study.positionBand.shortMateScore": "{winner, select, sente {+} other {-}}詰{plies}",
     "study.positionBand.unanalyzedLabel": "未解析",
     "study.readMode.followLabel": "解析",
     "study.readMode.followOff": "切",

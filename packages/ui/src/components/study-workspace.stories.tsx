@@ -529,6 +529,41 @@ export const 解析帯_今回だけ: Story = {
     },
 };
 
+/** 幅が最小でも、記録と今回の手が上下に重なったり、成・不成が切れたりしない。 */
+export const 解析帯_狭幅で成と不成: Story = {
+    ...解析帯_深い記録と今回,
+    args: {
+        ...解析帯_深い記録と今回.args,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[2], {
+                depth: 8,
+                preview: preview(cp(-31998), 8, ["8h2b", "3a2b"]),
+            }),
+        }),
+    },
+    parameters: {
+        viewport: {
+            options: { narrow: { name: "320×667", styles: { width: "320px", height: "667px" } } },
+        },
+    },
+    globals: { viewport: { value: "narrow", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const rows = canvasElement.querySelectorAll<HTMLElement>("[data-study-band-row]");
+        await expect(rows).toHaveLength(2);
+        for (const [index, title] of ["☗2二角成(88)", "☗2二角不成(88)"].entries()) {
+            const move = within(rows[index]).getByTitle(title);
+            await expect(move).toBeVisible();
+            const field = move.parentElement;
+            if (!field) throw new Error("指し手の欄がありません");
+            await expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1);
+            await expect(move.getBoundingClientRect().height).toBeLessThanOrEqual(
+                rows[index].clientHeight,
+            );
+        }
+    },
+};
+
 export const 解析帯_切: Story = {
     args: { ...解析帯_深い記録と今回.args, analysis: createAnalysis() },
 };

@@ -2028,16 +2028,14 @@ function StudyWorkspaceContent({
     const bandLineOf = (result: StudyAnalysisResult | null): StudyBandLine | null => {
         if (!result) return null;
         const best = studyBestCandidate(result);
-        return best
-            ? {
-                  bestMove: studyFirstMoveLabel(
-                      currentNode,
-                      visibleStudyPv(currentNodeId, best.pv, visibleMainLine),
-                  ),
-                  score: best.score,
-                  depth: result.depth,
-              }
-            : { bestMove: null, score: null, depth: null };
+        if (!best) return { bestMove: null, score: null, depth: null };
+        const pv = visibleStudyPv(currentNodeId, best.pv, visibleMainLine);
+        return {
+            bestMove: studyFirstMoveLabel(currentNode, pv),
+            usi: pv[0],
+            score: best.score,
+            depth: result.depth,
+        };
     };
     // 「読む」でこの局面を読んでいる（読み始めるところも含む）。局面を移った直後は、前の局面の読みを止めて
     // この局面を読み始めるまで間があるので、その間も読んでいることにする（「未解析」が一瞬出ないように）。

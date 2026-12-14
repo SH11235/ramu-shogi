@@ -96,7 +96,9 @@ export function StudyReadModeGroup({
                                 buttonClass,
                                 "relative inline-flex min-h-0 min-w-11 items-center justify-center hover:bg-secondary",
                                 // スマホでは英語の Search も文字幅を確保し、2 択に均等割りしない。
-                                compact ? "w-max flex-none px-2" : "flex-1 px-1.5",
+                                compact
+                                    ? "w-max flex-none px-1 max-[360px]:px-0.5 max-[360px]:text-xs"
+                                    : "flex-1 px-1.5",
                                 mode === option.mode
                                     ? "bg-secondary font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-current"
                                     : "text-muted-foreground",

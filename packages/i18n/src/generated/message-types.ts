@@ -2442,6 +2442,7 @@ export interface MessageArgs {
     "study.positionBand.previewPvLabel": undefined;
     "study.positionBand.readingLabel": undefined;
     "study.positionBand.recordedLabel": undefined;
+    "study.positionBand.shortMateScore": { "plies": string | number; "winner": string };
     "study.positionBand.unanalyzedLabel": undefined;
     "study.readMode.followLabel": undefined;
     "study.readMode.followOff": undefined;
