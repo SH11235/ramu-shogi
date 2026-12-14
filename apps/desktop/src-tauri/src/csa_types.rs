@@ -16,6 +16,9 @@ use rshogi_csa_client::events::{
 };
 use rshogi_csa_client::protocol::GameResult as OssGameResult;
 
+#[cfg(test)]
+mod session_contract;
+
 // ─── CsaError ───
 
 /// CSA対局で発生するエラー

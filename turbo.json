@@ -43,6 +43,7 @@
             "dependsOn": ["transit"],
             "inputs": [
                 "src/**/*.{ts,tsx}",
+                "src-tauri/tests/fixtures/csaSessionEvents.ts",
                 "worker/**/*.{ts,tsx}",
                 "*.{ts,tsx}",
                 "tsconfig*.json",
