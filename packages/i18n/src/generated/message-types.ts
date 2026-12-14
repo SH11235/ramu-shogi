@@ -2789,11 +2789,12 @@ export interface MessageArgs {
     "viewerPage.playerDetail.rankingsLink": undefined;
     "viewerPage.playerDetail.ratingError": { "detail": string | number };
     "viewerPage.playerDetail.winsLabel": undefined;
-    "viewerPage.ranking.calculationNote": undefined;
+    "viewerPage.ranking.calculationNote": { "legacy": string | number };
     "viewerPage.ranking.emptyMessage": undefined;
     "viewerPage.ranking.gameListLink": undefined;
     "viewerPage.ranking.higherRanksLink": undefined;
     "viewerPage.ranking.leaderLabel": undefined;
+    "viewerPage.ranking.legacyLabel": undefined;
     "viewerPage.ranking.loadError": { "detail": string | number };
     "viewerPage.ranking.loadingMessage": undefined;
     "viewerPage.ranking.lowerRanksLink": undefined;
@@ -2803,6 +2804,7 @@ export interface MessageArgs {
     "viewerPage.ranking.playerColumn": undefined;
     "viewerPage.ranking.rankColumn": undefined;
     "viewerPage.ranking.rankingsLabel": undefined;
+    "viewerPage.ranking.ratingColumn": undefined;
     "viewerPage.ranking.resultsColumn": undefined;
     "viewerPage.ranking.summaryLabel": undefined;
     "viewerPage.ranking.trackedGamesLabel": undefined;
