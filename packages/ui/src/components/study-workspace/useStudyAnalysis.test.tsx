@@ -422,13 +422,21 @@ describe("useStudyAnalysis", () => {
 
         afterEach(() => installSourceTranslatorForTests());
 
-        it("保存した日本語の名前ではなく、表示言語の名前になる", async () => {
-            setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+        it.each([
+            ["ja", "簡易AI"],
+            ["en", "Simple AI"],
+            ["zh-CN", "简易AI"],
+            ["zh-TW", "簡易 AI"],
+        ] as const)("%s: 保存名を変えず、解析と対局の表示名をそろえる", async (locale, name) => {
+            setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
             const legacy = layerOf(materialSpec("wasm"), "簡易AI（駒得）・1 秒");
-            expect(studyLayerAiName(legacy)).toBe("Simple AI (material)");
+            expect(studyLayerAiName(legacy)).toBe(name);
             expect(
                 studyLayerAiName(toStudyLayersV2([{ ...legacy, id: "x", results: {} }])[0]),
-            ).toBe("Simple AI (material)");
+            ).toBe(name);
+            expect(t("match.setup.lightweightAiOption")).toBe(name);
+            expect(t("match.batchAnalysis.lightweightAiOption")).toBe(name);
+            expect(legacy.display.label).toBe("簡易AI（駒得）・1 秒");
         });
 
         it("外部エンジンと NNUE の AI は保存した名前のまま", async () => {
@@ -668,7 +676,7 @@ describe("useStudyAnalysis", () => {
     it("「解析の設定」の要点は、評価関数の名前と、研究ノートのスレッド数", () => {
         const { doc } = createTestStudy();
         const { result } = renderHook(() => useHarness(doc, [createEngineOption().option]));
-        expect(result.current.controller.settingsSummary.aiName).toBe("簡易AI（駒得）");
+        expect(result.current.controller.settingsSummary.aiName).toBe("簡易AI");
         // 対局画面の全体の解析のスレッド数ではなく、研究ノートのスレッド数を出す。
         act(() =>
             result.current.controller.form.onSettingsChange({

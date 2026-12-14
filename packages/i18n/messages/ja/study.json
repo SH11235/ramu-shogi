@@ -15,7 +15,7 @@
     "analysis.engineChangedNotice": "解析エンジンが変わったため、解析を止めました。",
     "analysis.externalEngineLabel": "外部エンジン",
     "analysis.layerLimitError": "解析の設定は 1 つのノートに {count, plural, other {# 種類}}までです。",
-    "analysis.materialAiLabel": "簡易AI（駒得）",
+    "analysis.materialAiLabel": "簡易AI",
     "analysis.mergeLayersError": "解析の設定をまとめられませんでした。ノートを開き直してください。",
     "analysis.noEngineError": "解析に使えるエンジンがありません",
     "analysis.noKingError": "玉の無い局面は解析できません。",
