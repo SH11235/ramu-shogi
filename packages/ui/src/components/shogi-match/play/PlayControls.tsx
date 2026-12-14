@@ -275,8 +275,19 @@ export function PlayMatchActions({
     }
     if (play.phase !== "playing") return null;
 
+    // ヒントの「読みを止める」も 1 段に収める。パスと一時停止が両方あるときだけ、さらに詰める。
+    const hasPass = shouldRenderPassButton && position.passRights != null;
+    const crowded = compact && Boolean(extra) && (canPause || hasPass);
     return (
-        <div className={rowClass}>
+        <div
+            className={cn(
+                rowClass,
+                crowded &&
+                    (canPause && hasPass
+                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs"
+                        : "max-[359px]:[&_button]:px-1 max-[359px]:[&_button]:text-xs"),
+            )}
+        >
             {!bothEngines && (
                 <Button
                     data-usage-action="play.undo"
@@ -298,6 +309,7 @@ export function PlayMatchActions({
                     remainingPassRights={position.passRights[position.turn]}
                     showConfirmDialog={shouldShowPassConfirm}
                     compact={compact}
+                    className={crowded ? "max-[419px]:h-10 max-[419px]:min-w-10" : undefined}
                 />
             )}
             {canPause && (
