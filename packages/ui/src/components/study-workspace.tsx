@@ -60,6 +60,7 @@ import {
     type StudyFullAnalysisStart,
 } from "./study-workspace/StudyAnalysisSettings";
 import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
+import { StudyBookPanel } from "./study-workspace/StudyBookPanel";
 import {
     StudyCandidatesPanel,
     type StudyElsewhereActivity,
@@ -167,6 +168,7 @@ import {
     studyWorkspaceDisplayLayer,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
+import { useStudyBook } from "./study-workspace/useStudyBook";
 import {
     type StudyCommentDraft,
     useStudyCommentDrafts,
@@ -704,6 +706,12 @@ function StudyWorkspaceContent({
     });
     const { handleSquareSelect, handlePromotionChoice, handleHandSelect, getLegalSet } =
         editing.board;
+    const noteMoves = new Set<string>();
+    for (const childId of currentNode.children) {
+        const usiMove = fullTree.nodes.get(childId)?.usiMove;
+        if (usiMove) noteMoves.add(usiMove);
+    }
+    const studyBook = useStudyBook(currentNode, noteMoves);
 
     const boardSectionRef = useRef<HTMLDivElement | null>(null);
     useKifuKeyboardNavigation({
@@ -2131,61 +2139,81 @@ function StudyWorkspaceContent({
         />
     );
     const candidatesPanel = (
-        <StudyCandidatesPanel
-            treeRequest={
-                openBook
-                    ? {
-                          enabled: records.tree_requests.includes(currentNodeId),
-                          toggle: () =>
-                              markBook(
-                                  currentNodeId,
-                                  "tree_requests",
-                                  !records.tree_requests.includes(currentNodeId),
-                              ),
-                      }
-                    : undefined
-            }
-            visibleMainLine={visibleMainLine}
-            node={currentNode}
-            positionResult={insights.positionResult}
-            source={storedNode?.source ?? null}
-            analysisMode={analysis.mode}
-            isPreparing={analysis.isPreparing}
-            live={liveHere}
-            showLivePreview={currentPreview !== null}
-            autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
-            arrows={{
-                enabled: displaySettings.showCandidateArrows,
-                count: displaySettings.candidateArrowCount,
-            }}
-            readingSoon={bandShowsReading && liveHere === undefined}
-            readingStopped={readMode === "stop"}
-            lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
-            rootMoveCount={rootMoveCount}
-            controlsLast={isMobile}
-            compact={isMobile}
-            scrollable={compactDesktop}
-            band={isMobile ? undefined : positionBand}
-            onCancel={cancelAnalysis}
-            onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
-            onPreviewPv={previewPv}
-            onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
-            mate={
-                mate?.supported
-                    ? {
-                          state: mate.results.get(currentNode.id),
-                          moveLabel:
-                              currentNode.ply === 0 ? null : studyMoveLabel(tree, currentNodeId),
-                          shortest: {
-                              state: mate.shortestResults.get(currentNode.id),
-                              onStart: () => void startShortest(),
-                              onStop: stopMateByUser,
-                          },
-                      }
-                    : undefined
-            }
-            elsewhere={elsewhere}
-        />
+        <div className={cn("flex min-w-0 flex-col", isMobile ? "gap-2" : "gap-3")}>
+            <StudyCandidatesPanel
+                treeRequest={
+                    openBook
+                        ? {
+                              enabled: records.tree_requests.includes(currentNodeId),
+                              toggle: () =>
+                                  markBook(
+                                      currentNodeId,
+                                      "tree_requests",
+                                      !records.tree_requests.includes(currentNodeId),
+                                  ),
+                          }
+                        : undefined
+                }
+                visibleMainLine={visibleMainLine}
+                node={currentNode}
+                positionResult={insights.positionResult}
+                source={storedNode?.source ?? null}
+                analysisMode={analysis.mode}
+                isPreparing={analysis.isPreparing}
+                live={liveHere}
+                showLivePreview={currentPreview !== null}
+                autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
+                arrows={{
+                    enabled: displaySettings.showCandidateArrows,
+                    count: displaySettings.candidateArrowCount,
+                }}
+                readingSoon={bandShowsReading && liveHere === undefined}
+                readingStopped={readMode === "stop"}
+                lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
+                rootMoveCount={rootMoveCount}
+                controlsLast={isMobile}
+                compact={isMobile}
+                scrollable={compactDesktop}
+                band={isMobile ? undefined : positionBand}
+                onCancel={cancelAnalysis}
+                onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
+                onPreviewPv={previewPv}
+                onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
+                mate={
+                    mate?.supported
+                        ? {
+                              state: mate.results.get(currentNode.id),
+                              moveLabel:
+                                  currentNode.ply === 0
+                                      ? null
+                                      : studyMoveLabel(tree, currentNodeId),
+                              shortest: {
+                                  state: mate.shortestResults.get(currentNode.id),
+                                  onStart: () => void startShortest(),
+                                  onStop: stopMateByUser,
+                              },
+                          }
+                        : undefined
+                }
+                elsewhere={elsewhere}
+            />
+            <StudyBookPanel
+                state={studyBook.state}
+                node={currentNode}
+                canAddMoves={!readOnly && !editingDisabled}
+                onOpenFile={studyBook.openFile}
+                onClose={studyBook.close}
+                onPlayMove={(usi) => {
+                    // ノートにある手へは、閲覧だけのノートでも移れる（足すのは編集できるときだけ）。
+                    const existing = currentNode.children.find(
+                        (childId) => fullTree.nodes.get(childId)?.usiMove === usi,
+                    );
+                    if (existing) navigateTo(existing);
+                    else void editing.playMove(usi);
+                }}
+                compact={isMobile}
+            />
+        </div>
     );
     const commentBox = (
         <StudyCommentBox
