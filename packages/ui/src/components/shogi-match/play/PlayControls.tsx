@@ -318,7 +318,12 @@ export function PlayMatchActions({
                     description={t("match.playControls.resignDescription")}
                     actionLabel={t("match.playControls.resignConfirmButton")}
                     onConfirm={handleResign}
-                    className={cn(!compact && "ml-auto", itemClass)}
+                    className={cn(
+                        itemClass,
+                        compact
+                            ? "ml-2 border-destructive/40 text-destructive hover:text-destructive"
+                            : "ml-auto",
+                    )}
                 />
             )}
         </div>
