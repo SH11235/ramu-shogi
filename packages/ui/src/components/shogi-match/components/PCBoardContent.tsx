@@ -27,7 +27,7 @@ interface PCBoardContentProps {
     // === 表示設定 ===
     displaySettings: Pick<
         DisplaySettings,
-        "highlightLastMove" | "squareNotation" | "showBoardLabels"
+        "highlightLastMove" | "showMoveTargets" | "squareNotation" | "showBoardLabels"
     >;
 
     // === 編集状態 ===
@@ -221,6 +221,7 @@ export function PCBoardContent({
             squareNotation={displaySettings.squareNotation}
             showBoardLabels={displaySettings.showBoardLabels}
             moveShadow={isEditModeActive ? null : moveShadow}
+            showMoveTargets={displaySettings.showMoveTargets}
             hintMove={hintMove}
             arrows={arrows}
             overlay={boardOverlay}
