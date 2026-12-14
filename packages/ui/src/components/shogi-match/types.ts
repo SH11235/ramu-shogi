@@ -46,6 +46,8 @@ export interface DisplaySettings {
     showBoardLabels: boolean;
     /** 最終手ハイライト */
     highlightLastMove: boolean;
+    /** 駒を選んだときに、行き先のマスへ印を出す */
+    showMoveTargets: boolean;
     /** 棋譜パネルに評価値を表示 */
     showKifuEval: boolean;
     /** 対局エンジンの探索情報を表示（旧レイアウトの、画面の下の帯） */
@@ -69,6 +71,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
     squareNotation: "none",
     showBoardLabels: true,
     highlightLastMove: true,
+    showMoveTargets: true,
     showKifuEval: false,
     showSearchInfo: false,
     showEngineReading: true,

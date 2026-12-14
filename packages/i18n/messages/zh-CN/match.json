@@ -97,6 +97,7 @@
     "displaySettings.candidateArrowsTwoOption": "2",
     "displaySettings.heading": "显示设置",
     "displaySettings.highlightLastMoveLabel": "高亮显示上一手",
+    "displaySettings.showMoveTargetsLabel": "显示棋子可走的格",
     "displaySettings.japaneseNotationOption": "日式（５五）",
     "displaySettings.outsideCoordinatesLabel": "棋盘外显示筋与段",
     "displaySettings.sfenNotationOption": "SFEN（5e）",
