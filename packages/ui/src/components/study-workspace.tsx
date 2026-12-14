@@ -784,16 +784,17 @@ function StudyWorkspaceContent({
         key: JSON.stringify([analysis.form.engineId, analysis.form.nnueSelection]),
         name: displayedAi ? studyLayerAiName(displayedAi) : analysis.settingsSummary.aiName,
     });
-    const graph = buildStudyEvalGraph({
-        doc,
-        tree,
-        line,
-        highlights: insights.highlights,
-        hasResults: hasResults || comparison.selected.length > 1,
-        primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
-        liveRead,
-        currentResult,
-    });
+    const buildGraph = () =>
+        buildStudyEvalGraph({
+            doc,
+            tree,
+            line,
+            highlights: insights.highlights,
+            hasResults: hasResults || comparison.selected.length > 1,
+            primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
+            liveRead,
+            currentResult,
+        });
 
     // --- 編集 ---
     /** 読み筋の再生を閉じたら、開いたボタンへ戻る（ダイアログは開いた操作を知らないので）。 */
@@ -1969,7 +1970,7 @@ function StudyWorkspaceContent({
             doc={doc}
             currentNode={currentNode}
             currentPly={currentIndex}
-            graph={graph}
+            buildGraph={buildGraph}
             displayLayerLabel={displayedAi ? studyLayerAiName(displayedAi) : null}
             onPrimaryChange={setGraphPrimaryChoice}
             run={analysisRun}

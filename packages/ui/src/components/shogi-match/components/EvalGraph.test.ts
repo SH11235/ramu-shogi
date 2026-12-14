@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { EvalHistory } from "../utils/kifFormat";
 import {
     computeEvalGraphScale,
@@ -111,4 +111,30 @@ it("凡例には描いている線と印だけを出す", () => {
         }),
     );
     expect(legendText()).toBe("先手の手後手の手取込値疑問手");
+});
+
+it("評価値だけの更新では凡例を測り直さず、目盛り・文言の変化には追従する", () => {
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    const plot = (scores: number[], label: string) =>
+        createElement(EvalGraph, {
+            compact: true,
+            currentPly: 0,
+            evalHistory: history(scores),
+            secondaryLabel: label,
+            secondaryHistory: history(scores),
+        });
+    try {
+        const { rerender } = render(plot([0, 30, 60, 45], "取込値"));
+        expect(observe).toHaveBeenCalled();
+        observe.mockClear();
+        rerender(plot([0, 30, 60, 46], "取込値"));
+        expect(observe).not.toHaveBeenCalled();
+        rerender(plot([0, 30, 60, 46], "比較用の解析"));
+        expect(observe).toHaveBeenCalled();
+        observe.mockClear();
+        rerender(plot([0, 30, 60, 46, 10], "比較用の解析"));
+        expect(observe).toHaveBeenCalled();
+    } finally {
+        observe.mockRestore();
+    }
 });

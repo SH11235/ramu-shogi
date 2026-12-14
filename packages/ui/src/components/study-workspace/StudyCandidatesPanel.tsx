@@ -798,6 +798,7 @@ export function StudyCandidatesPanel({
             aria-label={t("study.candidates.groupLabel")}
             // キーボードでも欄の中を送って読み筋まで見られるようにする。
             tabIndex={scrollable ? 0 : undefined}
+            data-kifu-scroll={scrollable ? "" : undefined}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 compact ? "flex flex-col gap-1 px-2 py-1.5" : "flex flex-col gap-3 p-3",

@@ -18,6 +18,7 @@ import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspace, StudyWorkspaceView } from "./study-workspace";
 import type { StudyCommentDraftChange } from "./study-workspace/StudyCommentBox";
+import * as studyEval from "./study-workspace/StudyEvalGraphPanel";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
 import {
     cp,
@@ -145,6 +146,7 @@ const createMate = (overrides: Partial<StudyMateController> = {}): StudyMateCont
 });
 
 interface HarnessProps {
+    fillDesktopHeight?: boolean;
     bookStore?: ComponentProps<typeof StudyWorkspaceView>["bookStore"];
     initialDoc: StudyDocument;
     initialNodeId?: string;
@@ -182,6 +184,7 @@ interface HarnessProps {
 
 /** 呼び出し側（ページ）の代わりに、操作を文書へ適用して画面に渡し直す。 */
 function Harness({
+    fillDesktopHeight,
     initialDoc,
     initialNodeId,
     linkedNodeId,
@@ -217,6 +220,7 @@ function Harness({
     const { tree } = buildStudyViewTree(doc, displayLayerId);
     return (
         <StudyWorkspaceView
+            fillDesktopHeight={fillDesktopHeight}
             initialNodeId={initialNodeId}
             linkedNodeId={linkedNodeId}
             waitForLinkedNode={waitForLinkedNode}
@@ -1496,6 +1500,34 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(screen.getByText("3手目 ☗2六歩(27)", { selector: "output span" })).toBeTruthy();
         // その局面の候補手（表示中の解析の結果）が出る。
         expect(screen.getByText("RAMU・全体の解析（深さ 15）")).toBeTruthy();
+    });
+
+    it("800×600 は候補手を上下に送っても盤が動かず、開いた時だけグラフを集計する", () => {
+        const { happyDOM } = window as unknown as import("happy-dom").Window;
+        const original = { width: window.innerWidth, height: window.innerHeight };
+        const build = vi.spyOn(studyEval, "buildStudyEvalGraph");
+        try {
+            happyDOM.setViewport({ width: 800, height: 600 });
+            const { doc } = createTestStudy();
+            const view = render(<Harness initialDoc={doc} fillDesktopHeight />);
+            const panel = screen.getByRole("region", { name: "候補手" });
+            expect(panel.tabIndex).toBe(0);
+            for (const key of ["ArrowDown", "ArrowUp", "Home", "End"]) {
+                expect(fireEvent.keyDown(panel, { key })).toBe(true);
+            }
+            expect(fireEvent.keyDown(panel, { key: "ArrowRight" })).toBe(false);
+            expect(build).not.toHaveBeenCalled();
+            const toggle = within(graphRegion()).getByRole("button", { name: "評価値グラフ" });
+            fireEvent.click(toggle);
+            expect(build).toHaveBeenCalled();
+            fireEvent.click(toggle);
+            build.mockClear();
+            view.rerender(<Harness initialDoc={doc} fillDesktopHeight />);
+            expect(build).not.toHaveBeenCalled();
+        } finally {
+            build.mockRestore();
+            act(() => happyDOM.setViewport(original));
+        }
     });
 
     describe("評価値グラフ: 取込値と解析", () => {
