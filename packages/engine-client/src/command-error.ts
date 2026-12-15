@@ -5,6 +5,7 @@
  */
 export type EngineCommandErrorCode =
     | "evaluatorInUse"
+    | "evaluatorInUseByToolsJob"
     | "analysisSessionUnavailable"
     | "evaluatorNotReady"
     | "evaluatorNotRegistered"

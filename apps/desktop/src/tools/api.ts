@@ -458,7 +458,7 @@ function isErrorPayload(reason: unknown): reason is ToolsErrorPayload {
 }
 
 /** command が返した失敗 (`{ code, message, detail }`) を Error にする。それ以外はそのまま返す。 */
-export function toToolsCommandError(reason: unknown): unknown {
+function toToolsCommandError(reason: unknown): unknown {
     if (reason instanceof Error || !isErrorPayload(reason)) {
         return reason;
     }

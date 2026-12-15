@@ -513,6 +513,7 @@
     "engine.commandError.evalFileAmbiguous": "无法唯一确定评估函数文件。",
     "engine.commandError.evalFileUnresolved": "无法确定评估函数文件。",
     "engine.commandError.evaluatorInUse": "内置引擎正在使用其他评估函数，无法更换评估函数。",
+    "engine.commandError.evaluatorInUseByToolsJob": "正在运行的工具任务正在使用该评估函数，无法更改或删除。",
     "engine.commandError.evaluatorNotReady": "评估函数尚未设置完成。请重新加载评估函数。",
     "engine.commandError.evaluatorNotRegistered": "评估函数尚未注册。请重新加载评估函数。",
     "engine.commandError.fileChangedAfterStart": "引擎启动后文件已被更改。",

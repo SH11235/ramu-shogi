@@ -48,6 +48,7 @@
     "controls.threadSettingsLabel": "已选：{selected} / 当前生效：{active}",
     "controls.logCapacityLabel": "最多保留 {count, plural, other {#条}}",
     "commandError.evaluatorInUse": "内置引擎正在使用其他评估函数，无法更换评估函数。",
+    "commandError.evaluatorInUseByToolsJob": "正在运行的工具任务正在使用该评估函数，无法更改或删除。",
     "commandError.analysisSessionUnavailable": "继续分析所需的状态已不存在。请重新开始分析。",
     "commandError.evaluatorNotReady": "评估函数尚未设置完成。请重新加载评估函数。",
     "commandError.evaluatorNotRegistered": "评估函数尚未注册。请重新加载评估函数。",

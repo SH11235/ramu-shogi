@@ -1,10 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import {
     closeRequests,
+    engineChoices,
     errorCodes,
     errors,
     jobDetails,
+    jobPages,
     jobStates,
+    jobsStarted,
+    jobUpdates,
+    logChunks,
+    nnuePaths,
+    platforms,
+    restartPlans,
+    settings,
+    toolSummaries,
+    validateReports,
+    valueErrorReasons,
     valueErrors,
 } from "../../src-tauri/tests/fixtures/toolsContract";
 import {
@@ -63,6 +75,31 @@ describe("tools api", () => {
             io: true,
         };
         expect([...errorCodes].sort()).toEqual(Object.keys(codes).sort());
+    });
+
+    it("Rust の試験が生成した見本が、どの型にも 1 件以上ある", () => {
+        // 見本は型検査のために読み込む。中身が型に合うかは tsc が確かめる。
+        const samples = [
+            closeRequests,
+            engineChoices,
+            errors,
+            jobDetails,
+            jobPages,
+            jobsStarted,
+            jobUpdates,
+            logChunks,
+            nnuePaths,
+            platforms,
+            restartPlans,
+            settings,
+            toolSummaries,
+            validateReports,
+            valueErrorReasons,
+            valueErrors,
+        ];
+        for (const sample of samples) {
+            expect(sample.length).toBeGreaterThan(0);
+        }
     });
 
     it("command の名前と、最上位だけ camelCase の引数で呼ぶ", async () => {

@@ -513,6 +513,7 @@
     "engine.commandError.evalFileAmbiguous": "無法唯一確定評估函數檔案。",
     "engine.commandError.evalFileUnresolved": "無法確定評估函數檔案。",
     "engine.commandError.evaluatorInUse": "內建引擎正由其他評估函數使用中，無法更換評估函數。",
+    "engine.commandError.evaluatorInUseByToolsJob": "執行中的工具工作正在使用此評估函數，無法變更或刪除。",
     "engine.commandError.evaluatorNotReady": "評估函數尚未設定完成。請重新載入評估函數。",
     "engine.commandError.evaluatorNotRegistered": "評估函數尚未註冊。請重新載入評估函數。",
     "engine.commandError.fileChangedAfterStart": "引擎啟動後檔案已被變更。",

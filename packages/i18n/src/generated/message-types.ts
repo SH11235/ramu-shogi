@@ -515,6 +515,7 @@ export interface MessageArgs {
     "engine.commandError.evalFileAmbiguous": undefined;
     "engine.commandError.evalFileUnresolved": undefined;
     "engine.commandError.evaluatorInUse": undefined;
+    "engine.commandError.evaluatorInUseByToolsJob": undefined;
     "engine.commandError.evaluatorNotReady": undefined;
     "engine.commandError.evaluatorNotRegistered": undefined;
     "engine.commandError.fileChangedAfterStart": undefined;

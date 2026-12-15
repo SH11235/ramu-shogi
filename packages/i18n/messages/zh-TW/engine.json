@@ -48,6 +48,7 @@
     "controls.threadSettingsLabel": "已選擇: {selected} / 套用中: {active}",
     "controls.logCapacityLabel": "最多保留 {count, plural, other {# 筆}}",
     "commandError.evaluatorInUse": "內建引擎正由其他評估函數使用中，無法更換評估函數。",
+    "commandError.evaluatorInUseByToolsJob": "執行中的工具工作正在使用此評估函數，無法變更或刪除。",
     "commandError.analysisSessionUnavailable": "繼續分析所需的狀態已不存在。請重新開始分析。",
     "commandError.evaluatorNotReady": "評估函數尚未設定完成。請重新載入評估函數。",
     "commandError.evaluatorNotRegistered": "評估函數尚未註冊。請重新載入評估函數。",

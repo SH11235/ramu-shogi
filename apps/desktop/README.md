@@ -28,3 +28,19 @@ pnpm --filter desktop tauri build --features rshogi-core/edition-layerstacks-hal
 ```
 
 [NNUE モデルと進行度係数の設定](../../docs/nnue-models.md)
+
+## ツールのジョブ (rshogi の CLI ツール)
+
+対局評価や教師データの加工などの rshogi のツールは、アプリとは別のプロセスのジョブとして動かします。ジョブごとに runner (`src-tauri/crates/tools-runner`) が付き、状態・ログ・結果を `<アプリのデータ置き場>/tools/jobs/<ジョブの id>/` に残します。
+
+- 同梱物は、アプリの resources の `tools-bundle/` に `manifest.json` と実行ファイル (ツール・USI エンジン・runner) を置いたものです。起動時に `<アプリのデータ置き場>/tools/dist/<bundle の id>/` へ写して使います。`tools-bundle/` が無ければ、同梱のツールは 0 件です。
+- 開発中 (debug ビルド) は、環境変数 `RAMU_TOOLS_BUNDLE_DIR` で `tools-bundle/` の代わりのディレクトリを指定できます。runner は必ず同梱物から起動するので、手元で build した `ramu-tools-runner` を `manifest.json` に載せておきます。
+- ツール本体は、設定の「外部のツール置き場」に指定したディレクトリからも使えます。調べるのは決まった名前の実行ファイルだけで、その場所から直接起動します。
+
+runner と、Tauri に依らない処理 (引数の組み立て・ジョブの管理) の試験は、Tauri を build せずに走らせられます。
+
+```sh
+cd apps/desktop/src-tauri
+cargo test -p ramu-tools-runner
+```
+

@@ -48,6 +48,7 @@
     "controls.threadSettingsLabel": "Selected: {selected} / Active: {active}",
     "controls.logCapacityLabel": "Keeps up to {count, plural, one {# entry} other {# entries}}",
     "commandError.evaluatorInUse": "The built-in engine is using another evaluation function, so it cannot be changed.",
+    "commandError.evaluatorInUseByToolsJob": "This evaluation function is in use by a running tool job, so it cannot be changed or deleted.",
     "commandError.analysisSessionUnavailable": "The analysis state needed to continue is gone. Start the analysis again.",
     "commandError.evaluatorNotReady": "The evaluation function is not fully set up. Load the evaluation function again.",
     "commandError.evaluatorNotRegistered": "The evaluation function is not registered. Load the evaluation function again.",

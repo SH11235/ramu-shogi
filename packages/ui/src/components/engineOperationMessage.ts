@@ -45,6 +45,7 @@ type DetailCode =
 
 const COMMAND_ERRORS = {
     evaluatorInUse: "engine.commandError.evaluatorInUse",
+    evaluatorInUseByToolsJob: "engine.commandError.evaluatorInUseByToolsJob",
     analysisSessionUnavailable: "engine.commandError.analysisSessionUnavailable",
     evaluatorNotReady: "engine.commandError.evaluatorNotReady",
     evaluatorNotRegistered: "engine.commandError.evaluatorNotRegistered",
