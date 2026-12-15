@@ -34,7 +34,10 @@ import { CsaGameView } from "./components/csa/CsaGameView";
 import { EngineManagerPanel } from "./components/EngineManagerPanel";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { LocalNavigationButton } from "./components/LocalNavigationButton";
-import { RshogiViewerListView } from "./components/rshogi-viewer/RshogiViewerListView";
+import {
+    type RshogiViewerListTarget,
+    RshogiViewerListView,
+} from "./components/rshogi-viewer/RshogiViewerListView";
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
 import { StudiesView } from "./components/studies/StudiesView";
@@ -92,6 +95,7 @@ function App() {
     const [appMode, setAppMode] = useState<AppMode>("local");
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
     const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
+    const [rshogiViewerReturnTo, setRshogiViewerReturnTo] = useState<RshogiViewerListTarget>();
     // rshogi viewer の「この局面から対局」で引き継いだ局面。ローカル対局をこの局面を読み込んだ
     // 検討の状態で開く（対局は始めない）。viewer や CSA 対局へ移るときに忘れる。
     const [playHandoff, setPlayHandoff] = useState<PlayFromPosition | null>(null);
@@ -151,16 +155,19 @@ function App() {
         setPlayHandoff(null);
         setRshogiViewerGameId(null);
         setRshogiViewerSearch({});
+        setRshogiViewerReturnTo(undefined);
         setAppMode("rshogi-viewer-list");
     };
 
     const handleSelectRshogiGame = (gameId: string) => {
+        setRshogiViewerReturnTo({ gameId, live: false });
         setRshogiViewerGameId(gameId);
         setAppMode("rshogi-viewer-detail");
     };
 
     // 一覧上部の「進行中の対局」から live 観戦へ。
     const handleSelectRshogiLiveGame = (gameId: string) => {
+        setRshogiViewerReturnTo({ gameId, live: true });
         setRshogiViewerGameId(gameId);
         setAppMode("rshogi-viewer-live");
     };
@@ -281,7 +288,11 @@ function App() {
                 <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
                     <RshogiViewerListView
                         search={rshogiViewerSearch}
-                        onSearchChange={setRshogiViewerSearch}
+                        onSearchChange={(search) => {
+                            setRshogiViewerReturnTo(undefined);
+                            setRshogiViewerSearch(search);
+                        }}
+                        returnTo={rshogiViewerReturnTo}
                         onBackToLocal={() => setAppMode("local")}
                         onSelectGame={handleSelectRshogiGame}
                         onSelectLiveGame={handleSelectRshogiLiveGame}
