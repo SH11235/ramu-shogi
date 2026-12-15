@@ -280,7 +280,7 @@ export function PlayBarReading({
             })}
             className={cn(
                 "whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                fitPlayerBar ? "relative min-w-0 max-w-full truncate" : "shrink-0",
+                fitPlayerBar ? "relative min-w-0 max-w-full overflow-hidden" : "shrink-0",
                 live ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
             )}
             onClick={isMobile ? () => setOpen(true) : undefined}
