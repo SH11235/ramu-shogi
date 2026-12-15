@@ -34,8 +34,6 @@
     "live.byoyomiClockLabel": "Byoyomi {time}",
     "live.playerClocksLabel": "Players & clocks",
     "live.infoLabel": "Live info",
-    "live.savedRecordHeading": "Game over",
-    "live.savedRecordDescription": "The saved game record is available.",
     "live.principalVariationLabel": "PV",
     "live.recordParseError": "Failed to parse finished game record: {detail}",
     "live.recordLoadError": "Failed to load finished game record: {detail}",

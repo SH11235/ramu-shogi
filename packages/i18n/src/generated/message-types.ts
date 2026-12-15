@@ -2665,8 +2665,6 @@ export interface MessageArgs {
     "viewer.live.recordLoadError": { "detail": string | number };
     "viewer.live.recordParseError": { "detail": string | number };
     "viewer.live.resultLabel": { "reason": string | number; "winnerLabel": string | number };
-    "viewer.live.savedRecordDescription": undefined;
-    "viewer.live.savedRecordHeading": undefined;
     "viewer.live.scoreboardLabel": undefined;
     "viewer.live.senteTurnLabel": undefined;
     "viewer.live.senteWinnerLabel": undefined;

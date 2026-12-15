@@ -34,8 +34,6 @@
     "live.byoyomiClockLabel": "读秒 {time}",
     "live.playerClocksLabel": "对局者与剩余时间",
     "live.infoLabel": "观战信息",
-    "live.savedRecordHeading": "对局结束",
-    "live.savedRecordDescription": "可查看已保存的棋谱。",
     "live.principalVariationLabel": "主要变例",
     "live.recordParseError": "解析终局棋谱失败：{detail}",
     "live.recordLoadError": "加载终局棋谱失败：{detail}",

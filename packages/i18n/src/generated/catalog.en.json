@@ -2663,8 +2663,6 @@
     "viewer.live.recordLoadError": "Failed to load finished game record: {detail}",
     "viewer.live.recordParseError": "Failed to parse finished game record: {detail}",
     "viewer.live.resultLabel": "{winnerLabel} ({reason})",
-    "viewer.live.savedRecordDescription": "The saved game record is available.",
-    "viewer.live.savedRecordHeading": "Game over",
     "viewer.live.scoreboardLabel": "Game scoreboard",
     "viewer.live.senteTurnLabel": "☗ Sente turn",
     "viewer.live.senteWinnerLabel": "Sente wins",

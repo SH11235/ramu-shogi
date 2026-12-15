@@ -34,8 +34,6 @@
     "live.byoyomiClockLabel": "秒読み {time}",
     "live.playerClocksLabel": "対局者と残り時間",
     "live.infoLabel": "観戦情報",
-    "live.savedRecordHeading": "対局終了",
-    "live.savedRecordDescription": "保存された棋譜を見られます。",
     "live.principalVariationLabel": "読み筋",
     "live.recordParseError": "終局済み棋譜の解析に失敗しました: {detail}",
     "live.recordLoadError": "終局済み棋譜の読み込みに失敗しました: {detail}",

@@ -2663,8 +2663,6 @@
     "viewer.live.recordLoadError": "終局済み棋譜の読み込みに失敗しました: {detail}",
     "viewer.live.recordParseError": "終局済み棋譜の解析に失敗しました: {detail}",
     "viewer.live.resultLabel": "{winnerLabel} ({reason})",
-    "viewer.live.savedRecordDescription": "保存された棋譜を見られます。",
-    "viewer.live.savedRecordHeading": "対局終了",
     "viewer.live.scoreboardLabel": "対局スコアボード",
     "viewer.live.senteTurnLabel": "☗ 先手番",
     "viewer.live.senteWinnerLabel": "先手 勝ち",

@@ -157,6 +157,7 @@ interface LiveState {
     lastMoveElapsedSec?: number;
     /** live 観戦から静的終局表示へ切り替える fallback の状態。 */
     staticFallback?: StaticFallbackState;
+    savedRecordReady?: boolean;
 }
 
 type StaticFallbackState =
@@ -789,6 +790,7 @@ export function RshogiLiveMobileHeader({
     connectionState,
     result,
     waiting = false,
+    savedRecordLink,
 }: {
     meta: RshogiGameMeta;
     /** 無ければ（保存済み棋譜に切り替えたあとなど）残り時間を出さない。 */
@@ -798,6 +800,7 @@ export function RshogiLiveMobileHeader({
     result?: RshogiGameResult;
     /** 対局がまだ始まっていない（「開始待ち」と出す）。 */
     waiting?: boolean;
+    savedRecordLink?: ReactElement;
 }): ReactElement {
     const remaining = computeRemaining(clocks, elapsedSinceAnchor, meta.timeControl);
     const isLive = connectionState === "connected" && !result && !waiting;
@@ -859,10 +862,21 @@ export function RshogiLiveMobileHeader({
     return (
         <section
             aria-label={t("viewer.live.playerClocksLabel")}
-            className="flex min-w-0 flex-col text-xs leading-5 text-wafuu-sumi"
+            className="flex min-w-0 items-center gap-2 text-xs leading-5 text-wafuu-sumi"
         >
-            {renderSide("sente")}
-            {renderSide("gote")}
+            <div className="flex min-w-0 flex-1 flex-col">
+                {renderSide("sente")}
+                {renderSide("gote")}
+            </div>
+            {savedRecordLink ? (
+                <Button asChild variant="outline" size="sm" className="shrink-0">
+                    {savedRecordLink}
+                </Button>
+            ) : result ? (
+                <span className="shrink-0 text-wafuu-sumi-light">
+                    {t("viewer.result.finishedLabel")}
+                </span>
+            ) : null}
         </section>
     );
 }
@@ -875,11 +889,13 @@ export function RshogiLiveMetaPanel({
     meta,
     result,
     latestPv,
+    savedRecordLink,
 }: {
     meta: RshogiGameMeta;
     result?: RshogiGameResult;
     /** 最新コメントの読み筋 (CSA トークン列)。無ければ非表示。 */
     latestPv?: string[];
+    savedRecordLink?: ReactElement;
 }): ReactElement | null {
     // 表示は MAX_PV_TOKENS で省略し、title (ツールチップ) には全文を渡す。
     const pvFullText = latestPv && latestPv.length > 0 ? latestPv.join(" ") : undefined;
@@ -888,7 +904,7 @@ export function RshogiLiveMetaPanel({
             ? latestPv.slice(0, MAX_PV_TOKENS).join(" ") +
               (latestPv.length > MAX_PV_TOKENS ? " …" : "")
             : undefined;
-    if (!pvText && !result) return null;
+    if (!pvText && !result && !savedRecordLink) return null;
     return (
         <section
             aria-label={t("viewer.live.infoLabel")}
@@ -907,9 +923,16 @@ export function RshogiLiveMetaPanel({
                     </span>
                 </div>
             )}
-            {result && (
-                <div className="rounded-md border border-wafuu-shu/40 bg-wafuu-shu/10 px-2.5 py-1.5 text-sm font-semibold text-wafuu-shu">
-                    {formatResultText(meta, result)}
+            {(result || savedRecordLink) && (
+                <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-md border border-wafuu-shu/40 bg-wafuu-shu/10 px-2.5 py-1.5 text-sm font-semibold text-wafuu-shu">
+                    <span>
+                        {result ? formatResultText(meta, result) : t("viewer.result.finishedLabel")}
+                    </span>
+                    {savedRecordLink && (
+                        <Button asChild variant="outline" size="sm">
+                            {savedRecordLink}
+                        </Button>
+                    )}
                 </div>
             )}
         </section>
@@ -944,6 +967,7 @@ function LiveViewerSession({
 }: RshogiCsaLiveViewerProps & { onRetry: () => void }): ReactElement {
     const [state, setState] = useState<LiveState>(initialLiveState);
     // 「この局面から対局」で引き継ぐ、いま盤に出ている局面。
+    const hasSavedRecordLink = Boolean(savedRecordLink);
     const shownPosition = useShownPosition();
     const getLastShownPosition = useEffectEvent(() => shownPosition.getLastShownPosition());
     /** 現在の購読セッション。終局時に明示 disconnect して再接続を止めるために保持する。 */
@@ -960,6 +984,33 @@ function LiveViewerSession({
         // 終わった対局のライブ URL を開いた場合などは、保存済み棋譜を出す。無ければ開始を待つ
         // （対局者が入る前の部屋を先に開いている場合があるので、見つからなくても誤りとは出さない）。
         let notStartedProbe: AbortController | null = null;
+        let archiveProbe: AbortController | null = null;
+        let archiveRetry: ReturnType<typeof setTimeout> | undefined;
+        const readSavedGame = (signal: AbortSignal) =>
+            fetchRshogiGame(gameId, { baseUrl: apiBaseUrl, fetchImpl: fetchOverride, signal });
+        // ライブから終局したときは見ていた局面を保ち、保存が確認できた場合だけ棋譜リンクを出す。
+        const probeFinishedRecord = () => {
+            if (!apiBaseUrl || staticFallbackController || archiveProbe) return;
+            const controller = new AbortController();
+            archiveProbe = controller;
+            const check = async (retryOnNotFound: boolean): Promise<void> => {
+                try {
+                    const game = await readSavedGame(controller.signal);
+                    if (controller.signal.aborted || game.meta.gameId !== gameId) return;
+                    parseCsaGameRecord(game.csa);
+                    setState((prev) => ({ ...prev, savedRecordReady: true }));
+                } catch (error) {
+                    if (
+                        !controller.signal.aborted &&
+                        retryOnNotFound &&
+                        error instanceof RshogiGameNotFoundError
+                    ) {
+                        archiveRetry = setTimeout(() => void check(false), 1500);
+                    }
+                }
+            };
+            void check(true);
+        };
         // 局面か指し手が届いた（ライブの対局が始まっている）。確認中なら、その結果は捨てる。
         let liveStarted = false;
         const markLiveStarted = () => {
@@ -973,11 +1024,7 @@ function LiveViewerSession({
             void (async () => {
                 let game: RshogiGame;
                 try {
-                    game = await fetchRshogiGame(gameId, {
-                        baseUrl: apiBaseUrl,
-                        fetchImpl: fetchOverride,
-                        signal: controller.signal,
-                    });
+                    game = await readSavedGame(controller.signal);
                 } catch {
                     return;
                 }
@@ -1043,11 +1090,7 @@ function LiveViewerSession({
                 const controller = staticFallbackController;
                 if (!controller) return;
                 try {
-                    const game = await fetchRshogiGame(gameId, {
-                        baseUrl: apiBaseUrl,
-                        fetchImpl: fetchOverride,
-                        signal: controller.signal,
-                    });
+                    const game = await readSavedGame(controller.signal);
                     if (controller.signal.aborted) return;
                     showStaticGame(reason, game);
                 } catch (error) {
@@ -1191,6 +1234,7 @@ function LiveViewerSession({
                 });
             },
             onEnd(result) {
+                if (hasSavedRecordLink) probeFinishedRecord();
                 setState((prev) => ({
                     ...prev,
                     result,
@@ -1240,10 +1284,12 @@ function LiveViewerSession({
         return () => {
             staticFallbackController?.abort();
             notStartedProbe?.abort();
+            archiveProbe?.abort();
+            clearTimeout(archiveRetry);
             session?.disconnect();
             sessionRef.current = null;
         };
-    }, [gameId, apiBaseUrl, fetchOverride]);
+    }, [gameId, apiBaseUrl, fetchOverride, hasSavedRecordLink]);
 
     // 終局が確定したら購読を明示的に閉じる。終局済 DO は「接続成功→即 close」を
     // 繰り返すことがあり、これを止めないと connected↔reconnecting を往復し続ける。
@@ -1286,11 +1332,17 @@ function LiveViewerSession({
         result: RshogiGameResult | undefined,
         startSfen: string,
         latestPv?: string[],
+        recordLink?: ReactElement,
     ): ReactElement | null {
-        if (!result && !latestPv?.length && !onPlayFromPosition) return null;
+        if (!result && !latestPv?.length && !onPlayFromPosition && !recordLink) return null;
         return (
             <div className="flex flex-col gap-2">
-                <RshogiLiveMetaPanel meta={meta} result={result} latestPv={latestPv} />
+                <RshogiLiveMetaPanel
+                    meta={meta}
+                    result={result}
+                    latestPv={latestPv}
+                    savedRecordLink={recordLink}
+                />
                 {onPlayFromPosition && (
                     <PlayFromPositionButton
                         onClick={() =>
@@ -1305,30 +1357,15 @@ function LiveViewerSession({
     if (state.staticFallback?.status === "ready") {
         const { game, startSfen, moves, moveData, checkmatedSide } = state.staticFallback;
         const result = resolveDisplayedResult(game.meta.result, checkmatedSide);
-        const gameInfo = renderGameInfo(game.meta, result, startSfen);
         const finished =
             result !== undefined ||
             game.meta.endedAtMs !== undefined ||
             state.staticFallback.reason === "terminal-snapshot";
+        const recordLink = finished ? savedRecordLink : undefined;
+        const gameInfo = renderGameInfo(game.meta, result, startSfen, undefined, recordLink);
         return (
             <div className="flex flex-col gap-2" data-static-fallback={state.staticFallback.reason}>
                 {header}
-                {savedRecordLink && finished && (
-                    <section
-                        aria-label={t("viewer.live.savedRecordHeading")}
-                        className="flex items-center justify-between gap-2 border-b border-border px-4 py-2 text-sm"
-                    >
-                        <div>
-                            <p className="font-semibold">{t("viewer.live.savedRecordHeading")}</p>
-                            <p className="text-wafuu-sumi-light">
-                                {t("viewer.live.savedRecordDescription")}
-                            </p>
-                        </div>
-                        <Button asChild variant="outline" size="sm" className="shrink-0">
-                            {savedRecordLink}
-                        </Button>
-                    </section>
-                )}
                 <ShogiMatch
                     key={`static-${game.meta.gameId}`}
                     engineOptions={engineOptions}
@@ -1361,6 +1398,7 @@ function LiveViewerSession({
                             elapsedSinceAnchor={0}
                             connectionState="closed"
                             result={result}
+                            savedRecordLink={recordLink}
                         />
                     }
                     reviewLeftContent={gameInfo}
@@ -1432,7 +1470,14 @@ function LiveViewerSession({
 
     const meta = state.snapshot.meta;
     const liveStartSfen = state.snapshot.startSfen;
-    const gameInfo = renderGameInfo(meta, displayedResult, liveStartSfen, state.latestPv);
+    const recordLink = state.savedRecordReady ? savedRecordLink : undefined;
+    const gameInfo = renderGameInfo(
+        meta,
+        displayedResult,
+        liveStartSfen,
+        state.latestPv,
+        recordLink,
+    );
     // key は snapshotEpoch のみ。broadcast move では key を変えず初期 review prop の
     // 更新で反映するため、`<ShogiMatch>` を毎手 remount せずちらつきが起きない。
     const matchKey = String(state.snapshotEpoch);
@@ -1498,6 +1543,7 @@ function LiveViewerSession({
                         connectionState={state.connectionState}
                         result={state.result}
                         waiting={waitingForStart}
+                        savedRecordLink={recordLink}
                     />
                 }
                 reviewTopContent={

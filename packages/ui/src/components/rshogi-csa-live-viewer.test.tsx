@@ -551,12 +551,62 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         });
         expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("1");
         expect(screen.getByText("後手 (bob) 勝ち (投了)")).toBeTruthy();
-        const end = screen.getByRole("region", { name: "対局終了" });
+        const end = screen.getByTestId("shogi-match");
         const link = within(end).getByRole("link", { name: "棋譜を見る" });
         expect(link.getAttribute("href")).toBe("/rshogi-viewer/game-1");
         link.focus();
         expect(document.activeElement).toBe(link);
     });
+
+    it.each([true, false])(
+        "ライブ終局後に保存を確認しても閲覧中の盤を維持する (%s)",
+        async (published) => {
+            const archived = createStaticGameFetch();
+            const fetchOverride = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(new Response("not found", { status: 404 }))
+                .mockImplementation(published ? archived : createStaticGameNotFoundFetch());
+            const { unmount } = render(
+                <RshogiCsaLiveViewer
+                    gameId="game-1"
+                    savedRecordLink={<a href="/rshogi-viewer/game-1">棋譜を見る</a>}
+                    engineOptions={[]}
+                    manifestUrl="/nnue/manifest.json"
+                    apiBaseUrl="https://example.com/api/v1"
+                    fetchOverride={fetchOverride}
+                />,
+            );
+            const ws = MockWebSocket.instances[0];
+            act(() => {
+                ws.fireOpen();
+                ws.fireLines(buildLiveSnapshot(["+7776FU,T8"]));
+            });
+            const board = await screen.findByTestId("shogi-match");
+            expect(fetchOverride).not.toHaveBeenCalled();
+            expect(screen.queryByRole("link", { name: "棋譜を見る" })).toBeNull();
+
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                await act(async () => {
+                    ws.fireLines(["#RESIGN"]);
+                });
+                expect(fetchOverride).toHaveBeenCalledTimes(1);
+                expect(screen.queryByRole("link", { name: "棋譜を見る" })).toBeNull();
+                await act(() => vi.advanceTimersByTimeAsync(1500));
+                expect(fetchOverride).toHaveBeenCalledTimes(2);
+                expect(
+                    screen.queryByRole("link", { name: "棋譜を見る" })?.getAttribute("href"),
+                ).toBe(published ? "/rshogi-viewer/game-1" : undefined);
+                expect(savedRecordShown()).toBe(false);
+                expect(screen.getByTestId("shogi-match")).toBe(board);
+                await act(() => vi.advanceTimersByTimeAsync(6000));
+                expect(fetchOverride).toHaveBeenCalledTimes(2);
+            } finally {
+                unmount();
+                vi.useRealTimers();
+            }
+        },
+    );
 
     it("静的終局表示へ切り替えても評価値・消費時間を落とさない", async () => {
         const fetchOverride = createStaticGameFetch(

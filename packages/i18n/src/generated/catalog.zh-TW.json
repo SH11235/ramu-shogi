@@ -2663,8 +2663,6 @@
     "viewer.live.recordLoadError": "載入已終局棋譜失敗: {detail}",
     "viewer.live.recordParseError": "解析已終局棋譜失敗: {detail}",
     "viewer.live.resultLabel": "{winnerLabel} ({reason})",
-    "viewer.live.savedRecordDescription": "可查看已儲存的棋譜。",
-    "viewer.live.savedRecordHeading": "對局結束",
     "viewer.live.scoreboardLabel": "對局計分板",
     "viewer.live.senteTurnLabel": "☗ 輪到先手",
     "viewer.live.senteWinnerLabel": "先手勝利",
