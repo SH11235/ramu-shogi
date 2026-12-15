@@ -24,6 +24,11 @@ const preset = {
                 primary: {
                     DEFAULT: "hsl(var(--primary))",
                     foreground: "hsl(var(--primary-foreground))",
+                    disabled: {
+                        DEFAULT: "hsl(var(--primary-disabled))",
+                        foreground: "hsl(var(--primary-disabled-foreground))",
+                        border: "hsl(var(--primary-disabled-border))",
+                    },
                 },
                 secondary: {
                     DEFAULT: "hsl(var(--secondary))",
