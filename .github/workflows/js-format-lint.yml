@@ -210,7 +210,10 @@ jobs:
                           or not ipaddress.ip_network(route["dst"]).is_loopback):
                       sys.exit(f"Unexpected route: {route}")
           print("Verified isolated loopback for layout", flush=True)
-          os.execvp("pnpm", ["pnpm", "--filter", "web", "test:layout"])
+          # The installed CLI runs the same suite without pnpm trying to provision a runtime.
+          os.chdir("apps/web")
+          os.execvp("node", ["node", "./node_modules/@playwright/test/cli.js",
+                             "test", "-c", "playwright.layout.config.ts"])
           PY
       - name: Upload layout screenshots
         if: failure()

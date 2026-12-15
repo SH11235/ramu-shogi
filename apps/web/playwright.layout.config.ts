@@ -48,7 +48,9 @@ export default defineConfig({
     webServer: REMOTE_BASE_URL
         ? undefined
         : {
-              command: `pnpm exec vite --port ${PORT} --strictPort`,
+              command: localOnly
+                  ? `node ./node_modules/vite/bin/vite.js --port ${PORT} --strictPort`
+                  : `pnpm exec vite --port ${PORT} --strictPort`,
               port: PORT,
               reuseExistingServer: false,
               // 配布 AI の欄 (説明・スレッド数・計測の表) は長い文で崩れやすいので、リポジトリの一覧
