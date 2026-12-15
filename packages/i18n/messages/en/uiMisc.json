@@ -1,4 +1,8 @@
 {
+    "kifuKeyboardHelp.title": "Keyboard shortcuts",
+    "kifuKeyboardHelp.description": "Navigate the game record.",
+    "kifuKeyboardHelp.scrollHint": "In scrollable lists such as candidate moves, Up, Down, Home and End scroll the list instead.",
+    "kifuKeyboardHelp.close": "Close",
     "mobileGameInfo.panelTitle": "Game info",
     "floatingWindow.dragHandleLabel": "Window drag handle",
     "boardPattern.plainLabel": "Plain",

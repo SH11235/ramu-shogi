@@ -1,4 +1,8 @@
 {
+    "kifuKeyboardHelp.title": "鍵盤操作",
+    "kifuKeyboardHelp.description": "瀏覽棋譜。",
+    "kifuKeyboardHelp.scrollHint": "在候選著法等可捲動清單中，上下方向鍵和 Home、End 用於捲動清單。",
+    "kifuKeyboardHelp.close": "關閉",
     "mobileGameInfo.panelTitle": "對局資訊",
     "floatingWindow.dragHandleLabel": "視窗拖曳控制點",
     "boardPattern.plainLabel": "素色",
