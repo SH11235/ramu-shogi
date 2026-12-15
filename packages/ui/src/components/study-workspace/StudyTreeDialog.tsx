@@ -206,6 +206,7 @@ function StudyGraph({
                 setListVisible,
                 kind,
                 onKindChange: setKind,
+                canAddMoves: renderBoard !== undefined,
                 nodeIds: graph.ids,
                 bookmarked: new Set(
                     graph.ids.flatMap((id, index) =>
