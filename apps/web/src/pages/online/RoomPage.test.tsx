@@ -249,12 +249,13 @@ describe("RoomPage", () => {
     it.each([
         [{ type: "byoyomi", initialMs: 0, byoyomiMs: 0 }, "無制限"],
         [{ type: "fischer", initialMs: 0, fischerIncrementMs: 10_000 }, "無制限"],
-        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 30_000 }, "0 分 + 秒読み 30 秒"],
-        [
-            { type: "fischer", initialMs: 300_000, fischerIncrementMs: 10_000 },
-            "フィッシャー 5 分 + 10 秒",
-        ],
-    ])("時計 %o は「%s」と出す", async (timeControl, label) => {
+        [{ type: "byoyomi", initialMs: 0, byoyomiMs: 30_000 }, "1手30秒"],
+        [{ type: "byoyomi", initialMs: 90_000, byoyomiMs: 30_000 }, "1分30秒 + 秒読み30秒"],
+        [{ type: "byoyomi", initialMs: 300_000, byoyomiMs: 0 }, "5分 (切れ負け)"],
+        [{ type: "byoyomi", initialMs: 10_000, byoyomiMs: 500 }, "10秒 + 秒読み0.5秒"],
+        [{ type: "fischer", initialMs: 300_000, fischerIncrementMs: 10_000 }, "5分 + 1手10秒加算"],
+        [{ type: "fischer", initialMs: 180_000, fischerIncrementMs: 2500 }, "3分 + 1手2.5秒加算"],
+    ])("時計 %o は観戦と同じ「%s」と出す", async (timeControl, label) => {
         const previous = ROOM_INFO.settings.timeControl;
         ROOM_INFO.settings.timeControl = timeControl as typeof previous;
         try {

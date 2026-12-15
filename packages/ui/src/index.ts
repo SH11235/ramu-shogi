@@ -33,6 +33,7 @@ export {
 export type { RshogiGameBrowserSearch } from "./components/rshogi-csa-game-browser";
 export { RshogiCsaGameBrowser } from "./components/rshogi-csa-game-browser";
 export { RshogiCsaLiveViewer } from "./components/rshogi-csa-live-viewer";
+export { formatRshogiTimeControl } from "./components/rshogi-csa-time-control";
 export { RshogiCsaViewer } from "./components/rshogi-csa-viewer";
 export type { PlayFromPosition } from "./components/rshogi-play-from-position";
 export { ShogiMatch } from "./components/shogi-match";
