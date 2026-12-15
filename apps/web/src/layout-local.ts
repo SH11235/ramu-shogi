@@ -47,17 +47,14 @@ export async function installLocalLayoutRoutes(
             if (!offline) {
                 const response = await route.fetch({ maxRedirects: 0 });
                 // 同一オリジンの転送も、さらに転送されるおそれがあるので許可しない。
-                try {
-                    if (
-                        response.status() < 300 ||
-                        response.status() >= 400 ||
-                        !response.headers().location
-                    ) {
-                        await route.fulfill({ response });
-                        return;
-                    }
-                } finally {
-                    await response.dispose();
+                if (
+                    response.status() < 300 ||
+                    response.status() >= 400 ||
+                    !response.headers().location
+                ) {
+                    // Playwright frees route.fetch responses with this test's browser context.
+                    await route.fulfill({ response });
+                    return;
                 }
             }
         }
