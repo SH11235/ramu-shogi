@@ -1,7 +1,9 @@
 // Run: node scripts/check-ui-imports.mjs (tests: node --test scripts/check-ui-imports.test.mjs).
 // A tsconfig alias is not a package export. Only grandfather exact file + syntax + specifier
-// occurrences. Remove their lines from ui-imports.baseline.txt as callers migrate; don't
-// refresh it wholesale. --list prints the current entries for comparison, never writes.
+// occurrences. When migrating a caller, remove the matching lines from
+// ui-imports.baseline.txt in the same change. Unused entries fail so a removed import
+// cannot return unnoticed. --list prints current entries for comparison; don't replace
+// the baseline wholesale, since that would also approve new imports.
 // Scope: literal module references in apps/*/src and packages/*/src, including tests.
 // Computed imports are reported, not resolved. This is not a cycle or symbol checker.
 import { execFileSync } from "node:child_process";
@@ -86,7 +88,9 @@ export function compare(entries, baseline) {
         if (index < 0) added.push(entry);
         else unused.splice(index, 1);
     }
-    return { added, unused };
+    // If both kinds occur, report both and prioritize the new imports' exit code.
+    const exitCode = added.length ? 2 : unused.length ? 3 : 0;
+    return { added, unused, exitCode };
 }
 
 function main() {
@@ -114,7 +118,7 @@ function main() {
         return;
     }
     const baseline = read("scripts/ui-imports.baseline.txt").split(/\r?\n/).filter(Boolean);
-    const { added, unused } = compare(entries, baseline);
+    const { added, unused, exitCode } = compare(entries, baseline);
     console.log({
         files: files.length,
         internal,
@@ -126,8 +130,9 @@ function main() {
     });
     for (const entry of added)
         console.error(entry.location, "new private UI reference:", entry.key);
-    for (const key of unused) console.warn("Remove unused UI baseline entry:", key);
-    if (added.length) process.exitCode = 2;
+    for (const key of unused)
+        console.error("Remove unused entry from scripts/ui-imports.baseline.txt:", key);
+    process.exitCode = exitCode;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

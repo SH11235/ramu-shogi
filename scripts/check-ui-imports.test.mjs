@@ -53,17 +53,21 @@ test("one prior import cannot cover duplicates, other paths, syntax or files", (
     const line = `import "${deep}";`;
     const prior = scan(file, line).external;
     const baseline = [prior[0].key];
-    assert.deepEqual(compare(prior, baseline), { added: [], unused: [] });
-    assert.deepEqual(compare([], baseline), { added: [], unused: baseline });
+    assert.deepEqual(compare(prior, baseline), { added: [], unused: [], exitCode: 0 });
+    assert.deepEqual(compare([], baseline), { added: [], unused: baseline, exitCode: 3 });
     const withExtra = scan(file, `${line}\n${line}`).external;
     assert.deepEqual(compare(withExtra, baseline).added, [withExtra[1]]);
+    assert.equal(compare(withExtra, baseline).exitCode, 2);
     assert.equal(withExtra[1].location, `${file}:2`);
     for (const changed of [
         scan(file, 'import "@shogi/ui/other"'),
         scan(file, `export * from "${deep}"`),
         scan("apps/desktop/src/example.ts", line),
     ]) {
-        assert.equal(compare(changed.external, baseline).added.length, 1);
+        const result = compare(changed.external, baseline);
+        assert.equal(result.added.length, 1);
+        assert.deepEqual(result.unused, baseline);
+        assert.equal(result.exitCode, 2);
     }
 });
 
