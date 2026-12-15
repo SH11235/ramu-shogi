@@ -637,7 +637,6 @@ export interface MessageArgs {
     "desktop.toolsJob.unknownResultMessage": undefined;
     "desktop.toolsJob.unsetValueLabel": undefined;
     "desktop.toolsPreflight.backToFormButton": undefined;
-    "desktop.toolsPreflight.checkingMessage": undefined;
     "desktop.toolsPreflight.commandTitle": undefined;
     "desktop.toolsPreflight.conflictMessage": { "title": string | number };
     "desktop.toolsPreflight.deferredTitle": undefined;

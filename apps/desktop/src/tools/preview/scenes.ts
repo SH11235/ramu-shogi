@@ -90,8 +90,8 @@ function job(seed: JobSeed): FakeJob {
     };
 }
 
-const TOURNAMENT_DIR = "/mnt/data/shogi/runs/tournament/20261216-new-vs-base-1m-nodes";
-const TEACHER_DIR = "/mnt/data/shogi/teachers/gated-2026-12";
+const TOURNAMENT_DIR = "/data/shogi/runs/tournament/20261216-new-vs-base-1m-nodes";
+const TEACHER_DIR = "/data/shogi/teachers/gated-2026-12";
 
 const tournamentValues: ToolValues = {
     engines: ["engine:bundled", "engine:bundled"],
@@ -99,7 +99,7 @@ const tournamentValues: ToolValues = {
     games: "200",
     nodes: "1000000",
     concurrency: "8",
-    startpos_file: "/mnt/data/shogi/startpos/balanced-24ply.sfen",
+    startpos_file: "/data/shogi/startpos/balanced-24ply.sfen",
     out_dir: TOURNAMENT_DIR,
 };
 
@@ -205,13 +205,13 @@ const failed = job({
     seen: false,
     values: {
         input: [`${TEACHER_DIR}/gated-2026-12-shuffled.psv`],
-        output_dir: "/mnt/data/shogi/teachers/gated-2026-12-d9",
-        nnue: "/mnt/data/shogi/nnue/suisho5.nnue",
+        output_dir: "/data/shogi/teachers/gated-2026-12-d9",
+        nnue: "/data/shogi/nnue/suisho5.nnue",
         search_depth: "9",
         threads: "28",
     },
     artifacts: [
-        { role: "partial", path: "/mnt/data/shogi/teachers/gated-2026-12-d9/", complete: false },
+        { role: "partial", path: "/data/shogi/teachers/gated-2026-12-d9/", complete: false },
     ],
     stdout: "[05:13:58] 211,900,000 records  41,022 rec/s\n",
     stderr: "[05:14:02] Error: No space left on device (os error 28)\n[05:14:02] failed to write gated-2026-12-shuffled.psv.part\n",
@@ -234,14 +234,14 @@ const interrupted = job({
     lastSeen: at(16, 2, 14),
     resumable: true,
     values: {
-        eval_file: "/mnt/data/shogi/nnue/base-1536.nnue",
+        eval_file: "/data/shogi/nnue/base-1536.nnue",
         games: "2000000",
         depth: "9",
         concurrency: "28",
-        out_dir: "/mnt/data/shogi/teachers/gensfen-d9-20261215/",
+        out_dir: "/data/shogi/teachers/gensfen-d9-20261215/",
     },
     artifacts: [
-        { role: "output", path: "/mnt/data/shogi/teachers/gensfen-d9-20261215/", complete: false },
+        { role: "output", path: "/data/shogi/teachers/gensfen-d9-20261215/", complete: false },
     ],
     stdout: `[02:13:11] file 060 closed: 1,000,000 positions
 [02:13:12] file 061 opened
@@ -263,7 +263,7 @@ const stopped = job({
     artifacts: [
         {
             role: "game_records",
-            path: "/mnt/data/shogi/runs/tournament/20261214-byoyomi-10s/",
+            path: "/data/shogi/runs/tournament/20261214-byoyomi-10s/",
             complete: false,
         },
     ],
@@ -290,12 +290,12 @@ const completed = job({
     artifacts: [
         {
             role: "game_records",
-            path: "/mnt/data/shogi/runs/tournament/20261213-base-vs-base/",
+            path: "/data/shogi/runs/tournament/20261213-base-vs-base/",
             complete: true,
         },
         {
             role: "report",
-            path: "/mnt/data/shogi/runs/tournament/20261213-base-vs-base/summary.json",
+            path: "/data/shogi/runs/tournament/20261213-base-vs-base/summary.json",
             complete: true,
         },
     ],
@@ -371,12 +371,12 @@ const orphaned = job({
     created: at(16, 11, 20),
     lastSeen: at(16, 12, 51),
     values: {
-        eval_file: "/mnt/data/shogi/nnue/base-1536.nnue",
+        eval_file: "/data/shogi/nnue/base-1536.nnue",
         nodes: "5000",
-        out_dir: "/mnt/data/shogi/teachers/gensfen-n5000-trial/",
+        out_dir: "/data/shogi/teachers/gensfen-n5000-trial/",
     },
     artifacts: [
-        { role: "output", path: "/mnt/data/shogi/teachers/gensfen-n5000-trial/", complete: false },
+        { role: "output", path: "/data/shogi/teachers/gensfen-n5000-trial/", complete: false },
     ],
     stdout: "[12:51:02] 1,240,000 positions  3,410 pos/s\n",
 });
@@ -388,7 +388,7 @@ const unknown = job({
     state: "unknown",
     created: at(11, 9, 0),
     lastSeen: at(11, 9, 12),
-    values: { inputs: ["/mnt/data/shogi/teachers/gated-2026-11/gated-2026-11.psv"] },
+    values: { inputs: ["/data/shogi/teachers/gated-2026-11/gated-2026-11.psv"] },
 });
 
 const homeJobs = [running, shuffling, validated, failed, interrupted, stopped, completed];
@@ -416,7 +416,7 @@ function withEstimates(response: ValidateResponse): ValidateResponse {
             ...response.validation,
             plan: {
                 ...plan,
-                temp_dirs: ["/mnt/data/shogi/teachers/gated-2026-12/.shuffle-tmp"],
+                temp_dirs: ["/data/shogi/teachers/gated-2026-12/.shuffle-tmp"],
                 estimated_memory_bytes: 2_000_000_000,
                 estimated_temp_bytes: 48_160_000_000,
             },
@@ -532,7 +532,7 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         fake: {
             jobs: homeJobs,
             settings: {
-                external_tools_dir: "/home/ramu/rshogi/target/release",
+                external_tools_dir: "/opt/rshogi/target/release",
                 prefer_external: ["tournament"],
                 on_close: "ask",
             },

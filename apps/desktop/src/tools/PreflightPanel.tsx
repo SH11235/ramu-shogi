@@ -26,7 +26,7 @@ import type { ValidationState } from "./useValidation";
 const INPUTS_SHOWN = 3;
 
 /** 実行すると元の中身が残らない出力 (実行の前に 1 回確かめる対象)。 */
-export function overwrittenOutputs(plan: ValidationPlan | null): PlanOutput[] {
+function overwrittenOutputs(plan: ValidationPlan | null): PlanOutput[] {
     return (plan?.outputs ?? []).filter(
         (output) => output.exists && output.on_existing === "overwrite",
     );

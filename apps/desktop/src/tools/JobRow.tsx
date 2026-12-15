@@ -55,7 +55,7 @@ export function JobRow({ job, now, unseen = false, onOpen }: JobRowProps): React
                 />
             )}
             {!compact && (
-                <span className="hidden w-20 shrink-0 text-right text-xs tabular-nums text-wafuu-sumi-light sm:inline">
+                <span className="hidden w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-wafuu-sumi-light sm:inline">
                     {formatListTime(job.started_at ?? job.created_at, now)}
                 </span>
             )}

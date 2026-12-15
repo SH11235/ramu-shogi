@@ -635,7 +635,6 @@
     "desktop.toolsJob.unknownResultMessage": "ジョブの状態を確かめられません。記録の場所の権限を確かめてください。",
     "desktop.toolsJob.unsetValueLabel": "未指定",
     "desktop.toolsPreflight.backToFormButton": "設定に戻る",
-    "desktop.toolsPreflight.checkingMessage": "確かめています…",
     "desktop.toolsPreflight.commandTitle": "コマンド",
     "desktop.toolsPreflight.conflictMessage": "「{title}」が同じ場所を使っています。",
     "desktop.toolsPreflight.deferredTitle": "実行してから確かめること",

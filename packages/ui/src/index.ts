@@ -33,7 +33,6 @@ export {
     Dialog,
     DialogClose,
     DialogContent,
-    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from "./components/dialog";
@@ -71,7 +70,6 @@ export { StoredBoardPatternProvider } from "./components/shogi-match/hooks/useBo
 export type { EngineOption } from "./components/shogi-match/types";
 export type { KifEnding } from "./components/shogi-match/utils/kifFormat";
 export { formatEval, formatUsiMateScore } from "./components/shogi-match/utils/kifFormat";
-export { Spinner } from "./components/spinner";
 export { StaticBoardView } from "./components/static-board-view";
 // study-workspace（研究ノートの画面）
 export type {

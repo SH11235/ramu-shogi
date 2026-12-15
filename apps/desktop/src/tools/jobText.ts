@@ -11,7 +11,7 @@ import type { JobKind } from "./jobState";
 import { toolDisplayName } from "./toolCatalog";
 import type { JobProgress, JobSummary } from "./types";
 
-export function progressText(progress: JobProgress): string {
+function progressText(progress: JobProgress): string {
     return `${formatProgressFigure(progress)} ${progressUnitLabel(progress.unit)}`;
 }
 

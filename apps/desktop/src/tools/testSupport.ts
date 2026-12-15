@@ -2,7 +2,7 @@ import type { ToolsHost, ToolsRuntime } from "./client";
 import { createFakeToolsClient, type FakeTools, type FakeToolsOptions } from "./fakeClient";
 import type { ArgUi, ArgValueSpec, JobDetail, ToolArg, ToolDescription } from "./types";
 
-export const TEST_NOW = new Date(2026, 11, 16, 13, 43, 0);
+const TEST_NOW = new Date(2026, 11, 16, 13, 43, 0);
 
 type ArgOverrides = Partial<Omit<ToolArg, "value" | "ui">> & {
     value?: Partial<ArgValueSpec>;

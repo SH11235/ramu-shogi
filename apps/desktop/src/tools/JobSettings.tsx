@@ -43,8 +43,14 @@ function ValueView({
     const items = (Array.isArray(value) ? value : [value]).map((item) =>
         itemText(arg, item, engines),
     );
-    if (arg?.value.kind === "path" && items.length === 1) {
-        return <PathText path={items[0]} className="leading-5" />;
+    if (arg && (arg.value.kind === "path" || /^(input|output)_/.test(arg.ui.role))) {
+        return (
+            <span className="flex min-w-0 flex-col">
+                {[...items.entries()].map(([index, item]) => (
+                    <PathText key={index} path={item} className="leading-5" />
+                ))}
+            </span>
+        );
     }
     const numeric = arg?.value.kind === "int" || arg?.value.kind === "float";
     return (

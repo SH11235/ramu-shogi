@@ -349,7 +349,6 @@
     "toolsPreflight.deferredTitle": "実行してから確かめること",
     "toolsPreflight.conflictMessage": "「{title}」が同じ場所を使っています。",
     "toolsPreflight.emptyMessage": "入力と出力を指定すると、読むもの・書くものがここに出ます。",
-    "toolsPreflight.checkingMessage": "確かめています…",
     "toolsPreflight.runButton": "実行する",
     "toolsPreflight.resumeRunButton": "続きから実行する",
     "toolsPreflight.runDisabledHint": "エラーを直すと実行できます。",

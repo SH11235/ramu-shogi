@@ -28,8 +28,8 @@ const runtime: ToolsRuntime = {
     host: {
         pickPath: async (request) =>
             request.kind === "open_dir"
-                ? "/mnt/data/shogi/teachers/picked"
-                : "/mnt/data/shogi/teachers/picked/picked.psv",
+                ? "/data/shogi/teachers/picked"
+                : "/data/shogi/teachers/picked/picked.psv",
         onCloseRequested: (listener) => {
             requestClose = listener;
             return () => {

@@ -12,7 +12,7 @@ const ROLE_LABELS: Record<string, SimpleMessageId> = {
     log: "desktop.toolsJob.logRoleLabel",
 };
 
-export function artifactRoleLabel(role: string): string {
+function artifactRoleLabel(role: string): string {
     return t(ROLE_LABELS[role] ?? "desktop.toolsJob.outputRoleLabel");
 }
 
