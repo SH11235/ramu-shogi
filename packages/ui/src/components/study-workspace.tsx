@@ -2017,6 +2017,7 @@ function StudyWorkspaceContent({
             treeButtonRef={treeOpener}
             onOpenTree={() => setIsTreeOpen(true)}
             compact={isMobile}
+            allowScrollChaining={!isMobile && !tabletWidth && !isWide}
             // スマートフォンでは一覧の場所いっぱいに広げ、中で送る（手が少なくても下が空かないように）。
             className={isMobile ? "min-h-0 flex-1" : isWide ? "max-h-full" : "max-h-[26rem]"}
         />

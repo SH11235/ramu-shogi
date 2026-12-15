@@ -61,6 +61,7 @@ interface StudyMoveListProps {
      * タブが欄の名前を兼ね、盤の下の高さが足りないため）。本譜に戻る操作は局面の移動の行に任せる。
      */
     compact?: boolean;
+    allowScrollChaining?: boolean;
     className?: string;
 }
 
@@ -129,6 +130,7 @@ export function StudyMoveList({
     treeButtonRef,
     onOpenTree,
     compact = false,
+    allowScrollChaining = false,
     className,
 }: StudyMoveListProps): ReactElement {
     const hasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
@@ -377,7 +379,10 @@ export function StudyMoveList({
             <div
                 ref={listRef}
                 style={{ scrollbarGutter: "stable" }}
-                className="min-h-10 flex-1 scroll-pt-6 overflow-y-auto overscroll-contain md:min-h-0"
+                className={cn(
+                    "min-h-10 flex-1 scroll-pt-6 overflow-y-auto md:min-h-0",
+                    allowScrollChaining ? "overscroll-auto" : "overscroll-contain",
+                )}
             >
                 <div
                     ref={headerRef}

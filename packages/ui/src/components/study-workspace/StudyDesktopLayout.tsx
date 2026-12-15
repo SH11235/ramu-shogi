@@ -217,8 +217,20 @@ export function StudyDesktopLayout({
                 )}
             >
                 {!isWide && <div className="shrink-0">{graphWithComment}</div>}
+                {!isWide && !fitTablet && (
+                    <div
+                        className="flex shrink-0 flex-col"
+                        style={{
+                            maxHeight: comparing
+                                ? "min(26rem, 62dvh)"
+                                : "clamp(17rem, 44dvh, 26rem)",
+                        }}
+                    >
+                        {moveList}
+                    </div>
+                )}
                 <div className="shrink-0">{candidatesPanel}</div>
-                {!isWide && (
+                {!isWide && fitTablet && (
                     <div
                         className={cn(
                             "shrink-0",
