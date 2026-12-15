@@ -280,24 +280,89 @@ mod imp {
         HashMap::new()
     }
 
+    const MARKER_ENV: &str = "RAMU_TOOLS_RUNNER";
+    const MARKER_SCAN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+
+    /// 環境変数に目印を持つ、自分以外のプロセス。親が先に終わって木からたどれなくなった子孫も、
+    /// 引き継いだ環境変数で見つけられる。
+    #[cfg(target_os = "macos")]
+    fn marked(marker: &str) -> Vec<u32> {
+        let needle = format!("\0{MARKER_ENV}={marker}\0").into_bytes();
+        let me = std::process::id();
+        let mut buffer = vec![0u8; 1024 * 1024];
+        parents()
+            .into_keys()
+            .filter(|&pid| pid != me)
+            .filter(|&pid| {
+                let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as libc::c_int];
+                let mut size = buffer.len();
+                // SAFETY: 書き込み先は `buffer` で、`size` はその大きさ。書かれた大きさが `size` に返る。
+                let ok = unsafe {
+                    libc::sysctl(
+                        name.as_mut_ptr(),
+                        name.len() as libc::c_uint,
+                        buffer.as_mut_ptr().cast(),
+                        &mut size,
+                        std::ptr::null_mut(),
+                        0,
+                    )
+                } == 0;
+                ok && buffer[..size.min(buffer.len())]
+                    .windows(needle.len())
+                    .any(|window| window == needle.as_slice())
+            })
+            .collect()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn marked(_marker: &str) -> Vec<u32> {
+        Vec::new()
+    }
+
     /// 親が終わった子孫は後から探せないので、見つけた子孫を開始時刻と一緒に覚えておく。
     pub struct Supervisor {
         tool_pid: Option<u32>,
         known: HashMap<u32, String>,
+        marker: String,
+        marker_scanned: Option<std::time::Instant>,
     }
 
     impl Supervisor {
         pub fn new() -> io::Result<Self> {
+            let nanos = std::time::UNIX_EPOCH
+                .elapsed()
+                .unwrap_or_default()
+                .as_nanos();
             Ok(Self {
                 tool_pid: None,
                 known: HashMap::new(),
+                marker: format!("{}-{nanos}", std::process::id()),
+                marker_scanned: None,
             })
         }
 
         pub fn spawn(&mut self, command: &mut Command) -> io::Result<Child> {
-            let child = command.spawn()?;
+            let child = command.env(MARKER_ENV, &self.marker).spawn()?;
             self.tool_pid = Some(child.id());
             Ok(child)
+        }
+
+        fn scan_marked(&mut self) {
+            if self
+                .marker_scanned
+                .is_some_and(|at| at.elapsed() < MARKER_SCAN_INTERVAL)
+            {
+                return;
+            }
+            self.marker_scanned = Some(std::time::Instant::now());
+            for pid in marked(&self.marker) {
+                if Some(pid) != self.tool_pid
+                    && !self.known.contains_key(&pid)
+                    && let Some(id) = start_id(pid)
+                {
+                    self.known.insert(pid, id);
+                }
+            }
         }
 
         pub fn observe(&mut self) {
@@ -324,6 +389,7 @@ mod imp {
 
         pub fn descendants(&mut self) -> Vec<u32> {
             self.observe();
+            self.scan_marked();
             self.known
                 .retain(|&pid, id| start_id(pid).as_deref() == Some(id.as_str()));
             let mut found: Vec<u32> = self.known.keys().copied().collect();

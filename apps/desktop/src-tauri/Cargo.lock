@@ -780,6 +780,7 @@ dependencies = [
  "chrono",
  "hex",
  "log",
+ "ramu-tools-runner",
  "rshogi-core",
  "rshogi-csa-client",
  "rustls",

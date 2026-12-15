@@ -21,6 +21,8 @@ pub(crate) enum CommandError {
 pub enum ErrorCode {
     /// 読み込み中の評価関数を別の探索が使っていて、替えられない。
     EvaluatorInUse,
+    /// ツールの実行中のジョブが使っている評価関数は、消すことも置き換えることもできない。
+    EvaluatorInUseByToolsJob,
     /// 再開しようとした解析の状態が、もう残っていない。
     AnalysisSessionUnavailable,
     EvaluatorNotReady,

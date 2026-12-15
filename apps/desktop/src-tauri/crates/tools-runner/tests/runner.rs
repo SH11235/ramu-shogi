@@ -107,6 +107,14 @@ impl Job {
         read_json(&self.path(STATE_FILE))
     }
 
+    /// runner は結果を書いた後に状態を書き終えるので、そこまで待ってから読む。
+    fn final_state(&self) -> RunnerState {
+        wait_for("the runner to finish", || {
+            self.state()
+                .filter(|state| state.phase == RunnerPhase::Finished)
+        })
+    }
+
     fn judged(&self) -> JobState {
         snapshot(&self.dir, SystemTime::now()).state
     }
@@ -189,7 +197,7 @@ fn completed_job_leaves_result_state_and_logs() {
     assert!(result.leftover_processes.is_empty());
     assert!(result.started_at.is_some());
 
-    let state = job.state().unwrap();
+    let state = job.final_state();
     assert_eq!(state.phase, RunnerPhase::Finished);
     assert_eq!(state.stop, None);
     assert!(state.tool_start_id.is_some());
@@ -216,7 +224,7 @@ fn graceful_stop_creates_the_stop_file_and_reports_stopped() {
     assert!(result.resumable);
     assert_eq!(result.exit_code, Some(0));
     assert!(job.path(STOP_FILE).exists());
-    assert_eq!(job.state().unwrap().stop, Some(StopMode::Graceful));
+    assert_eq!(job.final_state().stop, Some(StopMode::Graceful));
 }
 
 #[test]
@@ -247,7 +255,7 @@ fn force_stop_kills_the_tool_and_its_detached_child() {
     assert_eq!(result.leftover_processes, Vec::<u32>::new());
     wait_gone(tool_pid);
     wait_gone(child_pid);
-    assert_eq!(job.state().unwrap().stop, Some(StopMode::Force));
+    assert_eq!(job.final_state().stop, Some(StopMode::Force));
 }
 
 #[test]
@@ -258,7 +266,7 @@ fn stop_never_goes_back_from_force_to_graceful() {
     let result = job.wait_result();
     assert_eq!(result.outcome, "killed");
     job.request_stop(StopMode::Graceful);
-    assert_eq!(job.state().unwrap().stop, Some(StopMode::Force));
+    assert_eq!(job.final_state().stop, Some(StopMode::Force));
 }
 
 #[test]
@@ -308,7 +316,7 @@ fn large_output_rotates_the_log_and_keeps_one_generation() {
     let result = job.wait_result();
     assert_eq!(result.outcome, "completed");
 
-    let generations = job.state().unwrap().log_generations;
+    let generations = job.final_state().log_generations;
     assert!(
         generations.stdout >= 2 && generations.stderr >= 2,
         "{generations:?}"
@@ -463,7 +471,7 @@ fn job_survives_its_launcher(name: &str, kill_launcher: bool) {
 
     let result = job.wait_result();
     assert_eq!(result.outcome, "completed");
-    assert_eq!(job.state().unwrap().phase, RunnerPhase::Finished);
+    job.final_state();
 }
 
 #[test]
