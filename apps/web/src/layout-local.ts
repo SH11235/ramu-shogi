@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Route } from "@playwright/test";
 
 export const COCO_IMAGE = "/nnue/coco-20261011.jpg";
 
@@ -37,9 +37,13 @@ export async function installLocalLayoutRoutes(
         await ws.close();
         throw new Error(`配置検査で WebSocket を遮断: ${url.origin}`);
     });
-    await context.route("**/*", async (route) => {
+    let stopping = false;
+    const pending = new Set<Promise<void>>();
+    const failures: unknown[] = [];
+    const handleRoute = async (route: Route) => {
         const url = new URL(route.request().url());
         if (url.origin === base.origin) {
+            if (stopping) return route.abort("blockedbyclient");
             if (url.pathname === "/nnue/manifest.json") return route.fulfill({ json: manifest });
             if (url.pathname === COCO_IMAGE)
                 return route.fulfill({ path: image, contentType: "image/jpeg" });
@@ -60,5 +64,23 @@ export async function installLocalLayoutRoutes(
         }
         await route.abort("blockedbyclient");
         throw new Error(`配置検査で通信または転送を遮断: ${url.origin}${url.pathname}`);
+    };
+    await context.route("**/*", async (route) => {
+        const work = handleRoute(route).catch((error: unknown) => {
+            failures.push(error);
+            throw error;
+        });
+        pending.add(work);
+        try {
+            await work;
+        } finally {
+            pending.delete(work);
+        }
     });
+    return async () => {
+        // Stop new local fetches and finish active routes before Playwright closes its context.
+        stopping = true;
+        await Promise.allSettled(pending);
+        if (failures.length > 0) throw failures[0];
+    };
 }

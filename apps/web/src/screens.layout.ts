@@ -1,11 +1,15 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath, readLocaleCookie } from "@shogi/i18n";
 import { COCO_IMAGE, installLocalLayoutRoutes } from "./layout-local";
 
 const localOnly = process.env.LAYOUT_LOCAL_ONLY === "1";
 if (localOnly) {
+    const stopRoutes = new WeakMap<BrowserContext, () => Promise<void>>();
     test.beforeEach(async ({ context, baseURL, offline }) => {
-        await installLocalLayoutRoutes(context, baseURL ?? "", offline);
+        stopRoutes.set(context, await installLocalLayoutRoutes(context, baseURL ?? "", offline));
+    });
+    test.afterEach(async ({ context }) => {
+        await stopRoutes.get(context)?.();
     });
 }
 
