@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import type { StudyBookReading, StudyOp } from "@shogi/app-core";
+import { type StudyBookReading, type StudyOp, summarizeStudyPreview } from "@shogi/app-core";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { createIndexedDbStudyStore, STUDY_DB_NAME, STUDY_DB_VERSION } from "./indexeddb-store";
@@ -297,6 +297,7 @@ describe.each(implementations)("保存層（$name）", ({ create }) => {
             nodeCount: 3,
             layerCount: 0,
             resultCount: 0,
+            preview: summarizeStudyPreview(createTestDocument()),
             serverRevision: 3,
             remote: { state: "ok" },
             mergedInto: null,
@@ -336,6 +337,47 @@ describe.each(implementations)("保存層（$name）", ({ create }) => {
 });
 
 describe("IndexedDB の保存層", () => {
+    it("要約に局面の無い古い行は、一覧を読むときに文書から求めて書き足す", async () => {
+        const indexedDB = new IDBFactory();
+        const store = createIndexedDbStudyStore({ indexedDB });
+        await store.transact(TEST_STUDY_ID, () => ({ study: stored(), result: undefined }));
+        store.close();
+        const rawRow = async (
+            update?: (row: { summary: Record<string, unknown> }) => void,
+        ): Promise<{ summary: Record<string, unknown> }> => {
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(STUDY_DB_NAME, STUDY_DB_VERSION);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            const transaction = db.transaction(["studies"], "readwrite");
+            const studies = transaction.objectStore("studies");
+            const row = await new Promise<{ summary: Record<string, unknown> }>((resolve) => {
+                const request = studies.get(TEST_STUDY_ID);
+                request.onsuccess = () => resolve(request.result);
+            });
+            if (update) {
+                update(row);
+                studies.put(row);
+            }
+            await new Promise((resolve) => {
+                transaction.oncomplete = resolve;
+            });
+            db.close();
+            return row;
+        };
+        await rawRow((row) => {
+            delete row.summary.preview;
+        });
+
+        const reopened = createIndexedDbStudyStore({ indexedDB });
+        const expected = summarizeStudyPreview(createTestDocument());
+        expect(expected?.plies).toBe(2);
+        expect((await reopened.list())[0].preview).toEqual(expected);
+        await expect.poll(async () => (await rawRow()).summary.preview).toEqual(expected);
+        reopened.close();
+    });
+
     it("別のインスタンス（リロード後・別タブ）から同じ内容を読める", async () => {
         const indexedDB = new IDBFactory();
         const first = createIndexedDbStudyStore({ indexedDB });

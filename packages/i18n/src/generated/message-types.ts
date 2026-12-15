@@ -371,8 +371,6 @@ export interface MessageArgs {
     "desktop.studies.analysisProgress": { "analyzed": number; "total": number };
     "desktop.studies.analyzedStatus": undefined;
     "desktop.studies.backToLocalButton": undefined;
-    "desktop.studies.boardDescription": undefined;
-    "desktop.studies.boardHeading": undefined;
     "desktop.studies.confirmDeleteButton": undefined;
     "desktop.studies.count": { "count": number };
     "desktop.studies.deleteDescription": { "title": string | number };
@@ -380,7 +378,6 @@ export interface MessageArgs {
     "desktop.studies.deleteLabel": { "title": string | number };
     "desktop.studies.deleteTitle": undefined;
     "desktop.studies.heading": undefined;
-    "desktop.studies.importDescription": undefined;
     "desktop.studies.importHeading": undefined;
     "desktop.studies.importInProgressError": undefined;
     "desktop.studies.importStorageNote": undefined;
@@ -1957,8 +1954,7 @@ export interface MessageArgs {
     "studiesPage.import.titleLabel": undefined;
     "studiesPage.import.titleRequiredError": undefined;
     "studiesPage.import.titleTooLongError": { "maximum": string | number };
-    "studiesPage.list.analysisCount": { "analyzed": number; "total": number };
-    "studiesPage.list.analyzedStatus": undefined;
+    "studiesPage.list.analysisCount": { "analyzed": number };
     "studiesPage.list.changedSessionError": undefined;
     "studiesPage.list.checkSessionError": undefined;
     "studiesPage.list.cloudLimitStatus": undefined;
@@ -1978,9 +1974,9 @@ export interface MessageArgs {
     "studiesPage.list.loadMoreError": undefined;
     "studiesPage.list.localOnlyMessage": undefined;
     "studiesPage.list.localSavedStatus": undefined;
-    "studiesPage.list.notAnalyzedStatus": undefined;
     "studiesPage.list.noteCount": { "count": number };
     "studiesPage.list.otherRecordButton": undefined;
+    "studiesPage.list.positionCount": { "count": number };
     "studiesPage.list.remoteDeletedStatus": undefined;
     "studiesPage.list.saveFailedStatus": undefined;
     "studiesPage.list.savedGamesLink": undefined;
@@ -2442,6 +2438,14 @@ export interface MessageArgs {
     "study.newNote.title": undefined;
     "study.newNote.titleInputLabel": undefined;
     "study.newNote.titleLabel": undefined;
+    "study.opening.bishopExchange": undefined;
+    "study.opening.blackRanging": undefined;
+    "study.opening.doubleWing": undefined;
+    "study.opening.separator": undefined;
+    "study.opening.sidePawn": undefined;
+    "study.opening.snowroof": undefined;
+    "study.opening.whiteRanging": undefined;
+    "study.opening.yagura": undefined;
     "study.playFromPosition.confirmButton": undefined;
     "study.playFromPosition.description": undefined;
     "study.playFromPosition.title": undefined;

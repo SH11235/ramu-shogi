@@ -31,8 +31,11 @@ import {
     studyMainLineIds,
     studyMetaEntries,
     studyMoveLabel,
+    studyOpeningLabel,
     studyOriginLabel,
     studyPlayersLabel,
+    studyPreviewBoard,
+    studyTitleRepeatsPlayers,
 } from "./studyView";
 
 const DEEP_SPEC = buildStudyLayerSpec({
@@ -536,4 +539,30 @@ it("同じ AI の旧層が先でも比較の代表に新形式の層を選ぶ", 
     };
     expect(chooseStudyDisplayLayer(mixed, () => true)).toBe(layer.id);
     expect(studyComparisonLayers(mixed, layer.id)[0].layer?.id).toBe(layer.id);
+});
+
+describe("一覧の行の手掛かり", () => {
+    it("戦型は決まった順に区切って並べ、決まらなければ null", () => {
+        expect(studyOpeningLabel(["yagura", "snowroof"])).toBe("矢倉・雁木");
+        expect(studyOpeningLabel(["white_ranging"])).toBe("後手振り飛車");
+        expect(studyOpeningLabel([])).toBeNull();
+    });
+
+    it("表題が「先手 対 後手」のときだけ対局者の表示と重なるとみなす", () => {
+        const meta = { blackName: "RAMU", whiteName: "Panda" };
+        expect(studyTitleRepeatsPlayers("RAMU 対 Panda", meta)).toBe(true);
+        expect(studyTitleRepeatsPlayers("RAMU 対 Panda 第 2 局", meta)).toBe(false);
+        expect(studyTitleRepeatsPlayers("RAMU 対 Panda", { blackName: "RAMU" })).toBe(false);
+    });
+
+    it("縮図の盤は最後の局面から作り、局面が無い・読めなければ null", () => {
+        const board = studyPreviewBoard({
+            finalSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+            plies: 0,
+            openings: [],
+        });
+        expect(board?.["5i"]).toEqual({ owner: "sente", type: "K" });
+        expect(studyPreviewBoard(null)).toBeNull();
+        expect(studyPreviewBoard({ finalSfen: "x", plies: 0, openings: [] })).toBeNull();
+    });
 });
