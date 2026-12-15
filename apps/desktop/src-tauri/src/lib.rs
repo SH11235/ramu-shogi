@@ -47,7 +47,7 @@ use rshogi_core::search::{
     DEFAULT_EVAL_HASH_SIZE_MB, DEFAULT_MAX_MOVES_TO_DRAW, LimitsType, Search, SearchInfo,
     SearchResult, SearchUpdate, SearchUpdateOptions, SkillOptions, TimeOptions,
 };
-use rshogi_core::types::json::{BoardStateJson, ReplayResultJson};
+use rshogi_core::types::json::{BoardStateJson, ReplayResultJson, ReplayValidationJson};
 use rshogi_core::types::{Color, Move, PieceType, Value};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1179,6 +1179,35 @@ fn engine_replay_moves_strict(
     pass_rights: Option<PassRightsInput>,
 ) -> Result<ReplayResultJson, String> {
     engine_replay_moves_strict_impl(sfen, moves, pass_rights)
+}
+
+#[tauri::command]
+fn engine_validate_moves_strict(
+    sfen: String,
+    moves: Vec<String>,
+    pass_rights: Option<PassRightsInput>,
+) -> Result<ReplayValidationJson, String> {
+    let pass_rights_tuple = pass_rights.map(|pr| (pr.sente, pr.gote));
+    Position::validate_moves_strict(&sfen, &moves, pass_rights_tuple)
+}
+
+#[cfg(test)]
+#[test]
+fn validate_moves_strict_command_returns_only_prefix_count_and_error() {
+    let checked = engine_validate_moves_strict(
+        "startpos".into(),
+        ["7g7f", "pass", "2g2f", "pass", "bad"]
+            .map(String::from)
+            .into(),
+        Some(PassRightsInput { sente: 1, gote: 1 }),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(checked).unwrap(),
+        serde_json::json!({ "appliedCount": 3, "error": "illegal move: pass" })
+    );
+    assert!(engine_validate_moves_strict("bad SFEN".into(), vec![], None).is_err());
+    assert!(engine_validate_moves_strict("startpos".into(), vec!["bad".into()], None).is_err());
 }
 
 // テスト用にコマンド実装を公開
@@ -2476,6 +2505,7 @@ pub fn run() {
             parse_sfen_to_board,
             board_to_sfen,
             engine_replay_moves_strict,
+            engine_validate_moves_strict,
             // NNUE 管理
             import_nnue_from_path,
             get_nnue_path,

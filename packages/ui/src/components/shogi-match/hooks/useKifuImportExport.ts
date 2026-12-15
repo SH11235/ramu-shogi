@@ -4,6 +4,7 @@ import {
     cloneBoard,
     deriveLastMove,
     getPositionService,
+    validatePositionLine,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
@@ -165,9 +166,14 @@ export function useKifuImportExport({
             moves,
             sfen,
         );
-        const result = await getPositionService().replayMovesStrict(sfen, moves, passRightsOption);
-        if (result.error || result.applied.length !== moves.length) {
-            const index = Math.min(result.applied.length, moves.length - 1);
+        const result = await validatePositionLine(
+            getPositionService(),
+            sfen,
+            moves,
+            passRightsOption,
+        );
+        if (result.error || result.appliedCount !== moves.length) {
+            const index = Math.min(result.appliedCount, moves.length - 1);
             throw new Error(
                 t("match.kifuImport.applyMoveError", {
                     ply: index + 1,

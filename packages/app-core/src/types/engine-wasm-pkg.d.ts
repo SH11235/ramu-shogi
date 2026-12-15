@@ -12,4 +12,9 @@ declare module "@shogi/engine-wasm/pkg/engine_wasm.js" {
         moves: unknown,
         pass_rights?: { sente: number; gote: number },
     ): unknown;
+    export function wasm_validate_moves_strict(
+        sfen: string,
+        moves: unknown,
+        pass_rights?: { sente: number; gote: number },
+    ): unknown;
 }

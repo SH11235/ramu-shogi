@@ -90,3 +90,42 @@ describe("サーバーの合法手判定 fixture とクライアントの棋譜�
         },
     );
 });
+
+describe("盤面を返さない棋譜検証", () => {
+    it.each([
+        { sfen: "startpos", moves: [], count: 0 },
+        { sfen: "startpos", moves: ["7g7f", "3c3d"], count: 2 },
+        {
+            sfen: "startpos",
+            moves: ["7g7f", "3c3e", "bad"],
+            count: 1,
+            error: "illegal move: 3c3e",
+        },
+        {
+            sfen: "startpos",
+            moves: ["7g7f", "pass", "2g2f", "pass"],
+            passRights: { sente: 1, gote: 1 },
+            count: 3,
+            error: "illegal move: pass",
+        },
+        { sfen: "7k1/9/9/9/9/9/9/9/9 b G 1", moves: ["G*2b"], count: 1 },
+    ])("検証結果と再生の停止位置が同じ (%o)", ({ sfen, moves, passRights, count, error }) => {
+        const result = glue.wasm_validate_moves_strict(sfen, moves, passRights);
+        const replayed: ReplayResult = glue.wasm_replay_moves_strict(sfen, moves, passRights);
+        expect(result.appliedCount).toBe(count);
+        expect(result.appliedCount).toBe(replayed.applied.length);
+        expect(result.error ?? undefined).toBe(error);
+        expect(result.error ?? undefined).toBe(replayed.error ?? undefined);
+        expect(Object.keys(result).filter((key) => key !== "error")).toEqual(["appliedCount"]);
+    });
+
+    it("開始局面や手の書式が無効なら例外を返す", () => {
+        expect(() => glue.wasm_validate_moves_strict("bad SFEN", [])).toThrow();
+        expect(() => glue.wasm_validate_moves_strict("9/9/9/9/9/9/9/9/K7K b - 1", [])).toThrow(
+            /more than one king/,
+        );
+        expect(() => glue.wasm_validate_moves_strict("startpos", ["7g7f", "bad"])).toThrow(
+            /failed to parse move/,
+        );
+    });
+});

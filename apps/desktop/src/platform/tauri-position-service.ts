@@ -6,6 +6,8 @@ import {
     positionStateToBoardJson,
     type ReplayResult,
     type ReplayResultJson,
+    type ReplayValidation,
+    type ReplayValidationJson,
 } from "@shogi/app-core";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -38,6 +40,19 @@ export const createTauriPositionService = (): PositionService => {
                 moves,
                 passRights: options?.passRights,
             });
+        },
+
+        async validateMovesStrict(
+            sfen: string,
+            moves: string[],
+            options?: { passRights?: { sente: number; gote: number } },
+        ): Promise<ReplayValidation> {
+            const result = await invoke<ReplayValidationJson>("engine_validate_moves_strict", {
+                sfen,
+                moves,
+                passRights: options?.passRights,
+            });
+            return { appliedCount: result.appliedCount, error: result.error ?? undefined };
         },
 
         async replayMovesStrict(

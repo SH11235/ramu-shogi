@@ -665,6 +665,23 @@ pub fn wasm_replay_moves_strict(
 }
 
 #[wasm_bindgen]
+pub fn wasm_validate_moves_strict(
+    sfen: String,
+    moves: JsValue,
+    pass_rights: Option<JsValue>,
+) -> Result<JsValue, JsValue> {
+    let parsed_moves = parse_moves(Some(moves))?;
+    let pass_rights: Option<PassRightsInput> = pass_rights
+        .map(swb::from_value)
+        .transpose()
+        .map_err(|e| JsValue::from_str(&format!("invalid passRights: {e}")))?;
+    let pass_rights_tuple = pass_rights.map(|pr| (pr.sente, pr.gote));
+    let result = Position::validate_moves_strict(&sfen, &parsed_moves, pass_rights_tuple)
+        .map_err(|e| JsValue::from_str(&e))?;
+    swb::to_value(&result).map_err(|e| JsValue::from_str(&format!("Serialization error: {e}")))
+}
+
+#[wasm_bindgen]
 pub fn init(opts: Option<JsValue>) -> Result<(), JsValue> {
     let opts = parse_init_options(opts)?;
     install_panic_hook();

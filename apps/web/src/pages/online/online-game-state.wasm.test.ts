@@ -42,6 +42,7 @@ vi.mock("@shogi/engine-wasm", () => ({
     wasm_get_legal_moves: wasm.wasm_get_legal_moves,
     wasm_parse_sfen_to_board: wasm.wasm_parse_sfen_to_board,
     wasm_replay_moves_strict: wasm.wasm_replay_moves_strict,
+    wasm_validate_moves_strict: wasm.wasm_validate_moves_strict,
 }));
 
 type PassRights = { sente: number; gote: number };
