@@ -63,11 +63,13 @@ it("手がない編集可能なノートの一覧にだけ、手の足し方を�
         currentNodeId: doc.tree.rootId,
     };
     const hint = "盤で指すと手を足せます。";
-    const view = render(<StudyTreeDialog {...empty} />);
+    const renderBoard = () => <div>局面の盤</div>;
+    const view = render(<StudyTreeDialog {...empty} renderBoard={renderBoard} />);
     const list = within(screen.getByRole("complementary", { name: "局面へ移動" }));
     expect(list.getByText("分岐点はありません")).toBeTruthy();
     expect(list.queryByText(hint)).toBeNull();
-    view.rerender(<StudyTreeDialog {...empty} renderBoard={() => <div />} />);
+    expect(screen.getByText("局面の盤")).toBeTruthy();
+    view.rerender(<StudyTreeDialog {...empty} renderBoard={renderBoard} canAddMoves />);
     expect(list.getByText(hint)).toBeTruthy();
     click("手順の末尾");
     expect(list.getByText("手順の末尾はありません")).toBeTruthy();

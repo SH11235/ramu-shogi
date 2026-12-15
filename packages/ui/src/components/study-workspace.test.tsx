@@ -2003,6 +2003,32 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         },
     );
 
+    it.each([false, true])(
+        "手がないノートの木でも盤を表示し、閲覧専用 %s に応じて書き込み案内を切り替える",
+        (readOnly) => {
+            const { doc, ids } = createTestStudy();
+            const empty = applyStudyOps(doc, [{ type: "deleteSubtree", nodeId: ids[1] }]);
+            const { happyDOM } = window as unknown as import("happy-dom").Window;
+            const original = { width: window.innerWidth, height: window.innerHeight };
+            happyDOM.setViewport({ width: 1280, height: 800 });
+            try {
+                render(<Harness initialDoc={empty} readOnly={readOnly} locked={false} />);
+                fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+                const dialog = within(screen.getByRole("dialog", { name: "変化の木" }));
+                const dock = within(dialog.getByRole("complementary", { name: "局面" }));
+                const list = within(dialog.getByRole("complementary", { name: "局面へ移動" }));
+                expect(dock.getByRole("button", { name: /7g/ })).toBeTruthy();
+                expect(
+                    list.getByText(readOnly ? "分岐点はありません" : "盤で指すと手を足せます。"),
+                ).toBeTruthy();
+                if (readOnly) expect(dialog.queryByText(/盤で指すと手を足せます/)).toBeNull();
+                else expect(dock.getByText(/盤で指すと手を足せます/)).toBeTruthy();
+            } finally {
+                act(() => happyDOM.setViewport(original));
+            }
+        },
+    );
+
     it("木で見ると本譜と変化が図に並び、木で選んだ手が研究ノートの局面になる", async () => {
         const { doc, ids } = createTestStudy();
         const branched = applyStudyOps(doc, [
