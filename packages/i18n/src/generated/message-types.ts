@@ -1947,8 +1947,7 @@ export interface MessageArgs {
     "studiesPage.import.titleLabel": undefined;
     "studiesPage.import.titleRequiredError": undefined;
     "studiesPage.import.titleTooLongError": { "maximum": string | number };
-    "studiesPage.list.analysisCount": { "analyzed": number; "total": number };
-    "studiesPage.list.analyzedStatus": undefined;
+    "studiesPage.list.analysisCount": { "analyzed": number };
     "studiesPage.list.changedSessionError": undefined;
     "studiesPage.list.checkSessionError": undefined;
     "studiesPage.list.cloudLimitStatus": undefined;
@@ -1968,7 +1967,6 @@ export interface MessageArgs {
     "studiesPage.list.loadMoreError": undefined;
     "studiesPage.list.localOnlyMessage": undefined;
     "studiesPage.list.localSavedStatus": undefined;
-    "studiesPage.list.notAnalyzedStatus": undefined;
     "studiesPage.list.noteCount": { "count": number };
     "studiesPage.list.otherRecordButton": undefined;
     "studiesPage.list.remoteDeletedStatus": undefined;

@@ -218,6 +218,8 @@ describe("StudiesPage", () => {
                 origin: { kind: "paste", ref: null },
                 startSfen: "startpos",
                 moves: ["7g7f", "3c3d", "8h2b+", "3a2b"],
+                // 棋譜由来の評価値を、ノートでの解析の有無と混同しない。
+                annotations: [{ score: { kind: "cp", value: 38 } }],
                 meta: { blackName: "先手太郎", whiteName: "後手花子" },
             }),
         );
@@ -229,9 +231,8 @@ describe("StudiesPage", () => {
         expect(row.textContent).not.toContain("☗先手太郎");
         // 貼り付け・ファイルから作ったノートの作り方は、一覧では出さない。
         expect(row.textContent).not.toContain("入力・取り込み");
-        // 狭い幅では解析の状態を表題の横から meta へ移し、表題に幅を譲る。
-        const progress = within(row).getAllByText("未解析");
-        expect(progress.map((item) => item.className.includes("sm:hidden"))).toEqual([false, true]);
+        expect(row.textContent).not.toContain("未解析");
+        expect(row.textContent).not.toContain("解析記録");
         // 終局図の駒は先後・成りごとに 1 本の path（盤の枠と罫線に加えて 4 本）。
         const thumbnail = row.querySelector("svg");
         expect(thumbnail?.getAttribute("aria-hidden")).toBe("true");
@@ -275,15 +276,97 @@ describe("StudiesPage", () => {
         expect(cloud.querySelector("svg")).toBeNull();
         expect(cloud.querySelector("span[aria-hidden='true']")).toBeTruthy();
         expect(cloud.textContent).toContain("観戦の棋譜");
-        expect(cloud.textContent).toContain("解析済み");
+        expect(cloud.textContent).not.toContain("解析済み");
+        expect(cloud.textContent).toContain("解析記録 114 局面");
         expect(cloud.textContent).toContain("クラウドに保存済み");
         const local = screen.getByRole("link", { name: /ブラウザのノート/ });
-        expect(local.textContent).toContain("未解析");
+        expect(local.textContent).not.toContain("未解析");
         expect(screen.getByText("2 件")).toBeTruthy();
         // 一覧があるときは、取り込みは畳んでおく。
         expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "棋譜を取り込む" }));
         expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
+    });
+
+    it("一部の局面にだけ結果があるときも、全局面に対する進捗ではなく記録の件数を示す", async () => {
+        auth = authSignedIn("user-1");
+        const api = createOfflineApi({
+            list: async () => ({
+                ok: true,
+                status: 200,
+                data: {
+                    studies: [
+                        {
+                            id: CLOUD_ID,
+                            title: "難所の研究",
+                            origin: { kind: "paste", ref: null },
+                            meta: {},
+                            visibility: "private",
+                            revision: 1,
+                            nodeCount: 114,
+                            layerCount: 2,
+                            resultCount: 7,
+                            updatedAt: "2026-10-01T00:00:00.000Z",
+                        },
+                    ],
+                    nextCursor: null,
+                },
+            }),
+        });
+        render(<StudiesPage api={api} />);
+        const row = await screen.findByRole("link", { name: /難所の研究/ });
+        const labels = within(row).getAllByText("解析記録 7 局面");
+        expect(labels.map((item) => item.className.includes("sm:hidden"))).toEqual([false, true]);
+        expect(row.textContent).not.toContain("114");
+    });
+
+    it("クラウドだけのノートは開いたときにだけ取得し、一覧に戻ると保存した終局図が出る", async () => {
+        auth = authSignedIn("user-1");
+        const doc = createTestDoc(CLOUD_ID, "別の端末のノート");
+        const summary = {
+            id: doc.id,
+            title: doc.title,
+            origin: doc.origin,
+            meta: doc.meta,
+            visibility: "private" as const,
+            revision: 1,
+            nodeCount: 4,
+            layerCount: 0,
+            resultCount: 0,
+            updatedAt: "2026-10-01T00:00:00.000Z",
+        };
+        const api = createOfflineApi({
+            list: async () => ({
+                ok: true,
+                status: 200,
+                data: { studies: [summary], nextCursor: null },
+            }),
+            get: vi.fn(async () => ({
+                ok: true as const,
+                status: 200,
+                data: {
+                    study: {
+                        ...doc,
+                        visibility: summary.visibility,
+                        revision: 1,
+                        createdAt: summary.updatedAt,
+                        updatedAt: summary.updatedAt,
+                    },
+                },
+            })),
+        });
+        currentSync = createTestSync(api);
+        const initial = render(<StudiesPage api={api} />);
+        const link = () => screen.findByRole("link", { name: /別の端末のノート/ });
+        expect((await link()).querySelector("svg")).toBeNull();
+        expect(api.get).not.toHaveBeenCalled();
+        initial.unmount();
+        expect((await currentSync.open(CLOUD_ID)).status).toBe("ok");
+        currentSync.close(CLOUD_ID);
+        render(<StudiesPage api={api} />);
+        expect((await link()).querySelector("svg")).toBeTruthy();
+        expect(screen.getAllByRole("link", { name: /別の端末のノート/ })).toHaveLength(1);
+        expect(api.get).toHaveBeenCalledTimes(1);
     });
 
     it("未ログインでは、ブラウザ内にだけ保存されていることと、ログインの案内を出す", async () => {

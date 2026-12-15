@@ -67,9 +67,7 @@ interface StudyListItem {
     title: string;
     meta: StudyMeta;
     origin: StudyOrigin;
-    /** 局面の数（開始局面を含む）。 */
-    nodeCount: number;
-    /** 解析が済んでいる局面の数（最も進んでいる解析の設定で）。 */
+    /** 最も結果が多いレイヤーでの記録局面数。 */
     resultCount: number;
     /** 最後に更新した時刻（Unix ミリ秒）。 */
     updatedAt: number;
@@ -86,7 +84,6 @@ const fromRemote = (summary: StudySummary): StudyListItem => ({
     title: summary.title,
     meta: summary.meta,
     origin: summary.origin,
-    nodeCount: summary.nodeCount,
     resultCount: summary.resultCount,
     updatedAt: Date.parse(summary.updatedAt) || 0,
     status: null,
@@ -128,15 +125,6 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
 
 /** 行の縮図の一辺。罫線を含めた行の高さを 64px 以内に収める。 */
 const THUMBNAIL_SIZE = 48;
-
-function progressLabel(item: StudyListItem): string {
-    if (item.resultCount <= 0) return t("studiesPage.list.notAnalyzedStatus");
-    if (item.resultCount >= item.nodeCount) return t("studiesPage.list.analyzedStatus");
-    return t("studiesPage.list.analysisCount", {
-        analyzed: item.resultCount,
-        total: item.nodeCount,
-    });
-}
 
 function ImportSection({
     onImport,
@@ -262,7 +250,6 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         title: summary.title,
                         meta: summary.meta,
                         origin: summary.origin,
-                        nodeCount: summary.nodeCount,
                         resultCount: summary.resultCount,
                         updatedAt: summary.updatedAt,
                         status: summary.status,
@@ -555,6 +542,14 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     ? studyOpeningLabel(item.preview.openings)
                                     : null;
                                 const save = saveLabel(item.status);
+                                // 結果が最も多いレイヤーの件数。棋譜に付いた評価値や閲覧履歴は含まず、
+                                // 0 件でも未解析とは限らない。全局面の解析を目標にも見せない。
+                                const analysis =
+                                    item.resultCount > 0
+                                        ? t("studiesPage.list.analysisCount", {
+                                              analyzed: item.resultCount,
+                                          })
+                                        : null;
                                 return (
                                     <ListRow
                                         key={item.id}
@@ -596,10 +591,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         <span className="truncate">
                                                             {item.title}
                                                         </span>
-                                                        {/* 狭い幅では表題に幅を譲り、meta の先頭に移す。 */}
-                                                        <span className="hidden shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 text-xs font-medium text-wafuu-sumi-light sm:block">
-                                                            {progressLabel(item)}
-                                                        </span>
+                                                        {/* 狭い幅では表題に幅を譲り、meta に移す。 */}
+                                                        {analysis && (
+                                                            <span className="hidden shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 text-xs font-medium text-wafuu-sumi-light sm:block">
+                                                                {analysis}
+                                                            </span>
+                                                        )}
                                                     </span>
                                                 }
                                                 meta={
@@ -615,9 +612,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {opening}
                                                             </span>
                                                         )}
-                                                        <span className="sm:hidden">
-                                                            {progressLabel(item)}
-                                                        </span>
+                                                        {analysis && (
+                                                            <span className="sm:hidden">
+                                                                {analysis}
+                                                            </span>
+                                                        )}
                                                         {players && !playersRepeatTitle && (
                                                             <span>{players}</span>
                                                         )}
