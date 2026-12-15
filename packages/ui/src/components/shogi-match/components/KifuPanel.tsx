@@ -14,6 +14,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
+import { KifuKeyboardHelpButton } from "../../KifuKeyboardHelp";
 import { TooltipProvider } from "../../tooltip";
 import { useKifuListScroll } from "../hooks/useKifuListScroll";
 import type { KifuViewMode } from "../hooks/useKifuViewState";
@@ -95,6 +96,7 @@ interface KifuPanelProps {
     navigationDisabled?: boolean;
     /** 見出しの横の手数を出さない（手数を移動の欄だけで示す画面） */
     hideMoveCount?: boolean;
+    showKeyboardHelp?: boolean;
     /** 分岐マーカー（ply -> 分岐数） */
     branchMarkers?: Map<number, number>;
     /** AI 解析使用マーカー（対局後の検討室で表示） */
@@ -176,6 +178,7 @@ export function KifuPanel({
     navigation,
     navigationDisabled = false,
     hideMoveCount = false,
+    showKeyboardHelp = false,
     branchMarkers,
     positionHistory,
     onAddPvAsBranch,
@@ -296,6 +299,7 @@ export function KifuPanel({
                         )}
                     </div>
                     <div className="flex items-center gap-2">
+                        {showKeyboardHelp && <KifuKeyboardHelpButton />}
                         {onShowEvalChange && (
                             <KifuEvalToggle
                                 showEval={showEval}

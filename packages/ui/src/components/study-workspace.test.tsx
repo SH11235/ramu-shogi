@@ -5297,6 +5297,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             "コメントを開く",
             "公開設定・共有リンク",
         ]);
+        expect(items.filter((label) => label !== "閉じる").at(-1)).toBe("キーボード操作");
         // 書き出しは「コピー・保存」に分け、パスを指す操作は置かない。
         expect(within(sheet).queryByRole("button", { name: /棋譜をコピー/ })).toBeNull();
         expect(within(sheet).queryByRole("button", { name: /パスを指す/ })).toBeNull();
@@ -5310,6 +5311,19 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         fireEvent.click(within(settings).getByRole("button", { name: "閉じる" }));
         await waitFor(() =>
             expect(screen.queryByRole("dialog", { name: "解析の設定" })).toBeNull(),
+        );
+        await waitFor(() => expect(document.activeElement).toBe(menuButton));
+
+        fireEvent.click(menuButton);
+        fireEvent.click(screen.getByRole("button", { name: "キーボード操作" }));
+        const help = await screen.findByRole("dialog", { name: "キーボード操作" });
+        expect(screen.queryByRole("dialog", { name: "研究ノートの操作" })).toBeNull();
+        await waitFor(() => expect(help.contains(document.activeElement)).toBe(true));
+        fireEvent.keyDown(within(help).getByRole("button", { name: "閉じる" }), {
+            key: "Escape",
+        });
+        await waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "キーボード操作" })).toBeNull(),
         );
         await waitFor(() => expect(document.activeElement).toBe(menuButton));
     });
