@@ -41,6 +41,9 @@
         /* 主操作の朱は先手の朱と同じ色にする（近い朱を 2 つ並べない）。 */
         --primary: var(--wafuu-shu);
         --primary-foreground: var(--wafuu-shu-fg);
+        --primary-disabled: 220 6.7% 91.2%;
+        --primary-disabled-foreground: 223 7.6% 36.1%;
+        --primary-disabled-border: 220 8.7% 79.8%;
         --secondary: var(--wafuu-washi-warm);
         --secondary-foreground: var(--wafuu-sumi);
         --accent: 37 94% 50%;
