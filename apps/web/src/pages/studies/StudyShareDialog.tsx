@@ -20,17 +20,54 @@ const visibilityOptions = [
     { value: "unlisted", label: "studiesPage.share.linkAccessLabel" },
 ] as const;
 
+type GuestActions = { login: () => void; copyKif: () => Promise<boolean> };
+
+function GuestShareActions({ login, copyKif }: GuestActions): ReactElement {
+    const [result, setResult] = useState<"idle" | "copying" | "copied" | "failed">("idle");
+    const copy = async (): Promise<void> => {
+        setResult("copying");
+        try {
+            setResult((await copyKif()) ? "copied" : "failed");
+        } catch {
+            setResult("failed");
+        }
+    };
+    return (
+        <div className="flex flex-col gap-2">
+            <Button type="button" onClick={login}>
+                {t("studiesPage.share.loginButton")}
+            </Button>
+            <Button
+                type="button"
+                variant="outline"
+                disabled={result === "copying"}
+                onClick={() => void copy()}
+            >
+                {t("study.actionBar.copyKifuButtonLabel", { format: "KIF" })}
+            </Button>
+            {result === "copied" && <p role="status">{t("games.detail.kifCopied")}</p>}
+            {result === "failed" && (
+                <p role="alert" className="text-sm text-destructive">
+                    {t("study.workspace.copyError")}
+                </p>
+            )}
+        </div>
+    );
+}
+
 export function StudyShareDialog({
     studyId,
     nodeId = null,
     api,
     unavailableReason,
+    guestActions,
     onClose,
 }: {
     studyId: string;
     nodeId?: string | null;
     api: Pick<StudyApiClient, "get" | "setVisibility">;
     unavailableReason: string | null;
+    guestActions?: GuestActions;
     onClose: () => void;
 }): ReactElement {
     const [visibility, setVisibility] = useState<StudyVisibility | null>(null);
@@ -263,6 +300,9 @@ export function StudyShareDialog({
                             </p>
                         )}
                     </>
+                )}
+                {unavailableReason !== null && guestActions && (
+                    <GuestShareActions {...guestActions} />
                 )}
                 <DialogFooter>
                     <DialogClose asChild>

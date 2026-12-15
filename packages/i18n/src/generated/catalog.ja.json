@@ -1994,6 +1994,7 @@
     "studiesPage.share.linkLabel": "共有リンク",
     "studiesPage.share.loadError": "公開設定を読み込めませんでした。",
     "studiesPage.share.loadingMessage": "公開設定を読み込み中…",
+    "studiesPage.share.loginButton": "ログインして共有する",
     "studiesPage.share.positionNotSynced": "この局面はクラウドに同期すると指定できます。",
     "studiesPage.share.saveError": "公開設定を保存できませんでした。",
     "studiesPage.share.savedMessage": "公開設定を保存しました。",
