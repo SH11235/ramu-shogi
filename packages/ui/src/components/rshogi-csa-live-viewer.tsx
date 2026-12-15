@@ -71,6 +71,8 @@ import { WinnerMark } from "./winner-mark";
 
 interface RshogiCsaLiveViewerProps {
     gameId: string;
+    /** 保存済み棋譜の表示へ進むリンク。画面側のルーターから渡す。 */
+    savedRecordLink?: ReactElement;
     engineOptions: EngineOption[];
     manifestUrl: string;
     /** rshogi 観戦 WS のベース URL (例: `wss://csa.example.com`)。空のときは MVP のフォールバックモード。 */
@@ -878,7 +880,7 @@ export function RshogiLiveMetaPanel({
     result?: RshogiGameResult;
     /** 最新コメントの読み筋 (CSA トークン列)。無ければ非表示。 */
     latestPv?: string[];
-}): ReactElement {
+}): ReactElement | null {
     // 表示は MAX_PV_TOKENS で省略し、title (ツールチップ) には全文を渡す。
     const pvFullText = latestPv && latestPv.length > 0 ? latestPv.join(" ") : undefined;
     const pvText =
@@ -886,17 +888,12 @@ export function RshogiLiveMetaPanel({
             ? latestPv.slice(0, MAX_PV_TOKENS).join(" ") +
               (latestPv.length > MAX_PV_TOKENS ? " …" : "")
             : undefined;
+    if (!pvText && !result) return null;
     return (
         <section
             aria-label={t("viewer.live.infoLabel")}
             className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-sm text-wafuu-sumi"
         >
-            <div className="flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
-                    {t("viewer.live.gameIdLabel")}
-                </span>
-                <span className="break-all font-mono text-xs text-wafuu-sumi">{meta.gameId}</span>
-            </div>
             {pvText && (
                 <div className="flex flex-col gap-1">
                     <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
@@ -932,6 +929,7 @@ export function RshogiCsaLiveViewer(props: RshogiCsaLiveViewerProps): ReactEleme
 
 function LiveViewerSession({
     gameId,
+    savedRecordLink,
     engineOptions,
     manifestUrl,
     apiBaseUrl,
@@ -1288,7 +1286,8 @@ function LiveViewerSession({
         result: RshogiGameResult | undefined,
         startSfen: string,
         latestPv?: string[],
-    ): ReactElement {
+    ): ReactElement | null {
+        if (!result && !latestPv?.length && !onPlayFromPosition) return null;
         return (
             <div className="flex flex-col gap-2">
                 <RshogiLiveMetaPanel meta={meta} result={result} latestPv={latestPv} />
@@ -1307,11 +1306,29 @@ function LiveViewerSession({
         const { game, startSfen, moves, moveData, checkmatedSide } = state.staticFallback;
         const result = resolveDisplayedResult(game.meta.result, checkmatedSide);
         const gameInfo = renderGameInfo(game.meta, result, startSfen);
+        const finished =
+            result !== undefined ||
+            game.meta.endedAtMs !== undefined ||
+            state.staticFallback.reason === "terminal-snapshot";
         return (
-            // 保存済み棋譜に切り替えたことは文で知らせない (盤の上の「対局終了」と結果で分かり、
-            // スマホでは盤の上の 1 行が盤を小さくする)。
             <div className="flex flex-col gap-2" data-static-fallback={state.staticFallback.reason}>
                 {header}
+                {savedRecordLink && finished && (
+                    <section
+                        aria-label={t("viewer.live.savedRecordHeading")}
+                        className="flex items-center justify-between gap-2 border-b border-border px-4 py-2 text-sm"
+                    >
+                        <div>
+                            <p className="font-semibold">{t("viewer.live.savedRecordHeading")}</p>
+                            <p className="text-wafuu-sumi-light">
+                                {t("viewer.live.savedRecordDescription")}
+                            </p>
+                        </div>
+                        <Button asChild variant="outline" size="sm" className="shrink-0">
+                            {savedRecordLink}
+                        </Button>
+                    </section>
+                )}
                 <ShogiMatch
                     key={`static-${game.meta.gameId}`}
                     engineOptions={engineOptions}
@@ -1347,7 +1364,7 @@ function LiveViewerSession({
                         />
                     }
                     reviewLeftContent={gameInfo}
-                    mobileReviewActions={<MobileGameInfo>{gameInfo}</MobileGameInfo>}
+                    mobileReviewActions={gameInfo && <MobileGameInfo>{gameInfo}</MobileGameInfo>}
                 />
             </div>
         );
@@ -1378,7 +1395,6 @@ function LiveViewerSession({
                     >
                         {t(CONNECTION_LABEL[state.connectionState])}
                     </span>
-                    <span>{t("viewer.live.gameIdValueLabel", { gameId })}</span>
                 </div>
                 {state.connectionState !== "closed" && !state.staticFallback && (
                     <p>{t("viewer.live.waitingForPositionMessage")}</p>
@@ -1502,7 +1518,7 @@ function LiveViewerSession({
                 // 観戦は見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
                 onPositionSnapshot={shownPosition.handlePositionSnapshot}
-                mobileReviewActions={<MobileGameInfo>{gameInfo}</MobileGameInfo>}
+                mobileReviewActions={gameInfo && <MobileGameInfo>{gameInfo}</MobileGameInfo>}
                 reviewLeftContent={gameInfo}
             />
         </div>

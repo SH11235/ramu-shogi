@@ -2652,8 +2652,6 @@ export interface MessageArgs {
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
-    "viewer.live.gameIdLabel": undefined;
-    "viewer.live.gameIdValueLabel": { "gameId": string | number };
     "viewer.live.goteTurnLabel": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
@@ -2667,6 +2665,8 @@ export interface MessageArgs {
     "viewer.live.recordLoadError": { "detail": string | number };
     "viewer.live.recordParseError": { "detail": string | number };
     "viewer.live.resultLabel": { "reason": string | number; "winnerLabel": string | number };
+    "viewer.live.savedRecordDescription": undefined;
+    "viewer.live.savedRecordHeading": undefined;
     "viewer.live.scoreboardLabel": undefined;
     "viewer.live.senteTurnLabel": undefined;
     "viewer.live.senteWinnerLabel": undefined;
@@ -2781,7 +2781,8 @@ export interface MessageArgs {
     "viewer.venue.floodgateLabel": undefined;
     "viewer.venue.otherLabel": undefined;
     "viewer.venue.rshogiLabel": undefined;
-    "viewerPage.live.breadcrumb": { "gameId": string | number };
+    "viewerPage.live.breadcrumb": undefined;
+    "viewerPage.live.openSavedRecord": undefined;
     "viewerPage.playerDetail.backToRankingsLink": undefined;
     "viewerPage.playerDetail.breadcrumbLabel": undefined;
     "viewerPage.playerDetail.drawsLabel": undefined;

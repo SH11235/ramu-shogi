@@ -280,7 +280,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             if (source === "保存済み") await waitFor(() => expect(savedRecordShown()).toBe(true));
             fireEvent.click(await screen.findByRole("button", { name: "対局情報" }));
             const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
-            expect(sheet.getByText("game-1")).toBeTruthy();
+            expect(sheet.queryByText("game-1")).toBeNull();
             if (source === "ライブ") expect(sheet.getByText("-3334FU")).toBeTruthy();
             fireEvent.click(sheet.getByRole("button", { name: "この局面から対局" }));
             expect(onPlayFromPosition).toHaveBeenCalledOnce();
@@ -524,6 +524,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         render(
             <RshogiCsaLiveViewer
                 gameId="game-1"
+                savedRecordLink={<a href="/rshogi-viewer/game-1">棋譜を見る</a>}
                 engineOptions={[]}
                 manifestUrl="/nnue/manifest.json"
                 apiBaseUrl="https://example.com/api/v1"
@@ -531,6 +532,8 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             />,
         );
 
+        expect(screen.queryByText(/game-1/)).toBeNull();
+        expect(screen.queryByRole("link", { name: "棋譜を見る" })).toBeNull();
         const ws = MockWebSocket.instances[0];
         act(() => {
             ws.fireOpen();
@@ -548,6 +551,11 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         });
         expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("1");
         expect(screen.getByText("後手 (bob) 勝ち (投了)")).toBeTruthy();
+        const end = screen.getByRole("region", { name: "対局終了" });
+        const link = within(end).getByRole("link", { name: "棋譜を見る" });
+        expect(link.getAttribute("href")).toBe("/rshogi-viewer/game-1");
+        link.focus();
+        expect(document.activeElement).toBe(link);
     });
 
     it("静的終局表示へ切り替えても評価値・消費時間を落とさない", async () => {
@@ -675,6 +683,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         render(
             <RshogiCsaLiveViewer
                 gameId="game-1"
+                savedRecordLink={<a href="/rshogi-viewer/game-1">棋譜を見る</a>}
                 engineOptions={[]}
                 manifestUrl="/nnue/manifest.json"
                 apiBaseUrl="https://example.com/api/v1"
@@ -692,6 +701,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             expect(screen.getByText(/この対局の棋譜データは保存されていません/)).toBeTruthy();
         });
         expect(screen.queryByText(/少し時間をおいて再読み込みしてください/)).toBeNull();
+        expect(screen.queryByRole("link", { name: "棋譜を見る" })).toBeNull();
         expect(screen.getByText(/この対局は終局 \(異常終了\)として終了済みです/)).toBeTruthy();
         expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("0");
     });

@@ -34,7 +34,8 @@
     "live.byoyomiClockLabel": "Byoyomi {time}",
     "live.playerClocksLabel": "Players & clocks",
     "live.infoLabel": "Live info",
-    "live.gameIdLabel": "Game ID",
+    "live.savedRecordHeading": "Game over",
+    "live.savedRecordDescription": "The saved game record is available.",
     "live.principalVariationLabel": "PV",
     "live.recordParseError": "Failed to parse finished game record: {detail}",
     "live.recordLoadError": "Failed to load finished game record: {detail}",
@@ -148,7 +149,6 @@
     "live.resultLabel": "{winnerLabel} ({reason})",
     "live.moveCountLabel": "{count, plural, one {# <unit>move</unit>} other {# <unit>moves</unit>}}",
     "live.lastMoveTimeLabel": "Last move {seconds, plural, one {# sec} other {# sec}}",
-    "live.gameIdValueLabel": "Game ID: {gameId}",
     "live.errorLabel": "Error: {detail}",
     "event.floodgateLabel": "Floodgate {time}"
 }

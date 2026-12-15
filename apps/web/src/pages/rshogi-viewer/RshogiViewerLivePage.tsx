@@ -1,6 +1,6 @@
 import { t } from "@shogi/i18n";
 import { RshogiCsaLiveViewer } from "@shogi/ui";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageHeader } from "../../components/PageHeader";
@@ -29,12 +29,18 @@ export default function RshogiViewerLivePage(): ReactElement {
                 items={[
                     { label: t("seo.siteName"), to: "/" },
                     { label: t("seo.record.viewer.label"), to: "/rshogi-viewer" },
-                    { label: t("viewerPage.live.breadcrumb", { gameId }) },
+                    { label: t("viewerPage.live.breadcrumb") },
                 ]}
                 right={<HeaderNav />}
             />
             <RshogiCsaLiveViewer
+                key={gameId}
                 gameId={gameId}
+                savedRecordLink={
+                    <Link to="/rshogi-viewer/$gameId" params={{ gameId }}>
+                        {t("viewerPage.live.openSavedRecord")}
+                    </Link>
+                }
                 engineOptions={engineOptions}
                 manifestUrl={import.meta.env.VITE_NNUE_MANIFEST_URL as string}
                 apiBaseUrl={apiBaseUrl}

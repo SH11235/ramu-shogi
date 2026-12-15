@@ -34,7 +34,8 @@
     "live.byoyomiClockLabel": "读秒 {time}",
     "live.playerClocksLabel": "对局者与剩余时间",
     "live.infoLabel": "观战信息",
-    "live.gameIdLabel": "对局 ID",
+    "live.savedRecordHeading": "对局结束",
+    "live.savedRecordDescription": "可查看已保存的棋谱。",
     "live.principalVariationLabel": "主要变例",
     "live.recordParseError": "解析终局棋谱失败：{detail}",
     "live.recordLoadError": "加载终局棋谱失败：{detail}",
@@ -148,7 +149,6 @@
     "live.resultLabel": "{winnerLabel}（{reason}）",
     "live.moveCountLabel": "{count, plural, other {#<unit>手</unit>}}",
     "live.lastMoveTimeLabel": "上一手 {seconds, plural, other {#秒}}",
-    "live.gameIdValueLabel": "对局 ID：{gameId}",
     "live.errorLabel": "错误：{detail}",
     "event.floodgateLabel": "Floodgate {time}"
 }
