@@ -94,6 +94,7 @@
     "share.deletedMessage": "このノートはクラウドから削除されています。",
     "share.loadError": "公開設定を読み込めませんでした。",
     "share.saveError": "公開設定を保存できませんでした。",
+    "share.loginButton": "ログインして共有する",
     "share.heading": "公開設定",
     "share.description": "研究ノートを閲覧できる人を設定します。",
     "share.loadingMessage": "公開設定を読み込み中…",

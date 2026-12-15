@@ -1340,6 +1340,51 @@ describe("StudyPage", () => {
         expect(settled).toHaveBeenCalled();
     });
 
+    it("セッションが切れた持ち主付きのノートでは匿名用の操作を出さない", async () => {
+        await prepareOwnedStudy("アカウントのノート");
+        auth = authSignedIn("user-1");
+        const view = render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        auth = AUTH_SIGNED_OUT;
+        view.rerender(<StudyPage />);
+        await waitFor(() => expect(workspaceProps?.locked).toBe(true));
+        act(() => workspaceProps?.shareDialog?.onOpen(workspaceProps.doc.tree.rootId, vi.fn()));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "棋譜をコピー（KIF）" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "ログインして共有する" })).toBeNull();
+    });
+
+    it("未ログインの共有では棋譜をコピーでき、端末への保存後に同じノートを戻り先としてログインする", async () => {
+        const doc = createTestDoc(STUDY_ID, "開くノート");
+        await currentSync.createStudy(doc);
+        const assign = vi.fn();
+        vi.stubGlobal("location", { ...window.location, origin: window.location.origin, assign });
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        const copyKif = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        act(() => workspaceProps?.shareDialog?.onOpen(doc.tree.rootId, copyKif));
+        const copy = screen.getByRole("button", { name: "棋譜をコピー（KIF）" });
+        fireEvent.click(copy);
+        expect(await screen.findByRole("alert")).toBeTruthy();
+        fireEvent.click(copy);
+        expect(await screen.findByText("棋譜をコピーしました。")).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(copyKif).toHaveBeenCalledTimes(2);
+        expect(assign).not.toHaveBeenCalled();
+        let finish!: () => void;
+        const writes = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const settled = vi.spyOn(currentSync, "whenLocalWritesSettled").mockReturnValue(writes);
+        fireEvent.click(screen.getByRole("button", { name: "ログインして共有する" }));
+        expect(settled).toHaveBeenCalled();
+        expect(assign).not.toHaveBeenCalled();
+        finish();
+        await waitFor(() =>
+            expect(assign).toHaveBeenCalledWith(`/auth?next=%2Fstudies%2F${STUDY_ID}`),
+        );
+    });
+
     it("見出しの「ログイン」にも戻り先（このノート）を付け、書き込みが終わるのを待ってから進む", async () => {
         await currentSync.createStudy(createTestDoc(STUDY_ID, "開くノート"));
         const settled = vi.spyOn(currentSync, "whenLocalWritesSettled");
