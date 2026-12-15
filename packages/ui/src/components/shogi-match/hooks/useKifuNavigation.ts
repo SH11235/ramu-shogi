@@ -41,6 +41,7 @@ import { useRef, useState } from "react";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
 import type { EvalHistory, KifMove, MultiPvNodeData, NodeData } from "../utils/kifFormat";
 import { convertMovesToKif, toEngineSearchSummary } from "../utils/kifFormat";
+import { useMoveDisplayNotation } from "./useMoveNotation";
 
 export type RecordedEvalInfoEvent = EngineInfoEvent & Pick<KifuEval, "normalized">;
 
@@ -196,6 +197,7 @@ export interface UseKifuNavigationResult {
  * 棋譜ナビゲーションフック
  */
 export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNavigationResult {
+    const moveNotation = useMoveDisplayNotation();
     const { initialPosition, initialSfen, onPositionChange } = options;
 
     // 棋譜ツリー
@@ -942,7 +944,7 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
         const validMoves = moves.slice(0, boardHistory.length);
         // 開始局面の手番 (ルートの局面の手番)。後手番から始まる棋譜では 1 手目が後手になる。
         const startTurn = fullLinePath[0]?.positionAfter.turn ?? "sente";
-        return convertMovesToKif(validMoves, boardHistory, nodeDataMap, startTurn);
+        return convertMovesToKif(validMoves, boardHistory, nodeDataMap, startTurn, moveNotation);
     })();
 
     // 評価値履歴を生成（グラフ用、フルラインに対応、未来の手も含む）

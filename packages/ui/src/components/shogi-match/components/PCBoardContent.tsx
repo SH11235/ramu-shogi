@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import type { ShogiBoardCell, ShogiBoardMoveShadow, ShogiBoardPiece } from "../../shogi-board";
 import { ShogiBoard } from "../../shogi-board";
 import type { ShogiBoardArrow } from "../../shogi-board-arrows";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import type { HandInfo } from "./MobileBoardSection";
@@ -130,6 +131,7 @@ export function PCBoardContent({
     markEmptyHandRows = false,
     balanceBottomLabelSpace = true,
 }: PCBoardContentProps): ReactElement {
+    const moveNotation = useMoveDisplayNotation();
     const sides = handPlacement === "sides";
     // 縦の駒台は盤と同じ高さの場所に固定する（駒の数で場所が伸び縮みしないように）。上側の駒は上に、
     // 下側の駒は下に（それぞれ持ち主の近くに）寄せる。幅も空のときから同じだけ取る（盤が横に動かないように）。
@@ -219,6 +221,7 @@ export function PCBoardContent({
             onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
             isDraggable={isEditModeActive}
             squareNotation={displaySettings.squareNotation}
+            moveNotation={moveNotation}
             showBoardLabels={displaySettings.showBoardLabels}
             moveShadow={isEditModeActive ? null : moveShadow}
             showMoveTargets={displaySettings.showMoveTargets}

@@ -12,6 +12,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { NativeSelect } from "../../native-select";
+import { MoveNotationSelect } from "../components/MoveNotationSelect";
 import { PassRightsSettingsDialog } from "../components/PassRightsSettingsDialog";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -604,6 +605,9 @@ export function PlayAdvancedSettings({
             )}
 
             <Group title={t("match.advancedSettings.boardHeading")}>
+                <FieldRow label={t("match.displaySettings.moveNotationLabel")}>
+                    {(id) => <MoveNotationSelect id={id} />}
+                </FieldRow>
                 <FieldRow label={t(SQUARE_NOTATION_LABEL)}>
                     {(id) => (
                         <NativeSelect
