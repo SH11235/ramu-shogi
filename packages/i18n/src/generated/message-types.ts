@@ -2479,6 +2479,12 @@ export interface MessageArgs {
     "study.readMode.mateButton": undefined;
     "study.readMode.mateDescription": undefined;
     "study.readMode.mateStatus": undefined;
+    "study.readMode.mateUnavailableFull": undefined;
+    "study.readMode.mateUnavailableFullShort": undefined;
+    "study.readMode.mateUnavailablePreparing": undefined;
+    "study.readMode.mateUnavailablePreparingShort": undefined;
+    "study.readMode.mateUnavailableUnsupported": undefined;
+    "study.readMode.mateUnavailableUnsupportedShort": undefined;
     "study.readMode.passButton": undefined;
     "study.readMode.passDescription": undefined;
     "study.readMode.passStatus": undefined;

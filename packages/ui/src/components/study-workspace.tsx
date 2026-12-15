@@ -2066,15 +2066,23 @@ function StudyWorkspaceContent({
     const bandReading = bandShowsReading || liveHere !== undefined;
     // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
+    const mateUnavailableReason =
+        mate?.supported !== true
+            ? "unsupported"
+            : readMode === "mate"
+              ? null
+              : analysis.mode === "full"
+                ? "full"
+                : analysis.isPreparing
+                  ? "preparing"
+                  : null;
     /** 読み方のグループに渡す内容。 */
     const readModeProps = {
         onPass: () => void startDeepAfterPass(),
         disabled: {
             // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
             pass: readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full"),
-            mate:
-                mate?.supported !== true ||
-                (readMode !== "mate" && (analysis.isPreparing || analysis.mode === "full")),
+            mate: mateUnavailableReason !== null,
         },
     };
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
@@ -2132,6 +2140,7 @@ function StudyWorkspaceContent({
                           onPass: passEnabled && !isMobile ? readModeProps.onPass : undefined,
                           passActive: readMode === "pass",
                           disabled: readModeProps.disabled,
+                          mateUnavailableReason,
                           // 選んでいる読み方の説明に、読んでいる局面を添える（読み終えた知らせは帯の
                           // 読み上げの領域で伝えるので重ねない）。
                           status:

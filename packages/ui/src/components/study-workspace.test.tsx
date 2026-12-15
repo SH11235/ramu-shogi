@@ -1462,10 +1462,48 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
             />,
         );
         const candidates = screen.getByRole("region", { name: "候補手" });
-        expect(readModeButton("詰み", candidates).disabled).toBe(true);
+        const button = readModeButton("詰み", candidates);
+        expect(button.disabled).toBe(true);
+        expect(within(candidates).getByText("全体解析", { exact: true })).toBeTruthy();
+        expect(
+            document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+        ).toBe("全体を解析している間は詰み探索を始められません。");
         expect(candidates.textContent).not.toContain("全体を解析中");
         expect(graphRegion().textContent).toContain("全体を解析中（1 / 5 局面）");
     });
+
+    it.each([
+        {
+            supported: true,
+            isPreparing: true,
+            short: "準備中",
+            explanation: "解析の準備が終わるまで詰み探索を始められません。",
+        },
+        {
+            supported: false,
+            isPreparing: false,
+            short: "非対応",
+            explanation: "詰み探索に対応するエンジンがありません。",
+        },
+    ])(
+        "詰み探索を始められない理由を案内する: $short",
+        ({ supported, isPreparing, short, explanation }) => {
+            render(
+                <Harness
+                    initialDoc={createTestStudy().doc}
+                    analysis={createAnalysis({ isPreparing })}
+                    mate={createMate({ supported })}
+                />,
+            );
+            const candidates = screen.getByRole("region", { name: "候補手" });
+            const button = readModeButton("詰み", candidates);
+            expect(button.disabled).toBe(true);
+            expect(within(candidates).getByText(short, { exact: true })).toBeTruthy();
+            expect(
+                document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+            ).toBe(explanation);
+        },
+    );
 
     it("候補手に採用した読みの種類と AI の表示名を出す", () => {
         const { doc } = createTestStudy([cp(30)]);

@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
 /**
  * 研究ノートの読み方。エンジンは一度に 1 つしか読めないので、どれか 1 つを選ぶ。
@@ -12,6 +12,25 @@ import type { ReactElement } from "react";
 export type StudyReadMode = "read" | "pass" | "mate" | "stop";
 
 export type StudyReadKind = "read" | "mate";
+type MateUnavailableReason = "unsupported" | "preparing" | "full";
+
+const MATE_UNAVAILABLE = {
+    unsupported: {
+        short: "study.readMode.mateUnavailableUnsupportedShort",
+        description: "study.readMode.mateUnavailableUnsupported",
+    },
+    preparing: {
+        short: "study.readMode.mateUnavailablePreparingShort",
+        description: "study.readMode.mateUnavailablePreparing",
+    },
+    full: {
+        short: "study.readMode.mateUnavailableFullShort",
+        description: "study.readMode.mateUnavailableFull",
+    },
+} as const satisfies Record<
+    MateUnavailableReason,
+    { short: SimpleMessageId; description: SimpleMessageId }
+>;
 
 const OPTIONS: readonly {
     mode: StudyReadKind;
@@ -51,6 +70,7 @@ export function StudyReadModeGroup({
     onPass,
     passActive,
     disabled = {},
+    mateUnavailableReason,
     describedBy,
     compact = false,
 }: {
@@ -61,12 +81,16 @@ export function StudyReadModeGroup({
     onPass?: () => void;
     passActive?: boolean;
     disabled?: Partial<Record<StudyReadMode, boolean>>;
+    mateUnavailableReason?: MateUnavailableReason | null;
     describedBy?: string;
     compact?: boolean;
 }): ReactElement {
     const buttonClass =
         "min-h-11 whitespace-nowrap px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50";
     const switchLabel = t("study.readMode.followLabel");
+    const mateReasonId = useId();
+    const mateReason =
+        disabled.mate && mateUnavailableReason ? MATE_UNAVAILABLE[mateUnavailableReason] : null;
     return (
         <div
             className={cn(
@@ -78,35 +102,60 @@ export function StudyReadModeGroup({
                 <fieldset
                     data-study-read-mode=""
                     aria-describedby={describedBy}
-                    className="m-0 flex h-11 min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-wafuu-washi p-0"
+                    className="relative m-0 flex h-11 min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-wafuu-washi p-0"
                 >
                     <legend className="sr-only">{t("study.readMode.legend")}</legend>
-                    {OPTIONS.map((option) => (
-                        <button
-                            type="button"
-                            key={option.mode}
-                            data-usage-action={
-                                enabled && mode !== option.mode ? option.usageAction : undefined
-                            }
-                            title={t(option.title)}
-                            aria-pressed={mode === option.mode}
-                            disabled={disabled[option.mode]}
-                            onClick={() => onChange(option.mode)}
-                            className={cn(
-                                buttonClass,
-                                "relative inline-flex min-h-0 min-w-11 items-center justify-center hover:bg-secondary",
-                                // スマホでは英語の Search も文字幅を確保し、2 択に均等割りしない。
-                                compact
-                                    ? "w-max flex-none px-1 max-[360px]:px-0.5 max-[360px]:text-xs"
-                                    : "flex-1 px-1.5",
-                                mode === option.mode
-                                    ? "bg-secondary font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-current"
-                                    : "text-muted-foreground",
-                            )}
-                        >
-                            {t(option.label)}
-                        </button>
-                    ))}
+                    {OPTIONS.map((option) => {
+                        const reason = option.mode === "mate" ? mateReason : null;
+                        return (
+                            <button
+                                type="button"
+                                key={option.mode}
+                                data-usage-action={
+                                    enabled && mode !== option.mode ? option.usageAction : undefined
+                                }
+                                title={t(reason?.description ?? option.title)}
+                                aria-describedby={reason ? mateReasonId : undefined}
+                                aria-pressed={mode === option.mode}
+                                disabled={disabled[option.mode]}
+                                onClick={() => onChange(option.mode)}
+                                className={cn(
+                                    buttonClass,
+                                    "relative inline-flex min-h-0 min-w-11 items-center justify-center hover:bg-secondary",
+                                    // スマホでは英語の Search も文字幅を確保し、2 択に均等割りしない。
+                                    compact
+                                        ? [
+                                              "w-max flex-none px-1 max-[360px]:px-0.5 max-[360px]:text-xs",
+                                              option.mode === "mate" && "w-11",
+                                          ]
+                                        : "flex-1 px-1.5",
+                                    reason && "pb-2.5",
+                                    reason && mode === option.mode && "after:hidden",
+                                    mode === option.mode
+                                        ? "bg-secondary font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-current"
+                                        : "text-muted-foreground",
+                                )}
+                            >
+                                {t(option.label)}
+                            </button>
+                        );
+                    })}
+                    {mateReason && (
+                        <>
+                            <span
+                                aria-hidden="true"
+                                className={cn(
+                                    "pointer-events-none absolute end-0 bottom-1 whitespace-nowrap text-center text-[9px] leading-none text-muted-foreground",
+                                    compact ? "w-11" : "w-1/2",
+                                )}
+                            >
+                                {t(mateReason.short)}
+                            </span>
+                            <span className="sr-only" id={mateReasonId}>
+                                {t(mateReason.description)}
+                            </span>
+                        </>
+                    )}
                 </fieldset>
                 {onPass && (
                     <button

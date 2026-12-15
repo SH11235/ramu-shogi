@@ -82,6 +82,7 @@ export function StudyPositionBand({
                 onPass={readMode.onPass}
                 passActive={readMode.passActive}
                 disabled={readMode.disabled}
+                mateUnavailableReason={readMode.mateUnavailableReason}
                 describedBy={statusId}
                 compact={compact}
             />
