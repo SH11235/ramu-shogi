@@ -18,7 +18,7 @@ function BoardCoordinateLabel({ label }: { label: string }): ReactElement {
             <span aria-hidden="true" className="invisible">
                 {label}
             </span>
-            <span className="absolute inset-0 flex items-center justify-center text-wafuu-sumi-light lg:text-[13px]">
+            <span className="absolute inset-0 flex items-center justify-center text-wafuu-sumi-light lg:text-board-coordinate">
                 {label}
             </span>
         </span>
