@@ -1,9 +1,11 @@
 import type { PositionState } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { formatMoveSimple } from "../shogi-match/utils/kifFormat";
+import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
+import { formatRecordMove } from "../shogi-match/utils/kifFormat";
 
 interface OnlineKifuListProps {
+    moveNotation?: MoveDisplayNotation;
     usiMoveLog: ReadonlyArray<{ usi: string }>;
     positionHistory: ReadonlyArray<PositionState>;
     currentPly: number;
@@ -15,6 +17,7 @@ interface OnlineKifuListProps {
 
 /** PC のサイドバーとスマホの BottomSheet で共通に出す棋譜の一覧 */
 export function OnlineKifuList({
+    moveNotation = "japanese",
     usiMoveLog,
     positionHistory,
     currentPly,
@@ -32,7 +35,7 @@ export function OnlineKifuList({
                     const ply = i + 1;
                     const pos = positionHistory[i];
                     const moveText = pos
-                        ? formatMoveSimple(entry.usi, pos.turn, pos.board)
+                        ? formatRecordMove(moveNotation, entry.usi, pos.turn, pos.board)
                         : entry.usi;
                     const isCurrentPly = currentPly === ply;
                     return (

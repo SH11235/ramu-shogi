@@ -15,7 +15,8 @@ import {
     type Square,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { formatMoveSimple, normalizeEngineMateScore } from "./kifFormat";
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
+import { formatRecordMove, normalizeEngineMateScore } from "./kifFormat";
 
 /**
  * 評価値データ（エンジン出力形式）
@@ -276,13 +277,17 @@ function getToSquare(usiMove: string | null): Square | undefined {
 /**
  * KifuNodeから表示テキストを生成
  */
-function getDisplayText(node: KifuNode, prevToSquare: Square | undefined): string {
+function getDisplayText(
+    node: KifuNode,
+    prevToSquare: Square | undefined,
+    notation: MoveDisplayNotation,
+): string {
     if (node.usiMove === null) {
         return t("match.kifuPanel.initialPositionLabel");
     }
 
     const turn = getNodeTurn(node);
-    return formatMoveSimple(node.usiMove, turn, node.boardBefore, prevToSquare);
+    return formatRecordMove(notation, node.usiMove, turn, node.boardBefore, prevToSquare);
 }
 
 /**
@@ -408,7 +413,10 @@ const MAX_TRAVERSE_DEPTH = 1000;
  * @param tree 棋譜ツリー
  * @returns 分岐情報の配列（探索順）
  */
-export function getAllBranches(tree: KifuTree): BranchSummary[] {
+export function getAllBranches(
+    tree: KifuTree,
+    notation: MoveDisplayNotation = "japanese",
+): BranchSummary[] {
     const branches: BranchSummary[] = [];
 
     /**
@@ -436,7 +444,7 @@ export function getAllBranches(tree: KifuTree): BranchSummary[] {
                 const childNode = tree.nodes.get(childId);
                 if (!childNode) continue;
 
-                const displayText = getDisplayText(childNode, toSquare);
+                const displayText = getDisplayText(childNode, toSquare, notation);
                 const branchLength = countBranchLength(tree, childId);
                 const parentPath = getParentPath(tree, childId);
 
@@ -475,7 +483,11 @@ export function getAllBranches(tree: KifuTree): BranchSummary[] {
  * @param branchNodeId 分岐の開始ノードID
  * @returns 分岐の手順リスト（分岐部分のみ）
  */
-export function getBranchMoves(tree: KifuTree, branchNodeId: string): FlatTreeNode[] {
+export function getBranchMoves(
+    tree: KifuTree,
+    branchNodeId: string,
+    notation: MoveDisplayNotation = "japanese",
+): FlatTreeNode[] {
     const result: FlatTreeNode[] = [];
     const currentPath = getPathToRoot(tree);
 
@@ -497,7 +509,7 @@ export function getBranchMoves(tree: KifuTree, branchNodeId: string): FlatTreeNo
         const node = tree.nodes.get(nodeId);
         if (!node) break;
 
-        const displayText = getDisplayText(node, prevToSquare);
+        const displayText = getDisplayText(node, prevToSquare, notation);
         const hasBranches = node.children.length > 1;
 
         // 評価値を先手視点に正規化
@@ -734,11 +746,12 @@ export function collectBranchAnalysisJobs(
 /**
  * 手数（ply）ごとに分岐をグルーピング（インライン表示用）
  *
- * @param tree 棋譜ツリー
+ * @param branches 表示用に取得済みの分岐
  * @returns Map<ply, BranchSummary[]> - 各 ply における分岐一覧
  */
-export function getBranchesByPly(tree: KifuTree): Map<number, BranchSummary[]> {
-    const branches = getAllBranches(tree);
+export function groupBranchesByPly(
+    branches: readonly BranchSummary[],
+): Map<number, BranchSummary[]> {
     const result = new Map<number, BranchSummary[]>();
 
     for (const branch of branches) {

@@ -1,10 +1,11 @@
-import type { PieceType } from "@shogi/app-core";
+import { numericSquare, type PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
+import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
 import { formatSquare, getBoardLabels } from "./shogi-match/utils/coordinateFormat";
@@ -92,6 +93,7 @@ interface ShogiBoardProps {
     isDraggable?: boolean;
     /** マス内座標表示形式 */
     squareNotation?: SquareNotation;
+    moveNotation?: MoveDisplayNotation;
     /** 盤外ラベル（筋・段）を表示するか */
     showBoardLabels?: boolean;
     reserveBoardLabelSpace?: boolean;
@@ -135,6 +137,7 @@ export function ShogiBoard({
     onPieceTogglePromote,
     isDraggable = false,
     squareNotation = "none",
+    moveNotation = "japanese",
     showBoardLabels = false,
     reserveBoardLabelSpace = true,
     balanceBottomLabelSpace = true,
@@ -148,7 +151,7 @@ export function ShogiBoard({
     const contextPattern = useBoardPatternContext();
     const boardPattern = pattern ?? contextPattern;
     const lastPointerTypeRef = useRef<"mouse" | "touch" | "pen" | null>(null);
-    const { files, ranks } = getBoardLabels(flipBoard);
+    const { files, ranks } = getBoardLabels(flipBoard, moveNotation);
     const hasLabelSpace = reserveBoardLabelSpace || showBoardLabels;
 
     // 成り選択が出ている間は、次に押すのは成・不成なので影は出さない
@@ -348,7 +351,10 @@ export function ShogiBoard({
                                         aria-label={
                                             cell.piece
                                                 ? t("match.board.occupiedCellLabel", {
-                                                      square: cell.id,
+                                                      square:
+                                                          moveNotation === "western"
+                                                              ? numericSquare(cell.id)
+                                                              : cell.id,
                                                       side: t(
                                                           cell.piece.owner === "sente"
                                                               ? "common.senteLabel"
@@ -365,7 +371,10 @@ export function ShogiBoard({
                                                           : "unavailable",
                                                   })
                                                 : t("match.board.emptyCellLabel", {
-                                                      square: cell.id,
+                                                      square:
+                                                          moveNotation === "western"
+                                                              ? numericSquare(cell.id)
+                                                              : cell.id,
                                                   })
                                         }
                                         className={cn(

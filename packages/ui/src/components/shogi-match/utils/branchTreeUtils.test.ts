@@ -11,9 +11,42 @@ import { describe, expect, it } from "vitest";
 import {
     collectBranchAnalysisJobs,
     collectTreeAnalysisJobs,
+    getAllBranches,
+    getBranchMoves,
+    groupBranchesByPly,
     normalizeEvalToSentePerspective,
 } from "./branchTreeUtils";
 import { MATE_WITHOUT_PLY } from "./kifFormat";
+
+it("分岐の見出しと着手を、巻き戻しても分岐ごとの着手前の盤で表示する", () => {
+    const add = (tree: KifuTree, usi: string): KifuTree => {
+        const position = tree.nodes.get(tree.currentNodeId)?.positionAfter;
+        if (!position) throw new Error("missing position");
+        const applied = applyMoveWithState(position, usi);
+        if (!applied.ok) throw new Error(usi);
+        return addMove(tree, usi, applied.next);
+    };
+    const initial = createKifuTree(createInitialPositionState(), "startpos");
+    const opening = add(add(initial, "7g7f"), "3c3d");
+    const main = add(opening, "2g2f");
+    const variation = add(goToNode(main, opening.currentNodeId), "8h2b+");
+    const final = add(add(variation, "3a2b"), "B*5e");
+    const rewound = goToNode(final, final.rootId);
+    const western = getAllBranches(rewound, "western");
+    const expected = [
+        ["☗ Bx22+", "8h2b+"],
+        ["☖ Sx22", "3a2b"],
+        ["☗ B*55", "B*5e"],
+    ];
+    expect(western.map(({ displayText }) => displayText)).toEqual(["☗ Bx22+"]);
+    expect(groupBranchesByPly(western).get(2)?.[0].displayText).toBe("☗ Bx22+");
+    expect(
+        getBranchMoves(rewound, variation.currentNodeId, "western").map(
+            ({ displayText, usiMove }) => [displayText, usiMove],
+        ),
+    ).toEqual(expected);
+    expect(getBranchMoves(rewound, variation.currentNodeId)[0].displayText).toBe("☗2二角成(88)");
+});
 
 describe("normalizeEvalToSentePerspective", () => {
     it("保存済みの先手視点 eval は normalized:true で奇数/偶数 ply とも bit 一致で往復する", () => {

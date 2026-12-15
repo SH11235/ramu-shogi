@@ -53,6 +53,7 @@ import { readStoredShowMoveTargets } from "./shogi-match/displaySettingsFields";
 import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPattern";
 import { useStoredString } from "./shogi-match/hooks/useLocalStorage";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import type { PromotionSelection } from "./shogi-match/types";
 import { normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
 import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
@@ -117,6 +118,7 @@ export function OnlineGameView({
     onExit,
     requestFullSnapshot,
 }: OnlineGameViewProps): ReactElement {
+    const moveNotation = useMoveDisplayNotation();
     // ─── AI サポート設定 ─────────────────────────────────────────────────────
     const aiSupport = snapshot.settings.aiSupport as AiSupportSettings | null;
     const unlimitedClock = isUnlimitedTimeControl(snapshot.settings.timeControl);
@@ -668,6 +670,7 @@ export function OnlineGameView({
 
     const kifuPanelContent = (
         <OnlineKifuList
+            moveNotation={moveNotation}
             usiMoveLog={usiMoveLog}
             positionHistory={positionHistory}
             currentPly={currentPly}

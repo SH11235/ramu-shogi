@@ -1,7 +1,5 @@
 /**
- * KIF形式棋譜表示パネル
- *
- * 棋譜をKIF形式（日本語表記）で表示し、評価値も合わせて表示する
+ * 棋譜パネル。指し手は選んだ表記で表示し、評価値も合わせて表示する。
  */
 
 import type {
@@ -20,9 +18,10 @@ import { TooltipProvider } from "../../tooltip";
 import { useKifuListScroll } from "../hooks/useKifuListScroll";
 import type { KifuViewMode } from "../hooks/useKifuViewState";
 import { useKifuViewState } from "../hooks/useKifuViewState";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { AnalysisSettings } from "../types";
 import type { BranchSummary } from "../utils/branchTreeUtils";
-import { getAllBranches, getBranchesByPly, getBranchMoves } from "../utils/branchTreeUtils";
+import { getAllBranches, getBranchMoves, groupBranchesByPly } from "../utils/branchTreeUtils";
 import type { KifMove } from "../utils/kifFormat";
 import { BatchAnalysisDropdown } from "./BatchAnalysisDropdown";
 import { BatchAnalysisProgressBanner } from "./BatchAnalysisProgressBanner";
@@ -224,13 +223,12 @@ export function KifuPanel({
         return map;
     })();
 
-    const branches: BranchSummary[] = kifuTree ? getAllBranches(kifuTree) : [];
+    const moveNotation = useMoveDisplayNotation();
+    const branches: BranchSummary[] = kifuTree ? getAllBranches(kifuTree, moveNotation) : [];
     const hasBranches = branches.length > 0;
 
     // 手数ごとの分岐をグルーピング（インライン表示用）
-    const branchesByPlyMap = kifuTree
-        ? getBranchesByPly(kifuTree)
-        : new Map<number, BranchSummary[]>();
+    const branchesByPlyMap = groupBranchesByPly(branches);
 
     const { viewMode, selectedBranch, changeViewMode, selectBranch } = useKifuViewState({
         kifuTree,
@@ -402,7 +400,11 @@ export function KifuPanel({
                 {viewMode === "selectedBranch" && selectedBranch && (
                     <KifuSelectedBranchView
                         branchNodeId={selectedBranch.nodeId}
-                        moves={kifuTree ? getBranchMoves(kifuTree, selectedBranch.nodeId) : []}
+                        moves={
+                            kifuTree
+                                ? getBranchMoves(kifuTree, selectedBranch.nodeId, moveNotation)
+                                : []
+                        }
                         showEval={showEval}
                         analyzingPly={analyzingPly}
                         onNodeClick={onNodeClick}

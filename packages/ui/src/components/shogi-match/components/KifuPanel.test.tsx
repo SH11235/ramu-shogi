@@ -1,4 +1,11 @@
-import { createInitialPositionState } from "@shogi/app-core";
+import {
+    addMove,
+    applyMoveWithState,
+    createInitialPositionState,
+    createKifuTree,
+    goToNode,
+    type KifuTree,
+} from "@shogi/app-core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KifMove } from "../utils/kifFormat";
@@ -27,6 +34,43 @@ function renderPanel() {
     );
     return { onPlySelect, onMoveDetailSelect, position };
 }
+
+it("棋譜の設定をインライン分岐・分岐一覧・分岐の手順に使う", () => {
+    const position = createInitialPositionState();
+    const add = (tree: KifuTree, move: string) => {
+        const before = tree.nodes.get(tree.currentNodeId)?.positionAfter;
+        if (!before) throw new Error("position missing");
+        const after = applyMoveWithState(before, move);
+        if (!after.ok) throw new Error(move);
+        return addMove(tree, move, after.next);
+    };
+    const opening = add(add(createKifuTree(position, "startpos"), "7g7f"), "3c3d");
+    const main = add(opening, "2g2f");
+    const variation = add(add(add(goToNode(main, opening.currentNodeId), "8h2b+"), "3a2b"), "B*5e");
+    const storageKey = "shogi-display-settings";
+    const previous = localStorage.getItem(storageKey);
+    localStorage.setItem(storageKey, '{"moveNotation":"western"}');
+    try {
+        render(
+            <KifuPanel
+                kifMoves={MOVES}
+                currentPly={0}
+                kifuTree={goToNode(variation, variation.rootId)}
+                branchMarkers={new Map([[2, 1]])}
+            />,
+        );
+        fireEvent.click(screen.getByTitle("1つの分岐を開く"));
+        expect(screen.getByText("☗ Bx22+")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /分岐一覧/ }));
+        const branch = screen.getByText("☗ Bx22+");
+        fireEvent.click(branch);
+        expect(screen.getByText("☖ Sx22")).toBeTruthy();
+        expect(screen.getByText("☗ B*55")).toBeTruthy();
+    } finally {
+        if (previous === null) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, previous);
+    }
+});
 
 describe("KifuPanel: 指し手の行と読み筋", () => {
     it("文字付きのコピー操作で読み出した棋譜を渡し、成功を知らせる", async () => {

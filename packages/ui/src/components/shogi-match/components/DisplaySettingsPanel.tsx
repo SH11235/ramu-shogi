@@ -1,5 +1,5 @@
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { NativeSelect } from "../../native-select";
 import {
@@ -18,6 +18,7 @@ import {
 } from "../displaySettingsFields";
 import { useBoardPattern } from "../hooks/useBoardPattern";
 import type { DisplaySettings } from "../types";
+import { MoveNotationSelect } from "./MoveNotationSelect";
 
 interface DisplaySettingsPanelProps {
     settings: DisplaySettings;
@@ -38,12 +39,17 @@ export function DisplaySettingsPanel({
     onChange,
 }: DisplaySettingsPanelProps): ReactElement {
     const [boardPattern, setBoardPattern] = useBoardPattern();
+    const notationId = useId();
     return (
         <section
             id="board-display-settings"
             aria-label={t("match.displaySettings.heading")}
             className="flex flex-col gap-4 border-t border-border p-3"
         >
+            <label htmlFor={notationId} className="flex flex-col gap-2 text-sm">
+                <span>{t("match.displaySettings.moveNotationLabel")}</span>
+                <MoveNotationSelect id={notationId} />
+            </label>
             <label className="flex flex-col gap-2 text-sm">
                 <span>{t(SQUARE_NOTATION_LABEL)}</span>
                 <NativeSelect

@@ -16,6 +16,7 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, Ref } from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { cardVariants } from "../card";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { formatEval } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { StudyIconButton } from "./StudyIconButton";
@@ -133,6 +134,7 @@ export function StudyMoveList({
     allowScrollChaining = false,
     className,
 }: StudyMoveListProps): ReactElement {
+    const moveNotation = useMoveDisplayNotation();
     const hasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
     const hasMarks = highlightKinds.size > 0;
     const rowGrid =
@@ -445,7 +447,7 @@ export function StudyMoveList({
                         const label =
                             index === 0
                                 ? t("study.position.startLabel")
-                                : studyMoveLabel(tree, nodeId);
+                                : studyMoveLabel(tree, nodeId, moveNotation);
                         return (
                             <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
                                 <button
@@ -588,6 +590,7 @@ export function StudyMoveList({
                                                 const siblingLabel = studyMoveLabel(
                                                     tree,
                                                     siblingId,
+                                                    moveNotation,
                                                 );
                                                 return (
                                                     <li

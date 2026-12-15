@@ -4,6 +4,7 @@ import type { ShogiBoardCell, ShogiBoardMoveShadow, ShogiBoardPiece } from "../.
 import { ShogiBoard } from "../../shogi-board";
 import type { ShogiBoardArrow } from "../../shogi-board-arrows";
 import { useMobileCellSize } from "../hooks/useMobileCellSize";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import { PassRightsDisplay } from "./PassRightsDisplay";
@@ -137,6 +138,7 @@ export function MobileBoardSection({
     handFrame = "muted",
     compactVertical = false,
 }: MobileBoardSectionProps): ReactElement {
+    const moveNotation = useMoveDisplayNotation();
     const cellSize = useMobileCellSize(boardSectionRef, minCellSize);
     // 持っていない駒を出さないとき、持ち駒が 1 枚も無い段は中身が無くなる。駒を取った・打ったときに
     // 盤が上下に動かないよう、空の段も高さを取る。
@@ -230,6 +232,7 @@ export function MobileBoardSection({
                 onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
                 isDraggable={isEditModeActive}
                 squareNotation={displaySettings.squareNotation}
+                moveNotation={moveNotation}
                 showBoardLabels={displaySettings.showBoardLabels}
                 moveShadow={isEditModeActive ? null : moveShadow}
                 showMoveTargets={displaySettings.showMoveTargets}

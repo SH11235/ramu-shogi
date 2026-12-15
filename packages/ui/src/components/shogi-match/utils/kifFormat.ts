@@ -9,9 +9,11 @@ import {
     applyMoveAllowingStudyPass,
     canPromoteOnMove,
     dropNeedsMarker,
+    formatWesternMove,
     relativeMoveNotation,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { needsKifCommentEscape, parseSfen } from "./kifParser";
 
 /** 手数不明の詰みを表す evalMate センチネル。符号は勝つ側を先手視点で表す。 */
@@ -238,6 +240,19 @@ export function squareToKanji(sq: string): string {
     }
 
     return `${FILE_KANJI[file]}${RANK_KANJI[rank]}`;
+}
+
+/** 棋譜欄の表示だけを切り替える。ファイル形式とは独立。 */
+export function formatRecordMove(
+    notation: MoveDisplayNotation,
+    usi: string,
+    mover: Player,
+    board: BoardState,
+    prevTo?: Square,
+): string {
+    if (notation === "japanese") return formatMoveSimple(usi, mover, board, prevTo);
+    const mark = mover === "sente" ? "☗" : "☖";
+    return `${mark} ${formatWesternMove(usi, mover, board)}`;
 }
 
 /**
@@ -674,6 +689,7 @@ export function convertMovesToKif(
     boardHistory: BoardState[],
     nodeDataMap?: Map<number, NodeData>,
     startTurn: Player = "sente",
+    notation: MoveDisplayNotation = "japanese",
 ): KifMove[] {
     const kifMoves: KifMove[] = [];
     let prevTo: Square | undefined;
@@ -696,7 +712,7 @@ export function convertMovesToKif(
         // パス手の場合は空の盤面でも処理できる（formatMoveToKif/formatMoveSimpleがパスを特別処理する）
         const effectiveBoard = board ?? ({} as BoardState);
         const kifText = formatMoveToKif(move, turn, effectiveBoard, prevTo);
-        const displayText = formatMoveSimple(move, turn, effectiveBoard, prevTo);
+        const displayText = formatRecordMove(notation, move, turn, effectiveBoard, prevTo);
 
         // multiPvEvals を PvEvalInfo[] に変換
         let multiPvEvals: PvEvalInfo[] | undefined;
