@@ -1,11 +1,13 @@
 import { createTranslator, isLocale, loadCatalog, setActiveTranslator } from "@shogi/i18n";
-import { StrictMode } from "react";
+import { type ReactElement, StrictMode, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "../../index.css";
 import { type ToolsRuntime, ToolsRuntimeProvider } from "../client";
 import { createFakeToolsClient } from "../fakeClient";
-import { JobDetailView } from "../JobDetailView";
-import { PREVIEW_DESCRIPTIONS, PREVIEW_NOW, PREVIEW_SCENES } from "./scenes";
+import { ToolsArea, type ToolsView } from "../ToolsArea";
+import { ToolsCloseGuard } from "../ToolsCloseGuard";
+import { useToolsOverview } from "../useToolsOverview";
+import { PREVIEW_DESCRIPTIONS, PREVIEW_NOW, PREVIEW_SCENES, type PreviewScene } from "./scenes";
 
 // 開発用の入口。偽物の ToolsClient で画面を描く (`?scene=job-running&lang=en`)。製品の入口からは読まない。
 const params = new URLSearchParams(window.location.search);
@@ -19,15 +21,68 @@ const fake = createFakeToolsClient({
     ...scene.fake,
 });
 
+let requestClose: () => void = () => {};
+
 const runtime: ToolsRuntime = {
     client: fake.client,
     host: {
-        pickPath: async () => "/mnt/data/shogi/teachers/picked.psv",
-        onCloseRequested: () => () => {},
-        closeWindow: async () => {},
+        pickPath: async (request) =>
+            request.kind === "open_dir"
+                ? "/mnt/data/shogi/teachers/picked"
+                : "/mnt/data/shogi/teachers/picked/picked.psv",
+        onCloseRequested: (listener) => {
+            requestClose = listener;
+            return () => {
+                requestClose = () => {};
+            };
+        },
+        closeWindow: async () => {
+            document.title = "closed";
+        },
     },
     now: () => PREVIEW_NOW,
 };
+
+// 時計を進めるボタンと、ウィンドウを閉じる操作の代わり (ブラウザには閉じる要求が無い)。
+Object.assign(window, {
+    toolsPreview: {
+        advance: (seconds: number) => fake.advance(seconds),
+        requestClose: () => requestClose(),
+    },
+});
+
+function initialView(view: PreviewScene["view"]): ToolsView {
+    if (view.mode !== "tool-form") return view;
+    return {
+        mode: "tool-form",
+        request: {
+            toolId: view.toolId,
+            values: view.values,
+            title: null,
+            parentJobId: null,
+            resume: false,
+        },
+    };
+}
+
+function PreviewApp(): ReactElement {
+    const overview = useToolsOverview();
+    const [view, setView] = useState<ToolsView>(() => initialView(scene.view));
+    return (
+        <>
+            <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                <ToolsArea
+                    view={view}
+                    overview={overview}
+                    onNavigate={setView}
+                    onBackToLocal={() => setView({ mode: "tools" })}
+                    initialSettingsOpen={scene.openSettings}
+                />
+            </main>
+            <ToolsCloseGuard overview={overview} />
+        </>
+    );
+}
 
 void loadCatalog(locale).then((catalog) => {
     document.documentElement.lang = locale;
@@ -35,15 +90,7 @@ void loadCatalog(locale).then((catalog) => {
     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
         <StrictMode>
             <ToolsRuntimeProvider value={runtime}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
-                    {scene.view.mode === "tool-job" && (
-                        <JobDetailView
-                            jobId={scene.view.jobId}
-                            onBack={() => {}}
-                            onOpenForm={() => {}}
-                        />
-                    )}
-                </main>
+                <PreviewApp />
             </ToolsRuntimeProvider>
         </StrictMode>,
     );

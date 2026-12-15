@@ -1,0 +1,219 @@
+import { type SimpleMessageId, t } from "@shogi/i18n";
+import {
+    Button,
+    ChoiceGroup,
+    ListRow,
+    ListRows,
+    ListRowText,
+    listRowTargetClassName,
+    PAGE_TITLE_CLASS,
+    SECTION_TITLE_CLASS,
+} from "@shogi/ui";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { JobRow } from "./JobRow";
+import { isActiveKind, type JobFilter, jobKind, matchesFilter, sortJobs } from "./jobState";
+import {
+    TOOL_GROUPS,
+    type ToolGroup,
+    toolDisplayName,
+    toolGroup,
+    toolPurpose,
+} from "./toolCatalog";
+import type { ToolList } from "./toolList";
+import type { JobSummary, ToolSummary } from "./types";
+import { useNow } from "./useJobDetail";
+import { isUnseenSettled, summarizeSettled, type ToolsOverview } from "./useToolsOverview";
+
+interface ToolsHomeViewProps {
+    overview: ToolsOverview;
+    toolList: ToolList;
+    onBackToLocal: () => void;
+    onOpenSettings: () => void;
+    onOpenTool: (tool: ToolSummary) => void;
+    onOpenJob: (jobId: string) => void;
+}
+
+function StartList({
+    tools,
+    onOpenTool,
+}: {
+    tools: ToolSummary[];
+    onOpenTool: (tool: ToolSummary) => void;
+}): ReactElement {
+    const groups = TOOL_GROUPS.map(({ group, label }) => ({
+        group,
+        label,
+        tools: tools.filter((tool) => toolGroup(tool.name) === (group satisfies ToolGroup)),
+    })).filter((entry) => entry.tools.length > 0);
+    return (
+        <section className="flex flex-col">
+            <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsHome.startTitle")}</h2>
+            {groups.map((entry) => (
+                <div key={entry.group} className="flex flex-col">
+                    <h3 className="px-2 pb-1 pt-3 text-xs text-wafuu-sumi-light">
+                        {t(entry.label)}
+                    </h3>
+                    <ListRows>
+                        {entry.tools.map((tool) => (
+                            <ListRow key={tool.id}>
+                                <button
+                                    type="button"
+                                    className={listRowTargetClassName}
+                                    disabled={!tool.available}
+                                    onClick={() => onOpenTool(tool)}
+                                >
+                                    <ListRowText
+                                        title={toolDisplayName(tool.name)}
+                                        meta={
+                                            tool.available
+                                                ? toolPurpose(tool.name, tool.about)
+                                                : (tool.unavailable_reason ??
+                                                  t("desktop.toolsHome.toolUnavailableMessage"))
+                                        }
+                                        className={tool.available ? undefined : "opacity-50"}
+                                    />
+                                </button>
+                            </ListRow>
+                        ))}
+                    </ListRows>
+                </div>
+            ))}
+        </section>
+    );
+}
+
+const FILTERS: readonly { value: JobFilter; label: SimpleMessageId }[] = [
+    { value: "all", label: "desktop.toolsHome.allFilterButton" },
+    { value: "active", label: "desktop.toolsHome.activeFilterButton" },
+    { value: "completed", label: "desktop.toolsHome.completedFilterButton" },
+    { value: "trouble", label: "desktop.toolsHome.troubleFilterButton" },
+];
+
+/** ツールの入口とジョブの一覧。主役は右のジョブの一覧で、この画面に朱の主ボタンは置かない。 */
+export function ToolsHomeView({
+    overview,
+    toolList,
+    onBackToLocal,
+    onOpenSettings,
+    onOpenTool,
+    onOpenJob,
+}: ToolsHomeViewProps): ReactElement {
+    const now = useNow();
+    const [filter, setFilter] = useState<JobFilter>("all");
+    const [awayJobs, setAwayJobs] = useState<JobSummary[]>([]);
+    const [unseenIds, setUnseenIds] = useState<ReadonlySet<string>>(new Set());
+    const acknowledged = useRef(false);
+
+    // この画面を開いた時点の「まだ見ていない終了」を控えてから見た印を付ける。
+    // 印 (金の点と知らせ) は、この画面を離れるまで出したままにする。
+    const { loaded, jobs, awayJobs: pendingAway, markSeen, acknowledgeAway } = overview;
+    useEffect(() => {
+        if (!loaded || acknowledged.current) return;
+        acknowledged.current = true;
+        const unseen = jobs.filter(isUnseenSettled);
+        setUnseenIds(new Set(unseen.map((job) => job.job_id)));
+        setAwayJobs(pendingAway);
+        markSeen(unseen.map((job) => job.job_id));
+        acknowledgeAway();
+    }, [loaded, jobs, pendingAway, markSeen, acknowledgeAway]);
+
+    const sorted = sortJobs(overview.jobs);
+    const counts: Record<JobFilter, number> = { all: 0, active: 0, completed: 0, trouble: 0 };
+    for (const job of sorted) {
+        const kind = jobKind(job);
+        for (const { value } of FILTERS) if (matchesFilter(kind, value)) counts[value] += 1;
+    }
+    const visible = sorted.filter((job) => matchesFilter(jobKind(job), filter));
+    const away = summarizeSettled(awayJobs);
+
+    return (
+        <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+                <Button variant="outline" size="sm" onClick={onBackToLocal}>
+                    {t("desktop.toolsHome.backButton")}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+                    {t("desktop.toolsHome.settingsButton")}
+                </Button>
+            </div>
+            <h1 className={PAGE_TITLE_CLASS}>{t("desktop.toolsHome.title")}</h1>
+
+            <div className="mt-1 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[300px_minmax(0,1fr)]">
+                <div className="flex flex-col gap-2 max-lg:order-last">
+                    <StartList tools={toolList.tools} onOpenTool={onOpenTool} />
+                    {toolList.error && (
+                        <p role="alert" className="text-xs text-destructive">
+                            {t("desktop.toolsHome.loadError", { detail: toolList.error })}
+                        </p>
+                    )}
+                </div>
+
+                <section className="flex min-w-0 flex-col gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsHome.jobsTitle")}</h2>
+                        {sorted.length > 0 && (
+                            <ChoiceGroup
+                                options={FILTERS.map(({ value, label }) => ({
+                                    value,
+                                    label:
+                                        value === "all" || counts[value] === 0
+                                            ? t(label)
+                                            : t("desktop.toolsHome.filterCountLabel", {
+                                                  label: t(label),
+                                                  count: counts[value],
+                                              }),
+                                }))}
+                                value={filter}
+                                onChange={setFilter}
+                            />
+                        )}
+                    </div>
+                    {away.count > 0 && (
+                        <p className="flex items-center gap-2.5 rounded-md bg-wafuu-washi-warm px-3.5 py-2.5 text-sm text-wafuu-sumi">
+                            <span
+                                aria-hidden="true"
+                                className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
+                            />
+                            {t("desktop.toolsHome.unseenMessage", away)}
+                        </p>
+                    )}
+                    {overview.error && (
+                        <p role="alert" className="text-xs text-destructive">
+                            {t("desktop.toolsHome.loadError", { detail: overview.error })}
+                        </p>
+                    )}
+                    {overview.loaded && sorted.length === 0 ? (
+                        <p className="border-t border-border pt-3 text-sm text-wafuu-sumi-light">
+                            {t("desktop.toolsHome.emptyMessage")}
+                        </p>
+                    ) : visible.length === 0 && overview.loaded ? (
+                        <p className="border-t border-border pt-3 text-sm text-wafuu-sumi-light">
+                            {t("desktop.toolsHome.filterEmptyMessage")}
+                        </p>
+                    ) : (
+                        <ListRows>
+                            {visible.map((job) => (
+                                <JobRow
+                                    key={job.job_id}
+                                    job={job}
+                                    now={now}
+                                    unseen={
+                                        unseenIds.has(job.job_id) && !isActiveKind(jobKind(job))
+                                    }
+                                    onOpen={() => onOpenJob(job.job_id)}
+                                />
+                            ))}
+                        </ListRows>
+                    )}
+                    {overview.hasMore && (
+                        <div>
+                            <Button variant="outline" size="sm" onClick={overview.loadMore}>
+                                {t("desktop.toolsHome.loadMoreButton")}
+                            </Button>
+                        </div>
+                    )}
+                </section>
+            </div>
+        </div>
+    );
+}

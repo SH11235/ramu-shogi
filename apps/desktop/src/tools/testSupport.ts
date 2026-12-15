@@ -1,0 +1,139 @@
+import type { ToolsHost, ToolsRuntime } from "./client";
+import { createFakeToolsClient, type FakeTools, type FakeToolsOptions } from "./fakeClient";
+import type { ArgUi, ArgValueSpec, JobDetail, ToolArg, ToolDescription } from "./types";
+
+export const TEST_NOW = new Date(2026, 11, 16, 13, 43, 0);
+
+type ArgOverrides = Partial<Omit<ToolArg, "value" | "ui">> & {
+    value?: Partial<ArgValueSpec>;
+    ui?: Partial<ArgUi>;
+};
+
+export function testArg(id: string, overrides: ArgOverrides = {}): ToolArg {
+    const { value, ui, ...rest } = overrides;
+    return {
+        id,
+        long: id.replaceAll("_", "-"),
+        short: null,
+        positional: false,
+        index: null,
+        help: `help of ${id}`,
+        long_help: null,
+        required: false,
+        default: null,
+        conflicts_with: [],
+        requires: [],
+        required_unless: [],
+        hidden: false,
+        available: true,
+        unavailable_reason: null,
+        ...rest,
+        value: {
+            kind: "string",
+            min_values: 1,
+            max_values: 1,
+            repeatable: false,
+            default_missing: null,
+            delimiter: null,
+            possible_values: [],
+            range: null,
+            ...value,
+        },
+        ui: {
+            role: "plain",
+            file_kinds: [],
+            format_hint: null,
+            unit: null,
+            section: "advanced",
+            dangers: [],
+            gui: "allowed",
+            ...ui,
+        },
+    };
+}
+
+export function testDescription(
+    tool: string,
+    args: ToolArg[],
+    resumeArgs: string[] = [],
+): ToolDescription {
+    return {
+        schema: 1,
+        tool,
+        package_version: "0.1.0",
+        build: { commit: null, features: [] },
+        capabilities: {
+            validate_only: true,
+            job_status_file: true,
+            job_stop_file: true,
+            resume: { mode: resumeArgs.length > 0 ? "flag" : "none", args: resumeArgs },
+        },
+        command: {
+            name: tool,
+            about: null,
+            long_about: null,
+            args,
+            subcommands: [],
+            subcommand_required: false,
+        },
+    };
+}
+
+export function testJob(overrides: Partial<JobDetail> & { job_id: string }): JobDetail {
+    return {
+        title: overrides.job_id,
+        tool_id: "bundled:shuffle_psv",
+        tool_name: "shuffle_psv",
+        state: "running",
+        outcome: null,
+        error: null,
+        progress: null,
+        phase: null,
+        current: null,
+        created_at: TEST_NOW.toISOString(),
+        started_at: TEST_NOW.toISOString(),
+        finished_at: null,
+        seen: true,
+        resumable: false,
+        request: { values: {}, plan: null, argv: [], parent_job_id: null },
+        runner_state: null,
+        status: null,
+        result: null,
+        artifacts: [],
+        log_sizes: null,
+        ...overrides,
+    };
+}
+
+export interface TestRuntime {
+    runtime: ToolsRuntime;
+    fake: FakeTools;
+    /** ウィンドウを閉じる要求を起こす。 */
+    requestClose(): void;
+    closeWindow: ReturnType<typeof import("vitest").vi.fn<() => Promise<void>>>;
+}
+
+export function createTestRuntime(
+    options: Omit<FakeToolsOptions, "now">,
+    closeWindow: TestRuntime["closeWindow"],
+    pickedPath: string | null = null,
+): TestRuntime {
+    const fake = createFakeToolsClient({ now: TEST_NOW, ...options });
+    const listeners = new Set<() => void>();
+    const host: ToolsHost = {
+        pickPath: async () => pickedPath,
+        onCloseRequested: (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        closeWindow,
+    };
+    return {
+        runtime: { client: fake.client, host, now: () => TEST_NOW },
+        fake,
+        requestClose: () => {
+            for (const listener of listeners) listener();
+        },
+        closeWindow,
+    };
+}

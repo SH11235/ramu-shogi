@@ -20,8 +20,8 @@ const TOOLS: Record<string, ToolEntry> = {
         description: "desktop.toolNames.tournamentDescription",
         stopHint: "desktop.toolNames.tournamentStopHint",
         args: {
-            engine: "desktop.toolArgs.enginesLabel",
-            engine_label: "desktop.toolArgs.engineLabelsLabel",
+            engines: "desktop.toolArgs.enginesLabel",
+            engine_labels: "desktop.toolArgs.engineLabelsLabel",
             games: "desktop.toolArgs.gamesPerPairLabel",
             single_game: "desktop.toolArgs.singleGameLabel",
             concurrency: "desktop.toolArgs.concurrencyLabel",

@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
+import { formatNumber, t } from "@shogi/i18n";
 import { Progress } from "@shogi/ui";
 import type { ReactElement, ReactNode } from "react";
 import {
@@ -12,10 +12,37 @@ import {
 import { isActiveKind, type JobKind } from "./jobState";
 import type { JobDetail } from "./types";
 
-/** ツール固有の数の名前。表に無いものは、受け取った名前のまま出す。 */
-const METRIC_LABELS: Record<string, SimpleMessageId> = {
-    sprt_llr: "desktop.toolsJob.sprtLlrMetricLabel",
-};
+const figure = (value: number): string =>
+    formatNumber(value, {
+        minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+        maximumFractionDigits: 2,
+    });
+
+/**
+ * ツール固有の数を、名前と値の組にする。SPRT の LLR は下限・上限と 1 つにまとめ、
+ * 表に無い数は受け取った名前のまま出す。
+ */
+function metricFacts(metrics: Record<string, number>): { label: string; value: string }[] {
+    const { sprt_llr: llr, sprt_llr_lower: lower, sprt_llr_upper: upper, ...rest } = metrics;
+    const facts: { label: string; value: string }[] = [];
+    if (llr !== undefined) {
+        facts.push({
+            label: t("desktop.toolsJob.sprtLlrMetricLabel"),
+            value:
+                lower !== undefined && upper !== undefined
+                    ? t("desktop.toolsJob.sprtLlrRangeValue", {
+                          value: figure(llr),
+                          lower: figure(lower),
+                          upper: figure(upper),
+                      })
+                    : figure(llr),
+        });
+    }
+    for (const [name, value] of Object.entries(rest)) {
+        facts.push({ label: name, value: figure(value) });
+    }
+    return facts;
+}
 
 function Fact({ label, children }: { label: string; children: ReactNode }): ReactElement {
     return (
@@ -31,6 +58,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }): Reac
 function resultSentence(job: JobDetail, kind: JobKind): string | null {
     switch (kind) {
         case "launching":
+        case "running":
             return job.progress ? null : t("desktop.toolsJob.preparingResultMessage");
         case "completed":
             return t("desktop.toolsJob.completedResultMessage");
@@ -72,7 +100,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
     const active = isActiveKind(kind);
     const percent = progressPercent(progress);
     const sentence = resultSentence(job, kind);
-    const metrics = Object.entries(job.status?.metrics ?? {});
+    const metrics = metricFacts(job.status?.metrics ?? {});
     const phase = active ? phaseText(job) : null;
 
     return (
@@ -102,15 +130,9 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                                 {formatRate(progress.rate, progress.unit)}
                             </Fact>
                         )}
-                        {metrics.map(([name, value]) => (
-                            <Fact
-                                key={name}
-                                label={METRIC_LABELS[name] ? t(METRIC_LABELS[name]) : name}
-                            >
-                                {formatNumber(value, {
-                                    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-                                    maximumFractionDigits: 2,
-                                })}
+                        {metrics.map((metric) => (
+                            <Fact key={metric.label} label={metric.label}>
+                                {metric.value}
                             </Fact>
                         ))}
                     </dl>

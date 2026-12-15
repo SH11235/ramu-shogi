@@ -603,7 +603,6 @@ export interface MessageArgs {
     "desktop.toolsJob.openOutputButton": undefined;
     "desktop.toolsJob.orphanedResultMessage": undefined;
     "desktop.toolsJob.outputRoleLabel": undefined;
-    "desktop.toolsJob.partialRoleLabel": undefined;
     "desktop.toolsJob.phaseOfCountMessage": { "count": string | number; "index": string | number; "label": string | number };
     "desktop.toolsJob.preparingResultMessage": undefined;
     "desktop.toolsJob.ranUntilMessage": { "date": string | number };
@@ -626,6 +625,7 @@ export interface MessageArgs {
     "desktop.toolsJob.settingsNoneMessage": undefined;
     "desktop.toolsJob.settingsTitle": undefined;
     "desktop.toolsJob.sprtLlrMetricLabel": undefined;
+    "desktop.toolsJob.sprtLlrRangeValue": { "lower": string | number; "upper": string | number; "value": string | number };
     "desktop.toolsJob.startedAtMessage": { "date": string | number };
     "desktop.toolsJob.stderrButton": undefined;
     "desktop.toolsJob.stdoutButton": undefined;
@@ -661,6 +661,7 @@ export interface MessageArgs {
     "desktop.toolsPreflight.runButton": undefined;
     "desktop.toolsPreflight.runCheckingHint": undefined;
     "desktop.toolsPreflight.runDisabledHint": undefined;
+    "desktop.toolsPreflight.runRequiredHint": undefined;
     "desktop.toolsPreflight.showCommandButton": undefined;
     "desktop.toolsPreflight.skipOutputMessage": undefined;
     "desktop.toolsPreflight.startError": { "detail": string | number };

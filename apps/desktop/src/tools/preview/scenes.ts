@@ -94,8 +94,8 @@ const TOURNAMENT_DIR = "/mnt/data/shogi/runs/tournament/20261216-new-vs-base-1m-
 const TEACHER_DIR = "/mnt/data/shogi/teachers/gated-2026-12";
 
 const tournamentValues: ToolValues = {
-    engine: ["engine:bundled", "engine:bundled"],
-    engine_label: ["new-1536", "base-1536"],
+    engines: ["engine:bundled", "engine:bundled"],
+    engine_labels: ["new-1536", "base-1536"],
     games: "200",
     nodes: "1000000",
     concurrency: "8",
@@ -122,7 +122,7 @@ const running = job({
     progress: { completed: 120, total: 400, skipped: 0, unit: "games", rate: 0.05, eta_secs: 5580 },
     phase: { id: "play", label: "対局中", index: 1, count: 1 },
     message: "組 3 / 6",
-    metrics: { sprt_llr: 1.2 },
+    metrics: { sprt_llr: 1.2, sprt_llr_lower: -2.94, sprt_llr_upper: 2.94 },
     created: at(16, 13, 2),
     values: tournamentValues,
     artifacts: [
@@ -453,8 +453,6 @@ export interface PreviewScene {
         | { mode: "tool-job"; jobId: string }
         | { mode: "tool-form"; toolId: string; values: ToolValues };
     fake: Omit<FakeToolsOptions, "now" | "descriptions">;
-    /** 描いた直後に「ウィンドウを閉じる」を起こす。 */
-    requestClose?: boolean;
     openSettings?: boolean;
 }
 
@@ -524,11 +522,10 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         view: { mode: "tool-form", toolId: "bundled:gensfen", values: {} },
         fake: { jobs: homeJobs, files },
     },
-    "close-keep": { view: { mode: "tools" }, fake: { jobs: homeJobs }, requestClose: true },
+    "close-keep": { view: { mode: "tools" }, fake: { jobs: homeJobs } },
     "close-stops": {
         view: { mode: "tools" },
         fake: { jobs: homeJobs, keepsRunningAfterExit: false },
-        requestClose: true,
     },
     settings: {
         view: { mode: "tools" },

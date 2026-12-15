@@ -1,5 +1,6 @@
 import { t } from "@shogi/i18n";
 import {
+    formatCount,
     formatDuration,
     formatEta,
     formatProgressFigure,
@@ -36,7 +37,11 @@ export function jobMetaParts(job: JobSummary, kind: JobKind): string[] {
             parts.push(t("desktop.toolsState.stoppingMessage"));
             break;
         case "completed":
-            if (progress) parts.push(progress);
+            if (job.progress) {
+                parts.push(
+                    `${formatCount(job.progress.completed)} ${progressUnitLabel(job.progress.unit)}`,
+                );
+            }
             if (job.started_at && job.finished_at) {
                 parts.push(formatDuration(secondsBetween(job.started_at, job.finished_at)));
             }
