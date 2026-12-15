@@ -1280,7 +1280,7 @@ export function BookTreeGraph({
                 )}
                 <nav
                     aria-label={t("book.graph.pathLabel")}
-                    className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap"
+                    className="-m-1 flex min-w-0 flex-1 scroll-px-1 items-center gap-1 overflow-x-auto whitespace-nowrap p-1"
                 >
                     {trail[0].parent !== null && (
                         <span aria-hidden="true" className="text-wafuu-sumi-light">
@@ -1299,7 +1299,7 @@ export function BookTreeGraph({
                                 aria-current={node.id === selected ? "step" : undefined}
                                 onClick={() => onSelect(node.id)}
                                 className={cn(
-                                    "rounded px-1 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "rounded px-1 py-0.5 hover:bg-wafuu-washi-warm",
                                     node.id === selected && "bg-wafuu-kin font-semibold",
                                 )}
                             >

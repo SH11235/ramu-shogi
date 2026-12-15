@@ -150,7 +150,7 @@ function SortedExitTable({
                                 >
                                     <button
                                         type="button"
-                                        className="py-1"
+                                        className="rounded px-1 py-1 focus-visible:focus-ring-inset"
                                         onClick={() => {
                                             const descending =
                                                 sort.column !== column ||
@@ -181,7 +181,7 @@ function SortedExitTable({
                                         type="button"
                                         aria-current={row.id === selected ? "true" : undefined}
                                         ref={focusPanelOnRowRemoval}
-                                        className="block w-full truncate py-1.5 text-left tabular-nums"
+                                        className="block w-full scroll-mt-8 truncate rounded px-1 py-1.5 text-left tabular-nums focus-visible:focus-ring-inset focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-background"
                                     >
                                         {row.ply} {row.label}
                                     </button>
