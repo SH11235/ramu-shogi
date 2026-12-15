@@ -27,6 +27,13 @@ describe("formatWesternMove", () => {
         expect(formatWesternMove("6h5g", "sente", pinned)).toBe("G-57");
     });
 
+    it("同じ移動先に指せる銀を、成れるかにかかわらず移動元で区別する", () => {
+        const board = parseStudySfen("k8/9/5S3/9/3S5/9/9/9/4K4 b - 1").board;
+        expect(formatWesternMove("4c5d+", "sente", board)).toBe("S43-54+");
+        expect(formatWesternMove("4c5d", "sente", board)).toBe("S43-54=");
+        expect(formatWesternMove("6e5d", "sente", board)).toBe("S65-54");
+    });
+
     it("不成と、すでに成っている駒を区別する", () => {
         const pawn = parseStudySfen("k8/9/9/2P6/9/9/9/9/4K4 b - 1").board;
         expect(formatWesternMove("7d7c", "sente", pawn)).toBe("P-73=");
