@@ -84,16 +84,28 @@ function SortedExitTable({
     onSelect,
 }: ExitTableProps & { rows: ExitRow[] }) {
     const candidateId = useId();
+    const scrollRef = useRef<HTMLDivElement>(null);
     const headerRef = useRef<HTMLTableSectionElement>(null);
     const bodyRef = useRef<HTMLTableSectionElement>(null);
     useLayoutEffect(() => {
+        const scroll = scrollRef.current;
         const header = headerRef.current;
         const body = bodyRef.current;
-        if (!header || !body) return;
+        if (!scroll || !header || !body) return;
         // 翻訳や欄の幅で折り返す見出しの下に、逆向きの Tab でも行の輪を残す。
+        let previousHeight = 0;
         const measure = () => {
-            const height = Math.ceil(header.getBoundingClientRect().height);
-            body.style.setProperty("--exit-header-space", `${height + 2}px`);
+            const { height, bottom } = header.getBoundingClientRect();
+            const growth = height - previousHeight;
+            const focused =
+                previousHeight > 0 && growth > 0 ? body.querySelector(":focus-visible") : null;
+            previousHeight = height;
+            // scroll-margin は次の移動にしか効かない。今まで見えていた行が見出しに隠れた分だけ戻す。
+            if (focused) {
+                const overlap = bottom - focused.getBoundingClientRect().top;
+                if (overlap > 0 && overlap <= growth) scroll.scrollTop -= Math.ceil(overlap + 2);
+            }
+            body.style.setProperty("--exit-header-space", `${Math.ceil(height) + 2}px`);
         };
         measure();
         const observer = new ResizeObserver(measure);
@@ -147,7 +159,7 @@ function SortedExitTable({
             <output className="h-9 shrink-0 overflow-y-auto rounded bg-wafuu-washi px-1 py-0.5 leading-4">
                 {status}
             </output>
-            <div className="min-h-0 overflow-auto pr-3 [scrollbar-gutter:stable]">
+            <div ref={scrollRef} className="min-h-0 overflow-auto pr-3 [scrollbar-gutter:stable]">
                 <table className="w-full table-fixed border-collapse">
                     <thead ref={headerRef} className="sticky top-0 bg-background">
                         <tr>
