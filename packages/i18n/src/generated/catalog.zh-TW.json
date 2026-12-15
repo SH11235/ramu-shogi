@@ -1967,6 +1967,7 @@
     "studiesPage.list.localSavedStatus": "已儲存於此瀏覽器",
     "studiesPage.list.noteCount": "{count, plural, other {# 筆}}",
     "studiesPage.list.otherRecordButton": "從其他棋譜建立",
+    "studiesPage.list.positionCount": "{count, plural, other {# 個局面}}",
     "studiesPage.list.remoteDeletedStatus": "已在其他裝置刪除",
     "studiesPage.list.saveFailedStatus": "儲存失敗",
     "studiesPage.list.savedGamesLink": "從我的棋譜選擇",

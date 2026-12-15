@@ -24,6 +24,7 @@
     "list.saveFailedStatus": "保存に失敗",
     "list.localSavedStatus": "このブラウザに保存",
     "list.analysisCount": "解析記録 {analyzed, plural, other {# 局面}}",
+    "list.positionCount": "{count, plural, other {# 局面}}",
     "list.createFromGameButton": "棋譜から研究ノートを作る",
     "list.otherRecordButton": "ほかの棋譜から作る",
     "list.viewerRecordsLink": "観戦の棋譜から選ぶ",

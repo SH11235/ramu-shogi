@@ -1969,6 +1969,7 @@ export interface MessageArgs {
     "studiesPage.list.localSavedStatus": undefined;
     "studiesPage.list.noteCount": { "count": number };
     "studiesPage.list.otherRecordButton": undefined;
+    "studiesPage.list.positionCount": { "count": number };
     "studiesPage.list.remoteDeletedStatus": undefined;
     "studiesPage.list.saveFailedStatus": undefined;
     "studiesPage.list.savedGamesLink": undefined;

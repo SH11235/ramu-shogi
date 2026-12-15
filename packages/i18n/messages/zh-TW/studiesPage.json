@@ -24,6 +24,7 @@
     "list.saveFailedStatus": "儲存失敗",
     "list.localSavedStatus": "已儲存於此瀏覽器",
     "list.analysisCount": "分析紀錄 {analyzed, plural, other {# 個局面}}",
+    "list.positionCount": "{count, plural, other {# 個局面}}",
     "list.createFromGameButton": "從棋譜建立研究筆記",
     "list.otherRecordButton": "從其他棋譜建立",
     "list.viewerRecordsLink": "從觀戰棋譜選擇",

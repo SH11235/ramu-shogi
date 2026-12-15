@@ -24,6 +24,7 @@
     "list.saveFailedStatus": "Save failed",
     "list.localSavedStatus": "Saved in browser",
     "list.analysisCount": "Analysis saved for {analyzed, plural, one {# position} other {# positions}}",
+    "list.positionCount": "{count, plural, one {# position} other {# positions}}",
     "list.createFromGameButton": "Create from game record",
     "list.otherRecordButton": "From other record",
     "list.viewerRecordsLink": "Spectated records",

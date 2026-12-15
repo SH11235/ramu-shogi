@@ -1,4 +1,4 @@
-import type { StudyMeta, StudyOrigin, StudyPreview } from "@shogi/app-core";
+import type { StudyMeta, StudyOpening, StudyOrigin } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { formatDateTime, t } from "@shogi/i18n";
 import {
@@ -19,7 +19,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@shogi/ui/components/alert-dialog";
-import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
 import { Button } from "@shogi/ui/components/button";
 import {
     ListRow,
@@ -41,7 +40,6 @@ import {
     studyListOriginLabel,
     studyOpeningLabel,
     studyPlayersLabel,
-    studyPreviewBoard,
     studyTitleRepeatsPlayers,
 } from "@shogi/ui/components/study-workspace/studyView";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -67,14 +65,16 @@ interface StudyListItem {
     title: string;
     meta: StudyMeta;
     origin: StudyOrigin;
+    /** 初期局面・変化を含む、ノートに入っている局面数。 */
+    nodeCount: number;
     /** 最も結果が多いレイヤーでの記録局面数。 */
     resultCount: number;
     /** 最後に更新した時刻（Unix ミリ秒）。 */
     updatedAt: number;
     /** ブラウザ内にあるノートの保存の状態。クラウドにだけあるノートは null。 */
     status: StudySaveStatus | null;
-    /** 本譜の最後の局面と戦型。クラウドの一覧は文書を持たないので null。 */
-    preview: StudyPreview | null;
+    /** 端末にある要約だけから読む戦型。取得のためにノートを開かない。 */
+    openings: readonly StudyOpening[];
 }
 
 const REMOTE_PAGE_SIZE = 50;
@@ -84,10 +84,11 @@ const fromRemote = (summary: StudySummary): StudyListItem => ({
     title: summary.title,
     meta: summary.meta,
     origin: summary.origin,
+    nodeCount: summary.nodeCount,
     resultCount: summary.resultCount,
     updatedAt: Date.parse(summary.updatedAt) || 0,
     status: null,
-    preview: null,
+    openings: [],
 });
 
 /** ブラウザ内とクラウドの一覧を 1 つにまとめる（同じノートはブラウザ内の内容を優先）。 */
@@ -122,9 +123,6 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
             return { text: t("studiesPage.list.localSavedStatus"), attention: false };
     }
 }
-
-/** 行の縮図の一辺。罫線を含めた行の高さを 64px 以内に収める。 */
-const THUMBNAIL_SIZE = 48;
 
 function ImportSection({
     onImport,
@@ -250,10 +248,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         title: summary.title,
                         meta: summary.meta,
                         origin: summary.origin,
+                        nodeCount: summary.nodeCount,
                         resultCount: summary.resultCount,
                         updatedAt: summary.updatedAt,
                         status: summary.status,
-                        preview: summary.preview,
+                        openings: summary.preview?.openings ?? [],
                     })),
                 );
             } catch (failure) {
@@ -445,8 +444,6 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
 
     const isLoading = local === null;
     const items = mergeStudyLists(local ?? [], remote);
-    // 縮図を出せる行が 1 つも無ければ (どれもクラウドにだけある)、空きの列ごと省く。
-    const showThumbnails = items.some((item) => item.preview !== null);
     const isAuthenticated = userId !== null;
 
     return (
@@ -538,18 +535,18 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     item.title,
                                     item.meta,
                                 );
-                                const opening = item.preview
-                                    ? studyOpeningLabel(item.preview.openings)
-                                    : null;
+                                const opening = studyOpeningLabel(item.openings);
                                 const save = saveLabel(item.status);
                                 // 結果が最も多いレイヤーの件数。棋譜に付いた評価値や閲覧履歴は含まず、
                                 // 0 件でも未解析とは限らない。全局面の解析を目標にも見せない。
-                                const analysis =
+                                const count =
                                     item.resultCount > 0
                                         ? t("studiesPage.list.analysisCount", {
                                               analyzed: item.resultCount,
                                           })
-                                        : null;
+                                        : t("studiesPage.list.positionCount", {
+                                              count: item.nodeCount,
+                                          });
                                 return (
                                     <ListRow
                                         key={item.id}
@@ -579,26 +576,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                             params={{ studyId: item.id }}
                                             className={cn(listRowTargetClassName, "py-1.5")}
                                         >
-                                            {showThumbnails && (
-                                                <BoardThumbnail
-                                                    board={studyPreviewBoard(item.preview)}
-                                                    size={THUMBNAIL_SIZE}
-                                                />
-                                            )}
                                             <ListRowText
-                                                title={
-                                                    <span className="flex items-center gap-2">
-                                                        <span className="truncate">
-                                                            {item.title}
-                                                        </span>
-                                                        {/* 狭い幅では表題に幅を譲り、meta に移す。 */}
-                                                        {analysis && (
-                                                            <span className="hidden shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 text-xs font-medium text-wafuu-sumi-light sm:block">
-                                                                {analysis}
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                }
+                                                title={<span title={item.title}>{item.title}</span>}
                                                 meta={
                                                     <>
                                                         {/* 行の末尾は狭い幅で切れるので、保存できていない知らせは先頭に出す。 */}
@@ -612,15 +591,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {opening}
                                                             </span>
                                                         )}
-                                                        {analysis && (
-                                                            <span className="sm:hidden">
-                                                                {analysis}
-                                                            </span>
-                                                        )}
+                                                        <span className="tabular-nums">
+                                                            {count}
+                                                        </span>
                                                         {players && !playersRepeatTitle && (
                                                             <span>{players}</span>
                                                         )}
-                                                        {originLabel && <span>{originLabel}</span>}
                                                         <span>
                                                             {t("studiesPage.list.updatedAt", {
                                                                 date: formatDateTime(
@@ -631,11 +607,11 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                         day: "numeric",
                                                                         hour: "numeric",
                                                                         minute: "numeric",
-                                                                        second: "numeric",
                                                                     },
                                                                 ),
                                                             })}
                                                         </span>
+                                                        {originLabel && <span>{originLabel}</span>}
                                                         {!save.attention && (
                                                             <span>{save.text}</span>
                                                         )}

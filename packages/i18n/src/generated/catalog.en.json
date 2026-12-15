@@ -1967,6 +1967,7 @@
     "studiesPage.list.localSavedStatus": "Saved in browser",
     "studiesPage.list.noteCount": "{count, plural, one {# note} other {# notes}}",
     "studiesPage.list.otherRecordButton": "From other record",
+    "studiesPage.list.positionCount": "{count, plural, one {# position} other {# positions}}",
     "studiesPage.list.remoteDeletedStatus": "Deleted elsewhere",
     "studiesPage.list.saveFailedStatus": "Save failed",
     "studiesPage.list.savedGamesLink": "From my records",

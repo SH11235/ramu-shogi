@@ -1967,6 +1967,7 @@
     "studiesPage.list.localSavedStatus": "このブラウザに保存",
     "studiesPage.list.noteCount": "{count, plural, other {# 件}}",
     "studiesPage.list.otherRecordButton": "ほかの棋譜から作る",
+    "studiesPage.list.positionCount": "{count, plural, other {# 局面}}",
     "studiesPage.list.remoteDeletedStatus": "他の端末で削除済み",
     "studiesPage.list.saveFailedStatus": "保存に失敗",
     "studiesPage.list.savedGamesLink": "マイ棋譜から選ぶ",

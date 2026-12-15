@@ -210,7 +210,7 @@ describe("StudiesPage", () => {
         });
     });
 
-    it("ブラウザ内のノートの行に終局図と戦型を出し、表題と同じ対局者名は meta に重ねない", async () => {
+    it("ブラウザ内のノートは盤を表示せず、表題・戦型・局面数を出す", async () => {
         await currentSync.createStudy(
             createStudyDocumentFromMoves({
                 id: LOCAL_ID,
@@ -233,10 +233,8 @@ describe("StudiesPage", () => {
         expect(row.textContent).not.toContain("入力・取り込み");
         expect(row.textContent).not.toContain("未解析");
         expect(row.textContent).not.toContain("解析記録");
-        // 終局図の駒は先後・成りごとに 1 本の path（盤の枠と罫線に加えて 4 本）。
-        const thumbnail = row.querySelector("svg");
-        expect(thumbnail?.getAttribute("aria-hidden")).toBe("true");
-        expect(thumbnail?.querySelectorAll("g path")).toHaveLength(4);
+        expect(row.textContent).toContain("5 局面");
+        expect(row.querySelector("svg, span[aria-hidden='true']")).toBeNull();
     });
 
     it("ブラウザ内のノートとクラウドのノートを 1 つの一覧にする", async () => {
@@ -272,15 +270,14 @@ describe("StudiesPage", () => {
         const cloud = await screen.findByRole("link", { name: /クラウドのノート/ });
         expect(cloud.getAttribute("href")).toBe(`/studies/${CLOUD_ID}`);
         expect(cloud.textContent).toContain("☗RAMU 対 ☖Panda");
-        // クラウドにだけあるノートは局面が手元に無いので、縮図の場所を空けるだけにする。
-        expect(cloud.querySelector("svg")).toBeNull();
-        expect(cloud.querySelector("span[aria-hidden='true']")).toBeTruthy();
+        expect(cloud.querySelector("svg, span[aria-hidden='true']")).toBeNull();
         expect(cloud.textContent).toContain("観戦の棋譜");
         expect(cloud.textContent).not.toContain("解析済み");
         expect(cloud.textContent).toContain("解析記録 114 局面");
         expect(cloud.textContent).toContain("クラウドに保存済み");
         const local = screen.getByRole("link", { name: /ブラウザのノート/ });
         expect(local.textContent).not.toContain("未解析");
+        expect(local.querySelector("svg, span[aria-hidden='true']")).toBeNull();
         expect(screen.getByText("2 件")).toBeTruthy();
         // 一覧があるときは、取り込みは畳んでおく。
         expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
@@ -315,14 +312,14 @@ describe("StudiesPage", () => {
         });
         render(<StudiesPage api={api} />);
         const row = await screen.findByRole("link", { name: /難所の研究/ });
-        const labels = within(row).getAllByText("解析記録 7 局面");
-        expect(labels.map((item) => item.className.includes("sm:hidden"))).toEqual([false, true]);
+        expect(within(row).getByText("解析記録 7 局面")).toBeTruthy();
         expect(row.textContent).not.toContain("114");
     });
 
-    it("クラウドだけのノートは開いたときにだけ取得し、一覧に戻ると保存した終局図が出る", async () => {
+    it("クラウドのノートは開いたときだけ詳細を取り、再訪時も一覧に盤や空き列を出さない", async () => {
         auth = authSignedIn("user-1");
-        const doc = createTestDoc(CLOUD_ID, "別の端末のノート");
+        const title = "別の端末のノート：長い表題で解析候補を見分けるときに対局者と局面数も見たい";
+        const doc = createTestDoc(CLOUD_ID, title);
         const summary = {
             id: doc.id,
             title: doc.title,
@@ -358,13 +355,16 @@ describe("StudiesPage", () => {
         currentSync = createTestSync(api);
         const initial = render(<StudiesPage api={api} />);
         const link = () => screen.findByRole("link", { name: /別の端末のノート/ });
-        expect((await link()).querySelector("svg")).toBeNull();
+        const initialRow = await link();
+        expect(initialRow.querySelector("svg, span[aria-hidden='true']")).toBeNull();
+        expect(within(initialRow).getByText(title).getAttribute("title")).toBe(title);
+        expect(initialRow.textContent).toContain("4 局面");
         expect(api.get).not.toHaveBeenCalled();
         initial.unmount();
         expect((await currentSync.open(CLOUD_ID)).status).toBe("ok");
         currentSync.close(CLOUD_ID);
         render(<StudiesPage api={api} />);
-        expect((await link()).querySelector("svg")).toBeTruthy();
+        expect((await link()).querySelector("svg, span[aria-hidden='true']")).toBeNull();
         expect(screen.getAllByRole("link", { name: /別の端末のノート/ })).toHaveLength(1);
         expect(api.get).toHaveBeenCalledTimes(1);
     });

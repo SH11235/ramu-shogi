@@ -1967,6 +1967,7 @@
     "studiesPage.list.localSavedStatus": "保存在此浏览器",
     "studiesPage.list.noteCount": "{count, plural, other {# 篇}}",
     "studiesPage.list.otherRecordButton": "从其他棋谱创建",
+    "studiesPage.list.positionCount": "{count, plural, other {# 个局面}}",
     "studiesPage.list.remoteDeletedStatus": "已在其他设备删除",
     "studiesPage.list.saveFailedStatus": "保存失败",
     "studiesPage.list.savedGamesLink": "从我的棋谱选择",
