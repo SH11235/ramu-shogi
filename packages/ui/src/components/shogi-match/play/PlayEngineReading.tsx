@@ -11,7 +11,7 @@
 import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
-import { t, tRich } from "@shogi/i18n";
+import { formatNumber, t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
@@ -269,6 +269,7 @@ export function PlayBarReading({
         : lastMove
           ? readingTitle(lastMove)
           : "";
+    const depthText = t("match.engineReading.depthCompactValue", { depth: reading.depth });
     const trigger = (
         <button
             type="button"
@@ -279,20 +280,39 @@ export function PlayBarReading({
             })}
             className={cn(
                 "whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                fitPlayerBar ? "min-w-0 max-w-full truncate" : "shrink-0",
+                fitPlayerBar ? "relative min-w-0 max-w-full truncate" : "shrink-0",
                 live ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
             )}
             onClick={isMobile ? () => setOpen(true) : undefined}
         >
-            {t("match.engineReading.depthCompactValue", { depth: reading.depth })}
-            {/* 帯が狭いときは深さだけを出し、局面数は詳しい読みと読み上げで伝える。 */}
-            <span
-                className={
-                    fitPlayerBar ? "hidden @[29rem]/player-bar:inline" : "max-[479px]:hidden"
-                }
-            >
-                {nodesText}
-            </span>
+            {fitPlayerBar ? (
+                <>
+                    {/* 幅を計る文字と表示を分け、狭いときにも深さの数字を省略しない。 */}
+                    <span aria-hidden className="invisible">
+                        {depthText}
+                        <span className="hidden @[29rem]/player-bar:inline">{nodesText}</span>
+                    </span>
+                    <span
+                        aria-hidden
+                        className="@container/reading-caption absolute inset-x-1 inset-y-0 flex items-center justify-center"
+                    >
+                        <span className="hidden min-w-0 truncate @[3rem]/reading-caption:inline">
+                            {depthText}
+                            <span className="hidden @[29rem]/player-bar:@[8rem]/reading-caption:inline">
+                                {nodesText}
+                            </span>
+                        </span>
+                        <span className="text-[11px] @[3rem]/reading-caption:hidden">
+                            D{formatNumber(reading.depth)}
+                        </span>
+                    </span>
+                </>
+            ) : (
+                <>
+                    {depthText}
+                    <span className="max-[479px]:hidden">{nodesText}</span>
+                </>
+            )}
         </button>
     );
     const detail = (
