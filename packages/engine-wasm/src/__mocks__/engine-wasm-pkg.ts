@@ -17,6 +17,7 @@ export const wasm_replay_moves_strict = vi.fn().mockReturnValue({
     last_ply: 0,
     board: {},
 });
+export const wasm_validate_moves_strict = vi.fn().mockReturnValue({ appliedCount: 0 });
 export const initThreadPool = vi.fn().mockResolvedValue(undefined);
 export const init = vi.fn();
 export const dispose = vi.fn();

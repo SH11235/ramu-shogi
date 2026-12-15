@@ -30,6 +30,7 @@ import {
     studyLineFitsPassLimit,
     studyPassRightsForLine,
     studyRootNodeId,
+    validatePositionLine,
     validateStudyDocument,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
@@ -253,12 +254,13 @@ async function assertLegalLine(
     moves: readonly string[],
     replay: ReplayMovesStrict | undefined,
 ): Promise<void> {
-    const replayLine: ReplayMovesStrict =
-        replay ??
-        ((sfen, line, options) => getPositionService().replayMovesStrict(sfen, line, options));
-    const run: ReplayMovesStrict = async (...args) => {
+    const run = async (...args: Parameters<ReplayMovesStrict>) => {
         try {
-            return await replayLine(...args);
+            if (replay) {
+                const result = await replay(...args);
+                return { appliedCount: result.applied.length, error: result.error };
+            }
+            return await validatePositionLine(getPositionService(), ...args);
         } catch (error) {
             const failure = isObject(error) ? error : new Error(String(error));
             replayFailures.add(failure);
@@ -278,8 +280,8 @@ async function assertLegalLine(
     // パスを含む手順は、パス権を有効にしないと再生できない（回数の決め方は `studyPassRightsForLine`）。
     const passRights = studyPassRightsForLine(startSfen, moves);
     const result = await run(startSfen, [...moves], passRights ? { passRights } : undefined);
-    if (result.applied.length >= moves.length && !result.error) return;
-    const index = Math.min(result.applied.length, moves.length - 1);
+    if (result.appliedCount >= moves.length && !result.error) return;
+    const index = Math.min(result.appliedCount, moves.length - 1);
     throw new Error(
         t("study.entry.illegalMoveError", {
             ply: index + 1,

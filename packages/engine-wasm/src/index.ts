@@ -1425,6 +1425,7 @@ export {
     wasm_get_legal_moves,
     wasm_parse_sfen_to_board,
     wasm_replay_moves_strict,
+    wasm_validate_moves_strict,
 } from "../pkg/engine_wasm.js";
 
 // NNUE ストレージ

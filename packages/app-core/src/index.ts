@@ -118,10 +118,13 @@ export type {
     PositionService,
     ReplayResult,
     ReplayResultJson,
+    ReplayValidation,
+    ReplayValidationJson,
 } from "./game/position-service";
 export {
     boardJsonToPositionState,
     positionStateToBoardJson,
+    validatePositionLine,
 } from "./game/position-service";
 // game/position-service-registry
 export {

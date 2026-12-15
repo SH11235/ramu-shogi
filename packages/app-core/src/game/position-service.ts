@@ -61,6 +61,17 @@ export interface ReplayResultJson {
     error?: string;
 }
 
+/** 検証 API の Rust 側の応答。どちらの実行環境でも局面や指し手は返さない。 */
+export interface ReplayValidationJson {
+    appliedCount: number;
+    error?: string | null;
+}
+
+export interface ReplayValidation {
+    appliedCount: number;
+    error?: string;
+}
+
 export interface ReplayResult {
     applied: string[];
     lastPly: number;
@@ -82,6 +93,23 @@ export interface PositionService {
         moves: string[],
         options?: { passRights?: { sente: number; gote: number } },
     ): Promise<ReplayResult>;
+    validateMovesStrict?(
+        sfen: string,
+        moves: string[],
+        options?: { passRights?: { sente: number; gote: number } },
+    ): Promise<ReplayValidation>;
+}
+
+/** 棋譜取り込みの検証。検証専用の口を持たない実装だけ、従来の再生を使う。 */
+export async function validatePositionLine(
+    service: Pick<PositionService, "validateMovesStrict" | "replayMovesStrict">,
+    sfen: string,
+    moves: string[],
+    options?: { passRights?: { sente: number; gote: number } },
+): Promise<ReplayValidation> {
+    if (service.validateMovesStrict) return service.validateMovesStrict(sfen, moves, options);
+    const result = await service.replayMovesStrict(sfen, moves, options);
+    return { appliedCount: result.applied.length, error: result.error };
 }
 
 const FILES_ASC: readonly string[] = [...BOARD_FILES].reverse();

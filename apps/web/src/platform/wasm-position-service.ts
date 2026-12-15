@@ -6,6 +6,8 @@ import {
     positionStateToBoardJson,
     type ReplayResult,
     type ReplayResultJson,
+    type ReplayValidation,
+    type ReplayValidationJson,
 } from "@shogi/app-core";
 import {
     defaultWasmModuleUrl,
@@ -15,6 +17,7 @@ import {
     wasm_get_legal_moves,
     wasm_parse_sfen_to_board,
     wasm_replay_moves_strict,
+    wasm_validate_moves_strict,
 } from "@shogi/engine-wasm";
 import { assetReturnsNotOk, isStaleAssetError, reloadForStaleDeploy } from "./stale-deploy-reload";
 
@@ -68,6 +71,20 @@ export const createWasmPositionService = (): PositionService => {
             await ensureReady();
             const result = wasm_get_legal_moves(sfen, moves ?? undefined, options?.passRights);
             return result as unknown as string[];
+        },
+
+        async validateMovesStrict(
+            sfen: string,
+            moves: string[],
+            options?: { passRights?: { sente: number; gote: number } },
+        ): Promise<ReplayValidation> {
+            await ensureReady();
+            const result = wasm_validate_moves_strict(
+                sfen,
+                moves,
+                options?.passRights,
+            ) as ReplayValidationJson;
+            return { appliedCount: result.appliedCount, error: result.error ?? undefined };
         },
 
         async replayMovesStrict(
