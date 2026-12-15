@@ -1,0 +1,146 @@
+import { cn } from "@shogi/design-system";
+import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
+import { Progress } from "@shogi/ui";
+import type { ReactElement, ReactNode } from "react";
+import {
+    formatEta,
+    formatProgressFigure,
+    formatRate,
+    progressPercent,
+    progressUnitLabel,
+} from "./format";
+import { isActiveKind, type JobKind } from "./jobState";
+import type { JobDetail } from "./types";
+
+/** ツール固有の数の名前。表に無いものは、受け取った名前のまま出す。 */
+const METRIC_LABELS: Record<string, SimpleMessageId> = {
+    sprt_llr: "desktop.toolsJob.sprtLlrMetricLabel",
+};
+
+function Fact({ label, children }: { label: string; children: ReactNode }): ReactElement {
+    return (
+        <div className="flex flex-col">
+            <dt className="text-xs text-wafuu-sumi-light">{label}</dt>
+            <dd className="font-mono text-sm font-semibold tabular-nums text-wafuu-sumi">
+                {children}
+            </dd>
+        </div>
+    );
+}
+
+function resultSentence(job: JobDetail, kind: JobKind): string | null {
+    switch (kind) {
+        case "launching":
+            return job.progress ? null : t("desktop.toolsJob.preparingResultMessage");
+        case "completed":
+            return t("desktop.toolsJob.completedResultMessage");
+        case "failed":
+            return job.error ?? t("desktop.toolsJob.failedResultMessage");
+        case "stopped":
+            return t("desktop.toolsJob.stoppedResultMessage");
+        case "killed":
+            return t("desktop.toolsJob.killedResultMessage");
+        case "interrupted":
+            return t("desktop.toolsJob.interruptedResultMessage");
+        case "orphaned":
+            return t("desktop.toolsJob.orphanedResultMessage");
+        case "unknown":
+            return t("desktop.toolsJob.unknownResultMessage");
+        default:
+            return null;
+    }
+}
+
+function phaseText(job: JobDetail): string | null {
+    const phase = job.phase;
+    const message = job.status?.message ?? job.current;
+    if (!phase) return message;
+    const label =
+        phase.count !== null && phase.count > 1
+            ? t("desktop.toolsJob.phaseOfCountMessage", {
+                  label: phase.label,
+                  index: phase.index,
+                  count: phase.count,
+              })
+            : phase.label;
+    return message ? `${label}  ${message}` : label;
+}
+
+/** 進みの面。済んだ量を大きい等幅で出し、残り・速さ・ツール固有の数を右に並べる。 */
+export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind }): ReactElement {
+    const progress = job.progress;
+    const active = isActiveKind(kind);
+    const percent = progressPercent(progress);
+    const sentence = resultSentence(job, kind);
+    const metrics = Object.entries(job.status?.metrics ?? {});
+    const phase = active ? phaseText(job) : null;
+
+    return (
+        <section className="flex flex-col gap-3 rounded-md bg-wafuu-washi-warm px-6 py-5">
+            {progress && (
+                <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+                    <p className="font-mono text-3xl font-semibold tabular-nums text-wafuu-sumi">
+                        {formatProgressFigure(progress)}
+                        <span className="ml-1.5 font-sans text-sm font-normal text-wafuu-sumi-light">
+                            {progressUnitLabel(progress.unit)}
+                        </span>
+                    </p>
+                    <dl className="flex flex-wrap gap-x-7 gap-y-2">
+                        {active && progress.eta_secs !== null && (
+                            <Fact label={t("desktop.toolsJob.remainingLabel")}>
+                                {formatEta(progress.eta_secs)}
+                            </Fact>
+                        )}
+                        {progress.rate !== null && (
+                            <Fact
+                                label={t(
+                                    active
+                                        ? "desktop.toolsJob.rateLabel"
+                                        : "desktop.toolsJob.rateUntilStopLabel",
+                                )}
+                            >
+                                {formatRate(progress.rate, progress.unit)}
+                            </Fact>
+                        )}
+                        {metrics.map(([name, value]) => (
+                            <Fact
+                                key={name}
+                                label={METRIC_LABELS[name] ? t(METRIC_LABELS[name]) : name}
+                            >
+                                {formatNumber(value, {
+                                    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+                                    maximumFractionDigits: 2,
+                                })}
+                            </Fact>
+                        ))}
+                    </dl>
+                </div>
+            )}
+            {percent !== null && (
+                <Progress
+                    value={percent}
+                    className="bg-background"
+                    indicatorClassName="bg-wafuu-sumi"
+                />
+            )}
+            {(phase || (active && percent !== null)) && (
+                <div className="flex items-center justify-between gap-4 text-xs text-wafuu-sumi-light">
+                    <span className="min-w-0 truncate">{phase}</span>
+                    {percent !== null && (
+                        <span className="font-mono tabular-nums">{Math.floor(percent)}%</span>
+                    )}
+                </div>
+            )}
+            {sentence && (
+                <p
+                    className={cn(
+                        "text-sm",
+                        kind === "failed" ? "text-destructive" : "text-wafuu-sumi",
+                    )}
+                >
+                    {sentence}
+                </p>
+            )}
+        </section>
+    );
+}

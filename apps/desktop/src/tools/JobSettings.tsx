@@ -1,0 +1,199 @@
+import { cn } from "@shogi/design-system";
+import { formatNumber, t } from "@shogi/i18n";
+import {
+    Button,
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    SECTION_TITLE_CLASS,
+} from "@shogi/ui";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { activeArgs, defaultText, valueText } from "./formModel";
+import { PathText } from "./PathText";
+import { argText } from "./toolCatalog";
+import type { EngineChoice, ToolArg, ToolDescription, ToolValue, ToolValues } from "./types";
+import { engineReferenceLabel, useEngineChoices } from "./useEngineChoices";
+
+const SUMMARY_LIMIT = 6;
+
+function itemText(arg: ToolArg | null, item: string, engines: readonly EngineChoice[]): string {
+    if (arg?.ui.role === "engine_executable") return engineReferenceLabel(item, engines);
+    if (arg?.value.kind === "int" && /^-?\d+$/.test(item)) return formatNumber(Number(item));
+    return item;
+}
+
+function ValueView({
+    arg,
+    value,
+    engines,
+}: {
+    arg: ToolArg | null;
+    value: ToolValue;
+    engines: readonly EngineChoice[];
+}): ReactElement {
+    if (typeof value === "boolean") {
+        return (
+            <span>
+                {t(value ? "desktop.toolsJob.onValueLabel" : "desktop.toolsJob.offValueLabel")}
+            </span>
+        );
+    }
+    const items = (Array.isArray(value) ? value : [value]).map((item) =>
+        itemText(arg, item, engines),
+    );
+    if (arg?.value.kind === "path" && items.length === 1) {
+        return <PathText path={items[0]} className="leading-5" />;
+    }
+    const numeric = arg?.value.kind === "int" || arg?.value.kind === "float";
+    return (
+        <span className={cn("break-words", numeric && "font-mono tabular-nums")}>
+            {valueText(items)}
+        </span>
+    );
+}
+
+/** 項目の名前。文言の表に無い引数は CLI の名前なので等幅で出す。 */
+function ArgName({
+    toolName,
+    arg,
+    fallback,
+    className,
+}: {
+    toolName: string;
+    arg: ToolArg | null;
+    fallback: string;
+    className: string;
+}): ReactElement {
+    const text = arg ? argText(toolName, arg) : null;
+    return (
+        <dt className={cn(className, (!text || text.cli) && "font-mono")}>
+            {text?.label ?? fallback}
+        </dt>
+    );
+}
+
+/** 自分で変えた項目だけをラベルと値で並べる。全項目は「全部の設定」で開く。 */
+export function JobSettings({
+    toolName,
+    values,
+    description,
+    actions,
+}: {
+    toolName: string;
+    values: ToolValues;
+    description: ToolDescription | null;
+    actions?: ReactNode;
+}): ReactElement {
+    const [showAll, setShowAll] = useState(false);
+    const engines = useEngineChoices();
+    const args = description ? activeArgs(description) : [];
+    const byId = new Map(args.map((arg) => [arg.id, arg]));
+    const entries = Object.entries(values);
+    const shown = entries.slice(0, SUMMARY_LIMIT);
+
+    return (
+        <section className="flex flex-col gap-2.5">
+            <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsJob.settingsTitle")}</h2>
+            {shown.length > 0 && (
+                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm text-wafuu-sumi">
+                    {shown.map(([id, value]) => {
+                        const arg = byId.get(id) ?? null;
+                        return (
+                            <div key={id} className="contents">
+                                <ArgName
+                                    toolName={toolName}
+                                    arg={arg}
+                                    fallback={id}
+                                    className="max-w-36 truncate text-xs leading-5 text-wafuu-sumi-light"
+                                />
+                                <dd className="min-w-0">
+                                    <ValueView arg={arg} value={value} engines={engines} />
+                                </dd>
+                            </div>
+                        );
+                    })}
+                </dl>
+            )}
+            <p className="text-xs text-wafuu-sumi-light">
+                {entries.length > 0
+                    ? t("desktop.toolsJob.settingsChangedMessage", { count: entries.length })
+                    : t("desktop.toolsJob.settingsNoneMessage")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+                <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!description}
+                    onClick={() => setShowAll(true)}
+                >
+                    {t("desktop.toolsJob.allSettingsButton")}
+                </Button>
+                {actions}
+            </div>
+            <Dialog open={showAll} onOpenChange={setShowAll}>
+                <DialogContent className="flex w-[min(640px,calc(100%-24px))] flex-col gap-4">
+                    <DialogHeader className="flex-row items-center justify-between gap-3">
+                        <DialogTitle>{t("desktop.toolsJob.allSettingsButton")}</DialogTitle>
+                        <DialogClose asChild>
+                            <Button variant="ghost" size="sm">
+                                {t("common.closeButton")}
+                            </Button>
+                        </DialogClose>
+                    </DialogHeader>
+                    {description && (
+                        <p className="font-mono text-xs text-wafuu-sumi-light">
+                            {t("desktop.toolsJob.toolVersionMessage", {
+                                name: description.tool,
+                                commit: description.build.commit?.slice(0, 8) ?? "-",
+                            })}
+                        </p>
+                    )}
+                    <dl className="flex flex-col border-t border-border text-sm">
+                        {args.map((arg) => {
+                            const value = values[arg.id];
+                            const fallback = defaultText(arg);
+                            return (
+                                <div
+                                    key={arg.id}
+                                    className={cn(
+                                        "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 border-b border-l-2 border-border px-2.5 py-1.5",
+                                        value === undefined
+                                            ? "border-l-transparent"
+                                            : "border-l-wafuu-sumi",
+                                    )}
+                                >
+                                    <ArgName
+                                        toolName={toolName}
+                                        arg={arg}
+                                        fallback={arg.id}
+                                        className={cn(
+                                            "min-w-0 break-words",
+                                            value === undefined
+                                                ? "text-wafuu-sumi-light"
+                                                : "font-semibold text-wafuu-sumi",
+                                        )}
+                                    />
+                                    <dd className="min-w-0 text-wafuu-sumi">
+                                        {value === undefined ? (
+                                            <span className="text-wafuu-sumi-light">
+                                                {fallback === null
+                                                    ? t("desktop.toolsJob.unsetValueLabel")
+                                                    : t("desktop.toolsJob.defaultValueLabel", {
+                                                          value: fallback,
+                                                      })}
+                                            </span>
+                                        ) : (
+                                            <ValueView arg={arg} value={value} engines={engines} />
+                                        )}
+                                    </dd>
+                                </div>
+                            );
+                        })}
+                    </dl>
+                </DialogContent>
+            </Dialog>
+        </section>
+    );
+}

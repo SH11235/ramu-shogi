@@ -12,7 +12,8 @@
             "!**/src-tauri",
             "!**/infra/pulumi",
             "!**/packages/match-client/src/rshogi-csa/result-codes.json",
-            "!**/packages/i18n/src/generated"
+            "!**/packages/i18n/src/generated",
+            "!**/apps/desktop/src/tools/preview/describeFixtures.json"
         ],
         "ignoreUnknown": true
     },

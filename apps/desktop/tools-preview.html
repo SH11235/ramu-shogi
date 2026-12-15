@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ツールの画面の見本</title>
+    <!-- 見出しの明朝を、製品の書体の並びにある書体が 1 つも無い機械でも確かめるための指定。この開発用の入口だけに置く。 -->
+    <style>
+      :root:lang(ja),
+      :root:lang(en) {
+        --font-display:
+          "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP",
+          "Noto Serif CJK JP", serif;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/tools/preview/main.tsx"></script>
+  </body>
+</html>

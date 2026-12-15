@@ -16,8 +16,37 @@ export { useRoomConnection } from "./hooks/useRoomConnection";
 // Components
 // ============================================================
 
+export {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "./components/alert-dialog";
+export { Button } from "./components/button";
+export { ChoiceGroup } from "./components/choice-group";
 export { ConnectionLostNotice } from "./components/connection-lost-notice";
+export {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "./components/dialog";
 export { EngineControlPanel } from "./components/engine-control-panel";
+export { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "./components/heading-styles";
+export { Input } from "./components/input";
+export {
+    ListRow,
+    ListRows,
+    ListRowText,
+    listRowTargetClassName,
+} from "./components/list-row";
+export { NativeSelect } from "./components/native-select";
 export { NnueLibrary } from "./components/nnue-library/NnueLibrary";
 export { NnueLibraryDialog } from "./components/nnue-library/NnueLibraryDialog";
 export type { NnueAccountFile, NnueAccountStore } from "./components/nnue-library/types";
@@ -30,6 +59,7 @@ export {
     onlineStartSfenProblem,
     PositionPresetSelector,
 } from "./components/PositionPresetSelector";
+export { Progress } from "./components/progress";
 export type { RshogiGameBrowserSearch } from "./components/rshogi-csa-game-browser";
 export { RshogiCsaGameBrowser } from "./components/rshogi-csa-game-browser";
 export { RshogiCsaLiveViewer } from "./components/rshogi-csa-live-viewer";
@@ -41,6 +71,7 @@ export { StoredBoardPatternProvider } from "./components/shogi-match/hooks/useBo
 export type { EngineOption } from "./components/shogi-match/types";
 export type { KifEnding } from "./components/shogi-match/utils/kifFormat";
 export { formatEval, formatUsiMateScore } from "./components/shogi-match/utils/kifFormat";
+export { Spinner } from "./components/spinner";
 export { StaticBoardView } from "./components/static-board-view";
 // study-workspace（研究ノートの画面）
 export type {
@@ -61,6 +92,7 @@ export {
     resolveStudyOpenView,
 } from "./components/study-workspace/studyOpenView";
 export type { StudyApplyOpsOptions } from "./components/study-workspace/useStudyAnalysis";
+export { Switch } from "./components/switch";
 
 // ============================================================
 // Providers
