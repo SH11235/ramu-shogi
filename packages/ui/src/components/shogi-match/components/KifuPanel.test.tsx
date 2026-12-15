@@ -5,6 +5,7 @@ import {
     createKifuTree,
     goToNode,
     type KifuTree,
+    setNodeEval,
 } from "@shogi/app-core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +72,53 @@ it("棋譜の設定をインライン分岐・分岐一覧・分岐の手順に�
         else localStorage.setItem(storageKey, previous);
     }
 });
+
+it.each([true, false])(
+    "観戦のみ先手視点の評価値を有利な側で色分けする (%s)",
+    (colorByAdvantage) => {
+        const base = createKifuTree(createInitialPositionState(), "startpos");
+        const add = (tree: KifuTree, usi: string) => {
+            const before = tree.nodes.get(tree.currentNodeId)?.positionAfter;
+            if (!before) throw new Error("position missing");
+            const next = applyMoveWithState(before, usi);
+            if (!next.ok) throw new Error(usi);
+            return addMove(tree, usi, next.next);
+        };
+        const opening = add(add(base, "7g7f"), "3c3d");
+        const main = add(opening, "2g2f");
+        const fork = add(goToNode(main, opening.currentNodeId), "8h2b+");
+        const followUp = add(fork, "3a2b");
+        const evaluated = setNodeEval(
+            // 未正規化の -129 を次の手番に応じて先手視点の +129 にする。
+            setNodeEval(followUp, fork.currentNodeId, { scoreCp: -129 }),
+            followUp.currentNodeId,
+            { scoreCp: 129, normalized: true },
+        );
+        render(
+            <KifuPanel
+                kifMoves={MOVES.map((m) => ({ ...m, evalCp: 129 }))}
+                currentPly={0}
+                showEval
+                colorEvalByAdvantage={colorByAdvantage}
+                kifuTree={goToNode(evaluated, evaluated.rootId)}
+                branchMarkers={new Map([[2, 1]])}
+            />,
+        );
+        const assertPair = () => {
+            const values = screen.getAllByText("+129", { exact: true });
+            expect(values).toHaveLength(2);
+            expect(values.map((v) => v.classList.contains("text-wafuu-shu"))).toEqual([
+                true,
+                colorByAdvantage,
+            ]);
+            expect(values[1].classList.contains("text-wafuu-ai")).toBe(!colorByAdvantage);
+        };
+        assertPair();
+        fireEvent.click(screen.getByRole("button", { name: /分岐一覧/ }));
+        fireEvent.click(screen.getByText(/角成|2二角/));
+        assertPair();
+    },
+);
 
 describe("KifuPanel: 指し手の行と読み筋", () => {
     it("文字付きのコピー操作で読み出した棋譜を渡し、成功を知らせる", async () => {

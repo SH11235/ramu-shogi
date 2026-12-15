@@ -48,6 +48,7 @@ interface KifuMoveRowProps {
     /** 巻き戻し中で、今の局面より先の手か */
     isPastCurrent?: boolean;
     showEval: boolean;
+    colorEvalByAdvantage?: boolean;
     /** この手に分岐があるか */
     hasBranch?: boolean;
     branchCount?: number;
@@ -73,6 +74,7 @@ export function KifuMoveRow({
     isCurrent,
     isPastCurrent,
     showEval,
+    colorEvalByAdvantage,
     hasBranch,
     branchCount,
     isBranchesExpanded,
@@ -165,7 +167,7 @@ export function KifuMoveRow({
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <span
-                            className={`${getEvalClassName(move)} ${isPastCurrent ? "opacity-50" : ""}`}
+                            className={`${getEvalClassName(move, colorEvalByAdvantage)} ${isPastCurrent ? "opacity-50" : ""}`}
                         >
                             {evalText}
                         </span>

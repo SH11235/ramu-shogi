@@ -2565,6 +2565,7 @@ export interface MessageArgs {
     "study.treeDialog.readingLabel": undefined;
     "study.treeDialog.readingRegionLabel": undefined;
     "study.treeDialog.recordedLabel": undefined;
+    "study.treeDialog.startMovesHint": undefined;
     "study.treeDialog.title": undefined;
     "study.workspace.analysisSettingsLabel": undefined;
     "study.workspace.analysisStoppedNotice": undefined;
