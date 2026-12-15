@@ -90,6 +90,7 @@ export function KifuSelectedBranchView({
     branchNodeId,
     moves,
     showEval,
+    colorEvalByAdvantage,
     analyzingPly,
     onNodeClick,
     onAnalyzeNode,
@@ -99,6 +100,7 @@ export function KifuSelectedBranchView({
     branchNodeId: string;
     moves: FlatTreeNode[];
     showEval: boolean;
+    colorEvalByAdvantage?: boolean;
     analyzingPly?: number;
     onNodeClick?: (nodeId: string) => void;
     onAnalyzeNode?: (nodeId: string) => void;
@@ -197,7 +199,11 @@ export function KifuSelectedBranchView({
                                     </span>
                                     <span className="font-medium">{node.displayText}</span>
                                     {showEval && evalText && (
-                                        <span className={getEvalClassName(node)}>{evalText}</span>
+                                        <span
+                                            className={getEvalClassName(node, colorEvalByAdvantage)}
+                                        >
+                                            {evalText}
+                                        </span>
                                     )}
                                     {/* 解析ボタン */}
                                     {onAnalyzeNode && analyzingPly !== node.ply && (

@@ -535,6 +535,14 @@ export function mateScoreSide(scoreMate: number): Player {
     return scoreMate < 0 || Object.is(scoreMate, -0) ? "gote" : "sente";
 }
 
+/** 表示する先手視点の評価値が、どちらに傾いているか。互角・値なしは null。 */
+export function kifuEvalAdvantage(evalCp?: number | null, evalMate?: number | null): Player | null {
+    if (isMateScore(evalMate)) return mateScoreSide(evalMate);
+    if (evalCp == null || !Number.isFinite(evalCp)) return null;
+    const value = Math.round(evalCp);
+    return value > 0 ? "sente" : value < 0 ? "gote" : null;
+}
+
 /** 評価値を表示用に整形する（例: "+50"、詰みは "☗詰み3手"）。 */
 export function formatEval(evalCp?: number, evalMate?: number, _ply?: number): string {
     const mateScore = formatMateScore(evalMate);

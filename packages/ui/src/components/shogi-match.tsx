@@ -1500,6 +1500,7 @@ export function ShogiMatch({
                 play: playConfig,
                 kifuImportExtra,
                 viewerMode,
+                spectateMode,
                 reviewReady: playPositionReady,
                 boardTopContent,
                 mobileHeaderContent,
