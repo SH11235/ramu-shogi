@@ -1478,6 +1478,7 @@ export function ShogiMatch({
         senteNnueSelection,
         goteNnueSelection,
         presetConfigs,
+        isPresetsLoading,
         nnueList,
         playHint,
         hintMultiPv,
