@@ -1,7 +1,7 @@
 import type { Player, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { useId, useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { focusPanelOnRowRemoval, JumpMore, LIST_PAGE } from "../book-tree-viewer/BookTreeJump";
 import { valueClass } from "../book-tree-viewer/bookLabels";
 import { Switch } from "../switch";
@@ -84,6 +84,22 @@ function SortedExitTable({
     onSelect,
 }: ExitTableProps & { rows: ExitRow[] }) {
     const candidateId = useId();
+    const headerRef = useRef<HTMLTableSectionElement>(null);
+    const bodyRef = useRef<HTMLTableSectionElement>(null);
+    useLayoutEffect(() => {
+        const header = headerRef.current;
+        const body = bodyRef.current;
+        if (!header || !body) return;
+        // 翻訳や欄の幅で折り返す見出しの下に、逆向きの Tab でも行の輪を残す。
+        const measure = () => {
+            const height = Math.ceil(header.getBoundingClientRect().height);
+            body.style.setProperty("--exit-header-space", `${height + 2}px`);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(header);
+        return () => observer.disconnect();
+    }, []);
     const { excludeUnextended, setExcludeUnextended } = state;
     const { sort: savedSort, setSort, mover, setMover } = state;
     const sort =
@@ -133,7 +149,7 @@ function SortedExitTable({
             </output>
             <div className="min-h-0 overflow-auto pr-3 [scrollbar-gutter:stable]">
                 <table className="w-full table-fixed border-collapse">
-                    <thead className="sticky top-0 bg-background">
+                    <thead ref={headerRef} className="sticky top-0 bg-background">
                         <tr>
                             {(Object.keys(exitColumns) as ExitColumn[]).map((column) => (
                                 <th
@@ -166,7 +182,7 @@ function SortedExitTable({
                             ))}
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody ref={bodyRef}>
                         {visible.slice(0, limit).map((row) => (
                             <tr
                                 key={row.id}
@@ -181,7 +197,7 @@ function SortedExitTable({
                                         type="button"
                                         aria-current={row.id === selected ? "true" : undefined}
                                         ref={focusPanelOnRowRemoval}
-                                        className="block w-full scroll-mt-8 truncate rounded px-1 py-1.5 text-left tabular-nums focus-visible:focus-ring-inset focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-background"
+                                        className="block w-full scroll-mt-[var(--exit-header-space)] truncate rounded px-1 py-1.5 text-left tabular-nums focus-visible:focus-ring-inset focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-background"
                                     >
                                         {row.ply} {row.label}
                                     </button>
