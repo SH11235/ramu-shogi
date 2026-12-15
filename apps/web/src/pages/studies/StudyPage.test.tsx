@@ -88,7 +88,9 @@ vi.mock("@shogi/study-client", async (importOriginal) => ({
     createBrowserStudySync: () => ({ sync: currentSync, store: null, dispose: () => {} }),
 }));
 // 画面そのものは `@shogi/ui` 側でテストしている。ここではページが渡すものを確かめる。
-vi.mock("@shogi/ui", () => ({
+vi.mock("@shogi/ui", async (importOriginal) => ({
+    applyOptimisticStudyOps: (await importOriginal<typeof import("@shogi/ui")>())
+        .applyOptimisticStudyOps,
     StudyWorkspace: (props: StudyWorkspaceProps) => {
         workspaceProps = props;
         return (

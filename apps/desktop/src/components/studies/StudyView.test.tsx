@@ -22,7 +22,9 @@ const workspace = vi.hoisted(() => ({
           }
         | undefined,
 }));
-vi.mock("@shogi/ui", () => ({
+vi.mock("@shogi/ui", async (importOriginal) => ({
+    applyOptimisticStudyOps: (await importOriginal<typeof import("@shogi/ui")>())
+        .applyOptimisticStudyOps,
     StudyWorkspace: (props: {
         navigation?: ReactNode;
         doc: StudyDocument;
