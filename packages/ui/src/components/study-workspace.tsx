@@ -43,6 +43,7 @@ import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPatter
 import { useKifuKeyboardNavigation } from "./shogi-match/hooks/useKifuKeyboardNavigation";
 import { readStoredValue, useLocalStorage } from "./shogi-match/hooks/useLocalStorage";
 import { useIsMobile, useMediaQuery } from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import {
     DEFAULT_DISPLAY_SETTINGS,
@@ -389,6 +390,7 @@ function StudyWorkspaceContent({
     onCurrentNodeChange,
     mate,
 }: StudyWorkspaceViewProps & { visibility: ReturnType<typeof useVisibleStudyTree> }): ReactElement {
+    const moveNotation = useMoveDisplayNotation();
     const { tree, hidden, passEnabled, setPassEnabled, visibleMainLine } = visibility;
     const [bookEnabled, setBookEnabled] = useLocalStorage(STUDY_BOOK_ENABLED, false);
     const [exclude, setExclude] = useLocalStorage("shogi:studyBookExcludePass", true);
@@ -1816,7 +1818,7 @@ function StudyWorkspaceContent({
             ? t("study.position.startLabel")
             : t("study.position.moveLabel", {
                   ply: currentNode.ply,
-                  move: studyMoveLabel(tree, currentNodeId),
+                  move: studyMoveLabel(tree, currentNodeId, moveNotation),
               });
     // 取り込んだ棋譜の表題は「先手 対 後手」になる。表題がその形のままなら、対局者の行は同じ内容の
     // 繰り返しになるので出さない（利用者が表題を書き換えたら、対局者の行を出す）。
@@ -2187,7 +2189,7 @@ function StudyWorkspaceContent({
                               moveLabel:
                                   currentNode.ply === 0
                                       ? null
-                                      : studyMoveLabel(tree, currentNodeId),
+                                      : studyMoveLabel(tree, currentNodeId, moveNotation),
                               shortest: {
                                   state: mate.shortestResults.get(currentNode.id),
                                   onStart: () => void startShortest(),

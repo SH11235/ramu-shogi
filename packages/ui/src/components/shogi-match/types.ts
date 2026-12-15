@@ -40,6 +40,8 @@ export type SquareNotation = "none" | "sfen" | "japanese";
  * 盤面表示設定
  */
 export interface DisplaySettings {
+    /** 未設定なら使用言語に合わせる。 */
+    moveNotation?: import("./moveDisplayNotation").MoveNotationPreference;
     /** マス内座標表示形式 */
     squareNotation: SquareNotation;
     /** 盤外ラベル（筋・段）表示 */

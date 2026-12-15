@@ -765,6 +765,10 @@ export interface MessageArgs {
     "match.displaySettings.heading": undefined;
     "match.displaySettings.highlightLastMoveLabel": undefined;
     "match.displaySettings.japaneseNotationOption": undefined;
+    "match.displaySettings.moveNotationAuto": undefined;
+    "match.displaySettings.moveNotationJapanese": undefined;
+    "match.displaySettings.moveNotationLabel": undefined;
+    "match.displaySettings.moveNotationWestern": undefined;
     "match.displaySettings.outsideCoordinatesLabel": undefined;
     "match.displaySettings.sfenNotationOption": undefined;
     "match.displaySettings.showKifuEvalLabel": undefined;

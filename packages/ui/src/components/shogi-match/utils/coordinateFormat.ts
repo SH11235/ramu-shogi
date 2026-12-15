@@ -1,3 +1,4 @@
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import type { SquareNotation } from "../types";
 
 /** 段（rank）のアルファベットから漢数字への変換マップ */
@@ -59,15 +60,25 @@ const FILE_LABELS_FLIPPED = [...FILE_LABELS].reverse();
 /** 盤外ラベル: 段（後手視点、反転時） */
 const RANK_LABELS_FLIPPED = [...RANK_LABELS].reverse();
 
-/**
- * 盤面反転状態に応じたラベルを取得する
- * @param flipBoard 盤面反転フラグ
- * @returns { files: string[], ranks: string[] }
- */
-export function getBoardLabels(flipBoard: boolean): {
+const NUMBER_RANKS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
+const NUMBER_RANKS_FLIPPED = [...NUMBER_RANKS].reverse();
+const NUMBER_FILES = NUMBER_RANKS_FLIPPED;
+const NUMBER_FILES_FLIPPED = NUMBER_RANKS;
+
+/** 盤外の表示用ラベル。反転してもマスの内部座標は変えない。 */
+export function getBoardLabels(
+    flipBoard: boolean,
+    moveNotation: MoveDisplayNotation = "japanese",
+): {
     files: readonly string[];
     ranks: readonly string[];
 } {
+    if (moveNotation === "western") {
+        return {
+            files: flipBoard ? NUMBER_FILES_FLIPPED : NUMBER_FILES,
+            ranks: flipBoard ? NUMBER_RANKS_FLIPPED : NUMBER_RANKS,
+        };
+    }
     return {
         files: flipBoard ? FILE_LABELS_FLIPPED : FILE_LABELS,
         ranks: flipBoard ? RANK_LABELS_FLIPPED : RANK_LABELS,

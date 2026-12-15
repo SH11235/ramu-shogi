@@ -43,10 +43,12 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import type { ShogiBoardArrow } from "../shogi-board-arrows";
+import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import {
     type EvalHistory,
     formatEval,
     formatMoveSimple,
+    formatRecordMove,
     parseToSquare,
 } from "../shogi-match/utils/kifFormat";
 
@@ -177,14 +179,24 @@ function studyNodeMover(tree: KifuTree, node: KifuNode): Player | null {
 }
 
 /** ノードの手の表記（例: `☗7六歩(77)`）。ルートは「開始局面」。 */
-export function studyMoveLabel(tree: KifuTree, nodeId: string): string {
+export function studyMoveLabel(
+    tree: KifuTree,
+    nodeId: string,
+    notation: MoveDisplayNotation = "japanese",
+): string {
     const node = tree.nodes.get(nodeId);
     if (!node || node.usiMove === null || node.parentId === null)
         return t("study.position.startLabel");
     const parent = tree.nodes.get(node.parentId);
     if (!parent) return node.usiMove;
     const prevTo: Square | undefined = parent.usiMove ? parseToSquare(parent.usiMove) : undefined;
-    return formatMoveSimple(node.usiMove, parent.positionAfter.turn, node.boardBefore, prevTo);
+    return formatRecordMove(
+        notation,
+        node.usiMove,
+        parent.positionAfter.turn,
+        node.boardBefore,
+        prevTo,
+    );
 }
 
 /** ルートからノードまでの ID の列（ルートを含む）。ノードが無ければルートだけ。 */

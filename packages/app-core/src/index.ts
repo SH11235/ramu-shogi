@@ -143,6 +143,7 @@ export {
     parseSelfplayJsonl,
     SelfplayJsonlParseError,
 } from "./game/selfplay-jsonl";
+export { formatWesternMove, numericSquare } from "./game/western-move";
 
 // ============================================================
 // nnue モジュール

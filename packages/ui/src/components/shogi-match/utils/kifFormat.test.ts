@@ -377,6 +377,16 @@ describe("evalToY", () => {
 });
 
 describe("convertMovesToKif", () => {
+    it("Western表示だけ切り替え、KIFとUSIは変えない", () => {
+        const board = createInitialBoard();
+        const japanese = convertMovesToKif(["7g7f"], [board]);
+        const western = convertMovesToKif(["7g7f"], [board], undefined, "sente", "western");
+        expect(western[0].displayText).toBe("☗ P-76");
+        expect(western[0].kifText).toBe(japanese[0].kifText);
+        expect(western[0].usiMove).toBe("7g7f");
+        expect(exportToKifString(western, [board])).toBe(exportToKifString(japanese, [board]));
+    });
+
     it("複数の指し手を変換する", () => {
         const board1 = placePiece(createEmptyBoard(), "7g", "sente", "P");
         const board2 = placePiece(createEmptyBoard(), "3c", "gote", "P");

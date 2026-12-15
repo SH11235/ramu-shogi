@@ -72,6 +72,19 @@ it("矢印で盤の表示順に移動し、次のTabでは盤を出られる", (
     expect(onSelect).not.toHaveBeenCalled();
 });
 
+it("西洋式の読み上げ座標にしても内部のマスとキーボード操作を維持する", () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+        <ShogiBoard grid={grid} moveNotation="western" showBoardLabels onSelect={onSelect} />,
+    );
+    expect(square(container, "5c").getAttribute("aria-label")).toContain("53");
+    expect(square(container, "7f").getAttribute("aria-label")).toContain("76");
+    fireEvent.keyDown(square(container, "9a"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(square(container, "8a"));
+    fireEvent.click(square(container, "7f"));
+    expect(onSelect.mock.calls[0][0]).toBe("7f");
+});
+
 it("移動先の Escape は着手せず選択を取り消す", () => {
     const onSelect = vi.fn();
     const onCancelSelection = vi.fn();

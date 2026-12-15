@@ -27,6 +27,7 @@ import {
 } from "../dialog";
 import { NativeSelect } from "../native-select";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
+import { MoveNotationSelect } from "../shogi-match/components/MoveNotationSelect";
 import {
     buildNnueOptions,
     missingNnueSelectionOption,
@@ -351,6 +352,9 @@ function SettingsBody({
                     </NativeSelect>
                 </Field>
             )}
+            <Field label={t("match.displaySettings.moveNotationLabel")}>
+                <MoveNotationSelect />
+            </Field>
             {arrowSetting && (
                 <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                     <div className="flex flex-col gap-1">

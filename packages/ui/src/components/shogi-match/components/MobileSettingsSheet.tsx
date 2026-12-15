@@ -42,6 +42,7 @@ import {
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
+import { MoveNotationSelect } from "./MoveNotationSelect";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
@@ -936,6 +937,13 @@ export function MobileSettingsSheet({
             {/* 表示設定 */}
             <div className={sectionClassName("space-y-3")}>
                 <div className="font-medium text-sm">{t("match.displaySettings.heading")}</div>
+
+                <label htmlFor="mobile-move-notation" className={labelClassName}>
+                    <span className="text-xs text-wafuu-sumi-light">
+                        {t("match.displaySettings.moveNotationLabel")}
+                    </span>
+                    <MoveNotationSelect id="mobile-move-notation" />
+                </label>
 
                 {/* 座標表示 */}
                 <label htmlFor="mobile-notation" className={labelClassName}>

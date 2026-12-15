@@ -1,0 +1,20 @@
+import { t } from "@shogi/i18n";
+import { NativeSelect } from "../../native-select";
+import { useMoveNotationPreference } from "../hooks/useMoveNotation";
+import { normalizeMoveNotation } from "../moveDisplayNotation";
+
+export function MoveNotationSelect({ id }: { id?: string }) {
+    const [preference, setPreference] = useMoveNotationPreference();
+    return (
+        <NativeSelect
+            id={id}
+            aria-label={t("match.displaySettings.moveNotationLabel")}
+            value={preference}
+            onChange={(event) => setPreference(normalizeMoveNotation(event.currentTarget.value))}
+        >
+            <option value="auto">{t("match.displaySettings.moveNotationAuto")}</option>
+            <option value="japanese">{t("match.displaySettings.moveNotationJapanese")}</option>
+            <option value="western">{t("match.displaySettings.moveNotationWestern")}</option>
+        </NativeSelect>
+    );
+}
