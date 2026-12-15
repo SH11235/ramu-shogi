@@ -160,6 +160,7 @@ export function useNnueManager({
     const {
         presets,
         isLoading: isPresetsLoading,
+        hasFetchedPresets,
         hasLoadedPresets,
         isConfigured: isPresetConfigured,
     } = usePresetManager({
@@ -376,7 +377,8 @@ export function useNnueManager({
         refreshNnueList,
         // プリセット
         presets,
-        isPresetsLoading,
+        // 初回の取得を始める effect の前にも、取得失敗と表示しない。
+        isPresetsLoading: isPresetsLoading || (usesPresets && !hasFetchedPresets),
         presetConfigs,
         // ユーティリティ
         resolveNnue,
