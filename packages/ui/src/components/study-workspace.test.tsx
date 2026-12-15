@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
-import { StudyWorkspace, StudyWorkspaceView } from "./study-workspace";
+import { StudyWorkspace, type StudyWorkspaceProps, StudyWorkspaceView } from "./study-workspace";
 import type { StudyCommentDraftChange } from "./study-workspace/StudyCommentBox";
 import * as studyEval from "./study-workspace/StudyEvalGraphPanel";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
@@ -180,7 +180,7 @@ interface HarnessProps {
     /** 文書のコメントが最新だと確かめられているか（サーバーの最新の内容を取り込めたか）。 */
     onPlayFromPosition?: (position: { sfen: string; moves: string[] }) => void;
     onSaveKifuFile?: (file: { fileName: string; text: string }) => void;
-    shareDialog?: { open: boolean; onOpen: () => void };
+    shareDialog?: StudyWorkspaceProps["shareDialog"];
     newNote?: ComponentProps<typeof StudyWorkspaceView>["newNote"];
     mate?: StudyMateController;
 }
@@ -2621,6 +2621,30 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 screen.getByRole("navigation", { name: "局面の移動" }).closest("[inert]"),
             ).not.toBeNull();
             expect(moveList().closest("[inert]")).not.toBeNull();
+        });
+
+        it("共有からのコピーでも表示中の手順全体を KIF にする", async () => {
+            const writeText = vi.fn(async (_text: string) => {});
+            vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+            try {
+                const onOpen = vi.fn<(nodeId: string, copyKif: () => Promise<boolean>) => void>();
+                render(
+                    <Harness
+                        initialDoc={createTestStudy().doc}
+                        shareDialog={{ open: false, onOpen }}
+                    />,
+                );
+                fireEvent.click(screen.getByRole("button", { name: "共有" }));
+                expect(writeText).not.toHaveBeenCalled();
+                await act(async () => {
+                    expect(await onOpen.mock.calls[0][1]()).toBe(true);
+                });
+                expect(writeText).toHaveBeenCalledTimes(1);
+                expect(writeText.mock.calls[0][0]).toContain("先手：先手太郎");
+                expect(writeText.mock.calls[0][0]).toContain("８四歩");
+            } finally {
+                vi.unstubAllGlobals();
+            }
         });
 
         it("表題の行の「共有」で公開設定を開く。閲覧のみのノートでは出さない", () => {
