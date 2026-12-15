@@ -10,7 +10,8 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { KifuKeyboardHelpDialog, KifuKeyboardIcon, useKifuKeyboardHelp } from "../KifuKeyboardHelp";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
 import { ChevronDownIcon, CopyIcon, DownloadIcon, PlayIcon, SettingsIcon } from "./StudyIcons";
 import { StudySettingsSummary } from "./StudySettingsSummary";
@@ -30,9 +31,15 @@ interface StudyMobileMenuItem {
      * 移したいときに使う）。
      */
     focusAfterClose?: () => HTMLElement | null;
+    /** ダイアログを重ねず、一覧を閉じ終えてから操作する。 */
+    runAfterClose?: boolean;
 }
 
-type CloseThen = (fn: () => void, focusAfterClose?: () => HTMLElement | null) => () => void;
+type CloseThen = (
+    fn: () => void,
+    focusAfterClose?: () => HTMLElement | null,
+    runAfterClose?: boolean,
+) => () => void;
 
 const ITEM_CLASS =
     "flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
@@ -88,21 +95,27 @@ function MobileSheet({
         onOpenChange?.(next);
     };
     const focusAfterCloseRef = useRef<(() => HTMLElement | null) | null>(null);
-    const close: CloseThen = (fn, focusAfterClose) => () => {
+    const runAfterCloseRef = useRef<(() => void) | null>(null);
+    const close: CloseThen = (fn, focusAfterClose, runAfterClose) => () => {
         focusAfterCloseRef.current = focusAfterClose ?? null;
+        runAfterCloseRef.current = runAfterClose ? fn : null;
         setOpen(false);
-        fn();
+        if (!runAfterClose) fn();
     };
     return (
         <BottomSheet
             open={open}
             onOpenChange={(next) => {
                 focusAfterCloseRef.current = null;
+                runAfterCloseRef.current = null;
                 setOpen(next);
             }}
             onCloseAutoFocus={(event) => {
                 const target = focusAfterCloseRef.current?.();
                 focusAfterCloseRef.current = null;
+                const run = runAfterCloseRef.current;
+                runAfterCloseRef.current = null;
+                if (run) requestAnimationFrame(run);
                 if (!target) return;
                 event.preventDefault();
                 target.focus();
@@ -146,7 +159,16 @@ function MobileSheet({
 }
 
 function renderItem(
-    { label, icon, note, disabled, usageAction, run, focusAfterClose }: StudyMobileMenuItem,
+    {
+        label,
+        icon,
+        note,
+        disabled,
+        usageAction,
+        run,
+        focusAfterClose,
+        runAfterClose,
+    }: StudyMobileMenuItem,
     close: CloseThen,
 ): ReactElement {
     return (
@@ -156,7 +178,7 @@ function renderItem(
             className={ITEM_CLASS}
             data-usage-action={usageAction}
             disabled={disabled}
-            onClick={close(run, focusAfterClose)}
+            onClick={close(run, focusAfterClose, runAfterClose)}
         >
             <span className={ICON_SLOT_CLASS}>{icon}</span>
             <span className="flex-1 whitespace-nowrap">{label}</span>
@@ -323,49 +345,67 @@ export function StudyMobileMenu({
     onOpenChange,
     triggerId,
 }: StudyMobileMenuProps): ReactElement {
+    const fallbackTriggerId = useId();
+    const openerId = triggerId ?? fallbackTriggerId;
+    const keyboardHelp = useKifuKeyboardHelp();
+    const helpItem: StudyMobileMenuItem = {
+        label: t("uiMisc.kifuKeyboardHelp.title"),
+        icon: <KifuKeyboardIcon />,
+        runAfterClose: true,
+        run: () => {
+            const opener = document.getElementById(openerId);
+            if (opener) keyboardHelp.show(opener);
+        },
+    };
     return (
-        <MobileSheet
-            title={t("study.mobileMenu.actionsTitle")}
-            triggerLabel={t("study.mobileMenu.actionsTriggerLabel")}
-            triggerContent={t("study.mobileMenu.actionsButton")}
-            triggerId={triggerId}
-            onOpenChange={onOpenChange}
-        >
-            {(close) => {
-                const groups = [
-                    {
-                        key: "analysis",
-                        items: analysisSettings
-                            ? [
-                                  {
-                                      label: t("study.mobileMenu.analysisSettingsMenuLabel"),
-                                      icon: <SettingsIcon />,
-                                      note: (
-                                          <StudySettingsSummary
-                                              summary={analysisSettings.summary}
-                                          />
-                                      ),
-                                      run: analysisSettings.run,
-                                  },
-                              ]
-                            : [],
-                    },
-                    { key: "position", items: positionItems },
-                    { key: "note", items: noteItems },
-                ].filter((group) => group.items.length > 0);
-                return (
-                    <>
-                        {groups.map((group, index) => (
-                            <div key={group.key} className={index > 0 ? DIVIDER_CLASS : undefined}>
-                                {group.items.map((item) => renderItem(item, close))}
-                            </div>
-                        ))}
-                        {info && (
-                            <div className="mt-1 border-t border-border px-1 pt-2">{info}</div>
-                        )}
-                    </>
-                );
-            }}
-        </MobileSheet>
+        <>
+            <MobileSheet
+                title={t("study.mobileMenu.actionsTitle")}
+                triggerLabel={t("study.mobileMenu.actionsTriggerLabel")}
+                triggerContent={t("study.mobileMenu.actionsButton")}
+                triggerId={openerId}
+                onOpenChange={onOpenChange}
+            >
+                {(close) => {
+                    const groups = [
+                        {
+                            key: "analysis",
+                            items: analysisSettings
+                                ? [
+                                      {
+                                          label: t("study.mobileMenu.analysisSettingsMenuLabel"),
+                                          icon: <SettingsIcon />,
+                                          note: (
+                                              <StudySettingsSummary
+                                                  summary={analysisSettings.summary}
+                                              />
+                                          ),
+                                          run: analysisSettings.run,
+                                      },
+                                  ]
+                                : [],
+                        },
+                        { key: "position", items: positionItems },
+                        { key: "note", items: [...noteItems, helpItem] },
+                    ].filter((group) => group.items.length > 0);
+                    return (
+                        <>
+                            {groups.map((group, index) => (
+                                <div
+                                    key={group.key}
+                                    className={index > 0 ? DIVIDER_CLASS : undefined}
+                                >
+                                    {group.items.map((item) => renderItem(item, close))}
+                                </div>
+                            ))}
+                            {info && (
+                                <div className="mt-1 border-t border-border px-1 pt-2">{info}</div>
+                            )}
+                        </>
+                    );
+                }}
+            </MobileSheet>
+            <KifuKeyboardHelpDialog help={keyboardHelp} />
+        </>
     );
 }
