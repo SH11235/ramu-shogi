@@ -2327,6 +2327,7 @@
     "study.mate.timeoutLabel": "在 {count, plural, other {# 秒}}內未能算完",
     "study.mate.unsupportedError": "此引擎不支援將死搜尋",
     "study.mobileLayout.candidatesTab": "候選棋步",
+    "study.mobileLayout.candidatesTabShort": "候選棋步",
     "study.mobileLayout.graphTab": "圖表",
     "study.mobileLayout.movesTab": "棋譜",
     "study.mobileLayout.readingTabStatus": "（分析中）",

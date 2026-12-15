@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import { type SimpleMessageId, t } from "@shogi/i18n";
+import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
@@ -145,6 +145,7 @@ export function StudyMobileLayout({
     candidatesPanel: ReactNode;
 }): ReactElement {
     const { boardFit, panel } = measure;
+    const hasShortCandidateLabel = getLocale() === "en";
     const selectTab = (next: StudyMobileTab): void => {
         // 棋譜・グラフの表示で送ったあとに切り替えても、どの表示も盤が同じ位置から始まるようにする。
         document.getElementById("study-tabpanel")?.scrollTo({ top: 0 });
@@ -182,7 +183,10 @@ export function StudyMobileLayout({
                     // 名前だけを省略して隣のボタンに重ねない。境目を em で決めるのは、既定の文字の
                     // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
                     // ボタンを置いた分だけ広い幅に取る。
-                    className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)]"
+                    className={cn(
+                        "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)]",
+                        hasShortCandidateLabel && "@container/study-tabs",
+                    )}
                 >
                     {MOBILE_TABS.map((item) => (
                         <button
@@ -203,7 +207,19 @@ export function StudyMobileLayout({
                             )}
                         >
                             {/* 右上の印をはみ出させて置くので、省略はボタンではなく名前だけで行う。 */}
-                            <span className="block truncate">{t(item.label)}</span>
+                            {item.id === "candidates" && hasShortCandidateLabel ? (
+                                <>
+                                    <span className="block truncate @max-[12rem]/study-tabs:hidden">
+                                        {t(item.label)}
+                                    </span>
+                                    <span className="hidden truncate @max-[12rem]/study-tabs:block">
+                                        {t("study.mobileLayout.candidatesTabShort")}
+                                        <span className="sr-only"> ({t(item.label)})</span>
+                                    </span>
+                                </>
+                            ) : (
+                                <span className="block truncate">{t(item.label)}</span>
+                            )}
                             {/* 文字を動かさず、被らないよう、通知の印と同じく右上の角に置く。 */}
                             {item.id === "candidates" && isReading && tab !== "candidates" && (
                                 <>
