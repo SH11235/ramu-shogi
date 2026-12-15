@@ -44,7 +44,7 @@ afterEach(cleanup);
 
 function renderSection(
     mode: GameMode,
-    config: { evalGraphPinned?: boolean; viewerMode?: boolean } = {},
+    config: { evalGraphPinned?: boolean; viewerMode?: boolean; spectateMode?: boolean } = {},
 ) {
     gameMode = mode;
     const ui = () => (
@@ -119,6 +119,16 @@ describe("PCKifuSection: 棋譜を見るだけの画面（ビューア）", () =
         for (const name of ANALYSIS_PROPS) {
             expect(kifuPanelProps[name], name).toBeUndefined();
         }
+    });
+
+    it.each([
+        [{ viewerMode: true, spectateMode: true }, true],
+        [{ viewerMode: true }, false],
+        [{ spectateMode: true }, false],
+        [{}, false],
+    ] as const)("観戦の棋譜だけに評価値の色分けを渡す: %o", (config, enabled) => {
+        renderSection("reviewing", config);
+        expect(kifuPanelProps.colorEvalByAdvantage).toBe(enabled);
     });
 
     it("対局の画面では、これまでどおり解析のタブを出す", () => {
