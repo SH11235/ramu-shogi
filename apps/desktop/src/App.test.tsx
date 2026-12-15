@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import App from "./App";
+import { RshogiViewerListView } from "./components/rshogi-viewer/RshogiViewerListView";
+
+vi.hoisted(() => vi.stubEnv("VITE_RSHOGI_API_BASE", ""));
 
 vi.mock("@shogi/ui", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@shogi/ui")>()),
@@ -17,6 +20,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
         </button>
     ),
     RshogiCsaViewer: () => null,
+    RshogiCsaLiveViewer: () => null,
 }));
 
 vi.mock("@shogi/engine-tauri", async (importOriginal) => ({
@@ -38,10 +42,47 @@ it("棋譜の詳細から一覧へ戻ると適用した検索条件を復元し�
 
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("GreatBlue");
     const restored = await screen.findByRole("group", { name: "検索結果" });
-    expect(await within(restored).findByRole("button", { name: /GreatBlue/ })).toBeTruthy();
+    const restoredRow = await within(restored).findByRole("button", { name: /GreatBlue/ });
+    expect(document.activeElement).toBe(restoredRow);
     fireEvent.click(screen.getByRole("button", { name: "クリア" }));
     expect(await screen.findByRole("group", { name: "棋譜一覧" })).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("");
+});
+
+it("進行中の対局から戻ると元の行に戻り、ローカル対局から開き直した場合は戻らない", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
+    const liveRow = await screen.findByRole("button", { name: /Challenger-A/ });
+    liveRow.focus();
+    fireEvent.click(liveRow);
+    expect(screen.getByText("rshogi viewer (live)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /一覧へ戻る/ }));
+    const restoredRow = await screen.findByRole("button", { name: /Challenger-A/ });
+    expect(document.activeElement).toBe(restoredRow);
+
+    fireEvent.click(screen.getByRole("button", { name: /ローカル対局へ戻る/ }));
+    fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
+    const freshRow = await screen.findByRole("button", { name: /Challenger-A/ });
+    expect(document.activeElement).not.toBe(freshRow);
+});
+
+it("すでに別の操作に置かれたフォーカスを観戦一覧の行へ移さない", async () => {
+    render(<button type="button">別の操作</button>);
+    const other = screen.getByRole("button", { name: "別の操作" });
+    other.focus();
+    const noop = () => {};
+    render(
+        <RshogiViewerListView
+            returnTo={{ gameId: "live-lobby-cross-fischer-1777400000000", live: true }}
+            search={{}}
+            onSearchChange={noop}
+            onBackToLocal={noop}
+            onSelectGame={noop}
+            onSelectLiveGame={noop}
+        />,
+    );
+    expect(await screen.findByRole("button", { name: /Challenger-A/ })).toBeTruthy();
+    expect(document.activeElement).toBe(other);
 });
 
 it("外部エンジン管理をダイアログで開き、閉じると設定を開いたボタンに戻る", async () => {
