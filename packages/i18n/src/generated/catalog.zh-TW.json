@@ -1994,6 +1994,7 @@
     "studiesPage.share.linkLabel": "分享連結",
     "studiesPage.share.loadError": "無法載入公開設定。",
     "studiesPage.share.loadingMessage": "正在載入公開設定…",
+    "studiesPage.share.loginButton": "登入後分享",
     "studiesPage.share.positionNotSynced": "同步到雲端後即可指定目前局面。",
     "studiesPage.share.saveError": "無法儲存公開設定。",
     "studiesPage.share.savedMessage": "已儲存公開設定。",

@@ -228,7 +228,11 @@ export default function StudyPage(): ReactElement {
     const [engineOptions] = useState(createWebEngineOptions);
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [reloadCount, setReloadCount] = useState(0);
-    const [sharing, setSharing] = useState<{ studyId: string; nodeId: string } | null>(null);
+    const [sharing, setSharing] = useState<{
+        studyId: string;
+        nodeId: string;
+        copyKif: () => Promise<boolean>;
+    } | null>(null);
     const [isTitleDialogOpen, setIsTitleDialogOpen] = useState(false);
     const [notice, setNotice] = useState<{ id: number; text: string; type: "error" } | null>(null);
     const [isNnueLibraryOpen, setIsNnueLibraryOpen] = useState(false);
@@ -887,7 +891,7 @@ export default function StudyPage(): ReactElement {
                         onDiscard={handleDiscard}
                         shareDialog={{
                             open: sharing?.studyId === studyId,
-                            onOpen: (nodeId) => setSharing({ studyId, nodeId }),
+                            onOpen: (nodeId, copyKif) => setSharing({ studyId, nodeId, copyKif }),
                         }}
                         newNote={newNote}
                         originLink={renderOriginLink(state.doc.origin)}
@@ -931,6 +935,15 @@ export default function StudyPage(): ReactElement {
                         nodeId={sharing.nodeId === state.doc.tree.rootId ? null : sharing.nodeId}
                         api={studyApi}
                         unavailableReason={shareUnavailable}
+                        guestActions={
+                            userId === null &&
+                            state.ownerId === null &&
+                            sessionState === "known" &&
+                            sessionConfirmed &&
+                            !state.locked
+                                ? { login: goToLogin, copyKif: sharing.copyKif }
+                                : undefined
+                        }
                         onClose={() => setSharing(null)}
                     />
                 )}

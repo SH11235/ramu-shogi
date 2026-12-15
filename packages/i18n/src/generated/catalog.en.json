@@ -1994,6 +1994,7 @@
     "studiesPage.share.linkLabel": "Share link",
     "studiesPage.share.loadError": "Could not load visibility.",
     "studiesPage.share.loadingMessage": "Loading visibility…",
+    "studiesPage.share.loginButton": "Sign in to share",
     "studiesPage.share.positionNotSynced": "This position needs to sync before it can be shared.",
     "studiesPage.share.saveError": "Could not save visibility.",
     "studiesPage.share.savedMessage": "Visibility saved.",

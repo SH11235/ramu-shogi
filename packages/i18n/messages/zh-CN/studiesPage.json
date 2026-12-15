@@ -94,6 +94,7 @@
     "share.deletedMessage": "该笔记已从云端删除。",
     "share.loadError": "无法加载公开设置。",
     "share.saveError": "无法保存公开设置。",
+    "share.loginButton": "登录后分享",
     "share.heading": "公开设置",
     "share.description": "设置可查看研究笔记的人员。",
     "share.loadingMessage": "正在加载公开设置…",
