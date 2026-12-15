@@ -207,7 +207,7 @@ export function BookTreeJump({
                                     type="button"
                                     ref={focusPanelOnRowRemoval}
                                     onClick={() => jump(node.id)}
-                                    className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset"
                                 >
                                     <span className="min-w-0 flex-1 truncate">
                                         {nodeTitle(tree, node)}

@@ -451,7 +451,7 @@ export function StudyMoveList({
                                     aria-current={isCurrent ? "true" : undefined}
                                     className={cn(
                                         rowGrid,
-                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
                                         isCurrent && "border-border bg-wafuu-kin/20",
                                     )}
                                 >
@@ -601,7 +601,7 @@ export function StudyMoveList({
                                                         <button
                                                             type="button"
                                                             onClick={() => onSelect(siblingId)}
-                                                            className="flex min-h-10 min-w-0 flex-1 flex-wrap content-center items-center gap-x-1.5 overflow-hidden rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                            className="flex min-h-10 min-w-0 flex-1 flex-wrap content-center items-center gap-x-1.5 overflow-hidden rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:focus-ring-inset"
                                                         >
                                                             <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-xs">
                                                                 {isMain

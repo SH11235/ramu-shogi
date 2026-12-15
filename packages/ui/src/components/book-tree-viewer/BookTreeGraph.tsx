@@ -2,6 +2,7 @@ import { type BookTree, type BookTreeNode, deriveLastMove } from "@shogi/app-cor
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import {
+    type FocusEvent,
     type ReactElement,
     type ReactNode,
     type PointerEvent as ReactPointerEvent,
@@ -69,6 +70,19 @@ const DOCK_MAX_CELL = 48;
 const DOCK_WIDE_WIDTH = 0.4;
 const DOCK_WIDE_HEIGHT = 0.65;
 const DOCK_NARROW_HEIGHT = 0.45;
+
+// 一部が見えているボタンは Tab で送られないことがある。経路の欄だけを輪の分まで送る。
+function revealTrailStep({ currentTarget: nav, target }: FocusEvent<HTMLElement>) {
+    if (!target.matches(":focus-visible") || nav.scrollWidth <= nav.clientWidth) return;
+    const box = nav.getBoundingClientRect();
+    const step = target.getBoundingClientRect();
+    const padding = Number.parseFloat(getComputedStyle(nav).paddingLeft);
+    const left = step.left - box.left - padding;
+    const right = step.right - box.right + padding;
+    if (left < 0 && right > 0) return;
+    if (left < 0) nav.scrollLeft += Math.floor(left);
+    else if (right > 0) nav.scrollLeft += Math.ceil(right);
+}
 
 function dockCellSize(width: number, height: number, narrow: boolean) {
     const byWidth = narrow
@@ -1280,7 +1294,8 @@ export function BookTreeGraph({
                 )}
                 <nav
                     aria-label={t("book.graph.pathLabel")}
-                    className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap"
+                    onFocus={revealTrailStep}
+                    className="-m-1 flex min-w-0 flex-1 scroll-px-1 items-center gap-1 overflow-x-auto whitespace-nowrap p-1"
                 >
                     {trail[0].parent !== null && (
                         <span aria-hidden="true" className="text-wafuu-sumi-light">
@@ -1299,7 +1314,7 @@ export function BookTreeGraph({
                                 aria-current={node.id === selected ? "step" : undefined}
                                 onClick={() => onSelect(node.id)}
                                 className={cn(
-                                    "rounded px-1 py-0.5 hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "rounded px-1 py-0.5 hover:bg-wafuu-washi-warm",
                                     node.id === selected && "bg-wafuu-kin font-semibold",
                                 )}
                             >
