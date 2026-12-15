@@ -46,6 +46,7 @@ export interface StudyJumpContent {
     kind: JumpKind;
     onKindChange: (kind: JumpKind) => void;
     bookmarked: ReadonlySet<number>;
+    canAddMoves?: boolean;
     exits: (jump: (id: number) => void) => ReactNode;
 }
 
@@ -126,7 +127,10 @@ export function BookTreeJump({
         nodes = forkNodes(tree);
         detail = (node) =>
             t("book.jump.forkDetail", { branches: node.children.length, moves: counts[node.id] });
-        empty = t("book.jump.noForksMessage");
+        empty =
+            tree.nodes.length === 1 && study.canAddMoves
+                ? t("study.treeDialog.startMovesHint")
+                : t("book.jump.noForksMessage");
     } else if (study.kind === "exits") {
         nodes = [];
         detail = () => null;
@@ -197,6 +201,9 @@ export function BookTreeJump({
                 study.exits(jump)
             ) : (
                 <>
+                    {nodes.length === 0 && empty && (
+                        <p className="text-wafuu-sumi-light">{empty}</p>
+                    )}
                     <ul
                         aria-label={t("book.jump.positionsListLabel")}
                         className="min-h-0 flex-1 overflow-y-auto"
@@ -219,9 +226,6 @@ export function BookTreeJump({
                             </li>
                         ))}
                     </ul>
-                    {nodes.length === 0 && empty && (
-                        <p className="text-wafuu-sumi-light">{empty}</p>
-                    )}
                     <JumpMore
                         count={nodes.length}
                         limit={limit}

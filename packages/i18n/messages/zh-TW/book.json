@@ -1,7 +1,7 @@
 {
     "position.startLabel": "初始局面",
     "jump.forksTab": "分支點",
-    "jump.exitsTab": "出庫局面",
+    "jump.exitsTab": "棋路末尾",
     "jump.bookmarksTab": "書籤",
     "jump.invalidPositionError": "無法讀取此局面",
     "jump.positionMissingError": "樹狀圖中沒有此局面",

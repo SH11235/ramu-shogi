@@ -1,7 +1,7 @@
 {
     "position.startLabel": "Start",
-    "jump.forksTab": "Branches",
-    "jump.exitsTab": "Book exits",
+    "jump.forksTab": "Branch points",
+    "jump.exitsTab": "Line ends",
     "jump.bookmarksTab": "Bookmarks",
     "jump.invalidPositionError": "Cannot read position",
     "jump.positionMissingError": "Position not in tree",
