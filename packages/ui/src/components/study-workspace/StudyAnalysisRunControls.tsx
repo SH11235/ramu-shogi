@@ -102,12 +102,13 @@ export function StudyDesktopAnalysisAction({
     const total = run.progress?.total ?? 0;
     const progress = t("study.candidates.fullRunProgressLabel", { completed, total });
     const short = compact && total > 999;
-    const result =
-        outcome?.kind === "completed"
-            ? t("study.analysisRun.completed")
-            : outcome?.kind === "failed"
-              ? t("study.analysisRun.failed")
-              : t("study.analysisRun.interrupted");
+    const result = outcome?.saveFailed
+        ? t("study.saveStatus.failedLabel")
+        : outcome?.kind === "completed"
+          ? t("study.analysisRun.completed")
+          : outcome?.kind === "failed"
+            ? t("study.analysisRun.failed")
+            : t("study.analysisRun.interrupted");
     return (
         <div className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap text-xs">
             {active && (
@@ -138,7 +139,7 @@ export function StudyDesktopAnalysisAction({
                         <span
                             role="status"
                             className={
-                                outcome.kind === "failed"
+                                outcome.saveFailed || outcome.kind === "failed"
                                     ? "text-destructive"
                                     : outcome.kind === "completed"
                                       ? "text-status-success"
@@ -157,6 +158,7 @@ export function StudyDesktopAnalysisAction({
                         className="w-64 whitespace-normal p-3 text-sm"
                     >
                         {outcome.detail}
+                        {outcome.saveFailed && <p>{t("study.saveStatus.failedLabel")}</p>}
                     </PopoverContent>
                 </Popover>
             )}

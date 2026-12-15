@@ -1819,6 +1819,30 @@ describe("useStudyAnalysis", () => {
         });
         await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
         expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+        await act(async () => {
+            await result.current.controller.startDeep(doc.tree.rootId);
+        });
+        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+        await act(async () => {
+            await result.current.controller.cancel();
+        });
+    });
+
+    it("全体解析の最終保存に失敗したら読了と保存失敗を区別する", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() =>
+            useHarness(doc, [engine.option], { rejectAnalysis: true }),
+        );
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() =>
+            expect(result.current.controller.fullOutcome).toMatchObject({
+                kind: "completed",
+                saveFailed: true,
+            }),
+        );
     });
 
     it("読めなかった局面があった全体の解析は、最後まで進んでも読み終えた回数に数えない", async () => {
@@ -2010,6 +2034,10 @@ describe("useStudyAnalysis", () => {
         await act(() => vi.advanceTimersByTimeAsync(2000));
         expect(result.current.controller.mode).toBeNull();
 
+        expect(result.current.controller.fullOutcome).toMatchObject({
+            kind: "interrupted",
+            saveFailed: true,
+        });
         // 5 局面のうち、止まるまでに探索を始めたのは一部だけ。
         expect(engine.searches()).toBeLessThan(5);
         expect(result.current.ops.filter((op) => op.type === "putAnalysis")).toHaveLength(0);
