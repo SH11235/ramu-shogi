@@ -319,6 +319,7 @@
     "mate.timeoutLabel": "{count, plural, other {# 秒}}では読み切れませんでした",
     "mate.unsupportedError": "このエンジンでは詰み探索を使えません",
     "mobileLayout.candidatesTab": "候補手",
+    "mobileLayout.candidatesTabShort": "候補手",
     "mobileLayout.graphTab": "グラフ",
     "mobileLayout.movesTab": "棋譜",
     "mobileLayout.readingTabStatus": "（読んでいます）",

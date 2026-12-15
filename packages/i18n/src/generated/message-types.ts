@@ -2329,6 +2329,7 @@ export interface MessageArgs {
     "study.mate.timeoutLabel": { "count": number };
     "study.mate.unsupportedError": undefined;
     "study.mobileLayout.candidatesTab": undefined;
+    "study.mobileLayout.candidatesTabShort": undefined;
     "study.mobileLayout.graphTab": undefined;
     "study.mobileLayout.movesTab": undefined;
     "study.mobileLayout.readingTabStatus": undefined;

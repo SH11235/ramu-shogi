@@ -319,6 +319,7 @@
     "mate.timeoutLabel": "Could not finish within {count, plural, one {# second} other {# seconds}}",
     "mate.unsupportedError": "Engine does not support mate search",
     "mobileLayout.candidatesTab": "Candidates",
+    "mobileLayout.candidatesTabShort": "Lines",
     "mobileLayout.graphTab": "Graph",
     "mobileLayout.movesTab": "Moves",
     "mobileLayout.readingTabStatus": "(analyzing)",

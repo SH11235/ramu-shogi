@@ -319,6 +319,7 @@
     "mate.timeoutLabel": "在 {count, plural, other {# 秒}}内未能算清",
     "mate.unsupportedError": "此引擎不支持将死搜索",
     "mobileLayout.candidatesTab": "候选着法",
+    "mobileLayout.candidatesTabShort": "候选着法",
     "mobileLayout.graphTab": "图表",
     "mobileLayout.movesTab": "棋谱",
     "mobileLayout.readingTabStatus": "（计算中）",
