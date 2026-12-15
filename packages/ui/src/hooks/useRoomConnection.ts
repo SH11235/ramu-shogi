@@ -51,6 +51,7 @@ type JoinFormState = {
     name: string;
     seat: "b" | "w" | "s";
     isJoining: boolean;
+    waitingForJoinReply: boolean;
     error: string | null;
 };
 
@@ -58,6 +59,7 @@ type JoinFormAction =
     | { type: "set_name"; name: string }
     | { type: "start_join"; seat: "b" | "w" | "s" }
     | { type: "joined" }
+    | { type: "join_reply_delayed" }
     | { type: "error"; message: string }
     | { type: "room_changed" };
 
@@ -66,13 +68,26 @@ function joinFormReducer(state: JoinFormState, action: JoinFormAction): JoinForm
         case "set_name":
             return { ...state, name: action.name };
         case "start_join":
-            return { ...state, seat: action.seat, isJoining: true, error: null };
+            return {
+                ...state,
+                seat: action.seat,
+                isJoining: true,
+                waitingForJoinReply: false,
+                error: null,
+            };
         case "joined":
-            return { ...state, isJoining: false };
+            return { ...state, isJoining: false, waitingForJoinReply: false };
+        case "join_reply_delayed":
+            return { ...state, waitingForJoinReply: true };
         case "error":
-            return { ...state, isJoining: false, error: action.message };
+            return {
+                ...state,
+                isJoining: false,
+                waitingForJoinReply: false,
+                error: action.message,
+            };
         case "room_changed":
-            return { ...state, isJoining: false, error: null };
+            return { ...state, isJoining: false, waitingForJoinReply: false, error: null };
     }
 }
 
@@ -93,7 +108,7 @@ type RoomAction =
     | { type: "snapshot_received"; snapshot: SnapshotPayload }
     | { type: "settings_updated"; startSfen: string }
     | { type: "game_start"; snapshot: SnapshotPayload | GameStartSnapshot }
-    | { type: "connection_failed"; canResume: boolean }
+    | { type: "connection_failed"; canResume: boolean; initialTimeout: boolean }
     | { type: "client_set"; client: RoomClient }
     | { type: "client_cleared" }
     | { type: "room_changed" };
@@ -155,7 +170,7 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
                 ...state,
                 joined: false,
                 snapshot: null,
-                connectionLost: state.joined && action.canResume,
+                connectionLost: (state.joined || action.initialTimeout) && action.canResume,
             };
         case "client_set":
             return { ...state, client: action.client };
@@ -176,6 +191,10 @@ function forgetRejectedResumeToken(roomId: string): (code: ErrorCode) => void {
         }
     };
 }
+
+const OPEN_TIMEOUT_MS = 5_000;
+/** WebSocket が開いてから、参加・復帰に必要な最初の局面が届くまでの上限 */
+const INITIAL_SNAPSHOT_TIMEOUT_MS = 10_000;
 
 /** 開始局面を解釈できない game_start を受けてから、サーバーの snapshot を待つ上限 */
 const FULL_SNAPSHOT_TIMEOUT_MS = 15_000;
@@ -295,6 +314,7 @@ interface UseRoomConnectionReturn {
     joinSeat: "b" | "w" | "s";
     isJoining: boolean;
     joinError: string | null;
+    waitingForJoinReply: boolean;
 
     // ルーム状態
     snapshot: SnapshotPayload | null;
@@ -325,6 +345,7 @@ export function useRoomConnection({
         name: initialName,
         seat: "w" as "b" | "w" | "s",
         isJoining: false,
+        waitingForJoinReply: false,
         error: null,
     });
     const [roomState, dispatchRoom] = useReducer(roomReducer, INITIAL_ROOM_STATE);
@@ -336,19 +357,31 @@ export function useRoomConnection({
 
     const connectClient = ({
         timeoutMessage,
+        freshPlayerSeat,
         onOpen,
         onMessage,
         requestFullSnapshot,
     }: {
         timeoutMessage: string;
+        freshPlayerSeat?: "b" | "w";
         onOpen: (client: RoomClient) => void;
     } & ConnectionHandlers): void => {
         disposeConnectionRef.current?.();
 
         let isDisposed = false;
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let initialTimeoutId: ReturnType<typeof setTimeout> | null = null;
+        let hasOpened = false;
+        let acknowledgedResumeToken: string | undefined;
+        let joinReplyDelayed = false;
         let failAfterId: ReturnType<typeof setTimeout> | null = null;
         let isListening = true;
+
+        const clearInitialTimeout = (): void => {
+            if (initialTimeoutId !== null) {
+                clearTimeout(initialTimeoutId);
+                initialTimeoutId = null;
+            }
+        };
 
         const newClient = createRoomClient({
             wsUrl: buildWsUrl(roomId),
@@ -366,14 +399,15 @@ export function useRoomConnection({
                 if (isDisposed) {
                     return;
                 }
-                if (reconnect) {
-                    return;
+                if (!hasOpened) {
+                    hasOpened = true;
+                    clearInitialTimeout();
+                    initialTimeoutId = setTimeout(
+                        waitForInitialSnapshot,
+                        INITIAL_SNAPSHOT_TIMEOUT_MS,
+                    );
                 }
-                if (timeoutId !== null) {
-                    clearTimeout(timeoutId);
-                    timeoutId = null;
-                }
-                onOpen(newClient);
+                if (!reconnect) onOpen(newClient);
             },
         });
 
@@ -381,7 +415,7 @@ export function useRoomConnection({
         requestFullSnapshotRef.current = () => requestFullSnapshot(newClient);
         dispatchRoom({ type: "client_set", client: newClient });
 
-        const fail = (messageText: string): void => {
+        const fail = (messageText: string, initialTimeout = false): void => {
             if (isDisposed) {
                 return;
             }
@@ -389,6 +423,7 @@ export function useRoomConnection({
             const storedSeat = getStoredSeat(roomId);
             dispatchRoom({
                 type: "connection_failed",
+                initialTimeout,
                 canResume:
                     getStoredResumeToken(roomId) !== null &&
                     (storedSeat === "b" || storedSeat === "w"),
@@ -396,15 +431,44 @@ export function useRoomConnection({
             cleanup();
         };
 
+        const failInitialConnection = (): void => {
+            track("failure", { kind: "online_connect" });
+            // 保存済みの席に復帰中なら、応答がないだけで他の席を案内しない
+            fail(timeoutMessage, true);
+        };
+
+        const canResumeFreshJoin = (): boolean =>
+            acknowledgedResumeToken !== undefined &&
+            getStoredResumeToken(roomId) === acknowledgedResumeToken &&
+            getStoredSeat(roomId) === freshPlayerSeat;
+
+        const waitForInitialSnapshot = (): void => {
+            initialTimeoutId = null;
+            if (freshPlayerSeat && !canResumeFreshJoin()) {
+                // サーバーは席の確保後に復帰トークンを返す。受理されたか不明な間は
+                // 接続を閉じたり、プレイヤーに別の席を選ばせたりしない。
+                joinReplyDelayed = true;
+                dispatchJoin({ type: "join_reply_delayed" });
+                return;
+            }
+            failInitialConnection();
+        };
+
         const unsubscribe = newClient.subscribe((message: ServerMessage) => {
             if (isDisposed) {
                 return;
+            }
+            // joined は席の受理だけで、待機や対局を表示する局面はまだ届いていない
+            if (message.t === "snapshot") {
+                joinReplyDelayed = false;
+                clearInitialTimeout();
             }
             onMessage({
                 client: newClient,
                 message,
                 stopListening: () => {
                     isListening = false;
+                    clearInitialTimeout();
                     if (failAfterId !== null) {
                         clearTimeout(failAfterId);
                         failAfterId = null;
@@ -417,6 +481,20 @@ export function useRoomConnection({
                     failAfterId ??= setTimeout(() => fail(messageText), delayMs);
                 },
             });
+            if (message.t === "joined" && message.payload.seat === freshPlayerSeat) {
+                // RoomClient が復帰トークンを、onMessage が席を保存した後で確認する。
+                acknowledgedResumeToken = message.payload.resumeToken;
+                if (joinReplyDelayed && !canResumeFreshJoin()) {
+                    // 遅れて席だけ受理されても、局面が来ず復帰情報も残せない間は待機案内を保つ。
+                    dispatchJoin({ type: "join_reply_delayed" });
+                } else if (joinReplyDelayed) {
+                    joinReplyDelayed = false;
+                    initialTimeoutId ??= setTimeout(
+                        waitForInitialSnapshot,
+                        INITIAL_SNAPSHOT_TIMEOUT_MS,
+                    );
+                }
+            }
         });
 
         const cleanup = (): void => {
@@ -424,10 +502,7 @@ export function useRoomConnection({
                 return;
             }
             isDisposed = true;
-            if (timeoutId !== null) {
-                clearTimeout(timeoutId);
-                timeoutId = null;
-            }
+            clearInitialTimeout();
             if (failAfterId !== null) {
                 clearTimeout(failAfterId);
                 failAfterId = null;
@@ -441,11 +516,7 @@ export function useRoomConnection({
             }
         };
 
-        timeoutId = setTimeout(() => {
-            track("failure", { kind: "online_connect" });
-            dispatchJoin({ type: "error", message: timeoutMessage });
-            cleanup();
-        }, 5_000);
+        initialTimeoutId = setTimeout(failInitialConnection, OPEN_TIMEOUT_MS);
 
         disposeConnectionRef.current = cleanup;
     };
@@ -464,6 +535,7 @@ export function useRoomConnection({
 
         connectClient({
             timeoutMessage: t("onlineGame.room.joinTimeoutError"),
+            freshPlayerSeat: seatToJoin === "s" ? undefined : seatToJoin,
             onOpen: (client) => {
                 client.join({ seat: seatToJoin, name: trimmedName });
             },
@@ -546,6 +618,7 @@ export function useRoomConnection({
         joinSeat: joinForm.seat,
         isJoining: joinForm.isJoining,
         joinError: joinForm.error,
+        waitingForJoinReply: joinForm.waitingForJoinReply,
 
         snapshot: roomState.snapshot,
         joined: roomState.joined,

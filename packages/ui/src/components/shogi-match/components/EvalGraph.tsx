@@ -199,6 +199,10 @@ function PlyLegendRow({
     const rowRef = useRef<HTMLDivElement>(null);
     const [layout, setLayout] = useState<PlyLegendLayout>(INITIAL_LEGEND_LAYOUT);
     const hasLegend = items.length > 0;
+    // 解析値の更新では配列が毎回作り直される。目盛りの位置・文言・凡例が同じなら
+    // 同期測定をやり直さず、既存の ResizeObserver で幅の変化だけを追う。
+    const layoutKey = JSON.stringify([ticks, items.map((item) => [item.key, item.label])]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: ticks の全フィールドを layoutKey で比較する。
     useLayoutEffect(() => {
         const row = rowRef.current;
         const container = row?.parentElement;
@@ -267,7 +271,7 @@ function PlyLegendRow({
         const legend = hasLegend ? row.querySelector("ul") : null;
         if (legend) observer.observe(legend);
         return () => observer.disconnect();
-    }, [ticks, indent, hasLegend]);
+    }, [layoutKey, indent, hasLegend]);
     return (
         <div
             ref={rowRef}

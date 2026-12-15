@@ -91,6 +91,32 @@ describe("GameDetailPage の公開設定", () => {
     });
 });
 
+describe("GameDetailPage のコピー操作", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("共有リンクと KIF を別々にコピーし、直近の結果を知らせる", async () => {
+        const record = game({ source: "import", visibility: "unlisted", publicId: "shared" });
+        useLoaderData.mockReturnValue(record);
+        const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+        render(<GameDetailPage />);
+
+        fireEvent.click(screen.getByRole("button", { name: "共有リンクをコピー" }));
+        expect((await screen.findByRole("status")).textContent).toContain("共有リンク");
+        expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/public/games/shared`);
+
+        const copyKif = screen.getByRole("button", { name: "KIF形式でコピー" });
+        writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+        fireEvent.click(copyKif);
+        expect((await screen.findByRole("alert")).textContent).toContain("棋譜のコピーに失敗");
+        expect(writeText).toHaveBeenLastCalledWith(record.kifuText);
+        expect(screen.queryByRole("status")).toBeNull();
+
+        fireEvent.click(copyKif);
+        expect((await screen.findByRole("status")).textContent).toContain("棋譜をコピー");
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+});
+
 describe("GameDetailPage の KIF テキスト", () => {
     beforeEach(() => {
         useLoaderData.mockReset();
@@ -146,7 +172,7 @@ describe("GameDetailPage の KIF テキスト", () => {
         useLoaderData.mockReturnValue(game());
 
         render(<GameDetailPage />);
-        const copy = screen.getByRole("button", { name: "コピー" });
+        const copy = screen.getByRole("button", { name: "KIF形式でコピー" });
 
         expect(copy).toHaveProperty("disabled", true);
         expect(screen.queryByText(game().kifuText)).toBeNull();

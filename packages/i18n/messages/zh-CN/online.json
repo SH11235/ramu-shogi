@@ -84,6 +84,7 @@
     "room.joinHeading": "加入房间",
     "room.nameLabel": "名称",
     "room.namePlaceholder": "请输入玩家名称",
+    "room.waitingForJoinReplyMessage": "正在确认座位。座位可能已保留，请保持此页面打开。",
     "room.connectingMessage": "连接中...",
     "room.senteFullLabel": "先手（▲）席位已满",
     "room.joinSenteButton": "作为先手加入",

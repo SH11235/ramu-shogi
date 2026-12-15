@@ -450,21 +450,19 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         moves: string[];
         passRights?: { sente: number; gote: number };
     } | null = null;
-    // panic 後の worker 再生成時に NNUE を再ロードするため、最後に読んだ源を保持する。
-    let lastLayerStacks: LayerStacksOptions | undefined;
-    let lastNnueSource: NnueLoadSource | null = null;
     let bookInfo: Extract<WorkerMessage, { type: "bookEngineInfo" }> | undefined;
     let threadedDisabled = false;
     let activeThreads: number | null = null;
 
-    /**
-     * エンジンが受け付けた設定。Worker を作り直すたびに、受け付けた順に送り直す。
-     * 断られた値を入れると、作り直しのたびに初期化が失敗するので、受け付けた後にだけ書く。
-     */
-    const acceptedOptions = new Map<string, string | number | boolean>();
-    const rememberAcceptedOption = (name: string, value: string | number | boolean) => {
-        acceptedOptions.delete(name);
-        acceptedOptions.set(name, value);
+    // NNUE の読み込みは駒得評価を解除する。Worker を作り直すときは MaterialLevel と
+    // NNUE を含め、設定ごとに最後に受け付けたコマンドを、その順で送り直す。
+    type Setting = Extract<WorkerCommandPayload, { type: "setOption" | "loadNnue" }>;
+    const nnueKey = Symbol("loadNnue");
+    const acceptedSettings = new Map<string | symbol, Setting>();
+    const rememberSetting = (command: Setting) => {
+        const key = command.type === "loadNnue" ? nnueKey : command.name;
+        acceptedSettings.delete(key);
+        acceptedSettings.set(key, command);
     };
     const warnedReasons = new Set<string>();
 
@@ -875,13 +873,6 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         return lastInitOpts?.wasmModule;
     };
 
-    const applyAcceptedOptions = async () => {
-        if (!worker) return;
-        for (const [name, value] of acceptedOptions.entries()) {
-            await postToWorkerAwait({ type: "setOption", name, value });
-        }
-    };
-
     const restoreLastPosition = async () => {
         if (!worker || !lastPosition) return;
         await postToWorkerAwait({
@@ -889,15 +880,6 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             sfen: lastPosition.sfen,
             moves: lastPosition.moves,
             passRights: lastPosition.passRights,
-        });
-    };
-
-    const restoreNnue = async () => {
-        if (!worker || !lastNnueSource) return;
-        await postToWorkerAwait({
-            type: "loadNnue",
-            source: lastNnueSource,
-            layerStacks: lastLayerStacks,
         });
     };
 
@@ -913,8 +895,9 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         }
         await postToWorkerAwait({ type: "init", opts, wasmModule });
         initialized = true;
-        await applyAcceptedOptions();
-        await restoreNnue();
+        for (const command of acceptedSettings.values()) {
+            await postToWorkerAwait(command);
+        }
         await restoreLastPosition();
         activeThreads = opts.threads ?? 1;
     };
@@ -1304,21 +1287,15 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return;
             }
 
-            if (backend === "mock") {
-                await mock.setOption(name, value);
-                rememberAcceptedOption(normalized, value);
-                return;
-            }
-
-            // 初期化 (作り直しを含む) が進行中なら終わるのを待ってから送る。初期化の中では受け付け済みの設定だけを送り直す
+            // 作り直しが進行中なら、設定を戻し終えてから新しい値を送る。
             await ensureReady();
-            if (!worker) {
+            const command: Setting = { type: "setOption", name: normalized, value };
+            if (backend === "mock" || !worker) {
                 await mock.setOption(name, value);
-                rememberAcceptedOption(normalized, value);
-                return;
+            } else {
+                await postToWorkerAwait(command);
             }
-            await postToWorkerAwait({ type: "setOption", name: normalized, value });
-            rememberAcceptedOption(normalized, value);
+            rememberSetting(command);
         },
         subscribe(handler: EngineEventHandler) {
             listeners.add(handler);
@@ -1350,10 +1327,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             listeners.clear();
             nnueLoadListeners.clear();
             lastPosition = null;
-            lastNnueSource = null;
-            lastLayerStacks = undefined;
             lastInitOpts = undefined;
-            acceptedOptions.clear();
+            acceptedSettings.clear();
             warnedReasons.clear();
             threadedDisabled = false;
             initInFlight = null;
@@ -1434,9 +1409,9 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return;
             }
             const source: NnueLoadSource = { type: "idb", id: nnueId };
-            await postToWorkerAwait({ type: "loadNnue", source, layerStacks });
-            lastNnueSource = source;
-            lastLayerStacks = layerStacks;
+            const command: Setting = { type: "loadNnue", source, layerStacks };
+            await postToWorkerAwait(command);
+            rememberSetting(command);
         },
     };
 }

@@ -52,7 +52,7 @@ function GamePage({ gameId }: { gameId: string }): ReactElement {
                     <OpenStudyButton
                         open={() => openStudyFromViewerPosition(game, getPosition())}
                         // スマホの盤の下の 1 行に収めるため、短い名前にする。
-                        label={compact ? t("seo.feature.studies.label") : undefined}
+                        label={compact ? t("app.openStudy.compactLabel") : undefined}
                         size={compact ? "compact" : "default"}
                     />
                 )}

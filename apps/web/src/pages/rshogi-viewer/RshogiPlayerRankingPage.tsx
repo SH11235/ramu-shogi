@@ -164,7 +164,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     <div className="grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center border-b border-border px-3 py-2 text-xs text-wafuu-sumi-light sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5">
                         <span>{t("viewerPage.ranking.rankColumn")}</span>
                         <span>{t("viewerPage.ranking.playerColumn")}</span>
-                        <span className="text-right">RATING</span>
+                        <span className="text-right">{t("viewerPage.ranking.ratingColumn")}</span>
                         <span className="hidden text-right sm:block">
                             {t("viewerPage.ranking.resultsColumn")}
                         </span>
@@ -241,7 +241,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                                     </strong>
                                                     {player.legacy && (
                                                         <span className="shrink-0 text-xs text-wafuu-sumi-light">
-                                                            LEGACY
+                                                            {t("viewerPage.ranking.legacyLabel")}
                                                         </span>
                                                     )}
                                                 </span>
@@ -297,7 +297,9 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 )}
 
                 <p className="text-xs leading-6 text-wafuu-sumi-light">
-                    {t("viewerPage.ranking.calculationNote")}
+                    {t("viewerPage.ranking.calculationNote", {
+                        legacy: t("viewerPage.ranking.legacyLabel"),
+                    })}
                 </p>
             </PageContainer>
         </>

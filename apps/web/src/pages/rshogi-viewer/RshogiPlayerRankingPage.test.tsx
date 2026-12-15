@@ -87,7 +87,9 @@ describe("RshogiPlayerRankingPage", () => {
         expect((await screen.findAllByText("銀将")).length).toBe(2);
         expect(screen.getByText("桂馬")).toBeTruthy();
         expect(screen.getByText("1,612")).toBeTruthy();
-        expect(screen.getByText("LEGACY")).toBeTruthy();
+        expect(screen.getByText("レート")).toBeTruthy();
+        expect(screen.getByText("旧記録")).toBeTruthy();
+        expect(screen.getByText(/旧記録.*名前だけ/)).toBeTruthy();
         expect(screen.getByText("12", { selector: "section > div > strong" })).toBeTruthy();
         expect(fetchRshogiPlayerList).toHaveBeenCalledWith(
             expect.objectContaining({

@@ -5,7 +5,7 @@ import {
     nnueSpeedStore,
     runNnueSpeedBenchmark,
 } from "@shogi/app-controller";
-import type { NnueMeta, NnueSpeedRow } from "@shogi/app-core";
+import type { NnueMeta } from "@shogi/app-core";
 import { detectParallelism, formatNodesPerSecond, nnueSpeedRows } from "@shogi/app-core";
 import { formatNumber, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
@@ -53,26 +53,6 @@ export function benchmarkRemainingSeconds(index: number, elapsedMs: number): num
         ((left - 1) * ms) / 1000,
         Math.ceil((left * ms - Math.max(0, elapsedMs)) / 1000),
     );
-}
-
-/**
- * 表に出すスレッド数。1・上限の半分・上限を基本に、いまの設定と記録のある数を足す（重なりは 1 つに）。
- * 対局で使う数（いまの設定）の値が無いと、対局での実測と見比べられないので必ず入れる。
- */
-export function speedTableThreads(
-    threadCap: number,
-    currentThreads: number,
-    recorded: readonly number[],
-): number[] {
-    const cap = Math.max(1, threadCap);
-    const threads = new Set([
-        1,
-        Math.max(1, Math.floor(cap / 2)),
-        cap,
-        currentThreads,
-        ...recorded,
-    ]);
-    return [...threads].sort((a, b) => a - b);
 }
 
 type BenchmarkState =
@@ -204,7 +184,7 @@ type Benchmark = ReturnType<typeof useNnueSpeedBenchmark>;
  * AI の行に出す、この端末での NPS。スレッド数を選んで測る欄（測り直しも同じ操作）を上に置き、
  * 記録が増えても押しやすいようにする。その下に、スレッド数ごとの計測と対局での実測を並べる。
  * 端末に無い AI も、測るときにダウンロードする（`downloadNote` で通信量を知らせる）。
- * 測れない環境（`createBenchmarkClient` が無い）では、記録があるときだけ表を出す。
+ * 記録のないスレッド数は表に出さない。計測中も、前回測った値は完了までそのまま見せる。
  */
 export function NnueSpeedTable({
     name,
@@ -238,23 +218,6 @@ export function NnueSpeedTable({
     const { state, threadCap } = benchmark;
     const [selectedThreads, setSelectedThreads] = useState(benchmark.currentThreads);
     const running = state.phase === "running" && state.contentHash === contentHash ? state : null;
-    // 測れないときは、選んで測る行（1・上限の半分・上限）を出しても空のままなので、記録のある行だけにする
-    const threadsToShow =
-        support.createBenchmarkClient === undefined
-            ? rows.map((row) => row.threads)
-            : speedTableThreads(threadCap, benchmark.currentThreads, [
-                  ...rows.map((row) => row.threads),
-                  ...(running ? [running.threads] : []),
-              ]);
-    const tableRows: NnueSpeedRow[] = threadsToShow.map(
-        (threads) =>
-            rows.find((row) => row.threads === threads) ?? {
-                threads,
-                benchmarkNps: null,
-                observedNps: null,
-                observedCount: 0,
-            },
-    );
     const totalSeconds =
         (NNUE_SPEED_BENCHMARK_POSITIONS.length * NNUE_SPEED_BENCHMARK_MS_PER_POSITION) / 1000;
     const message =
@@ -351,60 +314,62 @@ export function NnueSpeedTable({
                             {message.label}
                         </span>
                     )}
+                    {!message && !running && rows.length === 0 && (
+                        <span>{t("nnue.speed.unmeasuredLabel")}</span>
+                    )}
                 </div>
             )}
-            {/* 狭い幅や大きな文字では、表だけを横に送る（行の幅を表の幅まで広げない）。キーボードでも送れるよう、
-                領域にフォーカスできるようにする。 */}
-            <section
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
-                tabIndex={0}
-                aria-label={t("nnue.speed.tableLabel", { name })}
-                className="max-w-full overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-                <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
-                    <thead>
-                        <tr className="border-b border-border">
-                            <th className="py-1 pr-4 font-normal">
-                                {t("nnue.speed.threadCountHeading")}
-                            </th>
-                            <th className="py-1 pr-4 font-normal">NPS</th>
-                            <th className="py-1 font-normal">
-                                {t("nnue.speed.observedSpeedHeading")}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {tableRows.map((row) => (
-                            <tr key={row.threads} className="text-wafuu-sumi">
-                                <td className="py-1 pr-4">{row.threads}</td>
-                                <td className="py-1 pr-4">
-                                    {running?.threads === row.threads
-                                        ? t("nnue.speed.measuringLabel")
-                                        : row.benchmarkNps === null
-                                          ? "—"
-                                          : t("nnue.speed.estimatedNpsLabel", {
-                                                nps: formatNodesPerSecond(
-                                                    row.benchmarkNps,
-                                                    formatNumber,
-                                                ),
-                                            })}
-                                </td>
-                                <td className="py-1">
-                                    {row.observedNps === null
-                                        ? "—"
-                                        : t("nnue.speed.observedNpsLabel", {
-                                              nps: formatNodesPerSecond(
-                                                  row.observedNps,
-                                                  formatNumber,
-                                              ),
-                                              count: row.observedCount,
-                                          })}
-                                </td>
+            {/* 狭い幅や大きな文字では、表だけを横に送る。キーボードでも送れるようにする。 */}
+            {rows.length > 0 && (
+                <section
+                    // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
+                    tabIndex={0}
+                    aria-label={t("nnue.speed.tableLabel", { name })}
+                    className="max-w-full overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
+                        <thead>
+                            <tr className="border-b border-border">
+                                <th className="py-1 pr-4 font-normal">
+                                    {t("nnue.speed.threadCountHeading")}
+                                </th>
+                                <th className="py-1 pr-4 font-normal">NPS</th>
+                                <th className="py-1 font-normal">
+                                    {t("nnue.speed.observedSpeedHeading")}
+                                </th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </section>
+                        </thead>
+                        <tbody>
+                            {rows.map((row) => (
+                                <tr key={row.threads} className="text-wafuu-sumi">
+                                    <td className="py-1 pr-4">{row.threads}</td>
+                                    <td className="py-1 pr-4">
+                                        {row.benchmarkNps === null
+                                            ? "—"
+                                            : t("nnue.speed.estimatedNpsLabel", {
+                                                  nps: formatNodesPerSecond(
+                                                      row.benchmarkNps,
+                                                      formatNumber,
+                                                  ),
+                                              })}
+                                    </td>
+                                    <td className="py-1">
+                                        {row.observedNps === null
+                                            ? "—"
+                                            : t("nnue.speed.observedNpsLabel", {
+                                                  nps: formatNodesPerSecond(
+                                                      row.observedNps,
+                                                      formatNumber,
+                                                  ),
+                                                  count: row.observedCount,
+                                              })}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            )}
             {canMeasure && keptNote && (
                 <p className={noteVisible ? undefined : "invisible"} aria-hidden={!noteVisible}>
                     {keptNote}

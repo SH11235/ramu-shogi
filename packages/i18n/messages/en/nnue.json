@@ -61,7 +61,7 @@
     "speed.tableLabel": "Speed table for {name}",
     "speed.threadCountHeading": "Threads",
     "speed.observedSpeedHeading": "In-game speed",
-    "speed.measuringLabel": "Measuring",
+    "speed.unmeasuredLabel": "Not measured",
     "speed.estimatedNpsLabel": "~{nps}",
     "speed.observedNpsLabel": "~{nps} · {count, plural, one {# time} other {# times}}",
     "library.deviceLabel": "this device",

@@ -44,9 +44,6 @@ import {
 
 type SideChoice = Player | "random";
 
-/** 「簡易AI とすぐ指す」ときの考慮時間（1 秒）。 */
-const QUICK_AI_TIME = AI_TIME_CHOICES[0];
-
 function Segmented<T extends string>({
     label,
     rowLabel,
@@ -342,12 +339,10 @@ export function PlaySetupPanel({
         if (isVsAi && randomSide) {
             // 先後と相手は 1 回の更新で決める（別々に替えると、あとの更新が相手を元に戻す）。
             const side = Math.random() < 0.5 ? "sente" : "gote";
-            setup.chooseSide(side, "material", QUICK_AI_TIME);
+            setup.chooseSide(side, "material");
             setPendingNotice(t("match.setup.randomSideResult", { side: sideLabel(side) }));
         } else {
             setup.chooseOpponent("material");
-            // 「すぐ指す」ので、簡易AI の考慮時間も短くする（駒得だけの AI を 10 秒待たせない）。
-            if (isVsAi) setup.chooseAiTime(QUICK_AI_TIME);
         }
         setPendingStart(true);
     };
@@ -772,6 +767,11 @@ export function PlaySetupPanel({
                                         wrapperClassName={rows ? "col-span-2" : "min-w-0 flex-1"}
                                         className={COMPACT_SELECT_CLASS}
                                     >
+                                        {!ai.option && (
+                                            <option value={ai.value} disabled>
+                                                {play?.playerNames[side]}
+                                            </option>
+                                        )}
                                         {setup.opponentOptions.map((option) => (
                                             <option key={option.value} value={option.value}>
                                                 {option.label}
@@ -895,6 +895,12 @@ export function PlaySetupPanel({
                             wrapperClassName="min-w-0 flex-1"
                             className={COMPACT_SELECT_CLASS}
                         >
+                            {/* 一覧がそろう前に先頭の別の AI を表示しない。盤の名前と同じ表示にする。 */}
+                            {!setup.opponent && (
+                                <option value={setup.opponentValue} disabled>
+                                    {play?.playerNames[setup.aiSide]}
+                                </option>
+                            )}
                             {setup.opponentOptions.map((option) => (
                                 <option key={option.value} value={option.value}>
                                     {option.label}

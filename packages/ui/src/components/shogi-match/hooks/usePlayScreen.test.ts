@@ -79,6 +79,17 @@ function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}) {
     return { hook, imported, reset, options };
 }
 
+it("対局設定で一覧を待つ間と取得に失敗したとき、盤に簡易 AI と表示しない", () => {
+    const { hook, options } = renderPlayScreen({
+        goteNnueSelection: { presetKey: "ramu", nnueId: null },
+        isPresetsLoading: true,
+    });
+    expect(hook.result.current?.playerNames.gote).toBe("読み込み中…");
+    expect(hook.result.current?.recordPlayerNames?.gote).not.toBe("読み込み中…");
+    hook.rerender({ ...options, isPresetsLoading: false });
+    expect(hook.result.current?.playerNames.gote).toBe("配布一覧を取得できませんでした");
+});
+
 describe("usePlayScreen の研究ノートで開く", () => {
     it("局面の確定に失敗したら、後で編集を抜けても研究ノートを開かない", async () => {
         const onOpenAsStudy = vi.fn();

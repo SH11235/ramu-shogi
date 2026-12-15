@@ -11,6 +11,20 @@ import { formatSquare, getBoardLabels } from "./shogi-match/utils/coordinateForm
 
 type ShogiBoardOwner = "sente" | "gote";
 
+// 盤の余白は従来の 11px の文字で取り、広い画面では文字だけを大きくする。
+function BoardCoordinateLabel({ label }: { label: string }): ReactElement {
+    return (
+        <span className="relative">
+            <span aria-hidden="true" className="invisible">
+                {label}
+            </span>
+            <span className="absolute inset-0 flex items-center justify-center text-wafuu-sumi-light lg:text-board-coordinate">
+                {label}
+            </span>
+        </span>
+    );
+}
+
 /**
  * `--shogi-cell-size` を指定しないときのマスの大きさ（px）。Tailwind のクラスは文字列のまま書く必要が
  * あるので、`var(--shogi-cell-size,48px)` の 48 は各所に直接書く（apps/web の shogi-cell-size.test.ts で値をそろえる）。
@@ -19,10 +33,18 @@ export const DEFAULT_SHOGI_CELL_SIZE = 48;
 
 /**
  * 影を出すマスに付けるクラス。疑似要素に、盤のルートで渡した駒の画像（CSS 変数）を敷き、
- * `:hover` のときだけ半透明で見せる。
+ * `:hover` のときだけ半透明で見せる。行き先の印はボタンの後ろの兄弟なので、`peer-hover` で隠す。
  */
 const MOVE_SHADOW_CLASS =
     "after:pointer-events-none after:absolute after:inset-[5%] after:bg-contain after:bg-center after:bg-no-repeat after:opacity-0 after:content-[''] after:[background-image:var(--shogi-move-shadow-image)] [@media(hover:hover)]:hover:after:opacity-45";
+
+/** 取れる駒のあるマスの四隅に置く鉤の位置と、残す 2 辺 */
+const CAPTURE_CORNER_CLASSES = [
+    "left-[6%] top-[6%] border-l-[3px] border-t-[3px]",
+    "right-[6%] top-[6%] border-r-[3px] border-t-[3px]",
+    "bottom-[6%] left-[6%] border-b-[3px] border-l-[3px]",
+    "bottom-[6%] right-[6%] border-b-[3px] border-r-[3px]",
+] as const;
 
 export interface ShogiBoardPiece {
     owner: ShogiBoardOwner;
@@ -35,7 +57,7 @@ export interface ShogiBoardCell {
     piece: ShogiBoardPiece | null;
 }
 
-/** 選んでいる駒の「影」。マウスを乗せた行き先のマスに、この駒を半透明で出す。 */
+/** 選んでいる駒の行き先。行き先のマスすべてに印を出し、マウスを乗せたマスにはこの駒を半透明で出す。 */
 export interface ShogiBoardMoveShadow {
     /** 影として出す駒（いま選んでいる駒） */
     piece: ShogiBoardPiece;
@@ -79,11 +101,13 @@ interface ShogiBoardProps {
      */
     balanceBottomLabelSpace?: boolean;
     /**
-     * 選んでいる駒の影。行き先のマスにマウスを乗せたときだけ、CSS の `:hover` で出す
+     * 選んでいる駒の行き先。空いたマスに点、駒のあるマスに四隅の鉤を出す（タッチ端末でも出る）。
+     * 駒の影は行き先のマスにマウスを乗せたときだけ、CSS の `:hover` で出す
      * （マウスの動きを JavaScript で追わないので、動かしても再描画は起きない）。
-     * ホバーできない端末（タッチ）では出ない。
      */
     moveShadow?: ShogiBoardMoveShadow | null;
+    /** 行き先の印（点・四隅の鉤）を出すか。切っても、マウスを乗せたときの駒の影は出す */
+    showMoveTargets?: boolean;
     /** ヒントとして示す手（動かす駒のマスと行き先。打つ手は行き先だけ）。枠で示す。 */
     hintMove?: { from?: string | null; to: string; side?: ShogiBoardOwner } | null;
     /** マス目の上に重ねる矢印（候補手など）。 */
@@ -115,6 +139,7 @@ export function ShogiBoard({
     reserveBoardLabelSpace = true,
     balanceBottomLabelSpace = true,
     moveShadow = null,
+    showMoveTargets = true,
     hintMove = null,
     arrows,
     overlay,
@@ -205,13 +230,13 @@ export function ShogiBoard({
             {/* 盤外ラベル: 筋（上） */}
             <div
                 className={cn(
-                    "grid grid-cols-9 py-0.5 text-center text-[11px] font-semibold text-muted-foreground ml-[1.25em] mr-[1.25em]",
+                    "grid grid-cols-9 py-0.5 text-center text-[11px] font-semibold ml-[1.25em] mr-[1.25em]",
                     showBoardLabels ? "visible" : "invisible",
                     !hasLabelSpace && "hidden",
                 )}
             >
                 {files.map((label) => (
-                    <span key={label}>{label}</span>
+                    <BoardCoordinateLabel key={label} label={label} />
                 ))}
             </div>
             <div className={cn("flex", !hasLabelSpace && "justify-center")}>
@@ -344,25 +369,23 @@ export function ShogiBoard({
                                                   })
                                         }
                                         className={cn(
-                                            "absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
-                                            "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
+                                            "peer absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
+                                            // 選んだマスの太い枠を、マウスが乗っている間も細い枠で上書きしない
+                                            !isSelected &&
+                                                "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
                                             // タッチ選択・長押しメニュー防止
                                             "select-none [-webkit-touch-callout:none]",
                                             // ドラッグ可能時はスクロールも防止
                                             isDraggable ? "touch-none" : "touch-manipulation",
                                             // 背景色: ハイライト時は専用色、通常時はチェッカーパターン
                                             !isHighlighted && baseTone,
-                                            // 移動先ハイライト - 濃い金色
-                                            isLastMoveTo &&
-                                                !isSelected &&
-                                                "bg-shogi-last-move-to ring-2 ring-inset ring-shogi-last-move-to-ring",
-                                            // 移動元ハイライト - 薄い金色（痕跡）
+                                            isLastMoveTo && !isSelected && "bg-shogi-last-move-to",
                                             isLastMoveFrom &&
                                                 !isSelected &&
-                                                "bg-shogi-last-move-from ring-1 ring-inset ring-shogi-last-move-from-ring",
-                                            // 選択中 - リング + 薄い金色背景
+                                                "bg-shogi-last-move-from",
+                                            // 金の地は榧とほぼ同じ明るさなので、選んだことは暗い金の太い枠で示す
                                             isSelected &&
-                                                "bg-wafuu-kin ring-[3px] ring-inset ring-wafuu-shu",
+                                                "bg-wafuu-kin ring-4 ring-inset ring-shogi-selected-ring",
                                             // 選んでいる駒の影（行き先のマスだけ。ホバーできる端末のみ）
                                             isShadowTarget && MOVE_SHADOW_CLASS,
                                             isShadowTarget &&
@@ -408,11 +431,44 @@ export function ShogiBoard({
                                             </span>
                                         ) : null}
                                         {squareNotation !== "none" && (
-                                            <span className="pointer-events-none absolute left-1 top-1 text-[9px] font-medium text-shogi-coord-text">
+                                            <span
+                                                className={cn(
+                                                    "pointer-events-none absolute left-1 top-1 text-[9px] font-medium",
+                                                    // 移動先の濃い金は座標の文字色と同じ明るさなので、墨で書く
+                                                    isLastMoveTo
+                                                        ? "text-wafuu-sumi"
+                                                        : "text-shogi-coord-text",
+                                                )}
+                                            >
                                                 {formatSquare(cell.id, squareNotation)}
                                             </span>
                                         )}
                                     </button>
+                                    {isShadowTarget && showMoveTargets && (
+                                        <span
+                                            aria-hidden
+                                            data-move-target={cell.piece ? "capture" : "empty"}
+                                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center [@media(hover:hover)]:peer-hover:opacity-0"
+                                        >
+                                            {cell.piece ? (
+                                                CAPTURE_CORNER_CLASSES.map((corner) => (
+                                                    <span
+                                                        key={corner}
+                                                        className={cn(
+                                                            "absolute h-1/4 w-1/4",
+                                                            // 取り返す手の行き先は直前の手の濃い金の上なので、墨で描いて見分ける
+                                                            isLastMoveTo
+                                                                ? "border-wafuu-sumi/80"
+                                                                : "border-shogi-border/80",
+                                                            corner,
+                                                        )}
+                                                    />
+                                                ))
+                                            ) : (
+                                                <span className="h-[26%] w-[26%] rounded-full bg-shogi-border/70" />
+                                            )}
+                                        </span>
+                                    )}
                                     {isPromotionSquare && onPromotionChoice && (
                                         <div
                                             // 行き先のマスの外（盤の内側へ寄せた上か下）に、マス 3 つ分の幅で左右に
@@ -485,13 +541,13 @@ export function ShogiBoard({
                 {/* 盤外ラベル: 段（右） */}
                 <div
                     className={cn(
-                        "flex flex-col justify-around px-0.5 text-[11px] font-semibold text-muted-foreground",
+                        "flex flex-col justify-around px-0.5 text-[11px] font-semibold",
                         showBoardLabels ? "visible" : "invisible",
                         !hasLabelSpace && "hidden",
                     )}
                 >
                     {ranks.map((label) => (
-                        <span key={label}>{label}</span>
+                        <BoardCoordinateLabel key={label} label={label} />
                     ))}
                 </div>
             </div>

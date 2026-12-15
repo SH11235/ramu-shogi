@@ -277,6 +277,12 @@ export interface StudyAnalysisSettingsSummary {
 
 /** 画面が解析を操作するための窓口。 */
 export interface StudyAnalysisController {
+    /** 全体の解析の終了理由。保存状態や、後から表示される別の通知とは区別する。 */
+    fullOutcome?: {
+        kind: "completed" | "interrupted" | "failed";
+        detail: string;
+        saveFailed?: boolean;
+    };
     /** 実行中の解析。`full` = 全体、`deep` = いまの局面を深く。 */
     mode: "full" | "deep" | null;
     /** AI の準備中（ダウンロードの確認など）。 */
@@ -563,7 +569,28 @@ export function useStudyAnalysis({
     const [deepLayer, setDeepLayer] = useState<StudyLayerRef | null>(null);
     const [completedRuns, setCompletedRuns] = useState(0);
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
-    const runFailedRef = useRef(false);
+    const runErrorRef = useRef<string | null>(null);
+    // 読み終えたあとに保存結果が届く。次の解析の通知には反映しない。
+    const fullRunRef = useRef<symbol | null>(null);
+    const [lastFull, setLastFull] = useState<{
+        id: symbol;
+        docId: string;
+        saveFailed: boolean;
+        outcome?: NonNullable<StudyAnalysisController["fullOutcome"]>;
+    } | null>(null);
+    const finishFull = (completed: boolean): void => {
+        const id = fullRunRef.current;
+        if (id === null) return;
+        fullRunRef.current = null;
+        const error = runErrorRef.current;
+        const outcome: NonNullable<StudyAnalysisController["fullOutcome"]> =
+            error !== null
+                ? { kind: "failed", detail: error }
+                : completed
+                  ? { kind: "completed", detail: t("study.candidates.fullRunFinishedNotice") }
+                  : { kind: "interrupted", detail: t("study.analysisRun.interruptedNotice") };
+        setLastFull((previous) => (previous?.id === id ? { ...previous, outcome } : previous));
+    };
     /** 続きから読める読みを始めたときのスレッド数（スレッド数を変えたら、続きではなく読み直す）。 */
     const [deepThreads, setDeepThreads] = useState<number | null>(null);
     /**
@@ -627,11 +654,17 @@ export function useStudyAnalysis({
         if (buffer.ops.length === 0) return;
         const ops = buffer.ops;
         buffer.ops = [];
+        const id = fullRunRef.current;
         const outcome = latestRef.current.onApplyOps(ops);
         if (outcome instanceof Promise) {
             void outcome.then((saved) => {
                 // 保存できなかった理由は呼び出し側が画面に出す。ここでは黙って続けないよう止める。
-                if (!saved && mountedRef.current && stopOnFailure()) void cancelRef.current();
+                if (saved || !mountedRef.current) return;
+                if (id !== null)
+                    setLastFull((previous) =>
+                        previous?.id === id ? { ...previous, saveFailed: true } : previous,
+                    );
+                if (stopOnFailure()) void cancelRef.current();
             });
         }
     };
@@ -808,22 +841,19 @@ export function useStudyAnalysis({
             // 保存を待たずに終えるので、そのあとに始めた解析は、この保存の失敗で止めない。
             const generation = generationRef.current;
             flushResults(() => generationRef.current === generation);
-            if (!runFailedRef.current) setCompletedRuns((count) => count + 1);
+            finishFull(true);
+            if (runErrorRef.current === null) setCompletedRuns((count) => count + 1);
             setMode(null);
             setLive(null);
             latestRef.current.onFlush?.();
         },
         onError: (ply, error) => {
-            runFailedRef.current = true;
+            const text = isEngineCommandError(error, "evaluatorInUse")
+                ? t("study.analysis.builtInEngineBusyError")
+                : t("study.analysis.somePositionsFailedError");
+            runErrorRef.current = text;
             console.error(`[study] 解析に失敗しました (ply=${ply}):`, error);
-            if (isEngineCommandError(error, "evaluatorInUse")) {
-                setMessage({
-                    text: t("study.analysis.builtInEngineBusyError"),
-                    type: "error",
-                });
-                return;
-            }
-            setMessage({ text: t("study.analysis.somePositionsFailedError"), type: "error" });
+            setMessage({ text, type: "error" });
         },
     });
 
@@ -1001,7 +1031,10 @@ export function useStudyAnalysis({
         setMode(nextMode);
         // 全体解析は一括、深い解析（続きから読めないときの、止めるまで読み続ける読み）は 1 局面として数える
         track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
-        runFailedRef.current = false;
+        runErrorRef.current = null;
+        const id = nextMode === "full" ? Symbol() : null;
+        fullRunRef.current = id;
+        if (id !== null) setLastFull({ id, docId: latestRef.current.doc.id, saveFailed: false });
         pool.start(jobs, {
             nnueId: resolved?.nnueId ?? null,
             layerStacks: resolved?.layerStacks,
@@ -1352,6 +1385,7 @@ export function useStudyAnalysis({
             // 取り消してしまう）。
             flushResults(() => false);
             if (!mountedRef.current) return;
+            finishFull(false);
             setMode(null);
             setLive(null);
             latestRef.current.onFlush?.();
@@ -1510,6 +1544,10 @@ export function useStudyAnalysis({
     return {
         controller: {
             mode: activeMode,
+            fullOutcome:
+                lastFull?.docId === doc.id && lastFull.outcome
+                    ? { ...lastFull.outcome, saveFailed: lastFull.saveFailed }
+                    : undefined,
             isPreparing,
             isPreparingFull: preparing?.kind === "full",
             preparingReading: preparing?.kind === "deep" ? preparing : undefined,

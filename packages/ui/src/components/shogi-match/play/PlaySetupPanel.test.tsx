@@ -1,4 +1,4 @@
-import type { NnueSelection, PresetWithStatus } from "@shogi/app-core";
+import type { NnueSelection, Player, PresetWithStatus } from "@shogi/app-core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { type PlayScreenConfig, ShogiMatchProvider } from "../ShogiMatchContext";
-import type { SideSetting } from "../types";
+import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../types";
 import { DEFAULT_DISPLAY_SETTINGS, DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { PlaySetupPanel } from "./PlaySetupPanel";
 
@@ -17,6 +17,13 @@ vi.mock("../contexts/MatchStateContext", () => ({
 const HUMAN: SideSetting = { role: "human" };
 const AI: SideSetting = { role: "engine", engineId: "wasm" };
 const CLOCK = { mainMs: 0, byoyomiMs: 30_000, incrementMs: 0, enabled: true };
+
+type StartSettings = {
+    side: Player;
+    clock: ClockSettings[Player];
+    limit: EngineSearchLimit;
+    selection: NnueSelection;
+};
 
 const RAMU_PRESET = {
     config: {
@@ -37,17 +44,45 @@ function Harness({
     play,
     initialSides,
     initialGote,
+    limit = { kind: "clock" },
+    presets = [RAMU_PRESET],
+    aiClock = CLOCK,
+    onStarted,
 }: {
     play: PlayScreenConfig;
     initialSides: { sente: SideSetting; gote: SideSetting };
     initialGote: NnueSelection;
+    limit?: EngineSearchLimit;
+    presets?: PresetWithStatus[];
+    aiClock?: ClockSettings[Player];
+    onStarted?: (settings: StartSettings) => void;
 }): ReactElement {
+    const [limits, setLimits] = useState<EngineSearchLimits>({
+        sente: { kind: "clock" },
+        gote: limit,
+    });
     const [sides, setSides] = useState(initialSides);
-    const [time, setTime] = useState<ClockSettings>({ sente: CLOCK, gote: CLOCK });
+    const [time, setTime] = useState<ClockSettings>({ sente: CLOCK, gote: aiClock });
     const [gote, setGote] = useState(initialGote);
     const [sente, setSente] = useState<NnueSelection>({ presetKey: null, nnueId: null });
     return (
-        <ShogiMatchProvider config={{ play }}>
+        <ShogiMatchProvider
+            config={{
+                play: {
+                    ...play,
+                    startMatch: async () => {
+                        const side = sides.sente.role === "engine" ? "sente" : "gote";
+                        onStarted?.({
+                            side,
+                            clock: time[side],
+                            limit: limits[side],
+                            selection: side === "sente" ? sente : gote,
+                        });
+                        await play.startMatch();
+                    },
+                },
+            }}
+        >
             <MatchSettingsProvider
                 sides={sides}
                 onSidesChange={setSides}
@@ -59,14 +94,14 @@ function Harness({
                 isDevMode={false}
                 engineThreads={{ sente: 0, gote: 0 }}
                 onEngineThreadsChange={() => {}}
-                engineSearchLimits={{ sente: { kind: "clock" }, gote: { kind: "clock" } }}
-                onEngineSearchLimitsChange={() => {}}
+                engineSearchLimits={limits}
+                onEngineSearchLimitsChange={setLimits}
                 senteNnueSelection={sente}
                 onSenteNnueSelectionChange={setSente}
                 goteNnueSelection={gote}
                 onGoteNnueSelectionChange={setGote}
                 nnueList={[]}
-                presets={[RAMU_PRESET]}
+                presets={presets}
                 internalEngineId="wasm"
                 engineOptions={[
                     {
@@ -94,7 +129,16 @@ function renderPanel(
     {
         startMatch = vi.fn(async () => {}),
         gote = { presetKey: null, nnueId: null },
-    }: { startMatch?: () => Promise<void>; gote?: NnueSelection } = {},
+        limit,
+        aiClock,
+        onStarted,
+    }: {
+        startMatch?: () => Promise<void>;
+        gote?: NnueSelection;
+        limit?: EngineSearchLimit;
+        aiClock?: ClockSettings[Player];
+        onStarted?: (settings: StartSettings) => void;
+    } = {},
 ) {
     const play = {
         phase: "setup",
@@ -106,7 +150,16 @@ function renderPanel(
         playerNames: { sente: "あなた", gote: "AI" },
         editTurn: "sente",
     } as unknown as PlayScreenConfig;
-    render(<Harness play={play} initialSides={sides} initialGote={gote} />);
+    render(
+        <Harness
+            play={play}
+            initialSides={sides}
+            initialGote={gote}
+            limit={limit}
+            aiClock={aiClock}
+            onStarted={onStarted}
+        />,
+    );
 }
 
 const downloadNote = () =>
@@ -165,6 +218,69 @@ describe("PlaySetupPanel の開始ボタン", () => {
 
     describe("「ダウンロードせずに簡易 AI と指す」の注記", () => {
         const RAMU: NnueSelection = { presetKey: "ramu", nnueId: null };
+
+        it("一覧が届くまで選択欄は盤と同じ仮の名前を出し、別の AI を表示しない", () => {
+            const play = {
+                phase: "setup",
+                playerNames: { sente: "あなた", gote: "読み込み中…" },
+            } as PlayScreenConfig;
+            const props = { play, initialSides: { sente: HUMAN, gote: AI }, initialGote: RAMU };
+            const view = render(<Harness {...props} presets={[]} />);
+            const select = document.querySelector<HTMLSelectElement>("#play-setup-opponent");
+            expect(select?.value).toBe("preset:ramu");
+            expect(select?.selectedOptions[0].textContent).toBe("読み込み中…");
+            expect(select?.selectedOptions[0].disabled).toBe(true);
+            view.rerender(<Harness {...props} />);
+            expect(select?.selectedOptions[0].textContent).toContain("RAMU");
+            expect(select?.selectedOptions[0].disabled).toBe(false);
+        });
+
+        const standardClock = { ...CLOCK, byoyomiMs: 10_000 };
+        const customClock = { ...CLOCK, mainMs: 240_000, byoyomiMs: 7_000, incrementMs: 2_000 };
+        for (const { choice, coin, side } of [
+            { choice: "先手", coin: null, side: "gote" },
+            { choice: "振り駒 (先手)", coin: 0.1, side: "gote" },
+            { choice: "振り駒 (後手)", coin: 0.9, side: "sente" },
+        ] as const) {
+            it.each([
+                { label: "1 手 10 秒", clock: standardClock, limit: { kind: "clock" } },
+                { label: "指定の時間", clock: customClock, limit: { kind: "clock" } },
+                { label: "ノード数", clock: customClock, limit: { kind: "nodes", nodes: 50000 } },
+                { label: "深さ", clock: customClock, limit: { kind: "depth", depth: 8 } },
+            ] as const)(
+                `簡易 AI（${choice}）は $label と考慮時間を変えずに始める`,
+                async ({ clock, limit }) => {
+                    const onStarted = vi.fn();
+                    const startMatch = vi.fn(async () => {});
+                    renderPanel(null, undefined, {
+                        startMatch,
+                        gote: RAMU,
+                        aiClock: clock,
+                        limit,
+                        onStarted,
+                    });
+                    if (coin !== null) fireEvent.click(screen.getByText("振り駒"));
+                    const button = screen.getByRole("button", {
+                        name: "ダウンロードせずに簡易 AI と指す",
+                    });
+                    const random =
+                        coin === null ? null : vi.spyOn(Math, "random").mockReturnValue(coin);
+                    try {
+                        fireEvent.click(button);
+                    } finally {
+                        random?.mockRestore();
+                    }
+                    await act(async () => {});
+                    expect(startMatch).toHaveBeenCalledOnce();
+                    expect(onStarted).toHaveBeenCalledExactlyOnceWith({
+                        side,
+                        clock,
+                        limit,
+                        selection: { presetKey: null, nnueId: null },
+                    });
+                },
+            );
+        }
 
         it("始めるのを待つ間は、消えずに高さを空けたままにする", async () => {
             let settle: () => void = () => {};

@@ -159,6 +159,12 @@ const RESERVED_ROW_HEIGHT: Record<HandFrame, string> = {
     outline: "min-h-[calc(var(--shogi-cell-size,48px)*0.8+16px)]",
 };
 
+/**
+ * 駒のある段 (medium の駒 0.8c と駒の枠・段の線で 10px) とちょうど同じ高さ。縦を詰めたい画面で使う。
+ * 手を送って持ち駒が増減しても、段の高さは変わらない。
+ */
+const FIT_RESERVED_ROW_HEIGHT = "min-h-[max(34px,calc(var(--shogi-cell-size,48px)*0.8+10px))]";
+
 // コンテナ用のサイズ設定
 const CONTAINER_SIZE_CONFIG = {
     compact: {
@@ -235,7 +241,7 @@ interface HandPiecesDisplayProps {
      * 横長の段で、持ち駒が無くても 1 段分の高さを取る（駒を取った・打ったときに盤が上下に動かないように）。
      * 縦の駒台は盤の高さに合わせるので効かない。
      */
-    reserveHeight?: boolean | "compact";
+    reserveHeight?: boolean | "compact" | "fit";
     /**
      * 横長の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で、どちらの駒台かを示す）。
      * `reserveHeight` で高さを取る段は、この指定が無くても印を出す。
@@ -296,7 +302,11 @@ export function HandPiecesDisplay({
         shouldHideEmptyPieces && allPiecesEmpty && isCompactLayout && !vertical && !markEmptyRow;
     const reservesHeight = reserveHeight && !vertical;
     const reservedRowHeight =
-        reserveHeight === "compact" ? "min-h-[34px]" : RESERVED_ROW_HEIGHT[frame];
+        reserveHeight === "compact"
+            ? "min-h-[34px]"
+            : reserveHeight === "fit"
+              ? FIT_RESERVED_ROW_HEIGHT
+              : RESERVED_ROW_HEIGHT[frame];
     if (isRowHidden && !reservesHeight) {
         return null;
     }

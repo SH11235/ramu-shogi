@@ -502,11 +502,31 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return stagingRobotsResponse();
     }
 
-    if (pathname === "/book-viewer")
-        return Response.redirect(new URL(`/studies${url.search}`, url.origin).toString(), 301);
-
     const legacyRedirect = legacyPublicGameRedirect(url);
     if (legacyRedirect) return legacyRedirect;
+
+    const screenPath = splitLocalePrefix(pathname).path;
+    if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        (screenPath === "/book-viewer" || screenPath === "/book-viewer/")
+    ) {
+        // 旧 URL には通常の未発見画面を表示するが、転送や SPA の 200 は返さない。
+        const shell = await env.ASSETS.fetch(
+            new Request(new URL("/", url.origin), { method: request.method }),
+        );
+        const html = shell.ok && shell.headers.get("content-type")?.includes("text/html");
+        const response = new Response(
+            request.method === "HEAD" ? null : html ? shell.body : "Not Found",
+            {
+                status: 404,
+                headers: {
+                    "content-type": html ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",
+                    "cache-control": "no-store",
+                },
+            },
+        );
+        return withStandardHeaders(response, resolveRobotsTag(hostname, pathname) ?? "noindex");
+    }
 
     const redirect = localeRedirect(request, url);
     if (redirect) return redirect;

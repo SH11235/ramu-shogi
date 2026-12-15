@@ -13,6 +13,7 @@
     "notFound.description": "The URL may have changed, or the page may have been deleted.",
     "notFound.homeLink": "Home",
     "openStudy.openButton": "Open in Study",
+    "openStudy.compactLabel": "Study",
     "openStudy.preparingMessage": "Preparing…",
     "authSession.timeoutError": "Could not verify sign-in status (timeout)",
     "authSession.sessionRequestError": "Request failed ({status})",

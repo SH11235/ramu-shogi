@@ -22,16 +22,20 @@ const visibilityOptions = [
 
 export function StudyShareDialog({
     studyId,
+    nodeId = null,
     api,
     unavailableReason,
     onClose,
 }: {
     studyId: string;
+    nodeId?: string | null;
     api: Pick<StudyApiClient, "get" | "setVisibility">;
     unavailableReason: string | null;
     onClose: () => void;
 }): ReactElement {
     const [visibility, setVisibility] = useState<StudyVisibility | null>(null);
+    const [isNodeSaved, setIsNodeSaved] = useState(false);
+    const [startHere, setStartHere] = useState(false);
     const [notSharable, setNotSharable] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [reloadCount, setReloadCount] = useState(0);
@@ -45,6 +49,7 @@ export function StudyShareDialog({
         if (unavailableReason !== null) return;
         let cancelled = false;
         setVisibility(null);
+        setIsNodeSaved(false);
         setNotSharable(null);
         setError(null);
         setStatus(null);
@@ -56,7 +61,8 @@ export function StudyShareDialog({
                 const result = await api.get(studyId);
                 if (cancelled || version !== readVersion.current) return;
                 if (result.ok) {
-                    const current = result.data.study.visibility;
+                    const { visibility: current, tree } = result.data.study;
+                    setIsNodeSaved(nodeId !== null && Object.hasOwn(tree.nodes, nodeId));
                     const confirmation = confirmingSave.current;
                     setVisibility(current);
                     setNotSharable(null);
@@ -104,7 +110,7 @@ export function StudyShareDialog({
             window.removeEventListener("focus", onFocus);
             document.removeEventListener("visibilitychange", onVisibilityChange);
         };
-    }, [api, studyId, unavailableReason, reloadCount]);
+    }, [api, studyId, nodeId, unavailableReason, reloadCount]);
 
     const changeVisibility = async (next: StudyVisibility): Promise<void> => {
         if (unavailableReason !== null || visibility === null || pendingSave.current) return;
@@ -137,8 +143,9 @@ export function StudyShareDialog({
     };
 
     const disabledReason = unavailableReason ?? notSharable;
-    const shareUrl = new URL(`/studies/${encodeURIComponent(studyId)}`, window.location.origin)
-        .href;
+    const url = new URL(`/studies/${encodeURIComponent(studyId)}`, window.location.origin);
+    if (startHere && isNodeSaved && nodeId !== null) url.searchParams.set("node", `n-${nodeId}`);
+    const shareUrl = url.href;
     const copyShareUrl = async (): Promise<void> => {
         setError(null);
         setStatus(null);
@@ -195,7 +202,7 @@ export function StudyShareDialog({
                             </div>
                         )}
                         {visibility === "unlisted" && (
-                            <div className="grid gap-2">
+                            <div className="grid grid-cols-1 gap-2">
                                 <div>
                                     <h3 className="font-semibold text-wafuu-sumi">
                                         {t("studiesPage.share.linkHeading")}
@@ -204,6 +211,27 @@ export function StudyShareDialog({
                                         {t("studiesPage.share.linkDescription")}
                                     </p>
                                 </div>
+                                {nodeId !== null &&
+                                    (isNodeSaved ? (
+                                        <label className="flex min-h-10 items-center gap-2 text-sm text-wafuu-sumi">
+                                            <input
+                                                type="checkbox"
+                                                checked={startHere}
+                                                disabled={isSaving}
+                                                onChange={(event) => {
+                                                    setStartHere(event.target.checked);
+                                                    setStatus(null);
+                                                    setError(null);
+                                                }}
+                                                className="size-4 shrink-0 accent-wafuu-shu"
+                                            />
+                                            {t("studiesPage.share.startAtPosition")}
+                                        </label>
+                                    ) : (
+                                        <p className="text-xs text-wafuu-sumi-light">
+                                            {t("studiesPage.share.positionNotSynced")}
+                                        </p>
+                                    ))}
                                 <div className="flex items-center gap-2">
                                     <input
                                         aria-label={t("studiesPage.share.linkLabel")}
@@ -215,6 +243,7 @@ export function StudyShareDialog({
                                     <Button
                                         type="button"
                                         variant="outline"
+                                        className="shrink-0"
                                         disabled={isSaving}
                                         onClick={() => void copyShareUrl()}
                                     >

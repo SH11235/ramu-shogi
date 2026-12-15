@@ -1,8 +1,11 @@
 import {
     applyStudyOps,
+    applyUsiMoveStrict,
     buildStudyLayerSpec,
+    createInitialPositionState,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
+    positionToBookKey,
     type StudyAnalysisResult,
     type StudyDocument,
     type StudyLayerSpec,
@@ -448,7 +451,10 @@ export const 全体の解析が終わった: Story = {
     args: {
         doc: analyzed.doc,
         analysis: createAnalysis({ mode: "full", progress: { completed: 4, total: 5 } }),
-        nextAnalysis: createAnalysis({ completedRuns: 1 }),
+        nextAnalysis: createAnalysis({
+            completedRuns: 1,
+            fullOutcome: { kind: "completed", detail: "全体の解析が終わりました" },
+        }),
     },
 };
 
@@ -489,6 +495,105 @@ export const 読む_記録より浅い読み直し: Story = {
         analysis: createAnalysis({
             mode: "deep",
             live: live(analyzedIds[0], { preview: preview(cp(12), 8, ["2g2f", "8c8d"]) }),
+        }),
+    },
+};
+
+/** 解析帯の狭幅確認: 保存した深い解析・異なる今回の候補・詰み評価を並べる。 */
+export const 解析帯_深い記録と今回: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: applyStudyOps(analyzed.doc, [
+            putScoreOp(analyzedIds[2], cp(1284), {
+                depth: 32,
+                pv: ["8h2b+", "3a2b", "2g2f"],
+            }),
+        ]),
+        initialPly: 2,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[2], {
+                depth: 8,
+                preview: preview({ kind: "mate", winner: "gote", plies: 127 }, 8, ["2g2f", "8c8d"]),
+            }),
+        }),
+    },
+};
+
+export const 解析帯_今回だけ: Story = {
+    beforeEach: withAutoAnalyze(true),
+    args: {
+        doc: unanalyzed.doc,
+        initialPly: 2,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(ids[2], {
+                depth: 18,
+                preview: preview(cp(126), 18, ["2g2f", "8c8d"]),
+            }),
+        }),
+    },
+};
+
+/** 幅が最小でも、記録と今回の手が上下に重なったり、成・不成が切れたりしない。 */
+export const 解析帯_狭幅で成と不成: Story = {
+    ...解析帯_深い記録と今回,
+    args: {
+        ...解析帯_深い記録と今回.args,
+        analysis: createAnalysis({
+            mode: "deep",
+            live: live(analyzedIds[2], {
+                depth: 8,
+                preview: preview(cp(-31998), 8, ["8h2b", "3a2b"]),
+            }),
+        }),
+    },
+    parameters: {
+        viewport: {
+            options: { narrow: { name: "320×667", styles: { width: "320px", height: "667px" } } },
+        },
+    },
+    globals: { viewport: { value: "narrow", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const rows = canvasElement.querySelectorAll<HTMLElement>("[data-study-band-row]");
+        await expect(rows).toHaveLength(2);
+        for (const [index, title] of ["☗2二角成(88)", "☗2二角不成(88)"].entries()) {
+            const move = within(rows[index]).getByTitle(title);
+            await expect(move).toBeVisible();
+            const field = move.parentElement;
+            if (!field) throw new Error("指し手の欄がありません");
+            await expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1);
+            await expect(move.getBoundingClientRect().height).toBeLessThanOrEqual(
+                rows[index].clientHeight,
+            );
+        }
+    },
+};
+
+export const 解析帯_切: Story = {
+    args: { ...解析帯_深い記録と今回.args, analysis: createAnalysis() },
+};
+
+export const 解析帯_詰み探索完了: Story = {
+    beforeEach: () => {
+        localStorage.setItem("shogi:studyReadMode", JSON.stringify("mate"));
+    },
+    args: {
+        ...解析帯_深い記録と今回.args,
+        analysis: createAnalysis(),
+        mate: createMate({
+            results: new Map([
+                [
+                    analyzedIds[2],
+                    {
+                        status: "done",
+                        mate: { kind: "noMate" },
+                        mateMs: 144,
+                        threat: null,
+                        threatMs: null,
+                    },
+                ],
+            ]),
         }),
     },
 };
@@ -1184,5 +1289,91 @@ export const 読む_別のAIの途中の値では印が付かない: Story = {
         await expect(
             within(thirdMove).queryByRole("img", { name: "悪手" }),
         ).not.toBeInTheDocument();
+    },
+};
+
+/** 平手から `moves` を指した局面の、定跡のキー（盤面・手番・持ち駒）。 */
+const bookKeyAfter = (...moves: string[]): string => {
+    let state = createInitialPositionState();
+    for (const move of moves) {
+        const result = applyUsiMoveStrict(state, move);
+        if (!result.ok) throw new Error(move);
+        state = result.next;
+    }
+    return positionToBookKey(state);
+};
+
+/** やねうら王形式の定跡ファイル（局面の順に並べる）。値は指した側から見た値。 */
+const sampleBook = (() => {
+    const entries: Record<string, string[]> = {
+        [bookKeyAfter("7g7f", "3c3d", "2g2f")]: [
+            "8c8d none -45 32 1520",
+            "4c4d none -62 30 830",
+            "3a4b none -70 28 214",
+            "9c9d none 12 24 35",
+        ],
+        [bookKeyAfter("7g7f", "3c3d", "2g2f", "8c8d")]: [
+            "2f2e none 48 30 1210",
+            "6i7h none 40 28 402",
+        ],
+    };
+    return [
+        "#YANEURAOU-DB2016 1.00",
+        ...Object.keys(entries)
+            .sort()
+            .flatMap((key) => [`sfen ${key} 1`, ...entries[key]]),
+        "",
+    ].join("\n");
+})();
+
+/** 研究ノートの画面の「定跡ファイルを選ぶ」で、ファイルを選んだことにする。 */
+const openBookFile =
+    (text: string, name = "standard_book.db") =>
+    async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+        const input = await waitFor(() => {
+            const found = canvasElement.querySelector<HTMLInputElement>(
+                'input[type="file"][accept=".db"]',
+            );
+            if (!found) throw new Error("定跡ファイルの入力が無い");
+            return found;
+        });
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([text], name));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await within(canvasElement).findByRole("button", { name: /へ進む$/ });
+    };
+
+/** 定跡ファイルを開いた局面。定跡の手は先手から見た評価値で並び、ノートにある手は太字。 */
+export const 定跡_pc: Story = {
+    args: { doc: analyzed.doc, initialPly: 3 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+    play: openBookFile(sampleBook),
+};
+
+export const 定跡_スマホ: Story = {
+    args: { doc: analyzed.doc, initialPly: 3 },
+    globals: { viewport: { value: "phone", isRotated: false } },
+    play: openBookFile(sampleBook),
+};
+
+/** 定跡に無い局面へ進んだとき。 */
+export const 定跡にない局面_pc: Story = {
+    args: { doc: analyzed.doc, initialPly: 1 },
+    globals: { viewport: { value: "desktop", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const input = await waitFor(() => {
+            const found = canvasElement.querySelector<HTMLInputElement>(
+                'input[type="file"][accept=".db"]',
+            );
+            if (!found) throw new Error("定跡ファイルの入力が無い");
+            return found;
+        });
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([sampleBook], "standard_book.db"));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await canvas.findByText("定跡にない局面");
     },
 };

@@ -9,6 +9,7 @@
     "detail.visibilityLabel": "公开范围",
     "detail.sharingRequiresVerifiedEmail": "仅已验证邮箱的账号可设为凭链接可见或公开。",
     "detail.shareLinkLabel": "分享链接",
+    "detail.copyShareLinkButton": "复制分享链接",
     "detail.openShareLinkButton": "打开",
     "detail.kifLabel": "KIF 文本",
     "detail.kifCopied": "已复制棋谱。",

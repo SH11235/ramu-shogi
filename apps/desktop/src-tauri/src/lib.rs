@@ -591,6 +591,18 @@ fn parse_position(
     moves: Option<Vec<String>>,
     pass_rights: Option<PassRightsInput>,
 ) -> Result<Position, String> {
+    parse_position_moves(
+        sfen,
+        moves.iter().flatten().map(String::as_str),
+        pass_rights,
+    )
+}
+
+fn parse_position_moves<'a>(
+    sfen: &str,
+    moves: impl Iterator<Item = &'a str>,
+    pass_rights: Option<PassRightsInput>,
+) -> Result<Position, String> {
     let mut position = Position::new();
 
     if sfen.trim() == "startpos" {
@@ -603,6 +615,13 @@ fn parse_position(
             .map_err(|e| format!("Failed to parse SFEN: {e}"))?;
     }
 
+    // 合法手の生成は各色の玉が 1 枚までであることを前提にする。
+    for color in [Color::Black, Color::White] {
+        if position.pieces(color, PieceType::King).count() > 1 {
+            return Err(format!("{color:?} has more than one king"));
+        }
+    }
+
     // パス権を有効化（movesを適用する前に設定）
     if let Some(pr) = pass_rights {
         position.enable_pass_rights(pr.sente, pr.gote);
@@ -610,12 +629,18 @@ fn parse_position(
     // 詰将棋の攻め方など玉の無い側がある局面では、set_sfen が既定の升への利きを王手として残す
     position.clear_checkers_without_king();
 
-    if let Some(moves) = moves {
-        for mv in moves {
-            let parsed =
-                Move::from_usi(&mv).ok_or_else(|| format!("Invalid move in position: {mv}"))?;
-            position.do_move_allowing_missing_kings(parsed);
+    for mv in moves {
+        let parsed =
+            Move::from_usi_strict(mv).ok_or_else(|| format!("Invalid move in position: {mv}"))?;
+        let mut legal = MoveList::new();
+        generate_legal_allowing_missing_kings(&position, &mut legal);
+        if !legal
+            .iter()
+            .any(|candidate| candidate.raw() == parsed.raw())
+        {
+            return Err(format!("Illegal move in position: {mv}"));
         }
+        position.do_move_allowing_missing_kings(parsed);
     }
 
     Ok(position)
@@ -1217,6 +1242,31 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn parse_position_checks_each_move_and_preserves_study_rules() {
+        use super::{PassRightsInput, parse_position};
+
+        for invalid in ["5e5d", "7f7e", "pass", "0000", "none", "B*5e", "3c3dx"] {
+            let moves = vec!["7g7f".into(), invalid.into()];
+            assert!(
+                parse_position("startpos", Some(moves), None).is_err(),
+                "{invalid}"
+            );
+        }
+        assert!(parse_position("9/9/9/9/9/9/9/9/4KK3 b - 1", None, None).is_err());
+
+        let rights = Some(PassRightsInput { sente: 1, gote: 1 });
+        let mut moves = vec!["pass".into(), "0000".into()];
+        let passed = parse_position("startpos", Some(moves.clone()), rights.clone()).unwrap();
+        assert!(!passed.can_pass());
+        moves.push("pass".into());
+        assert!(parse_position("startpos", Some(moves), rights).is_err());
+
+        let tsume = "4k4/9/4P4/9/9/9/9/9/9 b G2r2b3g4s4n4l17p 1";
+        let after = parse_position(tsume, Some(vec!["G*5b".into()]), None).unwrap();
+        assert!(after.to_sfen().starts_with("4k4/4G4/4P4/"));
+    }
 
     #[test]
     fn lock_engine_recovers_a_poisoned_lock() {

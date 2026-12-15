@@ -60,6 +60,7 @@ import {
     type StudyFullAnalysisStart,
 } from "./study-workspace/StudyAnalysisSettings";
 import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
+import { StudyBookPanel } from "./study-workspace/StudyBookPanel";
 import {
     StudyCandidatesPanel,
     type StudyElsewhereActivity,
@@ -98,7 +99,11 @@ import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/
 import { StudyNotice } from "./study-workspace/StudyNotice";
 import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPositionDialog";
 import { type StudyBandLine, StudyPositionBand } from "./study-workspace/StudyPositionBand";
-import { STUDY_READ_MODE_STATUS, type StudyReadMode } from "./study-workspace/StudyReadModeGroup";
+import {
+    STUDY_READ_MODE_STATUS,
+    type StudyReadKind,
+    type StudyReadMode,
+} from "./study-workspace/StudyReadModeGroup";
 import { buildStudyReviewItems, StudyReviewList } from "./study-workspace/StudyReviewList";
 import {
     StudySaveIndicator,
@@ -163,6 +168,7 @@ import {
     studyWorkspaceDisplayLayer,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
+import { useStudyBook } from "./study-workspace/useStudyBook";
 import {
     type StudyCommentDraft,
     useStudyCommentDrafts,
@@ -181,7 +187,7 @@ import { TooltipProvider } from "./tooltip";
  * 1 つのキーにまとめ、別のタブとも 1 つの値で揃える。
  */
 const STUDY_READ_MODE_STORAGE_KEY = "shogi:studyReadMode";
-type StoredReadMode = "read" | "mate" | "stop";
+type StoredReadMode = "read" | "mate" | "stop" | "stop-mate";
 /** 読み方を選ぶ前に「自動で読む」のスイッチを入れていた端末は、「読む」から始める。 */
 const LEGACY_AUTO_ANALYZE_STORAGE_KEY = "shogi:studyAutoAnalyze";
 const legacyStoredReadMode = (): StoredReadMode =>
@@ -261,7 +267,11 @@ interface StudyWorkspaceCommonProps {
      */
     locked?: boolean;
     readOnly?: boolean;
-    shareDialog?: { open: boolean; onOpen: () => void };
+    shareDialog?: { open: boolean; onOpen: (nodeId: string) => void };
+    /** 共有リンクが指定する局面。利用者が先に手送りした場合は移動しない。 */
+    linkedNodeId?: string | null;
+    /** 指定局面がまだ手元になければ、初回同期を待つ。 */
+    waitForLinkedNode?: boolean;
     /**
      * スマートフォンで、表示の切り替えの行の左端に置くもの（アプリのメニューなど）。画面の見出しを
      * 省いて盤と候補手に高さを回すときに、見出しの入口をここへ移す。
@@ -365,6 +375,8 @@ function StudyWorkspaceContent({
     locked = false,
     readOnly = false,
     shareDialog,
+    linkedNodeId,
+    waitForLinkedNode,
     newNote,
     initialCommentDrafts,
     onCommentDraftChange,
@@ -556,6 +568,7 @@ function StudyWorkspaceContent({
     // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
     // 棋譜の欄を置く列が CSS のグリッドと食い違う）。
     const isWide = useMediaQuery("(min-width: 80rem)");
+    const compactDesktop = fitTablet && shortWindow && !isWide;
     const [storedDisplaySettings, setStoredDisplaySettings] = useLocalStorage<DisplaySettings>(
         DISPLAY_SETTINGS_STORAGE_KEY,
         DEFAULT_DISPLAY_SETTINGS,
@@ -648,6 +661,8 @@ function StudyWorkspaceContent({
         mainLine,
         tree,
         initialNodeId,
+        linkedNodeId,
+        waitForLinkedNode,
         onCurrentNodeChange,
         onMessageChange,
         locked,
@@ -691,6 +706,12 @@ function StudyWorkspaceContent({
     });
     const { handleSquareSelect, handlePromotionChoice, handleHandSelect, getLegalSet } =
         editing.board;
+    const noteMoves = new Set<string>();
+    for (const childId of currentNode.children) {
+        const usiMove = fullTree.nodes.get(childId)?.usiMove;
+        if (usiMove) noteMoves.add(usiMove);
+    }
+    const studyBook = useStudyBook(currentNode, noteMoves);
 
     const boardSectionRef = useRef<HTMLDivElement | null>(null);
     useKifuKeyboardNavigation({
@@ -771,16 +792,17 @@ function StudyWorkspaceContent({
         key: JSON.stringify([analysis.form.engineId, analysis.form.nnueSelection]),
         name: displayedAi ? studyLayerAiName(displayedAi) : analysis.settingsSummary.aiName,
     });
-    const graph = buildStudyEvalGraph({
-        doc,
-        tree,
-        line,
-        highlights: insights.highlights,
-        hasResults: hasResults || comparison.selected.length > 1,
-        primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
-        liveRead,
-        currentResult,
-    });
+    const buildGraph = () =>
+        buildStudyEvalGraph({
+            doc,
+            tree,
+            line,
+            highlights: insights.highlights,
+            hasResults: hasResults || comparison.selected.length > 1,
+            primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
+            liveRead,
+            currentResult,
+        });
 
     // --- 編集 ---
     /** 読み筋の再生を閉じたら、開いたボタンへ戻る（ダイアログは開いた操作を知らないので）。 */
@@ -971,12 +993,14 @@ function StudyWorkspaceContent({
     const readModeChangedElsewhereRef = useRef(0);
     const autoAnalyze = !readOnly && storedReadMode === "read";
     const setAutoAnalyze = (enabled: boolean): void =>
-        setStoredReadMode((previous) => (enabled ? "read" : previous === "mate" ? "mate" : "stop"));
+        setStoredReadMode((previous) =>
+            enabled ? "read" : previous === "mate" || previous === "stop-mate" ? previous : "stop",
+        );
     /** 読み方が「詰み」か。 */
     const mateMode = !readOnly && mate?.supported === true && storedReadMode === "mate";
     const setStoredMateMode = (enabled: boolean): void =>
         setStoredReadMode((previous) =>
-            enabled ? "mate" : previous === "mate" ? "stop" : previous,
+            enabled ? "mate" : previous === "mate" ? "stop-mate" : previous,
         );
     /**
      * 読み方の「パス」で足したパスの局面。読み方は「読む」と同じく入れておき（開いている局面を読み続ける）、
@@ -1738,6 +1762,7 @@ function StudyWorkspaceContent({
     };
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
+        fullOutcome: analysis.fullOutcome,
         progress: analysis.progress,
         fullTargetCount: analysis.fullTargetCount,
         locked: editingDisabled,
@@ -1954,13 +1979,14 @@ function StudyWorkspaceContent({
             doc={doc}
             currentNode={currentNode}
             currentPly={currentIndex}
-            graph={graph}
+            buildGraph={buildGraph}
             displayLayerLabel={displayedAi ? studyLayerAiName(displayedAi) : null}
             onPrimaryChange={setGraphPrimaryChoice}
             run={analysisRun}
             isMobile={isMobile}
             isWide={isWide}
             mobileSlotHeight={mobileMeasure.graphSlotHeight}
+            compactDesktop={compactDesktop}
             onPlySelect={nav.navigateToPly}
         />
     );
@@ -2011,16 +2037,14 @@ function StudyWorkspaceContent({
     const bandLineOf = (result: StudyAnalysisResult | null): StudyBandLine | null => {
         if (!result) return null;
         const best = studyBestCandidate(result);
-        return best
-            ? {
-                  bestMove: studyFirstMoveLabel(
-                      currentNode,
-                      visibleStudyPv(currentNodeId, best.pv, visibleMainLine),
-                  ),
-                  score: best.score,
-                  depth: result.depth,
-              }
-            : { bestMove: null, score: null, depth: null };
+        if (!best) return { bestMove: null, score: null, depth: null };
+        const pv = visibleStudyPv(currentNodeId, best.pv, visibleMainLine);
+        return {
+            bestMove: studyFirstMoveLabel(currentNode, pv),
+            usi: pv[0],
+            score: best.score,
+            depth: result.depth,
+        };
     };
     // 「読む」でこの局面を読んでいる（読み始めるところも含む）。局面を移った直後は、前の局面の読みを止めて
     // この局面を読み始めるまで間があるので、その間も読んでいることにする（「未解析」が一瞬出ないように）。
@@ -2038,9 +2062,7 @@ function StudyWorkspaceContent({
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     /** 読み方のグループに渡す内容。 */
     const readModeProps = {
-        passEnabled,
-        mode: readMode,
-        onChange: selectReadMode,
+        onPass: () => void startDeepAfterPass(),
         disabled: {
             // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
             pass: readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full"),
@@ -2050,16 +2072,45 @@ function StudyWorkspaceContent({
         },
     };
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
+    const selectedReadKind: StudyReadKind =
+        mate?.supported === true && (storedReadMode === "mate" || storedReadMode === "stop-mate")
+            ? "mate"
+            : "read";
+    const followEnabled = autoAnalyze || mateMode || passPendingNodeId === currentNodeId;
+    const chooseReadKind = (kind: StudyReadKind): void => {
+        if (kind === selectedReadKind) return;
+        if (followEnabled) selectReadMode(kind);
+        else {
+            cancelPendingPass();
+            actionSerialRef.current += 1;
+            setStoredReadMode(kind === "mate" ? "stop-mate" : "stop");
+        }
+    };
+    const toggleFollow = (): void => {
+        if (followEnabled) selectReadMode("stop");
+        else {
+            cancelPendingPass();
+            selectReadMode(selectedReadKind);
+        }
+    };
     const bandLive = bandLineOf(currentPreview);
+    const secondaryLive =
+        !bandLive && displayLive?.nodeId === currentNodeId ? bandLineOf(displayLive.preview) : null;
+    const mateHere = mate?.results.get(currentNodeId);
+    const mateSearchingHere = mateMode && mate?.runningNodeId === currentNodeId;
+    const mateNotice =
+        mateMode && mateHere?.status === "done" ? t("study.positionBand.mateFinishedLabel") : null;
     const bandRecord = bandLineOf(savedPicked?.result ?? null);
     const positionBand = (
         <StudyPositionBand
             live={bandLive}
+            secondaryLive={secondaryLive}
+            compact={isMobile}
+            mateReading={mateSearchingHere}
+            mateNotice={mateNotice}
             record={bandRecord}
             onPlayRecord={playRecordPv}
             reading={bandReading}
-            // 進み具合は候補手の欄の見出しに出す。スマートフォンは帯を読み方と同じ 1 行にまとめる。
-            singleRow={isMobile}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
             noticeShort={t("study.workspace.autoReadingFinishedShortNotice")}
@@ -2068,7 +2119,13 @@ function StudyWorkspaceContent({
                 editingDisabled
                     ? undefined
                     : {
-                          ...readModeProps,
+                          mode: selectedReadKind,
+                          enabled: followEnabled,
+                          onChange: chooseReadKind,
+                          onToggle: toggleFollow,
+                          onPass: passEnabled && !isMobile ? readModeProps.onPass : undefined,
+                          passActive: readMode === "pass",
+                          disabled: readModeProps.disabled,
                           // 選んでいる読み方の説明に、読んでいる局面を添える（読み終えた知らせは帯の
                           // 読み上げの領域で伝えるので重ねない）。
                           status:
@@ -2083,66 +2140,87 @@ function StudyWorkspaceContent({
         />
     );
     const candidatesPanel = (
-        <StudyCandidatesPanel
-            treeRequest={
-                openBook
-                    ? {
-                          enabled: records.tree_requests.includes(currentNodeId),
-                          toggle: () =>
-                              markBook(
-                                  currentNodeId,
-                                  "tree_requests",
-                                  !records.tree_requests.includes(currentNodeId),
-                              ),
-                      }
-                    : undefined
-            }
-            visibleMainLine={visibleMainLine}
-            node={currentNode}
-            positionResult={insights.positionResult}
-            source={storedNode?.source ?? null}
-            analysisMode={analysis.mode}
-            isPreparing={analysis.isPreparing}
-            live={liveHere}
-            showLivePreview={currentPreview !== null}
-            autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
-            arrows={{
-                enabled: displaySettings.showCandidateArrows,
-                count: displaySettings.candidateArrowCount,
-                // 別のタブで変えた表示設定を書き戻さないよう、保存してある最新の値に重ねる。
-                onChange: (enabled) =>
-                    setStoredDisplaySettings((previous) => ({
-                        ...readStoredValue(DISPLAY_SETTINGS_STORAGE_KEY, previous),
-                        showCandidateArrows: enabled,
-                    })),
-            }}
-            readingSoon={bandShowsReading && liveHere === undefined}
-            readingStopped={readMode === "stop"}
-            lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
-            rootMoveCount={rootMoveCount}
-            controlsLast={isMobile}
-            compact={isMobile}
-            band={isMobile ? undefined : positionBand}
-            onCancel={cancelAnalysis}
-            onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
-            onPreviewPv={previewPv}
-            onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
-            mate={
-                mate?.supported
-                    ? {
-                          state: mate.results.get(currentNode.id),
-                          moveLabel:
-                              currentNode.ply === 0 ? null : studyMoveLabel(tree, currentNodeId),
-                          shortest: {
-                              state: mate.shortestResults.get(currentNode.id),
-                              onStart: () => void startShortest(),
-                              onStop: stopMateByUser,
-                          },
-                      }
-                    : undefined
-            }
-            elsewhere={elsewhere}
-        />
+        <div className={cn("flex min-w-0 flex-col", isMobile ? "gap-2" : "gap-3")}>
+            <StudyCandidatesPanel
+                treeRequest={
+                    openBook
+                        ? {
+                              enabled: records.tree_requests.includes(currentNodeId),
+                              toggle: () =>
+                                  markBook(
+                                      currentNodeId,
+                                      "tree_requests",
+                                      !records.tree_requests.includes(currentNodeId),
+                                  ),
+                          }
+                        : undefined
+                }
+                visibleMainLine={visibleMainLine}
+                node={currentNode}
+                positionResult={insights.positionResult}
+                source={storedNode?.source ?? null}
+                analysisMode={analysis.mode}
+                isPreparing={analysis.isPreparing}
+                live={liveHere}
+                showLivePreview={currentPreview !== null}
+                autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
+                arrows={{
+                    enabled: displaySettings.showCandidateArrows,
+                    count: displaySettings.candidateArrowCount,
+                }}
+                readingSoon={bandShowsReading && liveHere === undefined}
+                readingStopped={readMode === "stop"}
+                lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
+                rootMoveCount={rootMoveCount}
+                controlsLast={isMobile}
+                compact={isMobile}
+                scrollable={compactDesktop}
+                band={isMobile ? undefined : positionBand}
+                onCancel={cancelAnalysis}
+                onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
+                onPreviewPv={previewPv}
+                onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
+                mate={
+                    mate?.supported
+                        ? {
+                              state: mate.results.get(currentNode.id),
+                              moveLabel:
+                                  currentNode.ply === 0
+                                      ? null
+                                      : studyMoveLabel(tree, currentNodeId),
+                              shortest: {
+                                  state: mate.shortestResults.get(currentNode.id),
+                                  onStart: () => void startShortest(),
+                                  onStop: stopMateByUser,
+                              },
+                          }
+                        : undefined
+                }
+                elsewhere={
+                    !isMobile &&
+                    (elsewhere?.kind === "full" ||
+                        (elsewhere?.kind === "finished" && elsewhere.what === "full"))
+                        ? undefined
+                        : elsewhere
+                }
+            />
+            <StudyBookPanel
+                state={studyBook.state}
+                node={currentNode}
+                canAddMoves={!readOnly && !editingDisabled}
+                onOpenFile={studyBook.openFile}
+                onClose={studyBook.close}
+                onPlayMove={(usi) => {
+                    // ノートにある手へは、閲覧だけのノートでも移れる（足すのは編集できるときだけ）。
+                    const existing = currentNode.children.find(
+                        (childId) => fullTree.nodes.get(childId)?.usiMove === usi,
+                    );
+                    if (existing) navigateTo(existing);
+                    else void editing.playMove(usi);
+                }}
+                compact={isMobile}
+            />
+        </div>
     );
     const commentBox = (
         <StudyCommentBox
@@ -2215,7 +2293,8 @@ function StudyWorkspaceContent({
               });
           }
         : undefined;
-    const openShare = shareDialog && !readOnly ? shareDialog.onOpen : undefined;
+    const openShare =
+        shareDialog && !readOnly ? () => shareDialog.onOpen(currentNodeId) : undefined;
     // ログインが切れている間は出さない（持ち主を確かめられないノートを、このあとログインする別の
     // アカウントのノートとして写させない）。
     const openNewNote = newNote && !locked ? () => setIsNewNoteOpen(true) : undefined;
@@ -2231,6 +2310,16 @@ function StudyWorkspaceContent({
                     : { summary: analysis.settingsSummary, run: () => setIsSettingsOpen(true) }
             }
             positionItems={[
+                ...(passEnabled && !editingDisabled
+                    ? [
+                          {
+                              label: t("study.readMode.passButton"),
+                              usageAction: "study.read_mode.pass",
+                              disabled: readModeProps.disabled.pass || readMode === "pass",
+                              run: readModeProps.onPass,
+                          },
+                      ]
+                    : []),
                 // コメントはあまり使わないので、表示の切り替えの行にボタンを置かず、ここから開く
                 // （コメントのある手は、棋譜の一覧の印で分かる）。
                 {
@@ -2490,6 +2579,7 @@ function StudyWorkspaceContent({
                             actionBar={actionBar}
                             isTablet={isTablet}
                             fitTablet={fitTablet}
+                            compactDesktop={compactDesktop}
                             browseLayout={
                                 !insights.positionResult &&
                                 !isReading &&
@@ -2602,6 +2692,15 @@ function StudyWorkspaceContent({
             />
 
             <StudyAnalysisSettings
+                arrowSetting={{
+                    enabled: displaySettings.showCandidateArrows,
+                    // 別のタブで変えた表示設定を書き戻さないよう、保存してある最新の値に重ねる。
+                    onChange: (enabled) =>
+                        setStoredDisplaySettings((previous) => ({
+                            ...readStoredValue(DISPLAY_SETTINGS_STORAGE_KEY, previous),
+                            showCandidateArrows: enabled,
+                        })),
+                }}
                 bookSetting={
                     bookStore && !readOnly
                         ? {

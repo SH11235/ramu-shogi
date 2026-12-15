@@ -157,6 +157,8 @@ function StudyStateCard({ title, children }: { title: string; children: ReactNod
 
 export default function StudyPage(): ReactElement {
     const { studyId } = routeApi.useParams();
+    const { node: sharedNode } = routeApi.useSearch();
+    const linkedNodeId = sharedNode?.slice(2) ?? null;
     const navigate = useNavigate();
     const isMobile = useIsMobile();
     const playFromPosition = usePlayFromPosition();
@@ -226,7 +228,7 @@ export default function StudyPage(): ReactElement {
     const [engineOptions] = useState(createWebEngineOptions);
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [reloadCount, setReloadCount] = useState(0);
-    const [shareStudyId, setShareStudyId] = useState<string | null>(null);
+    const [sharing, setSharing] = useState<{ studyId: string; nodeId: string } | null>(null);
     const [isTitleDialogOpen, setIsTitleDialogOpen] = useState(false);
     const [notice, setNotice] = useState<{ id: number; text: string; type: "error" } | null>(null);
     const [isNnueLibraryOpen, setIsNnueLibraryOpen] = useState(false);
@@ -365,6 +367,10 @@ export default function StudyPage(): ReactElement {
             const locked =
                 owner !== null &&
                 (sync.isUnauthorized() || (sync.getSession()?.userId ?? null) !== owner);
+            const linkedNode =
+                linkedNodeId !== null && Object.hasOwn(doc.tree.nodes, linkedNodeId)
+                    ? linkedNodeId
+                    : null;
             let viewerNodeId: string | null = null;
             const entry = window.history?.state?.studyViewerEntry;
             if (mode === "open" && entry?.studyId === targetId) {
@@ -390,12 +396,13 @@ export default function StudyPage(): ReactElement {
                 const resumable = [...drafts]
                     .reverse()
                     .find((draft) => fitsCommentLimit(draft.text));
+                const startingNode = linkedNode ?? viewerNodeId;
                 return {
                     status: "ready",
                     studyId: targetId,
                     doc,
-                    view: viewerNodeId
-                        ? { currentNodeId: viewerNodeId, rememberOnOpen: true }
+                    view: startingNode
+                        ? { currentNodeId: startingNode, rememberOnOpen: true }
                         : resumable
                           ? {
                                 currentNodeId: resumable.nodeId,
@@ -841,8 +848,14 @@ export default function StudyPage(): ReactElement {
             {state.status === "public" && state.studyId === studyId && (
                 <div className="flex min-h-0 flex-1 flex-col">
                     <StudyWorkspace
-                        key={studyId}
+                        key={JSON.stringify([studyId, linkedNodeId])}
                         doc={state.doc}
+                        initialView={
+                            linkedNodeId !== null &&
+                            Object.hasOwn(state.doc.tree.nodes, linkedNodeId)
+                                ? { currentNodeId: linkedNodeId }
+                                : null
+                        }
                         readOnly
                         mobileLeading={studyMenu}
                         fillDesktopHeight="wide-or-short-tablet"
@@ -873,8 +886,8 @@ export default function StudyPage(): ReactElement {
                         onOpenNnueLibrary={() => setIsNnueLibraryOpen(true)}
                         onDiscard={handleDiscard}
                         shareDialog={{
-                            open: shareStudyId === studyId,
-                            onOpen: () => setShareStudyId(studyId),
+                            open: sharing?.studyId === studyId,
+                            onOpen: (nodeId) => setSharing({ studyId, nodeId }),
                         }}
                         newNote={newNote}
                         originLink={renderOriginLink(state.doc.origin)}
@@ -896,6 +909,8 @@ export default function StudyPage(): ReactElement {
                             })
                         }
                         initialView={state.view}
+                        linkedNodeId={linkedNodeId}
+                        waitForLinkedNode={!state.fresh}
                         onViewChange={(view) => {
                             void sync.setViewState(studyId, { ...view }).catch(() => undefined);
                         }}
@@ -907,15 +922,18 @@ export default function StudyPage(): ReactElement {
                     />
                 </div>
             )}
-            {state.status === "ready" && state.studyId === studyId && shareStudyId === studyId && (
-                <StudyShareDialog
-                    key={JSON.stringify([studyId, userId])}
-                    studyId={studyId}
-                    api={studyApi}
-                    unavailableReason={shareUnavailable}
-                    onClose={() => setShareStudyId(null)}
-                />
-            )}
+            {state.status === "ready" &&
+                state.studyId === studyId &&
+                sharing?.studyId === studyId && (
+                    <StudyShareDialog
+                        key={JSON.stringify([studyId, userId])}
+                        studyId={studyId}
+                        nodeId={sharing.nodeId === state.doc.tree.rootId ? null : sharing.nodeId}
+                        api={studyApi}
+                        unavailableReason={shareUnavailable}
+                        onClose={() => setSharing(null)}
+                    />
+                )}
             {/* 解析中でも中断しないよう、画面を離れずに開く */}
             <NnueLibraryDialog
                 open={isNnueLibraryOpen}

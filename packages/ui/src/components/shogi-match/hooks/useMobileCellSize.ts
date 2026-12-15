@@ -1,10 +1,10 @@
 import type { RefObject } from "react";
 import { useEffect, useState } from "react";
 
-const BOARD_CELLS = 9;
+export const BOARD_CELLS = 9;
 const BOARD_BORDER_WIDTH = 3;
 // 左右の段ラベル (15px × 2)、外枠 (2px)、盤の左罫線 (1px)。
-const BOARD_DECORATION_WIDTH = 30 + BOARD_BORDER_WIDTH;
+export const BOARD_DECORATION_WIDTH = 30 + BOARD_BORDER_WIDTH;
 const MIN_CELL_SIZE = 28;
 const MAX_CELL_SIZE = 52;
 

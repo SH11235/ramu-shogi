@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 test.use({ isMobile: true, hasTouch: true });
 
@@ -28,32 +28,168 @@ test("320pxの研究ノートで両端の手送りをすべて表示する", asy
     await expect(navigation.getByRole("status")).toHaveText("0/2");
 });
 
-test("800×600の研究ノートで棋譜を選んでも盤と操作欄が画面に残る", async ({ page }) => {
-    await page.setViewportSize({ width: 800, height: 600 });
-    await page.goto("/studies");
-    await page.locator("input[type=file]").setInputFiles({
-        name: "game.kif",
-        mimeType: "text/plain",
-        buffer: Buffer.from(
-            "開始日時：2026/11/15 04:08:26\n終了日時：2026/11/15 04:13:34\n場所：東京\n手合割：平手\n先手：先手\n後手：後手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)\n",
-        ),
+// Viewport intersection alone does not detect overlap from the sticky column header.
+async function expectFullyReadableMove(row: Locator) {
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect
+        .poll(() =>
+            row.evaluate((button) => {
+                const stickyHeader = button
+                    .closest("section")
+                    ?.querySelector("[data-move-list-header]");
+                const { top, bottom } = button.getBoundingClientRect();
+                if (!stickyHeader || top < stickyHeader.getBoundingClientRect().bottom - 0.5) {
+                    return false;
+                }
+                for (let parent = button.parentElement; parent; parent = parent.parentElement) {
+                    if (
+                        !["auto", "hidden", "scroll"].includes(getComputedStyle(parent).overflowY)
+                    ) {
+                        continue;
+                    }
+                    const clip = parent.getBoundingClientRect();
+                    if (top < clip.top - 0.5 || bottom > clip.bottom + 0.5) return false;
+                }
+                return true;
+            }),
+        )
+        .toBe(true);
+}
+
+for (const touch of [false, true]) {
+    test.describe(touch ? "タッチ操作" : "PC操作", () => {
+        test.use({ isMobile: touch, hasTouch: touch });
+        test("800×600の研究ノートで棋譜・盤・操作欄を保つ", async ({ page }) => {
+            await page.setViewportSize({ width: 800, height: 600 });
+            await page.route("**/api/auth/session", (route) =>
+                route.fulfill({ json: { authenticated: false } }),
+            );
+            await page.goto("/studies");
+            await page.locator("input[type=file]").setInputFiles({
+                name: "game.kif",
+                mimeType: "text/plain",
+                buffer: Buffer.from(
+                    "開始日時：2026/11/15 04:08:26\n終了日時：2026/11/15 04:13:34\n場所：東京\n手合割：平手\n先手：先手\n後手：後手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)\n",
+                ),
+            });
+            await expect(page.getByText("対局日時", { exact: false })).toBeVisible({
+                timeout: 15_000,
+            });
+            const moves = page.getByRole("region", { name: "棋譜と変化" });
+            const first = moves.getByRole("button", { name: /^1 .*7六歩/ });
+            await first.click();
+            await expect(first).toHaveAttribute("aria-current", "true");
+            await expect(page.locator('[data-square="3c"]:visible')).toHaveAccessibleName(
+                /後手の歩/,
+            );
+            const saveKif = page.getByRole("button", { name: "棋譜をファイルに保存（KIF）" });
+            for (const control of [
+                first,
+                page.locator('[data-square="9a"]:visible'),
+                page.locator('[data-square="1i"]:visible'),
+                page.getByRole("button", { name: "最後の局面へ" }),
+                saveKif,
+            ]) {
+                await expect(control).toBeInViewport({ ratio: 1 });
+            }
+            await expectFullyReadableMove(first);
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+            const graphToggle = page.getByRole("button", { name: "評価値グラフ", exact: true });
+            const before = await Promise.all(
+                [first, page.locator('[data-square="9a"]:visible'), saveKif].map((el) =>
+                    el.boundingBox(),
+                ),
+            );
+            await graphToggle.click();
+            const graph = page.getByRole("dialog", { name: "評価値グラフ" });
+            await expect(graph.getByRole("img", { name: "評価値推移グラフ" })).toBeVisible();
+            await expectFullyReadableMove(first);
+            expect(
+                await Promise.all(
+                    [first, page.locator('[data-square="9a"]:visible'), saveKif].map((el) =>
+                        el.boundingBox(),
+                    ),
+                ),
+            ).toEqual(before);
+            await page.keyboard.press("Escape");
+            await expect(graph).toBeHidden();
+            await expect(graphToggle).toBeFocused();
+
+            await page.getByRole("button", { name: "コメントを開く" }).click();
+            const comment = page.getByRole("textbox", { name: "コメント" });
+            await comment.fill("この手をあとで確認する");
+            await page.getByRole("button", { name: "完了", exact: true }).click();
+            await page.getByRole("button", { name: "コメントを開く" }).click();
+            await expect(comment).toHaveValue("この手をあとで確認する");
+            await page.getByRole("button", { name: "完了", exact: true }).click();
+            await page.getByRole("button", { name: "最後の局面へ" }).click();
+            await expectFullyReadableMove(moves.getByRole("button", { name: /^2 .*3四歩/ }));
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        });
     });
-    await page.locator("summary:visible").filter({ hasText: "対局情報" }).click();
-    const moves = page.getByRole("region", { name: "棋譜と変化" });
-    const first = moves.getByRole("button", { name: /^1 .*7六歩/ });
-    await first.click();
-    await expect(first).toHaveAttribute("aria-current", "true");
-    await expect(page.locator('[data-square="3c"]:visible')).toHaveAccessibleName(/後手の歩/);
-    for (const control of [
-        first,
-        page.locator('[data-square="9a"]:visible'),
-        page.locator('[data-square="1i"]:visible'),
-        page.getByRole("button", { name: "最後の局面へ" }),
-        page.getByRole("button", { name: "棋譜をファイルに保存（KIF）" }),
-    ]) {
-        await expect(control).toBeInViewport({ ratio: 1 });
-    }
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+}
+
+test.describe("背の低い PC の取り込み棋譜", () => {
+    test.use({ isMobile: false, hasTouch: false });
+    test("800×600で棋譜を手送りしても選択行が完全に読める", async ({ page }) => {
+        await page.setViewportSize({ width: 800, height: 600 });
+        await page.route("**/api/auth/session", (route) =>
+            route.fulfill({ json: { authenticated: false } }),
+        );
+        await page.goto("/studies");
+        const files = Array.from({ length: 9 }, (_, index) => index + 1);
+        const opening = files.flatMap((file) => [`+${file}7${file}6FU`, `-${file}3${file}4FU`]);
+        const continuation = [1, 3, 5, 7].flatMap((file) => [
+            `+${file}6${file}5FU`,
+            `-${file + 1}4${file + 1}5FU`,
+        ]);
+        await page.locator("input[type=file]").setInputFiles({
+            name: "game.csa",
+            mimeType: "text/plain",
+            buffer: Buffer.from(
+                [
+                    "V2.2",
+                    "N+RAMU",
+                    "N-Panda",
+                    "PI",
+                    "+",
+                    ...opening,
+                    ...continuation.flatMap((move, index) => [move, `'** ${100 + index * 50}`]),
+                    "%TORYO",
+                ].join("\n"),
+            ),
+        });
+
+        const moves = page.getByRole("region", { name: "棋譜と変化" });
+        const row = (ply: number) => moves.getByRole("button", { name: new RegExp(`^${ply} `) });
+        await page.getByRole("button", { name: "最後の局面へ" }).click();
+        await expectFullyReadableMove(row(26));
+        await page.keyboard.press("ArrowLeft");
+        await expectFullyReadableMove(row(25));
+        await row(24).click();
+        await expectFullyReadableMove(row(24));
+
+        await page.getByRole("button", { name: "評価値グラフ", exact: true }).click();
+        const graph = page.getByRole("dialog", { name: "評価値グラフ" });
+        await expect(graph.getByText("取込値", { exact: true })).toBeVisible();
+        await expectFullyReadableMove(row(24));
+        await page.keyboard.press("Escape");
+        await expect(graph).toBeHidden();
+
+        await page.getByRole("button", { name: "コメントを開く" }).click();
+        const comment = page.getByRole("textbox", { name: "コメント" });
+        await expect(comment).toBeInViewport({ ratio: 1 });
+        await comment.fill("終盤の変化");
+        await page.getByRole("button", { name: "完了", exact: true }).click();
+        await page.getByRole("button", { name: "コメントを開く" }).click();
+        await expect(comment).toHaveValue("終盤の変化");
+        await page.getByRole("button", { name: "完了", exact: true }).click();
+        await page.keyboard.press("ArrowLeft");
+        await expectFullyReadableMove(row(23));
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    });
 });
 
 test("760pxの研究ノートで盤と棋譜を見ながら指し手を選べる", async ({ page }) => {
@@ -173,23 +309,58 @@ test("持ち時間の「指定」は時間だけを聞き、決めた時間が�
         .toBeLessThanOrEqual(553);
 });
 
-test("開始局面の編集が縦にはみ出さず、先に指す側を対局者で選べる", async ({ page }) => {
-    await page.setViewportSize({ width: 430, height: 717 });
-    await page.goto("/play");
-    await page.getByRole("button", { name: "対局開始", exact: true }).waitFor();
-    await page.getByLabel("相手", { exact: true }).selectOption("material");
-    await page.getByLabel("開始局面", { exact: true }).selectOption("edit");
-    const decide = page.getByRole("button", { name: "この局面に決める", exact: true });
-    await expect(decide).toBeInViewport({ ratio: 1 });
-    await page.getByRole("button", { name: /^簡易AI（後手）$/ }).click();
-    await expect(page.getByRole("button", { name: /^簡易AI（後手）$/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-    );
-    await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
-        .toBeLessThanOrEqual(717);
-});
+// 局面編集の下端に留める行（先に指す人・この局面に決める）が、開いた直後に何を覆うかを確かめる。
+// 押せるかは中心の点に何が描かれているかで見る（click は覆われていても画面を送って押してしまう）。
+for (const [width, height, fitsOneScreen] of [
+    [375, 812, true],
+    [390, 664, true],
+    [320, 568, false],
+] as const) {
+    test(`${width}x${height} の開始局面の編集で、先に指す人を選べ、決めるボタンが画面に入る`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto("/play");
+        await page.getByRole("button", { name: "対局開始", exact: true }).waitFor();
+        await page.getByLabel("相手", { exact: true }).selectOption("material");
+        await page.getByLabel("開始局面", { exact: true }).selectOption("edit");
+        const decide = page.getByRole("button", { name: "この局面に決める", exact: true });
+        await expect(decide).toBeInViewport({ ratio: 1 });
+        const ai = page.getByRole("button", { name: /^簡易AI（後手）$/ });
+        await expect(ai).toBeInViewport({ ratio: 1 });
+        const layout = await page.evaluate(() => {
+            const fieldset = document.querySelector("fieldset");
+            if (!fieldset) throw new Error("先に指す人の選択肢がありません");
+            const options = [...fieldset.querySelectorAll("button")].map((option) => {
+                const box = option.getBoundingClientRect();
+                const hit = document.elementFromPoint(
+                    box.left + box.width / 2,
+                    box.top + box.height / 2,
+                );
+                return hit !== null && option.contains(hit);
+            });
+            const pinnedTop = fieldset.closest("section")?.getBoundingClientRect().top ?? 0;
+            const handButtons = [
+                ...document.querySelectorAll<HTMLElement>('button[aria-label$="を減らす"]'),
+            ].map((button) => button.getBoundingClientRect().bottom);
+            return {
+                options,
+                pinnedTop,
+                handButtonCount: handButtons.length,
+                handBottom: Math.max(...handButtons),
+            };
+        });
+        expect(layout.options).toEqual([true, true]);
+        // 両方の持ち駒の「−」（7 種ずつ）
+        expect(layout.handButtonCount).toBe(14);
+        if (fitsOneScreen) {
+            // 盤と両方の持ち駒の ± も、下端に留める行に覆われずに入る。
+            expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);
+        }
+        await ai.click();
+        await expect(ai).toHaveAttribute("aria-pressed", "true");
+    });
+}
 
 test("小画面の対局中、操作が画面の中に留まり、AI の読みの詳細も読める", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });

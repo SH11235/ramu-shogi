@@ -247,6 +247,43 @@ export function StudyMoveList({
         </button>
     );
 
+    const variationActions = !onMainLine && (
+        <>
+            {!compact && (
+                <button
+                    data-usage-action="study.back_to_main"
+                    type="button"
+                    onClick={onBackToMainLine}
+                    className={actionClass}
+                >
+                    {t("study.moveList.returnToMainLineButton")}
+                </button>
+            )}
+            {onPromoteToMainLine && (
+                <button
+                    data-usage-action="study.promote_variation"
+                    type="button"
+                    onClick={onPromoteToMainLine}
+                    className={actionClass}
+                >
+                    {t("study.moveList.promoteVariationButton")}
+                </button>
+            )}
+            {deletableHeadId && onRequestDeleteVariation && (
+                <StudyIconButton
+                    data-usage-action="study.delete_variation"
+                    className="border-border bg-background md:h-8 md:w-8"
+                    label={t("study.moveList.deleteCurrentVariationButton")}
+                    onClick={(event) =>
+                        onRequestDeleteVariation(deletableHeadId, event.currentTarget)
+                    }
+                >
+                    <TrashIcon />
+                </StudyIconButton>
+            )}
+        </>
+    );
+
     return (
         <section
             ref={panelRef}
@@ -257,17 +294,9 @@ export function StudyMoveList({
                 className,
             )}
         >
-            {compact ? (
-                <h2 className="sr-only">{t("study.moveList.heading")}</h2>
-            ) : (
-                <div className="flex shrink-0 items-center justify-between gap-2">
-                    <h2 className="font-display text-base font-semibold text-wafuu-sumi">
-                        {t("study.moveList.heading")}
-                    </h2>
-                    {treeButton}
-                </div>
-            )}
+            <h2 className="sr-only">{t("study.moveList.heading")}</h2>
             <div
+                data-study-line-status=""
                 className={cn(
                     "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
                     onMainLine
@@ -283,45 +312,14 @@ export function StudyMoveList({
                             : t("study.moveList.showingVariationLabel")}
                     </span>
                 </span>
-                {/* 変化の操作が出入りしても「木で見る」は右端から動かない。 */}
-                {(!onMainLine || compact) && (
-                    <div className="flex shrink-0 items-center gap-1">
-                        {!onMainLine && !compact && (
-                            <button
-                                data-usage-action="study.back_to_main"
-                                type="button"
-                                onClick={onBackToMainLine}
-                                className={actionClass}
-                            >
-                                {t("study.moveList.returnToMainLineButton")}
-                            </button>
-                        )}
-                        {!onMainLine && onPromoteToMainLine && (
-                            <button
-                                data-usage-action="study.promote_variation"
-                                type="button"
-                                onClick={onPromoteToMainLine}
-                                className={actionClass}
-                            >
-                                {t("study.moveList.promoteVariationButton")}
-                            </button>
-                        )}
-                        {!onMainLine && deletableHeadId && onRequestDeleteVariation && (
-                            <StudyIconButton
-                                data-usage-action="study.delete_variation"
-                                className="border-border bg-background md:h-8 md:w-8"
-                                label={t("study.moveList.deleteCurrentVariationButton")}
-                                onClick={(event) =>
-                                    onRequestDeleteVariation(deletableHeadId, event.currentTarget)
-                                }
-                            >
-                                <TrashIcon />
-                            </StudyIconButton>
-                        )}
-                        {compact && treeButton}
-                    </div>
-                )}
+                <div className="flex shrink-0 items-center gap-1">
+                    {compact && variationActions}
+                    {treeButton}
+                </div>
             </div>
+            {!compact && variationActions && (
+                <div className="flex shrink-0 flex-wrap items-center gap-1">{variationActions}</div>
+            )}
             {comparing && (
                 <div className="flex max-h-32 shrink-0 flex-wrap gap-1.5 overflow-y-auto p-0.5">
                     {comparison.ais.map((ai) =>
@@ -453,7 +451,7 @@ export function StudyMoveList({
                                     aria-current={isCurrent ? "true" : undefined}
                                     className={cn(
                                         rowGrid,
-                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
                                         isCurrent && "border-border bg-wafuu-kin/20",
                                     )}
                                 >
@@ -603,7 +601,7 @@ export function StudyMoveList({
                                                         <button
                                                             type="button"
                                                             onClick={() => onSelect(siblingId)}
-                                                            className="flex min-h-10 min-w-0 flex-1 flex-wrap content-center items-center gap-x-1.5 overflow-hidden rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                            className="flex min-h-10 min-w-0 flex-1 flex-wrap content-center items-center gap-x-1.5 overflow-hidden rounded-md px-1.5 text-left text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:focus-ring-inset"
                                                         >
                                                             <span className="shrink-0 rounded border border-border bg-wafuu-washi px-1.5 text-xs">
                                                                 {isMain

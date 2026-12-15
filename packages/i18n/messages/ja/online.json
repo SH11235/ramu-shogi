@@ -84,6 +84,7 @@
     "room.joinHeading": "参加する",
     "room.nameLabel": "名前",
     "room.namePlaceholder": "プレイヤー名を入力してください",
+    "room.waitingForJoinReplyMessage": "参加を確認中です。席を確保している場合があるため、この画面でお待ちください。",
     "room.connectingMessage": "接続中...",
     "room.senteFullLabel": "先手（▲）は満席です",
     "room.joinSenteButton": "先手として参加する",

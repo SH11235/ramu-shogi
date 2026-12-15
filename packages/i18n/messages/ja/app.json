@@ -13,6 +13,7 @@
     "notFound.description": "URL が変わったか、削除された可能性があります。",
     "notFound.homeLink": "トップ",
     "openStudy.openButton": "研究ノートで開く",
+    "openStudy.compactLabel": "研究ノート",
     "openStudy.preparingMessage": "準備中…",
     "authSession.timeoutError": "ログイン状態を確認できませんでした（時間切れ）",
     "authSession.sessionRequestError": "リクエストに失敗しました ({status})",

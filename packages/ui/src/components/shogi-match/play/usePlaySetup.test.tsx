@@ -160,17 +160,17 @@ describe("usePlaySetup（対局画面のかんたん設定）", () => {
         expect(hook.result.current.level).toBe(5);
     });
 
-    it("手番と相手を同時に替えても、相手が元に戻らない（振り駒 + 簡易AI とすぐ指す）", () => {
+    it("振り駒で簡易 AI へ替えても相手は元に戻らず、考慮時間はそのまま移る", () => {
         const { hook, snapshot } = setupHarness({
             sides: { sente: HUMAN, gote: AI_L5 },
             time: { sente: UNLIMITED, gote: AI_3S },
         });
-        act(() => hook.result.current.chooseSide("gote", "material", AI_TIME_CHOICES[0]));
+        act(() => hook.result.current.chooseSide("gote", "material"));
         expect(snapshot.sides.sente.role).toBe("engine");
         expect(snapshot.sente).toEqual(NONE_NNUE_SELECTION);
-        expect(snapshot.time.sente.byoyomiMs).toBe(1_000);
+        expect(snapshot.time.sente).toEqual(AI_3S);
         expect(hook.result.current.opponentValue).toBe("material");
-        expect(hook.result.current.aiTimeId).toBe("1");
+        expect(hook.result.current.aiTimeId).toBe("3");
     });
 
     it("同じ手番のまま相手だけ替えられる", () => {

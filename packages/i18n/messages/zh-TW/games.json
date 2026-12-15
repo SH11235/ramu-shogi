@@ -9,6 +9,7 @@
     "detail.visibilityLabel": "公開範圍",
     "detail.sharingRequiresVerifiedEmail": "僅已完成電子郵件驗證的帳號可設為「限連結公開」或「公開」。",
     "detail.shareLinkLabel": "分享連結",
+    "detail.copyShareLinkButton": "複製分享連結",
     "detail.openShareLinkButton": "開啟",
     "detail.kifLabel": "KIF 文字",
     "detail.kifCopied": "已複製棋譜。",

@@ -9,6 +9,7 @@ import { isHirateStart } from "../play/startPositions";
 import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
 import { matchStartEvent } from "../usageEvents";
+import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import type { useBoardState } from "./useBoardState";
 import type { ClockSettings } from "./useClockManager";
 import type { useGameControls } from "./useGameControls";
@@ -57,6 +58,7 @@ interface UsePlayScreenOptions
     senteNnueSelection: NnueSelection;
     goteNnueSelection: NnueSelection;
     presetConfigs: NnueManager["presetConfigs"];
+    isPresetsLoading: boolean;
     nnueList: NnueManager["nnueList"];
     playHint: ReturnType<typeof usePlayHintSearch>;
     hintMultiPv: number;
@@ -111,6 +113,7 @@ export function usePlayScreen({
     senteNnueSelection,
     goteNnueSelection,
     presetConfigs,
+    isPresetsLoading,
     nnueList,
     playHint,
     hintMultiPv,
@@ -209,6 +212,14 @@ export function usePlayScreen({
         const selection = side === "sente" ? senteNnueSelection : goteNnueSelection;
         const preset = presetConfigs.find((config) => config.presetKey === selection.presetKey);
         if (preset) return preset.displayName;
+        if (!forRecord && playPhase === "setup") {
+            const missing = missingNnueSelectionOption(selection, {
+                presetKeys: presetConfigs.map((config) => config.presetKey),
+                nnueList,
+                isPresetsLoading,
+            });
+            if (missing) return missing.label;
+        }
         const custom = nnueList.find((nnue) => nnue.id === selection.nnueId);
         return (
             custom?.displayName ?? (forRecord ? "簡易AI" : t("match.playerBar.lightweightAiLabel"))

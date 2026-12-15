@@ -61,7 +61,7 @@
     "speed.tableLabel": "{name} の速さの表",
     "speed.threadCountHeading": "スレッド数",
     "speed.observedSpeedHeading": "対局での実測",
-    "speed.measuringLabel": "測定中",
+    "speed.unmeasuredLabel": "未計測",
     "speed.estimatedNpsLabel": "約 {nps}",
     "speed.observedNpsLabel": "約 {nps}・{count, plural, other {# 回}}",
     "library.deviceLabel": "この端末",

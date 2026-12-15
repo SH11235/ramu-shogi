@@ -65,6 +65,7 @@ export function StudyDesktopLayout({
     actionBar,
     isTablet,
     fitTablet,
+    compactDesktop,
     browseLayout,
     isWide,
     boardStatus,
@@ -85,6 +86,7 @@ export function StudyDesktopLayout({
     actionBar: ReactNode;
     isTablet: boolean;
     fitTablet: boolean;
+    compactDesktop: boolean;
     /** xl 未満で、棋譜の欄を右の列の残りいっぱいに伸ばす（この局面の解析を出していない間）。 */
     browseLayout: boolean;
     isWide: boolean;
@@ -218,7 +220,10 @@ export function StudyDesktopLayout({
                 <div className="shrink-0">{candidatesPanel}</div>
                 {!isWide && (
                     <div
-                        className={cn("shrink-0", browseLayout && "flex min-h-24 flex-1 flex-col")}
+                        className={cn(
+                            "shrink-0",
+                            (browseLayout || compactDesktop) && "flex min-h-24 flex-1 flex-col",
+                        )}
                     >
                         {moveList}
                     </div>

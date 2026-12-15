@@ -1,5 +1,17 @@
-import { expect, type Page, test } from "@playwright/test";
-import { LOCALES, type Locale, localizePath } from "@shogi/i18n";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { LOCALES, type Locale, localizePath, readLocaleCookie } from "@shogi/i18n";
+import { COCO_IMAGE, installLocalLayoutRoutes } from "./layout-local";
+
+const localOnly = process.env.LAYOUT_LOCAL_ONLY === "1";
+if (localOnly) {
+    const stopRoutes = new WeakMap<BrowserContext, () => Promise<void>>();
+    test.beforeEach(async ({ context, baseURL, offline }) => {
+        stopRoutes.set(context, await installLocalLayoutRoutes(context, baseURL ?? "", offline));
+    });
+    test.afterEach(async ({ context }) => {
+        await stopRoutes.get(context)?.();
+    });
+}
 
 // スマホ・iPad 縦・iPad 横・PC
 const WIDTHS = [
@@ -11,7 +23,7 @@ const WIDTHS = [
 
 interface Screen {
     name: string;
-    /** 接頭辞なしのパス。公開ページは言語別の URL で、ほかは覚えた言語 (cookie) で開く */
+    /** 接頭辞なしのパス。全画面で言語を覚えさせ、公開ページは言語別の URL で開く */
     path: string;
     public: boolean;
     ready: (page: Page) => Promise<unknown>;
@@ -76,8 +88,13 @@ async function routeApi(page: Page, baseURL: string): Promise<void> {
         (url) => url.origin === origin && url.pathname.startsWith("/api/"),
         (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
     );
-    await page.route(/\/api\/(public\/)?games(\?.*)?$/, (route) =>
-        route.fulfill({ json: gameListFixture(route.request().url().includes("/api/public/")) }),
+    await page.route(
+        (url) =>
+            (!localOnly || url.origin === origin) && /\/api\/(public\/)?games$/.test(url.pathname),
+        (route) =>
+            route.fulfill({
+                json: gameListFixture(route.request().url().includes("/api/public/")),
+            }),
     );
 }
 
@@ -281,20 +298,26 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.textContent?.trim()) continue;
                 // 中の要素が省略記号で切る文字も同じく数えない
-                let ellipsis = false;
+                let skipText = false;
                 // 間にある送りの欄などで見えない部分は、この箱が切ったのではないので除いて測る
                 const clippers: { at: HTMLElement; x: boolean; y: boolean }[] = [];
                 for (let at = node.parentElement; at && at !== el; at = at.parentElement) {
                     const atStyle = getComputedStyle(at);
-                    if (atStyle.textOverflow === "ellipsis") {
-                        ellipsis = true;
+                    // 読み上げ専用の子の文字も、親からたどると矩形を持つ。表示に戻ったものは測る。
+                    const screenReaderOnly =
+                        at.classList.contains("sr-only") &&
+                        at.clientWidth <= 1 &&
+                        at.clientHeight <= 1 &&
+                        atStyle.clipPath === "inset(50%)";
+                    if (atStyle.textOverflow === "ellipsis" || screenReaderOnly) {
+                        skipText = true;
                         break;
                     }
                     const x = atStyle.overflowX !== "visible";
                     const y = atStyle.overflowY !== "visible";
                     if (x || y) clippers.push({ at, x, y });
                 }
-                if (ellipsis) continue;
+                if (skipText) continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
                 for (const textRect of Array.from(range.getClientRects())) {
@@ -466,12 +489,21 @@ async function openScreen(
     locale: Locale,
     baseURL: string,
 ): Promise<void> {
-    if (!screen.public) {
-        await page.context().addCookies([{ name: "ramu_locale", value: locale, url: baseURL }]);
-    }
+    // 接頭辞のない公開ページでも Worker は Cookie、次に Accept-Language を参照する。
+    // 初訪問時の振り分けではなく、指定した言語の配置を検査する。
+    await page.context().addCookies([{ name: "ramu_locale", value: locale, url: baseURL }]);
     await routeApi(page, baseURL);
-    await page.goto(screen.public ? localizePath(screen.path, locale) : screen.path);
+    const path = screen.public ? localizePath(screen.path, locale) : screen.path;
+    await page.goto(path);
     await screen.ready(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    if (screen.public) expect(new URL(page.url()).pathname).toBe(path);
+    if (localOnly && screen.name === "nnue") {
+        await page
+            .locator(`img[src$="${COCO_IMAGE}"]`)
+            .first()
+            .evaluate((image: HTMLImageElement) => image.decode());
+    }
     await screen.act?.(page);
     await page.evaluate(() => document.fonts.ready);
 }
@@ -516,6 +548,76 @@ for (const screen of SCREENS) {
     }
 }
 
+// 配備先や開発サーバーを使わず、最初のリクエストで言語が指定されることを確かめる。
+test.describe("検査の言語指定", () => {
+    const origin = "http://localhost:5291";
+    test.use({ baseURL: origin, locale: "en-US", offline: true, serviceWorkers: "block" });
+
+    test("同梱の一覧から COCO の画像を読み込める", async ({ page }) => {
+        if (!localOnly) await installLocalLayoutRoutes(page.context(), origin, true);
+        await page.route(`${origin}/`, (route) =>
+            route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" }),
+        );
+        await page.goto("/");
+        const result = await page.evaluate(async () => {
+            const manifest = await (await fetch("/nnue/manifest.json")).json();
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.src = manifest.presets.find(
+                (p: { presetKey: string }) => p.presetKey === "coco",
+            ).iconUrl;
+            document.body.append(image);
+            await image.decode();
+            return { src: image.src, width: image.naturalWidth };
+        });
+        expect(result.src).toBe(origin + COCO_IMAGE);
+        expect(result.width).toBeGreaterThan(0);
+    });
+
+    for (const [locale, path] of [
+        ["ja", "/play"],
+        ["en", "/en/play"],
+    ] as const) {
+        test(`公開ページ ${locale}`, async ({ page }) => {
+            const requests: { url: string; cookie: Locale | null }[] = [];
+            await page.context().route("**/*", async (route) => {
+                const request = route.request();
+                const chosen = readLocaleCookie(await request.headerValue("cookie"));
+                requests.push({ url: request.url(), cookie: chosen });
+                if (request.url() !== origin + path) return route.abort();
+                await route.fulfill({
+                    contentType: "text/html",
+                    body: `<!doctype html><html lang="${chosen ?? "en"}"><body></body></html>`,
+                });
+            });
+            await openScreen(
+                page,
+                { name: "fixture", path: "/play", public: true, ready: async () => undefined },
+                locale,
+                origin,
+            );
+            expect(requests).toEqual([{ url: origin + path, cookie: locale }]);
+        });
+    }
+});
+
+test("検査そのものが、選択欄の 2px の見切れを数える", async ({ page }) => {
+    await page.setContent(
+        '<select id="opponent" style="appearance:none;border:0;padding:0;font:16px monospace"><option>Opponent</option></select>',
+    );
+    await page.locator("select").evaluate((select) => {
+        const text = document.createElement("span");
+        text.style.font = getComputedStyle(select).font;
+        text.textContent = "Opponent";
+        document.body.append(text);
+        select.style.width = `${Math.round(text.getBoundingClientRect().width) - 2}px`;
+        text.remove();
+    });
+    expect(await findLayoutProblems(page)).toEqual([
+        { kind: "clipped", element: "select#opponent", text: "Opponent", overflow: 2 },
+    ]);
+});
+
 test("検査そのものが、隠す箱からはみ出した文字を見つける", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
@@ -527,7 +629,8 @@ test("検査そのものが、隠す箱からはみ出した文字を見つけ�
         inner.textContent = "This label is far too long for its box";
         box.append(inner);
         const decorated = document.createElement("div");
-        decorated.style.cssText = "width:60px;height:20px;overflow:hidden";
+        // 書体によらず文字は 1 行収め、その下の装飾だけをはみ出させる。
+        decorated.style.cssText = "width:60px;height:1lh;overflow:hidden";
         decorated.textContent = "ok";
         const wide = document.createElement("div");
         wide.style.cssText = "width:300px;height:5px";
@@ -542,6 +645,29 @@ test("検査そのものが、隠す箱からはみ出した文字を見つけ�
     expect(problems.map((problem) => problem.text)).toEqual([
         "This label is far too long for its box",
     ]);
+});
+
+test("読み上げ専用の凡例は除き、同じ欄のボタンと表示中の凡例の見切れは数える", async ({ page }) => {
+    await page.setContent(`
+        <style>
+            fieldset { position: relative; width: 100px; min-width: 0; height: 44px; padding: 0; overflow: hidden }
+            legend { position: absolute; left: -4px; top: 6px; padding: 0; white-space: nowrap }
+            .sr-only { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+            button { position: absolute; left: 8px; top: 8px; white-space: nowrap }
+        </style>
+        <fieldset><legend class="sr-only">Search mode</legend><button>Mate</button></fieldset>
+    `);
+    expect(await findLayoutProblems(page)).toEqual([]);
+    await page.locator("button").evaluate((button) => {
+        button.textContent = "A visible button label that overflows";
+    });
+    expect((await findLayoutProblems(page)).map((p) => p.text)).toEqual([
+        "A visible button label that overflows",
+    ]);
+    await page.addStyleTag({
+        content: ".sr-only { width: auto; height: auto; clip-path: none } button { display: none }",
+    });
+    expect((await findLayoutProblems(page)).map((p) => p.text)).toEqual(["Search mode"]);
 });
 
 test("検査そのものが、ボタンの枠から出て隣に重なった文字を見つける", async ({ page }) => {

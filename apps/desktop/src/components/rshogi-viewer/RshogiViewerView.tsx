@@ -3,6 +3,8 @@ import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
+import { StudyNoteIcon } from "@shogi/ui/components/line-icons";
+import { MobileReviewActionButton } from "@shogi/ui/components/mobile-review-action";
 import type { ComponentProps, ReactElement } from "react";
 
 /** 棋譜ビューアが渡す棋譜（「研究ノートで開く」の材料）。 */
@@ -54,11 +56,22 @@ export function RshogiViewerView({
                 manifestUrl={nnueManifestUrl}
                 apiBaseUrl={apiBaseUrl}
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
-                renderGameAction={(game, { getPosition }) => (
-                    <Button type="button" onClick={() => onOpenAsStudy(game, getPosition())}>
-                        {t("desktop.viewer.openStudyButton")}
-                    </Button>
-                )}
+                renderGameAction={(game, { compact, getPosition }) =>
+                    // 狭い窓 (スマホの配置) では、盤の下の操作の行にグラフ・対局情報と同じ形で置く。
+                    compact ? (
+                        <MobileReviewActionButton
+                            tone="primary"
+                            onClick={() => onOpenAsStudy(game, getPosition())}
+                            aria-label={t("desktop.viewer.openStudyButton")}
+                            icon={<StudyNoteIcon className="h-5 w-5" />}
+                            label={t("app.openStudy.compactLabel")}
+                        />
+                    ) : (
+                        <Button type="button" onClick={() => onOpenAsStudy(game, getPosition())}>
+                            {t("desktop.viewer.openStudyButton")}
+                        </Button>
+                    )
+                }
                 onPlayFromPosition={onPlayFromPosition}
                 fetchLegalMoves={(sfen, moves, options) =>
                     getLegalMoves({ sfen, moves, passRights: options?.passRights })

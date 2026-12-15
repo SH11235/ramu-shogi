@@ -273,3 +273,12 @@ export function LastIcon({ className }: IconProps): ReactElement {
         </StrokeIcon>
     );
 }
+
+/** 閉じる。 */
+export function CloseIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M6 6l12 12M18 6 6 18" />
+        </StrokeIcon>
+    );
+}

@@ -10,11 +10,19 @@ import {
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { useState } from "react";
 import { cardVariants } from "../card";
+import { ChevronIcon } from "../chevron-icon";
+import { EvalChartIcon } from "../line-icons";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { EvalGraph, type EvalGraphMarker } from "../shogi-match/components/EvalGraph";
 import type { EvalHistory } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
-import { type StudyAnalysisRunState, StudyCompactAnalysisAction } from "./StudyAnalysisRunControls";
+import {
+    type StudyAnalysisRunState,
+    StudyCompactAnalysisAction,
+    StudyDesktopAnalysisAction,
+} from "./StudyAnalysisRunControls";
 import {
     formatStudyScore,
     studyBestCandidate,
@@ -232,6 +240,7 @@ function DesktopGraphHeader({
     analysisLabel,
     onPrimaryChange,
     run,
+    showRun = true,
 }: {
     graph: StudyEvalGraphData;
     selected: StudyAiComparison["selected"];
@@ -239,6 +248,7 @@ function DesktopGraphHeader({
     analysisLabel: string;
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
+    showRun?: boolean;
 }): ReactElement {
     return (
         <div className="flex min-h-7 items-center justify-between gap-2">
@@ -323,7 +333,7 @@ function DesktopGraphHeader({
                     </span>
                 )}
             </div>
-            <StudyCompactAnalysisAction run={run} wide />
+            {showRun && <StudyDesktopAnalysisAction run={run} />}
         </div>
     );
 }
@@ -335,13 +345,14 @@ export function StudyEvalGraphPanel({
     doc,
     currentNode,
     currentPly,
-    graph,
+    buildGraph,
     displayLayerLabel,
     onPrimaryChange,
     run,
     isMobile,
     isWide,
     mobileSlotHeight,
+    compactDesktop = false,
     onPlySelect,
 }: {
     doc: StudyDocument;
@@ -350,7 +361,7 @@ export function StudyEvalGraphPanel({
     line: readonly string[];
     /** 表示中の手順での、いまの局面の位置。 */
     currentPly: number;
-    graph: StudyEvalGraphData;
+    buildGraph: () => StudyEvalGraphData;
     displayLayerLabel: string | null;
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
@@ -358,8 +369,108 @@ export function StudyEvalGraphPanel({
     isWide: boolean;
     /** スマートフォンでグラフに使える場所の高さ。 */
     mobileSlotHeight: number | null;
+    compactDesktop?: boolean;
     onPlySelect: (ply: number) => void;
 }): ReactElement {
+    const [graphOpen, setGraphOpen] = useState(false);
+    const selectPly = (ply: number) => {
+        if (compactDesktop) setGraphOpen(false);
+        onPlySelect(ply);
+    };
+    // 閉じている間は主系列の集計も、比較する AI ごとの手順の走査も行わない。
+    const graph = !compactDesktop || graphOpen ? buildGraph() : null;
+    const desktopHeader = graph && (
+        <DesktopGraphHeader
+            selected={selected}
+            graph={graph}
+            hasResults={graph.hasAnalysis}
+            analysisLabel={
+                displayLayerLabel !== null
+                    ? t("study.evalGraph.analysisWithLayerLabel", {
+                          layer: displayLayerLabel,
+                      })
+                    : t("study.evalGraph.analysisLabel")
+            }
+            onPrimaryChange={onPrimaryChange}
+            run={run}
+            showRun={!compactDesktop}
+        />
+    );
+    const plot = graph && (
+        <div className="relative">
+            <EvalGraph
+                compact
+                primaryColor={selected.length > 1 ? selected[0].color : undefined}
+                additionalHistories={selected.slice(1).map((ai) => ({
+                    key: ai.key,
+                    color: ai.color ?? "currentColor",
+                    history: line.map((id, ply) => {
+                        const result = ai.results.get(id)?.result;
+                        const score = result
+                            ? studyScoreToKifuEval(studyBestCandidate(result)?.score ?? null)
+                            : null;
+                        return {
+                            ply,
+                            evalCp: score?.scoreCp ?? null,
+                            evalMate: score?.scoreMate ?? null,
+                        };
+                    }),
+                }))}
+                evalHistory={graph.history}
+                secondaryHistory={graph.secondaryHistory}
+                // PC は見出しの切り替えに破線の見本があるので、凡例には破線を出さない。
+                secondaryLabel={
+                    !isMobile
+                        ? undefined
+                        : graph.primary === "analysis"
+                          ? t("study.evalGraph.importedLabel")
+                          : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
+                }
+                currentPly={currentPly}
+                // PC の広い画面では右の 2 列にまたがって横長に置くので、低くして列の高さを空ける。
+                height={
+                    isMobile
+                        ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62))
+                        : isWide
+                          ? 56
+                          : 72
+                }
+                onPlySelect={selectPly}
+                markers={graph.markers}
+                onMarkerSelect={(marker) => selectPly(marker.ply)}
+            />
+        </div>
+    );
+    // 低い 2 列画面では、解析結果の有無にかかわらず 1 行。グラフを開いても棋譜欄を押し下げない。
+    if (compactDesktop) {
+        const heading = t("study.evalGraph.heading");
+        return (
+            <section
+                aria-label={heading}
+                className={cn(
+                    cardVariants({ variant: "wafuu", elevation: "raised" }),
+                    "flex h-11 items-center justify-between gap-2 px-3",
+                )}
+            >
+                <Popover open={graphOpen} onOpenChange={setGraphOpen}>
+                    <PopoverTrigger className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <EvalChartIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{heading}</span>
+                        <ChevronIcon expanded={graphOpen} />
+                    </PopoverTrigger>
+                    <PopoverContent
+                        align="start"
+                        aria-label={heading}
+                        className="w-80 max-w-[calc(100vw-2rem)] space-y-1 p-3"
+                    >
+                        {desktopHeader}
+                        {plot}
+                    </PopoverContent>
+                </Popover>
+                <StudyDesktopAnalysisAction run={run} compact />
+            </section>
+        );
+    }
     return (
         <section
             aria-label={t("study.evalGraph.heading")}
@@ -369,7 +480,7 @@ export function StudyEvalGraphPanel({
                 isMobile ? "px-2 py-1" : "px-3 py-2",
             )}
         >
-            {isMobile ? (
+            {isMobile && graph ? (
                 <MobileGraphHeader
                     doc={doc}
                     currentNode={currentNode}
@@ -378,64 +489,9 @@ export function StudyEvalGraphPanel({
                     run={run}
                 />
             ) : (
-                <DesktopGraphHeader
-                    selected={selected}
-                    graph={graph}
-                    hasResults={graph.hasAnalysis}
-                    analysisLabel={
-                        displayLayerLabel !== null
-                            ? t("study.evalGraph.analysisWithLayerLabel", {
-                                  layer: displayLayerLabel,
-                              })
-                            : t("study.evalGraph.analysisLabel")
-                    }
-                    onPrimaryChange={onPrimaryChange}
-                    run={run}
-                />
+                desktopHeader
             )}
-            <div className="relative">
-                <EvalGraph
-                    compact
-                    primaryColor={selected.length > 1 ? selected[0].color : undefined}
-                    additionalHistories={selected.slice(1).map((ai) => ({
-                        key: ai.key,
-                        color: ai.color ?? "currentColor",
-                        history: line.map((id, ply) => {
-                            const result = ai.results.get(id)?.result;
-                            const score = result
-                                ? studyScoreToKifuEval(studyBestCandidate(result)?.score ?? null)
-                                : null;
-                            return {
-                                ply,
-                                evalCp: score?.scoreCp ?? null,
-                                evalMate: score?.scoreMate ?? null,
-                            };
-                        }),
-                    }))}
-                    evalHistory={graph.history}
-                    secondaryHistory={graph.secondaryHistory}
-                    // PC は見出しの切り替えに破線の見本があるので、凡例には破線を出さない。
-                    secondaryLabel={
-                        !isMobile
-                            ? undefined
-                            : graph.primary === "analysis"
-                              ? t("study.evalGraph.importedLabel")
-                              : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
-                    }
-                    currentPly={currentPly}
-                    // PC の広い画面では右の 2 列にまたがって横長に置くので、低くして列の高さを空ける。
-                    height={
-                        isMobile
-                            ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62))
-                            : isWide
-                              ? 56
-                              : 72
-                    }
-                    onPlySelect={onPlySelect}
-                    markers={graph.markers}
-                    onMarkerSelect={(marker) => onPlySelect(marker.ply)}
-                />
-            </div>
+            {plot}
         </section>
     );
 }

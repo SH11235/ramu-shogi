@@ -68,7 +68,9 @@ describe("useNnueManager: AI の一覧を取得できなかったとき", () => 
         localStorage.setItem("shogi:goteNnueSelection", COCO);
         localStorage.setItem("shogi:analysisNnueSelection", COCO);
         const { result } = renderManager();
+        expect(result.current.isPresetsLoading).toBe(true);
         await passManifestDeadline();
+        expect(result.current.isPresetsLoading).toBe(false);
 
         expect(result.current.senteNnueSelection.presetKey).toBe("coco");
         expect(result.current.goteNnueSelection.presetKey).toBe("coco");

@@ -529,13 +529,6 @@ describe("検索エンジン向けの応答", () => {
         expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     });
 
-    it.each(["GET", "HEAD"])("%s /book-viewer を研究ノートへ転送する", async (method) => {
-        const { env } = createEnv();
-        const response = await worker.fetch(new Request(`${ORIGIN}/book-viewer`, { method }), env);
-        expect(response.status).toBe(301);
-        expect(response.headers.get("Location")).toBe(`${ORIGIN}/studies`);
-    });
-
     it("非 UUID の /games/<id> は公開棋譜へ 301 で転送し、UUID はそのまま返す", async () => {
         const { env } = createEnv();
 
@@ -779,6 +772,63 @@ describe("静的ファイルに無いパス", () => {
         } as unknown as WorkerEnv;
         return { env, assetRequests };
     }
+
+    it.each([
+        "/book-viewer",
+        "/book-viewer/?ref=old",
+        "/en/book-viewer",
+        "/zh-CN/book-viewer",
+        "/zh-TW/book-viewer",
+    ])("廃止した %s は転送せず 404 で案内を表示する", async (path) => {
+        const { env, assetRequests } = createAssetsEnv();
+        const response = await worker.fetch(
+            new Request(ORIGIN + path, {
+                headers: { "Accept-Language": "en", "If-None-Match": '"shell"' },
+            }),
+            env,
+        );
+        expect(response.status).toBe(404);
+        expect(await response.text()).toBe("<html>shell</html>");
+        expect(response.headers.get("location")).toBeNull();
+        expect(response.headers.get("etag")).toBeNull();
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+        expect(assetRequests.map((request) => request.url)).toEqual([`${ORIGIN}/`]);
+        expect(assetRequests[0].headers.has("If-None-Match")).toBe(false);
+    });
+
+    it("stg の廃止 URL への HEAD は本文なしで検索除外の 404 を返す", async () => {
+        const { env, assetRequests } = createAssetsEnv();
+        const response = await worker.fetch(
+            new Request("https://stg.ramu-shogi.sh11235.com/en/book-viewer", { method: "HEAD" }),
+            env,
+        );
+        expect(response.status).toBe(404);
+        expect(response.body).toBeNull();
+        expect(response.headers.get("location")).toBeNull();
+        expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+        expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+        expect(assetRequests[0].method).toBe("HEAD");
+    });
+
+    it("index.html を取得できなくても廃止 URL のステータスは 404 のまま", async () => {
+        const { env } = createAssetsEnv();
+        env.ASSETS.fetch = async () => new Response(null, { status: 503 });
+        const response = await worker.fetch(new Request(`${ORIGIN}/book-viewer`), env);
+        expect(response.status).toBe(404);
+        expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    });
+
+    it("廃止 URL でも POST には従来どおり 405 を返す", async () => {
+        const { env } = createAssetsEnv();
+        const response = await worker.fetch(
+            new Request(`${ORIGIN}/book-viewer`, { method: "POST" }),
+            env,
+        );
+        expect(response.status).toBe(405);
+        expect(response.headers.get("allow")).toBe("GET, HEAD");
+    });
 
     it("画面のパスには index.html を返す", async () => {
         const { env, assetRequests } = createAssetsEnv();

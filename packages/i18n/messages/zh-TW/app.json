@@ -13,6 +13,7 @@
     "notFound.description": "URL 可能已變更，或該頁面已被刪除。",
     "notFound.homeLink": "首頁",
     "openStudy.openButton": "在研究筆記中開啟",
+    "openStudy.compactLabel": "研究筆記",
     "openStudy.preparingMessage": "準備中…",
     "authSession.timeoutError": "無法確認登入狀態（逾時）",
     "authSession.sessionRequestError": "請求失敗 ({status})",
