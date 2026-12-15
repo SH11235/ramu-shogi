@@ -192,3 +192,88 @@ describe("useMatchPreferences の解析の設定", () => {
         expect(result.current.analysisSettings.studyThreads).toBe(0);
     });
 });
+
+describe("useMatchPreferences の対局時計の保存", () => {
+    const key = "shogi-match-time-settings";
+    const playOptions = {
+        ...options(false),
+        screen: "play" as const,
+        defaultSides: { sente: { role: "human" as const }, gote: { role: "engine" as const } },
+        initialByoyomiMs: 30_000,
+    };
+
+    beforeEach(() => localStorage.clear());
+
+    it("対局画面を開いただけでは時計の既定値を書かない", () => {
+        const view = renderHook(() => useMatchPreferences(playOptions));
+        expect(view.result.current.timeSettings.sente.byoyomiMs).toBe(30_000);
+        expect(localStorage.getItem(key)).toBeNull();
+    });
+
+    it.each(["remove", "clear"] as const)(
+        "%s を受け取った既定値を、開き直しただけでは保存しない",
+        (mode) => {
+            const view = renderHook(() => useMatchPreferences(playOptions));
+            act(() => {
+                view.result.current.setTimeSettings((current) => ({
+                    ...current,
+                    sente: { ...current.sente, mainMs: 91_000 },
+                }));
+            });
+            expect(JSON.parse(localStorage.getItem(key) ?? "null").sente.mainMs).toBe(91_000);
+            act(() => {
+                if (mode === "clear") localStorage.clear();
+                else localStorage.removeItem(key);
+                window.dispatchEvent(
+                    new StorageEvent("storage", {
+                        key: mode === "clear" ? null : key,
+                        newValue: null,
+                    }),
+                );
+            });
+            expect(view.result.current.timeSettings.sente.mainMs).toBe(0);
+            expect(localStorage.getItem(key)).toBeNull();
+            view.unmount();
+
+            const reopened = renderHook(() => useMatchPreferences(playOptions));
+            expect(reopened.result.current.timeSettings.sente.mainMs).toBe(0);
+            expect(localStorage.getItem(key)).toBeNull();
+        },
+    );
+
+    it("保存済みの時計を引き継ぎ、利用者の次の変更も同じ形式で保存する", () => {
+        const legacy = {
+            sente: { enabled: true, mainMs: 91_000, byoyomiMs: 30_000, incrementMs: 0 },
+            gote: { enabled: true, mainMs: 0, byoyomiMs: 30_000, incrementMs: 0 },
+        };
+        localStorage.setItem("shogi-play-sides", JSON.stringify(playOptions.defaultSides));
+        localStorage.setItem(key, JSON.stringify(legacy));
+        const view = renderHook(() => useMatchPreferences(playOptions));
+        expect(view.result.current.timeSettings).toEqual(legacy);
+        expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(legacy);
+        const edited = { ...legacy, sente: { ...legacy.sente, mainMs: 92_000 } };
+        act(() => view.result.current.setTimeSettings(edited));
+        expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(edited);
+    });
+
+    it("秒で保存されている旧形式の時計は今までどおり補正して保存する", () => {
+        localStorage.setItem("shogi-play-sides", JSON.stringify(playOptions.defaultSides));
+        localStorage.setItem(
+            key,
+            JSON.stringify({
+                sente: { enabled: true, mainMs: 90, byoyomiMs: 30 },
+                gote: { enabled: true, mainMs: 0, byoyomiMs: 30 },
+            }),
+        );
+        const view = renderHook(() => useMatchPreferences(playOptions));
+        expect(view.result.current.timeSettings.sente).toEqual({
+            enabled: true,
+            mainMs: 90_000,
+            byoyomiMs: 30_000,
+            incrementMs: 0,
+        });
+        expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(
+            view.result.current.timeSettings,
+        );
+    });
+});

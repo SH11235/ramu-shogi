@@ -100,9 +100,14 @@ export type UseLocalStorageReturn<T> = readonly [
  *
  * @param key - localStorage のキー
  * @param defaultValue - デフォルト値（localStorage に値がない場合に使用）
+ * @param persistInitialValue false の場合、読むだけでは保存しない。変更後の保存は従来どおり。
  * @returns [value, setValue] - useState と同じインターフェース
  */
-export function useLocalStorage<T>(key: string, defaultValue: T): UseLocalStorageReturn<T> {
+export function useLocalStorage<T>(
+    key: string,
+    defaultValue: T,
+    persistInitialValue = true,
+): UseLocalStorageReturn<T> {
     // 初期値を localStorage から読み込む
     // `fromStorage`: いまの値は保存値から読んだもの（別のタブ・別の hook が保存した）。保存し直さない。
     // 保存し直すと、遅れて届いた古い通知の値で、その後に保存された値を書き戻してしまう。
@@ -112,7 +117,7 @@ export function useLocalStorage<T>(key: string, defaultValue: T): UseLocalStorag
                 ? defaultValue
                 : parseStoredValue(key, localStorage.getItem(key), defaultValue),
         userRevision: 0,
-        fromStorage: false,
+        fromStorage: !persistInitialValue,
     }));
     const [setValue] = useState<UseLocalStorageReturn<T>[1]>(
         () =>
