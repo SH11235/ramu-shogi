@@ -67,9 +67,10 @@ export function PlayerIcon({
         side === "sente" ? t("match.playerIcon.senteAiAlt") : t("match.playerIcon.goteAiAlt");
     const aiTitle = side === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const selectedPresetKey = presetKey === undefined ? matchConfig.aiPresetKeys[side] : presetKey;
-    const presetIconSrc = selectedPresetKey
-        ? matchConfig.presetIconUrls[selectedPresetKey]
-        : undefined;
+    const presetIconSrc =
+        selectedPresetKey && Object.hasOwn(matchConfig.presetIconUrls, selectedPresetKey)
+            ? matchConfig.presetIconUrls[selectedPresetKey]
+            : undefined;
     const aiIconSrc =
         aiIconUrl ??
         presetIconSrc ??

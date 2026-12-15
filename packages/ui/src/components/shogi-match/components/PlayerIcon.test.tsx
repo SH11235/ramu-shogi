@@ -55,6 +55,21 @@ describe("AI プリセットのアイコン", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
+    it.each(["constructor", "__proto__", "toString"])(
+        "uses the generic AI mark for inherited photo map key %s",
+        (presetKey) => {
+            render(
+                <ShogiMatchProvider config={{ presetIconUrls }}>
+                    <PlayerIcon side="sente" isAI presetKey={presetKey} enableZoom />
+                </ShogiMatchProvider>,
+            );
+
+            expect(screen.getByRole("img").textContent).toBe("AI");
+            expect(document.querySelector("img")).toBeNull();
+            expect(screen.queryByRole("button")).toBeNull();
+        },
+    );
+
     it("RAMU は設定された写真を使い、URL の指定がなければ同梱画像を使う", () => {
         const { rerender } = render(
             <ShogiMatchProvider config={{ aiIconUrl: "/app/ramu.jpeg" }}>
