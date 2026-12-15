@@ -1,0 +1,363 @@
+//! 実行できるツールの置き場: 同梱物の写しと確認、外部のツール置き場、引数定義の取得と覚え。
+
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::capture::run_captured;
+use crate::describe::{DESCRIBE_SCHEMA, Describe};
+use crate::files::{SCHEMA, write_json_replace};
+
+/// 外部のツール置き場で調べる実行ファイルの名前。
+pub const TOOL_NAMES: [&str; 12] = [
+    "tournament",
+    "analyze_selfplay",
+    "gensfen",
+    "rescore_psv",
+    "shuffle_psv",
+    "split_psv",
+    "merge_psv",
+    "validate_psv",
+    "psv_profile",
+    "filter_teacher_data",
+    "psv_dedup",
+    "preprocess_psv",
+];
+
+pub const MANIFEST_FILE: &str = "manifest.json";
+const INSTALL_RECORD_FILE: &str = "installed.json";
+/// 同梱のエンジンが自動で読み、渡したオプションを上書きするファイル。
+const FORBIDDEN_BUNDLE_FILES: [&str; 2] = ["engine_options.txt", "spsa.params"];
+const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(5);
+const DESCRIBE_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub schema: u32,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub cpu: Option<String>,
+    #[serde(default)]
+    pub rshogi_commit: Option<String>,
+    #[serde(default)]
+    pub desktop_version: Option<String>,
+    pub files: Vec<ManifestFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManifestFile {
+    /// 実行ファイルの名前 (拡張子なし)。置かれるファイルの名前は、これに OS の拡張子を足したもの。
+    pub name: String,
+    /// `tool`・`engine`・`runner`
+    pub kind: String,
+    #[serde(default)]
+    pub package: Option<String>,
+    #[serde(default)]
+    pub features: Vec<String>,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+pub fn executable_file_name(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+pub fn sha256_file(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Stamp {
+    bytes: u64,
+    modified_nanos: u64,
+}
+
+fn stamp(path: &Path) -> io::Result<Stamp> {
+    let meta = fs::metadata(path)?;
+    let modified = meta
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    Ok(Stamp {
+        bytes: meta.len(),
+        modified_nanos: modified.as_nanos() as u64,
+    })
+}
+
+#[derive(Debug)]
+pub struct InstalledBundle {
+    pub bundle_id: String,
+    pub dir: PathBuf,
+    pub manifest: Manifest,
+    /// 写したときのファイルの大きさと更新時刻。同じなら中身を確かめ直さない。
+    verified: Mutex<HashMap<String, Stamp>>,
+}
+
+impl InstalledBundle {
+    pub fn file(&self, kind: &str, name: Option<&str>) -> Option<&ManifestFile> {
+        self.manifest
+            .files
+            .iter()
+            .find(|file| file.kind == kind && name.is_none_or(|name| file.name == name))
+    }
+
+    /// 使う前の確認。大きさか更新時刻が記録と違えば、sha256 を取り直す。
+    pub fn verified_path(&self, file: &ManifestFile) -> Result<PathBuf, String> {
+        let path = self.dir.join(executable_file_name(&file.name));
+        let current = stamp(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let mut verified = self
+            .verified
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if verified.get(&file.name) == Some(&current) {
+            return Ok(path);
+        }
+        let actual = sha256_file(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        if actual != file.sha256 || current.bytes != file.bytes {
+            return Err(format!(
+                "{} does not match the bundled file",
+                path.display()
+            ));
+        }
+        verified.insert(file.name.clone(), current);
+        let _ = write_json_replace(&self.dir.join(INSTALL_RECORD_FILE), &*verified, false);
+        Ok(path)
+    }
+}
+
+/// `source` (アプリの resources の中の置き場) に `manifest.json` があれば、`dist_root/<bundle_id>/` へ
+/// 写して返す。無ければ同梱物は無い。
+pub fn install_bundle(source: &Path, dist_root: &Path) -> Result<Option<InstalledBundle>, String> {
+    let manifest_bytes = match fs::read(source.join(MANIFEST_FILE)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("failed to read the bundle manifest: {error}")),
+    };
+    let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| format!("the bundle manifest is unreadable: {error}"))?;
+    if manifest.schema != SCHEMA {
+        return Err(format!(
+            "unsupported bundle manifest schema {}",
+            manifest.schema
+        ));
+    }
+    for file in &manifest.files {
+        let plain = !file.name.is_empty()
+            && file
+                .name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            && !file.name.starts_with('.');
+        if !plain || FORBIDDEN_BUNDLE_FILES.contains(&file.name.as_str()) {
+            return Err(format!(
+                "the bundle manifest lists an unusable file name: {}",
+                file.name
+            ));
+        }
+    }
+    let bundle_id = hex(&Sha256::digest(&manifest_bytes))[..16].to_owned();
+    let dir = dist_root.join(&bundle_id);
+    if !dir.join(MANIFEST_FILE).is_file() {
+        copy_bundle(source, dist_root, &dir, &manifest, &manifest_bytes)?;
+    }
+    let verified = fs::read(dir.join(INSTALL_RECORD_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    Ok(Some(InstalledBundle {
+        bundle_id,
+        dir,
+        manifest,
+        verified: Mutex::new(verified),
+    }))
+}
+
+fn copy_bundle(
+    source: &Path,
+    dist_root: &Path,
+    dir: &Path,
+    manifest: &Manifest,
+    manifest_bytes: &[u8],
+) -> Result<(), String> {
+    let io_error = |what: &str, error: io::Error| format!("failed to {what}: {error}");
+    fs::create_dir_all(dist_root).map_err(|error| io_error("create the tools directory", error))?;
+    let unique = UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos();
+    let temp = dist_root.join(format!(".installing-{}-{unique}", std::process::id()));
+    fs::create_dir(&temp).map_err(|error| io_error("create a staging directory", error))?;
+    let staged = (|| {
+        let mut record = HashMap::new();
+        for file in &manifest.files {
+            let file_name = executable_file_name(&file.name);
+            let copied = temp.join(&file_name);
+            fs::copy(source.join(&file_name), &copied)
+                .map_err(|error| io_error(&format!("copy {file_name}"), error))?;
+            let actual = sha256_file(&copied)
+                .map_err(|error| io_error(&format!("hash {file_name}"), error))?;
+            if actual != file.sha256 {
+                return Err(format!("{file_name} does not match the bundle manifest"));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&copied, fs::Permissions::from_mode(0o755))
+                    .map_err(|error| io_error(&format!("mark {file_name} executable"), error))?;
+            }
+            let stamp =
+                stamp(&copied).map_err(|error| io_error(&format!("inspect {file_name}"), error))?;
+            record.insert(file.name.clone(), stamp);
+        }
+        write_json_replace(&temp.join(INSTALL_RECORD_FILE), &record, true)
+            .map_err(|error| io_error("record the installed files", error))?;
+        // manifest は最後に置く。これがあることを「写し終えた」印にする。
+        crate::files::write_replace(&temp.join(MANIFEST_FILE), manifest_bytes, true)
+            .map_err(|error| io_error("write the bundle manifest", error))
+    })();
+    let installed = staged.and_then(|()| match fs::rename(&temp, dir) {
+        Ok(()) => Ok(()),
+        // 別のアプリが同時に写し終えていれば、そちらを使う。
+        Err(_) if dir.join(MANIFEST_FILE).is_file() => Ok(()),
+        Err(error) => Err(io_error("move the bundle into place", error)),
+    });
+    let _ = fs::remove_dir_all(&temp);
+    installed
+}
+
+#[derive(Debug)]
+pub struct LoadedDescribe {
+    pub raw: Value,
+    pub parsed: Describe,
+}
+
+/// 引数定義を、実行ファイルの sha256 を鍵にして覚える。
+#[derive(Debug)]
+pub struct DescribeCache {
+    dir: PathBuf,
+    memory: Mutex<HashMap<String, Result<Arc<LoadedDescribe>, String>>>,
+    hashes: Mutex<HashMap<PathBuf, (Stamp, String)>>,
+}
+
+impl DescribeCache {
+    pub fn new(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            memory: Mutex::default(),
+            hashes: Mutex::default(),
+        }
+    }
+
+    /// 大きさと更新時刻が前と同じなら、覚えている sha256 を返す。
+    pub fn sha256(&self, program: &Path) -> io::Result<String> {
+        let current = stamp(program)?;
+        let mut hashes = self
+            .hashes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((known, hash)) = hashes.get(program)
+            && *known == current
+        {
+            return Ok(hash.clone());
+        }
+        let hash = sha256_file(program)?;
+        hashes.insert(program.to_path_buf(), (current, hash.clone()));
+        Ok(hash)
+    }
+
+    /// 使えない理由は文で返す (「この版は使えない」として一覧に出す)。
+    pub fn load(
+        &self,
+        program: &Path,
+        sha256: &str,
+        expected_tool: &str,
+    ) -> Result<Arc<LoadedDescribe>, String> {
+        let mut memory = self
+            .memory
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(known) = memory.get(sha256) {
+            return known.clone();
+        }
+        let cached = self.dir.join(format!("{sha256}.json"));
+        let loaded = fs::read(&cached)
+            .ok()
+            .and_then(|bytes| check_describe(&bytes, expected_tool).ok())
+            .map(Ok)
+            .unwrap_or_else(|| {
+                let bytes = ask_describe(program)?;
+                let loaded = check_describe(&bytes, expected_tool)?;
+                let _ = fs::create_dir_all(&self.dir);
+                let _ = crate::files::write_replace(&cached, &bytes, false);
+                Ok(loaded)
+            })
+            .map(Arc::new);
+        memory.insert(sha256.to_owned(), loaded.clone());
+        loaded
+    }
+}
+
+fn ask_describe(program: &Path) -> Result<Vec<u8>, String> {
+    let captured = run_captured(
+        program,
+        &["--describe-json".to_owned()],
+        None,
+        DESCRIBE_TIMEOUT,
+        DESCRIBE_MAX_BYTES,
+    )
+    .map_err(|error| format!("failed to run --describe-json: {error}"))?;
+    match captured.status {
+        Some(status) if status.success() => Ok(captured.stdout),
+        Some(status) => Err(format!("--describe-json failed ({status})")),
+        None => Err("--describe-json timed out or printed too much".to_owned()),
+    }
+}
+
+fn check_describe(bytes: &[u8], expected_tool: &str) -> Result<LoadedDescribe, String> {
+    let raw: Value = serde_json::from_slice(bytes)
+        .map_err(|error| format!("--describe-json did not print JSON: {error}"))?;
+    let schema = raw.get("schema").and_then(Value::as_u64);
+    if schema != Some(u64::from(DESCRIBE_SCHEMA)) {
+        return Err(format!("unsupported argument definition schema {schema:?}"));
+    }
+    let parsed: Describe = serde_json::from_value(raw.clone())
+        .map_err(|error| format!("the argument definition is unreadable: {error}"))?;
+    if parsed.tool != expected_tool {
+        return Err(format!(
+            "the file is {} but describes itself as {}",
+            expected_tool, parsed.tool
+        ));
+    }
+    if !parsed.capabilities.runnable() {
+        return Err("the tool lacks validate-only or job file support".to_owned());
+    }
+    Ok(LoadedDescribe { raw, parsed })
+}
+
+/// 外部のツール置き場にある、決まった名前の実行ファイル。
+pub fn scan_external(dir: &Path) -> Vec<(&'static str, PathBuf)> {
+    TOOL_NAMES
+        .iter()
+        .map(|name| (*name, dir.join(executable_file_name(name))))
+        .filter(|(_, path)| path.is_file())
+        .collect()
+}

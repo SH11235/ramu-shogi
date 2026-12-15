@@ -75,6 +75,7 @@ fn parse(raw: &[String]) -> Result<Args, String> {
             "--no-status" => args.no_status = true,
             "--ignore-stop" => args.ignore_stop = true,
             "--validate-crash" => args.validate_crash = true,
+            "--resume" => {}
             "--input" => args.input = Some(value()?),
             "--out" => args.out = Some(value()?),
             "--engine" => args.engines.push(value()?),
