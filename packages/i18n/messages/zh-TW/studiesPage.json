@@ -94,6 +94,7 @@
     "share.deletedMessage": "此筆記已從雲端刪除。",
     "share.loadError": "無法載入公開設定。",
     "share.saveError": "無法儲存公開設定。",
+    "share.loginButton": "登入後分享",
     "share.heading": "公開設定",
     "share.description": "設定可檢視研究筆記的對象。",
     "share.loadingMessage": "正在載入公開設定…",

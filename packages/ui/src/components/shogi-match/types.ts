@@ -56,6 +56,8 @@ export interface DisplaySettings {
     showSearchInfo: boolean;
     /** 対局画面で AI の読み（考え中の深さ・局面数と、手ごとの読み）を表示 */
     showEngineReading: boolean;
+    /** PC 対局の棋譜一覧に、手ごとの深さと局面数の列を追加する */
+    showKifuSearch: boolean;
     /** マウスホイールで棋譜をナビゲート */
     enableWheelNavigation: boolean;
     /** 研究ノートの盤に候補手の矢印を出すか */
@@ -77,6 +79,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
     showKifuEval: false,
     showSearchInfo: false,
     showEngineReading: true,
+    showKifuSearch: false,
     enableWheelNavigation: true,
     showCandidateArrows: true,
     candidateArrowCount: 2,

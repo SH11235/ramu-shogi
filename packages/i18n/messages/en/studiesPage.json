@@ -94,6 +94,7 @@
     "share.deletedMessage": "This note was deleted from the cloud.",
     "share.loadError": "Could not load visibility.",
     "share.saveError": "Could not save visibility.",
+    "share.loginButton": "Sign in to share",
     "share.heading": "Visibility",
     "share.description": "Choose who can view this study note.",
     "share.loadingMessage": "Loading visibility…",
