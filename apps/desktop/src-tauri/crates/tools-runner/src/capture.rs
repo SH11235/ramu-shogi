@@ -2,9 +2,11 @@
 
 use std::io::{self, Read};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+
+use crate::process::ProcessGroup;
 
 const STDERR_KEEP: usize = 8 * 1024;
 const DRAIN_LIMIT: Duration = Duration::from_secs(2);
@@ -61,13 +63,7 @@ pub fn run_captured(
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
     }
-    #[cfg(windows)]
-    {
-        // 窓を持つアプリからコンソールのプログラムを呼ぶと、コンソールの窓が一瞬出る。
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
-    }
-    let mut child = command.spawn()?;
+    let (group, mut child) = ProcessGroup::spawn(&mut command)?;
     let stdout = child
         .stdout
         .take()
@@ -79,9 +75,12 @@ pub fn run_captured(
 
     let deadline = Instant::now() + timeout;
     let mut stdout_result = None;
-    let mut status = loop {
-        if let Some(status) = child.try_wait()? {
-            break Some(status);
+    let exited = loop {
+        // 終わったかを確かめられない相手は、時間切れと同じに扱って終わらせる。
+        match group.has_exited(&mut child) {
+            Ok(true) => break true,
+            Ok(false) => {}
+            Err(_) => break false,
         }
         if let Some(receiver) = &stdout
             && let Ok(result) = receiver.try_recv()
@@ -89,31 +88,47 @@ pub fn run_captured(
             let overflow = result.1;
             stdout_result = Some(result);
             if overflow {
-                break None;
+                break false;
             }
         }
         if Instant::now() >= deadline {
-            break None;
+            break false;
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    if status.is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    let receive = |receiver: Option<mpsc::Receiver<(Vec<u8>, bool)>>| {
-        receiver.and_then(|receiver| receiver.recv_timeout(DRAIN_LIMIT).ok())
+    let receive = |receiver: &Option<mpsc::Receiver<(Vec<u8>, bool)>>, limit: Duration| {
+        receiver
+            .as_ref()
+            .and_then(|receiver| receiver.recv_timeout(limit).ok())
     };
-    let (stdout_bytes, overflow) = stdout_result
-        .or_else(|| receive(stdout))
-        .unwrap_or((Vec::new(), true));
-    if overflow {
-        status = None;
-    }
-    let stderr_bytes = receive(stderr).map(|(bytes, _)| bytes).unwrap_or_default();
+    // 自分で終わったなら、出力の残りを読み切ってから片付ける。読み切れないのは、起動された子が
+    // パイプを握っているときで、その子ごと終わらせれば読む側も終わる。
+    let limit = if exited { DRAIN_LIMIT } else { Duration::ZERO };
+    stdout_result = stdout_result.or_else(|| receive(&stdout, limit));
+    let mut stderr_result = receive(&stderr, limit);
+    group.kill(&mut child);
+    let status = wait_within(&mut child, DRAIN_LIMIT);
+    stdout_result = stdout_result.or_else(|| receive(&stdout, DRAIN_LIMIT));
+    stderr_result = stderr_result.or_else(|| receive(&stderr, DRAIN_LIMIT));
+
+    let (stdout_bytes, overflow) = stdout_result.unwrap_or((Vec::new(), true));
+    let stderr_bytes = stderr_result.map(|(bytes, _)| bytes).unwrap_or_default();
     Ok(Captured {
-        status,
+        status: status.filter(|_| exited && !overflow),
         stdout: stdout_bytes,
         stderr_tail: String::from_utf8_lossy(&stderr_bytes).trim().to_owned(),
     })
+}
+
+fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Some(status);
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

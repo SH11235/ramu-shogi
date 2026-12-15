@@ -1,9 +1,10 @@
 //! ジョブのディレクトリに置くファイルの型と、置き換えの書き込み・寛容な読み込み。
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -20,6 +21,10 @@ pub const STOP_FILE: &str = "stop";
 pub const CONTROL_FILE: &str = "control.json";
 pub const RESULT_FILE: &str = "result.json";
 pub const SEEN_FILE: &str = "seen";
+/// 停止の指示の読み書きを、アプリの窓どうしで順番にするための lock。
+pub const CONTROL_LOCK_FILE: &str = "control.lock";
+/// ジョブの開始と評価関数の変更を、アプリの窓どうしで順番にするための lock (`tools/` の直下)。
+pub const START_LOCK_FILE: &str = "start.lock";
 pub const STDOUT_LOG: &str = "stdout.log";
 pub const STDERR_LOG: &str = "stderr.log";
 
@@ -28,6 +33,9 @@ pub struct Request {
     pub schema: u32,
     pub job_id: String,
     pub created_at: String,
+    /// 作成した時の、機械が起動してからの経過 (ミリ秒)。起動の猶予を、時計合わせに左右されずに数える。
+    #[serde(default)]
+    pub created_mono_ms: Option<u64>,
     pub title: String,
     pub tool: RequestTool,
     pub argv: Vec<String>,
@@ -60,6 +68,9 @@ pub struct RequestTool {
 pub struct Resources {
     #[serde(default)]
     pub writes: Vec<String>,
+    /// 検証の結果の入力の一覧が途中で切られたときの、入力の引数が指す場所 (切られていなければ空)。
+    #[serde(default)]
+    pub read_roots: Vec<String>,
     #[serde(default)]
     pub nnue_ids: Vec<String>,
     #[serde(default)]
@@ -149,11 +160,20 @@ pub fn write_replace(path: &Path, bytes: &[u8], sync: bool) -> io::Result<()> {
     let file_name = path
         .file_name()
         .ok_or_else(|| io::Error::other("path has no file name"))?;
+    // 同じプロセスの中の同時の書き込みが、同じ一時ファイルを取り合わないようにする。
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
     let mut temp_name = file_name.to_os_string();
-    temp_name.push(format!(".tmp.{}", std::process::id()));
+    temp_name.push(format!(
+        ".tmp.{}.{}",
+        std::process::id(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
+    ));
     let temp = path.with_file_name(temp_name);
     let written = (|| {
-        let mut file = File::create(&temp)?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
         file.write_all(bytes)?;
         if sync {
             file.sync_all()?;
@@ -176,7 +196,7 @@ pub fn write_json_replace<T: Serialize>(path: &Path, value: &T, sync: bool) -> i
 }
 
 // Windows では読む側が開いている間の置き換えが共有違反で失敗するので、短く待ってやり直す。
-fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     let attempts = if cfg!(windows) { 10 } else { 1 };
     let mut last = None;
     for attempt in 0..attempts {
@@ -194,7 +214,7 @@ fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
 fn sync_parent(path: &Path) {
     #[cfg(unix)]
     if let Some(parent) = path.parent()
-        && let Ok(dir) = File::open(parent)
+        && let Ok(dir) = fs::File::open(parent)
     {
         let _ = dir.sync_all();
     }

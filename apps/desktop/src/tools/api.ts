@@ -275,6 +275,8 @@ export interface JobRequest {
     schema: number;
     job_id: string;
     created_at: string;
+    /** 作成した時の、機械が起動してからの経過 (ミリ秒)。起動の猶予の判定用で、画面は使わない。 */
+    created_mono_ms: number | null;
     title: string;
     tool: {
         id: string;
@@ -289,7 +291,13 @@ export interface JobRequest {
     env: Record<string, string>;
     values: ToolValues;
     plan: ValidationPlan | null;
-    resources: { writes: string[]; nnue_ids: string[]; engine_ids: string[] };
+    resources: {
+        writes: string[];
+        /** 入力の一覧が途中で切られたジョブの、入力の引数が指す場所 (切られていなければ空)。 */
+        read_roots: string[];
+        nnue_ids: string[];
+        engine_ids: string[];
+    };
     parent_job_id: string | null;
 }
 
@@ -405,6 +413,9 @@ export type ToolsErrorCode =
     | "resumeUnavailable"
     | "pathNotInJob"
     | "jobsStillRunning"
+    | "jobRecordUnreadable"
+    | "stopFailed"
+    | "appClosing"
     | "io";
 
 /** command が失敗したときに返る値。 */
@@ -431,6 +442,7 @@ export type ValuesErrorReason =
     | "engine_unresolved"
     | "invalid_usi_option"
     | "invalid_indexed_value"
+    | "not_absolute"
     | "unknown_subcommand"
     | "missing_subcommand";
 
@@ -535,6 +547,10 @@ export interface ToolsApi {
         cursor: LogCursor | null,
         maxBytes: number,
     ): Promise<LogChunk>;
+    /**
+     * 頼めなかったら `stopFailed` で失敗する。runner のいないジョブ (`orphaned`) に効くのは `force` だけで、
+     * `graceful` は `stopFailed` になる。
+     */
     stopJob(jobId: string, mode: StopMode): Promise<void>;
     markSeen(jobIds: string[]): Promise<void>;
     /** 終わった・中断されたジョブの記録を消す (成果物は消さない)。 */
@@ -552,11 +568,14 @@ export interface ToolsApi {
      * 止めて確認を待つ (登録が無ければ今までどおり閉じる)。
      */
     onCloseRequested(handler: (request: CloseRequested) => void): Promise<UnlistenFn>;
-    /** 実行中の全部のジョブに停止を頼み、頼んだジョブの id を返す。 */
+    /**
+     * 実行中の全部のジョブに停止を頼み、頼んだジョブの id を返す。頼めなかったジョブがあれば、ほかの
+     * ジョブには頼んだうえで `stopFailed` で失敗する (`detail` は頼めなかったジョブの id の JSON の配列)。
+     */
     stopAllForClose(mode: StopMode): Promise<string[]>;
     /**
-     * 確認の後でウィンドウを閉じる。`keeps_running_after_exit` が false の OS では、実行中のジョブが
-     * 残っていると `jobsStillRunning` で失敗する。
+     * 確認の後でウィンドウを閉じる。開始の途中のジョブがあるとき、または `keeps_running_after_exit` が
+     * false の OS で実行中のジョブが残っているときは、`jobsStillRunning` で失敗する。
      */
     proceedClose(): Promise<void>;
 }

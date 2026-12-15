@@ -3,7 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
+
+use ramu_tools_runner::catalog::sha256_file;
 
 use ramu_tools_runner::files::{
     CONTROL_FILE, Control, JobResult, LOCK_FILE, REQUEST_FILE, RESULT_FILE, Request, RequestTool,
@@ -14,12 +17,21 @@ use ramu_tools_runner::joblog::{LogCursor, LogStream, read_log};
 use ramu_tools_runner::judge::{JobState, snapshot};
 use ramu_tools_runner::lock::{self, LockProbe};
 use ramu_tools_runner::process;
+use ramu_tools_runner::runner::{RunnerOptions, Terminator, supervise};
 use ramu_tools_runner::time::{format_rfc3339, now_rfc3339};
 
 const RUNNER: &str = env!("CARGO_BIN_EXE_ramu-tools-runner");
 const FAKE_TOOL: &str = env!("CARGO_BIN_EXE_fake_tool");
 /// ツールに渡す引数の中で、ジョブのディレクトリの `child.pid` に置き換える目印。
 const CHILD_PID_FILE: &str = "{child.pid}";
+/// 同じく、ツールが終わるのを止めておくファイル (`Job::release` が作る) に置き換える目印。
+const HOLD_FILE: &str = "{hold}";
+
+fn fake_tool_sha256() -> String {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| sha256_file(Path::new(FAKE_TOOL)).unwrap())
+        .clone()
+}
 const LIMIT: Duration = Duration::from_secs(60);
 
 fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
@@ -37,6 +49,8 @@ fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
 struct Job {
     dir: PathBuf,
     children: Vec<Child>,
+    /// 自分の子でないプロセス。PID と開始時刻の両方が合うものだけを片付ける。
+    tracked: Vec<(u32, String)>,
 }
 
 impl Job {
@@ -51,7 +65,10 @@ impl Job {
         fs::create_dir_all(&dir).unwrap();
         let mut argv: Vec<String> = tool_args
             .iter()
-            .map(|arg| arg.replace(CHILD_PID_FILE, &dir.join("child.pid").display().to_string()))
+            .map(|arg| {
+                arg.replace(CHILD_PID_FILE, &dir.join("child.pid").display().to_string())
+                    .replace(HOLD_FILE, &dir.join("hold").display().to_string())
+            })
             .collect();
         argv.push(format!(
             "--job-status-file={}",
@@ -62,12 +79,13 @@ impl Job {
             schema: SCHEMA,
             job_id: name.to_owned(),
             created_at: format_rfc3339(created),
+            created_mono_ms: None,
             title: name.to_owned(),
             tool: RequestTool {
                 id: "bundled:fake_tool".to_owned(),
                 name: "fake_tool".to_owned(),
                 program: FAKE_TOOL.to_owned(),
-                sha256: String::new(),
+                sha256: fake_tool_sha256(),
                 bundle_id: None,
                 rshogi_commit: None,
             },
@@ -83,7 +101,13 @@ impl Job {
         Self {
             dir,
             children: Vec::new(),
+            tracked: Vec::new(),
         }
+    }
+
+    /// `--hold-file` で止めてあるツールを終わらせる。
+    fn release(&self) {
+        fs::write(self.path("hold"), "").unwrap();
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -140,43 +164,47 @@ impl Job {
         write_json_replace(&self.path(CONTROL_FILE), &control, false).unwrap();
     }
 
-    fn child_pid(&self) -> u32 {
-        wait_for("the tool's child", || {
-            fs::read_to_string(self.path("child.pid"))
-                .ok()?
-                .trim()
-                .parse()
-                .ok()
-        })
+    fn recorded_child(&self) -> Option<(u32, String)> {
+        let text = fs::read_to_string(self.path("child.pid")).ok()?;
+        let (pid, start_id) = text.trim().split_once(' ')?;
+        Some((pid.parse().ok()?, start_id.to_owned()))
+    }
+
+    fn child(&self) -> (u32, String) {
+        wait_for("the tool's child", || self.recorded_child())
     }
 }
 
 impl Drop for Job {
     fn drop(&mut self) {
-        let mut pids: Vec<u32> = self
-            .state()
-            .and_then(|state| state.tool_pid)
-            .into_iter()
-            .collect();
-        pids.extend(self.state().map(|state| state.runner_pid));
-        if let Ok(text) = fs::read_to_string(self.path("child.pid")) {
-            pids.extend(text.trim().parse::<u32>().ok());
-        }
+        let mut tracked = std::mem::take(&mut self.tracked);
+        tracked.extend(
+            self.state()
+                .and_then(|state| Some((state.tool_pid?, state.tool_start_id?))),
+        );
+        tracked.extend(self.recorded_child());
         for child in &mut self.children {
             let _ = child.kill();
             let _ = child.wait();
         }
-        for pid in pids {
-            process::kill_pid(pid);
+        for (pid, start_id) in tracked {
+            let _ = process::kill_verified(pid, &start_id);
         }
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
-fn wait_gone(pid: u32) {
+fn wait_gone((pid, start_id): &(u32, String)) {
     wait_for("the process to exit", || {
-        process::start_id(pid).is_none().then_some(())
+        (!process::is_alive_with(*pid, start_id)).then_some(())
     });
+}
+
+fn tool_of(state: &RunnerState) -> (u32, String) {
+    (
+        state.tool_pid.unwrap(),
+        state.tool_start_id.clone().unwrap(),
+    )
 }
 
 fn wait_exit(child: &mut Child) -> Option<i32> {
@@ -185,8 +213,10 @@ fn wait_exit(child: &mut Child) -> Option<i32> {
 
 #[test]
 fn completed_job_leaves_result_state_and_logs() {
-    let mut job = Job::new("completed", &["--seconds=0.3"]);
+    let mut job = Job::new("completed", &["--seconds=0.1", "--hold-file={hold}"]);
     let runner = job.start_runner(&[]);
+    assert!(job.wait_running().tool_start_id.is_some());
+    job.release();
     assert_eq!(wait_exit(&mut job.children[runner]), Some(0));
 
     let result = job.wait_result();
@@ -239,22 +269,23 @@ fn force_stop_kills_the_tool_and_its_detached_child() {
         ],
     );
     job.start_runner(&[]);
-    let tool_pid = job.wait_running().tool_pid.unwrap();
-    let child_pid = job.child_pid();
+    let tool = tool_of(&job.wait_running());
+    let child = job.child();
 
     job.request_stop(StopMode::Graceful);
     wait_for("the stop request to be noticed", || {
         (job.state()?.stop == Some(StopMode::Graceful)).then_some(())
     });
     assert_eq!(job.judged(), JobState::Stopping);
-    assert!(process::start_id(tool_pid).is_some());
+    assert!(process::is_alive_with(tool.0, &tool.1));
 
     job.request_stop(StopMode::Force);
     let result = job.wait_result();
     assert_eq!(result.outcome, "killed");
     assert_eq!(result.leftover_processes, Vec::<u32>::new());
-    wait_gone(tool_pid);
-    wait_gone(child_pid);
+    assert_eq!(result.error, None);
+    wait_gone(&tool);
+    wait_gone(&child);
     assert_eq!(job.final_state().stop, Some(StopMode::Force));
 }
 
@@ -282,7 +313,7 @@ fn tool_that_exits_without_a_final_status_is_a_failure() {
 
 #[test]
 fn tool_failure_keeps_its_own_error_and_exit_code() {
-    let mut job = Job::new("failure", &["--seconds=0.2", "--fail"]);
+    let mut job = Job::new("failure", &["--seconds=0.1", "--fail"]);
     job.start_runner(&[]);
     let result = job.wait_result();
     assert_eq!(result.outcome, "failed");
@@ -357,7 +388,8 @@ fn leftover_child_holding_the_pipes_is_cleaned_up() {
     let result = job.wait_result();
     assert_eq!(result.outcome, "completed");
     assert_eq!(result.leftover_processes, Vec::<u32>::new());
-    wait_gone(job.child_pid());
+    assert_eq!(result.error, None, "the logs were read to the end");
+    wait_gone(&job.child());
 }
 
 #[test]
@@ -373,23 +405,123 @@ fn runner_does_nothing_while_another_holds_the_lock() {
 }
 
 #[test]
-fn killed_runner_is_judged_from_what_survives() {
-    let mut job = Job::new("runner-killed", &["--seconds=120"]);
+fn killed_runner_leaves_neither_the_tool_nor_its_detached_child() {
+    let mut job = Job::new(
+        "runner-killed",
+        &[
+            "--seconds=120",
+            "--spawn-child",
+            "--child-pid-file={child.pid}",
+        ],
+    );
     let runner = job.start_runner(&[]);
-    let tool_pid = job.wait_running().tool_pid.unwrap();
+    let tool = tool_of(&job.wait_running());
+    let child = job.child();
     job.children[runner].kill().unwrap();
     job.children[runner].wait().unwrap();
 
-    // ツールを道連れにできる OS では中断、できない OS ではツールだけが残る。
+    // ツールと子孫を道連れにできる OS では中断、できない OS ではツールだけが残る。
     if cfg!(any(target_os = "linux", windows)) {
-        wait_gone(tool_pid);
+        wait_gone(&tool);
+        wait_gone(&child);
     } else {
         assert_eq!(job.judged(), JobState::Orphaned);
-        process::kill_pid(tool_pid);
-        wait_gone(tool_pid);
+        process::kill_verified(tool.0, &tool.1).unwrap();
+        process::kill_verified(child.0, &child.1).unwrap();
+        wait_gone(&tool);
     }
     assert_eq!(job.judged(), JobState::Interrupted);
     assert!(!job.path(RESULT_FILE).exists());
+}
+
+#[test]
+fn runner_that_starts_after_the_launch_grace_does_nothing() {
+    let mut job = Job::created_at(
+        "expired",
+        &["--seconds=0.1"],
+        SystemTime::now() - Duration::from_secs(120),
+    );
+    assert_eq!(job.judged(), JobState::Interrupted);
+    let runner = job.start_runner(&[]);
+    assert_eq!(wait_exit(&mut job.children[runner]), Some(5));
+    for name in [STATE_FILE, RESULT_FILE, STATUS_FILE, "stdout.log"] {
+        assert!(!job.path(name).exists(), "{name}");
+    }
+    assert_eq!(job.judged(), JobState::Interrupted);
+}
+
+#[test]
+fn tool_that_changed_after_validation_is_not_started() {
+    let mut job = Job::new("changed-tool", &["--seconds=0.1"]);
+    let mut request: Request = read_json(&job.path(REQUEST_FILE)).unwrap();
+    request.tool.sha256 = "0".repeat(64);
+    write_json_replace(&job.path(REQUEST_FILE), &request, false).unwrap();
+    job.start_runner(&[]);
+    let result = job.wait_result();
+    assert_eq!(result.outcome, "failed");
+    assert!(
+        result
+            .error
+            .unwrap()
+            .contains("changed after it was validated")
+    );
+    assert!(!job.path(STATUS_FILE).exists());
+}
+
+#[test]
+fn tool_is_not_started_when_the_runner_state_cannot_be_recorded() {
+    let mut job = Job::new("no-state", &["--seconds=0.1"]);
+    fs::create_dir_all(job.path(STATE_FILE).join("in-the-way")).unwrap();
+    job.start_runner(&[]);
+    let result = job.wait_result();
+    assert_eq!(result.outcome, "failed");
+    assert!(
+        result
+            .error
+            .unwrap()
+            .starts_with("Failed to record the runner state")
+    );
+    assert!(!job.path(STATUS_FILE).exists() && !job.path("stdout.log").exists());
+}
+
+struct CannotKill;
+
+impl Terminator for CannotKill {
+    fn kill_all(&mut self, _tool: &mut Child) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
+
+    fn observe(&mut self) {}
+}
+
+#[test]
+fn forced_stop_stops_waiting_for_a_tool_that_does_not_die() {
+    let mut job = Job::new("stuck", &[]);
+    let tool = Command::new(FAKE_TOOL)
+        .arg("--child-sleep=600")
+        .spawn()
+        .unwrap();
+    job.children.push(tool);
+    job.request_stop(StopMode::Force);
+    let options = RunnerOptions {
+        poll_interval: Duration::from_millis(10),
+        kill_wait: Duration::from_millis(300),
+        ..RunnerOptions::default()
+    };
+    let mut recorded = Vec::new();
+    let started = Instant::now();
+    let dir = job.dir.clone();
+    let supervised = supervise(
+        &dir,
+        &options,
+        &mut |stop| recorded.push(stop),
+        &mut CannotKill,
+        &mut job.children[0],
+        false,
+    );
+    assert!(supervised.killed && supervised.stuck && supervised.status.is_none());
+    assert!(started.elapsed() < LIMIT);
+    assert_eq!(recorded, [Some(StopMode::Force)]);
 }
 
 #[test]
@@ -444,7 +576,7 @@ fn job_survives_its_launcher(name: &str, kill_launcher: bool) {
     } else {
         "--launch-runner"
     };
-    let mut launcher = Command::new(FAKE_TOOL)
+    let launcher = Command::new(FAKE_TOOL)
         .args([mode, RUNNER])
         .arg(&job.dir)
         .stdin(Stdio::null())
@@ -452,16 +584,19 @@ fn job_survives_its_launcher(name: &str, kill_launcher: bool) {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
+    job.children.push(launcher);
     if kill_launcher {
         job.wait_running();
-        launcher.kill().unwrap();
-        launcher.wait().unwrap();
+        job.children[0].kill().unwrap();
+        job.children[0].wait().unwrap();
     } else {
-        assert_eq!(wait_exit(&mut launcher), Some(0));
+        assert_eq!(wait_exit(&mut job.children[0]), Some(0));
     }
-    job.children.push(launcher);
 
     let state = job.wait_running();
+    if let Some(start_id) = process::start_id(state.runner_pid) {
+        job.tracked.push((state.runner_pid, start_id));
+    }
     let seq = |job: &Job| read_json_value(&job.path(STATUS_FILE)).and_then(|s| s["seq"].as_u64());
     let before = wait_for("the status", || seq(&job));
     wait_for("progress after the launcher is gone", || {

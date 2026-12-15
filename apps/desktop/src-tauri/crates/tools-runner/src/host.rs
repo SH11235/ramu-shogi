@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -17,21 +17,26 @@ use crate::catalog::{
 use crate::describe::ResumeMode;
 use crate::error::{ToolsError, ToolsErrorCode as Code};
 use crate::files::{
-    CONTROL_FILE, Control, REQUEST_FILE, Request, RequestTool, Resources, SCHEMA, SEEN_FILE,
-    STATUS_FILE, STOP_FILE, StopMode, read_json, write_json_replace,
+    CONTROL_FILE, CONTROL_LOCK_FILE, Control, REQUEST_FILE, Request, RequestTool, Resources,
+    SCHEMA, SEEN_FILE, START_LOCK_FILE, STATUS_FILE, STOP_FILE, StopMode, read_json,
+    write_json_replace,
 };
 use crate::joblog::{LogChunk, LogCursor, LogStream, log_size, read_log, rotated_path};
 use crate::judge::{JobSnapshot, JobState, snapshot};
 use crate::launch::spawn_detached;
+use crate::lock::{self, LockProbe};
 use crate::paths::{Target, available_bytes, is_within, normalize};
 use crate::process;
-use crate::time::now_rfc3339;
+use crate::time::{monotonic_ms, now_rfc3339};
 
 const VALIDATE_TIMEOUT: Duration = Duration::from_secs(60);
 const VALIDATE_MAX_BYTES: usize = 16 * 1024 * 1024;
 const VALIDATION_SCHEMA: u64 = 1;
 const BUNDLED_ENGINE: &str = "bundled";
 const MAX_PAGE: usize = 200;
+/// 別のアプリの窓が開始や評価関数の変更をしている間、順番を待つ上限。
+const START_LOCK_WAIT: Duration = Duration::from_secs(30);
+const CONTROL_LOCK_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -169,13 +174,12 @@ pub struct ResolvedTool {
     pub describe: Arc<LoadedDescribe>,
 }
 
+/// 検証の結果の `plan`。安全の判断に使うので、鍵が欠けた・知らない値を持つものは読めない扱いにする。
 #[derive(Debug, Default, Deserialize)]
 struct Plan {
-    #[serde(default)]
     inputs: Vec<PlanInput>,
-    #[serde(default)]
+    inputs_truncated: bool,
     outputs: Vec<PlanOutput>,
-    #[serde(default)]
     temp_dirs: Vec<String>,
 }
 
@@ -184,31 +188,72 @@ struct PlanInput {
     path: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum OutputKind {
+    File,
+    Dir,
+    Prefix,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum OnExisting {
+    Overwrite,
+    Refuse,
+    Resume,
+    Skip,
+}
+
 #[derive(Debug, Deserialize)]
 struct PlanOutput {
     path: String,
-    #[serde(default)]
-    kind: String,
-    #[serde(default)]
+    kind: OutputKind,
     exists: bool,
-    #[serde(default)]
-    on_existing: String,
+    on_existing: OnExisting,
+}
+
+impl PlanOutput {
+    fn target(&self) -> Target {
+        Target::new(&self.path, self.kind == OutputKind::Prefix)
+    }
+
+    /// 今、上書きされるものがあるか。検証の後に別のジョブが作った出力を見落とさないために見直す。
+    fn exists_now(&self) -> bool {
+        let path = Path::new(&self.path);
+        if self.kind != OutputKind::Prefix {
+            return path.symlink_metadata().is_ok();
+        }
+        let (Some(parent), Some(stem)) = (path.parent(), path.file_name()) else {
+            return false;
+        };
+        let stem = stem.to_string_lossy();
+        fs::read_dir(parent).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().starts_with(&*stem))
+        })
+    }
 }
 
 impl Plan {
-    fn from_value(plan: &Value) -> Self {
-        serde_json::from_value(plan.clone()).unwrap_or_default()
+    /// 形が合い、パスが全部絶対パスのときだけ返す。
+    fn parse(plan: &Value) -> Option<Self> {
+        let plan: Self = serde_json::from_value(plan.clone()).ok()?;
+        let absolute = plan
+            .inputs
+            .iter()
+            .map(|input| &input.path)
+            .chain(plan.outputs.iter().map(|output| &output.path))
+            .chain(&plan.temp_dirs)
+            .all(|path| Path::new(path).is_absolute());
+        absolute.then_some(plan)
     }
 
     fn writes(&self) -> Vec<(String, Target)> {
         self.outputs
             .iter()
-            .map(|output| {
-                (
-                    output.path.clone(),
-                    Target::new(&output.path, output.kind == "prefix"),
-                )
-            })
+            .map(|output| (output.path.clone(), output.target()))
             .chain(
                 self.temp_dirs
                     .iter()
@@ -217,10 +262,15 @@ impl Plan {
             .collect()
     }
 
-    fn reads(&self) -> Vec<(String, Target)> {
+    /// 読む先。入力の一覧が途中で切られていたら、載らなかった入力を見落とさないよう、入力の引数が
+    /// 指す場所 (`roots`) も読む先に含める。
+    fn reads(&self, roots: &[String]) -> Vec<(String, Target)> {
+        let roots = roots.iter().filter(|_| self.inputs_truncated);
         self.inputs
             .iter()
-            .map(|input| (input.path.clone(), Target::new(&input.path, false)))
+            .map(|input| &input.path)
+            .chain(roots)
+            .map(|path| (path.clone(), Target::new(path, false)))
             .collect()
     }
 }
@@ -233,8 +283,11 @@ pub struct ToolsHost {
     describes: DescribeCache,
     /// 同梱物の代わりに使う runner (開発中に、手元で build したものを指す)。
     runner_override: Option<PathBuf>,
-    /// 重なりの検査から `request.json` を置くまでを、他の開始と入れ違いにしない。
-    start_guard: Mutex<()>,
+}
+
+/// 握っている間、他の窓 (別のアプリのプロセスを含む) はジョブを始められず、評価関数も変えられない。
+pub struct Exclusive {
+    _lock: lock::Guard,
 }
 
 fn is_job_id(text: &str) -> bool {
@@ -258,7 +311,6 @@ impl ToolsHost {
             bundle: OnceLock::new(),
             describes,
             runner_override: None,
-            start_guard: Mutex::new(()),
         }
     }
 
@@ -276,6 +328,16 @@ impl ToolsHost {
                 ToolsError::with_detail(Code::RunnerUnavailable, "Runner unavailable", error)
             })?
             .ok_or_else(|| ToolsError::new(Code::RunnerUnavailable, "No bundled runner"))
+    }
+
+    /// ジョブの開始 (重なりの検査から runner の起動まで) と評価関数の変更の確定を、1 つずつにする。
+    /// 時間のかかる処理 (検証・ファイルの写し) は握る前に済ませる。
+    pub fn exclusive(&self) -> Result<Exclusive, ToolsError> {
+        let tools_dir = self.tools_dir();
+        fs::create_dir_all(&tools_dir).map_err(|error| ToolsError::io("tools directory", error))?;
+        lock::acquire_within(&tools_dir.join(START_LOCK_FILE), START_LOCK_WAIT)
+            .map(|lock| Exclusive { _lock: lock })
+            .map_err(|error| ToolsError::io("Another start is in progress", error))
     }
 
     pub fn tools_dir(&self) -> PathBuf {
@@ -384,11 +446,22 @@ impl ToolsHost {
         tools
     }
 
-    /// 実行ファイルの中身を確かめ、引数定義を取る。外部のツールは呼ぶたびに sha256 を見直す。
+    /// 実行ファイルを確かめ、引数定義を取る。
     pub fn resolve_tool(
         &self,
         tool_id: &str,
         external_dir: Option<&Path>,
+    ) -> Result<ResolvedTool, ToolsError> {
+        self.resolve(tool_id, external_dir, false)
+    }
+
+    /// `fresh` なら、外部のツールの中身を読んで sha256 を取り直す (ジョブを始めるとき)。そうでなければ、
+    /// 大きさと更新時刻が前と同じ間は覚えている値を使う。
+    fn resolve(
+        &self,
+        tool_id: &str,
+        external_dir: Option<&Path>,
+        fresh: bool,
     ) -> Result<ResolvedTool, ToolsError> {
         let not_found = || ToolsError::new(Code::ToolNotFound, format!("No such tool: {tool_id}"));
         let unavailable = |reason: String| {
@@ -421,7 +494,7 @@ impl ToolsHost {
                     .ok_or_else(not_found)?;
                 let sha256 = self
                     .describes
-                    .sha256(&program)
+                    .sha256(&program, fresh)
                     .map_err(|error| unavailable(error.to_string()))?;
                 (program, sha256, None, None)
             }
@@ -503,28 +576,35 @@ impl ToolsHost {
         }
     }
 
-    fn conflicts(&self, plan: &Plan) -> Vec<Conflict> {
-        let (reads, writes) = (plan.reads(), plan.writes());
+    /// `ok: true` の検証の結果から計画を取り出す。計画の無い・形の違う結果は、検証できなかった扱いにする。
+    fn checked_plan(validation: &Value) -> Result<Plan, ToolsError> {
+        Plan::parse(validation.get("plan").unwrap_or(&Value::Null)).ok_or_else(|| {
+            ToolsError::with_detail(
+                Code::ValidationUnavailable,
+                "Validation could not run",
+                "the tool reported success without a usable plan",
+            )
+        })
+    }
+
+    fn conflicts(&self, plan: &Plan, input_roots: &[String]) -> Result<Vec<Conflict>, ToolsError> {
+        let (reads, writes) = (plan.reads(input_roots), plan.writes());
         let mut conflicts = Vec::new();
-        for job in self
-            .snapshots()
-            .into_iter()
-            .filter(|job| job.state.is_active())
-        {
-            let Some(request) = &job.request else {
-                continue;
-            };
-            let theirs = Plan::from_value(&request.plan);
-            let mut their_writes = theirs.writes();
-            if their_writes.is_empty() {
-                their_writes = request
+        for (_, request) in self.active_jobs()? {
+            let theirs = Plan::parse(&request.plan);
+            let their_writes = match &theirs {
+                Some(plan) => plan.writes(),
+                None => request
                     .resources
                     .writes
                     .iter()
                     .map(|path| (path.clone(), Target::new(path, false)))
-                    .collect();
-            }
-            let their_reads = theirs.reads();
+                    .collect(),
+            };
+            let their_reads = match &theirs {
+                Some(plan) => plan.reads(&request.resources.read_roots),
+                None => Vec::new(),
+            };
             let hit = writes
                 .iter()
                 .find(|(_, mine)| {
@@ -546,14 +626,20 @@ impl ToolsHost {
                 });
             }
         }
-        conflicts
+        Ok(conflicts)
     }
 
+    /// 書く先のうち、アプリのデータ置き場の中に入るもの。
     fn write_inside_app_data(&self, plan: &Plan) -> Option<String> {
-        let reserved = [normalize(&self.nnue_dir()), normalize(&self.tools_dir())];
+        let data = Target {
+            path: normalize(&self.data_dir),
+            prefix: false,
+        };
         plan.writes()
             .into_iter()
-            .find(|(_, target)| reserved.iter().any(|dir| is_within(&target.path, dir)))
+            .find(|(_, target)| {
+                is_within(&target.path, &data.path) || (target.prefix && target.overlaps(&data))
+            })
             .map(|(path, _)| path)
     }
 
@@ -565,7 +651,11 @@ impl ToolsHost {
     ) -> Result<ValidateReport, ToolsError> {
         let built = self.build(tool, values, resolve_registered_engine)?;
         let validation = self.run_validation(tool, &built)?;
-        let plan = Plan::from_value(validation.get("plan").unwrap_or(&Value::Null));
+        let plan = if validation.get("ok").and_then(Value::as_bool) == Some(true) {
+            Self::checked_plan(&validation)?
+        } else {
+            Plan::parse(validation.get("plan").unwrap_or(&Value::Null)).unwrap_or_default()
+        };
         let free_space = plan
             .writes()
             .into_iter()
@@ -577,7 +667,7 @@ impl ToolsHost {
         Ok(ValidateReport {
             validation,
             argv: built.assemble(&[]),
-            conflicts: self.conflicts(&plan),
+            conflicts: self.conflicts(&plan, &built.input_roots)?,
             free_space,
         })
     }
@@ -589,7 +679,7 @@ impl ToolsHost {
         args: &StartArgs,
         external_dir: Option<&Path>,
     ) -> Result<ResolvedTool, ToolsError> {
-        let current = self.resolve_tool(&args.tool_id, external_dir);
+        let current = self.resolve(&args.tool_id, external_dir, true);
         let parent: Option<Request> = args
             .parent_job_id
             .as_deref()
@@ -604,7 +694,7 @@ impl ToolsHost {
         {
             return current;
         }
-        let Some(original) = self.original_tool(&parent) else {
+        let Some(original) = self.original_tool(&parent, true) else {
             // 元の実行ファイルが無いとき、続きからでない実行は今のツールで行う。
             return match current {
                 Ok(tool) if !is_resume(&tool, &args.values) => Ok(tool),
@@ -622,9 +712,9 @@ impl ToolsHost {
         }
     }
 
-    fn original_tool(&self, parent: &Request) -> Option<ResolvedTool> {
+    fn original_tool(&self, parent: &Request, fresh: bool) -> Option<ResolvedTool> {
         let program = PathBuf::from(&parent.tool.program);
-        let sha256 = self.describes.sha256(&program).ok()?;
+        let sha256 = self.describes.sha256(&program, fresh).ok()?;
         if sha256 != parent.tool.sha256 {
             return None;
         }
@@ -667,17 +757,25 @@ impl ToolsHost {
             ));
         }
         let plan_value = validation.get("plan").cloned().unwrap_or(Value::Null);
-        let plan = Plan::from_value(&plan_value);
-        if let Some(output) = plan.outputs.iter().find(|output| {
-            output.exists
-                && output.on_existing == "overwrite"
+        let plan = Self::checked_plan(&validation)?;
+        let unconfirmed = |output: &&PlanOutput| {
+            output.on_existing == OnExisting::Overwrite
                 && !args.confirmed_overwrites.contains(&output.path)
-        }) {
-            return Err(ToolsError::with_detail(
+        };
+        let not_confirmed = |output: &PlanOutput| {
+            ToolsError::with_detail(
                 Code::OverwriteNotConfirmed,
                 "An existing output would be overwritten",
                 output.path.clone(),
-            ));
+            )
+        };
+        if let Some(output) = plan
+            .outputs
+            .iter()
+            .filter(unconfirmed)
+            .find(|output| output.exists)
+        {
+            return Err(not_confirmed(output));
         }
         if let Some(path) = self.write_inside_app_data(&plan) {
             return Err(ToolsError::with_detail(
@@ -692,23 +790,34 @@ impl ToolsHost {
         let status_arg = format!("--job-status-file={}", job_dir.join(STATUS_FILE).display());
         let stop_arg = format!("--job-stop-file={}", job_dir.join(STOP_FILE).display());
         let argv = built.assemble(&[status_arg, stop_arg]);
-        let nnue_ids = self.nnue_ids_in_use(&args.nnue_ids, &argv)?;
 
-        let _guard = self
-            .start_guard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(conflict) = self.conflicts(&plan).into_iter().next() {
+        let _exclusive = self.exclusive()?;
+        let nnue_ids = self.nnue_ids_in_use(&args.nnue_ids, &built.paths, &job_dir)?;
+        if let Some(conflict) = self
+            .conflicts(&plan, &built.input_roots)?
+            .into_iter()
+            .next()
+        {
             return Err(ToolsError::with_detail(
                 Code::OutputConflict,
                 "A running job uses the same files",
                 conflict.path,
             ));
         }
+        // 検証の後に別のジョブが同じ出力を作り終えていたら、確認なしの上書きになる。
+        if let Some(output) = plan
+            .outputs
+            .iter()
+            .filter(unconfirmed)
+            .find(|output| output.exists_now())
+        {
+            return Err(not_confirmed(output));
+        }
         let request = Request {
             schema: SCHEMA,
             job_id: args.job_id.clone(),
             created_at: now_rfc3339(),
+            created_mono_ms: monotonic_ms(),
             title: args.title,
             tool: RequestTool {
                 id: tool.id.clone(),
@@ -724,6 +833,11 @@ impl ToolsHost {
             values: args.values,
             resources: Resources {
                 writes: plan.writes().into_iter().map(|(path, _)| path).collect(),
+                read_roots: if plan.inputs_truncated {
+                    built.input_roots.clone()
+                } else {
+                    Vec::new()
+                },
                 nnue_ids,
                 engine_ids: built.engine_ids.clone(),
             },
@@ -742,11 +856,13 @@ impl ToolsHost {
         })
     }
 
-    /// 画面が申告した評価関数に、引数の中に現れた管理下の評価関数のパスを足す。
+    /// 画面が申告した評価関数に、引数の値が指す管理下の評価関数を足す。値は実体に解決してから比べるので、
+    /// symlink や `..` を挟んだ別の書き方でも同じファイルと分かる。
     fn nnue_ids_in_use(
         &self,
         declared: &[String],
-        argv: &[String],
+        paths: &[String],
+        job_dir: &Path,
     ) -> Result<Vec<String>, ToolsError> {
         let mut ids: BTreeSet<String> = BTreeSet::new();
         for id in declared {
@@ -759,50 +875,87 @@ impl ToolsHost {
             }
             ids.insert(id.to_ascii_lowercase());
         }
-        let mut prefix = self.nnue_dir().display().to_string();
-        prefix.push(std::path::MAIN_SEPARATOR);
-        for word in argv {
-            let mut rest = word.as_str();
-            while let Some(at) = rest.find(&prefix) {
-                rest = &rest[at + prefix.len()..];
-                if let Some(id) = rest.get(..36).filter(|id| is_uuid(id)) {
-                    ids.insert(id.to_ascii_lowercase());
-                }
+        let nnue_dir = normalize(&self.nnue_dir());
+        for path in paths {
+            // USI オプションの値は相対パスでもよく、エンジンはジョブのディレクトリから読む。
+            let path = normalize(&job_dir.join(path));
+            if is_within(&path, &nnue_dir)
+                && let Some(id) = path.file_stem().and_then(|stem| stem.to_str())
+                && is_uuid(id)
+            {
+                ids.insert(id.to_ascii_lowercase());
             }
         }
         Ok(ids.into_iter().collect())
     }
 
-    fn snapshots(&self) -> Vec<JobSnapshot> {
+    /// 全部のジョブのディレクトリと、その今の様子。ディレクトリを読めなければ失敗を返す。
+    fn scan(&self) -> Result<Vec<(String, JobSnapshot)>, ToolsError> {
+        let jobs_dir = self.jobs_dir();
+        let entries = match fs::read_dir(&jobs_dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(ToolsError::io("Failed to list the jobs", error)),
+        };
         let now = SystemTime::now();
-        fs::read_dir(self.jobs_dir())
+        let mut jobs = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| ToolsError::io("Failed to list the jobs", error))?;
+            if let Some(name) = entry.file_name().to_str().filter(|name| is_job_id(name)) {
+                jobs.push((name.to_owned(), snapshot(&entry.path(), now)));
+            }
+        }
+        Ok(jobs)
+    }
+
+    fn snapshots(&self) -> Vec<JobSnapshot> {
+        self.scan()
+            .unwrap_or_default()
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.file_name().to_str().is_some_and(is_job_id))
-            .map(|entry| snapshot(&entry.path(), now))
+            .map(|(_, job)| job)
             .filter(|job| job.request.is_some())
             .collect()
     }
 
-    /// 評価関数や出力先を使っているかもしれないジョブ。
-    pub fn active_jobs(&self) -> Vec<JobSnapshot> {
-        self.snapshots()
-            .into_iter()
-            .filter(|job| job.state.is_active())
-            .collect()
+    /// 評価関数や出力先を使っているかもしれないジョブ。安全の判断に使うので、一覧を読めないときと、
+    /// 記録を読めないジョブに動いている runner がいるとき (何を使っているか分からない) は失敗を返す。
+    /// 記録を読めず runner もいないジョブは、何も使っていないので数えない。
+    pub fn active_jobs(&self) -> Result<Vec<(JobSnapshot, Request)>, ToolsError> {
+        let mut active = Vec::new();
+        for (name, mut job) in self.scan()? {
+            match job.request.take() {
+                Some(request) if job.state.is_active() => active.push((job, request)),
+                Some(_) => {}
+                None => {
+                    let dir = self.jobs_dir().join(&name);
+                    if matches!(lock::probe(&dir), LockProbe::Held) {
+                        return Err(ToolsError::with_detail(
+                            Code::JobRecordUnreadable,
+                            "A running job's record is unreadable",
+                            name,
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(active)
     }
 
-    pub fn nnue_in_use(&self, nnue_id: &str) -> bool {
-        self.active_jobs().iter().any(|job| {
-            job.request.as_ref().is_some_and(|request| {
-                request
-                    .resources
-                    .nnue_ids
-                    .iter()
-                    .any(|id| id.eq_ignore_ascii_case(nnue_id))
-            })
-        })
+    pub fn nnue_in_use(&self, nnue_id: &str) -> Result<bool, ToolsError> {
+        Ok(self.active_jobs()?.iter().any(|(_, request)| {
+            request
+                .resources
+                .nnue_ids
+                .iter()
+                .any(|id| id.eq_ignore_ascii_case(nnue_id))
+        }))
+    }
+
+    /// 評価関数を消す・置き換える・係数を変える直前に呼び、返り値を変更が終わるまで持つ。持っている間は
+    /// ジョブが始まらないので、確かめた後に始まったジョブが変更の途中のファイルを読むことが無い。
+    pub fn reserve_nnue_change(&self, nnue_id: &str) -> Result<Option<Exclusive>, ToolsError> {
+        let exclusive = self.exclusive()?;
+        Ok((!self.nnue_in_use(nnue_id)?).then_some(exclusive))
     }
 
     fn summary(&self, job: &JobSnapshot, request: &Request) -> JobSummary {
@@ -849,12 +1002,28 @@ impl ToolsHost {
 
     /// 新しい順。`before` は前のページの最後のジョブの id。
     pub fn list_jobs(&self, limit: usize, before: Option<&str>) -> JobPage {
-        let mut jobs: Vec<(JobSnapshot, Request)> = self
+        let jobs: Vec<(JobSnapshot, Request)> = self
             .snapshots()
             .into_iter()
             .filter_map(|mut job| job.request.take().map(|request| (job, request)))
             .collect();
-        jobs.sort_by(|(_, a), (_, b)| (&b.created_at, &b.job_id).cmp(&(&a.created_at, &a.job_id)));
+        // 作成時刻は秒までなので、同じ秒のジョブは `request.json` を置いた時刻で並べる。
+        let placed = |request: &Request| {
+            fs::metadata(self.jobs_dir().join(&request.job_id).join(REQUEST_FILE))
+                .and_then(|meta| meta.modified())
+                .ok()
+        };
+        let mut jobs: Vec<_> = jobs
+            .into_iter()
+            .map(|(job, request)| (placed(&request), job, request))
+            .collect();
+        jobs.sort_by(|(placed_a, _, a), (placed_b, _, b)| {
+            (&b.created_at, placed_b, &b.job_id).cmp(&(&a.created_at, placed_a, &a.job_id))
+        });
+        let jobs: Vec<(JobSnapshot, Request)> = jobs
+            .into_iter()
+            .map(|(_, job, request)| (job, request))
+            .collect();
         let start = before
             .and_then(|before| {
                 jobs.iter()
@@ -923,21 +1092,33 @@ impl ToolsHost {
 
     pub fn stop_job(&self, job_id: &str, mode: StopMode) -> Result<(), ToolsError> {
         let (dir, job, _) = self.job_snapshot(job_id)?;
+        let failed =
+            |reason: String| ToolsError::with_detail(Code::StopFailed, "Failed to stop", reason);
         match job.state {
             JobState::Finished | JobState::Interrupted => Ok(()),
-            // runner がいないので、ツールに直接伝える。
+            // runner がいないので、穏やかな停止の結果を記録する相手がいない。ツールを直接終わらせる。
             JobState::Orphaned => {
-                let _ = fs::File::create(dir.join(STOP_FILE));
-                if mode == StopMode::Force
-                    && let Some(state) = &job.runner_state
-                    && let (Some(pid), Some(start_id)) = (state.tool_pid, &state.tool_start_id)
-                    && process::is_alive_with(pid, start_id)
-                {
-                    process::kill_pid(pid);
+                if mode != StopMode::Force {
+                    return Err(failed(
+                        "the job has no runner; only a forced stop works".into(),
+                    ));
                 }
-                Ok(())
+                let tool = job
+                    .runner_state
+                    .as_ref()
+                    .and_then(|state| Some((state.tool_pid?, state.tool_start_id.as_deref()?)));
+                match tool {
+                    Some((pid, start_id)) => process::kill_verified(pid, start_id)
+                        .map(|_| ())
+                        .map_err(|error| failed(error.to_string())),
+                    None => Ok(()),
+                }
             }
             JobState::Launching | JobState::Running | JobState::Stopping | JobState::Unknown => {
+                // 読んでから書くまでを 1 つずつにする。入れ違いに書くと、強制停止の後から届いた
+                // 穏やかな停止が上書きして、強制停止が消える。
+                let _lock = lock::acquire_within(&dir.join(CONTROL_LOCK_FILE), CONTROL_LOCK_WAIT)
+                    .map_err(|error| failed(error.to_string()))?;
                 let current: Option<Control> = read_json(&dir.join(CONTROL_FILE));
                 if current.is_some_and(|control| control.stop >= mode) {
                     return Ok(());
@@ -948,7 +1129,7 @@ impl ToolsHost {
                     at: now_rfc3339(),
                 };
                 write_json_replace(&dir.join(CONTROL_FILE), &control, false)
-                    .map_err(|error| ToolsError::io("Failed to request the stop", error))
+                    .map_err(|error| failed(error.to_string()))
             }
         }
     }
@@ -1002,7 +1183,7 @@ impl ToolsHost {
         let same_executable = current
             .clone()
             .filter(|tool| tool.sha256 == request.tool.sha256)
-            .or_else(|| self.original_tool(&request));
+            .or_else(|| self.original_tool(&request, false));
         let resume = if job.state.is_active() {
             refuse("job_active")
         } else if !resumable {
@@ -1104,4 +1285,54 @@ fn is_resume(tool: &ResolvedTool, values: &Map<String, Value>) -> bool {
 
 fn to_value(value: &impl Serialize) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn real_plans_are_read_and_incomplete_ones_are_not() {
+        for text in [
+            include_str!("../tests/fixtures/rshogi/shuffle_psv.validate.ok.json"),
+            include_str!("../tests/fixtures/rshogi/tournament.validate.ok.json"),
+        ] {
+            let report: Value = serde_json::from_str(text).unwrap();
+            // 見本は Unix で採ったものなので、パスの形までは他の OS で確かめられない。
+            if cfg!(unix) {
+                let plan = Plan::parse(&report["plan"]).expect(text);
+                assert!(!plan.outputs.is_empty());
+            }
+            let mut without_outputs = report["plan"].clone();
+            without_outputs.as_object_mut().unwrap().remove("outputs");
+            assert!(Plan::parse(&without_outputs).is_none());
+            let mut future_kind = report["plan"].clone();
+            future_kind["outputs"][0]["kind"] = json!("stream");
+            assert!(Plan::parse(&future_kind).is_none());
+            let mut relative = report["plan"].clone();
+            relative["outputs"][0]["path"] = json!("out.psv");
+            assert!(Plan::parse(&relative).is_none());
+        }
+        assert!(Plan::parse(&Value::Null).is_none());
+    }
+
+    #[test]
+    fn prefix_output_exists_when_any_file_starts_with_it() {
+        let dir = std::env::temp_dir().join(format!("ramu-tools-host-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let output = |name: &str, kind| PlanOutput {
+            path: dir.join(name).display().to_string(),
+            kind,
+            exists: false,
+            on_existing: OnExisting::Overwrite,
+        };
+        assert!(!output("part_", OutputKind::Prefix).exists_now());
+        assert!(!output("out.psv", OutputKind::File).exists_now());
+        fs::write(dir.join("part_000.psv"), "").unwrap();
+        assert!(output("part_", OutputKind::Prefix).exists_now());
+        assert!(!output("other_", OutputKind::Prefix).exists_now());
+        assert!(output("part_000.psv", OutputKind::File).exists_now());
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

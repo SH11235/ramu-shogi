@@ -8,8 +8,17 @@ fn describe(text: &str) -> Describe {
     serde_json::from_str(text).unwrap()
 }
 
+/// 試験を動かしている OS での絶対パス。
+fn abs(name: &str) -> String {
+    if cfg!(windows) {
+        format!("C:\\work\\{name}")
+    } else {
+        format!("/work/{name}")
+    }
+}
+
 fn engine(id: &str) -> Result<String, String> {
-    Ok(format!("/dist/{id}"))
+    Ok(abs(id))
 }
 
 fn argv(describe: &Describe, values: Value) -> Vec<String> {
@@ -46,13 +55,20 @@ fn real_definitions_are_fully_understood() {
 #[test]
 fn shuffle_values_become_its_command_line_and_blocked_arguments_are_refused() {
     let describe = describe(include_str!("fixtures/rshogi/shuffle_psv.describe.json"));
+    let (input, output) = (abs("a.psv"), abs("b.psv"));
     assert_eq!(
         argv(
             &describe,
-            json!({ "input": "/data/a.psv", "output": "/data/b.psv", "seed": "0" })
+            json!({ "input": input, "output": output, "seed": "0" })
         ),
-        ["--input=/data/a.psv", "--output=/data/b.psv", "--seed=0"]
+        [
+            format!("--input={input}"),
+            format!("--output={output}"),
+            "--seed=0".to_owned()
+        ]
     );
+    let relative = json!({ "input": input, "output": "../../../store.json" });
+    assert!(build_argv(&describe, relative.as_object().unwrap(), &engine).is_err());
     let blocked: Vec<&str> = describe
         .command
         .args
@@ -77,12 +93,16 @@ fn tournament_engines_and_usi_options_repeat_one_value_per_option() {
         &describe,
         json!({
             "engines": ["engine:bundled", "engine:bundled"],
+            "engine_labels": ["baseline", "candidate"],
             "usi_options": ["Threads=1", "USI_Hash=64"],
             "engine_usi_options": ["0:EvalFile=/nn/a.nnue", "1:EvalFile=/nn/b.nnue"],
         }),
     );
+    let engine_word = format!("--engine={}", abs("bundled"));
     for expected in [
-        "--engine=/dist/bundled",
+        engine_word.as_str(),
+        "--engine-label=baseline",
+        "--engine-label=candidate",
         "--usi-option=Threads=1",
         "--usi-option=USI_Hash=64",
         "--engine-usi-option=0:EvalFile=/nn/a.nnue",
@@ -93,13 +113,7 @@ fn tournament_engines_and_usi_options_repeat_one_value_per_option() {
             "{expected} in {words:?}"
         );
     }
-    assert_eq!(
-        words
-            .iter()
-            .filter(|word| *word == "--engine=/dist/bundled")
-            .count(),
-        2
-    );
+    assert_eq!(words.iter().filter(|word| **word == engine_word).count(), 2);
     assert!(
         words
             .iter()

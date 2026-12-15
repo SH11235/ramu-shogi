@@ -128,6 +128,9 @@ mod tests {
             ResumeUnavailable,
             PathNotInJob,
             JobsStillRunning,
+            JobRecordUnreadable,
+            StopFailed,
+            AppClosing,
             Io,
         ];
         for code in &all {
@@ -147,6 +150,9 @@ mod tests {
                 | ResumeUnavailable
                 | PathNotInJob
                 | JobsStillRunning
+                | JobRecordUnreadable
+                | StopFailed
+                | AppClosing
                 | Io => {}
             }
         }
@@ -170,6 +176,7 @@ mod tests {
             EngineUnresolved,
             InvalidUsiOption,
             InvalidIndexedValue,
+            NotAbsolute,
             UnknownSubcommand,
             MissingSubcommand,
         ];
@@ -189,6 +196,7 @@ mod tests {
                 | EngineUnresolved
                 | InvalidUsiOption
                 | InvalidIndexedValue
+                | NotAbsolute
                 | UnknownSubcommand
                 | MissingSubcommand => {}
             }
@@ -201,6 +209,7 @@ mod tests {
             schema: SCHEMA,
             job_id: "j".into(),
             created_at: "2026-12-16T12:34:56Z".into(),
+            created_mono_ms: Some(1),
             title: "t".into(),
             tool: RequestTool {
                 id: "bundled:shuffle_psv".into(),
@@ -220,6 +229,7 @@ mod tests {
             plan: plan(),
             resources: Resources {
                 writes: vec!["/o".into()],
+                read_roots: vec!["/i".into()],
                 nnue_ids: vec!["n".into()],
                 engine_ids: vec!["bundled".into()],
             },

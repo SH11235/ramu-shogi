@@ -6,6 +6,33 @@ pub fn now_rfc3339() -> String {
     format_rfc3339(SystemTime::now())
 }
 
+/// 機械が起動してからの経過 (ミリ秒)。同じ機械のどのプロセスから読んでも同じ流れで、時計合わせで
+/// 戻らない。取れなければ `None`。
+pub fn monotonic_ms() -> Option<u64> {
+    #[cfg(unix)]
+    {
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: 書き込み先は `now` だけ。
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) } != 0 {
+            return None;
+        }
+        let millis = u64::try_from(now.tv_sec).ok()?.checked_mul(1000)?;
+        millis.checked_add(u64::try_from(now.tv_nsec).ok()? / 1_000_000)
+    }
+    #[cfg(windows)]
+    {
+        // SAFETY: 引数を取らず、メモリには触れない。
+        Some(unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
 pub fn format_rfc3339(time: SystemTime) -> String {
     let secs = time
         .duration_since(UNIX_EPOCH)

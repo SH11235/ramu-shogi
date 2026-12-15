@@ -87,14 +87,11 @@ pub struct ArgSpec {
     #[serde(default)]
     pub index: Option<u32>,
     pub value: ValueSpec,
-    #[serde(default = "yes")]
+    /// 無ければ、使えるか分からないので使えない扱いにする。
+    #[serde(default)]
     pub available: bool,
     #[serde(default)]
     pub ui: UiSpec,
-}
-
-fn yes() -> bool {
-    true
 }
 
 fn one() -> u32 {
@@ -103,6 +100,7 @@ fn one() -> u32 {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ValueSpec {
+    #[serde(default)]
     pub kind: ValueKind,
     #[serde(default = "one")]
     pub min_values: u32,
@@ -122,7 +120,7 @@ pub struct PossibleValue {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ValueKind {
     Flag,
@@ -132,26 +130,33 @@ pub enum ValueKind {
     String,
     Path,
     Enum,
+    #[default]
     #[serde(other)]
     Unknown,
 }
 
+/// 安全に関わる鍵 (`role`・`dangers`・`gui`) が無い定義は、知らない値と同じに扱う。無い鍵を許す側の
+/// 既定値で埋めると、エンジンの参照や禁止の印を落とした定義が素通りする。
 #[derive(Debug, Clone, Deserialize)]
 pub struct UiSpec {
     #[serde(default)]
     pub role: Role,
-    #[serde(default)]
+    #[serde(default = "unknown_dangers")]
     pub dangers: Vec<Danger>,
     #[serde(default)]
     pub gui: Gui,
 }
 
+fn unknown_dangers() -> Vec<Danger> {
+    vec![Danger::Unknown]
+}
+
 impl Default for UiSpec {
     fn default() -> Self {
         Self {
-            role: Role::Plain,
-            dangers: Vec::new(),
-            gui: Gui::Allowed,
+            role: Role::Unknown,
+            dangers: unknown_dangers(),
+            gui: Gui::Unknown,
         }
     }
 }
@@ -159,7 +164,6 @@ impl Default for UiSpec {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
-    #[default]
     Plain,
     InputFile,
     InputDir,
@@ -180,6 +184,7 @@ pub enum Role {
     IndexedUsiOption,
     IndexedPath,
     IndexedValue,
+    #[default]
     #[serde(other)]
     Unknown,
 }
@@ -202,13 +207,30 @@ pub enum Danger {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Gui {
-    #[default]
     Allowed,
     Blocked,
     Internal,
+    #[default]
     #[serde(other)]
     Unknown,
 }
+
+/// 入力や復旧用のデータを消す・lock を外す・メモリの検査を外す操作。定義が許していても画面からは
+/// 使わせない。
+const REFUSED_DANGERS: [Danger; 4] = [
+    Danger::DeletesInput,
+    Danger::DeletesRecoveryData,
+    Danger::RemovesLock,
+    Danger::SkipsMemoryCheck,
+];
+
+/// アプリが自分で付ける引数の名前。定義が `internal` と書き忘れていても、画面からは受け取らない。
+const INTERNAL_LONG_NAMES: [&str; 4] = [
+    "describe-json",
+    "validate-only",
+    "job-status-file",
+    "job-stop-file",
+];
 
 impl ArgSpec {
     /// 知らない種類・役割・危険・扱いを持つ引数は、意味を取り違えないよう画面から使わせない。
@@ -217,6 +239,20 @@ impl ArgSpec {
             && self.ui.role != Role::Unknown
             && self.ui.gui != Gui::Unknown
             && !self.ui.dangers.contains(&Danger::Unknown)
+    }
+
+    /// 定義の `gui` に頼らない、最低限の禁止。
+    pub fn refused_by_rule(&self) -> bool {
+        self.ui.role == Role::EngineArgs
+            || self
+                .ui
+                .dangers
+                .iter()
+                .any(|danger| REFUSED_DANGERS.contains(danger))
+            || self
+                .long
+                .as_deref()
+                .is_some_and(|long| INTERNAL_LONG_NAMES.contains(&long))
     }
 }
 
@@ -227,17 +263,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unknown_safety_values_disable_only_that_argument() {
+    fn unknown_or_missing_safety_values_disable_only_that_argument() {
         let describe: Describe = serde_json::from_value(json!({
             "schema": 1, "tool": "t", "future_key": true,
             "capabilities": { "validate_only": true, "job_status_file": true, "job_stop_file": true,
                 "resume": { "mode": "later", "args": [] } },
             "command": { "name": "t", "args": [
-                { "id": "a", "value": { "kind": "int" }, "ui": { "role": "plain", "unit": "parsecs" } },
-                { "id": "b", "value": { "kind": "matrix" } },
-                { "id": "c", "value": { "kind": "int" }, "ui": { "role": "hologram" } },
-                { "id": "d", "value": { "kind": "int" }, "ui": { "dangers": ["explodes"] } },
-                { "id": "e", "value": { "kind": "int" }, "ui": { "gui": "sometimes" } },
+                { "id": "a", "value": { "kind": "int" }, "ui": { "role": "plain", "unit": "parsecs", "dangers": [], "gui": "allowed" } },
+                { "id": "b", "value": { "kind": "matrix" }, "ui": { "role": "plain", "dangers": [], "gui": "allowed" } },
+                { "id": "c", "value": { "kind": "int" }, "ui": { "role": "hologram", "dangers": [], "gui": "allowed" } },
+                { "id": "d", "value": { "kind": "int" }, "ui": { "role": "plain", "dangers": ["explodes"], "gui": "allowed" } },
+                { "id": "e", "value": { "kind": "int" }, "ui": { "role": "plain", "dangers": [], "gui": "sometimes" } },
+                { "id": "f", "value": { "kind": "int" } },
+                { "id": "g", "value": { "kind": "int" }, "ui": { "dangers": [], "gui": "allowed" } },
+                { "id": "h", "value": { "kind": "int" }, "ui": { "role": "plain", "gui": "allowed" } },
+                { "id": "i", "value": { "kind": "int" }, "ui": { "role": "plain", "dangers": [] } },
+                { "id": "j", "value": {}, "ui": { "role": "plain", "dangers": [], "gui": "allowed" } },
             ] },
         }))
         .unwrap();
@@ -247,7 +288,17 @@ mod tests {
             .iter()
             .map(ArgSpec::understood)
             .collect();
-        assert_eq!(understood, [true, false, false, false, false]);
+        assert_eq!(
+            understood,
+            [
+                true, false, false, false, false, false, false, false, false, false
+            ],
+            "a missing safety key counts as an unknown value"
+        );
+        assert!(
+            !describe.command.args[0].available,
+            "missing means unusable"
+        );
         assert_eq!(describe.capabilities.resume.mode, ResumeMode::Unknown);
         assert!(describe.capabilities.runnable());
     }

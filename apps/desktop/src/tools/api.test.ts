@@ -83,6 +83,9 @@ describe("tools api", () => {
             resumeUnavailable: true,
             pathNotInJob: true,
             jobsStillRunning: true,
+            jobRecordUnreadable: true,
+            stopFailed: true,
+            appClosing: true,
             io: true,
         };
         expect([...errorCodes].sort()).toEqual(Object.keys(codes).sort());

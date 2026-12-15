@@ -1,6 +1,7 @@
 //! 画面から受け取った `values` を、引数定義に従ってコマンドラインの引数に組み立てる。
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -27,6 +28,8 @@ pub enum ValuesErrorReason {
     EngineUnresolved,
     InvalidUsiOption,
     InvalidIndexedValue,
+    /// パスの役割を持つ値が絶対パスでない。
+    NotAbsolute,
     UnknownSubcommand,
     MissingSubcommand,
 }
@@ -60,6 +63,17 @@ pub struct BuiltArgv {
     pub positionals: Vec<String>,
     /// 使ったエンジンの参照 (`bundled` か登録の id)。出てきた順で、重複は除く。
     pub engine_ids: Vec<String>,
+    /// 値の中に現れたファイルやディレクトリ (パスの役割の値と、USI オプションの値)。
+    pub paths: Vec<String>,
+    /// 入力の役割の値が指す場所。glob はその手前のディレクトリ。
+    pub input_roots: Vec<String>,
+}
+
+#[derive(Default)]
+struct Collected {
+    engine_ids: Vec<String>,
+    paths: Vec<String>,
+    input_roots: Vec<String>,
 }
 
 impl BuiltArgv {
@@ -98,6 +112,7 @@ pub fn build_argv(
     }
 
     let mut built = BuiltArgv::default();
+    let mut collected = Collected::default();
     let mut positionals: Vec<(u32, Vec<String>)> = Vec::new();
     for (depth, command) in levels.iter().enumerate() {
         if depth > 0 {
@@ -112,13 +127,7 @@ pub fn build_argv(
             }
             check_allowed(arg)?;
             let mut words = Vec::new();
-            emit(
-                arg,
-                value,
-                resolve_engine,
-                &mut words,
-                &mut built.engine_ids,
-            )?;
+            emit(arg, value, resolve_engine, &mut words, &mut collected)?;
             if arg.positional {
                 positionals.push((arg.index.unwrap_or(u32::MAX), words));
             } else if depth == 0 {
@@ -133,6 +142,9 @@ pub fn build_argv(
         .into_iter()
         .flat_map(|(_, words)| words)
         .collect();
+    built.engine_ids = collected.engine_ids;
+    built.paths = collected.paths;
+    built.input_roots = collected.input_roots;
     Ok(built)
 }
 
@@ -182,7 +194,7 @@ fn command_path<'a>(
 }
 
 fn check_allowed(arg: &ArgSpec) -> Result<(), ValuesError> {
-    if !arg.understood() || arg.ui.gui != Gui::Allowed {
+    if !arg.understood() || arg.ui.gui != Gui::Allowed || arg.refused_by_rule() {
         return fail(
             &arg.id,
             ValuesErrorReason::NotAllowed,
@@ -216,7 +228,7 @@ fn emit(
     value: &Value,
     resolve_engine: EngineResolver<'_>,
     words: &mut Vec<String>,
-    engine_ids: &mut Vec<String>,
+    collected: &mut Collected,
 ) -> Result<(), ValuesError> {
     let id = arg.id.as_str();
     match arg.value.kind {
@@ -262,7 +274,13 @@ fn emit(
     }
     let mut texts = Vec::with_capacity(raw.len());
     for text in raw {
-        texts.push(check_value(arg, text, resolve_engine, engine_ids)?);
+        texts.push(check_value(
+            arg,
+            text,
+            from_array,
+            resolve_engine,
+            collected,
+        )?);
     }
 
     if arg.positional {
@@ -276,7 +294,8 @@ fn emit(
     }
 
     let name = option_name(arg)?;
-    let separator = if arg.ui.role == Role::InputList {
+    let input_list = arg.ui.role == Role::InputList;
+    let separator = if input_list {
         Some(",")
     } else {
         arg.value
@@ -284,16 +303,16 @@ fn emit(
             .as_deref()
             .filter(|delimiter| !delimiter.is_empty())
     };
-    if let Some(separator) = separator {
+    if arg.value.repeatable && !input_list {
+        // 何度も書ける引数は、1 回に複数の値を取れる定義でも、区切り文字を持つ定義でも、値ごとに
+        // 書く (どの定義でも通り、`-` で始まる値も区切り文字を含む値も壊れない)。
+        words.extend(texts.iter().map(|text| format!("{name}={text}")));
+    } else if let Some(separator) = separator {
         // 文字列で受けたものは利用者が区切りまで書いた 1 語なので、そのまま渡す。
         if from_array && texts.iter().any(|text| text.contains(separator)) {
             return fail(id, ValuesErrorReason::ContainsDelimiter, separator);
         }
         words.push(format!("{name}={}", texts.join(separator)));
-    } else if arg.value.repeatable {
-        // 何度も書ける引数は、1 回に複数の値を取れる定義でも値ごとに書く (どちらの定義でも通り、
-        // `-` で始まる値も壊れない)。
-        words.extend(texts.iter().map(|text| format!("{name}={text}")));
     } else if arg.value.max_values != Some(1) {
         check_count(arg, texts.len())?;
         if texts.iter().any(|text| text.starts_with('-')) {
@@ -330,11 +349,52 @@ fn check_count(arg: &ArgSpec, count: usize) -> Result<(), ValuesError> {
     Ok(())
 }
 
+fn is_path_role(role: Role) -> bool {
+    matches!(
+        role,
+        Role::InputFile
+            | Role::InputDir
+            | Role::InputPath
+            | Role::OutputFile
+            | Role::OutputDir
+            | Role::OutputPrefix
+            | Role::TempDir
+            | Role::NnueFile
+            | Role::ProgressCoeffFile
+            | Role::StartposFile
+            | Role::ParamsFile
+            | Role::OnnxModel
+    )
+}
+
+/// 検証のときと実行のときで作業ディレクトリが違うので、相対パスは別々の場所を指す。
+fn check_absolute(id: &str, path: &str) -> Result<(), ValuesError> {
+    if Path::new(path).is_absolute() {
+        Ok(())
+    } else {
+        fail(id, ValuesErrorReason::NotAbsolute, path)
+    }
+}
+
+/// glob を含むパスの、glob より手前のディレクトリ。含まなければそのまま。
+fn input_root(path: &str) -> String {
+    let is_glob = |part: &std::ffi::OsStr| part.to_string_lossy().contains(['*', '?', '[', '{']);
+    let mut root = PathBuf::new();
+    for part in Path::new(path).components() {
+        if is_glob(part.as_os_str()) {
+            return root.display().to_string();
+        }
+        root.push(part);
+    }
+    path.to_owned()
+}
+
 fn check_value(
     arg: &ArgSpec,
     text: &str,
+    from_array: bool,
     resolve_engine: EngineResolver<'_>,
-    engine_ids: &mut Vec<String>,
+    collected: &mut Collected,
 ) -> Result<String, ValuesError> {
     let id = arg.id.as_str();
     if text.contains('\0') {
@@ -354,20 +414,55 @@ fn check_value(
                     "expected engine:bundled or engine:<registration id>",
                 );
             };
-            let path = resolve_engine(engine_id).map_err(|message| ValuesError {
-                arg: id.to_owned(),
-                reason: ValuesErrorReason::EngineUnresolved,
-                message,
-            })?;
-            if !engine_ids.iter().any(|known| known == engine_id) {
-                engine_ids.push(engine_id.to_owned());
+            let path = resolve_engine(engine_id)
+                .and_then(|path| {
+                    if Path::new(&path).is_absolute() {
+                        Ok(path)
+                    } else {
+                        Err(format!("the engine path is not absolute: {path}"))
+                    }
+                })
+                .map_err(|message| ValuesError {
+                    arg: id.to_owned(),
+                    reason: ValuesErrorReason::EngineUnresolved,
+                    message,
+                })?;
+            if !collected.engine_ids.iter().any(|known| known == engine_id) {
+                collected.engine_ids.push(engine_id.to_owned());
             }
             return Ok(path);
         }
-        Role::UsiOption => check_usi_option(id, text)?,
-        Role::IndexedUsiOption => check_usi_option(id, check_indexed(id, text)?)?,
-        Role::IndexedPath | Role::IndexedValue => {
+        Role::UsiOption => collected.paths.push(check_usi_option(id, text)?.to_owned()),
+        Role::IndexedUsiOption => collected
+            .paths
+            .push(check_usi_option(id, check_indexed(id, text)?)?.to_owned()),
+        Role::IndexedPath => {
+            let path = check_indexed(id, text)?;
+            check_absolute(id, path)?;
+            collected.paths.push(path.to_owned());
+        }
+        Role::IndexedValue => {
             check_indexed(id, text)?;
+        }
+        Role::InputList => {
+            // 文字列で受けたものは、利用者がカンマで区切って書いた並び。
+            let items: Vec<&str> = if from_array {
+                vec![text]
+            } else {
+                text.split(',').collect()
+            };
+            for item in items {
+                check_absolute(id, item)?;
+                collected.paths.push(item.to_owned());
+                collected.input_roots.push(input_root(item));
+            }
+        }
+        role if is_path_role(role) || arg.value.kind == ValueKind::Path => {
+            check_absolute(id, text)?;
+            collected.paths.push(text.to_owned());
+            if matches!(role, Role::InputFile | Role::InputDir | Role::InputPath) {
+                collected.input_roots.push(input_root(text));
+            }
         }
         _ => {}
     }
@@ -392,8 +487,8 @@ fn check_indexed<'a>(id: &str, text: &'a str) -> Result<&'a str, ValuesError> {
     }
 }
 
-/// `Name=Value` を最初の `=` で分けて確かめる (値の中の `=` はそのまま通す)。
-fn check_usi_option(id: &str, text: &str) -> Result<(), ValuesError> {
+/// `Name=Value` を最初の `=` で分けて確かめ、値を返す (値の中の `=` はそのまま通す)。
+fn check_usi_option<'a>(id: &str, text: &'a str) -> Result<&'a str, ValuesError> {
     if text.contains(['\n', '\r']) {
         return fail(
             id,
@@ -402,7 +497,7 @@ fn check_usi_option(id: &str, text: &str) -> Result<(), ValuesError> {
         );
     }
     match text.split_once('=') {
-        Some((name, _)) if !name.trim().is_empty() => Ok(()),
+        Some((name, value)) if !name.trim().is_empty() => Ok(value),
         _ => fail(
             id,
             ValuesErrorReason::InvalidUsiOption,
@@ -530,28 +625,61 @@ mod tests {
             spec("onnx", "path", json!({ "available": false })),
             spec("future", "tensor", json!({})),
             spec(
-                "output",
+                "ids_each",
+                "int",
+                json!({ "value": { "max_values": null, "delimiter": ",", "repeatable": true } }),
+            ),
+            spec(
+                "out_file",
                 "path",
+                json!({ "ui": { "role": "output_file" } }),
+            ),
+            spec("book", "string", json!({ "ui": { "role": "input_file" } })),
+            spec("plain_path", "path", json!({})),
+            spec(
+                "engine_extra",
+                "string",
+                json!({ "ui": { "role": "engine_args" } }),
+            ),
+            spec(
+                "no_memory_check",
+                "flag",
+                json!({ "ui": { "dangers": ["skips_memory_check"] } }),
+            ),
+            spec("describe_json", "flag", json!({})),
+            spec(
+                "output",
+                "string",
                 json!({ "long": null, "positional": true, "index": 2 }),
             ),
             spec(
                 "input",
-                "path",
+                "string",
                 json!({ "long": null, "positional": true, "index": 1 }),
             ),
             spec(
                 "extra",
-                "path",
+                "string",
                 json!({ "long": null, "positional": true, "index": 3,
                 "value": { "max_values": null } }),
             ),
         ])
     }
 
+    /// 試験を動かしている OS での絶対パス。
+    fn abs(name: &str) -> String {
+        if cfg!(windows) {
+            format!("C:\\work\\{name}")
+        } else {
+            format!("/work/{name}")
+        }
+    }
+
     fn engine(id: &str) -> Result<String, String> {
         match id {
-            "bundled" => Ok("/dist/rshogi-usi".to_owned()),
-            "reg-1" => Ok("C:\\engines\\a.exe".to_owned()),
+            "bundled" => Ok(abs("rshogi-usi")),
+            "reg-1" => Ok(abs("a.exe")),
+            "relative" => Ok("engines/a.exe".to_owned()),
             _ => Err(format!("no engine {id}")),
         }
     }
@@ -680,16 +808,17 @@ mod tests {
 
     #[test]
     fn input_list_passes_text_as_is_and_joins_arrays_with_commas() {
+        let (a, b, glob) = (abs("a.psv"), abs("b.psv"), abs("*.psv"));
         assert_eq!(
-            ok(json!({ "inputs": "a.psv,dir/*.psv" })),
-            ["--inputs=a.psv,dir/*.psv"]
+            ok(json!({ "inputs": format!("{a},{glob}") })),
+            [format!("--inputs={a},{glob}")]
         );
         assert_eq!(
-            ok(json!({ "inputs": ["a.psv", "b.psv"] })),
-            ["--inputs=a.psv,b.psv"]
+            ok(json!({ "inputs": [a, b] })),
+            [format!("--inputs={a},{b}")]
         );
         assert_eq!(
-            err(json!({ "inputs": ["a,b.psv", "c.psv"] })),
+            err(json!({ "inputs": [format!("{a},{b}"), abs("c.psv")] })),
             ("inputs".into(), Reason::ContainsDelimiter)
         );
     }
@@ -753,6 +882,69 @@ mod tests {
     }
 
     #[test]
+    fn refuses_dangerous_arguments_even_when_the_definition_allows_them() {
+        for values in [
+            json!({ "engine_extra": "--anything" }),
+            json!({ "no_memory_check": true }),
+            json!({ "describe_json": true }),
+        ] {
+            assert_eq!(err(values.clone()).1, Reason::NotAllowed, "{values}");
+        }
+    }
+
+    #[test]
+    fn path_values_must_be_absolute() {
+        let (out, book, plain) = (abs("out.psv"), abs("book.db"), abs("x"));
+        assert_eq!(
+            ok(json!({ "out_file": out, "book": book, "plain_path": plain })),
+            [
+                format!("--out-file={out}"),
+                format!("--book={book}"),
+                format!("--plain-path={plain}")
+            ]
+        );
+        for values in [
+            json!({ "out_file": "../../../store.json" }),
+            json!({ "out_file": "out.psv" }),
+            json!({ "book": "book.db" }),
+            json!({ "plain_path": "./x" }),
+            json!({ "inputs": format!("{},b.psv", abs("a.psv")) }),
+            json!({ "inputs": [abs("a.psv"), "sub/*.psv"] }),
+        ] {
+            assert_eq!(err(values.clone()).1, Reason::NotAbsolute, "{values}");
+        }
+        // USI オプションの値はエンジンが読むだけなので、形を問わない。
+        assert_eq!(
+            ok(json!({ "usi_option": ["BookFile=book.db"] })),
+            ["--usi-option=BookFile=book.db"]
+        );
+    }
+
+    #[test]
+    fn collects_the_paths_and_input_roots_it_passed() {
+        let (a, glob, out) = (abs("a.psv"), abs("*.psv"), abs("out.psv"));
+        let values = json!({
+            "inputs": format!("{a},{glob}"), "out_file": out, "book": a,
+            "usi_option": ["EvalFile=x.nnue"], "engine_usi_option": ["0:EvalFile=y.nnue"],
+            "engine_book": [format!("1:{a}")],
+        });
+        let built = build_argv(&sample(), values.as_object().unwrap(), &engine).unwrap();
+        let root = Path::new(&a).parent().unwrap().display().to_string();
+        assert_eq!(built.input_roots, [a.clone(), root, a.clone()]);
+        for path in [a.as_str(), glob.as_str(), out.as_str(), "x.nnue", "y.nnue"] {
+            assert!(built.paths.iter().any(|known| known == path), "{path}");
+        }
+    }
+
+    #[test]
+    fn repeatable_wins_over_a_delimiter() {
+        assert_eq!(
+            ok(json!({ "ids_each": ["0", "1,2", "-3"] })),
+            ["--ids-each=0", "--ids-each=1,2", "--ids-each=-3"]
+        );
+    }
+
+    #[test]
     fn enum_accepts_only_listed_values() {
         assert_eq!(ok(json!({ "mode": "sorted" })), ["--mode=sorted"]);
         assert_eq!(
@@ -768,9 +960,9 @@ mod tests {
         assert_eq!(
             built.leading,
             [
-                "--engine=/dist/rshogi-usi",
-                "--engine=C:\\engines\\a.exe",
-                "--engine=/dist/rshogi-usi"
+                format!("--engine={}", abs("rshogi-usi")),
+                format!("--engine={}", abs("a.exe")),
+                format!("--engine={}", abs("rshogi-usi")),
             ]
         );
         assert_eq!(built.engine_ids, ["bundled", "reg-1"]);
@@ -782,10 +974,13 @@ mod tests {
                 "{value}"
             );
         }
-        assert_eq!(
-            err(json!({ "engine": ["engine:gone"] })),
-            ("engine".into(), Reason::EngineUnresolved)
-        );
+        for value in ["engine:gone", "engine:relative"] {
+            assert_eq!(
+                err(json!({ "engine": [value] })),
+                ("engine".into(), Reason::EngineUnresolved),
+                "{value}"
+            );
+        }
     }
 
     #[test]
@@ -794,14 +989,14 @@ mod tests {
             ok(json!({
                 "usi_option": ["EvalFile=C:\\nn\\a=b.nnue", "Threads=4"],
                 "engine_usi_option": ["0:EvalFile=C:\\nn\\x.nnue", "1:BookFile="],
-                "engine_book": ["0:C:\\book.db"],
+                "engine_book": [format!("0:{}", abs("book.db"))],
             })),
             [
                 "--usi-option=EvalFile=C:\\nn\\a=b.nnue",
                 "--usi-option=Threads=4",
                 "--engine-usi-option=0:EvalFile=C:\\nn\\x.nnue",
                 "--engine-usi-option=1:BookFile=",
-                "--engine-book=0:C:\\book.db",
+                &format!("--engine-book=0:{}", abs("book.db")),
             ]
         );
         for (values, reason) in [
@@ -839,8 +1034,12 @@ mod tests {
                 Reason::InvalidUsiOption,
             ),
             (
-                json!({ "engine_book": ["C:\\book.db"] }),
+                json!({ "engine_book": ["book.db"] }),
                 Reason::InvalidIndexedValue,
+            ),
+            (
+                json!({ "engine_book": ["0:books/book.db"] }),
+                Reason::NotAbsolute,
             ),
         ] {
             assert_eq!(err(values.clone()).1, reason, "{values}");
@@ -859,8 +1058,8 @@ mod tests {
                     "subcommands": [{
                         "name": "export", "subcommands": [],
                         "args": [
-                            spec("out", "path", json!({})),
-                            spec("file", "path", json!({ "long": null, "positional": true, "index": 1 })),
+                            spec("out", "string", json!({})),
+                            spec("file", "string", json!({ "long": null, "positional": true, "index": 1 })),
                         ],
                     }],
                 }],

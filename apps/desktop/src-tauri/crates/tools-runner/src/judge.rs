@@ -12,7 +12,7 @@ use crate::files::{
 };
 use crate::lock::{self, LockProbe};
 use crate::process;
-use crate::time::parse_rfc3339;
+use crate::time::{monotonic_ms, parse_rfc3339};
 
 /// `request.json` を作ってからこの時間は、runner がまだ `state.json` を書いていなくても起動中とみなす。
 pub const LAUNCH_GRACE: Duration = Duration::from_secs(30);
@@ -59,7 +59,11 @@ pub fn snapshot(job_dir: &Path, now: SystemTime) -> JobSnapshot {
     let mut result = read_result();
     let state = if result.is_some() {
         JobState::Finished
-    } else if runner_state.is_none() && launched_recently(request.as_ref(), now) {
+    } else if runner_state.is_none()
+        && request
+            .as_ref()
+            .is_some_and(|request| within_launch_grace(request, now, monotonic_ms()))
+    {
         JobState::Launching
     } else {
         match lock::probe(job_dir) {
@@ -93,11 +97,21 @@ pub fn snapshot(job_dir: &Path, now: SystemTime) -> JobSnapshot {
     }
 }
 
-fn launched_recently(request: Option<&Request>, now: SystemTime) -> bool {
-    let Some(created) = request.and_then(|request| parse_rfc3339(&request.created_at)) else {
+/// 起動の猶予の中か。アプリはこれが偽になったジョブを「中断された」とみなし、runner も lock を
+/// 取った後に同じ判定をして、偽なら何もしない (両方が同じ規則を使うので、アプリが見放したジョブが
+/// 後から動き出さない)。
+pub fn within_launch_grace(request: &Request, now: SystemTime, now_mono_ms: Option<u64>) -> bool {
+    if let (Some(created), Some(now)) = (request.created_mono_ms, now_mono_ms) {
+        // 作成より前を指すのは機械を起動し直した後で、そのときの runner はもういない。
+        return now
+            .checked_sub(created)
+            .is_some_and(|apart| u128::from(apart) <= LAUNCH_GRACE.as_millis());
+    }
+    let Some(created) = parse_rfc3339(&request.created_at) else {
         return false;
     };
-    // 時計が戻された場合に備え、未来に見える時刻も同じ幅までしか起動中に含めない。
+    // 単調な時計の記録が無い要求は壁の時計で数える。時計が戻された場合に備え、未来に見える時刻も
+    // 同じ幅までしか猶予に含めない。
     let apart = now
         .duration_since(created)
         .or_else(|_| created.duration_since(now));
@@ -113,4 +127,71 @@ fn tool_survives(runner_state: Option<&RunnerState>) -> bool {
     runner_state
         .and_then(|state| Some((state.tool_pid?, state.tool_start_id.as_deref()?)))
         .is_some_and(|(pid, start_id)| process::is_alive_with(pid, start_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::{RequestTool, Resources, SCHEMA};
+    use crate::time::format_rfc3339;
+
+    fn request(created: SystemTime, created_mono_ms: Option<u64>) -> Request {
+        Request {
+            schema: SCHEMA,
+            job_id: String::new(),
+            created_at: format_rfc3339(created),
+            created_mono_ms,
+            title: String::new(),
+            tool: RequestTool {
+                id: String::new(),
+                name: String::new(),
+                program: String::new(),
+                sha256: String::new(),
+                bundle_id: None,
+                rshogi_commit: None,
+            },
+            argv: Vec::new(),
+            cwd: String::new(),
+            env: Default::default(),
+            values: Default::default(),
+            plan: Value::Null,
+            resources: Resources::default(),
+            parent_job_id: None,
+        }
+    }
+
+    #[test]
+    fn launch_grace_follows_the_monotonic_clock_when_it_is_recorded() {
+        let now = SystemTime::now();
+        let grace = LAUNCH_GRACE.as_millis() as u64;
+        let hour = Duration::from_secs(3600);
+        let recorded = request(now - hour, Some(1_000));
+        assert!(within_launch_grace(&recorded, now, Some(1_000 + grace)));
+        assert!(!within_launch_grace(&recorded, now, Some(1_001 + grace)));
+        assert!(
+            !within_launch_grace(&recorded, now, Some(999)),
+            "the machine restarted"
+        );
+        assert!(
+            !within_launch_grace(&request(now, Some(1_000)), now - hour, Some(2_000 + grace)),
+            "turning the wall clock back does not reopen the window"
+        );
+
+        let unrecorded = request(now, None);
+        assert!(within_launch_grace(
+            &unrecorded,
+            now + LAUNCH_GRACE - Duration::from_secs(1),
+            Some(5)
+        ));
+        assert!(!within_launch_grace(
+            &unrecorded,
+            now + LAUNCH_GRACE + Duration::from_secs(2),
+            None
+        ));
+        assert!(!within_launch_grace(
+            &unrecorded,
+            now - LAUNCH_GRACE - Duration::from_secs(2),
+            None
+        ));
+    }
 }

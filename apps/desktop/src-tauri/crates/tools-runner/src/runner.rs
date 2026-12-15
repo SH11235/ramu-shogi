@@ -1,24 +1,26 @@
 //! ジョブ 1 件の見張り: lock を握り、ツールを起動し、停止の指示を読み、終わりを `result.json` に残す。
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
+use crate::catalog::sha256_file;
 use crate::files::{
     CONTROL_FILE, Control, JobResult, LogGenerations, REQUEST_FILE, RESULT_FILE, Request,
     RunnerPhase, RunnerState, SCHEMA, STATE_FILE, STATUS_FILE, STOP_FILE, StopMode, read_json,
     read_json_value, write_json_replace,
 };
 use crate::joblog::{DEFAULT_LOG_MAX_BYTES, LogStream, RotatingLog};
+use crate::judge::within_launch_grace;
 use crate::lock;
-use crate::process::{self, Supervisor};
-use crate::time::now_rfc3339;
+use crate::process::Supervisor;
+use crate::time::{monotonic_ms, now_rfc3339};
 
 const LOCK_ATTEMPTS: u32 = 5;
 const LOCK_RETRY: Duration = Duration::from_millis(100);
@@ -30,6 +32,8 @@ pub struct RunnerOptions {
     pub log_max_bytes: u64,
     pub poll_interval: Duration,
     pub heartbeat_interval: Duration,
+    /// 強制停止の後、ツールが消えるのを待つ上限。
+    pub kill_wait: Duration,
 }
 
 impl Default for RunnerOptions {
@@ -38,6 +42,7 @@ impl Default for RunnerOptions {
             log_max_bytes: DEFAULT_LOG_MAX_BYTES,
             poll_interval: Duration::from_millis(200),
             heartbeat_interval: Duration::from_secs(5),
+            kill_wait: Duration::from_secs(10),
         }
     }
 }
@@ -48,6 +53,8 @@ pub enum RunExit {
     Finished,
     /// 他の runner が lock を握っていたので、何もしなかった。
     LockUnavailable,
+    /// 起動の猶予を過ぎていた (アプリはもう「中断された」とみなしている) ので、何もしなかった。
+    LaunchExpired,
     /// ジョブのディレクトリを扱えず、記録も残せなかった。
     Failed(String),
 }
@@ -58,18 +65,21 @@ struct StateFile {
 }
 
 impl StateFile {
-    fn update(&mut self, change: impl FnOnce(&mut RunnerState)) {
+    fn update(&mut self, change: impl FnOnce(&mut RunnerState)) -> io::Result<()> {
         change(&mut self.state);
         self.state.updated_at = now_rfc3339();
-        let _ = write_json_replace(&self.path, &self.state, false);
+        write_json_replace(&self.path, &self.state, false)
     }
 }
 
-fn update_state(state: &Arc<Mutex<StateFile>>, change: impl FnOnce(&mut RunnerState)) {
+fn update_state(
+    state: &Arc<Mutex<StateFile>>,
+    change: impl FnOnce(&mut RunnerState),
+) -> io::Result<()> {
     state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .update(change);
+        .update(change)
 }
 
 fn acquire_lock(job_dir: &Path) -> Result<Option<File>, String> {
@@ -102,13 +112,37 @@ fn pump(mut pipe: impl Read + Send + 'static, mut log: RotatingLog) -> Receiver<
     finished
 }
 
-fn wait_drained(streams: &[Receiver<()>], limit: Duration) -> bool {
-    let deadline = Instant::now() + limit;
-    streams.iter().all(|stream| {
-        stream
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .is_ok()
-    })
+/// パイプを読み切ったかを、流れごとに覚える (待ち直すときに、済んだ流れをもう一度待たない)。
+struct Drain {
+    pending: Vec<Receiver<()>>,
+    broken: bool,
+}
+
+impl Drain {
+    fn new(streams: impl IntoIterator<Item = Receiver<()>>) -> Self {
+        Self {
+            pending: streams.into_iter().collect(),
+            broken: false,
+        }
+    }
+
+    /// 全部の流れを終わりまで読めたら `true`。
+    fn wait(&mut self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        let mut broken = self.broken;
+        self.pending.retain(|stream| {
+            match stream.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(()) => false,
+                Err(RecvTimeoutError::Timeout) => true,
+                Err(RecvTimeoutError::Disconnected) => {
+                    broken = true;
+                    false
+                }
+            }
+        });
+        self.broken = broken;
+        self.pending.is_empty() && !self.broken
+    }
 }
 
 fn exit_signal(status: &ExitStatus) -> Option<i32> {
@@ -140,6 +174,8 @@ struct Finish {
     leftover: Vec<u32>,
     started_at: Option<String>,
     start_error: Option<String>,
+    /// 結果そのものは変えないが、記録に残す不具合 (ログの欠け・残ったプロセスなど)。
+    notes: Vec<String>,
 }
 
 fn build_result(job_dir: &Path, finish: Finish) -> JobResult {
@@ -169,6 +205,11 @@ fn build_result(job_dir: &Path, finish: Finish) -> JobResult {
             )),
         )
     };
+    let error = match (error, finish.notes.is_empty()) {
+        (error, true) => error,
+        (None, false) => Some(finish.notes.join("; ")),
+        (Some(error), false) => Some(format!("{error}; {}", finish.notes.join("; "))),
+    };
     JobResult {
         schema: SCHEMA,
         outcome,
@@ -193,44 +234,93 @@ fn requested_stop(job_dir: &Path) -> Option<StopMode> {
     read_json::<Control>(&job_dir.join(CONTROL_FILE)).map(|control| control.stop)
 }
 
-fn supervise(
+/// 停止の段階は `graceful → force` の向きにしか進めない。
+fn next_stop(current: Option<StopMode>, requested: Option<StopMode>) -> Option<StopMode> {
+    current.max(requested)
+}
+
+/// ツールと子孫を終わらせる手段。
+pub trait Terminator {
+    fn kill_all(&mut self, tool: &mut Child) -> io::Result<()>;
+    fn observe(&mut self);
+}
+
+impl Terminator for Supervisor {
+    fn kill_all(&mut self, tool: &mut Child) -> io::Result<()> {
+        Supervisor::kill_all(self, tool)
+    }
+
+    fn observe(&mut self) {
+        Supervisor::observe(self);
+    }
+}
+
+#[derive(Debug)]
+pub struct Supervised {
+    /// 終了を受け取れなかったときは `None`。
+    pub status: Option<ExitStatus>,
+    pub killed: bool,
+    /// 強制停止の後、上限まで待ってもツールが消えなかった。
+    pub stuck: bool,
+}
+
+/// ツールが終わるまで、停止の指示を読んで伝える。`record` は停止の段階が進んだときと、定期の
+/// 生存の印のたびに、今の段階で呼ばれる。`kill_now` なら最初から強制停止として扱う。
+pub fn supervise(
     job_dir: &Path,
     options: &RunnerOptions,
-    state: &Arc<Mutex<StateFile>>,
-    supervisor: &mut Supervisor,
+    record: &mut dyn FnMut(Option<StopMode>),
+    terminator: &mut dyn Terminator,
     tool: &mut Child,
-) -> (Option<ExitStatus>, bool) {
+    kill_now: bool,
+) -> Supervised {
     let mut stop: Option<StopMode> = None;
-    let mut killed = false;
+    let mut killed_at = kill_now.then(Instant::now);
     let mut last_heartbeat = Instant::now();
     loop {
         match tool.try_wait() {
-            Ok(Some(status)) => return (Some(status), killed),
+            Ok(Some(status)) => {
+                return Supervised {
+                    status: Some(status),
+                    killed: killed_at.is_some(),
+                    stuck: false,
+                };
+            }
             Ok(None) => {}
+            // 終わったかを確かめられないツールは見張れないので、強制停止に切り替える。
             Err(_) => {
-                supervisor.kill_all(tool);
-                return (tool.wait().ok(), true);
+                killed_at.get_or_insert_with(Instant::now);
             }
         }
-        let target = stop.max(requested_stop(job_dir));
-        if target != stop {
-            if stop.is_none() {
-                let _ = File::create(job_dir.join(STOP_FILE));
+        if let Some(at) = killed_at {
+            if at.elapsed() >= options.kill_wait {
+                return Supervised {
+                    status: None,
+                    killed: true,
+                    stuck: true,
+                };
             }
-            if target == Some(StopMode::Force) {
-                supervisor.kill_all(tool);
-                killed = true;
+            let _ = terminator.kill_all(tool);
+        } else {
+            let wanted = next_stop(stop, requested_stop(job_dir));
+            if wanted != stop {
+                let stop_file = job_dir.join(STOP_FILE);
+                let told = stop_file.exists() || File::create(&stop_file).is_ok();
+                if wanted == Some(StopMode::Force) {
+                    let _ = terminator.kill_all(tool);
+                    killed_at = Some(Instant::now());
+                }
+                // 停止要求のファイルを置けなかったら段階を進めず、次の回にやり直す。
+                if told || killed_at.is_some() {
+                    stop = wanted;
+                    record(stop);
+                    last_heartbeat = Instant::now();
+                }
             }
-            stop = target;
-            update_state(state, |state| {
-                state.phase = RunnerPhase::Stopping;
-                state.stop = stop;
-            });
-            last_heartbeat = Instant::now();
         }
-        supervisor.observe();
+        terminator.observe();
         if last_heartbeat.elapsed() >= options.heartbeat_interval {
-            update_state(state, |_| {});
+            record(stop);
             last_heartbeat = Instant::now();
         }
         std::thread::sleep(options.poll_interval);
@@ -251,7 +341,8 @@ fn open_log(
             update_state(&state, |state| match stream {
                 LogStream::Stdout => state.log_generations.stdout = generation,
                 LogStream::Stderr => state.log_generations.stderr = generation,
-            });
+            })
+            .is_ok()
         }),
     )
 }
@@ -265,6 +356,13 @@ pub fn run_job(job_dir: &Path, options: &RunnerOptions) -> RunExit {
     };
     if job_dir.join(RESULT_FILE).exists() {
         return RunExit::Failed("the job already has a result".to_owned());
+    }
+    let request: Option<Request> = read_json(&job_dir.join(REQUEST_FILE));
+    // lock を取った後に確かめる。先に確かめると、アプリが「中断された」と見た後に動き出す隙が残る。
+    if let Some(request) = &request
+        && !within_launch_grace(request, SystemTime::now(), monotonic_ms())
+    {
+        return RunExit::LaunchExpired;
     }
 
     let started_at = now_rfc3339();
@@ -283,7 +381,6 @@ pub fn run_job(job_dir: &Path, options: &RunnerOptions) -> RunExit {
             log_generations: LogGenerations::default(),
         },
     }));
-    update_state(&state, |_| {});
 
     let mut finish = Finish {
         killed: false,
@@ -291,33 +388,76 @@ pub fn run_job(job_dir: &Path, options: &RunnerOptions) -> RunExit {
         leftover: Vec::new(),
         started_at: None,
         start_error: None,
+        notes: Vec::new(),
     };
-    match start_tool(job_dir, options, &state) {
-        Ok((mut supervisor, mut tool, streams)) => {
+    // 状態を残せないままツールを動かすと、runner が落ちたときにツールを見つける手掛かりが無い。
+    let started = update_state(&state, |_| {})
+        .map_err(|error| format!("Failed to record the runner state: {error}"))
+        .and_then(|()| request.ok_or_else(|| "The job request is missing or unreadable".to_owned()))
+        .and_then(|request| start_tool(job_dir, &request, options, &state));
+    match started {
+        Ok((mut supervisor, mut tool, mut drain)) => {
             finish.started_at = Some(now_rfc3339());
             let tool_pid = tool.id();
-            let start_id = process::start_id(tool_pid);
-            update_state(&state, |state| {
+            let start_id = crate::process::start_id(tool_pid);
+            let recorded = update_state(&state, |state| {
                 state.phase = RunnerPhase::Running;
                 state.tool_pid = Some(tool_pid);
                 state.tool_started_at = finish.started_at.clone();
                 state.tool_start_id = start_id;
             });
-            let (status, killed) = supervise(job_dir, options, &state, &mut supervisor, &mut tool);
-            finish.status = status;
-            finish.killed = killed;
-            let drained = !killed && wait_drained(&streams, DRAIN_LIMIT);
-            finish.leftover = supervisor.reap_leftovers(drained);
-            if !drained {
-                wait_drained(&streams, DRAIN_LIMIT);
+            if let Err(error) = &recorded {
+                finish.start_error = Some(format!("Failed to record the tool process: {error}"));
+            }
+            let mut record = |stop: Option<StopMode>| {
+                let _ = update_state(&state, |state| {
+                    if stop.is_some() {
+                        state.phase = RunnerPhase::Stopping;
+                        state.stop = stop;
+                    }
+                });
+            };
+            let supervised = supervise(
+                job_dir,
+                options,
+                &mut record,
+                &mut supervisor,
+                &mut tool,
+                recorded.is_err(),
+            );
+            finish.status = supervised.status;
+            finish.killed = supervised.killed;
+            if supervised.stuck {
+                finish.leftover.push(tool_pid);
+                finish
+                    .notes
+                    .push("The tool did not exit after the forced stop".to_owned());
+            } else {
+                supervisor.tool_exited();
+            }
+            let drained = !supervised.killed && drain.wait(DRAIN_LIMIT);
+            let leftovers = supervisor.reap_leftovers(drained);
+            finish.leftover.extend(leftovers.pids);
+            if let Some(error) = leftovers.scan_error {
+                finish
+                    .notes
+                    .push(format!("Leftover processes could not be checked: {error}"));
+            }
+            if !drained && !drain.wait(DRAIN_LIMIT) {
+                finish
+                    .notes
+                    .push("Part of the tool's output could not be read into the logs".to_owned());
             }
         }
         Err(error) => finish.start_error = Some(error),
     }
 
     let result = build_result(job_dir, finish);
+    // 結果を残せなかったジョブを「終わった」と書くと、結果の無い終了になる。
     let written = write_json_replace(&job_dir.join(RESULT_FILE), &result, true);
-    update_state(&state, |state| state.phase = RunnerPhase::Finished);
+    if written.is_ok() {
+        let _ = update_state(&state, |state| state.phase = RunnerPhase::Finished);
+    }
     drop(lock);
     match written {
         Ok(()) => RunExit::Finished,
@@ -325,15 +465,20 @@ pub fn run_job(job_dir: &Path, options: &RunnerOptions) -> RunExit {
     }
 }
 
-type Started = (Supervisor, Child, [Receiver<()>; 2]);
+type Started = (Supervisor, Child, Drain);
 
 fn start_tool(
     job_dir: &Path,
+    request: &Request,
     options: &RunnerOptions,
     state: &Arc<Mutex<StateFile>>,
 ) -> Result<Started, String> {
-    let request: Request = read_json(&job_dir.join(REQUEST_FILE))
-        .ok_or_else(|| "The job request is missing or unreadable".to_owned())?;
+    // 検証してから起動するまでの間に実行ファイルが入れ替わっていたら、検証していないものを動かさない。
+    let actual = sha256_file(Path::new(&request.tool.program))
+        .map_err(|error| format!("Failed to start the tool: {error}"))?;
+    if actual != request.tool.sha256 {
+        return Err("The tool executable changed after it was validated".to_owned());
+    }
     let mut supervisor = Supervisor::new()
         .map_err(|error| format!("Failed to prepare process supervision: {error}"))?;
     let _ = fs::remove_file(job_dir.join(STOP_FILE));
@@ -366,5 +511,45 @@ fn start_tool(
         let log = open_log(job_dir, stream, options, state);
         pump(pipe.unwrap_or_else(|| Box::new(std::io::empty())), log)
     });
-    Ok((supervisor, tool, streams))
+    Ok((supervisor, tool, Drain::new(streams)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drain_waits_again_only_for_the_streams_that_are_still_open() {
+        let (done, finished) = mpsc::channel();
+        let (held, open) = mpsc::channel::<()>();
+        done.send(()).unwrap();
+        let short = Duration::from_millis(30);
+
+        let mut drain = Drain::new([finished, open]);
+        assert!(!drain.wait(short));
+        assert!(!drain.wait(short), "the finished stream is not asked twice");
+        held.send(()).unwrap();
+        assert!(drain.wait(short));
+
+        let (done, finished) = mpsc::channel();
+        let (held, open) = mpsc::channel::<()>();
+        done.send(()).unwrap();
+        let mut drain = Drain::new([open, finished]);
+        assert!(!drain.wait(short));
+        drop(held);
+        assert!(
+            !drain.wait(short),
+            "a reader that died did not read to the end"
+        );
+    }
+
+    #[test]
+    fn stop_only_moves_from_graceful_to_force() {
+        use StopMode::{Force, Graceful};
+        assert_eq!(next_stop(None, None), None);
+        assert_eq!(next_stop(None, Some(Graceful)), Some(Graceful));
+        assert_eq!(next_stop(Some(Graceful), Some(Force)), Some(Force));
+        assert_eq!(next_stop(Some(Force), Some(Graceful)), Some(Force));
+        assert_eq!(next_stop(Some(Force), None), Some(Force));
+    }
 }

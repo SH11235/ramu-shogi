@@ -32,6 +32,12 @@ pub enum ToolsErrorCode {
     PathNotInJob,
     /// 動いているジョブを残したままでは閉じられない。
     JobsStillRunning,
+    /// 動いているジョブの記録を読めず、何を使っているか分からない。`detail` はそのジョブの id。
+    JobRecordUnreadable,
+    /// 停止を頼めなかった。`detail` は理由か、頼めなかったジョブの id の JSON の配列。
+    StopFailed,
+    /// アプリを閉じている途中なので、新しいジョブを始められない。
+    AppClosing,
     Io,
 }
 

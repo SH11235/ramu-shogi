@@ -1599,6 +1599,15 @@ async fn import_nnue_from_path(
         }
     };
 
+    // コピーの間に始まったジョブがこの評価関数を使っていないかを、置き換えの直前に確かめ直す。
+    let _reserved = match tools::reserve_nnue_change(&app, &normalized_id).await {
+        Ok(reserved) => reserved,
+        Err(error) => {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return Err(error);
+        }
+    };
+
     // 2. 一時ファイルを本番パスにリネーム（ほぼ原子的）
     // ⚠️ Windows では rename が既存ファイルを上書きできないため、先に削除
     #[cfg(target_os = "windows")]
@@ -1641,7 +1650,7 @@ fn get_nnue_path(app: AppHandle, id: String) -> Result<String, String> {
 #[tauri::command]
 async fn delete_nnue(app: AppHandle, id: String) -> Result<(), CommandError> {
     let normalized_id = validate_nnue_id(&id)?;
-    tools::ensure_nnue_not_in_use(&app, &normalized_id)?;
+    let _reserved = tools::reserve_nnue_change(&app, &normalized_id).await?;
     let path = nnue_path_with_id(&app, &normalized_id, "nnue");
     if path.exists() {
         ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
@@ -1672,7 +1681,7 @@ async fn save_nnue_progress(
     args: SaveNnueProgressArgs,
 ) -> Result<(), CommandError> {
     let id = validate_nnue_id(&args.id)?;
-    tools::ensure_nnue_not_in_use(&app, &id)?;
+    let _reserved = tools::reserve_nnue_change(&app, &id).await?;
     let path = nnue_path_with_id(&app, &id, "progress");
     if path.exists() {
         ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
@@ -1953,6 +1962,7 @@ async fn finalize_nnue_save(app: AppHandle, id: String) -> Result<NnueImportResu
 
     let format = read_nnue_format(&temp_path).await?;
 
+    let _reserved = tools::reserve_nnue_change(&app, &normalized_id).await?;
     nnue_file::replace_with_upload(&temp_path, &index_path, &dest_path).await?;
 
     Ok(NnueImportResult {
@@ -2580,6 +2590,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(tools::on_window_event)
+        .on_page_load(tools::on_page_load)
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {

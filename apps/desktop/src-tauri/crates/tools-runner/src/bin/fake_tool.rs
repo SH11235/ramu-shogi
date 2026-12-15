@@ -28,6 +28,13 @@ struct Args {
     engines: Vec<String>,
     echo: Vec<String>,
     child_sleep: Option<f64>,
+    /// 指定されたら、このファイルが現れるまで終わらない (試験が終わる時を決める)。
+    hold_file: Option<PathBuf>,
+    /// 検証の結果の形を変える: `null`・`broken`・`truncated`・`claims_new`
+    validate_plan: Option<String>,
+    validate_hang: bool,
+    /// 標準出力と標準エラーを握ったままの子を残す。
+    hold_pipes_child: bool,
 }
 
 fn tool_name() -> String {
@@ -80,6 +87,10 @@ fn parse(raw: &[String]) -> Result<Args, String> {
             "--out" => args.out = Some(value()?),
             "--engine" => args.engines.push(value()?),
             "--child-sleep" => args.child_sleep = Some(number(value()?)?),
+            "--hold-file" => args.hold_file = Some(value()?.into()),
+            "--validate-plan" => args.validate_plan = Some(value()?),
+            "--validate-hang" => args.validate_hang = true,
+            "--hold-pipes-child" => args.hold_pipes_child = true,
             _ => return Err(format!("unexpected argument {token}")),
         }
     }
@@ -126,6 +137,8 @@ fn describe() -> Value {
                 arg("no_status", "flag", "plain", "allowed"),
                 arg("ignore_stop", "flag", "plain", "allowed"),
                 arg("validate_crash", "flag", "plain", "allowed"),
+                arg("hold_file", "string", "plain", "allowed"),
+                arg("validate_plan", "string", "plain", "allowed"),
                 arg("resume", "flag", "plain", "allowed"),
                 arg("input", "path", "input_file", "allowed"),
                 arg("out", "path", "output_file", "allowed"),
@@ -159,23 +172,47 @@ fn validate(parsed: Result<Args, String>) -> ExitCode {
                     })),
                 }
             }
+            let shape = args.validate_plan.as_deref();
             let outputs: Vec<Value> = args
                 .out
                 .iter()
                 .map(|out| {
+                    if shape == Some("broken") {
+                        return json!({ "path": out });
+                    }
                     json!({
-                        "path": out, "kind": "file", "exists": Path::new(out).exists(),
+                        "path": out, "kind": "file",
+                        "exists": shape != Some("claims_new") && Path::new(out).exists(),
                         "on_existing": "overwrite",
                     })
                 })
                 .collect();
-            json!({
-                "inputs": inputs, "inputs_truncated": false, "outputs": outputs, "temp_dirs": [],
-                "estimated_memory_bytes": null, "estimated_output_bytes": null,
-                "estimated_temp_bytes": null,
-            })
+            let truncated = shape == Some("truncated");
+            if truncated {
+                inputs.clear();
+            }
+            match shape {
+                Some("null") => Value::Null,
+                _ => json!({
+                    "inputs": inputs, "inputs_truncated": truncated, "outputs": outputs,
+                    "temp_dirs": [], "estimated_memory_bytes": null,
+                    "estimated_output_bytes": null, "estimated_temp_bytes": null,
+                }),
+            }
         }
     };
+    if let Ok(args) = &parsed
+        && args.hold_pipes_child
+    {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.arg("--child-sleep=600").stdin(Stdio::null());
+        if let Ok(child) = command.spawn() {
+            record_child(args, &child);
+        }
+    }
+    if matches!(&parsed, Ok(args) if args.validate_hang) {
+        std::thread::sleep(Duration::from_secs(600));
+    }
     if matches!(&parsed, Ok(args) if args.validate_crash) {
         println!("not json");
         return ExitCode::from(1);
@@ -232,10 +269,18 @@ fn spawn_child(args: &Args) -> Option<std::process::Child> {
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0000_0200);
     let child = command.spawn().ok()?;
-    if let Some(path) = &args.child_pid_file {
-        let _ = write_replace(path, child.id().to_string().as_bytes(), false);
-    }
+    record_child(args, &child);
     Some(child)
+}
+
+/// 子の PID と開始時刻を書く。持っている `Child` が PID を押さえている間に開始時刻を取るので、
+/// 読んだ側は PID が使い回された後のプロセスと取り違えない。
+fn record_child(args: &Args, child: &std::process::Child) {
+    if let Some(path) = &args.child_pid_file {
+        let start_id = ramu_tools_runner::process::start_id(child.id()).unwrap_or_default();
+        let text = format!("{} {start_id}", child.id());
+        let _ = write_replace(path, text.as_bytes(), false);
+    }
 }
 
 fn flood(bytes: u64) {
@@ -271,17 +316,17 @@ fn run(args: Args) -> ExitCode {
     let started = Instant::now();
     let length = Duration::from_secs_f64(args.seconds.max(0.0));
     let mut stopped = false;
+    let held = || args.hold_file.as_ref().is_some_and(|path| !path.exists());
     loop {
         let elapsed = started.elapsed();
-        if elapsed >= length {
+        if elapsed >= length && !held() {
             break;
         }
-        let done = (elapsed.as_secs_f64() / length.as_secs_f64() * 100.0) as u64;
-        if args.fail && done >= 50 {
-            status.write("finished", Some("failed"), Some("failed on purpose"), done);
-            eprintln!("error: failed on purpose");
-            return ExitCode::from(1);
-        }
+        let done = if elapsed >= length {
+            99
+        } else {
+            (elapsed.as_secs_f64() / length.as_secs_f64() * 100.0) as u64
+        };
         let stop_requested = args.stop_file.as_ref().is_some_and(|path| path.exists());
         if stop_requested && !args.ignore_stop {
             status.write("stopping", None, None, done);
@@ -296,6 +341,11 @@ fn run(args: Args) -> ExitCode {
     {
         let _ = child.kill();
         let _ = child.wait();
+    }
+    if args.fail && !stopped {
+        status.write("finished", Some("failed"), Some("failed on purpose"), 50);
+        eprintln!("error: failed on purpose");
+        return ExitCode::from(1);
     }
     if let Some(out) = args.out.as_ref().filter(|_| !stopped) {
         let _ = std::fs::write(out, "done\n");

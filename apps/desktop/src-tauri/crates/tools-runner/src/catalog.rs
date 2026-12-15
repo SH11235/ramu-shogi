@@ -250,11 +250,12 @@ pub struct LoadedDescribe {
     pub parsed: Describe,
 }
 
-/// 引数定義を、実行ファイルの sha256 を鍵にして覚える。
+/// 引数定義を、実行ファイルの sha256 とツールの名前を鍵にして覚える (同じ中身のファイルが別の名前で
+/// 置かれていても、別のツールの定義を返さない)。
 #[derive(Debug)]
 pub struct DescribeCache {
     dir: PathBuf,
-    memory: Mutex<HashMap<String, Arc<LoadedDescribe>>>,
+    memory: Mutex<HashMap<(String, String), Arc<LoadedDescribe>>>,
     hashes: Mutex<HashMap<PathBuf, (Stamp, String)>>,
 }
 
@@ -267,20 +268,27 @@ impl DescribeCache {
         }
     }
 
-    /// 大きさと更新時刻が前と同じなら、覚えている sha256 を返す。
-    pub fn sha256(&self, program: &Path) -> io::Result<String> {
+    /// `fresh` でなければ、大きさと更新時刻が前と同じとき、覚えている sha256 を返す。
+    pub fn sha256(&self, program: &Path, fresh: bool) -> io::Result<String> {
         let current = stamp(program)?;
-        let mut hashes = self
-            .hashes
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((known, hash)) = hashes.get(program)
-            && *known == current
-        {
-            return Ok(hash.clone());
+        let known = || {
+            let hashes = self
+                .hashes
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            hashes
+                .get(program)
+                .filter(|(known, _)| *known == current)
+                .map(|(_, hash)| hash.clone())
+        };
+        if !fresh && let Some(hash) = known() {
+            return Ok(hash);
         }
         let hash = sha256_file(program)?;
-        hashes.insert(program.to_path_buf(), (current, hash.clone()));
+        self.hashes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(program.to_path_buf(), (current, hash.clone()));
         Ok(hash)
     }
 
@@ -295,10 +303,19 @@ impl DescribeCache {
             .memory
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(known) = memory.get(sha256) {
+        // 名前は覚えのファイル名の一部になるので、ディレクトリをまたげる文字を通さない。
+        let plain = !expected_tool.is_empty()
+            && expected_tool
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+        if !plain {
+            return Err(format!("unusable tool name: {expected_tool}"));
+        }
+        let key = (sha256.to_owned(), expected_tool.to_owned());
+        if let Some(known) = memory.get(&key) {
             return Ok(Arc::clone(known));
         }
-        let cached = self.dir.join(format!("{sha256}.json"));
+        let cached = self.dir.join(format!("{sha256}.{expected_tool}.json"));
         let from_disk = fs::read(&cached)
             .ok()
             .and_then(|bytes| check_describe(&bytes, expected_tool).ok());
@@ -314,7 +331,7 @@ impl DescribeCache {
         };
         // 失敗は覚えない (一度の時間切れで、起動し直すまで使えなくなるのを避ける)。
         let loaded = Arc::new(loaded);
-        memory.insert(sha256.to_owned(), Arc::clone(&loaded));
+        memory.insert(key, Arc::clone(&loaded));
         Ok(loaded)
     }
 }
@@ -363,4 +380,37 @@ pub fn scan_external(dir: &Path) -> Vec<(&'static str, PathBuf)> {
         .map(|name| (*name, dir.join(executable_file_name(name))))
         .filter(|(_, path)| path.is_file())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_hash_notices_a_change_that_keeps_size_and_time() {
+        let dir = std::env::temp_dir().join(format!("ramu-tools-catalog-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("tool");
+        fs::write(&program, "first").unwrap();
+        let modified = fs::metadata(&program).unwrap().modified().unwrap();
+        let cache = DescribeCache::new(dir.join("cache"));
+        let first = cache.sha256(&program, false).unwrap();
+
+        fs::write(&program, "other").unwrap();
+        File::options()
+            .write(true)
+            .open(&program)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(cache.sha256(&program, false).unwrap(), first);
+        let fresh = cache.sha256(&program, true).unwrap();
+        assert_ne!(fresh, first);
+        assert_eq!(cache.sha256(&program, false).unwrap(), fresh);
+
+        let unusable = cache.load(&program, &fresh, "../escape").unwrap_err();
+        assert!(unusable.contains("unusable tool name"));
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

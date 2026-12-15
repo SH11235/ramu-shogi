@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,8 +13,8 @@ use ramu_tools_runner::api::{
 use ramu_tools_runner::error::{ToolsError, ToolsErrorCode};
 use ramu_tools_runner::files::StopMode;
 use ramu_tools_runner::host::{
-    JobDetail, JobPage, JobStarted, RestartPlan, RevealTarget, StartArgs, ToolSummary, ToolsHost,
-    ValidateReport,
+    Exclusive, JobDetail, JobPage, JobStarted, RestartPlan, RevealTarget, StartArgs, ToolSummary,
+    ToolsHost, ValidateReport,
 };
 use ramu_tools_runner::joblog::{LogChunk, LogCursor, LogStream};
 use ramu_tools_runner::judge::{JobSnapshot, JobState};
@@ -80,11 +80,29 @@ impl Seen {
 
 pub(crate) struct ToolsState {
     host: Arc<ToolsHost>,
-    /// 実行中かもしれないジョブ。閉じる要求のたびに全部のジョブを調べ直さずに済ませる。
+    /// 見張りが追っている、実行中かもしれないジョブ。
     active: Mutex<HashMap<String, Seen>>,
     /// 画面が、閉じる前の確認を出せる状態か。
     close_handler_ready: AtomicBool,
     close_allowed: AtomicBool,
+    /// 開始の途中 (検証中で、まだ記録が無い) のジョブの数。閉じる判断で、実行中と同じに数える。
+    starting: AtomicUsize,
+}
+
+/// 持っている間、開始の途中のジョブとして数えられる。
+struct Starting<'a>(&'a AtomicUsize);
+
+impl<'a> Starting<'a> {
+    fn begin(counter: &'a AtomicUsize) -> Self {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Self(counter)
+    }
+}
+
+impl Drop for Starting<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl ToolsState {
@@ -103,6 +121,7 @@ impl ToolsState {
             active: Mutex::default(),
             close_handler_ready: AtomicBool::new(false),
             close_allowed: AtomicBool::new(false),
+            starting: AtomicUsize::new(0),
         }
     }
 
@@ -112,13 +131,22 @@ impl ToolsState {
         ids
     }
 
-    /// 停止を頼めば止まるジョブ。状態を確かめられないジョブは、閉じる妨げにしない。
+    /// 停止を頼めば止まるジョブ。状態を確かめられないジョブは、閉じる妨げにしない。見張りの覚えは
+    /// 始まったばかりのジョブや別の窓が始めたジョブを含まないことがあるので、その場で調べ直す。
+    /// 調べられなかったときだけ、見張りの覚えを使う。
     fn stoppable_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> = lock(&self.active)
-            .iter()
-            .filter(|(_, seen)| seen.state != JobState::Unknown)
-            .map(|(job_id, _)| job_id.clone())
-            .collect();
+        let mut ids: Vec<String> = match self.host.active_jobs() {
+            Ok(jobs) => jobs
+                .into_iter()
+                .filter(|(job, _)| job.state != JobState::Unknown)
+                .map(|(_, request)| request.job_id)
+                .collect(),
+            Err(_) => lock(&self.active)
+                .iter()
+                .filter(|(_, seen)| seen.state != JobState::Unknown)
+                .map(|(job_id, _)| job_id.clone())
+                .collect(),
+        };
         ids.sort();
         ids
     }
@@ -200,7 +228,16 @@ fn emit_job_updated<R: Runtime>(app: &AppHandle<R>, job_id: &str) {
 /// 見張りを 1 回分進める。`rescan` のときは全部のジョブから実行中のものを拾い直す。
 fn watch_once<R: Runtime>(app: &AppHandle<R>, state: &ToolsState, rescan: bool) {
     let mut jobs: Vec<JobSnapshot> = if rescan {
-        state.host.active_jobs()
+        state
+            .host
+            .active_jobs()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(mut job, request)| {
+                job.request = Some(request);
+                job
+            })
+            .collect()
     } else {
         Vec::new()
     };
@@ -266,13 +303,34 @@ pub(crate) fn ensure_nnue_not_in_use<R: Runtime>(
     app: &AppHandle<R>,
     nnue_id: &str,
 ) -> Result<(), CommandError> {
-    if app.state::<ToolsState>().host.nnue_in_use(nnue_id) {
-        return Err(CommandError::coded(
-            ErrorCode::EvaluatorInUseByToolsJob,
-            "The evaluation file is in use by a running tools job",
-        ));
+    // 使われているかを確かめられないときも、使われているものとして断る。
+    match app.state::<ToolsState>().host.nnue_in_use(nnue_id) {
+        Ok(false) => Ok(()),
+        Ok(true) | Err(_) => Err(nnue_in_use_error()),
     }
-    Ok(())
+}
+
+fn nnue_in_use_error() -> CommandError {
+    CommandError::coded(
+        ErrorCode::EvaluatorInUseByToolsJob,
+        "The evaluation file is in use by a running tools job",
+    )
+}
+
+/// 評価関数のファイルを書き換える直前に呼び、返り値を書き換えが終わるまで持つ。持っている間は新しい
+/// ジョブが始まらないので、確かめた後に始まったジョブが書き換えの途中のファイルを読むことが無い。
+pub(crate) async fn reserve_nnue_change<R: Runtime>(
+    app: &AppHandle<R>,
+    nnue_id: &str,
+) -> Result<Exclusive, CommandError> {
+    let host = Arc::clone(&app.state::<ToolsState>().host);
+    let nnue_id = nnue_id.to_owned();
+    let reserved =
+        tauri::async_runtime::spawn_blocking(move || host.reserve_nnue_change(&nnue_id)).await;
+    match reserved {
+        Ok(Ok(Some(exclusive))) => Ok(exclusive),
+        _ => Err(nnue_in_use_error()),
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -305,10 +363,13 @@ fn decide_close(
     }
 }
 
-fn stop_all(host: &ToolsHost, job_ids: &[String], mode: StopMode) {
-    for job_id in job_ids {
-        let _ = host.stop_job(job_id, mode);
-    }
+/// 全部に停止を頼み、頼めなかったジョブの id を返す。
+fn stop_all(host: &ToolsHost, job_ids: &[String], mode: StopMode) -> Vec<String> {
+    job_ids
+        .iter()
+        .filter(|job_id| host.stop_job(job_id, mode).is_err())
+        .cloned()
+        .collect()
 }
 
 /// 閉じる・終了の要求を受けたときの扱いを決め、確認が要るなら画面に知らせて `true` を返す
@@ -320,7 +381,7 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
         .map(|settings| settings.on_close)
         .unwrap_or_default();
     let decision = decide_close(
-        job_ids.len(),
+        job_ids.len() + state.starting.load(Ordering::SeqCst),
         state.close_allowed.load(Ordering::SeqCst),
         state.close_handler_ready.load(Ordering::SeqCst),
         on_close,
@@ -334,13 +395,33 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
         }
         CloseDecision::Ask => {
             let payload = CloseRequested {
-                job_ids,
+                job_ids: job_ids.clone(),
                 on_close,
                 keeps_running_after_exit: KEEPS_RUNNING_AFTER_EXIT,
             };
-            let _ = app.emit(CLOSE_REQUESTED_EVENT, payload);
-            true
+            // 画面に知らせられなければ確認を出す相手がいないので、画面が無いときと同じに扱う。
+            if app.emit(CLOSE_REQUESTED_EVENT, payload).is_ok() {
+                return true;
+            }
+            state.close_handler_ready.store(false, Ordering::SeqCst);
+            if !KEEPS_RUNNING_AFTER_EXIT {
+                stop_all(&state.host, &job_ids, StopMode::Graceful);
+            }
+            false
         }
+    }
+}
+
+/// ページを読み込み直した画面は確認を出す用意をやり直すので、前のページの申告を引き継がない
+/// (引き継ぐと、受け取る相手のいない確認を待って閉じられなくなる)。
+pub(crate) fn on_page_load<R: Runtime>(
+    webview: &tauri::Webview<R>,
+    payload: &tauri::webview::PageLoadPayload<'_>,
+) {
+    if payload.event() == tauri::webview::PageLoadEvent::Started
+        && let Some(state) = webview.app_handle().try_state::<ToolsState>()
+    {
+        state.close_handler_ready.store(false, Ordering::SeqCst);
     }
 }
 
@@ -407,7 +488,17 @@ pub(crate) async fn tools_job_start(
     uses: Option<Uses>,
     parent_job_id: Option<String>,
 ) -> ToolsResult<JobStarted> {
-    let host = Arc::clone(&app.state::<ToolsState>().host);
+    let state = app.state::<ToolsState>();
+    let host = Arc::clone(&state.host);
+    // 先に数えてから閉じる途中かを見る。閉じる側は逆の順 (閉じると決めてから数を見る) なので、
+    // どちらかが必ず相手に気付く。
+    let _starting = Starting::begin(&state.starting);
+    if state.close_allowed.load(Ordering::SeqCst) {
+        return Err(ToolsError::new(
+            ToolsErrorCode::AppClosing,
+            "The app is closing",
+        ));
+    }
     let settings = load_settings(&app)?;
     let args = StartArgs {
         job_id: Uuid::new_v4().to_string(),
@@ -426,7 +517,7 @@ pub(crate) async fn tools_job_start(
     })
     .await?;
     if let Ok((_, job, _)) = host.job_snapshot(&started.job_id) {
-        lock(&app.state::<ToolsState>().active).insert(started.job_id.clone(), Seen::of(&job));
+        lock(&state.active).insert(started.job_id.clone(), Seen::of(&job));
     }
     emit_job_updated(&app, &started.job_id);
     Ok(started)
@@ -604,16 +695,26 @@ pub(crate) async fn tools_close_handler_ready(
     Ok(())
 }
 
-/// 実行中の全部のジョブに停止を頼み、頼んだジョブの id を返す。
+/// 実行中の全部のジョブに停止を頼み、頼んだジョブの id を返す。頼めなかったジョブがあれば、ほかの
+/// ジョブには頼んだうえで失敗を返す (`detail` は頼めなかったジョブの id の JSON の配列)。
 #[tauri::command]
 pub(crate) async fn tools_close_stop_all(
     state: State<'_, ToolsState>,
     mode: StopMode,
 ) -> ToolsResult<Vec<String>> {
-    let (host, job_ids) = (Arc::clone(&state.host), state.stoppable_ids());
+    let host = Arc::clone(&state.host);
+    let job_ids = state.stoppable_ids();
     blocking(move || {
-        stop_all(&host, &job_ids, mode);
-        Ok(job_ids)
+        let failed = stop_all(&host, &job_ids, mode);
+        if failed.is_empty() {
+            Ok(job_ids)
+        } else {
+            Err(ToolsError::with_detail(
+                ToolsErrorCode::StopFailed,
+                "Some jobs could not be asked to stop",
+                serde_json::to_string(&failed).unwrap_or_default(),
+            ))
+        }
     })
     .await
 }
@@ -621,21 +722,25 @@ pub(crate) async fn tools_close_stop_all(
 /// 確認を済ませた画面から呼ぶ。ジョブを残したまま閉じられるのは、それが続くと確かめた OS だけ。
 #[tauri::command]
 pub(crate) async fn tools_close_proceed(
-    app: AppHandle,
     window: Window,
     state: State<'_, ToolsState>,
 ) -> ToolsResult<()> {
-    watch_once(&app, &state, true);
-    if !KEEPS_RUNNING_AFTER_EXIT && !state.stoppable_ids().is_empty() {
+    // 先に閉じると決めてから数を見る (開始の側は逆の順)。
+    state.close_allowed.store(true, Ordering::SeqCst);
+    let busy = state.starting.load(Ordering::SeqCst) > 0
+        || (!KEEPS_RUNNING_AFTER_EXIT && !state.stoppable_ids().is_empty());
+    if busy {
+        state.close_allowed.store(false, Ordering::SeqCst);
         return Err(ToolsError::new(
             ToolsErrorCode::JobsStillRunning,
             "Jobs are still running and cannot outlive the app on this OS",
         ));
     }
-    state.close_allowed.store(true, Ordering::SeqCst);
-    window
-        .destroy()
-        .map_err(|error| io_error("Failed to close the window", error))
+    window.destroy().map_err(|error| {
+        // 閉じられなかった窓で、次の閉じる操作が確認なしに通らないようにする。
+        state.close_allowed.store(false, Ordering::SeqCst);
+        io_error("Failed to close the window", error)
+    })
 }
 
 #[cfg(test)]

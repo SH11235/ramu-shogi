@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::files::{RunnerState, STATE_FILE, STDERR_LOG, STDOUT_LOG, read_json};
+use crate::files::{RunnerState, STATE_FILE, STDERR_LOG, STDOUT_LOG, read_json, rename_with_retry};
 
 pub const DEFAULT_LOG_MAX_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_READ_BYTES: u64 = 4 * 1024 * 1024;
+const READ_ATTEMPTS: u32 = 5;
+const READ_RETRY: std::time::Duration = std::time::Duration::from_millis(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,8 +35,9 @@ pub fn rotated_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// 回す直前に、新しい世代の番号で呼ばれる。読む側が世代の変化を必ず先に知れるようにするため。
-pub type OnRotate = Box<dyn FnMut(u64) + Send>;
+/// 古いファイルを `.1` に移した後、新しいファイルを作る前に、新しい世代の番号で呼ばれる。番号を
+/// 読む側に見える所へ残せたら `true` を返す。
+pub type OnRotate = Box<dyn FnMut(u64) -> bool + Send>;
 
 pub struct RotatingLog {
     path: PathBuf,
@@ -43,6 +46,8 @@ pub struct RotatingLog {
     max_bytes: u64,
     generation: u64,
     on_rotate: OnRotate,
+    /// 古いファイルを移し終えて、新しい世代の番号をまだ残せていない。
+    moved: bool,
 }
 
 impl RotatingLog {
@@ -55,13 +60,18 @@ impl RotatingLog {
             max_bytes: max_bytes.max(1),
             generation: 0,
             on_rotate,
+            moved: false,
         }
     }
 
     /// 書けなくなっても呼び出し側を止めない (パイプを読み捨て続けられるようにする)。
     pub fn write(&mut self, bytes: &[u8]) {
-        if self.file.is_some() && self.written >= self.max_bytes {
+        if self.moved || (self.file.is_some() && self.written >= self.max_bytes) {
             self.rotate();
+        }
+        // 回せないままでも、上限の 2 倍より先へは伸ばさない。
+        if self.written >= self.max_bytes.saturating_mul(2) {
+            return;
         }
         let Some(file) = self.file.as_mut() else {
             return;
@@ -72,15 +82,24 @@ impl RotatingLog {
         }
     }
 
+    /// 順番は「移す → 世代の番号を残す → 新しいファイルを作る」。読む側は、今のファイルがある間は
+    /// 番号とファイルが食い違っていないと分かる。途中で失敗したら世代を進めず、次の書き込みでやり直す。
     fn rotate(&mut self) {
+        if !self.moved {
+            self.file = None;
+            if rename_with_retry(&self.path, &rotated_path(&self.path)).is_err() {
+                self.file = fs::OpenOptions::new().append(true).open(&self.path).ok();
+                return;
+            }
+            self.moved = true;
+        }
+        if !(self.on_rotate)(self.generation + 1) {
+            return;
+        }
         self.generation += 1;
-        (self.on_rotate)(self.generation);
-        self.file = None;
+        self.moved = false;
         self.written = 0;
-        self.file = match fs::rename(&self.path, rotated_path(&self.path)) {
-            Ok(()) => File::create(&self.path).ok(),
-            Err(_) => fs::OpenOptions::new().append(true).open(&self.path).ok(),
-        };
+        self.file = File::create(&self.path).ok();
     }
 }
 
@@ -116,25 +135,26 @@ pub fn read_log(
     max_bytes: u64,
 ) -> LogChunk {
     let max_bytes = max_bytes.clamp(4, MAX_READ_BYTES);
-    let mut chunk = None;
-    for _ in 0..3 {
+    for attempt in 0..READ_ATTEMPTS {
+        if attempt > 0 {
+            std::thread::sleep(READ_RETRY);
+        }
         let before = current_generation(job_dir, stream);
-        let read = read_at(job_dir, stream, cursor, max_bytes, before);
+        let (read, consistent) = read_at(job_dir, stream, cursor, max_bytes, before);
         // 読んでいる間に回されていたら、古い番号で新しいファイルを読んだかもしれないので読み直す。
-        let stable = current_generation(job_dir, stream) == before;
-        chunk = Some(read);
-        if stable {
-            break;
+        if consistent && current_generation(job_dir, stream) == before {
+            return read;
         }
     }
-    chunk.unwrap_or(LogChunk {
+    // 回している最中が続いたら、何も読まなかったことにして次の機会に任せる。
+    LogChunk {
         text: String::new(),
-        next_cursor: LogCursor {
-            generation: 0,
+        next_cursor: cursor.unwrap_or(LogCursor {
+            generation: current_generation(job_dir, stream),
             offset: 0,
-        },
+        }),
         truncated: false,
-    })
+    }
 }
 
 fn read_at(
@@ -143,7 +163,7 @@ fn read_at(
     cursor: Option<LogCursor>,
     max_bytes: u64,
     current: u64,
-) -> LogChunk {
+) -> (LogChunk, bool) {
     let path = job_dir.join(stream.file_name());
     let Some(cursor) = cursor else {
         let len = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
@@ -156,7 +176,7 @@ fn read_at(
         };
         let kept = &bytes[skipped..];
         let kept = &kept[..kept.len() - incomplete_tail(kept)];
-        return LogChunk {
+        let chunk = LogChunk {
             text: String::from_utf8_lossy(kept).into_owned(),
             next_cursor: LogCursor {
                 generation: current,
@@ -164,6 +184,7 @@ fn read_at(
             },
             truncated: false,
         };
+        return (chunk, true);
     };
 
     if cursor.generation + 1 == current {
@@ -175,7 +196,7 @@ fn read_at(
             } else {
                 bytes.len() - incomplete_tail(&bytes)
             };
-            return LogChunk {
+            let chunk = LogChunk {
                 text: String::from_utf8_lossy(&bytes[..keep]).into_owned(),
                 next_cursor: LogCursor {
                     generation: cursor.generation,
@@ -183,6 +204,8 @@ fn read_at(
                 },
                 truncated: false,
             };
+            // 今のファイルが無いのは回している最中で、`.1` がもう次の世代に置き換わっているかもしれない。
+            return (chunk, path.exists());
         }
     }
     let lost = cursor.generation != current && cursor.generation + 1 != current;
@@ -193,14 +216,15 @@ fn read_at(
     };
     let (bytes, _) = read_range(&path, offset, max_bytes);
     let keep = bytes.len() - incomplete_tail(&bytes);
-    LogChunk {
+    let chunk = LogChunk {
         text: String::from_utf8_lossy(&bytes[..keep]).into_owned(),
         next_cursor: LogCursor {
             generation: current,
             offset: offset + keep as u64,
         },
         truncated: lost,
-    }
+    };
+    (chunk, true)
 }
 
 /// 読めた分と、ファイルの終わりまで読んだかを返す。
@@ -291,7 +315,10 @@ mod tests {
         let mut log = RotatingLog::create(
             dir.join(STDOUT_LOG),
             10,
-            Box::new(move |generation| record.lock().unwrap().push(generation)),
+            Box::new(move |generation| {
+                record.lock().unwrap().push(generation);
+                true
+            }),
         );
         log.write(b"0123456789");
         log.write(b"abcde");
@@ -310,9 +337,71 @@ mod tests {
     fn write_keeps_accepting_after_the_file_is_lost() {
         let dir = temp_dir("lost");
         let mut log =
-            RotatingLog::create(dir.join("missing").join(STDOUT_LOG), 10, Box::new(|_| {}));
+            RotatingLog::create(dir.join("missing").join(STDOUT_LOG), 10, Box::new(|_| true));
         log.write(b"dropped");
         log.write(b"dropped");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn generation_advances_only_after_the_old_file_is_moved_and_the_number_is_recorded() {
+        let dir = temp_dir("rotate-order");
+        let path = dir.join(STDOUT_LOG);
+        let accept = Arc::new(Mutex::new(false));
+        let (answer, observed) = (Arc::clone(&accept), Arc::new(Mutex::new(Vec::new())));
+        let (record, live) = (Arc::clone(&observed), path.clone());
+        let mut log = RotatingLog::create(
+            path.clone(),
+            4,
+            Box::new(move |generation| {
+                record.lock().unwrap().push((generation, live.exists()));
+                *answer.lock().unwrap()
+            }),
+        );
+        log.write(b"aaaa");
+        log.write(b"bb");
+        log.write(b"cc");
+        assert_eq!(
+            *observed.lock().unwrap(),
+            [(1, false), (1, false)],
+            "asked again with the same number, while the current file is absent"
+        );
+        assert_eq!(fs::read(rotated_path(&path)).unwrap(), b"aaaa");
+        assert!(!path.exists());
+
+        *accept.lock().unwrap() = true;
+        log.write(b"dd");
+        assert_eq!(fs::read(&path).unwrap(), b"dd");
+        assert_eq!(observed.lock().unwrap().last(), Some(&(1, false)));
+
+        // 移せない間は世代を進めず、同じファイルに上限の 2 倍まで続ける。
+        fs::remove_file(rotated_path(&path)).unwrap();
+        fs::create_dir_all(rotated_path(&path).join("in-the-way")).unwrap();
+        let asked = observed.lock().unwrap().len();
+        for _ in 0..8 {
+            log.write(b"eeee");
+        }
+        assert_eq!(observed.lock().unwrap().len(), asked);
+        assert_eq!(fs::read(&path).unwrap(), b"ddeeeeeeee");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reader_takes_nothing_while_a_rotation_is_half_done() {
+        let dir = temp_dir("half-rotated");
+        fs::write(dir.join("stdout.log.1"), "newer generation").unwrap();
+        write_state(&dir, 3);
+        let cursor = LogCursor {
+            generation: 2,
+            offset: 0,
+        };
+        let waiting = read_log(&dir, LogStream::Stdout, Some(cursor), 100);
+        assert_eq!((waiting.text.as_str(), waiting.next_cursor), ("", cursor));
+        assert!(!waiting.truncated);
+
+        fs::write(dir.join(STDOUT_LOG), "").unwrap();
+        let settled = read_log(&dir, LogStream::Stdout, Some(cursor), 100);
+        assert_eq!(settled.text, "newer generation");
         fs::remove_dir_all(dir).unwrap();
     }
 
