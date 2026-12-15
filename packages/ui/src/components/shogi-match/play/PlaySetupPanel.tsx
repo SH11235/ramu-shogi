@@ -389,7 +389,7 @@ export function PlaySetupPanel({
                     // 待つ間は理由が読めるよう薄くせず、朱をやめて枠の無い沈んだ地にし、押せるボタンと見分ける。
                     busyMessageId === null
                         ? PLAY_PRIMARY_BUTTON
-                        : "bg-border/60 text-wafuu-sumi shadow-none disabled:opacity-100",
+                        : "bg-border/60 text-wafuu-sumi shadow-none disabled:bg-border/60 disabled:text-wafuu-sumi disabled:ring-0",
                 )}
             >
                 {/* 設定が灰色になっている理由を、ボタンの文言の入れ替えで知らせる。どの文言も同じ升に重ねて置き、

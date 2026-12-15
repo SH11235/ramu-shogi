@@ -11,7 +11,8 @@ const buttonVariants = cva(
         variants: {
             variant: {
                 // ホバーで地を薄くすると白文字が 4.5:1 を割るので、暗くして示す
-                default: "bg-primary text-primary-foreground shadow hover:brightness-95",
+                default:
+                    "bg-primary text-primary-foreground shadow hover:brightness-95 disabled:opacity-100 disabled:bg-primary-disabled disabled:text-primary-disabled-foreground disabled:shadow-none disabled:ring-1 disabled:ring-inset disabled:ring-primary-disabled-border",
                 secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
                 outline:
                     "border border-input bg-background hover:bg-muted/50 hover:text-wafuu-sumi",
