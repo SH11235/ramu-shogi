@@ -43,20 +43,48 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 function openExits() {
     if (screen.getByRole("button", { name: "一覧" }).getAttribute("aria-pressed") === "false")
         click("一覧");
-    click("出口");
+    click("手順の末尾");
 }
 const candidates = () => screen.getByRole("switch", { name: "伸ばしていない候補を除く" });
 const table = () => within(screen.getByRole("table"));
 const graph = () => within(screen.getByRole("region", { name: "変化の木" }));
 
-it("出口を開いたときだけ列挙し、読みの途中値は選択と独立して一つの出口に重ねる", () => {
+it("手がない編集可能なノートの一覧にだけ、手の足し方を出す", () => {
+    const { props, branched } = fixture();
+    const doc = applyStudyOps(branched, [
+        ...branched.tree.nodes[branched.tree.rootId].children.map(
+            (nodeId) => ({ type: "deleteSubtree", nodeId }) as const,
+        ),
+    ]);
+    const empty = {
+        ...props,
+        tree: buildStudyViewTree(doc, TEST_LAYER_ID).tree,
+        storedTree: doc.tree,
+        currentNodeId: doc.tree.rootId,
+    };
+    const hint = "盤で指すと手を足せます。";
+    const renderBoard = () => <div>局面の盤</div>;
+    const view = render(<StudyTreeDialog {...empty} renderBoard={renderBoard} />);
+    const list = within(screen.getByRole("complementary", { name: "局面へ移動" }));
+    expect(list.getByText("分岐点はありません")).toBeTruthy();
+    expect(list.queryByText(hint)).toBeNull();
+    expect(screen.getByText("局面の盤")).toBeTruthy();
+    view.rerender(<StudyTreeDialog {...empty} renderBoard={renderBoard} canAddMoves />);
+    expect(list.getByText(hint)).toBeTruthy();
+    click("手順の末尾");
+    expect(list.getByText("手順の末尾はありません")).toBeTruthy();
+    click("しおり");
+    expect(list.getByText("しおりはありません")).toBeTruthy();
+});
+
+it("手順の末尾を開いたときだけ列挙し、読みの途中値は選択と独立して一つの手順の末尾に重ねる", () => {
     const enumerate = vi.spyOn(exits, "studyExits");
     const { props, a, b } = fixture();
     const view = render(
         <StudyTreeDialog {...props} currentNodeId={b} live={{ nodeId: a, score: null }} />,
     );
     expect(enumerate).not.toHaveBeenCalled();
-    click("出口");
+    click("手順の末尾");
     expect(enumerate).toHaveBeenCalledTimes(1);
     expect(candidates().getAttribute("aria-checked")).toBe("true");
     expect(table().getAllByRole("row")).toHaveLength(2);
@@ -138,7 +166,7 @@ it("枝の増減で番号が変わっても解析順、絞り込み、フォー�
     expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "局面へ移動" }));
 });
 
-it("取込値の降順で開き、後手の出口がない理由を表示する", () => {
+it("取込値の降順で開き、後手の手順の末尾がない理由を表示する", () => {
     const { props, a, branched } = fixture();
     const next = applyStudyOps(branched, [
         {
@@ -151,7 +179,7 @@ it("取込値の降順で開き、後手の出口がない理由を表示する"
     openExits();
     expect(screen.getByRole("button", { name: "取込値 ▼" })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "gote" } });
-    expect(screen.getByText("後手の手で終わる出口はありません")).toBeTruthy();
+    expect(screen.getByText("後手の手で終わる手順はありません")).toBeTruthy();
 });
 
 it("編集盤の Escape は先に駒の選択を取り消し、次で木を閉じる", () => {
@@ -370,7 +398,7 @@ it("手前の枝が増減しても道筋でフォーカスした手は同じ局�
     }
 });
 
-it.each(["しおり", "分かれ目"])("%s の行は枝の増減後も同じ局面を指し、消えたら欄に戻る", (kind) => {
+it.each(["しおり", "分岐点"])("%s の行は枝の増減後も同じ局面を指し、消えたら欄に戻る", (kind) => {
     const { props, a, b, branched } = fixture();
     const marked = applyStudyOps(branched, [
         { type: "setBookmark", nodeId: b, value: true },
@@ -398,7 +426,7 @@ it.each(["しおり", "分かれ目"])("%s の行は枝の増減後も同じ局�
     expect(document.activeElement).toBe(panel);
 });
 
-it("解析順の固定後に増えた出口を通知し、同じ見出しで降順に組み直す", () => {
+it("解析順の固定後に増えた手順の末尾を通知し、同じ見出しで降順に組み直す", () => {
     const { props, a, b, branched } = fixture();
     const base = applyStudyOps(branched, [
         putScoreOp(a, cp(10), { depth: 20 }),
@@ -475,7 +503,7 @@ it("局面と一覧の表示を記憶し、盤を隠しても読み方と途中�
     expect(toggle("一覧").getAttribute("aria-pressed")).toBe("false");
 });
 
-it("一覧を明示的に開くとフォーカスし、同じ出口を押し直してもその手へ送る", () => {
+it("一覧を明示的に開くとフォーカスし、同じ手順の末尾を押し直してもその手へ送る", () => {
     const { props } = fixture();
     render(<StudyTreeDialog {...props} />);
     const panel = () => screen.getByRole("complementary", { name: "局面へ移動" });

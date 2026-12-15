@@ -39,6 +39,8 @@ type StudyTreeProps = {
     returnFocus: RefObject<HTMLElement | null>;
     /** 局面の欄に置く、駒を動かせる盤（いまの局面）。省くと見るだけの盤。 */
     renderBoard?: BookTreeBoardRenderer;
+    /** 盤を表示できることとは別に、研究ノートに手を書き込めるか。 */
+    canAddMoves?: boolean;
     storedTree: StudyTree;
     live?: { nodeId: string; score: StudyScore | null };
     reading?: boolean;
@@ -206,6 +208,7 @@ function StudyGraph({
                 setListVisible,
                 kind,
                 onKindChange: setKind,
+                canAddMoves: Boolean(renderBoard && options.canAddMoves),
                 nodeIds: graph.ids,
                 bookmarked: new Set(
                     graph.ids.flatMap((id, index) =>

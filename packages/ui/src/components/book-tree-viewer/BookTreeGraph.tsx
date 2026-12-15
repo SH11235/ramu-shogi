@@ -550,6 +550,7 @@ function DockedPosition({
     onCollapse,
     boardFooter,
     renderBoard,
+    canAddMoves,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -557,6 +558,7 @@ function DockedPosition({
     hovering: boolean;
     /** 選んでいる手の局面に置く盤（マウスを置いた手の局面は、見るだけの盤のまま）。 */
     renderBoard?: BookTreeBoardRenderer;
+    canAddMoves?: boolean;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
     boardFooter?: ReactNode;
@@ -601,7 +603,7 @@ function DockedPosition({
                 <p className="text-xs text-wafuu-sumi-light">
                     {hovering
                         ? t("book.graph.hoveredMoveLabel")
-                        : renderBoard
+                        : canAddMoves
                           ? t("book.graph.editableMoveLabel")
                           : t("book.graph.selectedMoveHint")}
                 </p>
@@ -1260,6 +1262,7 @@ export function BookTreeGraph({
             collapsed={collapseForJump || (narrow && boardCollapsed)}
             onCollapse={narrow && !collapseForJump ? setBoardCollapsed : undefined}
             renderBoard={renderBoard}
+            canAddMoves={studyJump.canAddMoves}
         />
     );
     return (
