@@ -599,7 +599,8 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
             />,
         );
 
-        expect(screen.getByText("解析中 2 / 5 局面")).toBeTruthy();
+        expect(screen.getByText("全体を解析中（2 / 5 局面）")).toBeTruthy();
+        expect(screen.getAllByRole("button", { name: "止める" })).toHaveLength(1);
         expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
         const graph = screen.getByRole("region", { name: "評価値グラフ" });
         fireEvent.click(within(graph).getByRole("button", { name: "止める" }));
@@ -1262,17 +1263,62 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(isSelected(readModeButton("詰み"))).toBe(true);
     });
 
-    it("全体の解析を最後まで読み終えたら終わったと知らせ、途中で止まったときは知らせない", () => {
+    it("全体の解析が完了し、残りが0件でもグラフで結果を読める", () => {
+        const { doc } = createTestStudy([cp(0), cp(1), cp(2), cp(3), cp(4)]);
+        const view = render(
+            <Harness initialDoc={doc} analysis={createAnalysis({ mode: "full" })} />,
+        );
+        const graph = within(graphRegion());
+        graph.getByRole("button", { name: "止める" }).focus();
+        view.rerender(
+            <Harness
+                initialDoc={doc}
+                analysis={createAnalysis({
+                    completedRuns: 1,
+                    fullOutcome: { kind: "completed", detail: "全体の解析が終わりました" },
+                })}
+            />,
+        );
+        expect(graph.queryByRole("button", { name: "全体を解析" })).toBeNull();
+        const result = graph.getByRole("button", { name: /全体の解析.*完了/ });
+        expect(document.activeElement).toBe(result);
+        fireEvent.click(result);
+        expect(screen.getByText("全体の解析が終わりました")).toBeTruthy();
+    });
+
+    it("中断・失敗の後は停止と同じ場所で再開でき、失敗の詳細を開き直せる", async () => {
         const { doc } = createTestStudy();
-        const running = createAnalysis({ mode: "full", progress: { completed: 2, total: 5 } });
+        const running = createAnalysis({ mode: "full" });
         const view = render(<Harness initialDoc={doc} analysis={running} />);
-        const panel = screen.getByRole("region", { name: "候補手" });
-        // エンジンが変わった・保存できずに止めた、など（読み終えた回数は増えない）。
-        view.rerender(<Harness initialDoc={doc} analysis={createAnalysis()} />);
-        expect(panel.textContent).not.toContain("全体の解析が終わりました");
+        const graph = within(graphRegion());
+        const stop = graph.getByRole("button", { name: "止める" });
+        stop.focus();
+        fireEvent.click(stop);
+        view.rerender(
+            <Harness
+                initialDoc={doc}
+                analysis={createAnalysis({
+                    fullOutcome: { kind: "interrupted", detail: "全体の解析を止めました。" },
+                })}
+            />,
+        );
+        expect(document.activeElement).toBe(graph.getByRole("button", { name: "全体を解析" }));
+        expect(graph.getByRole("button", { name: /中断/ })).toBeTruthy();
         view.rerender(<Harness initialDoc={doc} analysis={running} />);
-        view.rerender(<Harness initialDoc={doc} analysis={createAnalysis({ completedRuns: 1 })} />);
-        expect(panel.textContent).toContain("全体の解析が終わりました");
+        expect(graph.queryByRole("button", { name: /中断/ })).toBeNull();
+        view.rerender(
+            <Harness
+                initialDoc={doc}
+                analysis={createAnalysis({ fullOutcome: { kind: "failed", detail: "失敗の詳細" } })}
+            />,
+        );
+        const failed = graph.getByRole("button", { name: /一部失敗/ });
+        fireEvent.click(failed);
+        expect(screen.getByText("失敗の詳細")).toBeTruthy();
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByText("失敗の詳細")).toBeNull());
+        fireEvent.click(graph.getByRole("button", { name: "全体を解析" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
     });
 
     it("候補手の欄には読み方、パス、解析スイッチを分け、調べる前に詰みの見出しを出さない", () => {
@@ -1417,7 +1463,8 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         );
         const candidates = screen.getByRole("region", { name: "候補手" });
         expect(readModeButton("詰み", candidates).disabled).toBe(true);
-        expect(candidates.textContent).toContain("全体を解析中（1 / 5 局面）");
+        expect(candidates.textContent).not.toContain("全体を解析中");
+        expect(graphRegion().textContent).toContain("全体を解析中（1 / 5 局面）");
     });
 
     it("候補手に採用した読みの種類と AI の表示名を出す", () => {

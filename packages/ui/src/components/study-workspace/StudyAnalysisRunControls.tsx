@@ -1,12 +1,14 @@
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { type ReactElement, useLayoutEffect, useRef } from "react";
 import { Button } from "../button";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { RamRunningIcon } from "../ram-running-icon";
 import { AnalyzeIcon } from "./StudyIcons";
 import type { StudyAnalysisController } from "./useStudyAnalysis";
 
 /** 全体の解析を始める・続ける・止める操作に要る状態。 */
 export interface StudyAnalysisRunState {
+    fullOutcome?: StudyAnalysisController["fullOutcome"];
     mode: StudyAnalysisController["mode"];
     progress: StudyAnalysisController["progress"];
     fullTargetCount: number | null;
@@ -19,31 +21,23 @@ export interface StudyAnalysisRunState {
 }
 
 /**
- * 評価値グラフの見出しの行に置く解析の操作（PC・スマートフォン共通）。結果の出るグラフのすぐ上に
+ * 評価値グラフの見出しの行に置く解析の操作（スマートフォン）。結果の出るグラフのすぐ上に
  * 置き、どの状態（始める・進み具合と止める）でも同じ場所・同じ高さで中身だけを替える。
  */
 export function StudyCompactAnalysisAction({
     run,
-    wide = false,
 }: {
     run: StudyAnalysisRunState;
-    /** 幅に余裕がある（PC）。文言を略さずに出す。 */
-    wide?: boolean;
 }): ReactElement | null {
     if (run.mode === "full") {
         return (
             <div className="flex shrink-0 items-center gap-2">
                 <RamRunningIcon />
                 <output aria-live="polite" className="font-mono tabular-nums">
-                    {wide
-                        ? t("study.analysisRun.progressLabel", {
-                              completed: run.progress?.completed ?? 0,
-                              total: run.progress?.total ?? 0,
-                          })
-                        : t("study.analysisRun.compactProgressLabel", {
-                              completed: run.progress?.completed ?? 0,
-                              total: run.progress?.total ?? 0,
-                          })}
+                    {t("study.analysisRun.compactProgressLabel", {
+                        completed: run.progress?.completed ?? 0,
+                        total: run.progress?.total ?? 0,
+                    })}
                 </output>
                 <Button
                     type="button"
@@ -76,4 +70,118 @@ export function StudyCompactAnalysisAction({
         );
     }
     return null;
+}
+
+/** PC は候補手の上にグラフが常にあるため、全体解析の通知もここだけに出す。 */
+export function StudyDesktopAnalysisAction({
+    run,
+    compact = false,
+}: {
+    run: StudyAnalysisRunState;
+    compact?: boolean;
+}): ReactElement | null {
+    const active = run.mode === "full";
+    const outcome = active ? undefined : run.fullOutcome;
+    const canStart = !run.locked && run.fullTargetCount !== 0;
+    const details = useRef<HTMLButtonElement>(null);
+    const restore = useRef(false);
+    // 最後の局面を読み切ると開始ボタンもなくなる。そのときだけ操作中のフォーカスを結果に移す。
+    const trackButton = (button: HTMLButtonElement | null) => {
+        if (!button) return;
+        return () => {
+            restore.current = document.activeElement === button;
+        };
+    };
+    useLayoutEffect(() => {
+        if (restore.current && outcome && !canStart)
+            details.current?.focus({ preventScroll: true });
+        restore.current = false;
+    }, [outcome, canStart]);
+    if (!active && run.locked) return null;
+    const completed = run.progress?.completed ?? 0;
+    const total = run.progress?.total ?? 0;
+    const progress = t("study.candidates.fullRunProgressLabel", { completed, total });
+    const short = compact && total > 999;
+    const result =
+        outcome?.kind === "completed"
+            ? t("study.analysisRun.completed")
+            : outcome?.kind === "failed"
+              ? t("study.analysisRun.failed")
+              : t("study.analysisRun.interrupted");
+    return (
+        <div className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap text-xs">
+            {active && (
+                <>
+                    {!short && <RamRunningIcon />}
+                    <output aria-live="polite" className="tabular-nums" title={progress}>
+                        {short ? (
+                            <>
+                                <span className="sr-only">{progress}</span>
+                                <span aria-hidden="true">
+                                    {completed}/{total}
+                                </span>
+                            </>
+                        ) : compact ? (
+                            t("study.analysisRun.compactProgressLabel", { completed, total })
+                        ) : (
+                            progress
+                        )}
+                    </output>
+                </>
+            )}
+            {outcome && (
+                <Popover>
+                    <PopoverTrigger
+                        ref={details}
+                        className="h-7 rounded px-1 underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <span
+                            role="status"
+                            className={
+                                outcome.kind === "failed"
+                                    ? "text-destructive"
+                                    : outcome.kind === "completed"
+                                      ? "text-status-success"
+                                      : "text-status-warning"
+                            }
+                        >
+                            <span className={compact ? "sr-only" : undefined}>
+                                {t("study.candidates.fullRunSourceLabel")}{" "}
+                            </span>
+                            {result}
+                        </span>
+                    </PopoverTrigger>
+                    <PopoverContent
+                        aria-label={result}
+                        align="end"
+                        className="w-64 whitespace-normal p-3 text-sm"
+                    >
+                        {outcome.detail}
+                    </PopoverContent>
+                </Popover>
+            )}
+            {(active || canStart) && (
+                <Button
+                    ref={trackButton}
+                    type="button"
+                    size="sm"
+                    variant={active ? "outline" : undefined}
+                    id={run.startButtonId}
+                    data-usage-action={active ? undefined : "study.full_analysis_open"}
+                    aria-haspopup={active ? undefined : "dialog"}
+                    className="h-7 shrink-0 gap-1 px-2 text-xs"
+                    onClick={active ? run.onCancel : run.onOpenStart}
+                >
+                    {active ? (
+                        t("study.analysisRun.stopButton")
+                    ) : (
+                        <>
+                            <AnalyzeIcon />
+                            {t("study.analysisRun.startButton")}
+                        </>
+                    )}
+                </Button>
+            )}
+        </div>
+    );
 }

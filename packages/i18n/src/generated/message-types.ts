@@ -2027,6 +2027,10 @@ export interface MessageArgs {
     "study.analysis.startError": undefined;
     "study.analysis.waitingForAiLabel": undefined;
     "study.analysisRun.compactProgressLabel": { "completed": number; "total": number };
+    "study.analysisRun.completed": undefined;
+    "study.analysisRun.failed": undefined;
+    "study.analysisRun.interrupted": undefined;
+    "study.analysisRun.interruptedNotice": undefined;
     "study.analysisRun.progressLabel": { "completed": number; "total": number };
     "study.analysisRun.startButton": undefined;
     "study.analysisRun.stopButton": undefined;

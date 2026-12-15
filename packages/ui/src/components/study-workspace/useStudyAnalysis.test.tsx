@@ -1813,10 +1813,12 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.cancel();
         });
         expect(result.current.controller.completedRuns).toBe(0);
+        expect(result.current.controller.fullOutcome?.kind).toBe("interrupted");
         await act(async () => {
             await result.current.controller.startFull();
         });
         await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
+        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
     });
 
     it("読めなかった局面があった全体の解析は、最後まで進んでも読み終えた回数に数えない", async () => {
@@ -1846,6 +1848,10 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.flushCount).toBe(1));
         expect(engine.searches()).toBe(4);
         expect(result.current.controller.completedRuns).toBe(0);
+        expect(result.current.controller.fullOutcome).toMatchObject({
+            kind: "failed",
+            detail: expect.stringContaining("解析に失敗した局面"),
+        });
     });
 
     it.each([
