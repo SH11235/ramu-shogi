@@ -35,9 +35,9 @@ interface PlayerIconProps {
     showBorder?: boolean;
     /** クリックで拡大表示を有効にするか（AI時のみ有効） */
     enableZoom?: boolean;
-    /** AIアイコンのURL（デフォルト: "/ramu.jpeg"） */
+    /** AIアイコンのURLを明示する場合に指定する。 */
     aiIconUrl?: string;
-    /** 表示するプリセット。省略時は各側の選択に従い、null は共通アイコンを使用する。 */
+    /** 表示するプリセット。省略時は各側の選択に従い、null は共通の AI 表示を使う。 */
     presetKey?: string | null;
 }
 
@@ -67,11 +67,35 @@ export function PlayerIcon({
         side === "sente" ? t("match.playerIcon.senteAiAlt") : t("match.playerIcon.goteAiAlt");
     const aiTitle = side === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const selectedPresetKey = presetKey === undefined ? matchConfig.aiPresetKeys[side] : presetKey;
-    const presetIconSrc = selectedPresetKey
-        ? matchConfig.presetIconUrls[selectedPresetKey]
-        : undefined;
-    const aiIconSrc = aiIconUrl ?? presetIconSrc ?? matchConfig.aiIconUrl;
+    const presetIconSrc =
+        selectedPresetKey && Object.hasOwn(matchConfig.presetIconUrls, selectedPresetKey)
+            ? matchConfig.presetIconUrls[selectedPresetKey]
+            : undefined;
+    const aiIconSrc =
+        aiIconUrl ??
+        presetIconSrc ??
+        (selectedPresetKey === "ramu" ? matchConfig.aiIconUrl : undefined);
     const aiIconCrossOrigin = aiIconUrl === undefined && presetIconSrc ? "anonymous" : undefined;
+
+    if (isAI && !aiIconSrc) {
+        return (
+            <span
+                role="img"
+                aria-label={aiAlt}
+                title={aiTitle}
+                className={cn(
+                    "inline-flex shrink-0 select-none items-center justify-center rounded-full bg-wafuu-washi-warm text-xs font-bold",
+                    config.icon,
+                    colorClass,
+                    showBorder && "ring-2",
+                    showBorder && borderColorClass,
+                    className,
+                )}
+            >
+                AI
+            </span>
+        );
+    }
 
     if (isAI) {
         const canZoom = enableZoom;

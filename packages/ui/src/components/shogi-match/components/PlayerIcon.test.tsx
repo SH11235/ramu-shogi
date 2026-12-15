@@ -36,7 +36,7 @@ describe("AI プリセットのアイコン", () => {
         expect(screen.getByAltText("後手AI").getAttribute("src")).toBe(presetIconUrls.coco);
     });
 
-    it("プリセットを使わない AI と未知の AI は共通画像へ戻る", () => {
+    it("プリセットなし・未知の AI は、写真や拡大操作のない AI の印を出す", () => {
         render(
             <ShogiMatchProvider
                 config={{
@@ -45,22 +45,66 @@ describe("AI プリセットのアイコン", () => {
                     aiPresetKeys: { sente: "coco", gote: "unknown" },
                 }}
             >
-                <PlayerIcon side="sente" isAI presetKey={null} />
-                <PlayerIcon side="gote" isAI />
+                <PlayerIcon side="sente" isAI presetKey={null} enableZoom />
+                <PlayerIcon side="gote" isAI enableZoom />
             </ShogiMatchProvider>,
         );
-        for (const image of screen.getAllByRole("img")) {
-            expect(image.getAttribute("src")).toBe("/app/ramu.jpeg");
-        }
+        expect(screen.getByRole("img", { name: "先手AI" }).textContent).toBe("AI");
+        expect(screen.getByRole("img", { name: "後手AI" }).textContent).toBe("AI");
+        expect(document.querySelector("img")).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
     });
 
-    it("未指定の共通 URL を Provider に渡しても既定の画像を使用する", () => {
-        render(
+    it.each(["constructor", "__proto__", "toString"])(
+        "uses the generic AI mark for inherited photo map key %s",
+        (presetKey) => {
+            render(
+                <ShogiMatchProvider config={{ presetIconUrls }}>
+                    <PlayerIcon side="sente" isAI presetKey={presetKey} enableZoom />
+                </ShogiMatchProvider>,
+            );
+
+            expect(screen.getByRole("img").textContent).toBe("AI");
+            expect(document.querySelector("img")).toBeNull();
+            expect(screen.queryByRole("button")).toBeNull();
+        },
+    );
+
+    it("RAMU は設定された写真を使い、URL の指定がなければ同梱画像を使う", () => {
+        const { rerender } = render(
+            <ShogiMatchProvider config={{ aiIconUrl: "/app/ramu.jpeg" }}>
+                <PlayerIcon side="sente" isAI presetKey="ramu" />
+            </ShogiMatchProvider>,
+        );
+        expect(screen.getByAltText("先手AI").getAttribute("src")).toBe("/app/ramu.jpeg");
+        rerender(
             <ShogiMatchProvider config={{ aiIconUrl: undefined }}>
-                <PlayerIcon side="sente" isAI />
+                <PlayerIcon side="sente" isAI presetKey="ramu" />
             </ShogiMatchProvider>,
         );
         expect(screen.getByAltText("先手AI").getAttribute("src")).toBe("/ramu.jpeg");
+    });
+
+    it("写真のない COCO を RAMU として表示しない", () => {
+        render(
+            <ShogiMatchProvider config={{ aiPresetKeys: { sente: "coco" } }}>
+                <PlayerIcon side="sente" isAI enableZoom />
+            </ShogiMatchProvider>,
+        );
+        expect(screen.getByRole("img", { name: "先手AI" }).textContent).toBe("AI");
+        expect(document.querySelector("img")).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("明示した写真は使い、人間の先後の印は維持する", () => {
+        render(
+            <>
+                <PlayerIcon side="sente" isAI presetKey={null} aiIconUrl="/local/custom.jpg" />
+                <PlayerIcon side="gote" />
+            </>,
+        );
+        expect(screen.getByAltText("先手AI").getAttribute("src")).toBe("/local/custom.jpg");
+        expect(screen.getByText("☖").getAttribute("title")).toBe("後手");
     });
 
     it("拡大表示にも選択された COCO の画像を使用する", () => {
