@@ -18,7 +18,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { EvalGraph, type EvalGraphMarker } from "../shogi-match/components/EvalGraph";
 import type { EvalHistory } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
-import { type StudyAnalysisRunState, StudyCompactAnalysisAction } from "./StudyAnalysisRunControls";
+import {
+    type StudyAnalysisRunState,
+    StudyCompactAnalysisAction,
+    StudyDesktopAnalysisAction,
+} from "./StudyAnalysisRunControls";
 import {
     formatStudyScore,
     studyBestCandidate,
@@ -329,7 +333,7 @@ function DesktopGraphHeader({
                     </span>
                 )}
             </div>
-            {showRun && <StudyCompactAnalysisAction run={run} wide />}
+            {showRun && <StudyDesktopAnalysisAction run={run} />}
         </div>
     );
 }
@@ -451,7 +455,7 @@ export function StudyEvalGraphPanel({
                 <Popover open={graphOpen} onOpenChange={setGraphOpen}>
                     <PopoverTrigger className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <EvalChartIcon className="h-4 w-4 shrink-0" />
-                        <span>{heading}</span>
+                        <span className="truncate">{heading}</span>
                         <ChevronIcon expanded={graphOpen} />
                     </PopoverTrigger>
                     <PopoverContent
@@ -463,7 +467,7 @@ export function StudyEvalGraphPanel({
                         {plot}
                     </PopoverContent>
                 </Popover>
-                <StudyCompactAnalysisAction run={run} wide />
+                <StudyDesktopAnalysisAction run={run} compact />
             </section>
         );
     }

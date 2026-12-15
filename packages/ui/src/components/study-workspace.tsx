@@ -1762,6 +1762,7 @@ function StudyWorkspaceContent({
     };
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
+        fullOutcome: analysis.fullOutcome,
         progress: analysis.progress,
         fullTargetCount: analysis.fullTargetCount,
         locked: editingDisabled,
@@ -2195,7 +2196,13 @@ function StudyWorkspaceContent({
                           }
                         : undefined
                 }
-                elsewhere={elsewhere}
+                elsewhere={
+                    !isMobile &&
+                    (elsewhere?.kind === "full" ||
+                        (elsewhere?.kind === "finished" && elsewhere.what === "full"))
+                        ? undefined
+                        : elsewhere
+                }
             />
             <StudyBookPanel
                 state={studyBook.state}

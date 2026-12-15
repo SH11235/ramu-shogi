@@ -171,7 +171,50 @@ jobs:
           ENGINE_WASM_THREADED_TARGET_DIR: ${{ runner.temp }}/wasm-threaded-target
         run: pnpm turbo build --filter=@shogi/engine-wasm
       - run: pnpm --filter web exec playwright install --with-deps --only-shell chromium
-      - run: pnpm --filter web test:layout
+      - name: Test layout on loopback only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -v LAYOUT_BASE_URL || $EUID == 0 ]]; then
+            echo "Run layout as a non-root user without LAYOUT_BASE_URL" >&2
+            exit 1
+          fi
+          host_net=$(readlink /proc/self/ns/net)
+          # 新しい名前空間で lo を有効にするところまで。検査コードは元のユーザーで実行する。
+          sudo -n /usr/bin/unshare --net -- /bin/bash -euc '
+            PATH=/usr/sbin:/usr/bin:/sbin:/bin
+            ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups \
+              --no-new-privs --bounding-set=-all /usr/bin/env -i \
+              HOME="$3" PATH="$4" LANG=C.UTF-8 CI=true LAYOUT_LOCAL_ONLY=1 \
+              VITE_BASE_PATH=/ VITE_TURNSTILE_SITE_KEY= VITE_RSHOGI_API_BASE= \
+              /usr/bin/python3 -I - "$5"
+          ' layout "$EUID" "$(id -g)" "$HOME" "$PATH" "$host_net" <<'PY'
+          import ipaddress
+          import json
+          import os
+          import subprocess
+          import sys
+
+          def ip(*args):
+              return json.loads(subprocess.check_output(["ip", "-j", *args]))
+
+          if os.geteuid() == 0 or os.readlink("/proc/self/ns/net") == sys.argv[1]:
+              sys.exit("Expected a non-root process in a new network namespace")
+          links = ip("link", "show")
+          if len(links) != 1 or links[0]["ifname"] != "lo" or "UP" not in links[0]["flags"]:
+              sys.exit("Expected only loopback, up")
+          for family in ("-4", "-6"):
+              for route in ip(family, "route", "show", "table", "all"):
+                  if (route.get("dev") != "lo" or "gateway" in route or route["dst"] == "default"
+                          or not ipaddress.ip_network(route["dst"]).is_loopback):
+                      sys.exit(f"Unexpected route: {route}")
+          print("Verified isolated loopback for layout", flush=True)
+          # The installed CLI runs the same suite without pnpm trying to provision a runtime.
+          os.chdir("apps/web")
+          os.execvp("node", ["node", "./node_modules/@playwright/test/cli.js",
+                             "test", "-c", "playwright.layout.config.ts"])
+          PY
       - name: Upload layout screenshots
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

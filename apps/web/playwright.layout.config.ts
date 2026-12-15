@@ -7,10 +7,18 @@
 //   配備済みの環境で確かめるときは LAYOUT_BASE_URL にその URL を渡す (開発サーバーは立てない):
 //      LAYOUT_BASE_URL=https://stg.example.com pnpm --filter web test:layout
 
+// LAYOUT_LOCAL_ONLY=1 pnpm --filter web test:layout : 配布 AI の画像も同梱版を使う。
+// CI ではさらにネットワーク名前空間を分ける。外部の配備先とは併用しない。
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.LAYOUT_PORT ?? 5291);
 const REMOTE_BASE_URL = process.env.LAYOUT_BASE_URL;
+
+const localOnly = process.env.LAYOUT_LOCAL_ONLY === "1";
+if (localOnly && REMOTE_BASE_URL !== undefined) {
+    throw new Error("LAYOUT_LOCAL_ONLY と LAYOUT_BASE_URL は併用できません");
+}
+const localManifest = `http://localhost:${PORT}/nnue/manifest.json`;
 
 export default defineConfig({
     testDir: "./src",
@@ -24,6 +32,7 @@ export default defineConfig({
     reporter: [["list"]],
     timeout: 60_000,
     use: {
+        ...(localOnly ? { serviceWorkers: "block" as const } : {}),
         baseURL: REMOTE_BASE_URL ?? `http://localhost:${PORT}`,
     },
     projects: [
@@ -39,15 +48,17 @@ export default defineConfig({
     webServer: REMOTE_BASE_URL
         ? undefined
         : {
-              command: `pnpm exec vite --port ${PORT} --strictPort`,
+              command: localOnly
+                  ? `node ./node_modules/vite/bin/vite.js --port ${PORT} --strictPort`
+                  : `pnpm exec vite --port ${PORT} --strictPort`,
               port: PORT,
               reuseExistingServer: false,
               // 配布 AI の欄 (説明・スレッド数・計測の表) は長い文で崩れやすいので、リポジトリの一覧
               // (nnue/manifest.json、各言語の訳を含む) を開発サーバーから読んで描く
               env: {
-                  VITE_NNUE_MANIFEST_URL:
-                      process.env.VITE_NNUE_MANIFEST_URL ??
-                      `http://localhost:${PORT}/nnue/manifest.json`,
+                  VITE_NNUE_MANIFEST_URL: localOnly
+                      ? localManifest
+                      : (process.env.VITE_NNUE_MANIFEST_URL ?? localManifest),
               },
               timeout: 120_000,
           },

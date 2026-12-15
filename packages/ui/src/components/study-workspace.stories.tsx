@@ -451,7 +451,10 @@ export const 全体の解析が終わった: Story = {
     args: {
         doc: analyzed.doc,
         analysis: createAnalysis({ mode: "full", progress: { completed: 4, total: 5 } }),
-        nextAnalysis: createAnalysis({ completedRuns: 1 }),
+        nextAnalysis: createAnalysis({
+            completedRuns: 1,
+            fullOutcome: { kind: "completed", detail: "全体の解析が終わりました" },
+        }),
     },
 };
 
