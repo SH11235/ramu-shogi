@@ -12,7 +12,6 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { Button } from "../../button";
-import { cardVariants } from "../../card";
 import {
     Dialog,
     DialogClose,
@@ -22,7 +21,6 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "../../dialog";
-import { SECTION_TITLE_CLASS } from "../../heading-styles";
 import { KIFU_NAV_STEP_TEN, KifuNavigationToolbar } from "../components/KifuNavigationToolbar";
 import { PCBoardContent } from "../components/PCBoardContent";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -39,9 +37,8 @@ import {
     usePlayPhaseFocus,
 } from "./PlayControls";
 import { PlayEndStamp } from "./PlayEndStamp";
-import { PlayKifuReading } from "./PlayEngineReading";
 import { PlayHintCard, usePlayHintMove } from "./PlayHintCard";
-import { PlayMoveList } from "./PlayMoveList";
+import { PlayPCRecord } from "./PlayPCRecord";
 import { PlayPlayerBar } from "./PlayPlayerBar";
 import { PlayResultCard } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
@@ -249,34 +246,7 @@ export function PlayPCLayout({
                 </div>
             )}
             {(phase === "playing" || phase === "paused") && hasHumanPlayer && <PlayHintCard />}
-            {inGame && (
-                <section
-                    aria-label={t("match.playLayout.recordLabel")}
-                    // 欄の下端を盤の列の下端に揃える。338px は、この欄より上に積む欄（手番・ヒントなど）と
-                    // 下の余白の分。終局後は、ヒントの代わりに出す結果の欄が約 45px 高いので引く
-                    // （それらの欄の高さを変えたら、この値も見直す）。AI の読みの欄を足しても、
-                    // 縮むのは棋譜の一覧だけにする。
-                    className={cn(
-                        "flex min-h-0 flex-col gap-2",
-                        cardVariants({ variant: "washi" }),
-                        "p-4",
-                        phase === "finished"
-                            ? "max-h-[max(182px,calc(100dvh-383px))]"
-                            : "max-h-[max(182px,calc(100dvh-338px))]",
-                    )}
-                >
-                    <h2 className={SECTION_TITLE_CLASS}>{t("match.playLayout.recordLabel")}</h2>
-                    {hasEngine && displaySettings.showEngineReading && (
-                        <PlayKifuReading className="shrink-0" />
-                    )}
-                    <PlayMoveList
-                        selectable={phase === "finished"}
-                        upToCurrent={phase !== "finished"}
-                        showSearch={hasEngine && displaySettings.showEngineReading}
-                        className="min-h-[5.5rem] flex-1"
-                    />
-                </section>
-            )}
+            {inGame && <PlayPCRecord phase={phase} hasEngine={hasEngine} />}
         </div>
     );
     return (
