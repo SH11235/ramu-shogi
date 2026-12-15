@@ -1,6 +1,6 @@
 import { t } from "@shogi/i18n";
 import { Button, PAGE_TITLE_CLASS } from "@shogi/ui";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useEffectEvent, useState } from "react";
 import { useToolsRuntime } from "./client";
 import { errorDetail, formatDateAndTime, formatDuration, secondsBetween } from "./format";
 import { JobActions, JobRemoveButton } from "./JobActions";
@@ -27,6 +27,8 @@ interface JobDetailViewProps {
     jobId: string;
     onBack: () => void;
     onOpenForm: (request: ToolFormRequest) => void;
+    /** 終わったジョブをこの画面で見た。見た印を付ける。 */
+    onSeen: (jobId: string) => void;
 }
 
 function mainOutput(artifacts: JobArtifact[]): JobArtifact | null {
@@ -60,7 +62,12 @@ function timeline(job: JobDetail, active: boolean, now: Date): string[] {
     return parts;
 }
 
-export function JobDetailView({ jobId, onBack, onOpenForm }: JobDetailViewProps): ReactElement {
+export function JobDetailView({
+    jobId,
+    onBack,
+    onOpenForm,
+    onSeen,
+}: JobDetailViewProps): ReactElement {
     const { client } = useToolsRuntime();
     const { job, error: loadError } = useJobDetail(jobId);
     const now = useNow();
@@ -104,6 +111,12 @@ export function JobDetailView({ jobId, onBack, onOpenForm }: JobDetailViewProps)
             current = false;
         };
     }, [client, jobId, settled]);
+
+    const unseenSettled = settled && job?.seen === false;
+    const reportSeen = useEffectEvent(() => onSeen(jobId));
+    useEffect(() => {
+        if (unseenSettled) reportSeen();
+    }, [unseenSettled]);
 
     if (!job || !kind) {
         return (

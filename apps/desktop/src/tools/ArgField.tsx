@@ -231,6 +231,8 @@ export interface ArgFieldProps {
     /** 無効の理由に出す、相手の引数のラベル。 */
     blockOtherLabel: string | null;
     errors: readonly string[];
+    /** 「元に戻せない操作」の節の引数か。 */
+    irreversible: boolean;
     engines: readonly EngineChoice[];
     onChange: (value: ToolValue) => void;
     onReset: () => void;
@@ -263,6 +265,7 @@ export function ArgField({
     block,
     blockOtherLabel,
     errors,
+    irreversible,
     engines,
     onChange,
     onReset,
@@ -281,8 +284,9 @@ export function ArgField({
     const placeholder = placeholderText(arg, required);
     const unit = argUnitLabel(arg.ui.unit);
     const touched = value !== undefined;
-    // 出力先の上書きは、実際に上書きになるときだけ「実行前の確認」が赤い文字で知らせる。
-    const danger = arg.value.kind === "path" ? undefined : arg.ui.dangers[0];
+    // 注記に出すのは、元に戻せない操作そのものの引数だけ。出力先の上書きは実際に上書きになるときに
+    // 「実行前の確認」が、メモリの見積もりは値によって変わるので検証の注意が知らせる。
+    const danger = irreversible ? arg.ui.dangers[0] : undefined;
 
     const note = block
         ? blockText(block, blockOtherLabel)

@@ -77,6 +77,7 @@ export function ToolForm({
     const shown = (list: readonly ToolArg[]) =>
         modifiedOnly ? list.filter((arg) => values[arg.id] !== undefined) : list;
 
+    const dangerIds = new Set(sections.danger.map((arg) => arg.id));
     const field = (arg: ToolArg): ReactElement => {
         const block = argBlock(arg, values, args);
         const other = block && block.kind !== "unsupported" ? byId.get(block.otherId) : undefined;
@@ -91,6 +92,7 @@ export function ToolForm({
                 block={block}
                 blockOtherLabel={other ? argLabel(toolName, other) : null}
                 errors={errors.get(arg.id) ?? []}
+                irreversible={dangerIds.has(arg.id)}
                 engines={engines}
                 onChange={(value) =>
                     onDraftChange(

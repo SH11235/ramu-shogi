@@ -32,6 +32,13 @@ const TOOLS: Record<string, ToolEntry> = {
             depth: "desktop.toolArgs.searchDepthLabel",
             threads: "desktop.toolArgs.threadsLabel",
             sprt: "desktop.toolArgs.sprtStopLabel",
+            base_label: "desktop.toolArgs.baseLabelLabel",
+            sprt_test_label: "desktop.toolArgs.sprtTestLabelLabel",
+            sprt_base_label: "desktop.toolArgs.sprtBaseLabelLabel",
+            sprt_nelo0: "desktop.toolArgs.sprtNelo0Label",
+            sprt_nelo1: "desktop.toolArgs.sprtNelo1Label",
+            sprt_alpha: "desktop.toolArgs.sprtAlphaLabel",
+            sprt_beta: "desktop.toolArgs.sprtBetaLabel",
         },
     },
     analyze_selfplay: {
@@ -257,8 +264,6 @@ export function argUnitLabel(unit: string | null): string | null {
 const DANGER_TEXTS: Record<string, SimpleMessageId> = {
     overwrites_output: "desktop.toolsForm.overwritesOutputDanger",
     truncates_output: "desktop.toolsForm.truncatesOutputDanger",
-    memory_grows_with_input: "desktop.toolsForm.memoryGrowsDanger",
-    loads_all_into_memory: "desktop.toolsForm.loadsAllDanger",
 };
 
 export function dangerText(danger: string): string {

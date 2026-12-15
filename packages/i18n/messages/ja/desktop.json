@@ -316,8 +316,6 @@
     "toolsForm.resumeMessage": "前回の続きから実行します。",
     "toolsForm.overwritesOutputDanger": "既にある出力を上書きします。",
     "toolsForm.truncatesOutputDanger": "既にある出力を空にしてから書きます。",
-    "toolsForm.memoryGrowsDanger": "入力が大きいほどメモリを使います。",
-    "toolsForm.loadsAllDanger": "入力を全部メモリに載せます。",
     "toolsForm.otherDanger": "実行すると元に戻せません。",
     "toolsForm.recordsUnit": "局面",
     "toolsForm.bytesUnit": "バイト",
@@ -457,5 +455,12 @@
     "toolArgs.gamesLabel": "対局数",
     "toolArgs.nodesLabel": "1 手のノード数",
     "toolArgs.byoyomiLabel": "秒読み",
-    "toolArgs.sprtStopLabel": "SPRT で打ち切る"
+    "toolArgs.sprtStopLabel": "SPRT で打ち切る",
+    "toolArgs.baseLabelLabel": "基準にするエンジンの呼び名",
+    "toolArgs.sprtTestLabelLabel": "SPRT で試す側の呼び名",
+    "toolArgs.sprtBaseLabelLabel": "SPRT の基準の側の呼び名",
+    "toolArgs.sprtNelo0Label": "SPRT の H0 (正規化 Elo)",
+    "toolArgs.sprtNelo1Label": "SPRT の H1 (正規化 Elo)",
+    "toolArgs.sprtAlphaLabel": "SPRT の α (第一種の誤りの率)",
+    "toolArgs.sprtBetaLabel": "SPRT の β (第二種の誤りの率)"
 }

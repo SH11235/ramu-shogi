@@ -402,6 +402,7 @@ export interface MessageArgs {
     "desktop.study.navigationLabel": undefined;
     "desktop.study.notFoundMessage": undefined;
     "desktop.study.saveError": { "detail": string | number };
+    "desktop.toolArgs.baseLabelLabel": undefined;
     "desktop.toolArgs.byStartposLabel": undefined;
     "desktop.toolArgs.byoyomiLabel": undefined;
     "desktop.toolArgs.bytesPerFileLabel": undefined;
@@ -432,8 +433,14 @@ export interface MessageArgs {
     "desktop.toolArgs.searchDepthLabel": undefined;
     "desktop.toolArgs.seedLabel": undefined;
     "desktop.toolArgs.singleGameLabel": undefined;
+    "desktop.toolArgs.sprtAlphaLabel": undefined;
+    "desktop.toolArgs.sprtBaseLabelLabel": undefined;
+    "desktop.toolArgs.sprtBetaLabel": undefined;
     "desktop.toolArgs.sprtLabel": undefined;
+    "desktop.toolArgs.sprtNelo0Label": undefined;
+    "desktop.toolArgs.sprtNelo1Label": undefined;
     "desktop.toolArgs.sprtStopLabel": undefined;
+    "desktop.toolArgs.sprtTestLabelLabel": undefined;
     "desktop.toolArgs.startposFileLabel": undefined;
     "desktop.toolArgs.threadsLabel": undefined;
     "desktop.toolNames.analyzeSelfplayDescription": undefined;
@@ -501,8 +508,6 @@ export interface MessageArgs {
     "desktop.toolsForm.gamesUnit": undefined;
     "desktop.toolsForm.ioSectionTitle": undefined;
     "desktop.toolsForm.loadError": { "detail": string | number };
-    "desktop.toolsForm.loadsAllDanger": undefined;
-    "desktop.toolsForm.memoryGrowsDanger": undefined;
     "desktop.toolsForm.mibUnit": undefined;
     "desktop.toolsForm.modifiedEmptyMessage": undefined;
     "desktop.toolsForm.modifiedOnlyLabel": { "count": string | number };

@@ -316,8 +316,6 @@
     "toolsForm.resumeMessage": "从上次停止的地方继续执行。",
     "toolsForm.overwritesOutputDanger": "会覆盖已有的输出。",
     "toolsForm.truncatesOutputDanger": "会先清空已有的输出再写入。",
-    "toolsForm.memoryGrowsDanger": "输入越大，使用的内存越多。",
-    "toolsForm.loadsAllDanger": "会把全部输入载入内存。",
     "toolsForm.otherDanger": "运行后无法撤销。",
     "toolsForm.recordsUnit": "局面",
     "toolsForm.bytesUnit": "字节",
@@ -457,5 +455,12 @@
     "toolArgs.gamesLabel": "对局数",
     "toolArgs.nodesLabel": "每手的节点数",
     "toolArgs.byoyomiLabel": "读秒",
-    "toolArgs.sprtStopLabel": "用 SPRT 提前结束"
+    "toolArgs.sprtStopLabel": "用 SPRT 提前结束",
+    "toolArgs.baseLabelLabel": "作为基准的引擎名称",
+    "toolArgs.sprtTestLabelLabel": "SPRT 测试方的名称",
+    "toolArgs.sprtBaseLabelLabel": "SPRT 基准方的名称",
+    "toolArgs.sprtNelo0Label": "SPRT 的 H0 (归一化 Elo)",
+    "toolArgs.sprtNelo1Label": "SPRT 的 H1 (归一化 Elo)",
+    "toolArgs.sprtAlphaLabel": "SPRT 的 α (第一类错误率)",
+    "toolArgs.sprtBetaLabel": "SPRT 的 β (第二类错误率)"
 }

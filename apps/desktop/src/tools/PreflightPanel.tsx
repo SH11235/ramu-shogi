@@ -10,16 +10,12 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     Button,
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
     SECTION_TITLE_CLASS,
 } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { formatBytes, formatCount } from "./format";
 import { PathText } from "./PathText";
+import { PlainDialog } from "./PlainDialog";
 import type { PlanInput, PlanOutput, ValidateResponse, ValidationPlan } from "./types";
 import type { ValidationState } from "./useValidation";
 
@@ -381,21 +377,16 @@ export function PreflightPanel({
                 </AlertDialogContent>
             </AlertDialog>
 
-            <Dialog open={showCommand} onOpenChange={setShowCommand}>
-                <DialogContent className="flex w-[min(720px,calc(100%-24px))] flex-col gap-4">
-                    <DialogHeader className="flex-row items-center justify-between gap-3">
-                        <DialogTitle>{t("desktop.toolsPreflight.commandTitle")}</DialogTitle>
-                        <DialogClose asChild>
-                            <Button variant="ghost" size="sm">
-                                {t("common.closeButton")}
-                            </Button>
-                        </DialogClose>
-                    </DialogHeader>
-                    <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-t border-border pt-3 font-mono text-xs leading-normal text-wafuu-sumi">
-                        {(response?.argv ?? []).join(" ")}
-                    </pre>
-                </DialogContent>
-            </Dialog>
+            <PlainDialog
+                open={showCommand}
+                onOpenChange={setShowCommand}
+                title={t("desktop.toolsPreflight.commandTitle")}
+                className="flex w-[min(720px,calc(100%-24px))] flex-col gap-4"
+            >
+                <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-t border-border pt-3 font-mono text-xs leading-normal text-wafuu-sumi">
+                    {(response?.argv ?? []).join(" ")}
+                </pre>
+            </PlainDialog>
         </aside>
     );
 }

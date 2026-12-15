@@ -316,8 +316,6 @@
     "toolsForm.resumeMessage": "Resumes from where the last run stopped.",
     "toolsForm.overwritesOutputDanger": "Overwrites existing output.",
     "toolsForm.truncatesOutputDanger": "Empties existing output before writing.",
-    "toolsForm.memoryGrowsDanger": "Uses more memory as the input grows.",
-    "toolsForm.loadsAllDanger": "Loads all of the input into memory.",
     "toolsForm.otherDanger": "This cannot be undone after running.",
     "toolsForm.recordsUnit": "positions",
     "toolsForm.bytesUnit": "bytes",
@@ -457,5 +455,12 @@
     "toolArgs.gamesLabel": "Games",
     "toolArgs.nodesLabel": "Nodes per move",
     "toolArgs.byoyomiLabel": "Byoyomi",
-    "toolArgs.sprtStopLabel": "Stop early with SPRT"
+    "toolArgs.sprtStopLabel": "Stop early with SPRT",
+    "toolArgs.baseLabelLabel": "Baseline engine name",
+    "toolArgs.sprtTestLabelLabel": "SPRT test engine name",
+    "toolArgs.sprtBaseLabelLabel": "SPRT baseline engine name",
+    "toolArgs.sprtNelo0Label": "SPRT H0 (normalized Elo)",
+    "toolArgs.sprtNelo1Label": "SPRT H1 (normalized Elo)",
+    "toolArgs.sprtAlphaLabel": "SPRT alpha (type I error rate)",
+    "toolArgs.sprtBetaLabel": "SPRT beta (type II error rate)"
 }

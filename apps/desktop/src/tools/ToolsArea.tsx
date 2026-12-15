@@ -43,6 +43,7 @@ export function ToolsArea({
                     jobId={view.jobId}
                     onBack={backToTools}
                     onOpenForm={(request) => onNavigate({ mode: "tool-form", request })}
+                    onSeen={(jobId) => overview.markSeen([jobId])}
                 />
             );
         case "tool-form":

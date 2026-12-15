@@ -1,17 +1,10 @@
 import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
-import {
-    Button,
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    SECTION_TITLE_CLASS,
-} from "@shogi/ui";
+import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { activeArgs, defaultText, valueText } from "./formModel";
 import { PathText } from "./PathText";
+import { PlainDialog } from "./PlainDialog";
 import { argText } from "./toolCatalog";
 import type { EngineChoice, ToolArg, ToolDescription, ToolValue, ToolValues } from "./types";
 import { engineReferenceLabel, useEngineChoices } from "./useEngineChoices";
@@ -43,7 +36,11 @@ function ValueView({
     const items = (Array.isArray(value) ? value : [value]).map((item) =>
         itemText(arg, item, engines),
     );
-    if (arg && (arg.value.kind === "path" || /^(input|output)_/.test(arg.ui.role))) {
+    const isPath =
+        arg !== null &&
+        arg.ui.role !== "engine_executable" &&
+        (arg.value.kind === "path" || /^(input|output)_/.test(arg.ui.role));
+    if (isPath) {
         return (
             <span className="flex min-w-0 flex-col">
                 {[...items.entries()].map(([index, item]) => (
@@ -138,68 +135,63 @@ export function JobSettings({
                 </Button>
                 {actions}
             </div>
-            <Dialog open={showAll} onOpenChange={setShowAll}>
-                <DialogContent className="flex w-[min(640px,calc(100%-24px))] flex-col gap-4">
-                    <DialogHeader className="flex-row items-center justify-between gap-3">
-                        <DialogTitle>{t("desktop.toolsJob.allSettingsButton")}</DialogTitle>
-                        <DialogClose asChild>
-                            <Button variant="ghost" size="sm">
-                                {t("common.closeButton")}
-                            </Button>
-                        </DialogClose>
-                    </DialogHeader>
-                    {description && (
-                        <p className="font-mono text-xs text-wafuu-sumi-light">
-                            {t("desktop.toolsJob.toolVersionMessage", {
-                                name: description.tool,
-                                commit: description.build.commit?.slice(0, 8) ?? "-",
-                            })}
-                        </p>
-                    )}
-                    <dl className="flex flex-col border-t border-border text-sm">
-                        {args.map((arg) => {
-                            const value = values[arg.id];
-                            const fallback = defaultText(arg);
-                            return (
-                                <div
-                                    key={arg.id}
-                                    className={cn(
-                                        "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 border-b border-l-2 border-border px-2.5 py-1.5",
-                                        value === undefined
-                                            ? "border-l-transparent"
-                                            : "border-l-wafuu-sumi",
-                                    )}
-                                >
-                                    <ArgName
-                                        toolName={toolName}
-                                        arg={arg}
-                                        fallback={arg.id}
-                                        className={cn(
-                                            "min-w-0 break-words",
-                                            value === undefined
-                                                ? "text-wafuu-sumi-light"
-                                                : "font-semibold text-wafuu-sumi",
-                                        )}
-                                    />
-                                    <dd className="min-w-0 text-wafuu-sumi">
-                                        {value === undefined ? (
-                                            <span className="text-wafuu-sumi-light">
-                                                {fallback === null
-                                                    ? t("desktop.toolsJob.unsetValueLabel")
-                                                    : t("desktop.toolsJob.defaultValueLabel", {
-                                                          value: fallback,
-                                                      })}
-                                            </span>
-                                        ) : (
-                                            <ValueView arg={arg} value={value} engines={engines} />
-                                        )}
-                                    </dd>
-                                </div>
-                            );
+            <PlainDialog
+                open={showAll}
+                onOpenChange={setShowAll}
+                title={t("desktop.toolsJob.allSettingsButton")}
+                className="flex w-[min(640px,calc(100%-24px))] flex-col gap-4"
+            >
+                {description && (
+                    <p className="font-mono text-xs text-wafuu-sumi-light">
+                        {t("desktop.toolsJob.toolVersionMessage", {
+                            name: description.tool,
+                            commit: description.build.commit?.slice(0, 8) ?? "-",
                         })}
-                    </dl>
-                </DialogContent>
-            </Dialog>
+                    </p>
+                )}
+                <dl className="flex flex-col border-t border-border text-sm">
+                    {args.map((arg) => {
+                        const value = values[arg.id];
+                        const fallback = defaultText(arg);
+                        return (
+                            <div
+                                key={arg.id}
+                                className={cn(
+                                    "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 border-b border-l-2 border-border px-2.5 py-1.5",
+                                    value === undefined
+                                        ? "border-l-transparent"
+                                        : "border-l-wafuu-sumi",
+                                )}
+                            >
+                                <ArgName
+                                    toolName={toolName}
+                                    arg={arg}
+                                    fallback={arg.id}
+                                    className={cn(
+                                        "min-w-0 break-words",
+                                        value === undefined
+                                            ? "text-wafuu-sumi-light"
+                                            : "font-semibold text-wafuu-sumi",
+                                    )}
+                                />
+                                <dd className="min-w-0 text-wafuu-sumi">
+                                    {value === undefined ? (
+                                        <span className="text-wafuu-sumi-light">
+                                            {fallback === null
+                                                ? t("desktop.toolsJob.unsetValueLabel")
+                                                : t("desktop.toolsJob.defaultValueLabel", {
+                                                      value: fallback,
+                                                  })}
+                                        </span>
+                                    ) : (
+                                        <ValueView arg={arg} value={value} engines={engines} />
+                                    )}
+                                </dd>
+                            </div>
+                        );
+                    })}
+                </dl>
+            </PlainDialog>
         </section>
     );
 }
