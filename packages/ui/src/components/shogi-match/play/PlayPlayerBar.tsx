@@ -186,7 +186,11 @@ export function PlayPlayerBar({
             )}
             <span
                 className={cn(
-                    "shrink-0 whitespace-nowrap text-sm tabular-nums",
+                    "whitespace-nowrap text-sm tabular-nums",
+                    // パス権と時計が長いときは、まずパス権の文字を詰め、時計を残す。
+                    passText
+                        ? "grid min-w-min shrink-[3] grid-cols-[minmax(0,1fr)_auto]"
+                        : "shrink-0",
                     !showReading && "ml-auto",
                     urgent
                         ? "font-semibold text-wafuu-shu"
@@ -195,7 +199,11 @@ export function PlayPlayerBar({
                           : "text-wafuu-sumi-light",
                 )}
             >
-                {passText ? `${passText} ・ ` : ""}
+                {passText && (
+                    <span className="truncate" title={passText}>
+                        {passText} ・{" "}
+                    </span>
+                )}
                 {timeText}
             </span>
         </div>
