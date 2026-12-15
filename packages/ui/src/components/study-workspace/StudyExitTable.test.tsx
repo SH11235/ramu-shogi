@@ -60,7 +60,7 @@ it("途中値が届いた行だけを整形し、表示順を保つ", () => {
 it("解析値の変更後、最初のクリックで順を更新し、次のクリックで反転する", () => {
     const view = render(<Table live={{ nodeId: "b", score: null }} />);
     view.rerender(<Table live={{ nodeId: "b", score: cp(110) }} />);
-    expect(screen.getByText(/解析の値が変わった出口があります/)).toBeTruthy();
+    expect(screen.getByText(/末尾の局面の評価値が変わりました/)).toBeTruthy();
     const first = () => within(screen.getAllByRole("row")[1]).getByRole("button").textContent;
     expect(first()).toContain("7六歩");
     fireEvent.click(screen.getByRole("button", { name: "解析 ▼" }));

@@ -3,6 +3,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
+import { KifuKeyboardHelpButton } from "../KifuKeyboardHelp";
 import { PlusIcon, SettingsIcon, ShareIcon } from "./StudyIcons";
 import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
@@ -123,6 +124,7 @@ export function StudyWorkspaceHeader({
                         {t("study.workspaceHeader.shareButton")}
                     </button>
                 )}
+                <KifuKeyboardHelpButton />
                 {/* 解析に使う評価関数とスレッド数は読みの強さを大きく左右するので、アイコンだけにせず
                     いまの値を見せ、押せば変えられるようにする。 */}
                 {!readOnly && (

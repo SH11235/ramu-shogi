@@ -227,6 +227,8 @@ export function useMatchPreferences({
         defaultTimeSettings,
         normalizeTimeSettings,
         isSameTimeSettings,
+        // 時計を消した後に開き直すだけでは、表示用の既定値を保存しない。
+        false,
     );
     // 初めて開いた対局画面では、利用者が秒を指定するまで、時間設定をいまの先後の選択肢にそろえ続ける。
     // 1 度だけでは足りない（ログイン中は、サーバーに保存した時間設定があとから届いて書き戻される）。

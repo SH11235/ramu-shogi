@@ -2565,6 +2565,7 @@ export interface MessageArgs {
     "study.treeDialog.readingLabel": undefined;
     "study.treeDialog.readingRegionLabel": undefined;
     "study.treeDialog.recordedLabel": undefined;
+    "study.treeDialog.startMovesHint": undefined;
     "study.treeDialog.title": undefined;
     "study.workspace.analysisSettingsLabel": undefined;
     "study.workspace.analysisStoppedNotice": undefined;
@@ -2628,6 +2629,10 @@ export interface MessageArgs {
     "uiMisc.boardPattern.checkeredLabel": undefined;
     "uiMisc.boardPattern.plainLabel": undefined;
     "uiMisc.floatingWindow.dragHandleLabel": undefined;
+    "uiMisc.kifuKeyboardHelp.close": undefined;
+    "uiMisc.kifuKeyboardHelp.description": undefined;
+    "uiMisc.kifuKeyboardHelp.scrollHint": undefined;
+    "uiMisc.kifuKeyboardHelp.title": undefined;
     "uiMisc.mobileGameInfo.panelTitle": undefined;
     "viewer.clock.byoyomiLabel": { "byoyomi": string | number };
     "viewer.clock.incrementLabel": { "increment": string | number };
@@ -2652,8 +2657,6 @@ export interface MessageArgs {
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
-    "viewer.live.gameIdLabel": undefined;
-    "viewer.live.gameIdValueLabel": { "gameId": string | number };
     "viewer.live.goteTurnLabel": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
@@ -2781,7 +2784,8 @@ export interface MessageArgs {
     "viewer.venue.floodgateLabel": undefined;
     "viewer.venue.otherLabel": undefined;
     "viewer.venue.rshogiLabel": undefined;
-    "viewerPage.live.breadcrumb": { "gameId": string | number };
+    "viewerPage.live.breadcrumb": undefined;
+    "viewerPage.live.openSavedRecord": undefined;
     "viewerPage.playerDetail.backToRankingsLink": undefined;
     "viewerPage.playerDetail.breadcrumbLabel": undefined;
     "viewerPage.playerDetail.drawsLabel": undefined;

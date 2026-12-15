@@ -92,7 +92,7 @@ it.each<[ExitColumn, boolean, number[]]>([
 it("読みが進んでも行を移さず、新しい値と状態を表示する", () => {
     const sort = sortExits(rows, "analysis", true);
     expect(exitStatus(exitView(rows, sort, "both", true), sort).status).toBe(
-        "出口 5 件・解析の大きい順（先手よし）・値の無い 2 件は後ろ",
+        "手順の末尾 5 件・解析の大きい順（先手よし）・値の無い 2 件は後ろ",
     );
     const next = rows.map((r) => (r.id === "3" ? { ...r, analysis: cp(90) } : r));
     const view = exitView(next, sort, "both", true);
@@ -143,5 +143,5 @@ it("手番で絞った後に除いた候補数を数える", () => {
     expect(view.visible).toHaveLength(1);
     expect(view.excludedCandidates).toBe(2);
     const candidateOnly = exitView(mixed.slice(2, 3), sort, "both", true);
-    expect(candidateOnly.empty).toBe("伸ばしていない候補を除いたので、出口はありません");
+    expect(candidateOnly.empty).toBe("伸ばしていない候補を除いたので、手順の末尾はありません");
 });

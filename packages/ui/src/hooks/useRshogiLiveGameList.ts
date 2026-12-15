@@ -51,7 +51,13 @@ export function useRshogiLiveGameList(apiBaseUrl: string | undefined): UseRshogi
     // biome-ignore lint/correctness/useExhaustiveDependencies: refreshNonce は手動更新の再取得トリガー。effect 本体では読まないが、依存に含めることで再実行させる。
     useEffect(() => {
         const controller = new AbortController();
+        const cancelLoadMore = (): void => {
+            loadMoreControllerRef.current?.abort();
+            loadMoreControllerRef.current = null;
+        };
         const loadFirstPage = async (): Promise<void> => {
+            // 新しい先頭ページには、古いカーソルで取得中のページを混ぜない。
+            cancelLoadMore();
             setIsLoading(true);
             setErrorMessage(null);
             try {
@@ -81,9 +87,7 @@ export function useRshogiLiveGameList(apiBaseUrl: string | undefined): UseRshogi
         return () => {
             controller.abort();
             clearInterval(intervalId);
-            // ページング中のアンマウント/refresh でも state 更新を残さない。
-            loadMoreControllerRef.current?.abort();
-            loadMoreControllerRef.current = null;
+            cancelLoadMore();
         };
     }, [apiBaseUrl, refreshNonce]);
 

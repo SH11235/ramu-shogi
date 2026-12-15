@@ -27,8 +27,9 @@ export function useNormalizedSettings<T>(
     defaultValue: T,
     normalize: (value: T, defaults: T) => T,
     isSame: (a: T, b: T) => boolean,
+    persistInitialValue = true,
 ): UseLocalStorageReturn<T> {
-    const [stored, setStored] = useLocalStorage(key, defaultValue);
+    const [stored, setStored] = useLocalStorage(key, defaultValue, persistInitialValue);
 
     const normalized = normalize(stored, defaultValue);
 

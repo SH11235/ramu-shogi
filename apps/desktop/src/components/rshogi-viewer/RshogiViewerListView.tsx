@@ -2,13 +2,19 @@ import { t } from "@shogi/i18n";
 import type { RshogiGameBrowserSearch } from "@shogi/ui";
 import { RshogiCsaGameBrowser } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
-import type { ReactElement } from "react";
+import { type ReactElement, useRef } from "react";
 
 // import.meta.env はビルド時定数なのでコンポーネント外で確定できる。
 const apiBaseUrl =
     (import.meta.env.VITE_RSHOGI_API_BASE as string | undefined)?.trim() || undefined;
 
+export interface RshogiViewerListTarget {
+    gameId: string;
+    live: boolean;
+}
+
 interface Props {
+    returnTo?: RshogiViewerListTarget;
     search: RshogiGameBrowserSearch;
     onSearchChange: (search: RshogiGameBrowserSearch) => void;
     onBackToLocal: () => void;
@@ -27,10 +33,19 @@ interface Props {
 export function RshogiViewerListView({
     search,
     onSearchChange,
+    returnTo,
     onBackToLocal,
     onSelectGame,
     onSelectLiveGame,
 }: Props): ReactElement {
+    const restoredFocus = useRef(false);
+    const restoreFocus = (element: HTMLElement | null) => {
+        if (!element || restoredFocus.current) return;
+        restoredFocus.current = true;
+        // 行の読み込みを待つ間に、別の操作へ移ったフォーカスは奪わない。
+        if (element.ownerDocument.activeElement === element.ownerDocument.body) element.focus();
+    };
+
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -42,6 +57,7 @@ export function RshogiViewerListView({
 
             <RshogiCsaGameBrowser
                 apiBaseUrl={apiBaseUrl}
+                returnFocus={returnTo ? { ...returnTo, ref: restoreFocus } : undefined}
                 search={search}
                 onSearchChange={onSearchChange}
                 onSelectGame={onSelectGame}

@@ -2003,6 +2003,32 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         },
     );
 
+    it.each([false, true])(
+        "手がないノートの木でも盤を表示し、閲覧専用 %s に応じて書き込み案内を切り替える",
+        (readOnly) => {
+            const { doc, ids } = createTestStudy();
+            const empty = applyStudyOps(doc, [{ type: "deleteSubtree", nodeId: ids[1] }]);
+            const { happyDOM } = window as unknown as import("happy-dom").Window;
+            const original = { width: window.innerWidth, height: window.innerHeight };
+            happyDOM.setViewport({ width: 1280, height: 800 });
+            try {
+                render(<Harness initialDoc={empty} readOnly={readOnly} locked={false} />);
+                fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+                const dialog = within(screen.getByRole("dialog", { name: "変化の木" }));
+                const dock = within(dialog.getByRole("complementary", { name: "局面" }));
+                const list = within(dialog.getByRole("complementary", { name: "局面へ移動" }));
+                expect(dock.getByRole("button", { name: /7g/ })).toBeTruthy();
+                expect(
+                    list.getByText(readOnly ? "分岐点はありません" : "盤で指すと手を足せます。"),
+                ).toBeTruthy();
+                if (readOnly) expect(dialog.queryByText(/盤で指すと手を足せます/)).toBeNull();
+                else expect(dock.getByText(/盤で指すと手を足せます/)).toBeTruthy();
+            } finally {
+                act(() => happyDOM.setViewport(original));
+            }
+        },
+    );
+
     it("木で見ると本譜と変化が図に並び、木で選んだ手が研究ノートの局面になる", async () => {
         const { doc, ids } = createTestStudy();
         const branched = applyStudyOps(doc, [
@@ -5297,6 +5323,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             "コメントを開く",
             "公開設定・共有リンク",
         ]);
+        expect(items.filter((label) => label !== "閉じる").at(-1)).toBe("キーボード操作");
         // 書き出しは「コピー・保存」に分け、パスを指す操作は置かない。
         expect(within(sheet).queryByRole("button", { name: /棋譜をコピー/ })).toBeNull();
         expect(within(sheet).queryByRole("button", { name: /パスを指す/ })).toBeNull();
@@ -5310,6 +5337,19 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         fireEvent.click(within(settings).getByRole("button", { name: "閉じる" }));
         await waitFor(() =>
             expect(screen.queryByRole("dialog", { name: "解析の設定" })).toBeNull(),
+        );
+        await waitFor(() => expect(document.activeElement).toBe(menuButton));
+
+        fireEvent.click(menuButton);
+        fireEvent.click(screen.getByRole("button", { name: "キーボード操作" }));
+        const help = await screen.findByRole("dialog", { name: "キーボード操作" });
+        expect(screen.queryByRole("dialog", { name: "研究ノートの操作" })).toBeNull();
+        await waitFor(() => expect(help.contains(document.activeElement)).toBe(true));
+        fireEvent.keyDown(within(help).getByRole("button", { name: "閉じる" }), {
+            key: "Escape",
+        });
+        await waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "キーボード操作" })).toBeNull(),
         );
         await waitFor(() => expect(document.activeElement).toBe(menuButton));
     });

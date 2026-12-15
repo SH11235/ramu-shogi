@@ -14,6 +14,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
+import { KifuKeyboardHelpButton } from "../../KifuKeyboardHelp";
 import { TooltipProvider } from "../../tooltip";
 import { useKifuListScroll } from "../hooks/useKifuListScroll";
 import type { KifuViewMode } from "../hooks/useKifuViewState";
@@ -85,6 +86,7 @@ interface KifuPanelProps {
     onPlySelect?: (ply: number) => void;
     /** 評価値を表示するか */
     showEval?: boolean;
+    colorEvalByAdvantage?: boolean;
     /** 評価値表示の切り替えコールバック */
     onShowEvalChange?: (show: boolean) => void;
     /** KIF形式でコピーするときのコールバック（KIF文字列を返す） */
@@ -95,6 +97,7 @@ interface KifuPanelProps {
     navigationDisabled?: boolean;
     /** 見出しの横の手数を出さない（手数を移動の欄だけで示す画面） */
     hideMoveCount?: boolean;
+    showKeyboardHelp?: boolean;
     /** 分岐マーカー（ply -> 分岐数） */
     branchMarkers?: Map<number, number>;
     /** AI 解析使用マーカー（対局後の検討室で表示） */
@@ -171,11 +174,13 @@ export function KifuPanel({
     currentPly,
     onPlySelect,
     showEval = true,
+    colorEvalByAdvantage,
     onShowEvalChange,
     onCopyKif,
     navigation,
     navigationDisabled = false,
     hideMoveCount = false,
+    showKeyboardHelp = false,
     branchMarkers,
     positionHistory,
     onAddPvAsBranch,
@@ -296,6 +301,7 @@ export function KifuPanel({
                         )}
                     </div>
                     <div className="flex items-center gap-2">
+                        {showKeyboardHelp && <KifuKeyboardHelpButton />}
                         {onShowEvalChange && (
                             <KifuEvalToggle
                                 showEval={showEval}
@@ -406,6 +412,7 @@ export function KifuPanel({
                                 : []
                         }
                         showEval={showEval}
+                        colorEvalByAdvantage={colorEvalByAdvantage}
                         analyzingPly={analyzingPly}
                         onNodeClick={onNodeClick}
                         onAnalyzeNode={onAnalyzeNode}
@@ -462,6 +469,7 @@ export function KifuPanel({
                                                 navigation?.isRewound && move.ply > currentPly
                                             }
                                             showEval={showEval}
+                                            colorEvalByAdvantage={colorEvalByAdvantage}
                                             hasBranch={hasBranch}
                                             branchCount={branchMarkers?.get(move.ply)}
                                             isBranchesExpanded={isBranchesExpanded}
