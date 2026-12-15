@@ -1,4 +1,4 @@
-// Run: node scripts/check-ui-imports.mjs (tests: node --test scripts/check-ui-imports.test.mjs).
+// Run: node scripts/check-ui-imports.mjs (tests: node --test scripts/check-ui-imports.test.ts).
 // A tsconfig alias is not a package export. Only grandfather exact file + syntax + specifier
 // occurrences. When migrating a caller, remove the matching lines from
 // ui-imports.baseline.txt in the same change. Unused entries fail so a removed import
