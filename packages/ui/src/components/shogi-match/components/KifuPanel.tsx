@@ -86,6 +86,7 @@ interface KifuPanelProps {
     onPlySelect?: (ply: number) => void;
     /** 評価値を表示するか */
     showEval?: boolean;
+    colorEvalByAdvantage?: boolean;
     /** 評価値表示の切り替えコールバック */
     onShowEvalChange?: (show: boolean) => void;
     /** KIF形式でコピーするときのコールバック（KIF文字列を返す） */
@@ -173,6 +174,7 @@ export function KifuPanel({
     currentPly,
     onPlySelect,
     showEval = true,
+    colorEvalByAdvantage,
     onShowEvalChange,
     onCopyKif,
     navigation,
@@ -410,6 +412,7 @@ export function KifuPanel({
                                 : []
                         }
                         showEval={showEval}
+                        colorEvalByAdvantage={colorEvalByAdvantage}
                         analyzingPly={analyzingPly}
                         onNodeClick={onNodeClick}
                         onAnalyzeNode={onAnalyzeNode}
@@ -466,6 +469,7 @@ export function KifuPanel({
                                                 navigation?.isRewound && move.ply > currentPly
                                             }
                                             showEval={showEval}
+                                            colorEvalByAdvantage={colorEvalByAdvantage}
                                             hasBranch={hasBranch}
                                             branchCount={branchMarkers?.get(move.ply)}
                                             isBranchesExpanded={isBranchesExpanded}

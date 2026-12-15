@@ -17,7 +17,7 @@ import type { ReactElement, Ref } from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { cardVariants } from "../card";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
-import { formatEval } from "../shogi-match/utils/kifFormat";
+import { formatEval, kifuEvalAdvantage } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { StudyIconButton } from "./StudyIconButton";
 import { BranchIcon, CommentIcon, TrashIcon } from "./StudyIcons";
@@ -95,6 +95,9 @@ function MissingScore(): ReactElement {
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
+
+const displayScoreSide = (score: StudyScore | null) =>
+    score?.kind === "cp" ? kifuEvalAdvantage(score.value) : (score?.winner ?? null);
 
 const KIND_MARK: Record<
     StudyHighlightKind,
@@ -426,17 +429,15 @@ export function StudyMoveList({
                             ? parent.children.filter((childId) => childId !== nodeId)
                             : [];
                         const kind = highlightKinds.get(nodeId);
-                        const analysisText =
-                            live?.nodeId === nodeId
-                                ? formatStudyScore(live.score)
-                                : formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
-                        // 評価値の色は符号ではなく、その手を指した側で決める (評価値グラフの線と同じ対応)。
-                        const mover: "sente" | "gote" | null =
-                            node.ply === 0
-                                ? null
-                                : node.positionAfter.turn === "sente"
-                                  ? "gote"
-                                  : "sente";
+                        const liveHere = live?.nodeId === nodeId ? live : null;
+                        const analysisText = liveHere
+                            ? formatStudyScore(liveHere.score)
+                            : formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
+                        const analysisSide = !analysisText
+                            ? null
+                            : liveHere
+                              ? displayScoreSide(liveHere.score)
+                              : kifuEvalAdvantage(node.eval?.scoreCp, node.eval?.scoreMate);
                         const scores = comparison.selected.map((ai) => {
                             if (ai.number === 1 && live?.nodeId === nodeId) return live.score;
                             const result = ai.results.get(nodeId)?.result;
@@ -444,6 +445,7 @@ export function StudyMoveList({
                         });
                         const primarySide = studyScoreSide(scores[0]);
                         const sourceScore = stored?.source?.score ?? null;
+                        const sourceText = formatStudyScore(sourceScore);
                         const label =
                             index === 0
                                 ? t("study.position.startLabel")
@@ -553,7 +555,7 @@ export function StudyMoveList({
                                         <span
                                             className={cn(
                                                 "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                                sideClass(mover),
+                                                sideClass(analysisSide),
                                             )}
                                         >
                                             <span className="sr-only">
@@ -566,13 +568,17 @@ export function StudyMoveList({
                                         <span
                                             className={cn(
                                                 "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
-                                                sideClass(mover),
+                                                sideClass(
+                                                    sourceText
+                                                        ? displayScoreSide(sourceScore)
+                                                        : null,
+                                                ),
                                             )}
                                         >
                                             <span className="sr-only">
                                                 {t("study.moveList.importedEvaluationLabel")}{" "}
                                             </span>
-                                            {formatStudyScore(sourceScore) || <MissingScore />}
+                                            {sourceText || <MissingScore />}
                                         </span>
                                     )}
                                 </button>
