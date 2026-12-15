@@ -3103,8 +3103,8 @@ dependencies = [
 
 [[package]]
 name = "rshogi-core"
-version = "0.10.1"
-source = "git+https://github.com/SH11235/rshogi.git?rev=e40315c9b10a6da4394876b4d1c994285759e6db#e40315c9b10a6da4394876b4d1c994285759e6db"
+version = "0.9.1"
+source = "git+https://github.com/SH11235/rshogi.git?rev=617e949376786d9fc7a46beb96884f2cd503cf19#617e949376786d9fc7a46beb96884f2cd503cf19"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -3119,7 +3119,7 @@ dependencies = [
 [[package]]
 name = "rshogi-csa"
 version = "0.1.0"
-source = "git+https://github.com/SH11235/rshogi.git?rev=e40315c9b10a6da4394876b4d1c994285759e6db#e40315c9b10a6da4394876b4d1c994285759e6db"
+source = "git+https://github.com/SH11235/rshogi.git?rev=617e949376786d9fc7a46beb96884f2cd503cf19#617e949376786d9fc7a46beb96884f2cd503cf19"
 dependencies = [
  "anyhow",
 ]
@@ -3127,7 +3127,7 @@ dependencies = [
 [[package]]
 name = "rshogi-csa-client"
 version = "0.1.0"
-source = "git+https://github.com/SH11235/rshogi.git?rev=e40315c9b10a6da4394876b4d1c994285759e6db#e40315c9b10a6da4394876b4d1c994285759e6db"
+source = "git+https://github.com/SH11235/rshogi.git?rev=617e949376786d9fc7a46beb96884f2cd503cf19#617e949376786d9fc7a46beb96884f2cd503cf19"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3148,7 +3148,7 @@ dependencies = [
 [[package]]
 name = "rshogi-csa-server"
 version = "0.1.0"
-source = "git+https://github.com/SH11235/rshogi.git?rev=e40315c9b10a6da4394876b4d1c994285759e6db#e40315c9b10a6da4394876b4d1c994285759e6db"
+source = "git+https://github.com/SH11235/rshogi.git?rev=617e949376786d9fc7a46beb96884f2cd503cf19#617e949376786d9fc7a46beb96884f2cd503cf19"
 dependencies = [
  "chrono",
  "rand 0.9.5",

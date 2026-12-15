@@ -41,8 +41,8 @@ serde_json = "1"
 # Cargo.lock 上の rshogi-core 重複 (registry 版 vs git 版) を解消する。
 # rev を更新する場合は rshogi-csa-client と packages/rust-core/Cargo.toml の rev も同じ値に揃える
 # (build.rs が両方の Cargo.lock を照合する)。
-rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "e40315c9b10a6da4394876b4d1c994285759e6db", default-features = false, features = ["search-pass-rules", "search-updates"] }
-rshogi-csa-client = { git = "https://github.com/SH11235/rshogi.git", rev = "e40315c9b10a6da4394876b4d1c994285759e6db", default-features = false, features = ["tcp", "websocket"] }
+rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "617e949376786d9fc7a46beb96884f2cd503cf19", default-features = false, features = ["search-pass-rules", "search-updates"] }
+rshogi-csa-client = { git = "https://github.com/SH11235/rshogi.git", rev = "617e949376786d9fc7a46beb96884f2cd503cf19", default-features = false, features = ["tcp", "websocket"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 toml = "0.8"
 anyhow = "1"
