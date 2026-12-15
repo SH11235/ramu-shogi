@@ -95,6 +95,8 @@ interface ShogiMatchConfig {
      * 局面編集・平手に戻すを出さない。
      */
     viewerMode: boolean;
+    /** 観戦の棋譜を表示する設定。 */
+    spectateMode?: boolean;
     reviewReady: boolean;
     /**
      * PC の盤のすぐ上（対局時計の位置）に出す内容。指定すると対局時計の代わりに出る
@@ -158,6 +160,7 @@ export function ShogiMatchProvider({ config, children }: ShogiMatchProviderProps
         aiPresetKeys: config.aiPresetKeys ?? defaultConfig.aiPresetKeys,
         kifuImportExtra: config.kifuImportExtra ?? defaultConfig.kifuImportExtra,
         viewerMode: config.viewerMode ?? defaultConfig.viewerMode,
+        spectateMode: config.spectateMode,
         reviewReady: config.reviewReady ?? defaultConfig.reviewReady,
         boardTopContent: config.boardTopContent ?? defaultConfig.boardTopContent,
         mobileHeaderContent: config.mobileHeaderContent ?? defaultConfig.mobileHeaderContent,
