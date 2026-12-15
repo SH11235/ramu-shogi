@@ -1,5 +1,6 @@
 import type { EngineEvent } from "@shogi/engine-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ipcEvents from "../fixtures/ipc-events.json";
 import type { TauriIpc } from "./index";
 import { createTauriEngineClient, getLegalMoves } from "./index";
 
@@ -330,7 +331,7 @@ describe("createTauriEngineClient", () => {
             await client.init();
 
             expect(mockInvoke).toHaveBeenCalledWith("engine_init", { opts: undefined });
-            expect(mockListen).toHaveBeenCalledWith("engine://event", expect.any(Function));
+            expect(mockListen).toHaveBeenCalledWith(ipcEvents.engine, expect.any(Function));
         });
 
         it("init オプションを正しく渡す", async () => {
