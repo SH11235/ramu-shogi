@@ -121,6 +121,18 @@
         --panel-width: 400px; /* 右サイドパネルの幅 */
     }
 
+    /* 日本語の明朝にない字だけ別の書体になるのを避け、表示言語に合う端末の書体を優先する。 */
+    :root:lang(zh-CN) {
+        --font-display:
+            "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "SimSun", "Microsoft YaHei", serif;
+    }
+
+    :root:lang(zh-TW) {
+        --font-display:
+            "Noto Serif TC", "Noto Serif CJK TC", "Songti TC", "PMingLiU", "Microsoft JhengHei",
+            serif;
+    }
+
     .dark,
     [data-theme="dark"] {
         --study-ai-1: 265 55% 78%;
