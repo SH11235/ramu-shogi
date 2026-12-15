@@ -34,7 +34,6 @@
     "live.byoyomiClockLabel": "秒読み {time}",
     "live.playerClocksLabel": "対局者と残り時間",
     "live.infoLabel": "観戦情報",
-    "live.gameIdLabel": "対局 ID",
     "live.principalVariationLabel": "読み筋",
     "live.recordParseError": "終局済み棋譜の解析に失敗しました: {detail}",
     "live.recordLoadError": "終局済み棋譜の読み込みに失敗しました: {detail}",
@@ -148,7 +147,6 @@
     "live.resultLabel": "{winnerLabel} ({reason})",
     "live.moveCountLabel": "{count, plural, other {#<unit>手</unit>}}",
     "live.lastMoveTimeLabel": "直前手 {seconds, plural, other {#秒}}",
-    "live.gameIdValueLabel": "対局 ID: {gameId}",
     "live.errorLabel": "エラー: {detail}",
     "event.floodgateLabel": "Floodgate {time}"
 }
