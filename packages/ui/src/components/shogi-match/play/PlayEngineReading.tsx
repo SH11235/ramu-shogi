@@ -11,7 +11,7 @@
 import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
-import { t, tRich } from "@shogi/i18n";
+import { formatNumber, t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
@@ -238,7 +238,14 @@ function ReadingDetail({
  * 対局者の帯に置く、AI の読みの数字（深さ・局面数）。考え中はその途中経過、考え終えたら最後の手の値。
  * 押すと詳しく出す（PC は帯の下、スマホは下から出るシート）。
  */
-export function PlayBarReading({ owner }: { owner: Player }): ReactElement | null {
+export function PlayBarReading({
+    owner,
+    fitPlayerBar = false,
+}: {
+    owner: Player;
+    /** 対局者の帯の幅に収める。対局者の帯を使わない下側の状態表示は従来どおり。 */
+    fitPlayerBar?: boolean;
+}): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
     const { positionHistory } = useNavigation();
@@ -262,6 +269,7 @@ export function PlayBarReading({ owner }: { owner: Player }): ReactElement | nul
         : lastMove
           ? readingTitle(lastMove)
           : "";
+    const depthText = t("match.engineReading.depthCompactValue", { depth: reading.depth });
     const trigger = (
         <button
             type="button"
@@ -271,14 +279,40 @@ export function PlayBarReading({ owner }: { owner: Player }): ReactElement | nul
                 nodes: reading.nodes === undefined ? "" : formatNodeCount(reading.nodes),
             })}
             className={cn(
-                "shrink-0 whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                fitPlayerBar ? "relative min-w-0 max-w-full overflow-hidden" : "shrink-0",
                 live ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
             )}
             onClick={isMobile ? () => setOpen(true) : undefined}
         >
-            {t("match.engineReading.depthCompactValue", { depth: reading.depth })}
-            {/* 幅の狭い端末では、名前を削らないよう深さだけにする。 */}
-            <span className="max-[479px]:hidden">{nodesText}</span>
+            {fitPlayerBar ? (
+                <>
+                    {/* 幅を計る文字と表示を分け、狭いときにも深さの数字を省略しない。 */}
+                    <span aria-hidden className="invisible">
+                        {depthText}
+                        <span className="hidden @[29rem]/player-bar:inline">{nodesText}</span>
+                    </span>
+                    <span
+                        aria-hidden
+                        className="@container/reading-caption absolute inset-x-1 inset-y-0 flex items-center justify-center"
+                    >
+                        <span className="hidden min-w-0 truncate @[3rem]/reading-caption:inline">
+                            {depthText}
+                            <span className="hidden @[29rem]/player-bar:@[8rem]/reading-caption:inline">
+                                {nodesText}
+                            </span>
+                        </span>
+                        <span className="@[3rem]/reading-caption:hidden">
+                            D{formatNumber(reading.depth)}
+                        </span>
+                    </span>
+                </>
+            ) : (
+                <>
+                    {depthText}
+                    <span className="max-[479px]:hidden">{nodesText}</span>
+                </>
+            )}
         </button>
     );
     const detail = (

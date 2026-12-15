@@ -153,7 +153,7 @@ export function PlayPlayerBar({
     return (
         <div
             className={cn(
-                "flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 transition-colors",
+                "@container/player-bar flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 transition-colors",
                 isTurn ? "bg-wafuu-kin/20 ring-1 ring-wafuu-kin/60" : "bg-transparent",
                 className,
             )}
@@ -163,12 +163,16 @@ export function PlayPlayerBar({
                 {bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel)}
             </span>
             {!bothHumans && (
-                // 幅の狭い端末では、名前が切れないよう先後と強さを省く（先後は駒の向きと印で分かる）。
-                // AI の読みを並べるときは、読みの方を残す。
+                // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
+                // パス権も書く対局では、名前と時間に幅を残す。
                 <span
                     className={cn(
                         "hidden shrink-0 text-xs text-wafuu-sumi-light",
-                        showReading ? "min-[480px]:inline" : "min-[400px]:inline",
+                        passText
+                            ? "@[28rem]/player-bar:inline"
+                            : showReading
+                              ? "@[22rem]/player-bar:inline"
+                              : "@[17.5rem]/player-bar:inline",
                     )}
                 >
                     {sideLabel}
@@ -176,13 +180,17 @@ export function PlayPlayerBar({
                 </span>
             )}
             {showReading && (
-                <span className="ml-auto flex min-w-0 justify-end">
-                    <PlayBarReading owner={owner} />
+                <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
+                    <PlayBarReading owner={owner} fitPlayerBar />
                 </span>
             )}
             <span
                 className={cn(
-                    "shrink-0 whitespace-nowrap text-sm tabular-nums",
+                    "whitespace-nowrap text-sm tabular-nums",
+                    // パス権と時計が長いときは、まずパス権の文字を詰め、時計を残す。
+                    passText
+                        ? "grid min-w-min shrink-[3] grid-cols-[minmax(0,1fr)_auto]"
+                        : "shrink-0",
                     !showReading && "ml-auto",
                     urgent
                         ? "font-semibold text-wafuu-shu"
@@ -191,7 +199,11 @@ export function PlayPlayerBar({
                           : "text-wafuu-sumi-light",
                 )}
             >
-                {passText ? `${passText} ・ ` : ""}
+                {passText && (
+                    <span className="truncate" title={passText}>
+                        {passText} ・{" "}
+                    </span>
+                )}
                 {timeText}
             </span>
         </div>
