@@ -196,6 +196,11 @@
     }
 }
 
+/* 盤外の筋・段ラベルの文字専用。座標の余白とマス内の文字には使わない。 */
+@utility text-board-coordinate {
+    font-size: 13px;
+}
+
 /* 焦点を受ける要素の外に印を出すとき (隠した入力欄の隣の表示など) に、既定の規則と同じ印を付ける */
 @utility focus-ring {
     outline: var(--focus-ring-width) solid hsl(var(--ring));

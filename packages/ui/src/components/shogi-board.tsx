@@ -11,6 +11,20 @@ import { formatSquare, getBoardLabels } from "./shogi-match/utils/coordinateForm
 
 type ShogiBoardOwner = "sente" | "gote";
 
+// 盤の余白は従来の 11px の文字で取り、広い画面では文字だけを大きくする。
+function BoardCoordinateLabel({ label }: { label: string }): ReactElement {
+    return (
+        <span className="relative">
+            <span aria-hidden="true" className="invisible">
+                {label}
+            </span>
+            <span className="absolute inset-0 flex items-center justify-center text-wafuu-sumi-light lg:text-board-coordinate">
+                {label}
+            </span>
+        </span>
+    );
+}
+
 /**
  * `--shogi-cell-size` を指定しないときのマスの大きさ（px）。Tailwind のクラスは文字列のまま書く必要が
  * あるので、`var(--shogi-cell-size,48px)` の 48 は各所に直接書く（apps/web の shogi-cell-size.test.ts で値をそろえる）。
@@ -216,13 +230,13 @@ export function ShogiBoard({
             {/* 盤外ラベル: 筋（上） */}
             <div
                 className={cn(
-                    "grid grid-cols-9 py-0.5 text-center text-[11px] font-semibold text-muted-foreground ml-[1.25em] mr-[1.25em]",
+                    "grid grid-cols-9 py-0.5 text-center text-[11px] font-semibold ml-[1.25em] mr-[1.25em]",
                     showBoardLabels ? "visible" : "invisible",
                     !hasLabelSpace && "hidden",
                 )}
             >
                 {files.map((label) => (
-                    <span key={label}>{label}</span>
+                    <BoardCoordinateLabel key={label} label={label} />
                 ))}
             </div>
             <div className={cn("flex", !hasLabelSpace && "justify-center")}>
@@ -527,13 +541,13 @@ export function ShogiBoard({
                 {/* 盤外ラベル: 段（右） */}
                 <div
                     className={cn(
-                        "flex flex-col justify-around px-0.5 text-[11px] font-semibold text-muted-foreground",
+                        "flex flex-col justify-around px-0.5 text-[11px] font-semibold",
                         showBoardLabels ? "visible" : "invisible",
                         !hasLabelSpace && "hidden",
                     )}
                 >
                     {ranks.map((label) => (
-                        <span key={label}>{label}</span>
+                        <BoardCoordinateLabel key={label} label={label} />
                     ))}
                 </div>
             </div>
