@@ -2628,6 +2628,10 @@ export interface MessageArgs {
     "uiMisc.boardPattern.checkeredLabel": undefined;
     "uiMisc.boardPattern.plainLabel": undefined;
     "uiMisc.floatingWindow.dragHandleLabel": undefined;
+    "uiMisc.kifuKeyboardHelp.close": undefined;
+    "uiMisc.kifuKeyboardHelp.description": undefined;
+    "uiMisc.kifuKeyboardHelp.scrollHint": undefined;
+    "uiMisc.kifuKeyboardHelp.title": undefined;
     "uiMisc.mobileGameInfo.panelTitle": undefined;
     "viewer.clock.byoyomiLabel": { "byoyomi": string | number };
     "viewer.clock.incrementLabel": { "increment": string | number };

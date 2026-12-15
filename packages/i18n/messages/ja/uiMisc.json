@@ -1,4 +1,8 @@
 {
+    "kifuKeyboardHelp.title": "キーボード操作",
+    "kifuKeyboardHelp.description": "棋譜の手順をたどる",
+    "kifuKeyboardHelp.scrollHint": "候補手などのスクロール欄では、上下キーと Home / End は欄内の移動に使います。",
+    "kifuKeyboardHelp.close": "閉じる",
     "mobileGameInfo.panelTitle": "対局情報",
     "floatingWindow.dragHandleLabel": "ウィンドウ移動ハンドル",
     "boardPattern.plainLabel": "無地",
