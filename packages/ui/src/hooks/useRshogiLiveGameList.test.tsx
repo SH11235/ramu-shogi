@@ -102,11 +102,103 @@ describe("useRshogiLiveGameList", () => {
         act(() => {
             pending = result.current.loadMore();
         });
+        const signal = mockFetchRshogiLiveGameList.mock.calls[1]?.[0].signal as AbortSignal;
         unmount();
+        expect(signal.aborted).toBe(true);
         // アンマウントで abort 済み。解決/拒否どちらが先でも throw せず完了する。
         resolveLoadMore({ liveGames: [game("g2")], nextCursor: undefined });
         await act(async () => {
             await pending;
         });
     });
+    it.each([
+        { manual: false, refreshFails: false, paginationFails: false },
+        { manual: false, refreshFails: false, paginationFails: true },
+        { manual: false, refreshFails: true, paginationFails: false },
+        { manual: true, refreshFails: false, paginationFails: false },
+    ])(
+        "先頭ページ更新を追加取得が汚さない: %o",
+        async ({ manual, refreshFails, paginationFails }) => {
+            vi.useFakeTimers();
+            let finishMore: (value: unknown) => void = () => {};
+            let failMore: (error: Error) => void = () => {};
+            let finishRefresh: (value: unknown) => void = () => {};
+            let failRefresh: (error: Error) => void = () => {};
+            mockFetchRshogiLiveGameList
+                .mockResolvedValueOnce({ liveGames: [game("old-first")], nextCursor: "old-cursor" })
+                .mockImplementationOnce(
+                    () =>
+                        new Promise((resolve, reject) => {
+                            finishMore = resolve;
+                            failMore = reject;
+                        }),
+                )
+                .mockImplementationOnce(
+                    () =>
+                        new Promise((resolve, reject) => {
+                            finishRefresh = resolve;
+                            failRefresh = reject;
+                        }),
+                )
+                .mockResolvedValueOnce({ liveGames: [game("next")], nextCursor: undefined });
+            const { result, unmount } = renderHook(() => useRshogiLiveGameList(undefined));
+            try {
+                await act(async () => {});
+                let pagination: Promise<void> = Promise.resolve();
+                act(() => {
+                    pagination = result.current.loadMore();
+                });
+                const signal = mockFetchRshogiLiveGameList.mock.calls[1]?.[0].signal as AbortSignal;
+                if (manual) {
+                    act(() => result.current.refresh());
+                } else {
+                    await act(() => vi.advanceTimersByTimeAsync(60_000));
+                }
+                expect(result.current.isLoading).toBe(true);
+
+                if (paginationFails) {
+                    await act(async () => {
+                        failMore(new Error("stale-pagination-error"));
+                        await pagination;
+                    });
+                    expect(result.current.isLoading).toBe(true);
+                    expect(result.current.errorMessage).toBeNull();
+                }
+                await act(async () => {
+                    if (refreshFails) {
+                        failRefresh(new Error("refresh-error"));
+                    } else {
+                        finishRefresh({
+                            liveGames: [game("fresh-first")],
+                            nextCursor: "fresh-cursor",
+                        });
+                    }
+                });
+                if (!paginationFails) {
+                    await act(async () => {
+                        finishMore({ liveGames: [game("stale-next")], nextCursor: undefined });
+                        await pagination;
+                    });
+                }
+
+                expect(result.current.games.map((g) => g.gameId)).toEqual([
+                    refreshFails ? "old-first" : "fresh-first",
+                ]);
+                expect(result.current.errorMessage).toBe(refreshFails ? "refresh-error" : null);
+                expect(result.current.hasMore).toBe(true);
+                expect(result.current.isLoading).toBe(false);
+                expect(signal.aborted).toBe(true);
+                await act(() => result.current.loadMore());
+                expect(mockFetchRshogiLiveGameList).toHaveBeenLastCalledWith(
+                    expect.objectContaining({
+                        cursor: refreshFails ? "old-cursor" : "fresh-cursor",
+                    }),
+                );
+                expect(result.current.isLoading).toBe(false);
+            } finally {
+                unmount();
+                vi.useRealTimers();
+            }
+        },
+    );
 });
