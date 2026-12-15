@@ -238,7 +238,14 @@ function ReadingDetail({
  * 対局者の帯に置く、AI の読みの数字（深さ・局面数）。考え中はその途中経過、考え終えたら最後の手の値。
  * 押すと詳しく出す（PC は帯の下、スマホは下から出るシート）。
  */
-export function PlayBarReading({ owner }: { owner: Player }): ReactElement | null {
+export function PlayBarReading({
+    owner,
+    fitPlayerBar = false,
+}: {
+    owner: Player;
+    /** 対局者の帯の幅に収める。対局者の帯を使わない下側の状態表示は従来どおり。 */
+    fitPlayerBar?: boolean;
+}): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
     const { positionHistory } = useNavigation();
@@ -271,14 +278,21 @@ export function PlayBarReading({ owner }: { owner: Player }): ReactElement | nul
                 nodes: reading.nodes === undefined ? "" : formatNodeCount(reading.nodes),
             })}
             className={cn(
-                "shrink-0 whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                fitPlayerBar ? "min-w-0 max-w-full truncate" : "shrink-0",
                 live ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
             )}
             onClick={isMobile ? () => setOpen(true) : undefined}
         >
             {t("match.engineReading.depthCompactValue", { depth: reading.depth })}
-            {/* 幅の狭い端末では、名前を削らないよう深さだけにする。 */}
-            <span className="max-[479px]:hidden">{nodesText}</span>
+            {/* 帯が狭いときは深さだけを出し、局面数は詳しい読みと読み上げで伝える。 */}
+            <span
+                className={
+                    fitPlayerBar ? "hidden @[29rem]/player-bar:inline" : "max-[479px]:hidden"
+                }
+            >
+                {nodesText}
+            </span>
         </button>
     );
     const detail = (
