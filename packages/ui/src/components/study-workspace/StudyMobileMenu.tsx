@@ -385,8 +385,8 @@ export function StudyMobileMenu({
                                   ]
                                 : [],
                         },
-                        { key: "position", items: [...positionItems, helpItem] },
-                        { key: "note", items: noteItems },
+                        { key: "position", items: positionItems },
+                        { key: "note", items: [...noteItems, helpItem] },
                     ].filter((group) => group.items.length > 0);
                     return (
                         <>
