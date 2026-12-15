@@ -83,11 +83,22 @@ function saveMetaToStorage(meta: Map<string, StoredNnueMeta>): void {
     localStorage.setItem(META_STORAGE_KEY, JSON.stringify(arr));
 }
 
+/** コード付きの失敗 (`{ code, message }`) を、画面がコードから文を作れる Error にして投げ直す。 */
+function withCommandErrors(invoke: InvokeFn): InvokeFn {
+    return (async (command: string, args?: Parameters<InvokeFn>[1]) => {
+        try {
+            return await invoke(command, args);
+        } catch (reason) {
+            throw toEngineCommandError(reason);
+        }
+    }) as InvokeFn;
+}
+
 /**
  * Tauri 向け NnueStorage を作成
  */
 export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): NnueStorage {
-    const invoke = options.invoke ?? tauriInvoke;
+    const invoke = withCommandErrors(options.invoke ?? tauriInvoke);
     const metaCache = loadMetaFromStorage();
     const hydrate = async (meta: StoredNnueMeta): Promise<StoredNnueMeta> => {
         if (

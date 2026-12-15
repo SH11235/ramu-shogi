@@ -93,8 +93,13 @@ impl ToolsState {
             .path()
             .app_data_dir()
             .expect("failed to get app data dir");
+        // 開発中は、手元で build した runner を環境変数で指せる (同梱物を作らずにジョブを動かせる)。
+        let runner = std::env::var_os("RAMU_TOOLS_RUNNER")
+            .filter(|_| cfg!(debug_assertions))
+            .map(PathBuf::from);
+        let host = ToolsHost::new(data_dir, bundle_source(app)).with_runner_override(runner);
         Self {
-            host: Arc::new(ToolsHost::new(data_dir, bundle_source(app))),
+            host: Arc::new(host),
             active: Mutex::default(),
             close_handler_ready: AtomicBool::new(false),
             close_allowed: AtomicBool::new(false),
@@ -103,6 +108,17 @@ impl ToolsState {
 
     fn active_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = lock(&self.active).keys().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    /// 停止を頼めば止まるジョブ。状態を確かめられないジョブは、閉じる妨げにしない。
+    fn stoppable_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = lock(&self.active)
+            .iter()
+            .filter(|(_, seen)| seen.state != JobState::Unknown)
+            .map(|(job_id, _)| job_id.clone())
+            .collect();
         ids.sort();
         ids
     }
@@ -299,7 +315,7 @@ fn stop_all(host: &ToolsHost, job_ids: &[String], mode: StopMode) {
 /// (呼んだ側は要求を止める)。
 fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
     let state = app.state::<ToolsState>();
-    let job_ids = state.active_ids();
+    let job_ids = state.stoppable_ids();
     let on_close = load_settings(app)
         .map(|settings| settings.on_close)
         .unwrap_or_default();
@@ -594,7 +610,7 @@ pub(crate) async fn tools_close_stop_all(
     state: State<'_, ToolsState>,
     mode: StopMode,
 ) -> ToolsResult<Vec<String>> {
-    let (host, job_ids) = (Arc::clone(&state.host), state.active_ids());
+    let (host, job_ids) = (Arc::clone(&state.host), state.stoppable_ids());
     blocking(move || {
         stop_all(&host, &job_ids, mode);
         Ok(job_ids)
@@ -610,7 +626,7 @@ pub(crate) async fn tools_close_proceed(
     state: State<'_, ToolsState>,
 ) -> ToolsResult<()> {
     watch_once(&app, &state, true);
-    if !KEEPS_RUNNING_AFTER_EXIT && !state.active_ids().is_empty() {
+    if !KEEPS_RUNNING_AFTER_EXIT && !state.stoppable_ids().is_empty() {
         return Err(ToolsError::new(
             ToolsErrorCode::JobsStillRunning,
             "Jobs are still running and cannot outlive the app on this OS",

@@ -1,0 +1,450 @@
+{
+    "schema": 1,
+    "tool": "shuffle_psv",
+    "package_version": "0.1.0",
+    "build": {
+        "commit": null,
+        "features": [
+            "nnue-arch",
+            "dlshogi-onnx"
+        ]
+    },
+    "capabilities": {
+        "validate_only": true,
+        "job_status_file": true,
+        "job_stop_file": true,
+        "resume": {
+            "mode": "none",
+            "args": []
+        }
+    },
+    "command": {
+        "name": "shuffle_psv",
+        "about": "PSVファイル内のレコードをシャッフル\n\nPackedSfenValue形式（40バイト/レコード）のファイルをシャッフルして出力",
+        "long_about": null,
+        "args": [
+            {
+                "id": "input",
+                "long": "input",
+                "short": "i",
+                "positional": false,
+                "index": null,
+                "help": "入力PSVファイル",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": true,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "input_file",
+                    "file_kinds": [
+                        "psv",
+                        "bin"
+                    ],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "io",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "output",
+                "long": "output",
+                "short": "o",
+                "positional": false,
+                "index": null,
+                "help": "出力PSVファイル",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": true,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "output_file",
+                    "file_kinds": [
+                        "psv",
+                        "bin"
+                    ],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "io",
+                    "dangers": [
+                        "overwrites_output"
+                    ],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "seed",
+                "long": "seed",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "乱数シード（再現性のため）",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "chunk_size",
+                "long": "chunk-size",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "チャンクサイズ（レコード数） 大規模ファイル用。この数のレコードをメモリに保持 デフォルト: 0（全レコードをメモリに読み込む）",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "0"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "records",
+                    "section": "basic",
+                    "dangers": [
+                        "loads_all_into_memory"
+                    ],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "force",
+                "long": "force",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "メモリ不足でも強制続行",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "advanced",
+                    "dangers": [
+                        "skips_memory_check"
+                    ],
+                    "gui": "blocked"
+                }
+            },
+            {
+                "id": "delete_chunk_files",
+                "long": "delete-chunk-files",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Pass 2 で出力へ書き終えたチャンクファイルを削除（チャンク方式のみ）",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "advanced",
+                    "dangers": [
+                        "deletes_recovery_data"
+                    ],
+                    "gui": "blocked"
+                }
+            },
+            {
+                "id": "delete_input_after_pass1",
+                "long": "delete-input-after-pass1",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Pass 1 が完全に成功した後で入力ファイルを削除（チャンク方式のみ）",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "advanced",
+                    "dangers": [
+                        "deletes_input"
+                    ],
+                    "gui": "blocked"
+                }
+            },
+            {
+                "id": "describe_json",
+                "long": "describe-json",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "引数定義を JSON で標準出力に出して終わる。この引数 1 つだけで呼ぶ。",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            },
+            {
+                "id": "validate_only",
+                "long": "validate-only",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "引数だけを検証し、結果を JSON で標準出力に出して終わる。",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            },
+            {
+                "id": "job_status_file",
+                "long": "job-status-file",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "実行中の状態を JSON で書き続けるファイル。",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            },
+            {
+                "id": "job_stop_file",
+                "long": "job-stop-file",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "このファイルが現れたら、Ctrl-C の 1 回目と同じ穏やかな停止を始める。",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            }
+        ],
+        "subcommands": [],
+        "subcommand_required": false
+    }
+}

@@ -290,22 +290,21 @@ fn emit(
             return fail(id, ValuesErrorReason::ContainsDelimiter, separator);
         }
         words.push(format!("{name}={}", texts.join(separator)));
+    } else if arg.value.repeatable {
+        // 何度も書ける引数は、1 回に複数の値を取れる定義でも値ごとに書く (どちらの定義でも通り、
+        // `-` で始まる値も壊れない)。
+        words.extend(texts.iter().map(|text| format!("{name}={text}")));
     } else if arg.value.max_values != Some(1) {
         check_count(arg, texts.len())?;
-        if !texts.iter().any(|text| text.starts_with('-')) {
-            words.push(name);
-            words.extend(texts);
-        } else if arg.value.repeatable {
-            words.extend(texts.iter().map(|text| format!("{name}={text}")));
-        } else {
+        if texts.iter().any(|text| text.starts_with('-')) {
             return fail(
                 id,
                 ValuesErrorReason::DashValue,
                 "a value starting with - cannot be passed",
             );
         }
-    } else if arg.value.repeatable {
-        words.extend(texts.iter().map(|text| format!("{name}={text}")));
+        words.push(name);
+        words.extend(texts);
     } else if from_array {
         return fail(id, ValuesErrorReason::WrongType, "takes a single value");
     } else {
@@ -655,6 +654,10 @@ mod tests {
 
     #[test]
     fn dash_values_fall_back_to_repeating_only_when_allowed() {
+        assert_eq!(
+            ok(json!({ "many_each": ["a", "b"] })),
+            ["--many-each=a", "--many-each=b"]
+        );
         assert_eq!(
             ok(json!({ "many_each": ["a", "-b"] })),
             ["--many-each=a", "--many-each=-b"]

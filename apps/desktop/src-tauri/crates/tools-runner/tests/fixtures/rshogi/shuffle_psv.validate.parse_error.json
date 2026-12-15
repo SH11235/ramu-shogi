@@ -1,0 +1,1 @@
+{"schema":1,"ok":false,"errors":[{"code":"parse","args":["chunk_size"],"message":"invalid value 'abc' for '--chunk-size <CHUNK_SIZE>': invalid digit found in string"}],"warnings":[],"deferred_checks":[],"plan":null}

@@ -1,4 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import shuffleDescribe from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/shuffle_psv.describe.json";
+import shuffleCompleted from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/shuffle_psv.status.completed.json";
+import shuffleFailed from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/shuffle_psv.status.failed.json";
+import shuffleValidateOk from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/shuffle_psv.validate.ok.json";
+import shuffleParseError from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/shuffle_psv.validate.parse_error.json";
+import tournamentDescribe from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.describe.json";
+import tournamentRunning from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.running.json";
+import tournamentStopping from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.stopping.json";
+import tournamentValidateOk from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.validate.ok.json";
 import {
     closeRequests,
     engineChoices,
@@ -26,7 +35,10 @@ import {
     isToolsCommandError,
     JOB_UPDATED_EVENT,
     type JobState,
+    type ToolDescribe,
+    type ToolStatus,
     type ToolsErrorCode,
+    type Validation,
     valuesErrorOf,
 } from "./api";
 
@@ -65,7 +77,6 @@ describe("tools api", () => {
             outputConflict: true,
             outputInAppData: true,
             nnueNotFound: true,
-            nnueInUse: true,
             runnerUnavailable: true,
             jobNotFound: true,
             jobActive: true,
@@ -100,6 +111,24 @@ describe("tools api", () => {
         for (const sample of samples) {
             expect(sample.length).toBeGreaterThan(0);
         }
+    });
+
+    it("rshogi のツールが実際に出した JSON が、ツール側の型に合う", () => {
+        const describes: ToolDescribe[] = [shuffleDescribe, tournamentDescribe];
+        const statuses: ToolStatus[] = [
+            shuffleCompleted,
+            shuffleFailed,
+            tournamentRunning,
+            tournamentStopping,
+        ];
+        const validations: Validation[] = [
+            shuffleValidateOk,
+            shuffleParseError,
+            tournamentValidateOk,
+        ];
+        expect(describes.map((describe) => describe.tool)).toEqual(["shuffle_psv", "tournament"]);
+        expect(statuses.map((status) => status.state)).toContain("stopping");
+        expect(validations.map((validation) => validation.ok)).toEqual([true, false, true]);
     });
 
     it("command の名前と、最上位だけ camelCase の引数で呼ぶ", async () => {

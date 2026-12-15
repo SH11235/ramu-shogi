@@ -438,7 +438,7 @@ fn judges_launching_orphaned_and_interrupted_without_a_runner() {
 }
 
 fn job_survives_its_launcher(name: &str, kill_launcher: bool) {
-    let mut job = Job::new(name, &["--seconds=3"]);
+    let mut job = Job::new(name, &["--seconds=120"]);
     let mode = if kill_launcher {
         "--launch-runner-and-hang"
     } else {
@@ -461,16 +461,17 @@ fn job_survives_its_launcher(name: &str, kill_launcher: bool) {
     }
     job.children.push(launcher);
 
-    let seq_after_exit = job.wait_running();
+    let state = job.wait_running();
     let seq = |job: &Job| read_json_value(&job.path(STATUS_FILE)).and_then(|s| s["seq"].as_u64());
-    let before = seq(&job).unwrap();
+    let before = wait_for("the status", || seq(&job));
     wait_for("progress after the launcher is gone", || {
         (seq(&job)? > before + 5).then_some(())
     });
-    assert!(process::start_id(seq_after_exit.runner_pid).is_some());
+    assert!(process::start_id(state.runner_pid).is_some());
+    assert_eq!(job.judged(), JobState::Running);
 
-    let result = job.wait_result();
-    assert_eq!(result.outcome, "completed");
+    job.request_stop(StopMode::Graceful);
+    assert_eq!(job.wait_result().outcome, "stopped");
     job.final_state();
 }
 

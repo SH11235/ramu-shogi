@@ -21,8 +21,6 @@ pub enum ToolsErrorCode {
     /// 出力先がアプリのデータ置き場の中にある。`detail` はそのパス。
     OutputInAppData,
     NnueNotFound,
-    /// 実行中のジョブが使っている評価関数は変えられない。
-    NnueInUse,
     /// 同梱の runner が無く、ジョブを起動できない。
     RunnerUnavailable,
     JobNotFound,

@@ -231,6 +231,8 @@ pub struct ToolsHost {
     bundle_source: Option<PathBuf>,
     bundle: OnceLock<Result<Option<Arc<InstalledBundle>>, String>>,
     describes: DescribeCache,
+    /// 同梱物の代わりに使う runner (開発中に、手元で build したものを指す)。
+    runner_override: Option<PathBuf>,
     /// 重なりの検査から `request.json` を置くまでを、他の開始と入れ違いにしない。
     start_guard: Mutex<()>,
 }
@@ -255,8 +257,25 @@ impl ToolsHost {
             bundle_source,
             bundle: OnceLock::new(),
             describes,
+            runner_override: None,
             start_guard: Mutex::new(()),
         }
+    }
+
+    pub fn with_runner_override(mut self, runner: Option<PathBuf>) -> Self {
+        self.runner_override = runner;
+        self
+    }
+
+    fn runner(&self) -> Result<PathBuf, ToolsError> {
+        if let Some(runner) = &self.runner_override {
+            return Ok(runner.clone());
+        }
+        self.bundled_program("runner", None)
+            .map_err(|error| {
+                ToolsError::with_detail(Code::RunnerUnavailable, "Runner unavailable", error)
+            })?
+            .ok_or_else(|| ToolsError::new(Code::RunnerUnavailable, "No bundled runner"))
     }
 
     pub fn tools_dir(&self) -> PathBuf {
@@ -667,12 +686,7 @@ impl ToolsHost {
                 path,
             ));
         }
-        let runner = self
-            .bundled_program("runner", None)
-            .map_err(|error| {
-                ToolsError::with_detail(Code::RunnerUnavailable, "Runner unavailable", error)
-            })?
-            .ok_or_else(|| ToolsError::new(Code::RunnerUnavailable, "No bundled runner"))?;
+        let runner = self.runner()?;
 
         let job_dir = self.jobs_dir().join(&args.job_id);
         let status_arg = format!("--job-status-file={}", job_dir.join(STATUS_FILE).display());
@@ -985,7 +999,8 @@ impl ToolsHost {
                 .and_then(|status| status.get("resumable")?.as_bool())
                 .unwrap_or(false),
         };
-        let original = current
+        let same_executable = current
+            .clone()
             .filter(|tool| tool.sha256 == request.tool.sha256)
             .or_else(|| self.original_tool(&request));
         let resume = if job.state.is_active() {
@@ -993,19 +1008,21 @@ impl ToolsHost {
         } else if !resumable {
             refuse("not_resumable")
         } else {
-            match original {
-                None => refuse("tool_changed"),
+            match same_executable.as_ref().or(current.as_ref()) {
+                None => refuse("tool_missing"),
                 Some(tool) => {
                     let resume = &tool.describe.parsed.capabilities.resume;
                     match resume.mode {
-                        ResumeMode::Rerun => offer(request.values.clone()),
-                        ResumeMode::Flag => {
+                        ResumeMode::Rerun if current.is_some() => offer(request.values.clone()),
+                        ResumeMode::Rerun => refuse("tool_missing"),
+                        ResumeMode::Flag if same_executable.is_some() => {
                             let mut values = request.values.clone();
                             for id in &resume.args {
                                 values.insert(id.clone(), Value::Bool(true));
                             }
                             offer(values)
                         }
+                        ResumeMode::Flag => refuse("tool_changed"),
                         ResumeMode::None | ResumeMode::Unknown => refuse("not_supported"),
                     }
                 }
@@ -1073,20 +1090,16 @@ impl ToolsHost {
     }
 }
 
-/// 続きからの実行か。フラグで続けるツールは、そのフラグが全部立っているとき。
+/// 元と同じ実行ファイルが要る「続きから」か。フラグで続けるツールの、そのフラグが全部立っているとき
+/// (同じ引数でもう一度実行すると済んだ分を飛ばすツールは、今のツールで実行する)。
 fn is_resume(tool: &ResolvedTool, values: &Map<String, Value>) -> bool {
     let resume = &tool.describe.parsed.capabilities.resume;
-    match resume.mode {
-        ResumeMode::Rerun => true,
-        ResumeMode::Flag => {
-            !resume.args.is_empty()
-                && resume
-                    .args
-                    .iter()
-                    .all(|id| values.get(id) == Some(&Value::Bool(true)))
-        }
-        ResumeMode::None | ResumeMode::Unknown => false,
-    }
+    resume.mode == ResumeMode::Flag
+        && !resume.args.is_empty()
+        && resume
+            .args
+            .iter()
+            .all(|id| values.get(id) == Some(&Value::Bool(true)))
 }
 
 fn to_value(value: &impl Serialize) -> Value {

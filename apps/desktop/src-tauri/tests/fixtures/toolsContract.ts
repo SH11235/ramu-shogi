@@ -102,7 +102,6 @@ export const errorCodes = [
     "outputConflict",
     "outputInAppData",
     "nnueNotFound",
-    "nnueInUse",
     "runnerUnavailable",
     "jobNotFound",
     "jobActive",

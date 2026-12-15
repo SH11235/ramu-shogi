@@ -399,7 +399,6 @@ export type ToolsErrorCode =
     | "outputConflict"
     | "outputInAppData"
     | "nnueNotFound"
-    | "nnueInUse"
     | "runnerUnavailable"
     | "jobNotFound"
     | "jobActive"

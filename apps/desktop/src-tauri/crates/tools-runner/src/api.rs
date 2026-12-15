@@ -122,7 +122,6 @@ mod tests {
             OutputConflict,
             OutputInAppData,
             NnueNotFound,
-            NnueInUse,
             RunnerUnavailable,
             JobNotFound,
             JobActive,
@@ -142,7 +141,6 @@ mod tests {
                 | OutputConflict
                 | OutputInAppData
                 | NnueNotFound
-                | NnueInUse
                 | RunnerUnavailable
                 | JobNotFound
                 | JobActive

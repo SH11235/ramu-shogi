@@ -254,7 +254,7 @@ pub struct LoadedDescribe {
 #[derive(Debug)]
 pub struct DescribeCache {
     dir: PathBuf,
-    memory: Mutex<HashMap<String, Result<Arc<LoadedDescribe>, String>>>,
+    memory: Mutex<HashMap<String, Arc<LoadedDescribe>>>,
     hashes: Mutex<HashMap<PathBuf, (Stamp, String)>>,
 }
 
@@ -296,23 +296,26 @@ impl DescribeCache {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(known) = memory.get(sha256) {
-            return known.clone();
+            return Ok(Arc::clone(known));
         }
         let cached = self.dir.join(format!("{sha256}.json"));
-        let loaded = fs::read(&cached)
+        let from_disk = fs::read(&cached)
             .ok()
-            .and_then(|bytes| check_describe(&bytes, expected_tool).ok())
-            .map(Ok)
-            .unwrap_or_else(|| {
+            .and_then(|bytes| check_describe(&bytes, expected_tool).ok());
+        let loaded = match from_disk {
+            Some(loaded) => loaded,
+            None => {
                 let bytes = ask_describe(program)?;
                 let loaded = check_describe(&bytes, expected_tool)?;
                 let _ = fs::create_dir_all(&self.dir);
                 let _ = crate::files::write_replace(&cached, &bytes, false);
-                Ok(loaded)
-            })
-            .map(Arc::new);
-        memory.insert(sha256.to_owned(), loaded.clone());
-        loaded
+                loaded
+            }
+        };
+        // 失敗は覚えない (一度の時間切れで、起動し直すまで使えなくなるのを避ける)。
+        let loaded = Arc::new(loaded);
+        memory.insert(sha256.to_owned(), Arc::clone(&loaded));
+        Ok(loaded)
     }
 }
 
