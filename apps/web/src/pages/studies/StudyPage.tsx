@@ -1,11 +1,5 @@
 import type { GetGameResponse } from "@shogi/api-contract";
-import {
-    applyStudyOps,
-    STUDY_LIMITS,
-    type StudyDocument,
-    type StudyMeta,
-    type StudyOp,
-} from "@shogi/app-core";
+import { STUDY_LIMITS, type StudyDocument, type StudyMeta, type StudyOp } from "@shogi/app-core";
 import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
 import {
     createStudyApiClient,
@@ -15,7 +9,13 @@ import {
     toStudyDocument,
 } from "@shogi/study-client";
 import type { StudyApplyOpsOptions, StudyCommentDraft, StudyWorkspaceViewState } from "@shogi/ui";
-import { downloadTextFile, NnueLibraryDialog, StudyWorkspace, useIsMobile } from "@shogi/ui";
+import {
+    applyOptimisticStudyOps,
+    downloadTextFile,
+    NnueLibraryDialog,
+    StudyWorkspace,
+    useIsMobile,
+} from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
 import {
     studyApiErrorText,
@@ -644,12 +644,7 @@ export default function StudyPage(): ReactElement {
         writes.pending += 1;
         setState((previous) => {
             if (previous.status !== "ready" || previous.studyId !== targetId) return previous;
-            try {
-                return { ...previous, doc: applyStudyOps(previous.doc, ops) };
-            } catch {
-                // 形の正しくない操作。保存層も同じ理由で拒否するので、理由はそちらで出す。
-                return previous;
-            }
+            return applyOptimisticStudyOps(previous, ops);
         });
         // 画面を離れたあとに届いた書き込みは、離れるときの送信に間に合わないので間引かずに送る。
         const flushDelayMs = leftStudyIdsRef.current.has(targetId) ? 0 : options?.syncDelayMs;

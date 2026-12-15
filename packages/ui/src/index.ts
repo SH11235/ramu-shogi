@@ -47,6 +47,7 @@ export type {
     StudyWorkspaceViewState,
 } from "./components/study-workspace";
 export { StudyWorkspace } from "./components/study-workspace";
+export { applyOptimisticStudyOps } from "./components/study-workspace/studyEditState";
 export { downloadTextFile } from "./components/study-workspace/studyFile";
 export type { StudyApplyOpsOptions } from "./components/study-workspace/useStudyAnalysis";
 

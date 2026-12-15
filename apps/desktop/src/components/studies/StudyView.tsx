@@ -7,7 +7,7 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
  * （持ち主の確認、編集の停止、書きかけのコメントの退避）を除いたもの。
  */
 
-import { applyStudyOps, STUDY_LIMITS, type StudyDocument, type StudyOp } from "@shogi/app-core";
+import { STUDY_LIMITS, type StudyDocument, type StudyOp } from "@shogi/app-core";
 import { getLegalMoves } from "@shogi/engine-tauri";
 import type { StoredStudy, StudySync } from "@shogi/study-client";
 import type {
@@ -16,7 +16,7 @@ import type {
     StudyApplyOpsOptions,
     StudyWorkspaceViewState,
 } from "@shogi/ui";
-import { NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
+import { applyOptimisticStudyOps, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import {
     createStudyFromDocument,
@@ -240,12 +240,7 @@ function OpenStudyView({
         writes.pending += 1;
         setState((previous) => {
             if (previous.status !== "ready") return previous;
-            try {
-                return { ...previous, doc: applyStudyOps(previous.doc, ops) };
-            } catch {
-                // 形の正しくない操作。保存層も同じ理由で拒否するので、理由はそちらで出す。
-                return previous;
-            }
+            return applyOptimisticStudyOps(previous, ops);
         });
         return sync.applyOps(studyId, ops, { flushDelayMs: options?.syncDelayMs }).then(
             (doc) => {
