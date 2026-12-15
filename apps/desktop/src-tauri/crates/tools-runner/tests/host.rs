@@ -396,7 +396,7 @@ fn job_runs_to_completion_and_its_record_can_be_read_and_removed() {
         ]
     );
     assert_eq!(request.cwd, job_dir.display().to_string());
-    assert_eq!(request.resources.writes, [out.clone()]);
+    assert_eq!(request.resources.writes, std::slice::from_ref(&out));
     assert_eq!(request.resources.engine_ids, ["bundled"]);
     assert_eq!(
         request.resources.nnue_ids,
