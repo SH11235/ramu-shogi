@@ -154,6 +154,7 @@ export function PCKifuSection(): ReactElement {
                         navigationDisabled={isMatchRunning}
                         // 棋譜を見るだけの画面では、手数は移動の欄の「現在/全体」だけで示す。
                         hideMoveCount={viewerMode}
+                        showKeyboardHelp={viewerMode}
                         branchMarkers={branchMarkers}
                         analysisMarkers={analysisMarkers}
                         positionHistory={positionHistory}

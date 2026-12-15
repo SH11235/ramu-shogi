@@ -13,6 +13,7 @@ import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
+import { KifuKeyboardHelpButton } from "../../KifuKeyboardHelp";
 import {
     EvalChartIcon,
     FlipBoardIcon,
@@ -486,6 +487,7 @@ export function MobileLayout({
                                     />
                                 )}
                                 {mobileReviewActions}
+                                {viewerMode && <KifuKeyboardHelpButton className="size-11" />}
                                 {!viewerMode && onOpenNnueManager && (
                                     <MobileReviewActionButton
                                         onClick={onOpenNnueManager}

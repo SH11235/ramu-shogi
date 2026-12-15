@@ -1,4 +1,8 @@
 {
+    "kifuKeyboardHelp.title": "键盘操作",
+    "kifuKeyboardHelp.description": "浏览棋谱。",
+    "kifuKeyboardHelp.scrollHint": "在候选着法等可滚动列表中，上下方向键和 Home、End 用于滚动列表。",
+    "kifuKeyboardHelp.close": "关闭",
     "mobileGameInfo.panelTitle": "对局信息",
     "floatingWindow.dragHandleLabel": "窗口移动手柄",
     "boardPattern.plainLabel": "纯色",
