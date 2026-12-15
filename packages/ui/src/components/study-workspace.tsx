@@ -268,7 +268,10 @@ interface StudyWorkspaceCommonProps {
      */
     locked?: boolean;
     readOnly?: boolean;
-    shareDialog?: { open: boolean; onOpen: (nodeId: string) => void };
+    shareDialog?: {
+        open: boolean;
+        onOpen: (nodeId: string, copyKif: () => Promise<boolean>) => void;
+    };
     /** 共有リンクが指定する局面。利用者が先に手送りした場合は移動しない。 */
     linkedNodeId?: string | null;
     /** 指定局面がまだ手元になければ、初回同期を待つ。 */
@@ -2297,7 +2300,9 @@ function StudyWorkspaceContent({
           }
         : undefined;
     const openShare =
-        shareDialog && !readOnly ? () => shareDialog.onOpen(currentNodeId) : undefined;
+        shareDialog && !readOnly
+            ? () => shareDialog.onOpen(currentNodeId, () => copyKifu("kif", false))
+            : undefined;
     // ログインが切れている間は出さない（持ち主を確かめられないノートを、このあとログインする別の
     // アカウントのノートとして写させない）。
     const openNewNote = newNote && !locked ? () => setIsNewNoteOpen(true) : undefined;
