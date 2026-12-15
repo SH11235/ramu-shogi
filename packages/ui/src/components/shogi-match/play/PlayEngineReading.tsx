@@ -302,7 +302,7 @@ export function PlayBarReading({
                                 {nodesText}
                             </span>
                         </span>
-                        <span className="text-[11px] @[3rem]/reading-caption:hidden">
+                        <span className="@[3rem]/reading-caption:hidden">
                             D{formatNumber(reading.depth)}
                         </span>
                     </span>
