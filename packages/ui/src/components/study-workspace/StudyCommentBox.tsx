@@ -32,7 +32,7 @@ import { STUDY_LIMITS } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { cardVariants } from "../card";
 
 /** 書きかけの変化（呼び出し側が、手ごとの書きかけの置き場所に反映する）。 */
@@ -236,8 +236,10 @@ export function StudyCommentBox({
         );
     };
 
+    // 保存結果が親から戻る前に再描画されても、古い value を再び取り込まない。
+    const syncConflictOnUpdate = useEffectEvent(syncConflict);
+
     // 保存済みのコメントが変わった（別の画面・別の端末での保存の取り込み）。
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 保存済みのコメントが変わったときにだけ確かめる
     useEffect(() => {
         if (value === lastSavedRef.current) return;
         const isDirty = draftRef.current !== lastSavedRef.current;
@@ -262,7 +264,7 @@ export function StudyCommentBox({
         // （入力中の打鍵を妨げない）、利用者の選択を待つ。前に「書きかけを使う」を選んでいても、
         // そのあとにまた変わったのなら、選び直してもらう。
         forcedRef.current = false;
-        syncConflict();
+        syncConflictOnUpdate();
     }, [value]);
 
     const save = (): void => {
@@ -319,14 +321,13 @@ export function StudyCommentBox({
 
     // 保存済みのコメントが最新だと確かめられた時点で、持っていた書きかけをどうするか決める
     // （書き始めたときのコメントのままなら保存に進み、変わっていたら利用者に選んでもらう）。
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 最新かどうかが変わったときにだけ確かめる
     useEffect(() => {
         if (!baseConfirmed) {
             setIsHeld(draftRef.current !== lastSavedRef.current && !forcedRef.current);
             return;
         }
         setIsHeld(false);
-        syncConflict();
+        syncConflictOnUpdate();
     }, [baseConfirmed]);
 
     // 入力が止まったら保存する。保存できない状態が解けたとき・保存済みのコメントが最新だと

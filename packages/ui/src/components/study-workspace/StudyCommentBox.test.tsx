@@ -158,6 +158,25 @@ describe("コメントの下書きと保存済みのコメント", () => {
         expect(queryPrompt()).toBeNull();
     });
 
+    it("保存結果が届く前に再描画しても入力を戻さず、その後の別の画面の変更は選ばせる", async () => {
+        const onChange = vi.fn();
+        const view = render(<StudyCommentBox value="元" onChange={onChange} />);
+        fireEvent.change(comment(), { target: { value: "保存した入力" } });
+        await advanceAutosave();
+        expect(onChange).toHaveBeenCalledWith("保存した入力");
+
+        view.rerender(<StudyCommentBox value="元" onChange={onChange} />);
+        expect(comment().value).toBe("保存した入力");
+        expect(queryPrompt()).toBeNull();
+
+        fireEvent.change(comment(), { target: { value: "続き" } });
+        view.rerender(<StudyCommentBox value="別の画面の入力" onChange={onChange} />);
+        await advanceAutosave();
+        expect(comment().value).toBe("続き");
+        expect(prompt().textContent).toContain("別の画面の入力");
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
     it("自動保存のあとに別の画面の保存が届いた場合は、書きかけが無いので、そのまま取り込む", async () => {
         const { onChange, update } = renderComment();
         fireEvent.focus(comment());
