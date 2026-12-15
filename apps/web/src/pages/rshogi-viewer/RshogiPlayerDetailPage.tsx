@@ -210,7 +210,9 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         {player.displayName}
                                     </h1>
                                     <p className="flex min-w-0 flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
-                                        {player.legacy && <span>LEGACY</span>}
+                                        {player.legacy && (
+                                            <span>{t("viewerPage.ranking.legacyLabel")}</span>
+                                        )}
                                         <code className="truncate">{player.playerId}</code>
                                     </p>
                                 </div>
