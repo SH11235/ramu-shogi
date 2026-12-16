@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "preprocess_psv",
+  "pid": 2468954,
+  "state": "finished",
+  "outcome": "stopped",
+  "error": null,
+  "phase": null,
+  "progress": null,
+  "current": null,
+  "message": null,
+  "metrics": {},
+  "artifacts": [],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:51Z"
+}

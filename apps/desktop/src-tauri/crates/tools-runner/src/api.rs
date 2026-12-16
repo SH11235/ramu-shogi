@@ -254,7 +254,10 @@ mod tests {
 
     fn plan() -> Value {
         json!({
-            "inputs": [{ "path": "/i", "bytes": 1, "records": null }],
+            "inputs": [
+                { "path": "/i", "bytes": 1, "records": null },
+                { "path": "/j", "bytes": null, "records": null },
+            ],
             "inputs_truncated": false,
             "outputs": [{ "path": "/o", "kind": "file", "exists": true, "on_existing": "overwrite" }],
             "temp_dirs": ["/t"],

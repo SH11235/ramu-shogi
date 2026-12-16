@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "filter_teacher_data",
+  "pid": 2463755,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "filter",
+    "label": "フィルタ",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 96000,
+    "total": 96000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 177592.19492070895,
+    "eta_secs": 0
+  },
+  "current": null,
+  "message": null,
+  "metrics": {
+    "output_records": 96000.0
+  },
+  "artifacts": [
+    {
+      "role": "output",
+      "path": "/work/job/f.psv",
+      "complete": true
+    },
+    {
+      "role": "report",
+      "path": "/work/job/f.json",
+      "complete": true
+    }
+  ],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:45Z"
+}

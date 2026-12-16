@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "ok": false,
+  "errors": [
+    {
+      "code": "missing",
+      "args": [
+        "records_per_file",
+        "bytes_per_file"
+      ],
+      "message": "--records-per-file または --bytes-per-file のいずれかを指定してください"
+    }
+  ],
+  "warnings": [],
+  "deferred_checks": [],
+  "plan": {
+    "inputs": [],
+    "inputs_truncated": false,
+    "outputs": [],
+    "temp_dirs": [],
+    "estimated_memory_bytes": null,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}

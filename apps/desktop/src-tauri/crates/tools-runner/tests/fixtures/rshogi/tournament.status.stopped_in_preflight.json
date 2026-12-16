@@ -1,0 +1,1 @@
+{"schema":1,"seq":4,"tool":"tournament","pid":2691354,"state":"finished","outcome":"stopped","error":null,"phase":{"id":"preflight","label":"エンジンの起動の確認","index":1,"count":2},"progress":null,"current":null,"message":null,"metrics":{},"artifacts":[{"role":"game_records","path":"/work/jobwork/t3","complete":false}],"resumable":false,"updated_at":"2026-12-15T20:59:14Z"}

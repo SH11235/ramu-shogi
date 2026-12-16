@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "psv_dedup",
+  "pid": 2431910,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "dedup",
+    "label": "重複の除去",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 300000,
+    "total": 300000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 9298618.532140536,
+    "eta_secs": 0
+  },
+  "current": "/work/job/big.psv",
+  "message": null,
+  "metrics": {
+    "written_records": 2500.0
+  },
+  "artifacts": [
+    {
+      "role": "output",
+      "path": "/work/job/o.psv",
+      "complete": true
+    }
+  ],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:13Z"
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "ok": false,
+  "errors": [
+    {
+      "code": "missing",
+      "args": [
+        "output",
+        "stats_only"
+      ],
+      "message": "Output file is required (use --output or --stats-only)"
+    }
+  ],
+  "warnings": [],
+  "deferred_checks": [],
+  "plan": {
+    "inputs": [],
+    "inputs_truncated": false,
+    "outputs": [],
+    "temp_dirs": [],
+    "estimated_memory_bytes": null,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}

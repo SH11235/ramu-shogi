@@ -1436,6 +1436,25 @@ mod tests {
     }
 
     #[test]
+    fn every_real_plan_is_read() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rshogi");
+        let mut read = 0;
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.to_string_lossy().contains(".validate.") {
+                continue;
+            }
+            let report: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            if report["plan"].is_null() || !cfg!(unix) {
+                continue;
+            }
+            assert!(Plan::parse(&report["plan"]).is_some(), "{}", path.display());
+            read += 1;
+        }
+        assert!(read > 0 || !cfg!(unix));
+    }
+
+    #[test]
     fn prefix_output_exists_when_any_file_starts_with_it() {
         let dir = std::env::temp_dir().join(format!("ramu-tools-host-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);

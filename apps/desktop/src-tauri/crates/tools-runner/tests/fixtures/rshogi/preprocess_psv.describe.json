@@ -1,0 +1,836 @@
+{
+  "schema": 1,
+  "tool": "preprocess_psv",
+  "package_version": "0.1.0",
+  "build": {
+    "commit": null,
+    "features": [
+      "nnue-arch",
+      "dlshogi-onnx"
+    ]
+  },
+  "capabilities": {
+    "validate_only": true,
+    "job_status_file": true,
+    "job_stop_file": true,
+    "resume": {
+      "mode": "none",
+      "args": []
+    }
+  },
+  "command": {
+    "name": "preprocess_psv",
+    "about": "PSVファイルにqsearch leaf置換を適用\n\n各局面をqsearchのPV末端局面に置換して出力",
+    "long_about": null,
+    "args": [
+      {
+        "id": "input",
+        "long": "input",
+        "short": "i",
+        "positional": false,
+        "index": null,
+        "help": "入力PSVファイル",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": true,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "input_file",
+          "file_kinds": [
+            "psv",
+            "bin"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "output",
+        "long": "output",
+        "short": "o",
+        "positional": false,
+        "index": null,
+        "help": "出力PSVファイル（省略時は --moved-mask が必須）",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [
+          "moved_mask"
+        ],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [
+            "psv",
+            "bin"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "moved_mask",
+        "long": "moved-mask",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "packed SFEN が変わった行を示す LSB-first bitmap の出力先",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "moved_leaf",
+        "long": "moved-leaf",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "packed SFEN が変わった行の末端 PSV レコードの出力先",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [
+          "moved_leaf_index"
+        ],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [
+            "psv",
+            "bin"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "moved_leaf_index",
+        "long": "moved-leaf-index",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "末端 PSV 各行に対応する入力レコード番号（0 始まりの u64 LE）の出力先",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [
+          "moved_leaf"
+        ],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "max_ply",
+        "long": "max-ply",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "qsearchの最大深さ（ノード制限と併用で爆発防止）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": [
+          "16"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "plies",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "threads",
+        "long": "threads",
+        "short": "t",
+        "positional": false,
+        "index": null,
+        "help": "並列処理スレッド数（0=自動）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": [
+          "1"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "threads",
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "nnue",
+        "long": "nnue",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "NNUEモデルファイル（省略時はMaterial評価、--rescoreには必須）",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "nnue_file",
+          "file_kinds": [
+            "bin",
+            "nnue"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "ls_bucket_mode",
+        "long": "ls-bucket-mode",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "LayerStacks bucket mode。ヘッダに ls_bucket がない LayerStacks NNUE では必須。",
+        "long_help": null,
+        "value": {
+          "kind": "string",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": "progresskpabsq16",
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "ls_progress_buckets",
+        "long": "ls-progress-buckets",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "進行度方式が推論に使う bucket 数。",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "ls_progress_coeff",
+        "long": "ls-progress-coeff",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "進行度方式 (progresskpabs / progresskpabsq16) 用の進行度係数ファイル。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "progress_coeff_file",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "limit",
+        "long": "limit",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "処理するレコード数の上限（0=無制限）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": [
+          "0"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "records",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "verbose",
+        "long": "verbose",
+        "short": "v",
+        "positional": false,
+        "index": null,
+        "help": "詳細出力",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "no_fix_stm_sign",
+        "long": "no-fix-stm-sign",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "手番反転時にscoreとgame_resultの符号を補正しない（デバッグ用） qsearch leaf置換で手番が変わった場合でもscoreとgame_resultを反転しない",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "rescore",
+        "long": "rescore",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "qsearch leaf置換後にNNUEで再評価（推奨） 元の評価値を破棄し、指定したNNUEモデルで評価し直す これにより局面とスコアの整合性が保証される",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [
+          "nnue"
+        ],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "skip_in_check",
+        "long": "skip-in-check",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "王手局面をスキップ（--output が必要）",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [
+          "output"
+        ],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "score_clip",
+        "long": "score-clip",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "スコアのクリップ範囲（±この値にクリップ、--rescore時のみ有効）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": 32767.0
+          }
+        },
+        "required": false,
+        "default": [
+          "10000"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "cp",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "describe_json",
+        "long": "describe-json",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "引数定義を JSON で標準出力に出して終わる。この引数 1 つだけで呼ぶ。",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "validate_only",
+        "long": "validate-only",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "引数だけを検証し、結果を JSON で標準出力に出して終わる。",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "job_status_file",
+        "long": "job-status-file",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "実行中の状態を JSON で書き続けるファイル。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "job_stop_file",
+        "long": "job-stop-file",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "このファイルが現れたら、Ctrl-C の 1 回目と同じ穏やかな停止を始める。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      }
+    ],
+    "subcommands": [],
+    "subcommand_required": false
+  }
+}

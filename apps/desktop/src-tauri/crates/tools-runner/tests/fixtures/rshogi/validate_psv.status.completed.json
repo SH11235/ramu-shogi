@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "validate_psv",
+  "pid": 2437086,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "validate",
+    "label": "局面の検証",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 96000,
+    "total": 96000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 191233.6853164609,
+    "eta_secs": 0
+  },
+  "current": "/work/job/bigvalid.psv",
+  "message": null,
+  "metrics": {
+    "invalid_records": 0.0
+  },
+  "artifacts": [
+    {
+      "role": "output",
+      "path": "/work/job/clean.psv",
+      "complete": true
+    }
+  ],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:18Z"
+}

@@ -1,0 +1,409 @@
+{
+  "schema": 1,
+  "tool": "psv_profile",
+  "package_version": "0.1.0",
+  "build": {
+    "commit": null,
+    "features": [
+      "nnue-arch",
+      "dlshogi-onnx"
+    ]
+  },
+  "capabilities": {
+    "validate_only": true,
+    "job_status_file": true,
+    "job_stop_file": true,
+    "resume": {
+      "mode": "none",
+      "args": []
+    }
+  },
+  "command": {
+    "name": "psv_profile",
+    "about": "PSV 教師データの手数・入玉・宣言・終局の分布を集計する",
+    "long_about": null,
+    "args": [
+      {
+        "id": "inputs",
+        "long": null,
+        "short": null,
+        "positional": true,
+        "index": 1,
+        "help": "入力 PSV (複数可。ファイルごとに独立して読む)",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": null,
+          "repeatable": true,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": true,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "input_file",
+          "file_kinds": [
+            "psv",
+            "bin"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "entering_king_rule",
+        "long": "entering-king-rule",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "宣言の判定に使う入玉ルール (USI の EnteringKingRule の値)",
+        "long_help": null,
+        "value": {
+          "kind": "string",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": [
+          "CSARule27"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": "CSARule27",
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "ply_bin",
+        "long": "ply-bin",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "手数の集計幅",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 1.0,
+            "max": 65535.0
+          }
+        },
+        "required": false,
+        "default": [
+          "10"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "plies",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "games",
+        "long": "games",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "入力をシャッフル前の棋譜順として読み、対局ごとの終局も集計する",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "json",
+        "long": "json",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "集計結果の JSON 出力先",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [
+            "json"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "threads",
+        "long": "threads",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "並列数 (0 = 全コア)",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": [
+          "0"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "threads",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "describe_json",
+        "long": "describe-json",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "引数定義を JSON で標準出力に出して終わる。この引数 1 つだけで呼ぶ。",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "validate_only",
+        "long": "validate-only",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "引数だけを検証し、結果を JSON で標準出力に出して終わる。",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "job_status_file",
+        "long": "job-status-file",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "実行中の状態を JSON で書き続けるファイル。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "job_stop_file",
+        "long": "job-stop-file",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "このファイルが現れたら、Ctrl-C の 1 回目と同じ穏やかな停止を始める。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      }
+    ],
+    "subcommands": [],
+    "subcommand_required": false
+  }
+}

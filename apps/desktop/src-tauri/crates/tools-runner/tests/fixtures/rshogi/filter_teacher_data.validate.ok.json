@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "deferred_checks": [],
+  "plan": {
+    "inputs": [
+      {
+        "path": "/work/job/bigvalid.psv",
+        "bytes": 3840000,
+        "records": 96000
+      }
+    ],
+    "inputs_truncated": false,
+    "outputs": [
+      {
+        "path": "/work/job/f.psv",
+        "kind": "file",
+        "exists": false,
+        "on_existing": "overwrite"
+      },
+      {
+        "path": "/work/job/f.json",
+        "kind": "file",
+        "exists": false,
+        "on_existing": "overwrite"
+      }
+    ],
+    "temp_dirs": [],
+    "estimated_memory_bytes": 262217728,
+    "estimated_output_bytes": 3840000,
+    "estimated_temp_bytes": null
+  }
+}

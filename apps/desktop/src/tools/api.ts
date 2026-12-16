@@ -125,7 +125,8 @@ export interface ValidationIssue {
 }
 
 export interface ValidationPlan {
-    inputs: { path: string; bytes: number; records: number | null }[];
+    /** `bytes` は大きさを取れない入力 (読めないファイルなど) で `null`。 */
+    inputs: { path: string; bytes: number | null; records: number | null }[];
     inputs_truncated: boolean;
     outputs: {
         path: string;

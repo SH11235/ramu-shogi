@@ -1,5 +1,8 @@
 //! rshogi のツールが実際に出した引数定義・検証の結果・状態ファイルを読めることを確かめる。
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use ramu_tools_runner::argv::build_argv;
 use ramu_tools_runner::describe::{Describe, Gui};
 use serde_json::{Value, json};
@@ -27,14 +30,33 @@ fn argv(describe: &Describe, values: Value) -> Vec<String> {
         .assemble(&[])
 }
 
+/// `fixtures/rshogi/` の、名前が `<ツール>.<kind>.` で始まる見本。
+fn examples(kind: &str) -> Vec<(PathBuf, String)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rshogi");
+    let mut found: Vec<(PathBuf, String)> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            name.split('.').nth(1) == Some(kind)
+        })
+        .map(|path| {
+            let text = fs::read_to_string(&path).unwrap();
+            (path, text)
+        })
+        .collect();
+    found.sort();
+    assert!(!found.is_empty(), "no {kind} examples");
+    found
+}
+
 #[test]
 fn real_definitions_are_fully_understood() {
-    for text in [
-        include_str!("fixtures/rshogi/shuffle_psv.describe.json"),
-        include_str!("fixtures/rshogi/tournament.describe.json"),
-    ] {
-        let describe = describe(text);
-        assert!(describe.capabilities.runnable(), "{}", describe.tool);
+    let examples = examples("describe");
+    assert_eq!(examples.len(), 12);
+    for (path, text) in examples {
+        let describe = describe(&text);
+        assert!(describe.capabilities.runnable(), "{}", path.display());
         assert_eq!(describe.command.name, describe.tool);
         for arg in &describe.command.args {
             assert!(arg.understood(), "{}: {}", describe.tool, arg.id);
@@ -121,34 +143,183 @@ fn tournament_engines_and_usi_options_repeat_one_value_per_option() {
     );
 }
 
+/// 画面の型 (`apps/desktop/src/tools/api.ts`) の形。null を許すのは `Opt` だけ。
+enum Shape {
+    Num,
+    Str,
+    Bool,
+    Opt(Box<Shape>),
+    List(Box<Shape>),
+    Dict(Box<Shape>),
+    Obj(Vec<(&'static str, Shape)>),
+}
+
+use Shape::{Bool, Num, Str};
+
+fn opt(shape: Shape) -> Shape {
+    Shape::Opt(Box::new(shape))
+}
+
+fn list(shape: Shape) -> Shape {
+    Shape::List(Box::new(shape))
+}
+
+fn obj(keys: Vec<(&'static str, Shape)>) -> Shape {
+    Shape::Obj(keys)
+}
+
+fn check(value: &Value, shape: &Shape, at: &str) -> Result<(), String> {
+    let fits = match shape {
+        Shape::Opt(_) if value.is_null() => true,
+        Shape::Opt(inner) => return check(value, inner, at),
+        Num => value.is_number(),
+        Str => value.is_string(),
+        Bool => value.is_boolean(),
+        Shape::List(inner) => {
+            let items = value
+                .as_array()
+                .ok_or_else(|| format!("{at}: not a list"))?;
+            for (index, item) in items.iter().enumerate() {
+                check(item, inner, &format!("{at}[{index}]"))?;
+            }
+            true
+        }
+        Shape::Dict(inner) => {
+            let entries = value
+                .as_object()
+                .ok_or_else(|| format!("{at}: not an object"))?;
+            for (key, item) in entries {
+                check(item, inner, &format!("{at}.{key}"))?;
+            }
+            true
+        }
+        Shape::Obj(keys) => {
+            let entries = value
+                .as_object()
+                .ok_or_else(|| format!("{at}: not an object"))?;
+            for (key, inner) in keys {
+                let item = entries
+                    .get(*key)
+                    .ok_or_else(|| format!("{at}.{key}: missing"))?;
+                check(item, inner, &format!("{at}.{key}"))?;
+            }
+            true
+        }
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(format!("{at}: {value} does not fit"))
+    }
+}
+
+fn validation_shape() -> Shape {
+    let issue = || obj(vec![("code", Str), ("args", list(Str)), ("message", Str)]);
+    let plan = obj(vec![
+        (
+            "inputs",
+            list(obj(vec![
+                ("path", Str),
+                ("bytes", opt(Num)),
+                ("records", opt(Num)),
+            ])),
+        ),
+        ("inputs_truncated", Bool),
+        (
+            "outputs",
+            list(obj(vec![
+                ("path", Str),
+                ("kind", Str),
+                ("exists", Bool),
+                ("on_existing", Str),
+            ])),
+        ),
+        ("temp_dirs", list(Str)),
+        ("estimated_memory_bytes", opt(Num)),
+        ("estimated_output_bytes", opt(Num)),
+        ("estimated_temp_bytes", opt(Num)),
+    ]);
+    obj(vec![
+        ("schema", Num),
+        ("ok", Bool),
+        ("errors", list(issue())),
+        ("warnings", list(issue())),
+        (
+            "deferred_checks",
+            list(obj(vec![("code", Str), ("message", Str)])),
+        ),
+        ("plan", opt(plan)),
+    ])
+}
+
+fn status_shape() -> Shape {
+    obj(vec![
+        ("schema", Num),
+        ("seq", Num),
+        ("tool", Str),
+        ("pid", Num),
+        ("state", Str),
+        ("outcome", opt(Str)),
+        ("error", opt(Str)),
+        (
+            "phase",
+            opt(obj(vec![
+                ("id", Str),
+                ("label", Str),
+                ("index", Num),
+                ("count", opt(Num)),
+            ])),
+        ),
+        (
+            "progress",
+            opt(obj(vec![
+                ("completed", Num),
+                ("total", opt(Num)),
+                ("skipped", Num),
+                ("unit", Str),
+                ("rate", opt(Num)),
+                ("eta_secs", opt(Num)),
+            ])),
+        ),
+        ("current", opt(Str)),
+        ("message", opt(Str)),
+        ("metrics", Shape::Dict(Box::new(Num))),
+        (
+            "artifacts",
+            list(obj(vec![("role", Str), ("path", Str), ("complete", Bool)])),
+        ),
+        ("resumable", Bool),
+        ("updated_at", Str),
+    ])
+}
+
 #[test]
-fn real_validation_and_status_examples_have_the_keys_the_app_reads() {
-    for text in [
-        include_str!("fixtures/rshogi/shuffle_psv.validate.ok.json"),
-        include_str!("fixtures/rshogi/shuffle_psv.validate.input_not_found.json"),
-        include_str!("fixtures/rshogi/shuffle_psv.validate.parse_error.json"),
-        include_str!("fixtures/rshogi/tournament.validate.ok.json"),
-        include_str!("fixtures/rshogi/tournament.validate.no_time_control.json"),
-        include_str!("fixtures/rshogi/tournament.validate.parse_conflict.json"),
-    ] {
-        let report: Value = serde_json::from_str(text).unwrap();
-        assert_eq!(report["schema"], 1);
-        assert!(report["ok"].is_boolean());
-        assert!(report["plan"].is_null() || report["plan"]["outputs"].is_array());
+fn every_real_validation_and_status_fits_the_app_types() {
+    let shapes = [("validate", validation_shape()), ("status", status_shape())];
+    let mut misfits = Vec::new();
+    for (kind, shape) in &shapes {
+        for (path, text) in examples(kind) {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if let Err(error) = check(&value, shape, "$") {
+                misfits.push(format!("{}: {error}", path.display()));
+            }
+        }
     }
-    for text in [
-        include_str!("fixtures/rshogi/shuffle_psv.status.completed.json"),
-        include_str!("fixtures/rshogi/shuffle_psv.status.failed.json"),
-        include_str!("fixtures/rshogi/shuffle_psv.status.stopped.json"),
-        include_str!("fixtures/rshogi/tournament.status.running.json"),
-        include_str!("fixtures/rshogi/tournament.status.stopping.json"),
-        include_str!("fixtures/rshogi/tournament.status.stopped.json"),
-        include_str!("fixtures/rshogi/tournament.status.completed.json"),
-    ] {
-        let status: Value = serde_json::from_str(text).unwrap();
-        assert_eq!(status["schema"], 1);
-        assert!(status["seq"].is_u64() && status["state"].is_string());
-        assert!(status["outcome"].is_null() || status["outcome"].is_string());
-        assert!(status["artifacts"].is_array() && status["resumable"].is_boolean());
-    }
+    assert!(misfits.is_empty(), "{misfits:#?}");
+}
+
+#[test]
+fn inputs_whose_size_is_unknown_are_reported_as_null() {
+    let unsized_inputs = examples("validate")
+        .into_iter()
+        .flat_map(|(_, text)| {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            value["plan"]["inputs"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter(|input| input["bytes"].is_null())
+        .count();
+    assert!(unsized_inputs > 0);
 }

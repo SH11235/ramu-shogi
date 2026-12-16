@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "merge_psv",
+  "pid": 2447350,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "merge",
+    "label": "結合",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 396000,
+    "total": 396000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 8912943.43272158,
+    "eta_secs": 0
+  },
+  "current": "/work/job/bigvalid.psv",
+  "message": null,
+  "metrics": {},
+  "artifacts": [
+    {
+      "role": "output",
+      "path": "/work/job/m.psv",
+      "complete": true
+    }
+  ],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:29Z"
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "psv_profile",
+  "pid": 2442000,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "profile",
+    "label": "集計",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 96000,
+    "total": 96000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 300561.9117651166,
+    "eta_secs": 0
+  },
+  "current": "/work/job/bigvalid.psv",
+  "message": null,
+  "metrics": {},
+  "artifacts": [
+    {
+      "role": "report",
+      "path": "/work/job/p.json",
+      "complete": true
+    }
+  ],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:23Z"
+}
