@@ -36,11 +36,12 @@ export const jobsStarted = [
 ] satisfies JobStarted[];
 
 export const restartPlans = [
-    {"rerun":{"available":false,"reason":"tool_missing","values":null},"resume":{"available":true,"reason":null,"values":{"force":true,"input":"a","tag":["x"]}}},
-    {"rerun":{"available":false,"reason":"tool_missing","values":null},"resume":{"available":false,"reason":"not_supported","values":null}},
-    {"rerun":{"available":false,"reason":"tool_missing","values":null},"resume":{"available":false,"reason":"not_resumable","values":null}},
-    {"rerun":{"available":false,"reason":"tool_missing","values":null},"resume":{"available":false,"reason":"job_active","values":null}},
-    {"rerun":{"available":false,"reason":"tool_missing","values":null},"resume":{"available":false,"reason":"tool_changed","values":null}},
+    {"rerun":{"available":false,"reason":"tool_missing","unlocks":false,"values":null},"resume":{"available":true,"reason":null,"unlocks":false,"values":{"force":true,"input":"a","tag":["x"]}}},
+    {"rerun":{"available":true,"reason":null,"unlocks":false,"values":{"force":true,"input":"a","tag":["x"]}},"resume":{"available":true,"reason":null,"unlocks":true,"values":{"force":true,"input":"a","tag":["x"]}}},
+    {"rerun":{"available":false,"reason":"tool_missing","unlocks":false,"values":null},"resume":{"available":false,"reason":"not_supported","unlocks":false,"values":null}},
+    {"rerun":{"available":false,"reason":"tool_missing","unlocks":false,"values":null},"resume":{"available":false,"reason":"not_resumable","unlocks":false,"values":null}},
+    {"rerun":{"available":false,"reason":"tool_missing","unlocks":false,"values":null},"resume":{"available":false,"reason":"job_active","unlocks":false,"values":null}},
+    {"rerun":{"available":false,"reason":"tool_missing","unlocks":false,"values":null},"resume":{"available":false,"reason":"tool_changed","unlocks":false,"values":null}},
 ] satisfies RestartPlan[];
 
 export const jobStates = [

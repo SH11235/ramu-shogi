@@ -233,6 +233,11 @@ export interface RestartOption {
     available: boolean;
     reason: RestartRefusal | null;
     values: ToolValues | null;
+    /**
+     * 前の実行が強制停止・失敗・中断で残した印 (lock) を、開始のときに Rust が外して続ける見込み。
+     * 外す引数は `values` に入らず、開始のときに Rust が決め直す。
+     */
+    unlocks: boolean;
 }
 
 export interface RestartPlan {
@@ -547,7 +552,15 @@ export interface StartJobArgs {
 export interface ToolsApi {
     listTools(): Promise<ToolSummary[]>;
     describeTool(toolId: string): Promise<ToolDescribe>;
-    validate(toolId: string, values: ToolValues): Promise<ValidateReport>;
+    /**
+     * `parentJobId` を渡すと、続きから・もう一度実行として、開始と同じ実行ファイルと同じ lock の扱いで
+     * 検証する (`restartPlan` の `values` を検証するときに渡す)。
+     */
+    validate(
+        toolId: string,
+        values: ToolValues,
+        parentJobId?: string | null,
+    ): Promise<ValidateReport>;
     startJob(args: StartJobArgs): Promise<JobStarted>;
     restartPlan(jobId: string): Promise<RestartPlan>;
     /** 新しい順。`before` は前のページの最後のジョブの id。 */
@@ -611,7 +624,11 @@ export function createToolsApi(options: ToolsApiOptions = {}): ToolsApi {
     return {
         listTools: () => call("tools_list"),
         describeTool: (toolId) => call("tools_describe", { toolId }),
-        validate: (toolId, values) => call("tools_validate", { toolId, values }),
+        validate: (toolId, values, parentJobId) =>
+            call(
+                "tools_validate",
+                parentJobId ? { toolId, values, parentJobId } : { toolId, values },
+            ),
         startJob: (args) => call("tools_job_start", { ...args }),
         restartPlan: (jobId) => call("tools_job_restart_plan", { jobId }),
         listJobs: (limit, before) => call("tools_job_list", { limit, before }),

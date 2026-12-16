@@ -514,11 +514,21 @@ pub(crate) async fn tools_validate(
     state: State<'_, ToolsState>,
     tool_id: String,
     values: Map<String, Value>,
+    parent_job_id: Option<String>,
 ) -> ToolsResult<ValidateReport> {
     let (host, settings) = (Arc::clone(&state.host), load_settings(&app)?);
     blocking(move || {
-        let tool = host.resolve_tool(&tool_id, external_dir(&settings).as_deref())?;
-        host.validate(&tool, &values, &|id| registered_engine_path(&app, id))
+        let external = external_dir(&settings);
+        let resolver = |id: &str| registered_engine_path(&app, id);
+        match parent_job_id {
+            Some(parent) => {
+                host.validate_restart(&tool_id, &values, &parent, external.as_deref(), &resolver)
+            }
+            None => {
+                let tool = host.resolve_tool(&tool_id, external.as_deref())?;
+                host.validate(&tool, &values, &resolver)
+            }
+        }
     })
     .await
 }

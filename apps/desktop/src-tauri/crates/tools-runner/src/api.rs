@@ -440,6 +440,7 @@ mod tests {
             available: false,
             reason: Some(reason.to_owned()),
             values: None,
+            unlocks: false,
         };
         export(
             &mut out,
@@ -451,8 +452,23 @@ mod tests {
                         available: true,
                         reason: None,
                         values: Some(request().values),
+                        unlocks: false,
                     },
                     rerun: refuse("tool_missing"),
+                },
+                RestartPlan {
+                    resume: RestartOption {
+                        available: true,
+                        reason: None,
+                        values: Some(request().values),
+                        unlocks: true,
+                    },
+                    rerun: RestartOption {
+                        available: true,
+                        reason: None,
+                        values: Some(request().values),
+                        unlocks: false,
+                    },
                 },
                 RestartPlan {
                     resume: refuse("not_supported"),

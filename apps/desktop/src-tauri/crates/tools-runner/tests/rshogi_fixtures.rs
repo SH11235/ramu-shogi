@@ -323,3 +323,48 @@ fn inputs_whose_size_is_unknown_are_reported_as_null() {
         .count();
     assert!(unsized_inputs > 0);
 }
+
+#[test]
+fn gensfen_resume_gets_its_lock_removing_flag_in_a_form_the_definition_accepts() {
+    let gensfen = describe(include_str!("fixtures/rshogi/gensfen.describe.json"));
+    let unlock = gensfen
+        .unlock_flag()
+        .expect("gensfen has one lock-removing flag");
+    assert_eq!(unlock, "force-unlock");
+    for (path, text) in examples("describe") {
+        if !path.ends_with("gensfen.describe.json") {
+            assert_eq!(describe(&text).unlock_flag(), None, "{}", path.display());
+        }
+    }
+
+    let values = json!({ "out_dir": abs("v"), "games": "10", "resume": true });
+    let built = build_argv(&gensfen, values.as_object().unwrap(), &engine).unwrap();
+    let words = built.assemble(&[format!("--{unlock}")]);
+    assert_eq!(
+        words
+            .iter()
+            .filter(|word| *word == "--force-unlock")
+            .count(),
+        1
+    );
+    assert!(words.contains(&"--resume".to_owned()));
+    let options = words.iter().take_while(|word| *word != "--");
+    for word in options {
+        let (long, value) = match word.trim_start_matches("--").split_once('=') {
+            Some((long, value)) => (long, Some(value)),
+            None => (word.trim_start_matches("--"), None),
+        };
+        let arg = gensfen
+            .command
+            .args
+            .iter()
+            .find(|arg| arg.long.as_deref() == Some(long))
+            .unwrap_or_else(|| panic!("{word} is not in the definition"));
+        let is_flag = arg.value.kind == ramu_tools_runner::describe::ValueKind::Flag;
+        assert_eq!(is_flag, value.is_none(), "{word}");
+    }
+
+    let from_screen = json!({ "out_dir": abs("v"), "resume": true, "force_unlock": true });
+    let refused = build_argv(&gensfen, from_screen.as_object().unwrap(), &engine).unwrap_err();
+    assert_eq!(refused.arg, "force_unlock");
+}

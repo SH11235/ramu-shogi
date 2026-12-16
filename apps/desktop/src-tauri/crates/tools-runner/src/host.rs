@@ -96,6 +96,8 @@ pub struct RestartOption {
     /// 出せない理由: `not_supported`・`not_resumable`・`job_active`・`tool_missing`・`tool_changed`
     pub reason: Option<String>,
     pub values: Option<Map<String, Value>>,
+    /// 前の実行が残した lock を、開始のときに外す見込み。決めるのは開始のときで、画面からは渡さない。
+    pub unlocks: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -560,7 +562,12 @@ impl ToolsHost {
         })
     }
 
-    fn run_validation(&self, tool: &ResolvedTool, built: &BuiltArgv) -> Result<Value, ToolsError> {
+    fn run_validation(
+        &self,
+        tool: &ResolvedTool,
+        built: &BuiltArgv,
+        unlock: Option<&str>,
+    ) -> Result<Value, ToolsError> {
         let unavailable = |detail: String| {
             ToolsError::with_detail(
                 Code::ValidationUnavailable,
@@ -570,7 +577,9 @@ impl ToolsHost {
         };
         let tools_dir = self.tools_dir();
         fs::create_dir_all(&tools_dir).map_err(|error| ToolsError::io("tools directory", error))?;
-        let argv = built.assemble(&["--validate-only".to_owned()]);
+        let mut extra = vec!["--validate-only".to_owned()];
+        extra.extend(unlock.map(str::to_owned));
+        let argv = built.assemble(&extra);
         let captured = run_captured(
             &tool.program,
             &argv,
@@ -688,8 +697,32 @@ impl ToolsHost {
         values: &Map<String, Value>,
         resolve_registered_engine: EngineResolver<'_>,
     ) -> Result<ValidateReport, ToolsError> {
+        self.validate_with(tool, values, None, resolve_registered_engine)
+    }
+
+    /// 続きから・もう一度実行の検証。開始と同じ実行ファイルと、開始と同じ lock の扱いで検証する。
+    pub fn validate_restart(
+        &self,
+        tool_id: &str,
+        values: &Map<String, Value>,
+        parent_job_id: &str,
+        external_dir: Option<&Path>,
+        resolve_registered_engine: EngineResolver<'_>,
+    ) -> Result<ValidateReport, ToolsError> {
+        let tool = self.tool_for_start(tool_id, values, Some(parent_job_id), external_dir)?;
+        let parent = self.parent_job(Some(parent_job_id));
+        self.validate_with(&tool, values, parent.as_ref(), resolve_registered_engine)
+    }
+
+    fn validate_with(
+        &self,
+        tool: &ResolvedTool,
+        values: &Map<String, Value>,
+        parent: Option<&(JobSnapshot, Request)>,
+        resolve_registered_engine: EngineResolver<'_>,
+    ) -> Result<ValidateReport, ToolsError> {
         let built = self.build(tool, values, resolve_registered_engine)?;
-        let validation = self.run_validation(tool, &built)?;
+        let (validation, unlock) = self.validate_unlocking(tool, values, &built, parent)?;
         let plan = if validation.get("ok").and_then(Value::as_bool) == Some(true) {
             Self::checked_plan(&validation)?
         } else {
@@ -705,7 +738,7 @@ impl ToolsHost {
             .collect();
         Ok(ValidateReport {
             validation,
-            argv: built.assemble(&[]),
+            argv: built.assemble(&Vec::from_iter(unlock)),
             conflicts: self.conflicts(&plan, &built.input_roots)?,
             free_space,
         })
@@ -715,16 +748,16 @@ impl ToolsHost {
     /// ツールがある)。それ以外は今のツール。
     fn tool_for_start(
         &self,
-        args: &StartArgs,
+        tool_id: &str,
+        values: &Map<String, Value>,
+        parent_job_id: Option<&str>,
         external_dir: Option<&Path>,
     ) -> Result<ResolvedTool, ToolsError> {
-        let current = self.resolve(&args.tool_id, external_dir, true);
-        let parent: Option<Request> = args
-            .parent_job_id
-            .as_deref()
+        let current = self.resolve(tool_id, external_dir, true);
+        let parent: Option<Request> = parent_job_id
             .filter(|id| is_job_id(id))
             .and_then(|id| read_json(&self.jobs_dir().join(id).join(REQUEST_FILE)));
-        let Some(parent) = parent.filter(|parent| parent.tool.id == args.tool_id) else {
+        let Some(parent) = parent.filter(|parent| parent.tool.id == tool_id) else {
             return current;
         };
         if current
@@ -736,7 +769,7 @@ impl ToolsHost {
         let Some(original) = self.original_tool(&parent, true) else {
             // 元の実行ファイルが無いとき、続きからでない実行は今のツールで行う。
             return match current {
-                Ok(tool) if !is_resume(&tool, &args.values) => Ok(tool),
+                Ok(tool) if !is_resume(&tool, values) => Ok(tool),
                 Ok(_) => Err(ToolsError::new(
                     Code::ResumeUnavailable,
                     "The executable that started this job is gone",
@@ -744,7 +777,7 @@ impl ToolsHost {
                 Err(error) => Err(error),
             };
         };
-        if is_resume(&original, &args.values) {
+        if is_resume(&original, values) {
             Ok(original)
         } else {
             current
@@ -777,6 +810,65 @@ impl ToolsHost {
         })
     }
 
+    fn parent_job(&self, parent_job_id: Option<&str>) -> Option<(JobSnapshot, Request)> {
+        let (_, job, request) = self.job_snapshot(parent_job_id?).ok()?;
+        Some((job, request))
+    }
+
+    /// 元のジョブのツールが lock を残し得る終わり方をしていて、もう動いていないときの、lock を外す
+    /// 引数。lock は書き手の PID しか持たないので、Desktop の外で同じ出力先に動いている同じツールは
+    /// ここでは見えず、防げない。
+    fn unlock_word(
+        &self,
+        tool: &ResolvedTool,
+        job: &JobSnapshot,
+        request: &Request,
+    ) -> Option<String> {
+        if request.tool.id != tool.id {
+            return None;
+        }
+        let abrupt = match job.state {
+            JobState::Finished => job
+                .result
+                .as_ref()
+                .is_some_and(|result| matches!(result.outcome.as_str(), "killed" | "failed")),
+            JobState::Interrupted => true,
+            _ => false,
+        };
+        let (pid, start_id) = job
+            .runner_state
+            .as_ref()
+            .and_then(|state| Some((state.tool_pid?, state.tool_start_id.clone()?)))?;
+        if !abrupt || process::is_alive_with(pid, &start_id) {
+            return None;
+        }
+        let long = tool.describe.parsed.unlock_flag()?;
+        Some(format!("--{long}"))
+    }
+
+    /// 検証を走らせ、lock を外して続ける場合はその引数も返す。外すのは、元のジョブの続きからで、
+    /// 書く先が元のジョブと全く同じときだけ。
+    fn validate_unlocking(
+        &self,
+        tool: &ResolvedTool,
+        values: &Map<String, Value>,
+        built: &BuiltArgv,
+        parent: Option<&(JobSnapshot, Request)>,
+    ) -> Result<(Value, Option<String>), ToolsError> {
+        let candidate = parent
+            .filter(|_| is_resume(tool, values))
+            .and_then(|(job, request)| Some((self.unlock_word(tool, job, request)?, request)));
+        if let Some((word, parent)) = candidate {
+            let validation = self.run_validation(tool, built, Some(&word))?;
+            let same_writes = Plan::parse(validation.get("plan").unwrap_or(&Value::Null))
+                .is_some_and(|plan| same_writes(&plan, &parent.resources.writes));
+            if same_writes {
+                return Ok((validation, Some(word)));
+            }
+        }
+        Ok((self.run_validation(tool, built, None)?, None))
+    }
+
     pub fn start_job(
         &self,
         args: StartArgs,
@@ -786,9 +878,16 @@ impl ToolsHost {
         if !is_job_id(&args.job_id) {
             return Err(ToolsError::new(Code::Io, "Invalid job id"));
         }
-        let tool = self.tool_for_start(&args, external_dir)?;
+        let tool = self.tool_for_start(
+            &args.tool_id,
+            &args.values,
+            args.parent_job_id.as_deref(),
+            external_dir,
+        )?;
         let built = self.build(&tool, &args.values, resolve_registered_engine)?;
-        let validation = self.run_validation(&tool, &built)?;
+        let parent = self.parent_job(args.parent_job_id.as_deref());
+        let (validation, unlock) =
+            self.validate_unlocking(&tool, &args.values, &built, parent.as_ref())?;
         if validation.get("ok").and_then(Value::as_bool) != Some(true) {
             return Err(ToolsError::new(
                 Code::ValidationFailed,
@@ -835,7 +934,9 @@ impl ToolsHost {
         let job_dir = self.jobs_dir().join(&args.job_id);
         let status_arg = format!("--job-status-file={}", job_dir.join(STATUS_FILE).display());
         let stop_arg = format!("--job-stop-file={}", job_dir.join(STOP_FILE).display());
-        let argv = built.assemble(&[status_arg, stop_arg]);
+        let mut extra = vec![status_arg, stop_arg];
+        extra.extend(unlock.clone());
+        let argv = built.assemble(&extra);
 
         let _exclusive = self.exclusive()?;
         let nnue_ids = self.nnue_ids_in_use(&args.nnue_ids, &built.paths, &job_dir)?;
@@ -849,6 +950,18 @@ impl ToolsHost {
                 "A running job uses the same files",
                 conflict.path,
             ));
+        }
+        // 検証の後に元のジョブのツールが動き出していないかを、開始を止めた状態で見直す。
+        if unlock.is_some() {
+            let still = self
+                .parent_job(args.parent_job_id.as_deref())
+                .is_some_and(|(job, request)| self.unlock_word(&tool, &job, &request).is_some());
+            if !still {
+                return Err(ToolsError::new(
+                    Code::JobActive,
+                    "The previous run of this job may still be running",
+                ));
+            }
         }
         // 検証の後に別のジョブが同じ出力を作り終えていたら、確認なしの上書きになる。
         if let Some(output) = plan
@@ -1217,11 +1330,13 @@ impl ToolsHost {
             available: false,
             reason: Some(reason.to_owned()),
             values: None,
+            unlocks: false,
         };
         let offer = |values: Map<String, Value>| RestartOption {
             available: true,
             reason: None,
             values: Some(values),
+            unlocks: false,
         };
         let current = self.resolve_tool(&request.tool.id, external_dir).ok();
         let rerun = match &current {
@@ -1257,7 +1372,15 @@ impl ToolsHost {
                             for id in &resume.args {
                                 values.insert(id.clone(), Value::Bool(true));
                             }
-                            offer(values)
+                            let unlocks = self.unlock_word(tool, &job, &request).is_some()
+                                && Plan::parse(&request.plan).is_some_and(|plan| {
+                                    self.conflicts(&plan, &request.resources.read_roots)
+                                        .is_ok_and(|conflicts| conflicts.is_empty())
+                                });
+                            RestartOption {
+                                unlocks,
+                                ..offer(values)
+                            }
                         }
                         ResumeMode::Flag => refuse("tool_changed"),
                         ResumeMode::None | ResumeMode::Unknown => refuse("not_supported"),
@@ -1402,6 +1525,19 @@ impl ToolsHost {
         let progress = self.nnue_dir().join(format!("{nnue_id}.progress"));
         Ok((nnue, progress.is_file().then_some(progress)))
     }
+}
+
+fn same_writes(plan: &Plan, parent_writes: &[String]) -> bool {
+    let mine: BTreeSet<PathBuf> = plan
+        .writes()
+        .iter()
+        .map(|(path, _)| normalize(Path::new(path)))
+        .collect();
+    let theirs: BTreeSet<PathBuf> = parent_writes
+        .iter()
+        .map(|path| normalize(Path::new(path)))
+        .collect();
+    !mine.is_empty() && mine == theirs
 }
 
 /// 元と同じ実行ファイルが要る「続きから」か。フラグで続けるツールの、そのフラグが全部立っているとき

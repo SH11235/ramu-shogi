@@ -306,6 +306,18 @@ describe("tools api", () => {
             parentJobId: null,
         });
 
+        await api.validate("bundled:gensfen", { resume: true });
+        expect(invoke).toHaveBeenLastCalledWith("tools_validate", {
+            toolId: "bundled:gensfen",
+            values: { resume: true },
+        });
+        await api.validate("bundled:gensfen", { resume: true }, "p");
+        expect(invoke).toHaveBeenLastCalledWith("tools_validate", {
+            toolId: "bundled:gensfen",
+            values: { resume: true },
+            parentJobId: "p",
+        });
+
         await api.readLog("j", "stderr", { generation: 1, offset: 2 }, 4096);
         expect(invoke).toHaveBeenLastCalledWith("tools_job_log", {
             jobId: "j",

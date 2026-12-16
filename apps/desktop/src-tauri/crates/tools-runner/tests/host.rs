@@ -1225,3 +1225,202 @@ fn call_that_leaves_a_child_holding_its_output_still_returns_what_it_printed() {
     assert_eq!(report["ok"], true);
     wait_gone(&recorded);
 }
+
+fn argv_of(sandbox: &Sandbox, job_id: &str) -> Vec<String> {
+    serde_json::from_value(sandbox.host.get_job(job_id).unwrap().request["argv"].clone()).unwrap()
+}
+
+/// 続きからの実行を、`restart_plan` の値で始める。
+fn resume(sandbox: &mut Sandbox, parent: &str) -> Result<String, Code> {
+    let plan = sandbox.host.restart_plan(parent, None).unwrap();
+    assert!(plan.resume.available, "{:?}", plan.resume.reason);
+    let mut args = sandbox.args(json!({}));
+    args.values = plan.resume.values.unwrap();
+    args.values.insert("seconds".to_owned(), json!("0.1"));
+    args.parent_job_id = Some(parent.to_owned());
+    sandbox
+        .host
+        .start_job(args, None, &no_registered_engine)
+        .map(|started| started.job_id)
+        .map_err(|error| error.code)
+}
+
+#[test]
+fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
+    let mut sandbox = Sandbox::new("unlock");
+    let out_dir = sandbox.work("gen");
+    let lock = Path::new(&out_dir).join(".fake.lock");
+    let tool_values = json!({ "out_dir": out_dir, "resumable": true, "seconds": "120" });
+    let killed = sandbox.start(tool_values.clone());
+    sandbox.wait_progress(&killed);
+    sandbox.host.stop_job(&killed, StopMode::Force).unwrap();
+    sandbox.wait_state(&killed, JobState::Finished);
+    let detail = sandbox.host.get_job(&killed).unwrap();
+    assert_eq!(detail.summary.outcome.as_deref(), Some("killed"));
+    assert!(lock.exists(), "a forced stop leaves the lock behind");
+
+    let plan = sandbox.host.restart_plan(&killed, None).unwrap();
+    assert!(plan.resume.unlocks);
+    assert!(!plan.rerun.unlocks);
+    let values = plan.resume.values.clone().unwrap();
+    assert!(!values.contains_key("force_unlock"));
+    let checked = sandbox
+        .host
+        .validate_restart(TOOL, &values, &killed, None, &no_registered_engine)
+        .unwrap();
+    assert_eq!(checked.validation["ok"], true);
+    assert!(checked.argv.contains(&"--force-unlock".to_owned()));
+    let tool = sandbox.host.resolve_tool(TOOL, None).unwrap();
+    let plain = sandbox
+        .host
+        .validate(&tool, &values, &no_registered_engine)
+        .unwrap();
+    assert_eq!(plain.validation["ok"], false, "the lock is still there");
+
+    let mut from_screen = sandbox.args(tool_values.clone());
+    from_screen
+        .values
+        .insert("force_unlock".to_owned(), json!(true));
+    from_screen.parent_job_id = Some(killed.clone());
+    assert_eq!(
+        sandbox
+            .host
+            .start_job(from_screen, None, &no_registered_engine)
+            .unwrap_err()
+            .code,
+        Code::InvalidValues
+    );
+
+    // 同じ出力先に書くジョブが動いている間は、lock を外して始めない。
+    let busy = sandbox.start(json!({
+        "out": Path::new(&out_dir).join("other.psv").display().to_string(),
+        "hold_file": sandbox.hold(),
+    }));
+    sandbox.wait_progress(&busy);
+    assert!(
+        !sandbox
+            .host
+            .restart_plan(&killed, None)
+            .unwrap()
+            .resume
+            .unlocks
+    );
+    assert_eq!(resume(&mut sandbox, &killed), Err(Code::OutputConflict));
+    assert!(lock.exists());
+    sandbox.release();
+    sandbox.wait_state(&busy, JobState::Finished);
+
+    let resumed = resume(&mut sandbox, &killed).unwrap();
+    sandbox.wait_state(&resumed, JobState::Finished);
+    let detail = sandbox.host.get_job(&resumed).unwrap();
+    assert_eq!(detail.summary.outcome.as_deref(), Some("completed"));
+    let argv = argv_of(&sandbox, &resumed);
+    assert!(argv.contains(&"--resume".to_owned()));
+    assert_eq!(
+        argv.iter().filter(|word| *word == "--force-unlock").count(),
+        1
+    );
+    assert!(detail.request["values"].get("force_unlock").is_none());
+    assert!(!lock.exists());
+
+    // 元のジョブと違う出力先に書く続きからでは外さない。
+    let elsewhere = sandbox.work("gen-elsewhere");
+    let mut args = sandbox.args(json!({}));
+    args.values = sandbox
+        .host
+        .restart_plan(&killed, None)
+        .unwrap()
+        .resume
+        .values
+        .unwrap();
+    args.values.insert("out_dir".to_owned(), json!(elsewhere));
+    args.values.insert("seconds".to_owned(), json!("0.1"));
+    args.parent_job_id = Some(killed.clone());
+    let moved = sandbox
+        .host
+        .start_job(args, None, &no_registered_engine)
+        .unwrap()
+        .job_id;
+    sandbox.wait_state(&moved, JobState::Finished);
+    assert!(!argv_of(&sandbox, &moved).contains(&"--force-unlock".to_owned()));
+}
+
+#[test]
+fn resuming_after_a_graceful_stop_or_completion_keeps_the_lock_flag_off() {
+    let mut sandbox = Sandbox::new("no-unlock");
+    let out_dir = sandbox.work("gen");
+    let stopped = sandbox.start(json!({ "out_dir": out_dir, "resumable": true, "seconds": "120" }));
+    sandbox.wait_progress(&stopped);
+    sandbox.host.stop_job(&stopped, StopMode::Graceful).unwrap();
+    sandbox.wait_state(&stopped, JobState::Finished);
+    assert_eq!(
+        sandbox
+            .host
+            .get_job(&stopped)
+            .unwrap()
+            .summary
+            .outcome
+            .as_deref(),
+        Some("stopped")
+    );
+    assert!(
+        !sandbox
+            .host
+            .restart_plan(&stopped, None)
+            .unwrap()
+            .resume
+            .unlocks
+    );
+    let resumed = resume(&mut sandbox, &stopped).unwrap();
+    sandbox.wait_state(&resumed, JobState::Finished);
+    assert!(!argv_of(&sandbox, &resumed).contains(&"--force-unlock".to_owned()));
+
+    // 完了したジョブは、再開できると書かれていても lock を外さない。
+    let completed = sandbox
+        .start(json!({ "out_dir": sandbox.work("gen2"), "resumable": true, "seconds": "0.1" }));
+    sandbox.wait_state(&completed, JobState::Finished);
+    let plan = sandbox.host.restart_plan(&completed, None).unwrap();
+    assert!(!plan.resume.unlocks);
+}
+
+#[test]
+fn resuming_a_job_whose_runner_vanished_removes_the_lock() {
+    let mut sandbox = Sandbox::new("unlock-interrupted");
+    let out_dir = sandbox.work("gen");
+    let job_id = sandbox.start(json!({ "out_dir": out_dir, "resumable": true, "seconds": "120" }));
+    sandbox.wait_progress(&job_id);
+    let state: RunnerState =
+        serde_json::from_value(sandbox.host.get_job(&job_id).unwrap().runner_state).unwrap();
+    let runner_start = process::start_id(state.runner_pid).unwrap();
+    assert!(process::kill_verified(state.runner_pid, &runner_start).unwrap());
+    if let (Some(pid), Some(start_id)) = (state.tool_pid, state.tool_start_id.as_deref()) {
+        wait_for("the tool to end", || {
+            let _ = process::kill_verified(pid, start_id);
+            (!process::is_alive_with(pid, start_id)).then_some(())
+        });
+    }
+    sandbox.wait_state(&job_id, JobState::Interrupted);
+    assert!(Path::new(&out_dir).join(".fake.lock").exists());
+
+    assert!(
+        sandbox
+            .host
+            .restart_plan(&job_id, None)
+            .unwrap()
+            .resume
+            .unlocks
+    );
+    let resumed = resume(&mut sandbox, &job_id).unwrap();
+    sandbox.wait_state(&resumed, JobState::Finished);
+    assert!(argv_of(&sandbox, &resumed).contains(&"--force-unlock".to_owned()));
+    assert_eq!(
+        sandbox
+            .host
+            .get_job(&resumed)
+            .unwrap()
+            .summary
+            .outcome
+            .as_deref(),
+        Some("completed")
+    );
+}
