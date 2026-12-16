@@ -2,6 +2,7 @@ import { createInitialPositionState } from "@shogi/app-core";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import { convertPvToDisplay } from "../utils/kifFormat";
 import { PvPreviewDialog } from "./PvPreviewDialog";
 
 function Candidate() {
@@ -103,6 +104,41 @@ describe("PvPreviewDialog の盤の向き", () => {
 });
 
 describe("読み筋の送り", () => {
+    it("同じ指し手を含む読み筋を差し替えても、古い手のボタンを残さない", () => {
+        const startPosition = createInitialPositionState();
+        const pv = ["5i5h", "5a5b", "5h5i", "5b5a", "5i5h"];
+        const [repeatedMove] = convertPvToDisplay(pv, startPosition);
+        const replacement = ["7g7f"];
+        const [newMove] = convertPvToDisplay(replacement, startPosition);
+        const props = { onClose: () => {}, startPosition, ply: 0 };
+        const { rerender } = render(<PvPreviewDialog {...props} pv={pv.slice(0, -1)} />);
+        const getRepeated = () =>
+            within(screen.getByRole("dialog")).queryAllByRole("button", {
+                name: repeatedMove.displayText,
+            });
+        const [prefix] = getRepeated();
+        prefix.focus();
+        fireEvent.click(prefix);
+        rerender(<PvPreviewDialog {...props} pv={pv} />);
+
+        const copies = getRepeated();
+        expect(copies).toHaveLength(2);
+        expect(copies[0]).toBe(prefix);
+        expect(document.activeElement).toBe(prefix);
+        expect(prefix.getAttribute("aria-current")).toBe("true");
+        fireEvent.click(copies[1]);
+        expect(copies[0].hasAttribute("aria-current")).toBe(false);
+        expect(copies[1].getAttribute("aria-current")).toBe("true");
+
+        rerender(<PvPreviewDialog {...props} pv={replacement} />);
+
+        expect(getRepeated()).toHaveLength(0);
+        const replacementButton = within(screen.getByRole("dialog")).getByRole("button", {
+            name: newMove.displayText,
+        });
+        expect(replacementButton.getAttribute("aria-current")).toBe("true");
+    });
+
     it("端まで送ったボタンはフォーカスを保持して次の Tab の候補から外れる", () => {
         render(
             <PvPreviewDialog
