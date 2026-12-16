@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use ramu_tools_runner::api::{
@@ -48,6 +48,16 @@ const KEEPS_RUNNING_AFTER_EXIT: bool = false;
 const KEEPS_RUNNING_AFTER_EXIT: bool = false;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 const KEEPS_RUNNING_AFTER_EXIT: bool = false;
+
+/// debug build では、実機で確かめる前の OS でも `RAMU_TOOLS_KEEP_RUNNING=1` で true にできる。
+fn keeps_running_after_exit() -> bool {
+    static FORCED: OnceLock<bool> = OnceLock::new();
+    KEEPS_RUNNING_AFTER_EXIT
+        || (cfg!(debug_assertions)
+            && *FORCED.get_or_init(|| {
+                std::env::var_os("RAMU_TOOLS_KEEP_RUNNING").is_some_and(|value| value == "1")
+            }))
+}
 
 type ToolsResult<T> = Result<T, ToolsError>;
 
@@ -408,7 +418,7 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
         state.close_allowed.load(Ordering::SeqCst),
         state.close_handler_ready.load(Ordering::SeqCst),
         on_close,
-        KEEPS_RUNNING_AFTER_EXIT,
+        keeps_running_after_exit(),
     );
     match decision {
         CloseDecision::Close => false,
@@ -425,7 +435,7 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
             let payload = CloseRequested {
                 job_ids: job_ids.clone(),
                 on_close,
-                keeps_running_after_exit: KEEPS_RUNNING_AFTER_EXIT,
+                keeps_running_after_exit: keeps_running_after_exit(),
             };
             // 画面に知らせられなければ確認を出す相手がいないので、画面が無いときと同じに扱う。
             if app.emit(CLOSE_REQUESTED_EVENT, payload).is_ok() {
@@ -434,7 +444,7 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
                 return true;
             }
             state.close_handler_ready.store(false, Ordering::SeqCst);
-            if !KEEPS_RUNNING_AFTER_EXIT {
+            if !keeps_running_after_exit() {
                 stop_all(
                     &state.host,
                     &job_ids,
@@ -727,7 +737,7 @@ pub(crate) async fn tools_settings_set(
 #[tauri::command]
 pub(crate) async fn tools_platform() -> ToolsResult<Platform> {
     Ok(Platform {
-        keeps_running_after_exit: KEEPS_RUNNING_AFTER_EXIT,
+        keeps_running_after_exit: keeps_running_after_exit(),
     })
 }
 
@@ -774,7 +784,7 @@ pub(crate) async fn tools_close_proceed(
     // 先に閉じると決めてから数を見る (開始の側は逆の順)。
     state.close_allowed.store(true, Ordering::SeqCst);
     let busy = state.starting.load(Ordering::SeqCst) > 0
-        || (!KEEPS_RUNNING_AFTER_EXIT && !state.stoppable_ids().is_empty());
+        || (!keeps_running_after_exit() && !state.stoppable_ids().is_empty());
     if busy {
         state.close_allowed.store(false, Ordering::SeqCst);
         return Err(ToolsError::new(

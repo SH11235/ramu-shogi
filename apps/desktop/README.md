@@ -35,6 +35,7 @@ pnpm --filter desktop tauri build --features rshogi-core/edition-layerstacks-hal
 
 - 同梱物は、アプリの resources の `tools-bundle/` に `manifest.json` と実行ファイル (ツール・USI エンジン・runner) を置いたものです。起動時に `<アプリのデータ置き場>/tools/dist/<bundle の id>/` へ写して使います。`tools-bundle/` が無ければ、同梱のツールは 0 件です。
 - 開発中 (debug ビルド) は、同梱物を作らなくてもジョブを動かせます。環境変数 `RAMU_TOOLS_RUNNER` に手元で build した runner (`cargo build -p ramu-tools-runner` の `target/debug/ramu-tools-runner`) を指定し、ツールは下の外部のツール置き場から使います。`RAMU_TOOLS_BUNDLE_DIR` で `tools-bundle/` の代わりのディレクトリを指定することもできます。
+- 「動かしたまま閉じる」は、アプリが終わった後もジョブが続くと確かめた OS でだけ出します。debug ビルドでは、環境変数 `RAMU_TOOLS_KEEP_RUNNING=1` でまだ確かめていない OS でも出せます (実機での確認用。release ビルドはこの変数を見ません)。
 - ツール本体は、設定の「外部のツール置き場」に指定したディレクトリからも使えます。調べるのは決まった名前の実行ファイルだけで、その場所から直接起動します。
 
 runner と、Tauri に依らない処理 (引数の組み立て・ジョブの管理) の試験は、Tauri を build せずに走らせられます。
