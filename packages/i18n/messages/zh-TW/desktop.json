@@ -775,11 +775,10 @@
     "toolsData.engineMethodButton": "USI 引擎",
     "toolsData.engineLabel": "引擎",
     "toolsData.nnueNoneOption": "不使用（僅按子力評估）",
-    "toolsData.shuffleInMemoryNote": "全部載入記憶體後打亂，佔用與輸入相同大小的記憶體。",
-    "toolsData.shuffleChunkedNote": "先分成暫存檔再打亂，佔用與輸入相同大小的暫存空間。",
-    "toolsData.dedupMemoryNote": "用於判重的表按局面數佔用記憶體。",
-    "toolsData.rescoreSkipNote": "已有同名且大小足夠的輸出會被視為已完成而跳過。變更評估方法或評估函數時，請同時變更輸出位置。",
-    "toolsData.splitNameNote": "以「前綴_000.bin」「前綴_001.bin」…命名寫出，同名檔案會被覆寫。",
+    "toolsData.shuffleInMemoryNote": "全部載入記憶體後打亂（佔用與輸入相同大小的記憶體）。",
+    "toolsData.shuffleChunkedNote": "先分成與輸入同樣大小的暫存檔再打亂。",
+    "toolsData.rescoreSkipNote": "已有同名輸出時會跳過。變更條件時請同時變更輸出位置。",
+    "toolsData.splitNameNote": "以「前綴_000.bin」…命名寫出，同名檔案會被覆寫。",
     "toolsData.preprocessCheckNote": "關閉時，被將軍的局面保持原樣。",
     "toolsData.profileGamesNote": "僅適用於打亂前、按棋譜順序排列的訓練資料。",
     "toolsData.nextUseLabel": "接著使用",
@@ -790,7 +789,7 @@
     "toolsGensfen.nativeBackendButton": "工具內建引擎",
     "toolsGensfen.usiBackendButton": "外部 USI 引擎",
     "toolsGensfen.formatDefaultOption": "預設 (psv)",
-    "toolsGensfen.outDirHint": "每次產生使用新的資料夾。用「選擇」選定位置後，會在其中建立。",
+    "toolsGensfen.outDirHint": "在「選擇」選定的位置中，為每次產生建立資料夾。",
     "toolsGensfen.startposRelativeProblem": "開局局面集請使用絕對路徑。",
     "toolsGensfen.resumeMessage": "將以與上次相同的設定，從已完成的對局之後繼續產生。設定無法變更。",
     "toolsGensfen.resumeSettingsTitle": "上次的設定",
@@ -799,5 +798,6 @@
     "toolsGensfen.lockMessage": "如果上次產生被強制停止或中斷，輸出資料夾中會殘留「.gensfen.lock」，無法繼續執行。請確認上次產生已不再執行，刪除輸出資料夾中的「.gensfen.lock」後再執行。",
     "toolsGensfen.openOutDirButton": "開啟輸出位置",
     "toolsError.outputNotSpecifiedMessage": "請指定輸出位置。",
-    "toolsJob.leftoverMessage": "有未能停止而殘留的處理程序（PID：{pids}）。請在作業系統的工作管理員中確認。"
+    "toolsJob.leftoverMessage": "有未能停止而殘留的處理程序（PID：{pids}）。請在作業系統的工作管理員中確認。",
+    "toolsJob.revealError": "無法開啟位置：{detail}"
 }

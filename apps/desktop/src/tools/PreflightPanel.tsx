@@ -4,6 +4,7 @@ import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, type ReactNode, type Ref, useState } from "react";
 import type { ValidateReport, ValidationPlan } from "./api";
 import { type PlanInput, type PlanOutput, useToolsRuntime } from "./client";
+import { errorText } from "./errorText";
 import { formatBytes, formatCount } from "./format";
 import { deferredText, type IssueView, warningViews } from "./issueText";
 import { PathText } from "./PathText";
@@ -13,6 +14,7 @@ import { RunButton, runBlockHint } from "./RunControl";
 import type { ValidationState } from "./useValidation";
 
 const INPUTS_SHOWN = 3;
+const OUTPUTS_SHOWN = 3;
 
 function freeSpaceFor(
     path: string | undefined,
@@ -95,6 +97,12 @@ function PlanView({
     freeSpace: ValidateReport["free_space"];
 }): ReactElement {
     const shownInputs = plan.inputs.slice(0, INPUTS_SHOWN);
+    // ファイルごとの出力が並ぶツールでは、消える・断られる出力とフォルダを先に見せて、残りは件数にする。
+    const rank = (output: PlanOutput) =>
+        outputNote(output).destructive ? 0 : output.kind === "file" ? 2 : 1;
+    const shownOutputs = [...plan.outputs]
+        .sort((a, b) => rank(a) - rank(b))
+        .slice(0, OUTPUTS_SHOWN);
     const outputFree =
         plan.outputs.length > 0 ? freeSpaceFor(plan.outputs[0].path, freeSpace) : null;
     const hiddenInputs = plan.inputs.length - shownInputs.length;
@@ -139,7 +147,7 @@ function PlanView({
             )}
             {plan.outputs.length > 0 && (
                 <Row label={t("desktop.toolsPreflight.writesLabel")}>
-                    {plan.outputs.map((output) => {
+                    {shownOutputs.map((output) => {
                         const note = outputNote(output);
                         return (
                             <div
@@ -158,6 +166,13 @@ function PlanView({
                             </div>
                         );
                     })}
+                    {plan.outputs.length > shownOutputs.length && (
+                        <p className="text-xs text-wafuu-sumi-light">
+                            {t("desktop.toolsPreflight.moreItemsMessage", {
+                                count: plan.outputs.length - shownOutputs.length,
+                            })}
+                        </p>
+                    )}
                 </Row>
             )}
             {plan.estimated_memory_bytes !== null && (
@@ -263,6 +278,7 @@ export function PreflightPanel({
 }: PreflightPanelProps): ReactElement {
     const { client } = useToolsRuntime();
     const [showCommand, setShowCommand] = useState(false);
+    const [revealError, setRevealError] = useState<string | null>(null);
     const response = validation.response;
     const result = response?.validation ?? null;
     const conflicts = response?.conflicts ?? [];
@@ -392,11 +408,18 @@ export function PreflightPanel({
                         size="sm"
                         className="self-start"
                         onClick={() => {
-                            client.revealPath(unreadableJobId, "job_dir", null).catch(() => {});
+                            client
+                                .revealPath(unreadableJobId, "job_dir", null)
+                                .catch((error: unknown) => setRevealError(errorText(error)));
                         }}
                     >
                         {t("desktop.toolsJob.openJobDirButton")}
                     </Button>
+                )}
+                {revealError && (
+                    <p role="alert" className="text-xs text-destructive">
+                        {t("desktop.toolsJob.revealError", { detail: revealError })}
+                    </p>
                 )}
                 <Button
                     variant="outline"

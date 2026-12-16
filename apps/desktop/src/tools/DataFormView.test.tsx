@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolDescribe, ToolValues } from "./api";
 import { ToolsRuntimeProvider } from "./client";
-import { DataFormView } from "./DataFormView";
+import { DataFormView, inputTotals } from "./DataFormView";
 import { DATA_TOOLS } from "./dataModel";
 import type { FakeToolsOptions } from "./fakeClient";
 import fixtures from "./preview/describeFixtures.json";
@@ -196,7 +196,7 @@ describe("DataFormView", () => {
         });
         expect(values).not.toHaveProperty("search_depth");
         expect(values).not.toHaveProperty("nnue");
-        expect(screen.getByText(/済みとして飛ばします/)).toBeTruthy();
+        expect(screen.getByText(/同名の出力が既にあれば飛ばします/)).toBeTruthy();
     });
 
     it("使う評価関数の id を、ジョブの開始に添える", async () => {
@@ -254,5 +254,62 @@ describe("DataFormView", () => {
         await settle();
         expect(screen.getByLabelText("入力フォルダ")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "フォルダで指す" })).toBeNull();
+    });
+});
+
+describe("inputTotals", () => {
+    // rescore_psv が --validate-only で実際に出した計画の形 (評価関数も入力に載り、局面数は null)。
+    const plan = {
+        inputs: [
+            { path: "/nnue/hao.bin", bytes: 64_217_066, records: null },
+            { path: "/work/a.psv", bytes: 16_000, records: 400 },
+            { path: "/work/b.psv", bytes: 8_000, records: 200 },
+        ],
+        inputs_truncated: false,
+        outputs: [
+            { path: "/out/a.psv", kind: "file", exists: false, on_existing: "overwrite" },
+            { path: "/out/b.psv", kind: "file", exists: false, on_existing: "overwrite" },
+            { path: "/out", kind: "dir", exists: false, on_existing: "skip" },
+        ],
+        temp_dirs: [],
+        estimated_memory_bytes: 64_217_066,
+        estimated_output_bytes: 24_000,
+        estimated_temp_bytes: null,
+    };
+
+    it("評価関数のファイルを、教師データの件数と局面数に数えない", () => {
+        const values = { input: ["/work/*.psv"], output_dir: "/out", nnue: "/nnue/hao.bin" };
+        expect(inputTotals(plan, values, DATA_TOOLS.rescore_psv)).toEqual({
+            files: 2,
+            bytes: 24_000,
+            records: 600,
+            truncated: false,
+        });
+    });
+
+    it("値とは別のパスに解決されて載る入力 (エンジンの実行ファイル) も、局面数に数えない", () => {
+        const values = { input: ["/work/*.psv"], output_dir: "/out", engine: "engine:bundled" };
+        const withEngine = {
+            ...plan,
+            inputs: [
+                { path: "/dist/rshogi-usi", bytes: 9_000_000, records: null },
+                ...plan.inputs.slice(1),
+            ],
+        };
+        expect(inputTotals(withEngine, values, DATA_TOOLS.rescore_psv)?.records).toBe(600);
+    });
+
+    it("局面数の分からない入力だけのときは、大きさ ÷ 40 で数える", () => {
+        const unknown = {
+            ...plan,
+            inputs: [{ path: "/work/a.psv", bytes: 16_000, records: null }],
+        };
+        expect(
+            inputTotals(unknown, { input: "/work/a.psv" }, DATA_TOOLS.shuffle_psv),
+        ).toMatchObject({
+            files: 1,
+            records: 400,
+        });
+        expect(inputTotals(null, {}, DATA_TOOLS.shuffle_psv)).toBeNull();
     });
 });

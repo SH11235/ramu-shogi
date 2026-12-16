@@ -83,10 +83,6 @@ const OUTPUT_PLACEHOLDERS: Record<string, SimpleMessageId> = {
     validate_psv: "desktop.toolsData.validateOutputPlaceholder",
     psv_profile: "desktop.toolsData.profileOutputPlaceholder",
 };
-/** 入力の欄の下に出す、そのツールで知っておくこと。 */
-const INPUT_NOTES: Record<string, SimpleMessageId> = {
-    psv_dedup: "desktop.toolsData.dedupMemoryNote",
-};
 /** 設定の行の下に出す 1 行 (引数の id ごと)。 */
 const SETTING_NOTES: Record<string, Record<string, SimpleMessageId>> = {
     preprocess_psv: { skip_in_check: "desktop.toolsData.preprocessCheckNote" },
@@ -104,7 +100,7 @@ interface InputTotals {
  * 検証が展開した入力のうち、教師データの分の件数と大きさ。評価関数や係数のファイルも入力に
  * 載るので、入力の引数に渡していない値のパスは除く。
  */
-function inputTotals(
+export function inputTotals(
     plan: ValidationPlan | null,
     values: ToolValues,
     spec: DataToolSpec,
@@ -119,7 +115,11 @@ function inputTotals(
             .filter(([id]) => !inputArgs.includes(id))
             .flatMap(([, value]) => (typeof value === "string" ? [value] : [])),
     );
-    const inputs = plan.inputs.filter((input) => !others.has(input.path));
+    const candidates = plan.inputs.filter((input) => !others.has(input.path));
+    // 局面数の分かる入力があれば、それだけを教師データとして数える (エンジンの実行ファイルなど、
+    // 値とは別のパスに解決されて載る入力を、大きさ ÷ 40 の局面数に入れない)。
+    const counted = candidates.filter((input) => input.records !== null);
+    const inputs = counted.length > 0 ? counted : candidates;
     if (inputs.length === 0) return null;
     return {
         files: inputs.length,
@@ -316,7 +316,6 @@ export function DataFormView({
     const totals = launcher.validation.current
         ? inputTotals(result?.plan ?? null, built.values, spec)
         : null;
-    const inputNote = INPUT_NOTES[toolName];
     const rows = draft.files.length > 0 ? draft.files : [""];
     const setFile = (index: number, path: string) =>
         change({ files: rows.map((file, i) => (i === index ? path : file)) });
@@ -360,14 +359,7 @@ export function DataFormView({
                 explicit={usesDir ? draft.dir !== "" : draft.files.some((file) => file !== "")}
                 alignTop={!usesDir && input.kind !== "single"}
                 errors={[...problemTexts(mistakes, INPUT_PROBLEMS), ...argErrors(inputArgIds)]}
-                note={
-                    (inputSummary || inputNote) && (
-                        <div className="flex flex-col gap-0.5">
-                            {inputSummary}
-                            {inputNote && <p>{t(inputNote)}</p>}
-                        </div>
-                    )
-                }
+                note={inputSummary}
             >
                 {usesDir ? (
                     <>

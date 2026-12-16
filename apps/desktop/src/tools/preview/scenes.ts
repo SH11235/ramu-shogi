@@ -931,6 +931,43 @@ const gensfenResumeScene = (
     },
 });
 
+/** 強制停止で消えなかったプロセスが残ったジョブ。 */
+function leftoverJob(id: string, state: JobDetail["state"]): FakeJob {
+    const seeded = job({
+        id,
+        title: "持ち時間 10 秒での確認 (200 局)",
+        tool: "tournament",
+        state,
+        outcome: state === "orphaned" ? "killed" : "failed",
+        error: state === "orphaned" ? undefined : "ジョブの見張りが先に終わりました",
+        progress: {
+            completed: 86,
+            total: 200,
+            skipped: 0,
+            unit: "games",
+            rate: null,
+            eta_secs: null,
+        },
+        created: at(16, 12, 10),
+        finished: at(16, 12, 58),
+        values: tournamentValues,
+    });
+    seeded.detail.result = {
+        schema: 1,
+        outcome: state === "orphaned" ? "killed" : "failed",
+        exit_code: null,
+        signal: 9,
+        tool_outcome: null,
+        error: seeded.detail.error,
+        leftover_processes: [48211, 48219],
+        artifacts: [],
+        resumable: false,
+        started_at: at(16, 12, 10),
+        finished_at: at(16, 12, 58),
+    };
+    return seeded;
+}
+
 export const PREVIEW_SCENES: Record<string, PreviewScene> = {
     "job-running": jobScene("job-running"),
     "job-launching": jobScene("job-launching"),
@@ -1201,6 +1238,22 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         "failed",
         'Error: out-dir is locked by another gensfen process: /data/shogi/teachers/gensfen/20261215-2140-gensfen-base-1536\n  lock: {"pid":48211}\n',
     ),
+    "job-leftover": {
+        view: { mode: "tool-job", jobId: "job-leftover" },
+        fake: { jobs: [leftoverJob("job-leftover", "finished")] },
+    },
+    "job-orphaned-result": {
+        view: { mode: "tool-job", jobId: "job-orphaned-result" },
+        fake: { jobs: [leftoverJob("job-orphaned-result", "orphaned")] },
+    },
+    "job-gensfen-locked": {
+        view: { mode: "tool-job", jobId: "job-gensfen-previous" },
+        fake: gensfenResumeScene(
+            "finished",
+            "failed",
+            "Error: out-dir is locked by another gensfen process: /data/shogi/teachers/gensfen\n",
+        ).fake,
+    },
     "close-keep": { view: { mode: "tools" }, fake: { jobs: homeJobs } },
     "close-stops": {
         view: { mode: "tools" },

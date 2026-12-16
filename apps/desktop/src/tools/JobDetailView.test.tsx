@@ -166,4 +166,68 @@ describe("JobDetailView の対局評価の結果", () => {
         await flush();
         expect(summaryCalls(fake)).toBe(0);
     });
+
+    it("止められずに残ったプロセスがあれば、失敗の理由の近くに PID を出す", async () => {
+        setup({
+            state: "finished",
+            outcome: "failed",
+            error: "the runner exited before the tool",
+            result: {
+                schema: 1,
+                outcome: "failed",
+                exit_code: null,
+                signal: 9,
+                tool_outcome: null,
+                error: "the runner exited before the tool",
+                leftover_processes: [4101, 4102],
+                artifacts: [],
+                resumable: false,
+                started_at: null,
+                finished_at: "2026-12-16T04:43:00Z",
+            },
+        });
+        await flush();
+        expect(screen.getByText(/PID: 4101, 4102/)).toBeTruthy();
+    });
+
+    it("結果があっても、ツールだけ残っている間は強制停止をやり直せる", async () => {
+        setup({ state: "orphaned", outcome: "killed" });
+        await flush();
+        expect(screen.getByRole("button", { name: "強制停止" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "記録を消す" })).toBeNull();
+    });
+
+    it("教師の生成が出力先の lock で始められなかったときは、失敗の近くで案内する", async () => {
+        const test = createTestRuntime({
+            descriptions: { gensfen: description },
+            jobs: [
+                {
+                    detail: testJob({
+                        job_id: "job",
+                        tool_id: "bundled:gensfen",
+                        tool_name: "gensfen",
+                        state: "finished",
+                        outcome: "failed",
+                        request: fakeRequest({ values: { out_dir: "/data/gen" } }),
+                    }),
+                    stdout: "",
+                    stderr: "Error: out-dir is locked by another gensfen process: /data/gen\n",
+                    speed: 0,
+                },
+            ],
+        });
+        render(
+            <ToolsRuntimeProvider value={test.runtime}>
+                <JobDetailView
+                    jobId="job"
+                    onBack={() => {}}
+                    onOpenForm={() => {}}
+                    onSeen={() => {}}
+                />
+            </ToolsRuntimeProvider>,
+        );
+        await flush();
+        expect(screen.getByText("出力先に lock が残っています")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "出力先を開く" })).toBeTruthy();
+    });
 });

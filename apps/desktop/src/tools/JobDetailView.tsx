@@ -13,6 +13,7 @@ import { useToolsRuntime } from "./client";
 import { nextUses } from "./dataModel";
 import { errorText } from "./errorText";
 import { formatDateAndTime, formatDuration, secondsBetween } from "./format";
+import { GensfenLockNote, hasLockedLog } from "./GensfenLockNote";
 import { JobActions, JobRemoveButton } from "./JobActions";
 import { artifactRoleLabel, JobArtifacts } from "./JobArtifacts";
 import { JobLog } from "./JobLog";
@@ -128,6 +129,26 @@ export function JobDetailView({
             current = false;
         };
     }, [client, toolId]);
+
+    // 教師の生成が出力先の lock で始められなかったときは、失敗の理由の近くで、どうすればよいかを言う。
+    const watchesLock = kind === "failed" && job?.tool_name === "gensfen";
+    const [lockLeft, setLockLeft] = useState(false);
+    useEffect(() => {
+        if (!watchesLock) {
+            setLockLeft(false);
+            return;
+        }
+        let current = true;
+        client.readLog(jobId, "stderr", null, 16_384).then(
+            (chunk) => {
+                if (current) setLockLeft(hasLockedLog(chunk.text));
+            },
+            () => {},
+        );
+        return () => {
+            current = false;
+        };
+    }, [client, jobId, watchesLock]);
 
     // 状態が変わると、続きから・もう一度の可否も変わるので取り直す。
     useEffect(() => {
@@ -286,8 +307,19 @@ export function JobDetailView({
 
             {/* 狭い幅では 進み → 操作 → 成果物とログ → 設定 の順に縦へ並べる。 */}
             <div className="mt-2 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-x-8">
-                <div className="order-1 lg:col-start-1">
+                <div className="order-1 flex flex-col gap-4 lg:col-start-1">
                     <JobProgressPanel job={job} kind={kind} />
+                    {lockLeft && (
+                        <GensfenLockNote
+                            certain
+                            jobId={jobId}
+                            outDir={
+                                typeof job.request.values.out_dir === "string"
+                                    ? job.request.values.out_dir
+                                    : null
+                            }
+                        />
+                    )}
                 </div>
 
                 <aside className="max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-6">

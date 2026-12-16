@@ -17,6 +17,7 @@ import { EvaluatorSelect } from "./EvaluatorSelect";
 import { errorText } from "./errorText";
 import { FieldRow } from "./FieldRow";
 import { activeArgs, resumeArgValues } from "./formModel";
+import { GensfenLockNote, hasLockedLog } from "./GensfenLockNote";
 import {
     buildGensfenValues,
     type GensfenBackend,
@@ -42,8 +43,6 @@ import { useEvaluatorResources } from "./useEvaluatorResources";
 import { useJobLauncher } from "./useJobLauncher";
 
 const TOOL_NAME = "gensfen";
-/** 出力先の lock が残っていて始められなかったときに、ツールが標準エラーに出す文。 */
-const LOCKED_LOG_TEXT = "is locked by another gensfen process";
 const LOG_TAIL_BYTES = 16_384;
 
 const EVALUATOR_PROBLEMS: Partial<Record<GensfenProblemCode, SimpleMessageId>> = {
@@ -681,7 +680,7 @@ type LockState = "none" | "maybe" | "left";
  * 実行は標準エラーにその旨を出すので、それがあれば「残っている」、強制停止・中断なら「かもしれない」。
  */
 function lockStateOf(parent: JobDetail, stderrTail: string): LockState {
-    if (stderrTail.includes(LOCKED_LOG_TEXT)) return "left";
+    if (hasLockedLog(stderrTail)) return "left";
     const kind = jobKind(parent);
     return kind === "killed" || kind === "interrupted" ? "maybe" : "none";
 }
@@ -697,7 +696,6 @@ function GensfenResumeView({ request, onBack, onStarted }: GensfenFormViewProps)
     const titleId = useId();
     const [loaded, setLoaded] = useState<ResumeLoaded | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [revealError, setRevealError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
     const panel = useRef<HTMLElement>(null);
 
@@ -778,42 +776,11 @@ function GensfenResumeView({ request, onBack, onStarted }: GensfenFormViewProps)
                         {t("desktop.toolsGensfen.resumeMessage")}
                     </p>
                     {loaded.lock !== "none" && (
-                        <div
-                            role="note"
-                            className="flex flex-col items-start gap-2 border-l-2 border-l-status-warning pl-3"
-                        >
-                            <p className="text-sm font-semibold text-status-warning">
-                                {t(
-                                    loaded.lock === "left"
-                                        ? "desktop.toolsGensfen.lockLeftTitle"
-                                        : "desktop.toolsGensfen.lockMaybeTitle",
-                                )}
-                            </p>
-                            <p className="text-sm text-wafuu-sumi">
-                                {t("desktop.toolsGensfen.lockMessage")}
-                            </p>
-                            {parentJobId !== null && outDir !== null && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => {
-                                        setRevealError(null);
-                                        client
-                                            .revealPath(parentJobId, "artifact", outDir)
-                                            .catch((error: unknown) =>
-                                                setRevealError(errorText(error)),
-                                            );
-                                    }}
-                                >
-                                    {t("desktop.toolsGensfen.openOutDirButton")}
-                                </Button>
-                            )}
-                            {revealError && (
-                                <p role="alert" className="text-xs text-destructive">
-                                    {revealError}
-                                </p>
-                            )}
-                        </div>
+                        <GensfenLockNote
+                            certain={loaded.lock === "left"}
+                            jobId={parentJobId}
+                            outDir={outDir}
+                        />
                     )}
                     <JobSettings
                         title={t("desktop.toolsGensfen.resumeSettingsTitle")}

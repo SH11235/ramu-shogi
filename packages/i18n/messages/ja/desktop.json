@@ -775,11 +775,10 @@
     "toolsData.engineMethodButton": "USI エンジン",
     "toolsData.engineLabel": "エンジン",
     "toolsData.nnueNoneOption": "使わない (駒の損得で評価)",
-    "toolsData.shuffleInMemoryNote": "全部をメモリに載せて混ぜます。入力と同じ大きさのメモリを使います。",
-    "toolsData.shuffleChunkedNote": "一時ファイルに分けてから混ぜます。入力と同じ大きさの一時領域を使います。",
-    "toolsData.dedupMemoryNote": "重複を見分ける表は、局面数に比例してメモリを使います。",
-    "toolsData.rescoreSkipNote": "同じ名前の出力が既にあり大きさが足りていれば、済みとして飛ばします。評価の方法や評価関数を変えたら、出力先も変えてください。",
-    "toolsData.splitNameNote": "「先頭_000.bin」「先頭_001.bin」… の名前で書きます。同じ名前のファイルは上書きします。",
+    "toolsData.shuffleInMemoryNote": "全部をメモリに載せて混ぜます (入力と同じ大きさのメモリ)。",
+    "toolsData.shuffleChunkedNote": "入力と同じ大きさの一時ファイルに分けてから混ぜます。",
+    "toolsData.rescoreSkipNote": "同名の出力が既にあれば飛ばします。条件を変えたら出力先も変えます。",
+    "toolsData.splitNameNote": "「先頭_000.bin」… の名前で書き、同名のファイルは上書きします。",
     "toolsData.preprocessCheckNote": "入れないときは、王手の局面を置き換えずにそのまま残します。",
     "toolsData.profileGamesNote": "シャッフルする前の、棋譜の順に並んだ教師にだけ使えます。",
     "toolsData.nextUseLabel": "次に使う",
@@ -790,7 +789,7 @@
     "toolsGensfen.nativeBackendButton": "ツールの中のエンジン",
     "toolsGensfen.usiBackendButton": "外部の USI エンジン",
     "toolsGensfen.formatDefaultOption": "既定 (psv)",
-    "toolsGensfen.outDirHint": "生成ごとに新しいフォルダを使います。「選ぶ」で置き場を選ぶと、その中に作ります。",
+    "toolsGensfen.outDirHint": "「選ぶ」で選んだ置き場の中に、生成ごとのフォルダを作ります。",
     "toolsGensfen.startposRelativeProblem": "開始局面集は絶対パスで指定してください。",
     "toolsGensfen.resumeMessage": "前回と同じ設定で、済んだ対局の続きから生成します。設定は変えられません。",
     "toolsGensfen.resumeSettingsTitle": "前回の設定",
@@ -799,5 +798,6 @@
     "toolsGensfen.lockMessage": "前回の生成が強制停止か中断で終わると、出力先のフォルダに「.gensfen.lock」が残り、続きから実行できません。前回の生成がもう動いていないことを確かめてから、出力先のフォルダの「.gensfen.lock」を削除して、実行してください。",
     "toolsGensfen.openOutDirButton": "出力先を開く",
     "toolsError.outputNotSpecifiedMessage": "出力先を指定してください。",
-    "toolsJob.leftoverMessage": "止められずに残ったプロセスがあります (PID: {pids})。OS のタスクの管理で確かめてください。"
+    "toolsJob.leftoverMessage": "止められずに残ったプロセスがあります (PID: {pids})。OS のタスクの管理で確かめてください。",
+    "toolsJob.revealError": "場所を開けませんでした: {detail}"
 }

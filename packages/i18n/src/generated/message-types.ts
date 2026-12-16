@@ -574,7 +574,6 @@ export interface MessageArgs {
     "desktop.toolsClose.stopsDescription": undefined;
     "desktop.toolsClose.title": { "count": string | number };
     "desktop.toolsData.addRowButton": undefined;
-    "desktop.toolsData.dedupMemoryNote": undefined;
     "desktop.toolsData.depthInvalidProblem": undefined;
     "desktop.toolsData.depthMethodButton": undefined;
     "desktop.toolsData.dirModeButton": undefined;
@@ -835,6 +834,7 @@ export interface MessageArgs {
     "desktop.toolsJob.resumeButton": undefined;
     "desktop.toolsJob.resumeHint": undefined;
     "desktop.toolsJob.revealButton": undefined;
+    "desktop.toolsJob.revealError": { "detail": string | number };
     "desktop.toolsJob.revealLabel": { "name": string | number };
     "desktop.toolsJob.revealLogButton": undefined;
     "desktop.toolsJob.settingsChangedMessage": { "count": string | number };
