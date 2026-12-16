@@ -6,6 +6,7 @@ on:
     paths:
       - 'packages/rust-core/**'
       - 'apps/desktop/src-tauri/**'
+      - 'packages/engine-tauri/fixtures/ipc-events.json'
       - 'rustfmt.toml'
       - '.github/workflows/rust-ci.yml'
   pull_request:
@@ -44,7 +45,7 @@ jobs:
               - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/rust-core/{Cargo.toml,Cargo.lock,clippy.toml,build.rs},packages/rust-core/{shared,crates,targets,.cargo}/**}'
               - '!**/*.{md,mdx}'
             tauri_code:
-              - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/rust-core/shared/**,apps/desktop/src-tauri/**}'
+              - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/rust-core/shared/**,apps/desktop/src-tauri/**,packages/engine-tauri/fixtures/ipc-events.json}'
               - '!**/*.{md,mdx}'
 
   format:
