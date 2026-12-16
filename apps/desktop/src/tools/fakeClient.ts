@@ -239,7 +239,11 @@ function fakeValidate(
                 ? asList(value).flatMap((item) => item.split(","))
                 : asList(value);
         for (const item of items) {
-            if (arg.value.kind === "int" && !/^-?\d+$/.test(item)) {
+            const malformed =
+                arg.value.kind === "int"
+                    ? !/^-?\d+$/.test(item)
+                    : arg.value.kind === "float" && !/^-?\d+(\.\d+)?$/.test(item);
+            if (malformed) {
                 errors.push({
                     code: "invalid_value",
                     args: [arg.id],

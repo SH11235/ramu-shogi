@@ -49,4 +49,40 @@ describe("見本の場面", () => {
             expect(analysis.engines[0].games).toBe(job.detail.progress?.completed);
         }
     });
+
+    it("集計の対局者ごとの勝敗は、組ごとの勝敗の合計と合う", () => {
+        const jobs = PREVIEW_SCENES["job-match-three"].fake.jobs ?? [];
+        for (const job of jobs) {
+            const analysis = job.matchSummary?.analysis as
+                | {
+                      engines: { id: string; wins: number; losses: number; draws: number }[];
+                      head_to_head: {
+                          engine_a: string;
+                          engine_b: string;
+                          a_wins: number;
+                          b_wins: number;
+                          draws: number;
+                      }[];
+                  }
+                | null
+                | undefined;
+            if (!analysis) continue;
+            for (const engine of analysis.engines) {
+                const sum = { wins: 0, losses: 0, draws: 0 };
+                for (const pair of analysis.head_to_head) {
+                    if (pair.engine_a !== engine.id && pair.engine_b !== engine.id) continue;
+                    const first = pair.engine_a === engine.id;
+                    sum.wins += first ? pair.a_wins : pair.b_wins;
+                    sum.losses += first ? pair.b_wins : pair.a_wins;
+                    sum.draws += pair.draws;
+                }
+                expect([engine.id, engine.wins, engine.losses, engine.draws]).toEqual([
+                    engine.id,
+                    sum.wins,
+                    sum.losses,
+                    sum.draws,
+                ]);
+            }
+        }
+    });
 });
