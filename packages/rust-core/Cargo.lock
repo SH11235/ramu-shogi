@@ -261,7 +261,7 @@ dependencies = [
 [[package]]
 name = "rshogi-core"
 version = "0.9.1"
-source = "git+https://github.com/SH11235/rshogi.git?rev=617e949376786d9fc7a46beb96884f2cd503cf19#617e949376786d9fc7a46beb96884f2cd503cf19"
+source = "git+https://github.com/SH11235/rshogi.git?rev=267c26fc3da6440e0e7568e120ac741c7e76b0b2#267c26fc3da6440e0e7568e120ac741c7e76b0b2"
 dependencies = [
  "getrandom",
  "libc",
