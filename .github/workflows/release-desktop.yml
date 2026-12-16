@@ -202,6 +202,7 @@ jobs:
           images=("$bundle"/appimage/*.AppImage)
           test "${#debs[@]}" -ge 1 && test "${#images[@]}" -ge 1
           for index in "${!debs[@]}"; do
+            mkdir -p "$contents/deb-$index"
             dpkg-deb -x "${debs[$index]}" "$contents/deb-$index"
             node scripts/build-tools-bundle.mjs --verify "$contents/deb-$index" --expect "$expected"
           done
