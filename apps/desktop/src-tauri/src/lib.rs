@@ -14,6 +14,7 @@ mod native_analysis;
 mod nnue_file;
 #[path = "../../../../packages/rust-core/shared/nnue_settings.rs"]
 mod nnue_settings;
+mod tools;
 mod usi_engine;
 #[path = "../../../../packages/rust-core/shared/yo_sfnn.rs"]
 mod yo_sfnn;
@@ -1571,9 +1572,10 @@ struct ImportNnueFromPathArgs {
 async fn import_nnue_from_path(
     app: AppHandle,
     args: ImportNnueFromPathArgs,
-) -> Result<NnueImportResult, String> {
+) -> Result<NnueImportResult, CommandError> {
     let ImportNnueFromPathArgs { src_path, id } = args;
     let normalized_id = validate_nnue_id(&id)?;
+    tools::ensure_nnue_not_in_use(&app, &normalized_id)?;
     let dir = get_nnue_dir(&app);
     tokio::fs::create_dir_all(&dir)
         .await
@@ -1586,11 +1588,20 @@ async fn import_nnue_from_path(
     if let Err(e) = tokio::fs::copy(&src_path, &temp_path).await {
         // 失敗時は一時ファイルを削除（存在する場合）
         let _ = tokio::fs::remove_file(&temp_path).await;
-        return Err(format!("Failed to copy NNUE file: {e}"));
+        return Err(format!("Failed to copy NNUE file: {e}").into());
     }
 
     let format = match read_nnue_format(&temp_path).await {
         Ok(format) => format,
+        Err(error) => {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return Err(error.into());
+        }
+    };
+
+    // コピーの間に始まったジョブがこの評価関数を使っていないかを、置き換えの直前に確かめ直す。
+    let _reserved = match tools::reserve_nnue_change(&app, &normalized_id).await {
+        Ok(reserved) => reserved,
         Err(error) => {
             let _ = tokio::fs::remove_file(&temp_path).await;
             return Err(error);
@@ -1607,7 +1618,7 @@ async fn import_nnue_from_path(
     if let Err(e) = tokio::fs::rename(&temp_path, &dest_path).await {
         // リネーム失敗時は一時ファイルを削除
         let _ = tokio::fs::remove_file(&temp_path).await;
-        return Err(format!("Failed to finalize NNUE file: {e}"));
+        return Err(format!("Failed to finalize NNUE file: {e}").into());
     }
 
     // メタデータ取得
@@ -1637,8 +1648,9 @@ fn get_nnue_path(app: AppHandle, id: String) -> Result<String, String> {
 
 /// NNUE ファイルを削除
 #[tauri::command]
-async fn delete_nnue(app: AppHandle, id: String) -> Result<(), String> {
+async fn delete_nnue(app: AppHandle, id: String) -> Result<(), CommandError> {
     let normalized_id = validate_nnue_id(&id)?;
+    let _reserved = tools::reserve_nnue_change(&app, &normalized_id).await?;
     let path = nnue_path_with_id(&app, &normalized_id, "nnue");
     if path.exists() {
         ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
@@ -1664,8 +1676,12 @@ struct SaveNnueProgressArgs {
 
 /// 係数を NNUE と同じディレクトリへ保存し、localStorage の容量制限を避ける。
 #[tauri::command]
-async fn save_nnue_progress(app: AppHandle, args: SaveNnueProgressArgs) -> Result<(), String> {
+async fn save_nnue_progress(
+    app: AppHandle,
+    args: SaveNnueProgressArgs,
+) -> Result<(), CommandError> {
     let id = validate_nnue_id(&args.id)?;
+    let _reserved = tools::reserve_nnue_change(&app, &id).await?;
     let path = nnue_path_with_id(&app, &id, "progress");
     if path.exists() {
         ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
@@ -1917,15 +1933,16 @@ async fn save_nnue_chunk(app: AppHandle, args: SaveNnueChunkArgs) -> Result<(), 
 
 /// NNUE 保存を完了（一時ファイルを正式ファイルにリネーム）
 #[tauri::command]
-async fn finalize_nnue_save(app: AppHandle, id: String) -> Result<NnueImportResult, String> {
+async fn finalize_nnue_save(app: AppHandle, id: String) -> Result<NnueImportResult, CommandError> {
     let normalized_id = validate_nnue_id(&id)?;
+    tools::ensure_nnue_not_in_use(&app, &normalized_id)?;
     let temp_path = nnue_path_with_id(&app, &normalized_id, "tmp");
     let index_path = nnue_path_with_id(&app, &normalized_id, "idx");
     let dest_path = nnue_path_with_id(&app, &normalized_id, "nnue");
 
     // 一時ファイルの存在確認
     if !temp_path.exists() {
-        return Err(format!("Temp file not found: {normalized_id}"));
+        return Err(format!("Temp file not found: {normalized_id}").into());
     }
 
     // ファイルサイズ確認（0バイト対策）
@@ -1936,15 +1953,16 @@ async fn finalize_nnue_save(app: AppHandle, id: String) -> Result<NnueImportResu
     if metadata.len() == 0 {
         let _ = tokio::fs::remove_file(&temp_path).await;
         let _ = tokio::fs::remove_file(&index_path).await;
-        return Err("Temp file is empty".to_string());
+        return Err("Temp file is empty".into());
     }
     if let Err(e) = nnue_file::check_upload_size(metadata.len(), 0) {
         nnue_file::discard_upload(&temp_path, &index_path).await;
-        return Err(e);
+        return Err(e.into());
     }
 
     let format = read_nnue_format(&temp_path).await?;
 
+    let _reserved = tools::reserve_nnue_change(&app, &normalized_id).await?;
     nnue_file::replace_with_upload(&temp_path, &index_path, &dest_path).await?;
 
     Ok(NnueImportResult {
@@ -2544,10 +2562,42 @@ pub fn run() {
             usi_engine_load_options,
             usi_engine_status,
             usi_engine_registration_id,
+            // ツール
+            tools::tools_list,
+            tools::tools_describe,
+            tools::tools_validate,
+            tools::tools_job_start,
+            tools::tools_job_restart_plan,
+            tools::tools_job_list,
+            tools::tools_job_get,
+            tools::tools_job_log,
+            tools::tools_job_stop,
+            tools::tools_job_mark_seen,
+            tools::tools_job_remove,
+            tools::tools_reveal_path,
+            tools::tools_engine_choices,
+            tools::tools_nnue_paths,
+            tools::tools_match_summary,
+            tools::tools_settings_get,
+            tools::tools_settings_set,
+            tools::tools_platform,
+            tools::tools_close_handler_ready,
+            tools::tools_close_stop_all,
+            tools::tools_close_proceed,
         ])
+        .setup(|app| {
+            app.manage(tools::ToolsState::new(app.handle()));
+            tools::spawn_watcher(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(tools::on_window_event)
+        .on_page_load(tools::on_page_load)
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+                tools::on_exit_requested(app_handle, api);
+            }
             if let tauri::RunEvent::Exit = event {
                 let engine = app_handle.state::<Arc<EngineState>>();
                 if let Ok(mut batch) = lock_engine(&engine.batch) {

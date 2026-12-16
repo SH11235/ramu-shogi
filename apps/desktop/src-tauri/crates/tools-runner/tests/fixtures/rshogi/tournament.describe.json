@@ -1,0 +1,1995 @@
+{
+    "schema": 1,
+    "tool": "tournament",
+    "package_version": "0.1.0",
+    "build": {
+        "commit": null,
+        "features": [
+            "nnue-arch",
+            "dlshogi-onnx"
+        ]
+    },
+    "capabilities": {
+        "validate_only": true,
+        "job_status_file": true,
+        "job_stop_file": true,
+        "resume": {
+            "mode": "none",
+            "args": []
+        }
+    },
+    "command": {
+        "name": "tournament",
+        "about": "round-robin parallel tournament for rshogi-usi engines",
+        "long_about": null,
+        "args": [
+            {
+                "id": "engines",
+                "long": "engine",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Engine binary paths (2 or more required)",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": true,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "engine_executable",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "engine_labels",
+                "long": "engine-label",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Engine labels (must match --engine count if specified). Required when the same binary path appears more than once",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "games",
+                "long": "games",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Number of games per direction for each pair",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "100"
+                ],
+                "conflicts_with": [
+                    "single_game"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "games",
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "single_game",
+                "long": "single-game",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Play exactly one game with engines in Black, White order",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "games",
+                    "sprt",
+                    "base_label"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "preserve_start_history",
+                "long": "preserve-start-history",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Pass the start position's move sequence to the engines and repetition adjudicator",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "advanced",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "concurrency",
+                "long": "concurrency",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Number of concurrent workers",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 1.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "1"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "max_live_engines_per_worker",
+                "long": "max-live-engines-per-worker",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "ワーカーごとに同時起動するエンジンの上限（0 は全エンジンを常駐、1 は不可）",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "2"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "advanced",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "byoyomi",
+                "long": "byoyomi",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Byoyomi time per move in milliseconds (mutually exclusive with --btime/--binc/--wtime/--winc)",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "0"
+                ],
+                "conflicts_with": [
+                    "btime",
+                    "binc",
+                    "wtime",
+                    "winc",
+                    "nps_scaling"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "ms",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "btime",
+                "long": "btime",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "先手の持ち時間（ミリ秒、Fischer 時計、--byoyomi と排他）",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "0"
+                ],
+                "conflicts_with": [
+                    "byoyomi"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "ms",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "binc",
+                "long": "binc",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "先手の加算時間（ミリ秒、Fischer 時計、--byoyomi と排他）",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "0"
+                ],
+                "conflicts_with": [
+                    "byoyomi"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "ms",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "wtime",
+                "long": "wtime",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "後手の持ち時間（ミリ秒、省略時 --btime）。Fischer 専用、単独指定不可、先後それぞれ持ち時間か加算の正値が必須",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "byoyomi"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "ms",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "winc",
+                "long": "winc",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "後手の加算時間（ミリ秒、省略時 --binc）。Fischer 専用、単独指定不可、先後それぞれ持ち時間か加算の正値が必須",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "byoyomi"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "ms",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "nps_scaling",
+                "long": "nps-scaling",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Fischer 専用: `--btime` / `--binc` (と `--wtime` / `--winc`) を基準 NPS での時計とみなし、 開始時に測ったこの機械の NPS との比 (基準 ÷ 実測) を掛けて指す。bench は SPRT の base (`--sprt-base-label`、省略時 `--base-label`) の engine で測る。",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "byoyomi",
+                    "depth",
+                    "nodes",
+                    "engine_nodes"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "reference_nps",
+                "long": "reference-nps",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "`--nps-scaling` の基準 NPS (1 thread あたり、全 slot 同時)。既定 350000。",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 1.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [
+                    "nps_scaling"
+                ],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "nodes",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "min_nps_ratio",
+                "long": "min-nps-ratio",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "`--nps-scaling` の足切り。実測 NPS が基準のこの割合未満なら起動を拒否する。既定 0.5。",
+                "long_help": null,
+                "value": {
+                    "kind": "float",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": 1.0
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [
+                    "nps_scaling"
+                ],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "cpu_affinity",
+                "long": "cpu-affinity",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "engine の CPU affinity。numa は worker ごとに Threads 個の論理 CPU を同一 NUMA node 内から 割り当て、その worker の全 engine を固定する (Linux 専用)。",
+                "long_help": null,
+                "value": {
+                    "kind": "enum",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [
+                        {
+                            "name": "off",
+                            "help": "CPU affinity を設定しない。"
+                        },
+                        {
+                            "name": "numa",
+                            "help": "各 worker の engine を一つの Linux NUMA node 内の論理 CPU 群へ固定する。"
+                        }
+                    ],
+                    "range": null
+                },
+                "required": false,
+                "default": [
+                    "off"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "threads",
+                "long": "threads",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Threads per engine",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "1"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "threads",
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "hash_mb",
+                "long": "hash-mb",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Hash/USI_Hash size (MiB) per engine",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "256"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "mib",
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "usi_options",
+                "long": "usi-option",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Additional USI options (format: \"Name=Value\", can be repeated)",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": null,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "usi_option",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "engine_usi_options",
+                "long": "engine-usi-option",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Per-engine USI options (format: \"INDEX:Name=Value\", can be repeated). Merged on top of --usi-option by default; per-engine values win",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": null,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "indexed_usi_option",
+                    "file_kinds": [],
+                    "format_hint": "0:EvalFile=/path/to/nn.bin",
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "ponder",
+                "long": "ponder",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "engine ごとの ponder (INDEX:true / INDEX:false、複数指定可)。既定は全 engine 無効。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": null,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "indexed_value",
+                    "file_kinds": [],
+                    "format_hint": "0:true",
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "strict_engine_usi_option",
+                "long": "strict-engine-usi-option",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Make --engine-usi-option replace common --usi-option for that engine",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "engine_params_files",
+                "long": "engine-params-file",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "SPSA .params ファイルからUSIオプションを読み込む (format: \"INDEX:path/to/file.params\")。 ファイル内の各パラメータが Name=Value として該当エンジンに設定される。 --engine-usi-option と併用可。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": null,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "indexed_path",
+                    "file_kinds": [
+                        "params"
+                    ],
+                    "format_hint": "0:/path/to/file.params",
+                    "unit": null,
+                    "section": "engine",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "max_moves",
+                "long": "max-moves",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "引分とする総手数。開始局面までの手数 (SFEN の手数欄と開始手順) も含めて数える。",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "512"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "plies",
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "adjudicate_resign",
+                "long": "adjudicate-resign",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "評価値による投了裁定 (movecount=3,score=600)。既定 off。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": "movecount=3,score=600",
+                    "unit": null,
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "adjudicate_win",
+                "long": "adjudicate-win",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "評価値による勝ち裁定 (movecount=3,score=600)。既定 off。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": "movecount=3,score=600",
+                    "unit": null,
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "adjudicate_draw",
+                "long": "adjudicate-draw",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "評価値による引分裁定 (movenumber=34,movecount=8,score=20)。手数は開始局面からの対局内 ply。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": "movenumber=34,movecount=8,score=20",
+                    "unit": null,
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "adjudicate_agreement",
+                "long": "adjudicate-agreement",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "両側の評価の一致による勝敗の裁定 (movecount=3,score=800)。勝ち側の自己視点が +score 以上、 負け側の自己視点が -score 以下の状態が両側とも自分の直近 movecount 手で続いたら裁定する。既定 off。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": "movecount=3,score=800",
+                    "unit": null,
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "out_dir",
+                "long": "out-dir",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "出力ディレクトリ。既存の対局出力がある場合は拒否する。",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": true,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "output_dir",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "output",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "startpos_file",
+                "long": "startpos-file",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Start position file (USI position lines, one per line)",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "startpos_file",
+                    "file_kinds": [
+                        "txt",
+                        "sfen"
+                    ],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "io",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "startpos_order",
+                "long": "startpos-order",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "開始局面の割り当て順。sequential は seed を使わない。cycle はファイルを読み直して均一巡回する。",
+                "long_help": null,
+                "value": {
+                    "kind": "enum",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [
+                        {
+                            "name": "random",
+                            "help": null
+                        },
+                        {
+                            "name": "sequential",
+                            "help": null
+                        },
+                        {
+                            "name": "cycle",
+                            "help": null
+                        }
+                    ],
+                    "range": null
+                },
+                "required": false,
+                "default": [
+                    "random"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "io",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "seed",
+                "long": "seed",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "開始局面選択用の乱数 seed。省略時は entropy から生成して起動ログに表示する。",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "io",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "report_interval",
+                "long": "report-interval",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Report progress every N games",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "10"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "games",
+                    "section": "output",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "timeout_margin_ms",
+                "long": "timeout-margin-ms",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Safety margin for timeout detection (ms)",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "1000"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "ms",
+                    "section": "time",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "depth",
+                "long": "depth",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Depth limit per move. If specified, sends `go depth N` instead of `go byoyomi`",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "nps_scaling"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "plies",
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "nodes",
+                "long": "nodes",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Nodes limit per move. If specified, sends `go nodes N`",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "nps_scaling"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": "nodes",
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "engine_nodes",
+                "long": "engine-nodes",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Per-engine fixed node budget (overrides global --nodes for that engine). Format: INDEX:NODES (0-based), can be repeated",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": null,
+                    "repeatable": true,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "nps_scaling"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "indexed_value",
+                    "file_kinds": [],
+                    "format_hint": "0:100000",
+                    "unit": "nodes",
+                    "section": "search",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "base_label",
+                "long": "base-label",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "Base engine label for \"base-vs-N\" mode. Only pairs that include this engine are scheduled; non-base pairings are skipped. The label must match one of the `--engine-label` (or path-derived) values",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "single_game"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt",
+                "long": "sprt",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "SPRT 逐次確率比検定を有効化（--sprt-test-label, --sprt-base-label 必須）。 境界到達で新規チケット供給を停止し、進行中ゲームは完了待ち。",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [
+                    "single_game"
+                ],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_test_label",
+                "long": "sprt-test-label",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "H1 側（challenger / test）のエンジンラベル。Penta はこの視点で集計される。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_base_label",
+                "long": "sprt-base-label",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "H0 側（base）のエンジンラベル。`--base-label` と別指定したい場合に使う。 未指定時は `--base-label` を流用する。",
+                "long_help": null,
+                "value": {
+                    "kind": "string",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_nelo0",
+                "long": "sprt-nelo0",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "H0 仮説の正規化 Elo（default: 0.0）。負値も `--sprt-nelo0 -10` の形で受け付ける。",
+                "long_help": null,
+                "value": {
+                    "kind": "float",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": [
+                    "0"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_nelo1",
+                "long": "sprt-nelo1",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "H1 仮説の正規化 Elo（default: 5.0）。負値もスペース区切りで受け付ける（例: `--sprt-nelo0 -20 --sprt-nelo1 -5`。nelo0 < nelo1 必須）。",
+                "long_help": null,
+                "value": {
+                    "kind": "float",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": [
+                    "5"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_alpha",
+                "long": "sprt-alpha",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "第一種過誤率 α（default: 0.05）",
+                "long_help": null,
+                "value": {
+                    "kind": "float",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": 1.0
+                    }
+                },
+                "required": false,
+                "default": [
+                    "0.05"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_beta",
+                "long": "sprt-beta",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "第二種過誤率 β（default: 0.05）",
+                "long_help": null,
+                "value": {
+                    "kind": "float",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": 1.0
+                    }
+                },
+                "required": false,
+                "default": [
+                    "0.05"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "basic",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "sprt_report_interval",
+                "long": "sprt-report-interval",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "SPRT レポートをペア何単位ごとに出すか（default: 10）",
+                "long_help": null,
+                "value": {
+                    "kind": "int",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": {
+                        "min": 0.0,
+                        "max": null
+                    }
+                },
+                "required": false,
+                "default": [
+                    "10"
+                ],
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": false,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "output",
+                    "dangers": [],
+                    "gui": "allowed"
+                }
+            },
+            {
+                "id": "describe_json",
+                "long": "describe-json",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "引数定義を JSON で標準出力に出して終わる。この引数 1 つだけで呼ぶ。",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            },
+            {
+                "id": "validate_only",
+                "long": "validate-only",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "引数だけを検証し、結果を JSON で標準出力に出して終わる。",
+                "long_help": null,
+                "value": {
+                    "kind": "flag",
+                    "min_values": 0,
+                    "max_values": 0,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            },
+            {
+                "id": "job_status_file",
+                "long": "job-status-file",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "実行中の状態を JSON で書き続けるファイル。",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            },
+            {
+                "id": "job_stop_file",
+                "long": "job-stop-file",
+                "short": null,
+                "positional": false,
+                "index": null,
+                "help": "このファイルが現れたら、Ctrl-C の 1 回目と同じ穏やかな停止を始める。",
+                "long_help": null,
+                "value": {
+                    "kind": "path",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "repeatable": false,
+                    "default_missing": null,
+                    "delimiter": null,
+                    "possible_values": [],
+                    "range": null
+                },
+                "required": false,
+                "default": null,
+                "conflicts_with": [],
+                "requires": [],
+                "required_unless": [],
+                "hidden": true,
+                "available": true,
+                "unavailable_reason": null,
+                "ui": {
+                    "role": "plain",
+                    "file_kinds": [],
+                    "format_hint": null,
+                    "unit": null,
+                    "section": "job",
+                    "dangers": [],
+                    "gui": "internal"
+                }
+            }
+        ],
+        "subcommands": [],
+        "subcommand_required": false
+    }
+}

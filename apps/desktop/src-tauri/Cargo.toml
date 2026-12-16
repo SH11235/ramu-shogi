@@ -8,6 +8,9 @@ license = "GPL-3.0-or-later"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[workspace]
+members = [".", "crates/tools-runner"]
+
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
@@ -56,6 +59,7 @@ sha2 = "0.11"
 hex = "0.4"
 base64 = "0.23"
 uuid = { version = "1", features = ["v4"] }
+ramu-tools-runner = { path = "crates/tools-runner" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "test-util", "time"] }

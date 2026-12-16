@@ -513,6 +513,7 @@
     "engine.commandError.evalFileAmbiguous": "評価関数のファイルを一意に特定できません",
     "engine.commandError.evalFileUnresolved": "評価関数のファイルを特定できません",
     "engine.commandError.evaluatorInUse": "内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません",
+    "engine.commandError.evaluatorInUseByToolsJob": "ツールの実行中のジョブが使っている評価関数は、変更も削除もできません",
     "engine.commandError.evaluatorNotReady": "評価関数の設定が完了していません。評価関数を読み直してください",
     "engine.commandError.evaluatorNotRegistered": "評価関数が登録されていません。評価関数を読み直してください",
     "engine.commandError.fileChangedAfterStart": "エンジン起動後にファイルが変更されました",

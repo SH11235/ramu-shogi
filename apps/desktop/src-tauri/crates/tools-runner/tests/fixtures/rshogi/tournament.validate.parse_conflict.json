@@ -1,0 +1,1 @@
+{"schema":1,"ok":false,"errors":[{"code":"parse","args":["single_game","games"],"message":"the argument '--single-game' cannot be used with '--games <GAMES>'"}],"warnings":[],"deferred_checks":[],"plan":null}

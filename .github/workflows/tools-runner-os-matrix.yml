@@ -1,0 +1,56 @@
+name: Tools runner (Linux / Windows / macOS)
+
+# ツールのジョブの runner は、プロセスの後始末と「起動した側が終わっても続く」を OS ごとの仕組みで
+# 実現している。Tauri を含まない crate だけを 3 つの OS で試験する。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/src-tauri/crates/tools-runner/**'
+      - 'apps/desktop/src-tauri/Cargo.lock'
+      - '.github/workflows/tools-runner-os-matrix.yml'
+  pull_request:
+    paths:
+      - 'apps/desktop/src-tauri/crates/tools-runner/**'
+      - 'apps/desktop/src-tauri/Cargo.lock'
+      - '.github/workflows/tools-runner-os-matrix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/desktop/src-tauri
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+          key: tools-runner
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Run Clippy
+        run: cargo clippy -p ramu-tools-runner --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test -p ramu-tools-runner

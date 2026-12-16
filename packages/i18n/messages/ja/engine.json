@@ -48,6 +48,7 @@
     "controls.threadSettingsLabel": "選択中: {selected} / 適用中: {active}",
     "controls.logCapacityLabel": "最大 {count, plural, other {# 件}}を保持",
     "commandError.evaluatorInUse": "内蔵エンジンが別の評価関数で使用中のため、評価関数を替えられません",
+    "commandError.evaluatorInUseByToolsJob": "ツールの実行中のジョブが使っている評価関数は、変更も削除もできません",
     "commandError.analysisSessionUnavailable": "解析の続きに使う状態が残っていません。解析をやり直してください",
     "commandError.evaluatorNotReady": "評価関数の設定が完了していません。評価関数を読み直してください",
     "commandError.evaluatorNotRegistered": "評価関数が登録されていません。評価関数を読み直してください",

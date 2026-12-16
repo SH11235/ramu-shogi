@@ -44,6 +44,8 @@
             "inputs": [
                 "src/**/*.{ts,tsx}",
                 "src-tauri/tests/fixtures/csaSessionEvents.ts",
+                "src-tauri/tests/fixtures/toolsContract.ts",
+                "src-tauri/crates/tools-runner/tests/fixtures/rshogi/*.json",
                 "worker/**/*.{ts,tsx}",
                 "*.{ts,tsx}",
                 "tsconfig*.json",

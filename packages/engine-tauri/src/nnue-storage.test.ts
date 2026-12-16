@@ -203,6 +203,20 @@ describe("nnue-storage", () => {
         });
     });
 
+    it("コード付きの失敗を、コードを持つ Error にして投げ直す", async () => {
+        const mockInvoke = vi.fn().mockRejectedValue({
+            code: "evaluatorInUseByToolsJob",
+            message: "The evaluation file is in use by a running tools job",
+        });
+        const storage = createTauriNnueStorage({
+            invoke: mockInvoke as TauriNnueStorageOptions["invoke"],
+        });
+        const failure = await storage.delete("id").catch((reason: unknown) => reason);
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure).toMatchObject({ code: "evaluatorInUseByToolsJob" });
+        expect(String(failure)).toBe("The evaluation file is in use by a running tools job");
+    });
+
     it("encodes binary chunks into base64 without loss", async () => {
         const bytes = new Uint8Array([0x00, 0x41, 0x80, 0x9f, 0xff]);
         const id = "test-id";
