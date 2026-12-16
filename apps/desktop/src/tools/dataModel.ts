@@ -269,7 +269,7 @@ export function dataArgGroups(description: ToolDescribe, spec: DataToolSpec): Da
 
 const GLOB_CHARS = /[*?[{]/;
 
-export function isGlobPath(path: string): boolean {
+function isGlobPath(path: string): boolean {
     return GLOB_CHARS.test(path);
 }
 
