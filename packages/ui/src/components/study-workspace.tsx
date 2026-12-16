@@ -10,7 +10,6 @@
  */
 
 import {
-    compareStudyAnalysisPriority,
     createStudyBookExport,
     isStudyPassMove,
     type KifuTree,
@@ -137,12 +136,14 @@ import {
     visibleStudyPv,
     visibleStudyTree,
 } from "./study-workspace/studyPassVisibility";
-import { deriveStudyPositionInsights } from "./study-workspace/studyPositionInsights";
+import {
+    deriveStudyPositionInsights,
+    deriveStudyVisibleReading,
+} from "./study-workspace/studyPositionInsights";
 import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
-    isSameStudyAi,
     resolveStudyLine,
     type StudyStructureTree,
     studyBestCandidate,
@@ -745,24 +746,14 @@ function StudyWorkspaceContent({
     const displayLayer = doc.layers.find((layer) => layer.id === displayLayerId);
     const results = studyDisplayResults(doc, displayLayerId);
     const live = analysis.live ?? undefined;
-    const belongsToDisplay = (search: NonNullable<typeof live>) =>
-        displayLayer
-            ? search.layer
-                ? isSameStudyAi(search.layer, displayLayer)
-                : isSelectedStudyAi(displayLayer, analysis.form)
-            : !search.layer || isSelectedStudyAi(search.layer, analysis.form);
     const liveHere = live?.nodeId === currentNodeId ? live : undefined;
-    const displayLive = live && belongsToDisplay(live) ? live : undefined;
-    const storedLiveResult = displayLive && results.get(displayLive.nodeId)?.result;
-    const livePreview =
-        displayLive?.preview &&
-        (!storedLiveResult ||
-            compareStudyAnalysisPriority(displayLive.preview, storedLiveResult) >= 0)
-            ? displayLive.preview
-            : null;
-    const displayedAi = displayLayer ?? displayLive?.layer;
-    const liveRead =
-        displayLive && livePreview ? { nodeId: displayLive.nodeId, result: livePreview } : null;
+    const { belongsToDisplay, displayLive, displayedAi, livePreview, liveRead } =
+        deriveStudyVisibleReading({
+            displayLayer,
+            results,
+            live,
+            isSelectedAi: (layer) => isSelectedStudyAi(layer, analysis.form),
+        });
     const insights = deriveStudyPositionInsights({
         doc,
         visibleNodes: tree.nodes,

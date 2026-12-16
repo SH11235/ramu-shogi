@@ -1,8 +1,13 @@
-import { applyStudyOps, buildStudyLayerSpec, studyLayerId } from "@shogi/app-core";
+import {
+    applyStudyOps,
+    buildStudyLayerSpec,
+    createStudyLayerRef,
+    studyLayerId,
+} from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
-import { deriveStudyPositionInsights } from "./studyPositionInsights";
+import { deriveStudyPositionInsights, deriveStudyVisibleReading } from "./studyPositionInsights";
 import { buildStudyViewTree, studyDisplayResults } from "./studyView";
 
 const spec = (nnue: { sha256: string; fvScale: number } | null, timeMs: number) =>
@@ -139,4 +144,82 @@ describe("局面ごとの表示結果", () => {
         expect(insights.results.get(ids[1])?.layer.id).toBe(SAME_AI_ID);
         expect(insights.highlights).toEqual([]);
     });
+});
+
+describe("解析の途中経過を表示対象に合わせる", () => {
+    const fixture = () => {
+        const { doc, ids } = createTestStudy([cp(100)]);
+        const same = spec({ sha256: "a".repeat(64), fvScale: 24 }, 10_000);
+        const [displayLayer] = doc.layers;
+        if (!displayLayer) throw new Error("Missing fixture layer");
+        return {
+            nodeId: ids[0],
+            displayLayer,
+            sameAi: createStudyLayerRef(same, { label: "同じ AI" }, "read"),
+            otherAi: createStudyLayerRef(OTHER_AI_SPEC, { label: "別の AI" }, "read"),
+            results: studyDisplayResults(doc, TEST_LAYER_ID),
+        };
+    };
+
+    it.each([10, 15, 25])("保存済みの深さ15に対し現在の深さ%sを判定する", (depth) => {
+        const { nodeId, displayLayer, sameAi, results } = fixture();
+        const stored = results.get(nodeId)?.result;
+        if (!stored) throw new Error("Missing saved fixture");
+        const preview = { ...stored, depth };
+        const live = { nodeId, depth, startedAt: 0, preview, layer: sameAi };
+        const view = deriveStudyVisibleReading({
+            displayLayer,
+            results,
+            live,
+            isSelectedAi: () => false,
+        });
+        expect(view.displayLive).toBe(live);
+        expect(view.displayedAi).toBe(displayLayer);
+        expect(view.livePreview).toBe(depth >= 15 ? preview : null);
+        expect(view.liveRead).toEqual(depth >= 15 ? { nodeId, result: preview } : null);
+        expect(results.get(nodeId)?.result.depth).toBe(15);
+    });
+
+    it("深くても別AIの探索を表示対象に混ぜない", () => {
+        const { nodeId, displayLayer, results, otherAi } = fixture();
+        const preview = putScoreOp(nodeId, cp(-200), { depth: 50 }).result;
+        const live = { nodeId, depth: 50, startedAt: 0, preview, layer: otherAi };
+        const view = deriveStudyVisibleReading({
+            displayLayer,
+            results,
+            live,
+            isSelectedAi: () => true,
+        });
+        expect(view.displayLive).toBeUndefined();
+        expect(view.liveRead).toBeNull();
+    });
+
+    it.each([false, true])("探索層の確定前は、表示層が選択中のAIかを見る (%s)", (selected) => {
+        const { nodeId, displayLayer, results } = fixture();
+        const live = { nodeId, depth: 20, startedAt: 0, preview: null };
+        const view = deriveStudyVisibleReading({
+            displayLayer,
+            results,
+            live,
+            isSelectedAi: (layer) => layer === displayLayer && selected,
+        });
+        expect(view.displayLive).toBe(selected ? live : undefined);
+        expect(view.liveRead).toBeNull();
+    });
+
+    it.each([false, true])(
+        "表示層の指定がなければ、探索層が選択中のAIかを見る (%s)",
+        (selected) => {
+            const { nodeId, sameAi } = fixture();
+            const preview = putScoreOp(nodeId, cp(50)).result;
+            const live = { nodeId, depth: 15, startedAt: 0, preview, layer: sameAi };
+            const view = deriveStudyVisibleReading({
+                results: new Map(),
+                live,
+                isSelectedAi: (layer) => layer === sameAi && selected,
+            });
+            expect(view.displayedAi).toBe(selected ? sameAi : undefined);
+            expect(view.liveRead).toEqual(selected ? { nodeId, result: preview } : null);
+        },
+    );
 });
