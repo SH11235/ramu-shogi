@@ -8,7 +8,7 @@ import {
     LastIcon,
     NextIcon,
     PrevIcon,
-} from "../../study-workspace/StudyIcons";
+} from "../../kifu-navigation-icons";
 /**
  * 棋譜ナビゲーションツールバー
  *
