@@ -43,3 +43,22 @@ runner と、Tauri に依らない処理 (引数の組み立て・ジョブの�
 cd apps/desktop/src-tauri
 cargo test -p ramu-tools-runner
 ```
+
+### 同梱物を作る
+
+同梱する rshogi の commit と、パッケージごとの実行ファイル・feature・profile は [`tools-bundle.toml`](tools-bundle.toml) にあります。同梱物はリポジトリの根から次のスクリプトで作ります。リリースの workflow も同じスクリプトを使います。
+
+```sh
+node scripts/build-tools-bundle.mjs --jobs 6
+```
+
+- 固定の commit だけを `~/.cache/ramu-shogi/tools-bundle/rshogi/` に浅く取得し、rshogi 自身の `Cargo.lock` と `rust-toolchain.toml` で build します。置き場は `--cache-dir` か環境変数 `RAMU_TOOLS_BUNDLE_CACHE` で変えられます。
+- `--target` を省くと手元の target で、`target-cpu` は x86_64 が `x86-64-v3`、Apple Silicon が `apple-m1` です (`--cpu` で変えられます)。rshogi の `.cargo/config.toml` の `target-cpu=native` は使いません。
+- 出来上がったものは `src-tauri/tools-bundle/` に置かれます (git には入れません)。空のままでも `tauri dev`・`tauri build` は通り、そのときの同梱のツールは 0 件です。
+- `node scripts/build-tools-bundle.mjs --smoke apps/desktop/src-tauri/tools-bundle` で、各ツールの `--describe-json` とエンジンの `usi` への応答を確かめます。
+
+同梱する commit を替えるときは、`tools-bundle.toml` の `commit` の 1 行を書き換えます。
+
+### 同梱するプログラムのソース
+
+同梱するツールと USI エンジンは [rshogi](https://github.com/SH11235/rshogi) から build したもので、GNU General Public License version 3 以降で配布されています。build した commit とリポジトリの場所は、インストール先の `tools-bundle/SOURCE.txt` に、ライセンスの全文は同じ場所の `LICENSE.txt` にあります。ソースはその commit の rshogi のリポジトリから取得できます。
