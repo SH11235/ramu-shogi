@@ -26,15 +26,15 @@ import {
     StudyImportForm,
     StudyStartFromHirateButton,
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
-import { createStudyFromKifuSource } from "@shogi/ui/components/study-workspace/studyEntry";
-import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
+import { createStudyFromKifuSource } from "@shogi/ui/study/entry";
+import { studyErrorText } from "@shogi/ui/study/errors";
 import {
     studyListOriginLabel,
     studyOpeningLabel,
     studyPlayersLabel,
     studyPreviewBoard,
     studyTitleRepeatsPlayers,
-} from "@shogi/ui/components/study-workspace/studyView";
+} from "@shogi/ui/study/view";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { getDesktopStudySync } from "../../studies/desktopStudySync";

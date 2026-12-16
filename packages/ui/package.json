@@ -79,6 +79,30 @@
             "import": "./dist/components/switch.js",
             "require": "./dist/components/switch.js",
             "default": "./dist/components/switch.js"
+        },
+        "./study/entry": {
+            "types": "./dist/components/study-workspace/studyEntry.d.ts",
+            "import": "./dist/components/study-workspace/studyEntry.js",
+            "require": "./dist/components/study-workspace/studyEntry.js",
+            "default": "./dist/components/study-workspace/studyEntry.js"
+        },
+        "./study/errors": {
+            "types": "./dist/components/study-workspace/studyErrorText.d.ts",
+            "import": "./dist/components/study-workspace/studyErrorText.js",
+            "require": "./dist/components/study-workspace/studyErrorText.js",
+            "default": "./dist/components/study-workspace/studyErrorText.js"
+        },
+        "./study/import": {
+            "types": "./dist/components/study-workspace/studyImport.d.ts",
+            "import": "./dist/components/study-workspace/studyImport.js",
+            "require": "./dist/components/study-workspace/studyImport.js",
+            "default": "./dist/components/study-workspace/studyImport.js"
+        },
+        "./study/view": {
+            "types": "./dist/components/study-workspace/studyView.d.ts",
+            "import": "./dist/components/study-workspace/studyView.js",
+            "require": "./dist/components/study-workspace/studyView.js",
+            "default": "./dist/components/study-workspace/studyView.js"
         }
     },
     "scripts": {

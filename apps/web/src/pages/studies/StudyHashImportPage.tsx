@@ -2,7 +2,7 @@ import { STUDY_HIRATE_SFEN, STUDY_LIMITS, type StudyDocument } from "@shogi/app-
 import { t, tRich } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { StaticBoardView } from "@shogi/ui/components/static-board-view";
-import { formatStudyScore } from "@shogi/ui/components/study-workspace/studyView";
+import { formatStudyScore } from "@shogi/ui/study/view";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
     type ReactElement,
