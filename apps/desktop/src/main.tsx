@@ -5,6 +5,7 @@ import App from "./App";
 import "./index.css";
 import { initLocale } from "./platform/locale";
 import { initializePositionService } from "./platform/position-service-bootstrap";
+import { loadToolsRuntime } from "./tools/runtime";
 
 // PositionService を初期化（React レンダリング前に実行）
 initializePositionService();
@@ -19,11 +20,16 @@ window.addEventListener("dragover", preventFileDrop);
 window.addEventListener("drop", preventFileDrop);
 
 // 表示言語の辞書を読んでから描く (辞書はアプリに同梱しているので読み込みには失敗しない前提)
-void initLocale().then(() => {
+const toolsRuntimeReady = loadToolsRuntime().catch((error: unknown) => {
+    console.error("[tools] failed to prepare the tools runtime", error);
+    return null;
+});
+
+void Promise.all([toolsRuntimeReady, initLocale()]).then(([toolsRuntime]) => {
     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
         <StrictMode>
             <StoredBoardPatternProvider>
-                <App />
+                <App toolsRuntime={toolsRuntime} />
             </StoredBoardPatternProvider>
         </StrictMode>,
     );

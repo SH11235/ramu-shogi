@@ -815,7 +815,14 @@ fn stopped_job_can_be_resumed_and_evaluation_files_stay_reserved_while_it_runs()
         .start_job(args, None, &no_registered_engine)
         .unwrap()
         .job_id;
+    let continued = sandbox.host.restart_plan(&second, None).unwrap();
+    assert_eq!(continued.continuation_job_id.as_ref(), Some(&third));
+    assert!(!continued.resume.available);
     sandbox.wait_state(&third, JobState::Finished);
+    let continued = sandbox.host.restart_plan(&second, None).unwrap();
+    assert_eq!(continued.continuation_job_id.as_ref(), Some(&third));
+    assert!(continued.rerun.available);
+    assert!(!continued.resume.available);
     let detail = sandbox.host.get_job(&third).unwrap();
     assert_eq!(detail.request["parent_job_id"], second);
     assert!(
@@ -1352,6 +1359,13 @@ fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
     sandbox.release();
     sandbox.wait_state(&busy, JobState::Finished);
 
+    let original_values = sandbox
+        .host
+        .restart_plan(&killed, None)
+        .unwrap()
+        .resume
+        .values
+        .unwrap();
     let resumed = resume(&mut sandbox, &killed).unwrap();
     sandbox.wait_state(&resumed, JobState::Finished);
     let detail = sandbox.host.get_job(&resumed).unwrap();
@@ -1368,13 +1382,7 @@ fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
     // 元のジョブと違う出力先に書く続きからでは外さない。
     let elsewhere = sandbox.work("gen-elsewhere");
     let mut args = sandbox.args(json!({}));
-    args.values = sandbox
-        .host
-        .restart_plan(&killed, None)
-        .unwrap()
-        .resume
-        .values
-        .unwrap();
+    args.values = original_values;
     args.values.insert("out_dir".to_owned(), json!(elsewhere));
     args.values.insert("seconds".to_owned(), json!("0.1"));
     args.parent_job_id = Some(killed.clone());
@@ -1494,4 +1502,40 @@ fn resuming_a_job_whose_runner_vanished_removes_the_lock() {
             .as_deref(),
         Some("completed")
     );
+}
+
+#[test]
+fn unreadable_request_still_allows_revealing_only_the_job_directory() {
+    let mut sandbox = Sandbox::new("unreadable-directory");
+    let id = sandbox.args(json!({})).job_id;
+    let dir = sandbox.host.jobs_dir().join(&id);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("request.json"), "{").unwrap();
+    let reveal = |id: &str, target| sandbox.host.reveal_path(id, target, None);
+    assert_eq!(reveal(&id, RevealTarget::JobDir).unwrap(), dir);
+    assert!(reveal(&id, RevealTarget::Artifact).is_err());
+    assert!(reveal(&id, RevealTarget::Log).is_err());
+    assert!(reveal("..", RevealTarget::JobDir).is_err());
+}
+
+#[test]
+fn reveal_output_prefix_returns_the_containing_directory() {
+    let mut sandbox = Sandbox::new("prefix-directory");
+    let prefix = sandbox.work("part");
+    let id = sandbox.start(json!({"out": prefix, "seconds": "0.1"}));
+    sandbox.wait_state(&id, JobState::Finished);
+    let path = sandbox.host.job_dir(&id).unwrap().join("request.json");
+    let mut request: Request = read_json(&path).unwrap();
+    request.plan["outputs"][0]["kind"] = json!("prefix");
+    write_json_replace(&path, &request, false).unwrap();
+    let reveal = |name| {
+        sandbox
+            .host
+            .reveal_path(&id, RevealTarget::Artifact, Some(name))
+    };
+    assert_eq!(
+        reveal(&prefix).unwrap(),
+        Path::new(&prefix).parent().unwrap()
+    );
+    assert!(reveal(&sandbox.work("part_000.bin")).is_err());
 }

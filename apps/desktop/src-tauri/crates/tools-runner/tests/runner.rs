@@ -663,3 +663,107 @@ fn runner_and_tool_continue_after_the_launcher_exits() {
 fn runner_and_tool_continue_after_the_launcher_is_killed() {
     job_survives_its_launcher("launcher-killed", true);
 }
+
+#[cfg(unix)]
+#[test]
+fn detached_exec_failure_reaches_launcher() {
+    let job = Job::new("missing-runner", &[]);
+    let error =
+        ramu_tools_runner::launch::spawn_detached(&job.path("missing"), &job.dir).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn detached_processes_leave_appimage() {
+    check_detached_environment("appimage", true, false);
+    check_detached_environment("appimage-only", true, true);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn detached_processes_keep_native_environment() {
+    check_detached_environment("native", false, false);
+}
+
+#[cfg(target_os = "linux")]
+fn check_detached_environment(name: &str, appimage: bool, only_mount: bool) {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+
+    let mut job = Job::new(name, &["--hold-file", HOLD_FILE]);
+    let mount = job.path("mount");
+    fs::create_dir_all(mount.join("usr")).unwrap();
+    let root = mount.to_str().unwrap();
+    let path = if only_mount {
+        format!("{root}/usr/bin:")
+    } else {
+        format!("{root}/usr/bin:{root}-other/bin:/usr/bin")
+    };
+    let libs = format!("/opt/lib:{root}//usr/lib:");
+    let directory = fs::File::open(&mount).unwrap();
+    let fd = directory.as_raw_fd();
+    let mut launcher = Command::new(FAKE_TOOL);
+    launcher
+        .args(["--launch-runner-and-hang", RUNNER])
+        .arg(&job.dir)
+        .current_dir(mount.join("usr"))
+        .env("APPIMAGE", "/tmp/example.AppImage")
+        .env("PATH", &path)
+        .env("LD_LIBRARY_PATH", &libs)
+        .env("GTK_DATA_PREFIX", root)
+        .env("PYTHONPATH", format!("{root}/lib:"));
+    if appimage {
+        launcher.env("APPDIR", root);
+    } else {
+        launcher.env_remove("APPDIR");
+    }
+    unsafe {
+        launcher.pre_exec(move || {
+            if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    job.children.push(launcher.spawn().unwrap());
+    let state = job.wait_running();
+    let parent = job.children[0].id();
+    assert_eq!(
+        fs::read_link(format!("/proc/{parent}/fd/{fd}")).unwrap(),
+        mount
+    );
+    for pid in [state.runner_pid, state.tool_pid.unwrap()] {
+        let proc = PathBuf::from(format!("/proc/{pid}"));
+        assert_eq!(fs::read_link(proc.join("cwd")).unwrap(), job.dir);
+        assert!(
+            !fs::read_dir(proc.join("fd"))
+                .unwrap()
+                .any(|entry| fs::read_link(entry.unwrap().path()).ok().as_ref() == Some(&mount))
+        );
+        let bytes = fs::read(proc.join("environ")).unwrap();
+        let vars: std::collections::HashMap<_, _> = bytes
+            .split(|&b| b == 0)
+            .filter_map(|s| std::str::from_utf8(s).ok()?.split_once('='))
+            .collect();
+        if appimage {
+            for key in ["APPDIR", "APPIMAGE", "GTK_DATA_PREFIX", "PYTHONPATH"] {
+                assert!(!vars.contains_key(key), "{key}");
+            }
+            if only_mount {
+                assert_eq!(vars["PATH"], "/usr/local/bin:/usr/bin:/bin");
+            } else {
+                assert_eq!(vars["PATH"], format!("{root}-other/bin:/usr/bin"));
+            }
+            assert_eq!(vars["LD_LIBRARY_PATH"], "/opt/lib");
+        } else {
+            assert_eq!(vars["APPIMAGE"], "/tmp/example.AppImage");
+            assert_eq!(vars["GTK_DATA_PREFIX"], root);
+            assert_eq!(vars["PATH"], path);
+            assert_eq!(vars["LD_LIBRARY_PATH"], libs);
+            assert_eq!(vars["PYTHONPATH"], format!("{root}/lib:"));
+        }
+    }
+    job.release();
+    job.final_state();
+}

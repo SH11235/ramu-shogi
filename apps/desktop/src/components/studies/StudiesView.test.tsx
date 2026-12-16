@@ -5,6 +5,7 @@ import {
     type StudyApi,
     type StudySync,
 } from "@shogi/study-client";
+import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudiesView } from "./StudiesView";
@@ -82,6 +83,8 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
     it("ノートが無くても、取り込みの欄は出る", async () => {
         render(<StudiesView sync={createSync()} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
         expect(await screen.findByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
+        expect(document.querySelector("h1")?.className).toBe(PAGE_TITLE_CLASS);
+        expect(document.querySelector("h2")?.className).toBe(SECTION_TITLE_CLASS);
         await waitFor(() => expect(screen.queryByText("読み込み中...")).toBeNull());
         expect(screen.queryByText(/件$/)).toBeNull();
     });

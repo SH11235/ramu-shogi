@@ -53,6 +53,7 @@ UI を作る・直すエージェントと人が、実装の前に読む文書�
 | body | text-sm | ゴシック | 本文、ボタン、フォーム |
 | meta | text-xs、`wafuu-sumi-light` | ゴシック | 日時、件数、補足 |
 | figure | text-sm / text-xs | 等幅 | 評価値、手数、時間、NPS |
+| progress figure | text-3xl / semibold | 等幅 | ジョブの詳細の進みの面で、済んだ量を示す数字。1 画面に 1 つ |
 | board coordinate | 狭い幅は既存の 11px、`lg:text-board-coordinate` で 13px | ゴシック | 将棋盤の外にある筋・段のラベルの文字だけ。盤の余白とマス内の座標には使わない |
 
 - h1・h2 は必ず上の 2 つの定数を使う。`font-bold` のゴシックで見出しを作らない。欄の題が明朝でない画面は直す。

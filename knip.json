@@ -2,6 +2,9 @@
     "$schema": "https://unpkg.com/knip@6/schema.json",
     "includeEntryExports": true,
     "workspaces": {
+        "apps/desktop": {
+            "entry": ["src/tools/preview/main.tsx"]
+        },
         "packages/engine-wasm": {
             "entry": [
                 "src/index.ts",

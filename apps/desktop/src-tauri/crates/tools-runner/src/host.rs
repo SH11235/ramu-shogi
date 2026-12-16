@@ -103,6 +103,8 @@ pub struct RestartOption {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RestartPlan {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub continuation_job_id: Option<String>,
     pub resume: RestartOption,
     pub rerun: RestartOption,
 }
@@ -1392,7 +1394,40 @@ impl ToolsHost {
                 }
             }
         };
-        Ok(RestartPlan { resume, rerun })
+        let continuation_job_id = resume.values.as_ref().and_then(|values| {
+            let tool = same_executable.as_ref().or(current.as_ref())?;
+            self.snapshots()
+                .into_iter()
+                .filter(|child| {
+                    child.state.is_active()
+                        || child
+                            .result
+                            .as_ref()
+                            .is_some_and(|result| result.outcome == "completed")
+                })
+                .filter_map(|child| child.request)
+                .filter(|child| {
+                    child.parent_job_id.as_deref() == Some(job_id)
+                        && child.tool.id == request.tool.id
+                        && match tool.describe.parsed.capabilities.resume.mode {
+                            ResumeMode::Flag => is_resume(tool, &child.values),
+                            ResumeMode::Rerun => &child.values == values,
+                            _ => false,
+                        }
+                })
+                .max_by_key(|child| child.created_at.clone())
+                .map(|child| child.job_id)
+        });
+        let resume = if continuation_job_id.is_some() {
+            refuse("continued")
+        } else {
+            resume
+        };
+        Ok(RestartPlan {
+            resume,
+            rerun,
+            continuation_job_id,
+        })
     }
 
     /// OS のファイル管理で開いてよいパスを返す。そのジョブの記録に現れるパスだけを通す。
@@ -1402,11 +1437,18 @@ impl ToolsHost {
         target: RevealTarget,
         path: Option<&str>,
     ) -> Result<PathBuf, ToolsError> {
-        let (dir, job, request) = self.job_snapshot(job_id)?;
         let refuse = || ToolsError::new(Code::PathNotInJob, "The path does not belong to the job");
         match target {
-            RevealTarget::JobDir => Ok(dir),
+            RevealTarget::JobDir => {
+                let dir = self.jobs_dir().join(job_id);
+                if is_job_id(job_id) && dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+                    Ok(dir)
+                } else {
+                    Err(ToolsError::new(Code::JobNotFound, "No such job"))
+                }
+            }
             RevealTarget::Log => {
+                let (dir, _, _) = self.job_snapshot(job_id)?;
                 let logs = [LogStream::Stdout, LogStream::Stderr]
                     .map(|stream| dir.join(stream.file_name()));
                 let wanted = path.map_or_else(|| logs[0].clone(), PathBuf::from);
@@ -1416,7 +1458,19 @@ impl ToolsHost {
                     .ok_or_else(refuse)
             }
             RevealTarget::Artifact => {
+                let (_, job, request) = self.job_snapshot(job_id)?;
                 let wanted = path.ok_or_else(refuse)?;
+                // 分割の接頭辞そのものはファイルにならない。
+                if Plan::parse(&request.plan).is_some_and(|plan| {
+                    plan.outputs
+                        .iter()
+                        .any(|output| output.kind == OutputKind::Prefix && output.path == wanted)
+                }) {
+                    return Path::new(wanted)
+                        .parent()
+                        .map(Path::to_owned)
+                        .ok_or_else(refuse);
+                }
                 let listed = |artifacts: Option<&Vec<Value>>| {
                     artifacts.is_some_and(|artifacts| {
                         artifacts

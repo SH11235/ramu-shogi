@@ -12,7 +12,7 @@ import {
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
-import { EngineControlPanel, NnueProvider, ShogiMatch } from "@shogi/ui";
+import { EngineControlPanel, NnueLibraryDialog, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import {
     Dialog,
@@ -42,9 +42,25 @@ import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiv
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
 import { StudiesView } from "./components/studies/StudiesView";
 import { StudyView } from "./components/studies/StudyView";
-import { builtinEngineOption, createEngineClient, nnueStorage } from "./platform/engineClient";
+import {
+    builtinEngineOption,
+    createEngineClient,
+    desktopSpeedSupport,
+    nnueStorage,
+} from "./platform/engineClient";
 import { requestNnueFilePath } from "./platform/nnueFilePicker";
 import { getDesktopStudySync } from "./studies/desktopStudySync";
+import { type ToolsRuntime, ToolsRuntimeProvider } from "./tools/client";
+import { isActiveKind, jobKind, jobKindView } from "./tools/jobState";
+import { ToolsArea, type ToolsView } from "./tools/ToolsArea";
+import { ToolsCloseGuard } from "./tools/ToolsCloseGuard";
+import { NnueLibraryProvider, type NnueLibraryRenderer } from "./tools/useNnues";
+import {
+    settledBreakdown,
+    summarizeSettled,
+    type ToolsOverview,
+    useToolsOverview,
+} from "./tools/useToolsOverview";
 
 const panelEngine = createEngineClient();
 
@@ -54,6 +70,17 @@ const engineSessionService = createEngineSessionService();
 
 // NNUE プリセット manifest.json の URL（環境変数で設定、必須）
 const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;
+
+/** ツールの設定の画面から、設定を離れずに評価関数を取り込むためのダイアログ。 */
+const renderToolsNnueLibrary: NnueLibraryRenderer = ({ open, onOpenChange }) => (
+    <NnueLibraryDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        manifestUrl={nnueManifestUrl}
+        onRequestFilePath={requestNnueFilePath}
+        speed={desktopSpeedSupport}
+    />
+);
 
 const validateNnueHeader = async (header: Uint8Array, fileSize: number) => ({
     format: (await detect_nnue_format(header, fileSize)) as NnueFormat,
@@ -86,9 +113,11 @@ type AppMode =
     | "rshogi-viewer-detail"
     | "rshogi-viewer-live"
     | "studies"
-    | "study";
+    | "study"
+    | ToolsView["mode"];
 
-function App() {
+/** `tools` は、ツールの機能を使えるときのジョブの一覧。使えないときは null で、入口を出さない。 */
+function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     const [isInLocalMatch, setIsInLocalMatch] = useState(false);
     // 言語の切り替えはページを読み直すので、終局後の書き出していない棋譜も消える。対局中に加えて確かめる
     const [hasLocalRecord, setHasLocalRecord] = useState(false);
@@ -104,6 +133,13 @@ function App() {
     const [studyId, setStudyId] = useState<string | null>(null);
     const [viewerNodeId, setViewerNodeId] = useState<string | undefined>();
     const [studyError, setStudyError] = useState<string | null>(null);
+    const [toolsView, setToolsView] = useState<ToolsView>({ mode: "tools" });
+
+    const handleOpenTools = (view: ToolsView) => {
+        setPlayHandoff(null);
+        setToolsView(view);
+        setAppMode(view.mode);
+    };
 
     const handleOpenStudies = () => {
         setPlayHandoff(null);
@@ -272,6 +308,29 @@ function App() {
         });
     };
 
+    if (tools && appMode === toolsView.mode) {
+        return (
+            <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
+                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                    <NnueLibraryProvider value={renderToolsNnueLibrary}>
+                        <ToolsArea
+                            view={toolsView}
+                            overview={tools}
+                            onNavigate={handleOpenTools}
+                            onBackToLocal={() => setAppMode("local")}
+                        />
+                    </NnueLibraryProvider>
+                </main>
+            </NnueProvider>
+        );
+    }
+
+    const activeJobs = tools?.jobs.filter((job) => isActiveKind(jobKind(job))).length ?? 0;
+    const awayJobs = summarizeSettled(tools?.awayJobs ?? []);
+    const endedJobs = tools?.endedJobs ?? [];
+    const endedSummary = summarizeSettled(endedJobs);
+    const endedOne = endedJobs.length === 1 ? endedJobs[0] : null;
+
     if (appMode === "csa") {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
@@ -397,7 +456,55 @@ function App() {
                         confirmLeave={isInLocalMatch}
                         onNavigate={handleSwitchToCsa}
                     />
+                    {tools && (
+                        <LocalNavigationButton
+                            label={
+                                activeJobs > 0
+                                    ? t("desktop.toolsHome.navActiveButton", { count: activeJobs })
+                                    : t("desktop.toolsHome.navButton")
+                            }
+                            confirmLeave={isInLocalMatch}
+                            onNavigate={() => handleOpenTools({ mode: "tools" })}
+                        />
+                    )}
                     <LanguageSwitcher confirmLeave={hasLocalRecord} />
+                </div>
+                <div className="pointer-events-none fixed inset-x-4 bottom-12 z-notice ml-auto flex max-w-sm flex-col gap-2">
+                    {awayJobs.count > 0 && (
+                        <ToolsNotice
+                            text={t("desktop.toolsHome.unseenMessage", {
+                                count: awayJobs.count,
+                                breakdown: settledBreakdown(awayJobs),
+                            })}
+                            confirmLeave={isInLocalMatch}
+                            onView={() => handleOpenTools({ mode: "tools" })}
+                            onDismiss={() => tools?.acknowledgeAway()}
+                        />
+                    )}
+                    {endedJobs.length > 0 && (
+                        <ToolsNotice
+                            text={
+                                endedOne
+                                    ? t("desktop.toolsHome.endedOneMessage", {
+                                          title: endedOne.title,
+                                          state: t(jobKindView(jobKind(endedOne)).label),
+                                      })
+                                    : t("desktop.toolsHome.endedManyMessage", {
+                                          count: endedSummary.count,
+                                          breakdown: settledBreakdown(endedSummary),
+                                      })
+                            }
+                            confirmLeave={isInLocalMatch}
+                            onView={() =>
+                                handleOpenTools(
+                                    endedOne
+                                        ? { mode: "tool-job", jobId: endedOne.job_id }
+                                        : { mode: "tools" },
+                                )
+                            }
+                            onDismiss={() => tools?.markSeen(endedJobs.map((job) => job.job_id))}
+                        />
+                    )}
                 </div>
                 <ShogiMatch
                     onPlayPhaseChange={(phase) => {
@@ -502,6 +609,60 @@ function App() {
                 sessionService={engineSessionService}
             />
         </NnueProvider>
+    );
+}
+
+/** 対局の画面の上に出す、ジョブの終了の知らせ。 */
+function ToolsNotice({
+    text,
+    confirmLeave,
+    onView,
+    onDismiss,
+}: {
+    text: string;
+    confirmLeave: boolean;
+    onView: () => void;
+    /** ジョブを見に行かずに、知らせだけを消す。 */
+    onDismiss: () => void;
+}) {
+    return (
+        <div
+            role="status"
+            className="pointer-events-auto mx-1 flex shadow-panel flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-wafuu-washi-warm px-3.5 py-1.5 text-sm text-wafuu-sumi"
+        >
+            <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
+            />
+            <span className="min-w-0 flex-1">{text}</span>
+            <LocalNavigationButton
+                label={t("desktop.toolsHome.viewJobsButton")}
+                confirmLeave={confirmLeave}
+                onNavigate={onView}
+            />
+            <Button variant="ghost" size="sm" onClick={onDismiss}>
+                {t("common.closeButton")}
+            </Button>
+        </div>
+    );
+}
+
+function AppWithTools() {
+    const overview = useToolsOverview();
+    return (
+        <>
+            <AppScreens tools={overview} />
+            <ToolsCloseGuard overview={overview} />
+        </>
+    );
+}
+
+function App({ toolsRuntime = null }: { toolsRuntime?: ToolsRuntime | null }) {
+    if (!toolsRuntime) return <AppScreens tools={null} />;
+    return (
+        <ToolsRuntimeProvider value={toolsRuntime}>
+            <AppWithTools />
+        </ToolsRuntimeProvider>
     );
 }
 

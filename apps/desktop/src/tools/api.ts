@@ -224,6 +224,7 @@ export interface JobStarted {
 
 export type RestartRefusal =
     | "not_supported"
+    | "continued"
     | "not_resumable"
     | "job_active"
     | "tool_missing"
@@ -241,6 +242,7 @@ export interface RestartOption {
 }
 
 export interface RestartPlan {
+    continuation_job_id?: string;
     resume: RestartOption;
     rerun: RestartOption;
 }
