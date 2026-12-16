@@ -2,8 +2,8 @@ import { getLegalMoves } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
-import { StudyNoteIcon } from "@shogi/ui/components/line-icons";
-import { MobileReviewActionButton } from "@shogi/ui/components/mobile-review-action";
+import { MobileReviewActionButton } from "@shogi/ui/presentation/mobile-review-action";
+import { StudyNoteIcon } from "@shogi/ui/presentation/shell-icons";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ComponentProps, ReactElement } from "react";
 

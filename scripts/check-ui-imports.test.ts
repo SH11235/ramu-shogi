@@ -160,3 +160,51 @@ test("published study paths preserve the existing leaf module and reject private
     }
     assert.equal(scan(file, 'import "@shogi/ui/study/studyPersistence";').external.length, 1);
 });
+
+test("published presentation leaves expose the shared controls without exposing internal icon siblings", () => {
+    const pkg = JSON.parse(
+        readFileSync(new URL("../packages/ui/package.json", import.meta.url), "utf8"),
+    );
+    assert.equal(pkg.private, true);
+    const entries = {
+        "mobile-review-action": ["components/mobile-review-action", ".tsx"],
+        "shell-icons": ["presentation/shell-icons", ".ts"],
+    };
+    assert.deepEqual(
+        Object.keys(pkg.exports)
+            .filter((key) => key.startsWith("./presentation/"))
+            .sort(),
+        Object.keys(entries).map((key) => `./presentation/${key}`),
+    );
+    for (const [name, [stem, ext]] of Object.entries(entries)) {
+        const id = `@shogi/ui/presentation/${name}`;
+        const asset = `./dist/${stem}`;
+        assert.deepEqual(pkg.exports[`./presentation/${name}`], {
+            types: `${asset}.d.ts`,
+            import: `${asset}.js`,
+            require: `${asset}.js`,
+            default: `${asset}.js`,
+        });
+        const alias = workspaceAliases.find(({ find }) => find.test(id));
+        assert.ok(alias, id);
+        assert.equal(
+            realpathSync(id.replace(alias.find, alias.replacement)),
+            realpathSync(new URL(`../packages/ui/src/${stem}${ext}`, import.meta.url)),
+        );
+        assert.equal(scan(file, `import "${id}";`).public, 1);
+    }
+    assert.equal(
+        readFileSync(
+            new URL("../packages/ui/src/presentation/shell-icons.ts", import.meta.url),
+            "utf8",
+        ).trim(),
+        'export { GlobeIcon, StudyNoteIcon } from "../components/line-icons.js";',
+    );
+    for (const id of [
+        "@shogi/ui/components/line-icons",
+        "@shogi/ui/components/mobile-review-action",
+        "@shogi/ui/presentation/heading-styles",
+    ]) {
+        assert.equal(scan(file, `import "${id}";`).external.length, 1);
+    }
+});
