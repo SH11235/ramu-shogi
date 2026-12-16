@@ -1,4 +1,4 @@
-import type { UsageEvents } from "@shogi/ui/providers/UsageContext";
+import type { UsageEvents } from "@shogi/ui";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
     parseUsageEvent,

@@ -113,7 +113,5 @@
 ["apps/web/src/pages/studies/StudyShareDialog.tsx","import","@shogi/ui/components/button"]
 ["apps/web/src/pages/studies/StudyShareDialog.tsx","import","@shogi/ui/components/dialog"]
 ["apps/web/src/pages/studies/StudyShareDialog.tsx","import","@shogi/ui/components/study-workspace/studyErrorText"]
-["apps/web/src/platform/usageTracker.test.ts","import","@shogi/ui/providers/UsageContext"]
-["apps/web/src/platform/usageTracker.ts","import","@shogi/ui/providers/UsageContext"]
 ["apps/web/src/router-search.test.ts","import","@shogi/ui/components/rshogi-csa-game-browser"]
 ["apps/web/src/router.tsx","import","@shogi/ui/components/rshogi-csa-game-browser"]

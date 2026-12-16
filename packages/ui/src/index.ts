@@ -59,3 +59,4 @@ export type { StudyApplyOpsOptions } from "./components/study-workspace/useStudy
 // ============================================================
 
 export { NnueProvider } from "./providers/NnueContext";
+export type { UsageEvents, UsageTracker } from "./providers/UsageContext";
