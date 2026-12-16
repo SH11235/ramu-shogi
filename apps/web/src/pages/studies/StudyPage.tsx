@@ -18,6 +18,8 @@ import {
     applyOptimisticStudyOps,
     downloadTextFile,
     NnueLibraryDialog,
+    normalizeStoredStudyOpenView,
+    resolveStudyOpenView,
     StudyWorkspace,
     useIsMobile,
 } from "@shogi/ui";
@@ -268,10 +270,7 @@ export default function StudyPage(): ReactElement {
         if (mode === "open") {
             try {
                 const stored = await sync.getViewState(targetId);
-                view = {
-                    currentNodeId:
-                        typeof stored.currentNodeId === "string" ? stored.currentNodeId : null,
-                };
+                view = normalizeStoredStudyOpenView(stored.currentNodeId);
             } catch {
                 view = null;
             }
@@ -385,13 +384,7 @@ export default function StudyPage(): ReactElement {
                     status: "ready",
                     studyId: targetId,
                     doc,
-                    view: startingNode
-                        ? { currentNodeId: startingNode, rememberOnOpen: true }
-                        : resumable
-                          ? {
-                                currentNodeId: resumable.nodeId,
-                            }
-                          : view,
+                    view: resolveStudyOpenView(view, startingNode, resumable?.nodeId),
                     ownerId: owner,
                     locked,
                     drafts,

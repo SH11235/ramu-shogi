@@ -5,6 +5,7 @@ import {
     type StudyApi,
     type StudySync,
 } from "@shogi/study-client";
+import type { StudyWorkspaceViewState } from "@shogi/ui";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // 研究ノートの画面そのもの（盤・解析）は ui 側で確かめている。ここでは、Desktop の保存との
 // つなぎ（開く・操作を流す・拒否されたら戻す）だけを見るので、受け取った値を出すだけの部品にする。
 const workspace = vi.hoisted(() => ({
+    initialView: undefined as StudyWorkspaceViewState | null | undefined,
     onApplyOps: null as ((ops: unknown[]) => unknown) | null,
     newNote: undefined as
         | {
@@ -23,14 +25,18 @@ const workspace = vi.hoisted(() => ({
         | undefined,
 }));
 vi.mock("@shogi/ui", async (importOriginal) => ({
-    applyOptimisticStudyOps: (await importOriginal<typeof import("@shogi/ui")>())
-        .applyOptimisticStudyOps,
+    ...(await (async () => {
+        const { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView } =
+            await importOriginal<typeof import("@shogi/ui")>();
+        return { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView };
+    })()),
     StudyWorkspace: (props: {
         navigation?: ReactNode;
         doc: StudyDocument;
         onApplyOps: (ops: StudyOp[]) => unknown;
         notice?: { text: string } | null;
         engineOptions: Array<{ id: string }>;
+        initialView?: StudyWorkspaceViewState | null;
         newNote?: {
             onCreateFromNote: (
                 doc: StudyDocument,
@@ -38,6 +44,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             ) => Promise<void>;
         };
     }) => {
+        workspace.initialView = props.initialView;
         workspace.onApplyOps = props.onApplyOps as (ops: unknown[]) => unknown;
         workspace.newNote = props.newNote;
         return (
@@ -94,10 +101,11 @@ const engineOptions = [
     { id: "native", label: "内蔵エンジン", createClient: vi.fn(), kind: "internal" as const },
 ];
 
-const studyView = (sync: StudySync, studyId = STUDY_ID) => (
+const studyView = (sync: StudySync, studyId = STUDY_ID, viewerNodeId?: string) => (
     <StudyView
         sync={sync}
         studyId={studyId}
+        viewerNodeId={viewerNodeId}
         engineOptions={engineOptions}
         onBackToList={vi.fn()}
         onBackToLocal={vi.fn()}
@@ -119,6 +127,22 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
         expect((await screen.findByTestId("title")).textContent).toBe("テストのノート");
         expect(screen.getByTestId("nodes").textContent).toBe("3");
         expect(screen.getByTestId("engines").textContent).toBe("native");
+    });
+
+    it.each([true, false])("表示中の局面を復元する (リンク先が存在する: %s)", async (valid) => {
+        const sync = createSync();
+        const doc = createDoc();
+        await sync.createStudy(doc);
+        const root = doc.tree.rootId;
+        const saved = doc.tree.nodes[root].children[0];
+        await sync.setViewState(STUDY_ID, { currentNodeId: saved });
+
+        render(studyView(sync, STUDY_ID, valid ? root : "unknown-node"));
+        await screen.findByTestId("title");
+
+        expect(workspace.initialView).toEqual(
+            valid ? { currentNodeId: root, rememberOnOpen: true } : { currentNodeId: saved },
+        );
     });
 
     it("「新しいノート」で写した文書を、この端末に新しいノートとして保存して開く", async () => {
